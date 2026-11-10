@@ -47,6 +47,7 @@ interface Actions {
   saveActivity: (activity: Activity) => void
   archiveActivity: (id: string) => void
   saveGoal: (goal: Goal, badge?: { name: string; emoji: string }) => void
+  addGoals: (goals: Goal[]) => void
   deleteGoal: (id: string) => void
   addGoalProgress: (
     id: string,
@@ -478,6 +479,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
+  const addGoals = useCallback(
+    (goals: Goal[]) => {
+      const current = dataRef.current
+      if (!current || goals.length === 0) return
+      commit({ ...current, goals: [...current.goals, ...goals] })
+      setToast(`已添加 ${goals.length} 个常用目标`)
+    },
+    [commit]
+  )
+
   const deleteGoal = useCallback(
     (id: string) => {
       const current = dataRef.current
@@ -591,7 +602,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           item.id === id ? { ...item, status: 'abandoned' as const, abandonedAt: at, updatedAt: at } : item
         )
       })
-      setToast(`已放弃「${goal.name}」，记录保留在「我的目标」里`)
+      setToast(`已放弃「${goal.name}」，记录保留在「目标管理」里`)
     },
     [commit]
   )
@@ -831,6 +842,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveActivity,
       archiveActivity,
       saveGoal,
+      addGoals,
       deleteGoal,
       addGoalProgress,
       completeGoal,
@@ -863,6 +875,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveActivity,
       archiveActivity,
       saveGoal,
+      addGoals,
       deleteGoal,
       addGoalProgress,
       completeGoal,

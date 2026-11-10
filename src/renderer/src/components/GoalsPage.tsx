@@ -59,7 +59,7 @@ export default function GoalsPage() {
       </section>
 
       {active.length === 0 ? (
-        <div className="empty-card">还没有进行中的目标，请爸爸妈妈在家长中心 →「我的目标」里添加一个吧。</div>
+        <div className="empty-card">还没有进行中的目标，请爸爸妈妈在家长中心 →「目标管理」里添加一个吧。</div>
       ) : (
         <div className="goal-list">
           {active.map((goal) => {

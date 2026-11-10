@@ -27,7 +27,18 @@ import {
   WORK_GROUP_ORDER
 } from '../lib/constants'
 import { addDays, dateKey, formatCN, timeLabel, todayKey, uid, weekdayCN } from '../lib/date'
-import { GOAL_STATUS_LABEL, goalPercent, goalsOf } from '../lib/goals'
+import {
+  GOAL_STATUS_LABEL,
+  goalPercent,
+  goalsOf,
+  COMMON_GOAL_GROUPS,
+  allCommonGoals,
+  createGoalsFromCommon,
+  isCommonGoalAdded,
+  selectableCommonGoals,
+  toggleGroupSelection
+} from '../lib/goals'
+import type { CommonGoalGroup } from '../lib/goals'
 import { isElectron } from '../lib/storage'
 import Modal from './Modal'
 import WorkCheckinModal from './WorkCheckinModal'
@@ -48,7 +59,7 @@ const TABS: { key: PanelTab; label: string; icon: string }[] = [
   { key: 'checkin', label: '打卡管理', icon: '✅' },
   { key: 'children', label: '孩子档案', icon: '🧒' },
   { key: 'activities', label: '打卡项目', icon: '🎯' },
-  { key: 'goals', label: '我的目标', icon: '🏁' },
+  { key: 'goals', label: '目标管理', icon: '🏁' },
   { key: 'works', label: '作品集', icon: '🖼️' },
   { key: 'badges', label: '勋章规则', icon: '🏅' },
   { key: 'rewards', label: '奖励库', icon: '🎁' },
@@ -93,6 +104,8 @@ export default function ParentPanel({
   const [ruleDraft, setRuleDraft] = useState<BadgeRule | null>(null)
   const [rewardDraft, setRewardDraft] = useState<Reward | null>(null)
   const [goalDraft, setGoalDraft] = useState<Goal | null>(null)
+  const [commonOpen, setCommonOpen] = useState(false)
+  const [commonPicked, setCommonPicked] = useState<string[]>([])
   const [goalBadgeOn, setGoalBadgeOn] = useState(false)
   const [goalBadgeName, setGoalBadgeName] = useState('')
   const [goalBadgeEmoji, setGoalBadgeEmoji] = useState('🏆')
@@ -163,6 +176,7 @@ export default function ParentPanel({
   const adjustments = data.medalAdjustments
     .filter((item) => item.childId === activeChild.id)
     .sort((a, b) => (a.at < b.at ? 1 : -1))
+  const existingGoalNames = new Set(childGoals.map((goal) => goal.name))
 
   const addHoliday = () => {
     if (!holidayDraft) return
@@ -529,6 +543,42 @@ export default function ParentPanel({
     if (confirmed) actions.deleteGoal(goal.id)
   }
 
+  const openCommonGoals = () => {
+    setCommonPicked([])
+    setCommonOpen(true)
+  }
+
+  const toggleCommonGoal = (id: string) => {
+    setCommonPicked((picked) =>
+      picked.includes(id) ? picked.filter((item) => item !== id) : [...picked, id]
+    )
+  }
+
+  const toggleCommonGroup = (group: CommonGoalGroup) => {
+    const selectable = selectableCommonGoals(group, existingGoalNames).map((goal) => goal.id)
+    setCommonPicked((picked) => toggleGroupSelection(picked, selectable))
+  }
+
+  const confirmCommonGoals = () => {
+    const templates = allCommonGoals().filter((goal) => commonPicked.includes(goal.id))
+    if (templates.length === 0) {
+      actions.showToast('先勾选想要的目标吧')
+      return
+    }
+    const goals = createGoalsFromCommon(templates, {
+      childId: activeChild.id,
+      startDate: isoToday,
+      existingNames: existingGoalNames
+    })
+    if (goals.length === 0) {
+      actions.showToast('这些目标已经添加过啦')
+      return
+    }
+    actions.addGoals(goals)
+    setCommonOpen(false)
+    setCommonPicked([])
+  }
+
   const submitAdjust = () => {
     const amount = Math.abs(Math.round(Number(adjustAmount) || 0))
     if (amount <= 0) {
@@ -802,9 +852,14 @@ export default function ParentPanel({
                 <h3>目标管理 · {activeChild.name}</h3>
                 <p>长周期、有终点；不参与每周目标统计，也不产生屏幕时间券</p>
               </div>
-              <button type="button" className="btn btn-primary small" onClick={openNewGoal}>
-                + 新建目标
-              </button>
+              <div className="panel-head-actions">
+                <button type="button" className="btn btn-secondary small" onClick={openCommonGoals}>
+                  + 新建常用目标
+                </button>
+                <button type="button" className="btn btn-primary small" onClick={openNewGoal}>
+                  + 新建目标
+                </button>
+              </div>
             </div>
 
             {childGoals.length === 0 ? (
@@ -1781,6 +1836,79 @@ export default function ParentPanel({
               </button>
             ))}
           </div>
+        </Modal>
+      )}
+
+      {commonOpen && (
+        <Modal
+          title="新建常用目标"
+          wide
+          onClose={() => setCommonOpen(false)}
+          footer={
+            <>
+              <span className="common-goal-count">已选 {commonPicked.length} 个</span>
+              <button type="button" className="btn btn-ghost" onClick={() => setCommonOpen(false)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={commonPicked.length === 0}
+                onClick={confirmCommonGoals}
+              >
+                确认添加
+              </button>
+            </>
+          }
+        >
+          <p className="form-hint">
+            给「{activeChild.name}」挑几个适合的目标，可以单个勾选，也可以按学段批量勾选；创建后还能继续调整起止日期和细节。
+          </p>
+          {COMMON_GOAL_GROUPS.map((group) => {
+            const selectable = selectableCommonGoals(group, existingGoalNames)
+            const allPicked =
+              selectable.length > 0 && selectable.every((goal) => commonPicked.includes(goal.id))
+            return (
+              <section key={group.key} className="common-goal-group">
+                <div className="common-goal-group-head">
+                  <strong>{group.label}</strong>
+                  {selectable.length > 0 && (
+                    <label className="check-line compact">
+                      <input type="checkbox" checked={allPicked} onChange={() => toggleCommonGroup(group)} />
+                      本组全选
+                    </label>
+                  )}
+                </div>
+                <div className="common-goal-list">
+                  {group.goals.map((goal) => {
+                    const added = isCommonGoalAdded(goal, existingGoalNames)
+                    const picked = commonPicked.includes(goal.id)
+                    return (
+                      <label
+                        key={goal.id}
+                        className={`common-goal-item ${added ? 'added' : ''} ${picked ? 'picked' : ''}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={added || picked}
+                          disabled={added}
+                          onChange={() => toggleCommonGoal(goal.id)}
+                        />
+                        <span className="common-goal-emoji">{CATEGORIES[goal.category].emoji}</span>
+                        <span className="common-goal-body">
+                          <strong>{goal.name}</strong>
+                          <span>{goal.description}</span>
+                        </span>
+                        <span className="common-goal-meta">
+                          {added ? '已添加' : `${goal.target} ${goal.unit} · ${goal.days} 天`}
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </section>
+            )
+          })}
         </Modal>
       )}
 

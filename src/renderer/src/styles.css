@@ -4425,6 +4425,104 @@ ol {
   accent-color: var(--coral);
 }
 
+/* 常用目标弹窗 */
+.panel-head-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.common-goal-group {
+  margin-top: 16px;
+}
+
+.common-goal-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.common-goal-group-head strong {
+  font-size: 14px;
+}
+
+.check-line.compact {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.common-goal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.common-goal-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 2px solid #f0e6d6;
+  border-radius: 14px;
+  background: #fffdf8;
+  cursor: pointer;
+}
+
+.common-goal-item.picked {
+  border-color: var(--coral);
+  background: #fff6ef;
+}
+
+.common-goal-item.added {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.common-goal-item input {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  accent-color: var(--coral);
+}
+
+.common-goal-emoji {
+  font-size: 20px;
+  flex: none;
+}
+
+.common-goal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.common-goal-body strong {
+  font-size: 13.5px;
+}
+
+.common-goal-body span {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.common-goal-meta {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.common-goal-count {
+  margin-right: auto;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
 /* 展示板目标 */
 .board-goals {
   display: flex;
