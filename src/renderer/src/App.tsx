@@ -1,0 +1,282 @@
+import { useEffect, useRef, useState } from 'react'
+import { useApp } from './store'
+import KidHome from './components/KidHome'
+import BadgeWall from './components/BadgeWall'
+import RewardsPage from './components/RewardsPage'
+import WorksGallery from './components/WorksGallery'
+import GoalsPage from './components/GoalsPage'
+import ParentPanel from './components/ParentPanel'
+import PinGate from './components/PinGate'
+import Celebration from './components/Celebration'
+import Onboarding from './components/Onboarding'
+import DisplayBoard from './components/DisplayBoard'
+import { shouldShowBoard } from './lib/display'
+
+type Tab = 'home' | 'goals' | 'works' | 'badges' | 'rewards'
+
+const TABS: { key: Tab; label: string; icon: string }[] = [
+  { key: 'home', label: '今日打卡', icon: '🏡' },
+  { key: 'goals', label: '我的目标', icon: '🎯' },
+  { key: 'works', label: '我的作品', icon: '🖼️' },
+  { key: 'badges', label: '勋章墙', icon: '🏅' },
+  { key: 'rewards', label: '勋章兑换', icon: '🎁' }
+]
+
+export default function App() {
+  const { data, ready, activeChild, toast, actions } = useApp()
+  const [tab, setTab] = useState<Tab>('home')
+  const [pinOpen, setPinOpen] = useState(false)
+  const [parentOpen, setParentOpen] = useState(false)
+  const [holding, setHolding] = useState(false)
+  const holdTimer = useRef<number | null>(null)
+  const [displayMode, setDisplayMode] = useState(false)
+  const [snoozeUntil, setSnoozeUntil] = useState(0)
+  const lastActivity = useRef(Date.now())
+  const [bootGuardUntil, setBootGuardUntil] = useState(0)
+  const activeChildRef = useRef(activeChild)
+
+  useEffect(() => {
+    activeChildRef.current = activeChild
+  }, [activeChild])
+
+  useEffect(() => {
+    const api = window.babyAPI
+    if (!api) return
+    let alive = true
+    api
+      .isHiddenLaunch()
+      .then((hidden) => {
+        // 开机静默启动先给 2 分钟缓冲，避免一开机就弹看板；之后展示设置照常生效
+        if (alive && hidden) setBootGuardUntil(Date.now() + 2 * 60 * 1000)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    return window.babyAPI?.onOpenBoard?.(() => {
+      if (!activeChildRef.current) return
+      setParentOpen(false)
+      setPinOpen(false)
+      setSnoozeUntil(0)
+      setDisplayMode(true)
+    })
+  }, [])
+
+  useEffect(() => {
+    return window.babyAPI?.onAutoLaunchChanged?.((enabled) => {
+      actions.updateSettings({ autoLaunch: enabled })
+    })
+  }, [actions])
+
+  useEffect(() => {
+    const mark = () => {
+      lastActivity.current = Date.now()
+    }
+    const events: (keyof WindowEventMap)[] = ['pointerdown', 'pointermove', 'keydown', 'wheel']
+    events.forEach((event) => window.addEventListener(event, mark, { passive: true }))
+    return () => events.forEach((event) => window.removeEventListener(event, mark))
+  }, [])
+
+  const displaySettings = data?.settings.display
+
+  useEffect(() => {
+    if (!displaySettings?.enabled || displayMode || parentOpen || pinOpen) return
+    const check = () => {
+      if (Date.now() < bootGuardUntil) return
+      if (Date.now() < snoozeUntil) return
+      if (shouldShowBoard(displaySettings)) {
+        setDisplayMode(true)
+        return
+      }
+      if (
+        displaySettings.idleMinutes > 0 &&
+        Date.now() - lastActivity.current >= displaySettings.idleMinutes * 60000
+      ) {
+        setDisplayMode(true)
+      }
+    }
+    check()
+    const timer = window.setInterval(check, 20000)
+    return () => window.clearInterval(timer)
+  }, [displaySettings, displayMode, parentOpen, pinOpen, snoozeUntil, bootGuardUntil])
+
+  useEffect(() => {
+    if (displayMode) void window.babyAPI?.enterDisplayMode()
+  }, [displayMode])
+
+  const exitDisplay = () => {
+    setDisplayMode(false)
+    setSnoozeUntil(Date.now() + 30 * 60 * 1000)
+    void window.babyAPI?.exitDisplayMode()
+  }
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'p') {
+        event.preventDefault()
+        setPinOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  useEffect(() => {
+    if (!activeChild) {
+      setTab('home')
+      setParentOpen(false)
+      setPinOpen(false)
+    }
+  }, [activeChild])
+
+  const startHold = () => {
+    setHolding(true)
+    if (holdTimer.current) window.clearTimeout(holdTimer.current)
+    holdTimer.current = window.setTimeout(() => {
+      setHolding(false)
+      setPinOpen(true)
+    }, 900)
+  }
+
+  const cancelHold = () => {
+    setHolding(false)
+    if (holdTimer.current) {
+      window.clearTimeout(holdTimer.current)
+      holdTimer.current = null
+    }
+  }
+
+  if (!ready || !data) {
+    return (
+      <div className="loading-screen">
+        <div className="loading-emoji">🌱</div>
+        <p>正在给宝贝准备小花园…</p>
+      </div>
+    )
+  }
+
+  if (!activeChild) {
+    return (
+      <div className="app-shell">
+        <div className="bg-deco" aria-hidden="true">
+          <span className="blob blob-a" />
+          <span className="blob blob-b" />
+          <span className="blob blob-c" />
+        </div>
+        <Onboarding />
+        {toast && <div className="toast">{toast}</div>}
+      </div>
+    )
+  }
+
+  if (displayMode) {
+    return <DisplayBoard onExit={exitDisplay} />
+  }
+
+  return (
+    <div className="app-shell">
+      <div className="bg-deco" aria-hidden="true">
+        <span className="blob blob-a" />
+        <span className="blob blob-b" />
+        <span className="blob blob-c" />
+      </div>
+
+      <header className="topbar">
+        <div className="brand">
+          <div className="brand-logo">🌱</div>
+          <div>
+            <h1>宝贝快长大</h1>
+            <p>每天一点点，长大一大步</p>
+          </div>
+        </div>
+
+        <div className="child-switch" role="tablist" aria-label="切换孩子">
+          {data.children.map((child) => (
+            <button
+              key={child.id}
+              type="button"
+              className={`child-chip ${child.id === activeChild.id ? 'active' : ''} tone-${child.color}`}
+              onClick={() => {
+                actions.switchChild(child.id)
+                setTab('home')
+              }}
+              aria-pressed={child.id === activeChild.id}
+            >
+              <span className="child-avatar">{child.avatar}</span>
+              <span className="child-name">{child.name}</span>
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className={`parent-entry ${holding ? 'holding' : ''}`}
+          onPointerDown={startHold}
+          onPointerUp={cancelHold}
+          onPointerLeave={cancelHold}
+          onContextMenu={(e) => e.preventDefault()}
+          title="长按 1 秒进入家长模式（Ctrl+Shift+P）"
+        >
+          <span className="parent-lock">🔒</span>
+          <span>{holding ? '继续按住…' : '家长模式'}</span>
+          <span className="hold-fill" />
+        </button>
+      </header>
+
+      <main className="page" key={tab}>
+        {tab === 'home' && (
+          <KidHome
+            onGoBadges={() => setTab('badges')}
+            onGoRewards={() => setTab('rewards')}
+            onGoWorks={() => setTab('works')}
+            onGoGoals={() => setTab('goals')}
+          />
+        )}
+        {tab === 'goals' && <GoalsPage />}
+        {tab === 'works' && <WorksGallery mode="child" />}
+        {tab === 'badges' && <BadgeWall />}
+        {tab === 'rewards' && <RewardsPage />}
+      </main>
+
+      <nav className="tabbar" aria-label="主导航">
+        {TABS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className={`tab-item ${tab === item.key ? 'active' : ''}`}
+            onClick={() => setTab(item.key)}
+            aria-current={tab === item.key}
+          >
+            <span className="tab-icon">{item.icon}</span>
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {toast && <div className="toast">{toast}</div>}
+      <Celebration />
+      {pinOpen && (
+        <PinGate
+          onSuccess={() => {
+            setPinOpen(false)
+            setParentOpen(true)
+          }}
+          onClose={() => setPinOpen(false)}
+        />
+      )}
+      {parentOpen && (
+        <ParentPanel
+          onClose={() => setParentOpen(false)}
+          onPreviewDisplay={() => {
+            setParentOpen(false)
+            setSnoozeUntil(0)
+            setDisplayMode(true)
+          }}
+        />
+      )}
+    </div>
+  )
+}

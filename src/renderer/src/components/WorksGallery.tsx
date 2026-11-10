@@ -1,0 +1,216 @@
+import { useState } from 'react'
+import type { Activity, Checkin, WorkGroup } from '@shared/types'
+import { useApp } from '../store'
+import { formatCN, timeLabel } from '../lib/date'
+import { workImageSrc } from '../lib/image'
+import { WORK_GROUPS, WORK_GROUP_ORDER } from '../lib/constants'
+import Modal from './Modal'
+
+type Filter = WorkGroup | 'all'
+
+function groupOf(activity?: Activity): WorkGroup {
+  return activity?.group ?? 'code'
+}
+
+export default function WorksGallery({
+  mode,
+  embedded = false
+}: {
+  mode: 'child' | 'parent'
+  embedded?: boolean
+}) {
+  const { data, activeChild, actions } = useApp()
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [zoomIndex, setZoomIndex] = useState<number | null>(null)
+  const [filter, setFilter] = useState<Filter>('all')
+
+  if (!data || !activeChild) return null
+
+  const activityMap = new Map(data.activities.map((activity) => [activity.id, activity]))
+  const works = data.checkins
+    .filter((checkin) => {
+      if (checkin.childId !== activeChild.id) return false
+      return activityMap.get(checkin.activityId)?.type === 'work'
+    })
+    .sort((a, b) => (a.date === b.date ? (a.at < b.at ? 1 : -1) : a.date < b.date ? 1 : -1))
+
+  const counts: Record<Filter, number> = {
+    all: works.length,
+    code: 0,
+    ai: 0,
+    art: 0
+  }
+  for (const work of works) {
+    counts[groupOf(activityMap.get(work.activityId))] += 1
+  }
+
+  const visible = filter === 'all' ? works : works.filter((work) => groupOf(activityMap.get(work.activityId)) === filter)
+
+  const selected = selectedId ? works.find((work) => work.id === selectedId) ?? null : null
+  const selectedActivity = selected ? activityMap.get(selected.activityId) : undefined
+  const selectedImages = selected?.images ?? []
+
+  const closeDetail = () => {
+    setSelectedId(null)
+    setZoomIndex(null)
+  }
+
+  const share = (work: Checkin) => {
+    if (work.shared) return
+    actions.shareWork(work.id)
+  }
+
+  const remove = (work: Checkin) => {
+    if (window.confirm('确定删除这个作品吗？对应的图片文件也会一起清理，且不可恢复。')) {
+      actions.deleteWorkCheckin(work.id)
+      closeDetail()
+    }
+  }
+
+  return (
+    <div className={embedded ? 'works-embedded' : 'works-page'}>
+      {!embedded && (
+        <section className="section-head row">
+          <div>
+            <h3>我的作品</h3>
+            <p>动手做出来的每一件小东西，都值得被收藏 · 作品任务不计入屏幕时间</p>
+          </div>
+          <span className="works-count">共 {works.length} 件</span>
+        </section>
+      )}
+      {embedded && (
+        <div className="panel-section-head">
+          <div>
+            <h3>{activeChild.name}的作品集</h3>
+            <p>点开可看大图和记录；作品任务不计入屏幕时间，也不与屏幕时间券相关</p>
+          </div>
+          <span className="works-count">共 {works.length} 件</span>
+        </div>
+      )}
+
+      {works.length > 0 && (
+        <div className="works-filters">
+          <button
+            type="button"
+            className={`filter-pill ${filter === 'all' ? 'active' : ''}`}
+            onClick={() => setFilter('all')}
+          >
+            全部 <em>{counts.all}</em>
+          </button>
+          {WORK_GROUP_ORDER.map((group) => (
+            <button
+              key={group}
+              type="button"
+              className={`filter-pill ${filter === group ? 'active' : ''}`}
+              onClick={() => setFilter(group)}
+            >
+              {WORK_GROUPS[group].emoji} {WORK_GROUPS[group].label} <em>{counts[group]}</em>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {visible.length === 0 ? (
+        <div className="empty-card">
+          {works.length === 0
+            ? mode === 'parent'
+              ? `${activeChild.name}还没有作品记录。可以鼓励孩子做一个编程小作品、问 AI 一个问题，或者画一幅画，再回来记录。`
+              : '还没有作品，去「今日打卡」点一个「动手创造」项目，记录你的第一个作品吧！'
+            : '这个方向还没有作品，换个分类看看，或者去创作一个吧～'}
+        </div>
+      ) : (
+        <div className="works-grid">
+          {visible.map((work) => {
+            const activity = activityMap.get(work.activityId)
+            const src = workImageSrc(work.images?.[0])
+            return (
+              <button key={work.id} type="button" className="work-card" onClick={() => setSelectedId(work.id)}>
+                <div className="work-thumb">
+                  {src ? (
+                    <img src={src} alt={work.note ?? activity?.name ?? '作品图片'} loading="lazy" />
+                  ) : (
+                    <span className="work-thumb-fallback">{activity?.emoji ?? '🛠️'}</span>
+                  )}
+                  {!work.images?.length && <span className="work-noimg">文字作品</span>}
+                  {work.images && work.images.length > 1 && (
+                    <span className="work-img-count">🖼 {work.images.length}</span>
+                  )}
+                  {work.shared && <span className="work-shared-tag">已展示</span>}
+                </div>
+                <div className="work-card-body">
+                  <strong>{work.note}</strong>
+                  <span>
+                    {formatCN(work.date)} · {activity?.name ?? '已删除项目'}
+                  </span>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {selected && (
+        <Modal
+          title={selectedActivity ? `作品 · ${selectedActivity.name}` : '作品详情'}
+          wide
+          onClose={closeDetail}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={closeDetail}>
+                关闭
+              </button>
+              {!selected.shared && (
+                <button type="button" className="btn btn-secondary" onClick={() => share(selected)}>
+                  🌟 展示给家人
+                </button>
+              )}
+              {mode === 'parent' && (
+                <button type="button" className="btn btn-danger" onClick={() => remove(selected)}>
+                  删除作品
+                </button>
+              )}
+            </>
+          }
+        >
+          <div className="work-detail">
+            {selectedImages.length > 0 ? (
+              <div className={`work-detail-images count-${selectedImages.length}`}>
+                {selectedImages.map((image, index) => (
+                  <button
+                    key={`${image.path}-${index}`}
+                    type="button"
+                    className="work-detail-image"
+                    onClick={() => setZoomIndex(index)}
+                    title="点击放大"
+                  >
+                    <img src={workImageSrc(image)} alt={`${selected.note ?? '作品'} 图片 ${index + 1}`} />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="work-detail-placeholder">
+                <span>{selectedActivity?.emoji ?? '🛠️'}</span>
+                <em>这次只记录了文字，没有配图</em>
+              </div>
+            )}
+            <blockquote className="work-quote">“{selected.note}”</blockquote>
+            <div className="work-detail-meta">
+              <span>
+                {formatCN(selected.date)} {timeLabel(selected.at)}
+              </span>
+              <span>{selectedActivity?.name ?? '已删除项目'}</span>
+              <span>{selected.by === 'parent' ? '家长代记' : '孩子自己记录'}</span>
+              {selected.shared && <span className="shared">已展示给家人</span>}
+            </div>
+          </div>
+
+          {zoomIndex !== null && selectedImages[zoomIndex] && (
+            <div className="work-zoom-overlay" onClick={() => setZoomIndex(null)}>
+              <img src={workImageSrc(selectedImages[zoomIndex])} alt="放大查看作品" />
+            </div>
+          )}
+        </Modal>
+      )}
+    </div>
+  )
+}

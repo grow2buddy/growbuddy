@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFEBCB" />
+      <stop offset="1" stop-color="#FFD8A4" />
+    </linearGradient>
+  </defs>
+
+  <rect x="16" y="16" width="992" height="992" rx="232" fill="url(#bg)" />
+  <circle cx="512" cy="568" r="360" fill="#FFCF97" opacity="0.55" />
+
+  <!-- 星座小星星 -->
+  <g fill="#FFC64D">
+    <path d="M 806 268 Q 818 300 850 312 Q 818 324 806 356 Q 794 324 762 312 Q 794 300 806 268 Z" />
+    <path d="M 214 336 Q 222 358 244 366 Q 222 374 214 396 Q 206 374 184 366 Q 206 358 214 336 Z" opacity="0.85" />
+    <circle cx="862" cy="452" r="14" opacity="0.8" />
+    <circle cx="170" cy="486" r="10" opacity="0.75" />
+  </g>
+
+  <!-- 耳朵 -->
+  <g>
+    <path
+      d="M 330 366 L 232 168 Q 224 136 258 150 L 442 260 Z"
+      fill="#E8803C"
+      stroke="#E8803C"
+      stroke-width="44"
+      stroke-linejoin="round"
+    />
+    <path d="M 322 320 L 268 198 Q 264 184 278 194 L 400 258 Z" fill="#FFBE9B" />
+    <path
+      d="M 694 366 L 792 168 Q 800 136 766 150 L 582 260 Z"
+      fill="#E8803C"
+      stroke="#E8803C"
+      stroke-width="44"
+      stroke-linejoin="round"
+    />
+    <path d="M 702 320 L 756 198 Q 760 184 746 194 L 624 258 Z" fill="#FFBE9B" />
+  </g>
+
+  <!-- 头部 -->
+  <ellipse cx="512" cy="592" rx="300" ry="290" fill="#F4903F" />
+  <ellipse cx="512" cy="602" rx="276" ry="268" fill="#F79C4F" />
+
+  <!-- 腮红 -->
+  <ellipse cx="336" cy="656" rx="46" ry="32" fill="#FFB08A" opacity="0.8" />
+  <ellipse cx="688" cy="656" rx="46" ry="32" fill="#FFB08A" opacity="0.8" />
+
+  <!-- 口鼻区域 -->
+  <ellipse cx="512" cy="684" rx="198" ry="146" fill="#FFF6E9" />
+
+  <!-- 眼睛 -->
+  <ellipse cx="404" cy="566" rx="42" ry="50" fill="#4B3126" />
+  <ellipse cx="620" cy="566" rx="42" ry="50" fill="#4B3126" />
+  <circle cx="390" cy="550" r="14" fill="#FFF6E9" opacity="0.95" />
+  <circle cx="606" cy="550" r="14" fill="#FFF6E9" opacity="0.95" />
+
+  <!-- 鼻子 -->
+  <path
+    d="M 512 636 Q 574 644 566 666 Q 550 694 512 700 Q 474 694 458 666 Q 450 644 512 636 Z"
+    fill="#4B3126"
+  />
+
+  <!-- 嘴巴 -->
+  <path
+    d="M 512 700 L 512 716 M 512 716 Q 482 746 458 718 M 512 716 Q 542 746 566 718"
+    stroke="#4B3126"
+    stroke-width="15"
+    stroke-linecap="round"
+    fill="none"
+  />
+</svg>

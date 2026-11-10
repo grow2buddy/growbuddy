@@ -1,0 +1,30 @@
+# 依赖
+node_modules/
+
+# 构建与打包产物
+out/
+release/
+dist/
+*.tsbuildinfo
+
+# 本地数据与缓存（应用数据默认存放在系统用户目录，这里再兜底一层）
+data.json
+data.backup.json
+works/
+*.log
+*.tmp
+
+# 环境变量与密钥
+.env
+.env.*
+!.env.example
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.trae/
+.DS_Store
+Thumbs.db
+
+# 构建时可能生成的临时配置
+electron.vite.config.*.mjs

@@ -1,0 +1,1888 @@
+import { useState } from 'react'
+import type {
+  Activity,
+  ActivityType,
+  BadgeRule,
+  BadgeTier,
+  Category,
+  Child,
+  Goal,
+  GoalMilestone,
+  Reward,
+  RewardType,
+  RuleType,
+  WorkGroup
+} from '@shared/types'
+import { useApp } from '../store'
+import { balanceOf } from '../lib/badges'
+import {
+  CATEGORIES,
+  ACTIVITY_TYPE_LABEL,
+  AVATARS,
+  AVATAR_COLORS,
+  RULE_TYPE_LABEL,
+  WORK_GROUPS,
+  WORK_GROUP_ORDER
+} from '../lib/constants'
+import { addDays, dateKey, formatCN, timeLabel, todayKey, uid, weekdayCN } from '../lib/date'
+import { GOAL_STATUS_LABEL, goalPercent, goalsOf } from '../lib/goals'
+import { isElectron } from '../lib/storage'
+import Modal from './Modal'
+import WorkCheckinModal from './WorkCheckinModal'
+import WorksGallery from './WorksGallery'
+
+type PanelTab =
+  | 'checkin'
+  | 'children'
+  | 'activities'
+  | 'goals'
+  | 'works'
+  | 'badges'
+  | 'rewards'
+  | 'medals'
+  | 'settings'
+
+const TABS: { key: PanelTab; label: string; icon: string }[] = [
+  { key: 'checkin', label: '打卡管理', icon: '✅' },
+  { key: 'children', label: '孩子档案', icon: '🧒' },
+  { key: 'activities', label: '打卡项目', icon: '🎯' },
+  { key: 'goals', label: '我的目标', icon: '🏁' },
+  { key: 'works', label: '作品集', icon: '🖼️' },
+  { key: 'badges', label: '勋章规则', icon: '🏅' },
+  { key: 'rewards', label: '奖励库', icon: '🎁' },
+  { key: 'medals', label: '勋章调整', icon: '🪙' },
+  { key: 'settings', label: '设置', icon: '⚙️' }
+]
+
+const ACTIVITY_EMOJIS = ['📚', '⚽', '🪥', '🧹', '🎨', '🎹', '🏊', '🚴', '🧩', '🌱', '🍎', '🐶']
+const REWARD_EMOJIS = ['🎁', '🎬', '📚', '🧺', '🍿', '📺', '📱', '🎮', '🍦', '🚲', '🎨', '⚽']
+const RULE_TYPES: RuleType[] = [
+  'total',
+  'streak',
+  'activity',
+  'fullWeek',
+  'weeklyGoals',
+  'workTotal',
+  'workWeeks',
+  'workShared',
+  'workGroup',
+  'goalTotal'
+]
+const TIERS: { key: BadgeTier; label: string }[] = [
+  { key: 'bronze', label: '铜章' },
+  { key: 'silver', label: '银章' },
+  { key: 'gold', label: '金章' },
+  { key: 'rainbow', label: '彩虹章' }
+]
+
+export default function ParentPanel({
+  onClose,
+  onPreviewDisplay
+}: {
+  onClose: () => void
+  onPreviewDisplay: () => void
+}) {
+  const { data, activeChild, actions } = useApp()
+  const [tab, setTab] = useState<PanelTab>('checkin')
+  const [date, setDate] = useState(todayKey())
+  const [childDraft, setChildDraft] = useState<Child | null>(null)
+  const [activityDraft, setActivityDraft] = useState<Activity | null>(null)
+  const [workDraft, setWorkDraft] = useState<Activity | null>(null)
+  const [ruleDraft, setRuleDraft] = useState<BadgeRule | null>(null)
+  const [rewardDraft, setRewardDraft] = useState<Reward | null>(null)
+  const [goalDraft, setGoalDraft] = useState<Goal | null>(null)
+  const [goalBadgeOn, setGoalBadgeOn] = useState(false)
+  const [goalBadgeName, setGoalBadgeName] = useState('')
+  const [goalBadgeEmoji, setGoalBadgeEmoji] = useState('🏆')
+  const [adjustMode, setAdjustMode] = useState<'minus' | 'plus'>('minus')
+  const [adjustAmount, setAdjustAmount] = useState(1)
+  const [adjustReason, setAdjustReason] = useState('')
+  const [pinDraft, setPinDraft] = useState('')
+  const [holidayDraft, setHolidayDraft] = useState('')
+
+  if (!data || !activeChild) return null
+
+  const activities = data.activities.filter((a) => !a.archived)
+  const isoToday = todayKey()
+  const display = data.settings.display
+  const medalStats = balanceOf(data, activeChild.id)
+  const childGoals = goalsOf(data, activeChild.id).sort((a, b) => {
+    if (a.status !== b.status) {
+      const order = { active: 0, done: 1, abandoned: 2 }
+      return order[a.status] - order[b.status]
+    }
+    return a.endDate < b.endDate ? -1 : 1
+  })
+  const adjustments = data.medalAdjustments
+    .filter((item) => item.childId === activeChild.id)
+    .sort((a, b) => (a.at < b.at ? 1 : -1))
+
+  const addHoliday = () => {
+    if (!holidayDraft) return
+    if (display.holidays.includes(holidayDraft)) {
+      actions.showToast('这个日期已经在假期列表里啦')
+      return
+    }
+    actions.updateDisplay({ holidays: [...display.holidays, holidayDraft].sort() })
+    setHolidayDraft('')
+  }
+
+  const removeHoliday = (day: string) => {
+    actions.updateDisplay({ holidays: display.holidays.filter((item) => item !== day) })
+  }
+
+  const saveChildDraft = () => {
+    if (!childDraft) return
+    if (!childDraft.name.trim()) {
+      actions.showToast('宝贝的小名不能为空哦')
+      return
+    }
+    if (childDraft.id) {
+      actions.updateChild(childDraft.id, {
+        name: childDraft.name.trim(),
+        avatar: childDraft.avatar,
+        color: childDraft.color
+      })
+      actions.showToast('孩子档案已更新')
+    } else {
+      actions.addChild({
+        name: childDraft.name.trim(),
+        avatar: childDraft.avatar,
+        color: childDraft.color
+      })
+    }
+    setChildDraft(null)
+  }
+
+  const tryDeleteChild = (child: Child) => {
+    const checkins = data.checkins.filter((c) => c.childId === child.id).length
+    const awards = data.awards.filter((a) => a.childId === child.id).length
+    const redemptions = data.redemptions.filter((r) => r.childId === child.id).length
+    const adjustmentsCount = data.medalAdjustments.filter((item) => item.childId === child.id).length
+    const worksCount = data.checkins.filter(
+      (checkin) =>
+        checkin.childId === child.id &&
+        data.activities.find((activity) => activity.id === checkin.activityId)?.type === 'work'
+    ).length
+    const confirmed = window.confirm(
+      `确定删除「${child.name}」的档案吗？\n将同时移除 ${checkins} 条打卡记录（含 ${worksCount} 个作品及截图文件）、${awards} 枚勋章、${redemptions} 条兑换记录、${adjustmentsCount} 条勋章调整记录，且不可恢复。`
+    )
+    if (confirmed) actions.deleteChild(child.id)
+  }
+
+  const saveActivityDraft = () => {
+    if (!activityDraft) return
+    if (!activityDraft.name.trim()) {
+      actions.showToast('项目名称不能为空')
+      return
+    }
+    const requestedGoal = Number(activityDraft.weeklyGoal) || 0
+    const weeklyGoal = Math.min(21, Math.max(1, requestedGoal))
+    actions.saveActivity({
+      ...activityDraft,
+      id: activityDraft.id || uid('act'),
+      name: activityDraft.name.trim(),
+      weeklyGoal
+    })
+    if (weeklyGoal !== requestedGoal) {
+      actions.showToast(`每周目标需在 1～21 次之间，已调整为 ${weeklyGoal} 次`)
+    }
+    setActivityDraft(null)
+  }
+
+  const saveRuleDraft = () => {
+    if (!ruleDraft) return
+    if (!ruleDraft.name.trim()) {
+      actions.showToast('勋章名称不能为空')
+      return
+    }
+    if (ruleDraft.type === 'activity' && !ruleDraft.activityId) {
+      actions.showToast('请选择一个打卡项目')
+      return
+    }
+    const requestedThreshold = Number(ruleDraft.threshold) || 0
+    const threshold = Math.min(365, Math.max(1, requestedThreshold))
+    actions.saveRule({
+      ...ruleDraft,
+      id: ruleDraft.id || uid('rule'),
+      name: ruleDraft.name.trim(),
+      threshold,
+      enabled: ruleDraft.enabled
+    })
+    if (threshold !== requestedThreshold) {
+      actions.showToast(`达成次数需在 1～365 之间，已调整为 ${threshold}`)
+    }
+    setRuleDraft(null)
+  }
+
+  const tryDeleteRule = (rule: BadgeRule) => {
+    const awarded = data.awards.some((a) => a.ruleId === rule.id)
+    if (awarded) {
+      actions.showToast('已经有宝贝获得这枚勋章了，可以先停用它')
+      return
+    }
+    if (window.confirm(`确定删除勋章「${rule.name}」吗？`)) {
+      actions.deleteRule(rule.id)
+    }
+  }
+
+  const saveRewardDraft = () => {
+    if (!rewardDraft) return
+    const name = rewardDraft.name.trim()
+    if (!name) {
+      actions.showToast('奖励名称不能为空')
+      return
+    }
+    const requestedCost = Math.round(Number(rewardDraft.cost) || 0)
+    const cost = Math.min(99, Math.max(1, requestedCost))
+    let device: string | undefined
+    let minutes: number | undefined
+    if (rewardDraft.type === 'screen') {
+      device = rewardDraft.device?.trim()
+      if (!device) {
+        actions.showToast('请填写屏幕时间对应的设备')
+        return
+      }
+      const requestedMinutes = Math.round(Number(rewardDraft.minutes) || 0)
+      minutes = Math.min(240, Math.max(1, requestedMinutes))
+      if (minutes !== requestedMinutes) {
+        actions.showToast(`屏幕时间需在 1～240 分钟之间，已调整为 ${minutes} 分钟`)
+      }
+    }
+    actions.saveReward({
+      ...rewardDraft,
+      id: rewardDraft.id || uid('reward'),
+      name,
+      cost,
+      device,
+      minutes
+    })
+    if (cost !== requestedCost && rewardDraft.type !== 'screen') {
+      actions.showToast(`所需勋章需在 1～99 枚之间，已调整为 ${cost} 枚`)
+    }
+    setRewardDraft(null)
+  }
+
+  const openNewGoal = () => {
+    const now = new Date().toISOString()
+    setGoalDraft({
+      id: '',
+      childId: activeChild.id,
+      name: '',
+      description: '',
+      category: 'reading',
+      startDate: isoToday,
+      endDate: addDays(isoToday, 30),
+      target: 3,
+      unit: '本',
+      progress: 0,
+      status: 'active',
+      milestones: [],
+      stepPerCheckin: 1,
+      createdAt: now,
+      updatedAt: now,
+      history: []
+    })
+    setGoalBadgeOn(false)
+    setGoalBadgeName('')
+    setGoalBadgeEmoji('🏆')
+  }
+
+  const openEditGoal = (goal: Goal) => {
+    const rule = goal.badgeRuleId ? data.rules.find((item) => item.id === goal.badgeRuleId) : undefined
+    setGoalDraft({
+      ...goal,
+      milestones: goal.milestones ?? [],
+      history: goal.history ?? []
+    })
+    setGoalBadgeOn(Boolean(goal.badgeRuleId))
+    setGoalBadgeName(rule?.name ?? `${goal.name}达成`)
+    setGoalBadgeEmoji(rule?.emoji ?? '🏆')
+  }
+
+  const addMilestone = () => {
+    setGoalDraft((draft) =>
+      draft
+        ? {
+            ...draft,
+            milestones: [
+              ...(draft.milestones ?? []),
+              {
+                id: uid('ms'),
+                title: '',
+                at: Math.min(Math.max(1, draft.target), (draft.milestones?.length ?? 0) + 1)
+              }
+            ]
+          }
+        : draft
+    )
+  }
+
+  const updateMilestone = (id: string, patch: Partial<GoalMilestone>) => {
+    setGoalDraft((draft) =>
+      draft
+        ? {
+            ...draft,
+            milestones: (draft.milestones ?? []).map((item) => (item.id === id ? { ...item, ...patch } : item))
+          }
+        : draft
+    )
+  }
+
+  const removeMilestone = (id: string) => {
+    setGoalDraft((draft) =>
+      draft ? { ...draft, milestones: (draft.milestones ?? []).filter((item) => item.id !== id) } : draft
+    )
+  }
+
+  const saveGoalDraft = () => {
+    if (!goalDraft) return
+    const name = goalDraft.name.trim()
+    if (!name) {
+      actions.showToast('目标名称不能为空')
+      return
+    }
+    if (!goalDraft.startDate || !goalDraft.endDate) {
+      actions.showToast('请选择目标的起止日期')
+      return
+    }
+    if (goalDraft.endDate < goalDraft.startDate) {
+      actions.showToast('结束日期不能早于开始日期')
+      return
+    }
+    const target = Math.min(999, Math.max(1, Math.round(Number(goalDraft.target) || 0)))
+    const progress = Math.min(target, Math.max(0, Math.round(Number(goalDraft.progress) || 0)))
+    const id = goalDraft.id || uid('goal')
+    const milestones = (goalDraft.milestones ?? [])
+      .filter((item) => item.title.trim())
+      .map((item) => ({
+        ...item,
+        title: item.title.trim(),
+        at: Math.min(target, Math.max(1, Math.round(Number(item.at) || 1)))
+      }))
+      .sort((a, b) => a.at - b.at)
+    const badgeRuleId = goalBadgeOn ? goalDraft.badgeRuleId || `rule_goal_${id}` : undefined
+
+    actions.saveGoal(
+      {
+        ...goalDraft,
+        id,
+        name,
+        description: goalDraft.description?.trim() || undefined,
+        target,
+        progress,
+        unit: goalDraft.unit.trim() || '次',
+        milestones,
+        badgeRuleId,
+        updatedAt: new Date().toISOString(),
+        history: goalDraft.history ?? []
+      },
+      goalBadgeOn
+        ? { name: goalBadgeName.trim() || `${name}达成`, emoji: goalBadgeEmoji.trim() || '🏆' }
+        : undefined
+    )
+    setGoalDraft(null)
+  }
+
+  const tryAbandonGoal = (goal: Goal) => {
+    const confirmed = window.confirm(
+      `确定放弃「${goal.name}」吗？\n放弃后不再出现在孩子的进行中目标里，进度记录会保留。`
+    )
+    if (confirmed) actions.abandonGoal(goal.id)
+  }
+
+  const tryDeleteGoal = (goal: Goal) => {
+    const confirmed = window.confirm(
+      `确定删除目标「${goal.name}」吗？\n进度记录和它的专属勋章会一起删除，且不可恢复。`
+    )
+    if (confirmed) actions.deleteGoal(goal.id)
+  }
+
+  const submitAdjust = () => {
+    const amount = Math.abs(Math.round(Number(adjustAmount) || 0))
+    if (amount <= 0) {
+      actions.showToast('请输入要调整的勋章数量')
+      return
+    }
+    const ok = actions.adjustMedals({
+      amount: adjustMode === 'minus' ? -amount : amount,
+      reason: adjustReason
+    })
+    if (ok) {
+      setAdjustAmount(1)
+      setAdjustReason('')
+    }
+  }
+
+  const savePin = () => {
+    if (!/^\d{4}$/.test(pinDraft)) {
+      actions.showToast('PIN 需要是 4 位数字')
+      return
+    }
+    actions.updateSettings({ parentPin: pinDraft })
+    setPinDraft('')
+    actions.showToast('家长 PIN 已更新')
+  }
+
+  const toggleAutoLaunch = async () => {
+    const next = !data.settings.autoLaunch
+    if (!isElectron() || !window.babyAPI) {
+      actions.showToast('当前是网页预览，安装版才支持开机自启')
+      return
+    }
+    const packaged = await window.babyAPI.isPackaged()
+    if (!packaged) {
+      actions.showToast('开发模式不写入真实启动项，安装版才生效')
+      return
+    }
+    const actual = await window.babyAPI.setAutoLaunch(next)
+    actions.updateSettings({ autoLaunch: actual })
+    if (actual !== next) {
+      actions.showToast('系统启动项修改失败，请稍后重试')
+    } else {
+      actions.showToast(actual ? '已开启开机自启，开机后静默进入托盘' : '已关闭开机自启')
+    }
+  }
+
+  return (
+    <div className="parent-panel">
+      <header className="panel-head">
+        <div className="panel-title">
+          <span className="panel-icon">🧑‍🚀</span>
+          <div>
+            <h2>家长中心</h2>
+            <p>管理打卡、项目、勋章与数据</p>
+          </div>
+        </div>
+        <div className="panel-head-right">
+          <label className="child-select">
+            <span>当前孩子</span>
+            <select value={activeChild.id} onChange={(e) => actions.switchChild(e.target.value)}>
+              {data.children.map((child) => (
+                <option key={child.id} value={child.id}>
+                  {child.avatar} {child.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            返回孩子界面
+          </button>
+        </div>
+      </header>
+
+      <nav className="panel-tabs">
+        {TABS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className={`panel-tab ${tab === item.key ? 'active' : ''}`}
+            onClick={() => setTab(item.key)}
+          >
+            <span>{item.icon}</span>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      <div className="panel-body">
+        {tab === 'checkin' && (
+          <section className="panel-section">
+            <div className="panel-section-head">
+              <div>
+                <h3>帮孩子打卡 / 补记</h3>
+                <p>历史打卡记录不可修改，只能补记；扣减勋章请到「勋章调整」</p>
+              </div>
+              <div className="date-nav">
+                <button type="button" className="icon-btn" onClick={() => setDate(addDays(date, -1))} aria-label="前一天">
+                  ‹
+                </button>
+                <input type="date" value={date} max={isoToday} onChange={(e) => setDate(e.target.value || isoToday)} />
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setDate(addDays(date, 1))}
+                  disabled={date >= isoToday}
+                  aria-label="后一天"
+                >
+                  ›
+                </button>
+                <button type="button" className="btn btn-ghost small" onClick={() => setDate(isoToday)}>
+                  今天
+                </button>
+              </div>
+            </div>
+            <p className="panel-note">
+              {formatCN(date)} · {weekdayCN(date)}
+              {date !== isoToday && ' · 正在补记过去的日子'}
+            </p>
+
+            <ul className="manage-list">
+              {activities.map((activity) => {
+                const record = data.checkins.find(
+                  (c) => c.childId === activeChild.id && c.activityId === activity.id && c.date === date
+                )
+                return (
+                  <li key={activity.id} className="manage-row">
+                    <span className="manage-emoji">{activity.emoji}</span>
+                    <div className="manage-body">
+                      <strong>
+                        {activity.name}
+                        {activity.type === 'work' && <span className="work-type-tag">作品</span>}
+                      </strong>
+                      <span>
+                        {CATEGORIES[activity.category].label} · {ACTIVITY_TYPE_LABEL[activity.type]}
+                        {activity.type === 'work' && `（${WORK_GROUPS[activity.group ?? 'code'].label}）`} ·
+                        每周目标 {activity.weeklyGoal} 次
+                      </span>
+                    </div>
+                    {record ? (
+                      <div className="manage-actions">
+                        <span className="status-done">已完成</span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-secondary small"
+                        onClick={() => {
+                          if (activity.type === 'work') {
+                            setWorkDraft(activity)
+                            return
+                          }
+                          actions.checkin(activity.id, date, 'parent')
+                        }}
+                      >
+                        {date === isoToday ? '代打卡' : '补记'}
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )}
+
+        {tab === 'works' && (
+          <section className="panel-section">
+            <WorksGallery mode="parent" embedded />
+          </section>
+        )}
+
+        {tab === 'children' && (
+          <section className="panel-section">
+            <div className="panel-section-head">
+              <div>
+                <h3>孩子档案</h3>
+                <p>每个孩子拥有独立的打卡、勋章和兑换记录</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary small"
+                onClick={() => setChildDraft({ id: '', name: '', avatar: '🐻', color: 'sky', createdAt: '' })}
+              >
+                + 添加孩子
+              </button>
+            </div>
+            <div className="child-manage-grid">
+              {data.children.map((child) => (
+                <div key={child.id} className={`child-manage-card tone-${child.color}`}>
+                  <span className="child-manage-avatar">{child.avatar}</span>
+                  <strong>{child.name}</strong>
+                  <span className="child-manage-meta">
+                    累计打卡 {data.checkins.filter((c) => c.childId === child.id).length} 次
+                  </span>
+                  <button type="button" className="btn btn-ghost small" onClick={() => setChildDraft(child)}>
+                    编辑
+                  </button>
+                  <button type="button" className="btn btn-ghost small child-delete" onClick={() => tryDeleteChild(child)}>
+                    删除
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {tab === 'activities' && (
+          <section className="panel-section">
+            <div className="panel-section-head">
+              <div>
+                <h3>课外打卡项目</h3>
+                <p>行为型（阅读、运动、习惯、家务、才艺）与作品型（动手创造）共用打卡与勋章</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary small"
+                onClick={() =>
+                  setActivityDraft({
+                    id: '',
+                    name: '',
+                    emoji: '🏃',
+                    category: 'sport',
+                    type: 'behavior',
+                    weeklyGoal: 3
+                  })
+                }
+              >
+                + 添加项目
+              </button>
+            </div>
+
+            <ul className="manage-list">
+              {activities.map((activity) => (
+                <li key={activity.id} className="manage-row">
+                  <span className="manage-emoji">{activity.emoji}</span>
+                  <div className="manage-body">
+                    <strong>
+                      {activity.name}
+                      {activity.type === 'work' && <span className="work-type-tag">作品</span>}
+                    </strong>
+                    <span>
+                      {CATEGORIES[activity.category].label} · {ACTIVITY_TYPE_LABEL[activity.type]} · 每周目标{' '}
+                      {activity.weeklyGoal} 次
+                    </span>
+                  </div>
+                  <div className="manage-actions">
+                    <button type="button" className="btn btn-ghost small" onClick={() => setActivityDraft(activity)}>
+                      编辑
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger small"
+                      onClick={() => {
+                        if (window.confirm(`删除「${activity.name}」？历史打卡记录会保留。`)) {
+                          actions.archiveActivity(activity.id)
+                        }
+                      }}
+                    >
+                      删除
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {tab === 'goals' && (
+          <section className="panel-section">
+            <div className="panel-section-head">
+              <div>
+                <h3>目标管理 · {activeChild.name}</h3>
+                <p>长周期、有终点；不参与每周目标统计，也不产生屏幕时间券</p>
+              </div>
+              <button type="button" className="btn btn-primary small" onClick={openNewGoal}>
+                + 新建目标
+              </button>
+            </div>
+
+            {childGoals.length === 0 ? (
+              <div className="empty-card">
+                还没有目标。可以给孩子设一个“读完 3 本绘本”这样的小目标，一步一步来。
+              </div>
+            ) : (
+              <ul className="manage-list">
+                {childGoals.map((goal) => {
+                  const category = CATEGORIES[goal.category]
+                  const activity = data.activities.find((item) => item.id === goal.boundActivityId)
+                  const rule = goal.badgeRuleId ? data.rules.find((item) => item.id === goal.badgeRuleId) : undefined
+                  const percent = goalPercent(goal)
+                  const active = goal.status === 'active'
+                  return (
+                    <li key={goal.id} className={`manage-row goal-manage-row ${active ? '' : 'muted'}`}>
+                      <span className="manage-emoji">{category.emoji}</span>
+                      <div className="manage-body">
+                        <strong>
+                          {goal.name}
+                          <span className={`goal-status-tag ${goal.status}`}>{GOAL_STATUS_LABEL[goal.status]}</span>
+                        </strong>
+                        <span>
+                          {category.label} · {formatCN(goal.startDate)} – {formatCN(goal.endDate)} · 进度{' '}
+                          {goal.progress}/{goal.target} {goal.unit}
+                        </span>
+                        <span>
+                          {activity
+                            ? `绑定「${activity.emoji} ${activity.name}」：每次打卡 +${goal.stepPerCheckin ?? 1}`
+                            : '未绑定打卡项目（手动推进）'}
+                          {rule ? ` · 专属勋章 ${rule.emoji} ${rule.name}` : ''}
+                        </span>
+                        <div className="mini-bar goal-manage-bar">
+                          <i style={{ width: `${percent}%` }} />
+                        </div>
+                        <details className="goal-history-toggle">
+                          <summary>进度历史（{goal.history.length}）</summary>
+                          {goal.history.length === 0 ? (
+                            <p className="form-hint">还没有推进记录</p>
+                          ) : (
+                            <ul className="goal-history">
+                              {[...goal.history]
+                                .sort((a, b) => (a.date === b.date ? (a.at < b.at ? 1 : -1) : a.date < b.date ? 1 : -1))
+                                .map((item) => (
+                                  <li key={item.id} className="goal-history-item">
+                                    <span className="goal-history-plus">+{item.amount}</span>
+                                    <div className="goal-history-body">
+                                      <strong>{item.note ?? '前进了一步'}</strong>
+                                      <span>
+                                        {formatCN(item.date)} ·{' '}
+                                        {item.by === 'checkin' ? '打卡自动' : item.by === 'parent' ? '家长记录' : '孩子记录'}{' '}
+                                        · 累计 {item.at}/{goal.target}
+                                      </span>
+                                    </div>
+                                  </li>
+                                ))}
+                            </ul>
+                          )}
+                        </details>
+                      </div>
+                      <div className="manage-actions">
+                        {active && goal.progress < goal.target && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary small"
+                            onClick={() => actions.addGoalProgress(goal.id, { by: 'parent' })}
+                          >
+                            推进 +1
+                          </button>
+                        )}
+                        {active && goal.progress >= goal.target && (
+                          <button
+                            type="button"
+                            className="btn btn-primary small"
+                            onClick={() => actions.completeGoal(goal.id, 'parent')}
+                          >
+                            标记完成
+                          </button>
+                        )}
+                        <button type="button" className="btn btn-ghost small" onClick={() => openEditGoal(goal)}>
+                          编辑
+                        </button>
+                        {active && (
+                          <button type="button" className="btn btn-ghost small" onClick={() => tryAbandonGoal(goal)}>
+                            放弃
+                          </button>
+                        )}
+                        <button type="button" className="btn btn-danger small" onClick={() => tryDeleteGoal(goal)}>
+                          删除
+                        </button>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {tab === 'badges' && (
+          <section className="panel-section">
+            <div className="panel-section-head">
+              <div>
+                <h3>勋章规则</h3>
+                <p>达到条件会自动颁发，修改规则后会为满足条件的孩子补发</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary small"
+                onClick={() =>
+                  setRuleDraft({
+                    id: '',
+                    name: '',
+                    emoji: '🎖️',
+                    description: '',
+                    type: 'total',
+                    threshold: 20,
+                    tier: 'silver',
+                    enabled: true
+                  })
+                }
+              >
+                + 添加勋章
+              </button>
+            </div>
+
+            <ul className="manage-list">
+              {data.rules.map((rule) => (
+                <li key={rule.id} className={`manage-row ${rule.enabled ? '' : 'muted'}`}>
+                  <span className={`manage-emoji tier-${rule.tier}`}>{rule.emoji}</span>
+                  <div className="manage-body">
+                    <strong>
+                      {rule.name}
+                      {!rule.enabled && <span className="muted-tag">已停用</span>}
+                    </strong>
+                    <span>
+                      {RULE_TYPE_LABEL[rule.type]} · {rule.threshold}
+                      {rule.type === 'activity' &&
+                        ` 次（${data.activities.find((a) => a.id === rule.activityId)?.name ?? '已删除项目'}）`}
+                      {rule.type === 'workGroup' &&
+                        ` 个（${WORK_GROUPS[rule.group ?? 'art'].label}）`}
+                      {rule.type === 'goalDone' &&
+                        `（${data.goals.find((goal) => goal.id === rule.goalId)?.name ?? '目标已删除'}）`}
+                    </span>
+                  </div>
+                  <div className="manage-actions">
+                    <button
+                      type="button"
+                      className={`switch ${rule.enabled ? 'on' : ''}`}
+                      role="switch"
+                      aria-checked={rule.enabled}
+                      aria-label={`${rule.name} 启用状态`}
+                      onClick={() => actions.saveRule({ ...rule, enabled: !rule.enabled })}
+                    >
+                      <span />
+                    </button>
+                    <button type="button" className="btn btn-ghost small" onClick={() => setRuleDraft(rule)}>
+                      编辑
+                    </button>
+                    <button type="button" className="btn btn-danger small" onClick={() => tryDeleteRule(rule)}>
+                      删除
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {tab === 'rewards' && (
+          <section className="panel-section">
+            <div className="panel-section-head">
+              <div>
+                <h3>奖励库</h3>
+                <p>实物/活动奖励和屏幕时间奖励共用同一个列表，孩子兑换时直接选用</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary small"
+                onClick={() =>
+                  setRewardDraft({
+                    id: '',
+                    name: '',
+                    emoji: '🎁',
+                    type: 'item',
+                    cost: 2,
+                    device: '',
+                    minutes: 20
+                  })
+                }
+              >
+                + 添加奖励
+              </button>
+            </div>
+
+            <ul className="manage-list">
+              {data.rewards
+                .filter((reward) => !reward.archived)
+                .map((reward) => (
+                  <li key={reward.id} className="manage-row">
+                    <span className="manage-emoji">{reward.emoji}</span>
+                    <div className="manage-body">
+                      <strong>{reward.name}</strong>
+                      <span>
+                        {reward.type === 'screen'
+                          ? `屏幕时间 · ${reward.device ?? '设备'} ${reward.minutes ?? 0} 分钟`
+                          : '实物 / 活动奖励'}{' '}
+                        · {reward.cost} 枚勋章
+                      </span>
+                    </div>
+                    <div className="manage-actions">
+                      <button type="button" className="btn btn-ghost small" onClick={() => setRewardDraft(reward)}>
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger small"
+                        onClick={() => {
+                          if (window.confirm(`删除奖励「${reward.name}」？历史兑换记录会保留。`)) {
+                            actions.archiveReward(reward.id)
+                          }
+                        }}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </li>
+                ))}
+            </ul>
+          </section>
+        )}
+
+        {tab === 'medals' && (
+          <section className="panel-section">
+            <div className="panel-section-head">
+              <div>
+                <h3>勋章调整</h3>
+                <p>扣减或奖励额外勋章，都会写清原因并留下记录，孩子也能在勋章墙看到</p>
+              </div>
+              <span className="balance-pill">
+                当前 {activeChild.avatar} {activeChild.name}：{medalStats.balance} 枚
+              </span>
+            </div>
+
+            <div className="medal-adjust-card">
+              <div className="adjust-mode" role="tablist" aria-label="调整方向">
+                <button
+                  type="button"
+                  className={`adjust-mode-btn ${adjustMode === 'minus' ? 'active minus' : ''}`}
+                  onClick={() => setAdjustMode('minus')}
+                >
+                  扣减勋章
+                </button>
+                <button
+                  type="button"
+                  className={`adjust-mode-btn ${adjustMode === 'plus' ? 'active plus' : ''}`}
+                  onClick={() => setAdjustMode('plus')}
+                >
+                  奖励勋章
+                </button>
+              </div>
+
+              <div className="adjust-form">
+                <div className="form-field small-field">
+                  <label htmlFor="adjust-amount">数量</label>
+                  <input
+                    id="adjust-amount"
+                    type="number"
+                    min={1}
+                    max={adjustMode === 'minus' ? Math.max(1, medalStats.balance) : 99}
+                    value={adjustAmount}
+                    onChange={(e) => setAdjustAmount(Number(e.target.value))}
+                  />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="adjust-reason">原因</label>
+                  <input
+                    id="adjust-reason"
+                    value={adjustReason}
+                    maxLength={40}
+                    placeholder={
+                      adjustMode === 'minus'
+                        ? '例如：今天对奶奶发脾气'
+                        : '例如：主动帮妈妈收拾餐桌'
+                    }
+                    onChange={(e) => setAdjustReason(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className={`btn ${adjustMode === 'minus' ? 'btn-danger' : 'btn-primary'}`}
+                  onClick={submitAdjust}
+                >
+                  {adjustMode === 'minus' ? '确认扣减' : '确认奖励'}
+                </button>
+              </div>
+              <p className="form-hint">
+                当前余额 {medalStats.balance} 枚，扣减不能超过余额。此操作在家长 PIN 验证后可进入。
+              </p>
+            </div>
+
+            <h4 className="adjust-log-title">调整记录 · {activeChild.name}</h4>
+            {adjustments.length === 0 ? (
+              <div className="empty-card">还没有勋章调整记录。孩子可以在勋章墙看到这里的每一次调整。</div>
+            ) : (
+              <ul className="adjust-list">
+                {adjustments.map((item) => (
+                  <li key={item.id} className="adjust-item">
+                    <span className={`adjust-amount ${item.amount > 0 ? 'plus' : 'minus'}`}>
+                      {item.amount > 0 ? `+${item.amount}` : item.amount}
+                    </span>
+                    <div className="adjust-body">
+                      <strong>{item.reason}</strong>
+                      <span>
+                        {formatCN(dateKey(new Date(item.at)))} {timeLabel(item.at)} · 操作人：家长
+                      </span>
+                    </div>
+                    <span className="adjust-child">{activeChild.avatar}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {tab === 'settings' && (
+          <section className="panel-section">
+            <div className="panel-section-head">
+              <div>
+                <h3>设置</h3>
+                <p>家长 PIN、开机自启与本地数据管理</p>
+              </div>
+            </div>
+
+            <div className="settings-card">
+              <div className="settings-row">
+                <div>
+                  <strong>家长 PIN</strong>
+                  <p>用于进入家长中心、登记兑换、核销额度与勋章调整，默认 1234</p>
+                </div>
+                <div className="settings-inline">
+                  <input
+                    className="pin-input"
+                    inputMode="numeric"
+                    maxLength={4}
+                    placeholder="新的 4 位 PIN"
+                    value={pinDraft}
+                    onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  />
+                  <button type="button" className="btn btn-secondary small" onClick={savePin}>
+                    保存
+                  </button>
+                </div>
+              </div>
+
+              <div className="settings-row">
+                <div>
+                  <strong>开机自启</strong>
+                  <p>开机后静默进入托盘，不弹窗口；安装版生效</p>
+                </div>
+                <button
+                  type="button"
+                  className={`switch ${data.settings.autoLaunch ? 'on' : ''}`}
+                  role="switch"
+                  aria-checked={data.settings.autoLaunch}
+                  onClick={() => void toggleAutoLaunch()}
+                >
+                  <span />
+                </button>
+              </div>
+
+              <div className="settings-row">
+                <div>
+                  <strong>展示模式 / 成长看板</strong>
+                  <p>到点后自动全屏展示今日打卡与勋章进度，可长按退出</p>
+                </div>
+                <button
+                  type="button"
+                  className={`switch ${display.enabled ? 'on' : ''}`}
+                  role="switch"
+                  aria-checked={display.enabled}
+                  onClick={() => actions.updateDisplay({ enabled: !display.enabled })}
+                >
+                  <span />
+                </button>
+              </div>
+
+              {display.enabled && (
+                <>
+                  <div className="settings-row sub">
+                    <div>
+                      <strong>工作日显示时间</strong>
+                      <p>周一至周五到这个时间后自动进入看板</p>
+                    </div>
+                    <input
+                      type="time"
+                      className="num-input"
+                      value={display.weekdayStart}
+                      onChange={(e) => actions.updateDisplay({ weekdayStart: e.target.value || '16:30' })}
+                    />
+                  </div>
+
+                  <div className="settings-row sub">
+                    <div>
+                      <strong>周末与假期全天显示</strong>
+                      <p>周末和法定假日的任何时间都进入看板</p>
+                    </div>
+                    <button
+                      type="button"
+                      className={`switch ${display.holidayAllDay ? 'on' : ''}`}
+                      role="switch"
+                      aria-checked={display.holidayAllDay}
+                      onClick={() => actions.updateDisplay({ holidayAllDay: !display.holidayAllDay })}
+                    >
+                      <span />
+                    </button>
+                  </div>
+
+                  <div className="settings-row sub">
+                    <div>
+                      <strong>法定假期日期</strong>
+                      <p>添加的日期按假期处理，例如国庆、寒假</p>
+                    </div>
+                    <div className="settings-inline">
+                      <input
+                        type="date"
+                        className="num-input"
+                        value={holidayDraft}
+                        onChange={(e) => setHolidayDraft(e.target.value)}
+                      />
+                      <button type="button" className="btn btn-secondary small" onClick={addHoliday}>
+                        添加
+                      </button>
+                    </div>
+                  </div>
+
+                  {display.holidays.length > 0 && (
+                    <div className="holiday-list">
+                      {display.holidays.map((day) => (
+                        <button key={day} type="button" className="holiday-chip" onClick={() => removeHoliday(day)}>
+                          {day}
+                          <span aria-hidden="true">×</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="settings-row sub">
+                    <div>
+                      <strong>无操作自动进入</strong>
+                      <p>电脑闲置这么多分钟后自动展示看板，0 表示关闭</p>
+                    </div>
+                    <input
+                      type="number"
+                      className="num-input"
+                      min={0}
+                      max={120}
+                      value={display.idleMinutes}
+                      onChange={(e) => actions.updateDisplay({ idleMinutes: Math.max(0, Number(e.target.value) || 0) })}
+                    />
+                  </div>
+
+                  <div className="settings-row sub">
+                    <div>
+                      <strong>多孩子轮播</strong>
+                      <p>看板轮流展示每个孩子的数据，只有一个孩子时不轮播</p>
+                    </div>
+                    <select
+                      className="num-input"
+                      value={String(display.carouselSeconds ?? 20)}
+                      onChange={(e) => actions.updateDisplay({ carouselSeconds: Number(e.target.value) })}
+                    >
+                      <option value="10">10 秒</option>
+                      <option value="20">20 秒</option>
+                      <option value="30">30 秒</option>
+                      <option value="60">60 秒</option>
+                      <option value="0">关闭轮播</option>
+                    </select>
+                  </div>
+
+                  <div className="settings-row sub">
+                    <div>
+                      <strong>退出长按时间</strong>
+                      <p>看板上按住退出按钮多少秒可以退出，防止误触</p>
+                    </div>
+                    <div className="settings-inline">
+                      <input
+                        type="number"
+                        className="num-input"
+                        min={1}
+                        max={10}
+                        value={display.exitHoldSeconds}
+                        onChange={(e) =>
+                          actions.updateDisplay({
+                            exitHoldSeconds: Math.min(10, Math.max(1, Number(e.target.value) || 3))
+                          })
+                        }
+                      />
+                      <button type="button" className="btn btn-secondary small" onClick={onPreviewDisplay}>
+                        预览看板
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div className="settings-row">
+                <div>
+                  <strong>示例数据</strong>
+                  <p>恢复示例孩子与打卡记录，或清空全部数据重新开始</p>
+                </div>
+                <div className="settings-inline">
+                  <button
+                    type="button"
+                    className="btn btn-secondary small"
+                    onClick={() => {
+                      if (window.confirm('恢复示例数据会覆盖当前所有记录，确定吗？')) actions.resetDemo()
+                    }}
+                  >
+                    恢复示例
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger small"
+                    onClick={() => {
+                      if (window.confirm('确定清空所有孩子和打卡记录吗？此操作不可撤销。')) actions.clearAll()
+                    }}
+                  >
+                    一键清空
+                  </button>
+                </div>
+              </div>
+
+              <div className="settings-row">
+                <div>
+                  <strong>数据存储</strong>
+                  <p>所有数据保存在本机，不依赖网络</p>
+                </div>
+                <span className="settings-badge">本地存储</span>
+              </div>
+
+              {isElectron() && (
+                <div className="settings-row">
+                  <div>
+                    <strong>退出程序</strong>
+                    <p>关闭宝贝快长大（数据会自动保存）</p>
+                  </div>
+                  <button type="button" className="btn btn-ghost small" onClick={() => window.babyAPI?.quit()}>
+                    退出
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+
+      {workDraft && (
+        <WorkCheckinModal
+          activity={workDraft}
+          date={date}
+          by="parent"
+          onClose={() => setWorkDraft(null)}
+        />
+      )}
+
+      {childDraft && (
+        <Modal
+          title={childDraft.id ? '编辑孩子档案' : '添加孩子'}
+          onClose={() => setChildDraft(null)}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setChildDraft(null)}>
+                取消
+              </button>
+              <button type="button" className="btn btn-primary" onClick={saveChildDraft}>
+                保存
+              </button>
+            </>
+          }
+        >
+          <div className="form-field">
+            <label>小名</label>
+            <input
+              value={childDraft.name}
+              maxLength={10}
+              onChange={(e) => setChildDraft({ ...childDraft, name: e.target.value })}
+              placeholder="例如：小星"
+              autoFocus
+            />
+          </div>
+          <div className="form-field">
+            <label>头像</label>
+            <div className="avatar-pick">
+              {AVATARS.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  className={`avatar-option ${childDraft.avatar === item ? 'active' : ''}`}
+                  onClick={() => setChildDraft({ ...childDraft, avatar: item })}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="form-field">
+            <label>颜色</label>
+            <div className="color-pick">
+              {AVATAR_COLORS.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  className={`color-option tone-${item} ${childDraft.color === item ? 'active' : ''}`}
+                  onClick={() => setChildDraft({ ...childDraft, color: item })}
+                  aria-label={item}
+                />
+              ))}
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {activityDraft && (
+        <Modal
+          title={activityDraft.id ? '编辑打卡项目' : '添加打卡项目'}
+          onClose={() => setActivityDraft(null)}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setActivityDraft(null)}>
+                取消
+              </button>
+              <button type="button" className="btn btn-primary" onClick={saveActivityDraft}>
+                保存
+              </button>
+            </>
+          }
+        >
+          <div className="form-field">
+            <label>项目名称</label>
+            <input
+              value={activityDraft.name}
+              maxLength={12}
+              onChange={(e) => setActivityDraft({ ...activityDraft, name: e.target.value })}
+              placeholder="例如：亲子阅读"
+              autoFocus
+            />
+          </div>
+          <div className="form-field">
+            <label>打卡类型</label>
+            <select
+              value={activityDraft.type}
+              onChange={(e) => {
+                const type = e.target.value as ActivityType
+                setActivityDraft({
+                  ...activityDraft,
+                  type,
+                  group: type === 'work' ? activityDraft.group ?? 'code' : undefined,
+                  category:
+                    type === 'work'
+                      ? 'create'
+                      : activityDraft.category === 'create'
+                        ? 'reading'
+                        : activityDraft.category
+                })
+              }}
+            >
+              <option value="behavior">行为型 · 完成即打卡</option>
+              <option value="work">作品型 · 写一句记录，可配作品截图</option>
+            </select>
+          </div>
+          {activityDraft.type === 'work' && (
+            <div className="form-field">
+              <label>作品方向</label>
+              <select
+                value={activityDraft.group ?? 'code'}
+                onChange={(e) =>
+                  setActivityDraft({ ...activityDraft, group: e.target.value as WorkGroup })
+                }
+              >
+                {WORK_GROUP_ORDER.map((group) => (
+                  <option key={group} value={group}>
+                    {WORK_GROUPS[group].emoji} {WORK_GROUPS[group].label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <p className="form-hint">
+            {activityDraft.type === 'work'
+              ? '作品型打卡需要填写“今天做了什么”，图片可选（最多 3 张）；不计入屏幕时间，也不与屏幕时间券扣减相关。'
+              : '行为型打卡点一下卡片即可完成，适合阅读、运动、习惯、家务和才艺练习。'}
+          </p>
+          <div className="form-row">
+            <div className="form-field">
+              <label>图标</label>
+              <input
+                className="emoji-input"
+                value={activityDraft.emoji}
+                maxLength={4}
+                onChange={(e) => setActivityDraft({ ...activityDraft, emoji: e.target.value })}
+              />
+            </div>
+            <div className="form-field">
+              <label>分类</label>
+              <select
+                value={activityDraft.category}
+                onChange={(e) =>
+                  setActivityDraft({ ...activityDraft, category: e.target.value as Category })
+                }
+              >
+                {Object.entries(CATEGORIES).map(([key, value]) => (
+                  <option key={key} value={key}>
+                    {value.emoji} {value.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-field">
+              <label>每周目标次数</label>
+              <input
+                type="number"
+                min={1}
+                max={21}
+                value={activityDraft.weeklyGoal}
+                onChange={(e) => setActivityDraft({ ...activityDraft, weeklyGoal: Number(e.target.value) })}
+              />
+            </div>
+          </div>
+          <div className="emoji-row">
+            {ACTIVITY_EMOJIS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className="emoji-chip"
+                onClick={() => setActivityDraft({ ...activityDraft, emoji: item })}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+
+      {goalDraft && (
+        <Modal
+          title={goalDraft.id ? '编辑目标' : '新建目标'}
+          wide
+          onClose={() => setGoalDraft(null)}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setGoalDraft(null)}>
+                取消
+              </button>
+              <button type="button" className="btn btn-primary" onClick={saveGoalDraft}>
+                保存
+              </button>
+            </>
+          }
+        >
+          <div className="form-field">
+            <label>目标名称</label>
+            <input
+              value={goalDraft.name}
+              maxLength={16}
+              onChange={(e) => setGoalDraft({ ...goalDraft, name: e.target.value })}
+              placeholder="例如：读完 3 本绘本"
+              autoFocus
+            />
+          </div>
+
+          <div className="form-field">
+            <label>一句描述（可选）</label>
+            <input
+              value={goalDraft.description ?? ''}
+              maxLength={40}
+              onChange={(e) => setGoalDraft({ ...goalDraft, description: e.target.value })}
+              placeholder="例如：每天读一点点，读完一本就前进一步"
+            />
+          </div>
+
+          <div className="form-row">
+            <div className="form-field">
+              <label>所属分类</label>
+              <select
+                value={goalDraft.category}
+                onChange={(e) => setGoalDraft({ ...goalDraft, category: e.target.value as Category })}
+              >
+                {Object.entries(CATEGORIES).map(([key, value]) => (
+                  <option key={key} value={key}>
+                    {value.emoji} {value.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-field">
+              <label>目标总量</label>
+              <input
+                type="number"
+                min={1}
+                max={999}
+                value={goalDraft.target}
+                onChange={(e) => setGoalDraft({ ...goalDraft, target: Number(e.target.value) })}
+              />
+            </div>
+            <div className="form-field small-field">
+              <label>单位</label>
+              <input
+                value={goalDraft.unit}
+                maxLength={4}
+                onChange={(e) => setGoalDraft({ ...goalDraft, unit: e.target.value })}
+                placeholder="本 / 次 / 项"
+              />
+            </div>
+            <div className="form-field">
+              <label>当前进度</label>
+              <input
+                type="number"
+                min={0}
+                max={goalDraft.target}
+                value={goalDraft.progress}
+                onChange={(e) => setGoalDraft({ ...goalDraft, progress: Number(e.target.value) })}
+              />
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div className="form-field">
+              <label>开始日期</label>
+              <input
+                type="date"
+                value={goalDraft.startDate}
+                onChange={(e) => setGoalDraft({ ...goalDraft, startDate: e.target.value })}
+              />
+            </div>
+            <div className="form-field">
+              <label>结束日期</label>
+              <input
+                type="date"
+                value={goalDraft.endDate}
+                onChange={(e) => setGoalDraft({ ...goalDraft, endDate: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div className="form-field">
+              <label>绑定打卡项目（自动累计）</label>
+              <select
+                value={goalDraft.boundActivityId ?? ''}
+                onChange={(e) => setGoalDraft({ ...goalDraft, boundActivityId: e.target.value || undefined })}
+              >
+                <option value="">不绑定，手动推进</option>
+                {activities.map((activity) => (
+                  <option key={activity.id} value={activity.id}>
+                    {activity.emoji} {activity.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-field small-field">
+              <label>每次打卡加</label>
+              <input
+                type="number"
+                min={1}
+                max={99}
+                disabled={!goalDraft.boundActivityId}
+                value={goalDraft.stepPerCheckin ?? 1}
+                onChange={(e) => setGoalDraft({ ...goalDraft, stepPerCheckin: Number(e.target.value) })}
+              />
+            </div>
+          </div>
+          <p className="form-hint">
+            绑定后，这个项目的每一次打卡（孩子打卡或家长补记）都会自动加进度，原来的打卡记录不需要改动。
+          </p>
+
+          <div className="form-field">
+            <label>里程碑（可选）</label>
+            <div className="milestone-list">
+              {(goalDraft.milestones ?? []).map((item, index) => (
+                <div key={item.id} className="milestone-row">
+                  <input
+                    value={item.title}
+                    maxLength={16}
+                    placeholder={`第 ${index + 1} 站，例如：读完第一本`}
+                    onChange={(e) => updateMilestone(item.id, { title: e.target.value })}
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    max={Math.max(1, goalDraft.target)}
+                    value={item.at}
+                    onChange={(e) => updateMilestone(item.id, { at: Number(e.target.value) })}
+                  />
+                  <span className="milestone-unit">{goalDraft.unit || '次'}</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost small"
+                    onClick={() => removeMilestone(item.id)}
+                    aria-label="删除这个里程碑"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button type="button" className="btn btn-secondary small" onClick={addMilestone}>
+              + 添加里程碑
+            </button>
+          </div>
+
+          <label className="check-line">
+            <input
+              type="checkbox"
+              checked={goalBadgeOn}
+              onChange={(e) => {
+                setGoalBadgeOn(e.target.checked)
+                if (e.target.checked && !goalBadgeName) setGoalBadgeName(`${goalDraft.name || '目标'}达成`)
+              }}
+            />
+            完成后发一枚专属勋章
+          </label>
+
+          {goalBadgeOn && (
+            <div className="form-row">
+              <div className="form-field">
+                <label>勋章名称</label>
+                <input
+                  value={goalBadgeName}
+                  maxLength={10}
+                  onChange={(e) => setGoalBadgeName(e.target.value)}
+                  placeholder="例如：绘本读完啦"
+                />
+              </div>
+              <div className="form-field small-field">
+                <label>图标</label>
+                <input
+                  className="emoji-input"
+                  value={goalBadgeEmoji}
+                  maxLength={4}
+                  onChange={(e) => setGoalBadgeEmoji(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
+          <p className="form-hint">
+            目标不会自动完成：进度满格后会提示，需要孩子或家长确认才标记完成并颁发勋章。放弃目标需要家长确认。
+          </p>
+        </Modal>
+      )}
+
+      {ruleDraft && (
+        <Modal
+          title={ruleDraft.id ? '编辑勋章规则' : '添加勋章规则'}
+          wide
+          onClose={() => setRuleDraft(null)}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setRuleDraft(null)}>
+                取消
+              </button>
+              <button type="button" className="btn btn-primary" onClick={saveRuleDraft}>
+                保存
+              </button>
+            </>
+          }
+        >
+          <div className="form-row">
+            <div className="form-field">
+              <label>勋章名称</label>
+              <input
+                value={ruleDraft.name}
+                maxLength={10}
+                onChange={(e) => setRuleDraft({ ...ruleDraft, name: e.target.value })}
+                placeholder="例如：阅读家"
+                autoFocus
+              />
+            </div>
+            <div className="form-field small-field">
+              <label>图标</label>
+              <input
+                className="emoji-input"
+                value={ruleDraft.emoji}
+                maxLength={4}
+                onChange={(e) => setRuleDraft({ ...ruleDraft, emoji: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="form-field">
+            <label>给孩子的说明</label>
+            <input
+              value={ruleDraft.description}
+              maxLength={30}
+              onChange={(e) => setRuleDraft({ ...ruleDraft, description: e.target.value })}
+              placeholder="例如：连续打卡 7 天"
+            />
+          </div>
+
+          <div className="form-row">
+            <div className="form-field">
+              <label>规则类型</label>
+              <select
+                value={ruleDraft.type}
+                onChange={(e) => {
+                  const type = e.target.value as RuleType
+                  setRuleDraft({
+                    ...ruleDraft,
+                    type,
+                    activityId: type === 'activity' ? (ruleDraft.activityId ?? activities[0]?.id) : undefined,
+                    group: type === 'workGroup' ? ruleDraft.group ?? 'art' : undefined
+                  })
+                }}
+              >
+                {RULE_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {RULE_TYPE_LABEL[type]}
+                  </option>
+                ))}
+                {ruleDraft.type === 'goalDone' && (
+                  <option value="goalDone">{RULE_TYPE_LABEL.goalDone}</option>
+                )}
+              </select>
+              {ruleDraft.type === 'goalDone' && (
+                <span className="form-hint">专属勋章，由目标卡片自动生成，绑定目标不可在这里更换。</span>
+              )}
+            </div>
+            <div className="form-field">
+              <label>{ruleDraft.type === 'workWeeks' ? '连续周数' : '达成数量 / 次数'}</label>
+              <input
+                type="number"
+                min={1}
+                max={365}
+                value={ruleDraft.threshold}
+                onChange={(e) => setRuleDraft({ ...ruleDraft, threshold: Number(e.target.value) })}
+              />
+            </div>
+            <div className="form-field">
+              <label>勋章等级</label>
+              <select
+                value={ruleDraft.tier}
+                onChange={(e) => setRuleDraft({ ...ruleDraft, tier: e.target.value as BadgeTier })}
+              >
+                {TIERS.map((tier) => (
+                  <option key={tier.key} value={tier.key}>
+                    {tier.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {ruleDraft.type === 'workGroup' && (
+            <div className="form-field">
+              <label>作品方向</label>
+              <select
+                value={ruleDraft.group ?? 'art'}
+                onChange={(e) => setRuleDraft({ ...ruleDraft, group: e.target.value as WorkGroup })}
+              >
+                {WORK_GROUP_ORDER.map((group) => (
+                  <option key={group} value={group}>
+                    {WORK_GROUPS[group].emoji} {WORK_GROUPS[group].label}
+                  </option>
+                ))}
+              </select>
+              <p className="form-hint">作品总数勋章（累计作品）会把编程、AI、艺术合并统计。</p>
+            </div>
+          )}
+
+          {ruleDraft.type === 'activity' && (
+            <div className="form-field">
+              <label>关联项目</label>
+              <select
+                value={ruleDraft.activityId ?? ''}
+                onChange={(e) => setRuleDraft({ ...ruleDraft, activityId: e.target.value })}
+              >
+                {data.activities
+                  .filter((activity) => !activity.archived || activity.id === ruleDraft.activityId)
+                  .map((activity) => (
+                    <option key={activity.id} value={activity.id}>
+                      {activity.emoji} {activity.name}
+                      {activity.archived ? '（已删除，仅保留历史）' : ''}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
+
+          <p className="form-hint">保存后，所有已达成条件的孩子会自动获得这枚勋章。</p>
+        </Modal>
+      )}
+
+      {rewardDraft && (
+        <Modal
+          title={rewardDraft.id ? '编辑奖励' : '添加奖励'}
+          onClose={() => setRewardDraft(null)}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setRewardDraft(null)}>
+                取消
+              </button>
+              <button type="button" className="btn btn-primary" onClick={saveRewardDraft}>
+                保存
+              </button>
+            </>
+          }
+        >
+          <div className="form-row">
+            <div className="form-field">
+              <label htmlFor="reward-name">奖励名称</label>
+              <input
+                id="reward-name"
+                value={rewardDraft.name}
+                maxLength={12}
+                onChange={(e) => setRewardDraft({ ...rewardDraft, name: e.target.value })}
+                placeholder="例如：看电视 / 看一场电影"
+                autoFocus
+              />
+            </div>
+            <div className="form-field small-field">
+              <label htmlFor="reward-emoji">图标</label>
+              <input
+                id="reward-emoji"
+                className="emoji-input"
+                value={rewardDraft.emoji}
+                maxLength={4}
+                onChange={(e) => setRewardDraft({ ...rewardDraft, emoji: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="emoji-row">
+            {REWARD_EMOJIS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className="emoji-chip"
+                onClick={() => setRewardDraft({ ...rewardDraft, emoji: item })}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+
+          <div className="form-row">
+            <div className="form-field">
+              <label htmlFor="reward-type">奖励类型</label>
+              <select
+                id="reward-type"
+                value={rewardDraft.type}
+                onChange={(e) => {
+                  const type = e.target.value as RewardType
+                  setRewardDraft({
+                    ...rewardDraft,
+                    type,
+                    device: type === 'screen' ? (rewardDraft.device || '电视') : undefined,
+                    minutes: type === 'screen' ? (rewardDraft.minutes || 20) : undefined
+                  })
+                }}
+              >
+                <option value="item">实物 / 活动奖励</option>
+                <option value="screen">屏幕时间</option>
+              </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="reward-cost">需要勋章</label>
+              <input
+                id="reward-cost"
+                type="number"
+                min={1}
+                max={99}
+                value={rewardDraft.cost}
+                onChange={(e) => setRewardDraft({ ...rewardDraft, cost: Number(e.target.value) })}
+              />
+            </div>
+          </div>
+
+          {rewardDraft.type === 'screen' && (
+            <div className="form-row">
+              <div className="form-field">
+                <label htmlFor="reward-device">设备</label>
+                <input
+                  id="reward-device"
+                  value={rewardDraft.device ?? ''}
+                  maxLength={8}
+                  onChange={(e) => setRewardDraft({ ...rewardDraft, device: e.target.value })}
+                  placeholder="例如：电视 / 平板 / 手机"
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="reward-minutes">单次时长（分钟）</label>
+                <input
+                  id="reward-minutes"
+                  type="number"
+                  min={1}
+                  max={240}
+                  value={rewardDraft.minutes ?? 20}
+                  onChange={(e) => setRewardDraft({ ...rewardDraft, minutes: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+          )}
+
+          <p className="form-hint">
+            屏幕时间奖励兑换后会生成一张待使用额度券，家长在兑换记录里核销后才算用完。
+          </p>
+        </Modal>
+      )}
+    </div>
+  )
+}

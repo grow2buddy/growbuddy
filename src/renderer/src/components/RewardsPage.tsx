@@ -1,0 +1,387 @@
+import { useState } from 'react'
+import { useApp } from '../store'
+import { balanceOf, screenVoucherSummary } from '../lib/badges'
+import { deviceEmoji } from '../lib/constants'
+import { formatCN, todayKey } from '../lib/date'
+import Modal from './Modal'
+import PinGate from './PinGate'
+
+export default function RewardsPage() {
+  const { data, activeChild, actions } = useApp()
+  const [pinOpen, setPinOpen] = useState(false)
+  const [pinPurpose, setPinPurpose] = useState<'redeem' | 'undo' | 'use'>('redeem')
+  const [undoTarget, setUndoTarget] = useState<{ id: string; reward: string } | null>(null)
+  const [useTarget, setUseTarget] = useState<{ id: string; label: string } | null>(null)
+  const [formOpen, setFormOpen] = useState(false)
+  const [unlocked, setUnlocked] = useState(false)
+  const [reward, setReward] = useState('')
+  const [cost, setCost] = useState(3)
+  const [type, setType] = useState<'item' | 'screen'>('item')
+  const [device, setDevice] = useState('')
+  const [minutes, setMinutes] = useState(20)
+  const [note, setNote] = useState('')
+  const [date, setDate] = useState(todayKey())
+
+  if (!data || !activeChild) return null
+
+  const stats = balanceOf(data, activeChild.id)
+  const library = data.rewards.filter((item) => !item.archived)
+  const vouchers = screenVoucherSummary(data, activeChild.id)
+  const history = data.redemptions
+    .filter((r) => r.childId === activeChild.id)
+    .sort((a, b) => (a.at < b.at ? 1 : -1))
+
+  const resetForm = () => {
+    setReward('')
+    setNote('')
+    setCost(3)
+    setType('item')
+    setDevice('')
+    setMinutes(20)
+    setDate(todayKey())
+  }
+
+  const openForm = () => {
+    if (unlocked) {
+      setFormOpen(true)
+      return
+    }
+    setPinPurpose('redeem')
+    setPinOpen(true)
+  }
+
+  const pickReward = (item: (typeof library)[number]) => {
+    setReward(item.name)
+    setCost(item.cost)
+    setType(item.type)
+    setDevice(item.device ?? '')
+    setMinutes(item.minutes ?? 20)
+    openForm()
+  }
+
+  const askUndo = (item: { id: string; reward: string }) => {
+    setUndoTarget(item)
+    setPinPurpose('undo')
+    setPinOpen(true)
+  }
+
+  const askUse = (item: { id: string; label: string }) => {
+    setUseTarget(item)
+    setPinPurpose('use')
+    setPinOpen(true)
+  }
+
+  const submit = () => {
+    if (!reward.trim()) {
+      actions.showToast('先写下想兑换的奖励吧')
+      return
+    }
+    if (type === 'screen' && (!device.trim() || minutes <= 0)) {
+      actions.showToast('屏幕时间需要填写设备和分钟数')
+      return
+    }
+    const ok = actions.redeem({
+      reward: reward.trim(),
+      cost: Number(cost),
+      note: note.trim() || undefined,
+      date,
+      type,
+      device: type === 'screen' ? device.trim() : undefined,
+      minutes: type === 'screen' ? Number(minutes) : undefined
+    })
+    if (ok) {
+      setFormOpen(false)
+      resetForm()
+    }
+  }
+
+  return (
+    <div className="rewards">
+      <section className="balance-card card">
+        <div className="balance-main">
+          <p className="hero-kicker">
+            {activeChild.avatar} {activeChild.name} 的勋章余额
+          </p>
+          <div className="balance-number">
+            <span className="balance-medal">🏅</span>
+            <strong>{stats.balance}</strong>
+            <span>枚</span>
+          </div>
+          <p className="balance-tip">
+            {stats.balance > 0 ? '和爸爸妈妈商量一下，想要兑换什么奖励呢？' : '勋章不够啦，继续打卡就能攒到新的勋章！'}
+          </p>
+        </div>
+        <div className="balance-side">
+          <div className="balance-stat">
+            <span>累计获得</span>
+            <strong>{stats.earned}</strong>
+          </div>
+          {stats.adjusted !== 0 && (
+            <div className="balance-stat">
+              <span>家长调整</span>
+              <strong className={stats.adjusted > 0 ? 'stat-plus' : 'stat-minus'}>
+                {stats.adjusted > 0 ? `+${stats.adjusted}` : stats.adjusted}
+              </strong>
+            </div>
+          )}
+          <div className="balance-stat">
+            <span>已经兑换</span>
+            <strong>{stats.spent}</strong>
+          </div>
+          <button type="button" className="btn btn-primary" onClick={openForm}>
+            家长登记兑换
+          </button>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <h3>我的屏幕时间</h3>
+          <p>兑换好的小额度，跟爸爸妈妈说一声就能用一次</p>
+        </div>
+        {vouchers.length === 0 ? (
+          <div className="empty-card">
+            还没有屏幕时间券。攒够勋章后，可以换一次看电视或玩平板的时间哦。
+          </div>
+        ) : (
+          <div className="voucher-row">
+            {vouchers.map((voucher) => (
+              <article key={voucher.device} className="voucher-card">
+                <span className="voucher-emoji" aria-hidden="true">
+                  {deviceEmoji(voucher.device)}
+                </span>
+                <div className="voucher-body">
+                  <strong>{voucher.device}</strong>
+                  <p>
+                    还有 <em>{voucher.count}</em> 次
+                  </p>
+                  <span>一共 {voucher.minutes} 分钟还没用</span>
+                </div>
+                <span className="voucher-stamp">待使用</span>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <h3>可以换点什么？</h3>
+          <p>每枚勋章 = 一次心愿的小筹码</p>
+        </div>
+        {library.length === 0 ? (
+          <div className="empty-card">奖励库还是空的，请家长在「家长模式 → 奖励库」里添加。</div>
+        ) : (
+          <div className="idea-row">
+            {library.map((idea) => (
+              <button key={idea.id} type="button" className="idea-chip" onClick={() => pickReward(idea)}>
+                <span className="idea-label">
+                  <span className="idea-emoji" aria-hidden="true">
+                    {idea.emoji}
+                  </span>
+                  {idea.name}
+                  {idea.type === 'screen' && (
+                    <small>
+                      {idea.device} {idea.minutes} 分钟
+                    </small>
+                  )}
+                </span>
+                <em>🏅 {idea.cost}</em>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <h3>兑换记录</h3>
+          <p>共 {history.length} 次心愿达成</p>
+        </div>
+        {history.length === 0 ? (
+          <div className="empty-card">还没有兑换记录。等勋章攒够了，来这里许下第一个心愿吧！</div>
+        ) : (
+          <ul className="history-list">
+            {history.map((item) => {
+              const isScreen = item.type === 'screen'
+              const pending = isScreen && item.used === false
+              const label = isScreen
+                ? `${item.reward} · ${item.device ?? '屏幕时间'} ${item.minutes ?? 0} 分钟`
+                : item.reward
+              return (
+                <li key={item.id} className="history-item">
+                  <span className="history-icon">{isScreen ? deviceEmoji(item.device) : '🎁'}</span>
+                  <div className="history-body">
+                    <strong>
+                      {label}
+                      {isScreen && (
+                        <span className={`history-status ${pending ? 'pending' : 'done'}`}>
+                          {pending ? '待使用' : '已使用'}
+                        </span>
+                      )}
+                    </strong>
+                    <span>
+                      {formatCN(item.date)}
+                      {isScreen && !pending && item.usedAt
+                        ? ` · ${formatCN(item.usedAt.slice(0, 10))} 使用`
+                        : ''}
+                    </span>
+                    {item.note && <em>{item.note}</em>}
+                  </div>
+                  {pending && (
+                    <button
+                      type="button"
+                      className="history-use"
+                      onClick={() => askUse({ id: item.id, label: `${item.device ?? '屏幕时间'} ${item.minutes ?? 0} 分钟` })}
+                    >
+                      核销
+                    </button>
+                  )}
+                  {(!isScreen || pending) && (
+                    <button
+                      type="button"
+                      className="history-undo"
+                      onClick={() => askUndo({ id: item.id, reward: item.reward })}
+                    >
+                      撤销
+                    </button>
+                  )}
+                  <span className="history-cost">-{item.cost} 🏅</span>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+
+      {pinOpen && (
+        <PinGate
+          title={
+            pinPurpose === 'undo' ? '撤销这次兑换' : pinPurpose === 'use' ? '核销屏幕时间' : '家长验证'
+          }
+          onClose={() => {
+            setPinOpen(false)
+            setUndoTarget(null)
+            setUseTarget(null)
+          }}
+          onSuccess={() => {
+            setPinOpen(false)
+            if (pinPurpose === 'undo' && undoTarget) {
+              actions.undoRedeem(undoTarget.id)
+              setUndoTarget(null)
+              return
+            }
+            if (pinPurpose === 'use' && useTarget) {
+              actions.useVoucher(useTarget.id)
+              setUseTarget(null)
+              return
+            }
+            setUnlocked(true)
+            setFormOpen(true)
+          }}
+        />
+      )}
+
+      {formOpen && (
+        <Modal
+          title="登记一次勋章兑换"
+          onClose={() => setFormOpen(false)}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setFormOpen(false)}>
+                取消
+              </button>
+              <button type="button" className="btn btn-primary" onClick={submit}>
+                确认兑换
+              </button>
+            </>
+          }
+        >
+          <div className="form-field">
+            <label htmlFor="redeem-reward">奖励内容</label>
+            <input
+              id="redeem-reward"
+              value={reward}
+              onChange={(e) => setReward(e.target.value)}
+              placeholder="例如：看一场电影 / 看电视"
+              autoFocus
+            />
+          </div>
+
+          <div className="form-row">
+            <div className="form-field">
+              <label htmlFor="redeem-type">奖励类型</label>
+              <select
+                id="redeem-type"
+                value={type}
+                onChange={(e) => {
+                  const next = e.target.value as 'item' | 'screen'
+                  setType(next)
+                  if (next === 'screen' && !device) setDevice('电视')
+                }}
+              >
+                <option value="item">实物 / 活动奖励</option>
+                <option value="screen">屏幕时间</option>
+              </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="redeem-cost">需要勋章</label>
+              <input
+                id="redeem-cost"
+                type="number"
+                min={1}
+                max={99}
+                value={cost}
+                onChange={(e) => setCost(Number(e.target.value))}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="redeem-date">兑现日期</label>
+              <input id="redeem-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            </div>
+          </div>
+
+          {type === 'screen' && (
+            <div className="form-row">
+              <div className="form-field">
+                <label htmlFor="redeem-device">设备</label>
+                <input
+                  id="redeem-device"
+                  value={device}
+                  maxLength={8}
+                  onChange={(e) => setDevice(e.target.value)}
+                  placeholder="例如：电视 / 平板 / 手机"
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="redeem-minutes">单次时长（分钟）</label>
+                <input
+                  id="redeem-minutes"
+                  type="number"
+                  min={1}
+                  max={240}
+                  value={minutes}
+                  onChange={(e) => setMinutes(Number(e.target.value))}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="form-field">
+            <label htmlFor="redeem-note">备注（可选）</label>
+            <input
+              id="redeem-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="例如：周末兑现"
+            />
+          </div>
+          <p className="form-hint">
+            当前余额 {stats.balance} 枚，兑换后剩余 {Math.max(0, stats.balance - Number(cost || 0))} 枚。
+            {type === 'screen' && ' 屏幕时间会先生成待使用额度券，核销后才算用掉。'}
+          </p>
+        </Modal>
+      )}
+    </div>
+  )
+}

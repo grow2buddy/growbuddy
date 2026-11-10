@@ -1,0 +1,211 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Activity, WorkImage } from '@shared/types'
+import { useApp } from '../store'
+import { prepareImage, persistWorkImage, type PreparedImage } from '../lib/image'
+import Modal from './Modal'
+
+const NOTE_LIMIT = 100
+const MAX_IMAGES = 3
+
+export default function WorkCheckinModal({
+  activity,
+  date,
+  by = 'child',
+  onClose
+}: {
+  activity: Activity
+  date?: string
+  by?: 'child' | 'parent'
+  onClose: () => void
+}) {
+  const { actions } = useApp()
+  const [note, setNote] = useState('')
+  const [previews, setPreviews] = useState<PreparedImage[]>([])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const fileRef = useRef<HTMLInputElement | null>(null)
+
+  const addFiles = async (files: File[]) => {
+    if (files.length === 0) return
+    const remaining = MAX_IMAGES - previews.length
+    if (remaining <= 0) {
+      setError('每个作品最多放 3 张图片，先移除一张再添加吧')
+      return
+    }
+    const picked = files.slice(0, remaining)
+    setBusy(true)
+    setError(files.length > remaining ? '每个作品最多 3 张图片，已保留前 3 张' : '')
+    try {
+      const prepared: PreparedImage[] = []
+      for (const file of picked) {
+        prepared.push(await prepareImage(file))
+      }
+      setPreviews((current) => [...current, ...prepared].slice(0, MAX_IMAGES))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '图片处理失败，请换一张试试')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const items = event.clipboardData?.items
+      if (!items) return
+      const files: File[] = []
+      for (const item of Array.from(items)) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const file = item.getAsFile()
+          if (file) files.push(file)
+        }
+      }
+      if (files.length > 0) {
+        event.preventDefault()
+        void addFiles(files)
+      }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  })
+
+  const submit = async () => {
+    if (!note.trim()) {
+      setError('先写一句“今天做了什么”吧')
+      return
+    }
+    setBusy(true)
+    setError('')
+    const saved: WorkImage[] = []
+    try {
+      for (const preview of previews) {
+        saved.push(await persistWorkImage(preview))
+      }
+      const ok = actions.checkinWork({
+        activityId: activity.id,
+        note,
+        images: saved,
+        date,
+        by
+      })
+      if (ok) {
+        onClose()
+        return
+      }
+      // 打卡失败（例如当天重复）时，把刚写入的图片一并清理
+      for (const image of saved) {
+        if (!image.path.startsWith('data:')) void window.babyAPI?.deleteWorkImage(image.path)
+      }
+    } catch (err) {
+      for (const image of saved) {
+        if (!image.path.startsWith('data:')) void window.babyAPI?.deleteWorkImage(image.path)
+      }
+      setError(err instanceof Error ? err.message : '保存失败，请稍后再试')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal
+      title={`记录作品 · ${activity.name}`}
+      wide
+      onClose={() => {
+        if (!busy) onClose()
+      }}
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
+            取消
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={busy}>
+            {busy ? '保存中…' : previews.length > 0 ? '保存作品' : '完成打卡'}
+          </button>
+        </>
+      }
+    >
+      <div className="work-modal">
+        <div className="work-task-tag">
+          <span>🛠️ 任务作品</span>
+          <em>不计入屏幕时间，也不是消遣娱乐</em>
+        </div>
+
+        <div className="form-field">
+          <label htmlFor="work-note">今天做了什么？</label>
+          <textarea
+            id="work-note"
+            className="work-note-input"
+            value={note}
+            maxLength={NOTE_LIMIT}
+            rows={3}
+            placeholder="用一句话说说你的作品，例如：我画了一只住在云朵上的鲸鱼"
+            onChange={(e) => {
+              setNote(e.target.value)
+              if (error) setError('')
+            }}
+            autoFocus
+          />
+          <span className="work-note-count">
+            {note.length}/{NOTE_LIMIT}
+          </span>
+        </div>
+
+        <div className="form-field">
+          <label>作品图片（最多 {MAX_IMAGES} 张，可不传）</label>
+          <div className="work-previews">
+            {previews.map((preview, index) => (
+              <div className="work-preview-item" key={`${preview.dataUrl.slice(0, 32)}-${index}`}>
+                <img src={preview.dataUrl} alt={`作品图片 ${index + 1}`} />
+                <button
+                  type="button"
+                  className="work-preview-remove"
+                  title="移除这张图片"
+                  onClick={() => setPreviews((current) => current.filter((_, i) => i !== index))}
+                  disabled={busy}
+                >
+                  ×
+                </button>
+                <span>
+                  {preview.width} × {preview.height} · {Math.max(1, Math.round(preview.size / 1024))} KB
+                </span>
+              </div>
+            ))}
+            {previews.length < MAX_IMAGES && (
+              <button
+                type="button"
+                className="work-add-more"
+                onClick={() => fileRef.current?.click()}
+                disabled={busy}
+              >
+                <span>📷</span>
+                <strong>{busy ? '正在处理…' : previews.length === 0 ? '选择本地图片' : '再添加一张'}</strong>
+                <em>{previews.length === 0 ? '支持 jpg / png / webp，单张不超过 10MB' : `还能添加 ${MAX_IMAGES - previews.length} 张`}</em>
+              </button>
+            )}
+          </div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            hidden
+            onChange={(e) => {
+              void addFiles(Array.from(e.target.files ?? []))
+              e.target.value = ''
+            }}
+          />
+          <p className="work-paste-hint-line">
+            纸上的画、桌上的手工，可以先<b>拍下来传到电脑</b>再选；也可以直接按 <b>Ctrl+V</b> 粘贴剪贴板里的图片
+          </p>
+          {previews.length === 0 && (
+            <p className="work-soft-hint">
+              🌱 配一张作品图片会更有成就感，长大后再看会很有意思（不传也可以）
+            </p>
+          )}
+          <p className="form-hint">大图会自动压缩到合适尺寸；图片只保存在这台电脑上，不会上传网络。</p>
+        </div>
+
+        {error && <p className="form-error">{error}</p>}
+      </div>
+    </Modal>
+  )
+}

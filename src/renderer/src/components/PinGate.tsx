@@ -1,0 +1,110 @@
+import { useEffect, useState } from 'react'
+import { useApp } from '../store'
+import { playErrorSound } from '../lib/sound'
+
+interface PinGateProps {
+  onSuccess: () => void
+  onClose: () => void
+  title?: string
+}
+
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back']
+
+export default function PinGate({ onSuccess, onClose, title = '家长验证' }: PinGateProps) {
+  const { data } = useApp()
+  const expected = data?.settings.parentPin ?? '1234'
+  const [value, setValue] = useState('')
+  const [error, setError] = useState(false)
+
+  const submit = (pin: string) => {
+    if (pin === expected) {
+      onSuccess()
+      return
+    }
+    playErrorSound()
+    setError(true)
+    window.setTimeout(() => {
+      setValue('')
+      setError(false)
+    }, 620)
+  }
+
+  const press = (digit: string) => {
+    if (value.length >= 4) return
+    const next = value + digit
+    setValue(next)
+    if (next.length === 4) {
+      window.setTimeout(() => submit(next), 120)
+    }
+  }
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose()
+        return
+      }
+      if (/^[0-9]$/.test(event.key)) {
+        event.preventDefault()
+        press(event.key)
+      } else if (event.key === 'Backspace') {
+        event.preventDefault()
+        setValue((prev) => prev.slice(0, -1))
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
+
+  return (
+    <div className="modal-backdrop pin-backdrop" onMouseDown={onClose}>
+      <div className="pin-panel" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="pin-head">
+          <span className="pin-icon">🔒</span>
+          <h3>{title}</h3>
+          <p>请输入 4 位家长 PIN</p>
+        </div>
+
+        <div className={`pin-dots ${error ? 'shake' : ''}`} aria-label={`已输入 ${value.length} 位`}>
+          {[0, 1, 2, 3].map((index) => (
+            <span key={index} className={index < value.length ? 'filled' : ''}>
+              {index < value.length ? '●' : ''}
+            </span>
+          ))}
+        </div>
+        <p className={`pin-error ${error ? 'visible' : ''}`}>PIN 不对，再试一次吧</p>
+
+        <div className="pin-keypad">
+          {KEYS.map((key) => {
+            if (key === 'clear') {
+              return (
+                <button key={key} type="button" className="pin-key ghost" onClick={onClose}>
+                  取消
+                </button>
+              )
+            }
+            if (key === 'back') {
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className="pin-key ghost"
+                  onClick={() => setValue((prev) => prev.slice(0, -1))}
+                  aria-label="删除"
+                >
+                  ⌫
+                </button>
+              )
+            }
+            return (
+              <button key={key} type="button" className="pin-key" onClick={() => press(key)}>
+                {key}
+              </button>
+            )
+          })}
+        </div>
+        <p className="pin-hint">长按「家长模式」进入 · 默认 PIN 1234</p>
+      </div>
+    </div>
+  )
+}

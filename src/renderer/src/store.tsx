@@ -1,0 +1,859 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type {
+  Activity,
+  AppData,
+  BadgeRule,
+  Child,
+  Checkin,
+  DisplaySettings,
+  Goal,
+  MedalAdjustment,
+  Redemption,
+  Reward,
+  RewardType,
+  Settings,
+  WorkImage
+} from '@shared/types'
+import { balanceOf, syncAwards } from './lib/badges'
+import { nowISO, todayKey, uid } from './lib/date'
+import { goalCoversDate, pushGoalProgress } from './lib/goals'
+import { createEmptyData, createSeedData } from './lib/seed'
+import { loadData, normalizeData, saveData } from './lib/storage'
+
+export interface Celebration {
+  activityName: string
+  activityEmoji: string
+  badgeRules: BadgeRule[]
+  /** goal 表示目标达成，文案会显示“完成目标” */
+  kind?: 'checkin' | 'goal'
+}
+
+interface Actions {
+  checkin: (activityId: string, date?: string, by?: 'child' | 'parent') => void
+  checkinWork: (input: {
+    activityId: string
+    note: string
+    images?: WorkImage[]
+    date?: string
+    by?: 'child' | 'parent'
+  }) => boolean
+  deleteWorkCheckin: (id: string) => void
+  shareWork: (id: string) => void
+  addChild: (input: { name: string; avatar: string; color: string }) => void
+  updateChild: (id: string, patch: Partial<Child>) => void
+  deleteChild: (id: string) => void
+  switchChild: (id: string) => void
+  saveActivity: (activity: Activity) => void
+  archiveActivity: (id: string) => void
+  saveGoal: (goal: Goal, badge?: { name: string; emoji: string }) => void
+  deleteGoal: (id: string) => void
+  addGoalProgress: (
+    id: string,
+    options?: { amount?: number; note?: string; by?: 'child' | 'parent' }
+  ) => boolean
+  completeGoal: (id: string, by?: 'child' | 'parent') => boolean
+  abandonGoal: (id: string) => void
+  saveRule: (rule: BadgeRule) => void
+  deleteRule: (id: string) => void
+  saveReward: (reward: Reward) => void
+  archiveReward: (id: string) => void
+  redeem: (input: {
+    reward: string
+    cost: number
+    note?: string
+    date?: string
+    type?: RewardType
+    device?: string
+    minutes?: number
+  }) => boolean
+  useVoucher: (id: string) => void
+  undoRedeem: (id: string) => void
+  adjustMedals: (input: { amount: number; reason: string }) => boolean
+  updateSettings: (patch: Partial<Settings>) => void
+  updateDisplay: (patch: Partial<DisplaySettings>) => void
+  resetDemo: () => void
+  clearAll: () => void
+  showToast: (message: string) => void
+  dismissCelebration: () => void
+}
+
+interface StoreValue {
+  data: AppData | null
+  ready: boolean
+  activeChild: Child | null
+  celebration: Celebration | null
+  toast: string | null
+  actions: Actions
+}
+
+const StoreContext = createContext<StoreValue | null>(null)
+
+/** 删除作品打卡时同步清理图片文件，避免留下孤儿文件 */
+function removeImageFiles(paths: string[]): void {
+  const api = window.babyAPI
+  if (!api) return
+  for (const path of paths) {
+    if (path && !path.startsWith('data:')) void api.deleteWorkImage(path)
+  }
+}
+
+/** 打卡后自动推进绑定了该项目的进行中目标，封顶不自动完成 */
+function advanceBoundGoals(
+  data: AppData,
+  childId: string,
+  activityId: string,
+  date: string
+): { goals: Goal[]; reachedNames: string[] } {
+  const reachedNames: string[] = []
+  const activity = data.activities.find((a) => a.id === activityId)
+  const goals = (data.goals ?? []).map((goal) => {
+    if (goal.childId !== childId || goal.status !== 'active') return goal
+    if (goal.boundActivityId !== activityId || !goalCoversDate(goal, date)) return goal
+    const advanced = pushGoalProgress(goal, goal.stepPerCheckin ?? 1, {
+      by: 'checkin',
+      date,
+      note: activity ? `打卡：${activity.name}` : '打卡'
+    })
+    if (!advanced) return goal
+    if (advanced.reached) reachedNames.push(advanced.goal.name)
+    return advanced.goal
+  })
+  return { goals, reachedNames }
+}
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [data, setData] = useState<AppData | null>(null)
+  const [ready, setReady] = useState(false)
+  const [celebration, setCelebration] = useState<Celebration | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+  const dataRef = useRef<AppData | null>(null)
+
+  const commit = useCallback((next: AppData) => {
+    dataRef.current = next
+    setData(next)
+  }, [])
+
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      const stored = await loadData()
+      if (!alive) return
+      const initial = stored ? normalizeData(stored) : createSeedData()
+      dataRef.current = initial
+      setData(initial)
+      setReady(true)
+    })()
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!ready || !data) return
+    const timer = window.setTimeout(() => {
+      void saveData(data)
+    }, 200)
+    return () => window.clearTimeout(timer)
+  }, [data, ready])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 2400)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  const showToast = useCallback((message: string) => setToast(message), [])
+
+  const checkin = useCallback(
+    (activityId: string, date = todayKey(), by: 'child' | 'parent' = 'child') => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return
+      const activity = current.activities.find((a) => a.id === activityId)
+      if (!activity) return
+      const duplicate = current.checkins.some(
+        (c) => c.childId === childId && c.activityId === activityId && c.date === date
+      )
+      if (duplicate) {
+        setToast(date === todayKey() ? '这项今天已经打过卡啦～' : '这一天已经打过卡啦')
+        return
+      }
+
+      const record: Checkin = {
+        id: uid('chk'),
+        childId,
+        activityId,
+        date,
+        at: nowISO(),
+        by
+      }
+      const withCheckin: AppData = { ...current, checkins: [...current.checkins, record] }
+      const advanced = advanceBoundGoals(withCheckin, childId, activityId, date)
+      const synced = syncAwards({ ...withCheckin, goals: advanced.goals })
+      commit(synced.data)
+
+      const badgeRules = synced.newAwards
+        .filter((a) => a.childId === childId)
+        .map((a) => current.rules.find((r) => r.id === a.ruleId))
+        .filter((r): r is BadgeRule => Boolean(r))
+
+      if (by === 'child') {
+        setCelebration({ activityName: activity.name, activityEmoji: activity.emoji, badgeRules })
+        if (badgeRules.length > 0) {
+          setToast(`获得新勋章：${badgeRules.map((r) => r.name).join('、')}`)
+        }
+      } else {
+        setToast(`已帮${current.children.find((c) => c.id === childId)?.name ?? '孩子'}打卡：${activity.name}`)
+      }
+      if (advanced.reachedNames.length > 0) {
+        setToast(`目标「${advanced.reachedNames.join('、')}」进度满啦，可以标记完成！`)
+      }
+    },
+    [commit]
+  )
+
+  const checkinWork = useCallback(
+    (input: {
+      activityId: string
+      note: string
+      images?: WorkImage[]
+      date?: string
+      by?: 'child' | 'parent'
+    }) => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return false
+      const activity = current.activities.find((a) => a.id === input.activityId)
+      if (!activity) return false
+      const note = input.note.trim().slice(0, 100)
+      if (!note) {
+        setToast('先写一句“今天做了什么”吧')
+        return false
+      }
+      const date = input.date ?? todayKey()
+      const by = input.by ?? 'child'
+      const duplicate = current.checkins.some(
+        (c) => c.childId === childId && c.activityId === input.activityId && c.date === date
+      )
+      if (duplicate) {
+        setToast(date === todayKey() ? '这项今天已经打过卡啦～' : '这一天已经打过卡啦')
+        return false
+      }
+
+      const record: Checkin = {
+        id: uid('chk'),
+        childId,
+        activityId: input.activityId,
+        date,
+        at: nowISO(),
+        by,
+        note,
+        images: input.images && input.images.length > 0 ? input.images.slice(0, 3) : undefined,
+        shared: false
+      }
+      const withCheckin: AppData = { ...current, checkins: [...current.checkins, record] }
+      const advanced = advanceBoundGoals(withCheckin, childId, input.activityId, date)
+      const synced = syncAwards({ ...withCheckin, goals: advanced.goals })
+      commit(synced.data)
+
+      const badgeRules = synced.newAwards
+        .filter((a) => a.childId === childId)
+        .map((a) => current.rules.find((r) => r.id === a.ruleId))
+        .filter((r): r is BadgeRule => Boolean(r))
+
+      if (by === 'child') {
+        setCelebration({ activityName: activity.name, activityEmoji: activity.emoji, badgeRules })
+        if (badgeRules.length > 0) {
+          setToast(`获得新勋章：${badgeRules.map((r) => r.name).join('、')}`)
+        }
+      } else {
+        setToast(`已帮${current.children.find((c) => c.id === childId)?.name ?? '孩子'}记录作品：${activity.name}`)
+      }
+      if (advanced.reachedNames.length > 0) {
+        setToast(`目标「${advanced.reachedNames.join('、')}」进度满啦，可以标记完成！`)
+      }
+      return true
+    },
+    [commit]
+  )
+
+  const deleteWorkCheckin = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const record = current.checkins.find((c) => c.id === id)
+      if (!record) return
+      if (record.images?.length) removeImageFiles(record.images.map((image) => image.path))
+      commit({ ...current, checkins: current.checkins.filter((c) => c.id !== id) })
+      setToast('作品已删除，图片文件也一起清理了')
+    },
+    [commit]
+  )
+
+  const shareWork = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const record = current.checkins.find((c) => c.id === id)
+      if (!record) return
+      if (record.shared) {
+        setToast('这个作品已经展示给家人啦')
+        return
+      }
+      const next: AppData = {
+        ...current,
+        checkins: current.checkins.map((c) =>
+          c.id === id ? { ...c, shared: true, sharedAt: nowISO() } : c
+        )
+      }
+      const synced = syncAwards(next)
+      commit(synced.data)
+      const badgeRules = synced.newAwards
+        .filter((a) => a.childId === record.childId)
+        .map((a) => current.rules.find((r) => r.id === a.ruleId))
+        .filter((r): r is BadgeRule => Boolean(r))
+      setToast(
+        badgeRules.length > 0
+          ? `已展示给家人，获得新勋章：${badgeRules.map((r) => r.name).join('、')}`
+          : '已把作品展示给家人，爸爸妈妈看到啦！'
+      )
+    },
+    [commit]
+  )
+
+  const addChild = useCallback(
+    (input: { name: string; avatar: string; color: string }) => {
+      const current = dataRef.current
+      if (!current) return
+      const child: Child = { id: uid('child'), createdAt: nowISO(), ...input }
+      commit({ ...current, children: [...current.children, child], activeChildId: child.id })
+      setToast(`欢迎${child.name}加入！`)
+    },
+    [commit]
+  )
+
+  const updateChild = useCallback(
+    (id: string, patch: Partial<Child>) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        children: current.children.map((c) => (c.id === id ? { ...c, ...patch } : c))
+      })
+    },
+    [commit]
+  )
+
+  const switchChild = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({ ...current, activeChildId: id })
+    },
+    [commit]
+  )
+
+  const deleteChild = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const child = current.children.find((c) => c.id === id)
+      if (!child) return
+      const remaining = current.children.filter((c) => c.id !== id)
+      const imagePaths = current.checkins
+        .filter((c) => c.childId === id)
+        .flatMap((c) => c.images?.map((image) => image.path) ?? [])
+      removeImageFiles(imagePaths)
+      const goalIds = new Set(current.goals.filter((goal) => goal.childId === id).map((goal) => goal.id))
+      const goalRuleIds = new Set(
+        current.rules.filter((rule) => rule.type === 'goalDone' && rule.goalId && goalIds.has(rule.goalId)).map((rule) => rule.id)
+      )
+      commit({
+        ...current,
+        children: remaining,
+        goals: current.goals.filter((goal) => goal.childId !== id),
+        checkins: current.checkins.filter((c) => c.childId !== id),
+        rules: current.rules.filter((rule) => !goalRuleIds.has(rule.id)),
+        awards: current.awards.filter((a) => a.childId !== id),
+        redemptions: current.redemptions.filter((r) => r.childId !== id),
+        medalAdjustments: current.medalAdjustments.filter((item) => item.childId !== id),
+        activeChildId: current.activeChildId === id ? (remaining[0]?.id ?? null) : current.activeChildId
+      })
+      setToast(
+        `已删除${child.name}的档案，相关打卡、目标、勋章、兑换和调整记录一并移除${
+          imagePaths.length > 0 ? '，作品图片文件已清理' : ''
+        }`
+      )
+    },
+    [commit]
+  )
+
+  const saveActivity = useCallback(
+    (activity: Activity) => {
+      const current = dataRef.current
+      if (!current) return
+      const exists = current.activities.some((a) => a.id === activity.id)
+      const activities = exists
+        ? current.activities.map((a) => (a.id === activity.id ? activity : a))
+        : [...current.activities, activity]
+      commit(syncAwards({ ...current, activities }).data)
+      setToast(exists ? '项目已更新' : '新项目已添加')
+    },
+    [commit]
+  )
+
+  const archiveActivity = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        activities: current.activities.map((a) => (a.id === id ? { ...a, archived: true } : a))
+      })
+      setToast('项目已删除，历史记录仍然保留')
+    },
+    [commit]
+  )
+
+  const saveGoal = useCallback(
+    (goal: Goal, badge?: { name: string; emoji: string }) => {
+      const current = dataRef.current
+      if (!current) return
+      const exists = current.goals.some((item) => item.id === goal.id)
+      const goals = exists ? current.goals.map((item) => (item.id === goal.id ? goal : item)) : [...current.goals, goal]
+
+      let rules = current.rules
+      if (goal.badgeRuleId) {
+        const rule: BadgeRule = {
+          id: goal.badgeRuleId,
+          name: badge?.name?.trim() || `${goal.name}达成`,
+          emoji: badge?.emoji?.trim() || '🏆',
+          description: `完成目标：${goal.name}`,
+          type: 'goalDone',
+          goalId: goal.id,
+          threshold: 1,
+          tier: 'gold',
+          enabled: true
+        }
+        rules = rules.some((item) => item.id === goal.badgeRuleId)
+          ? rules.map((item) => (item.id === goal.badgeRuleId ? { ...item, ...rule } : item))
+          : [...rules, rule]
+      } else {
+        // 关闭专属勋章：移除该目标生成的规则
+        const removed = new Set(rules.filter((item) => item.type === 'goalDone' && item.goalId === goal.id).map((item) => item.id))
+        if (removed.size > 0) rules = rules.filter((item) => !removed.has(item.id))
+      }
+
+      commit(syncAwards({ ...current, goals, rules }).data)
+      setToast(exists ? '目标已更新' : '新目标已添加')
+    },
+    [commit]
+  )
+
+  const deleteGoal = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const goal = current.goals.find((item) => item.id === id)
+      if (!goal) return
+      const removedRuleIds = new Set(
+        current.rules.filter((rule) => rule.type === 'goalDone' && rule.goalId === id).map((rule) => rule.id)
+      )
+      commit({
+        ...current,
+        goals: current.goals.filter((item) => item.id !== id),
+        rules: current.rules.filter((rule) => !removedRuleIds.has(rule.id)),
+        awards: current.awards.filter((award) => !removedRuleIds.has(award.ruleId))
+      })
+      setToast(`目标「${goal.name}」已删除`)
+    },
+    [commit]
+  )
+
+  const addGoalProgress = useCallback(
+    (id: string, options: { amount?: number; note?: string; by?: 'child' | 'parent' } = {}) => {
+      const current = dataRef.current
+      const goal = current?.goals.find((item) => item.id === id)
+      if (!current || !goal) return false
+      if (goal.status !== 'active') {
+        setToast('这个目标已经结束啦')
+        return false
+      }
+      const advanced = pushGoalProgress(goal, options.amount ?? 1, {
+        note: options.note,
+        by: options.by ?? 'child'
+      })
+      if (!advanced) {
+        setToast('进度已经满格，可以标记完成啦')
+        return false
+      }
+      commit({
+        ...current,
+        goals: current.goals.map((item) => (item.id === id ? advanced.goal : item))
+      })
+      setToast(
+        advanced.reached
+          ? `「${goal.name}」进度满啦，可以标记完成！`
+          : `「${goal.name}」+${advanced.delta} ${goal.unit}，现在 ${advanced.goal.progress}/${goal.target}`
+      )
+      return true
+    },
+    [commit]
+  )
+
+  const completeGoal = useCallback(
+    (id: string, by: 'child' | 'parent' = 'child') => {
+      const current = dataRef.current
+      const goal = current?.goals.find((item) => item.id === id)
+      if (!current || !goal) return false
+      if (goal.status !== 'active') {
+        setToast('这个目标已经结束啦')
+        return false
+      }
+      if (goal.progress < goal.target) {
+        setToast(`还差 ${goal.target - goal.progress} ${goal.unit}，继续加油！`)
+        return false
+      }
+      const at = nowISO()
+      const goals = current.goals.map((item) =>
+        item.id === id ? { ...item, status: 'done' as const, completedAt: at, updatedAt: at } : item
+      )
+      const rules = goal.badgeRuleId
+        ? current.rules.map((rule) => (rule.id === goal.badgeRuleId ? { ...rule, enabled: true } : rule))
+        : current.rules
+      const synced = syncAwards({ ...current, goals, rules })
+      commit(synced.data)
+
+      const badgeRules = synced.newAwards
+        .filter((award) => award.childId === goal.childId)
+        .map((award) => rules.find((rule) => rule.id === award.ruleId))
+        .filter((rule): rule is BadgeRule => Boolean(rule))
+
+      if (by === 'child') {
+        setCelebration({ activityName: goal.name, activityEmoji: '🎯', badgeRules, kind: 'goal' })
+      }
+      setToast(
+        badgeRules.length > 0
+          ? `目标达成！获得新勋章：${badgeRules.map((rule) => rule.name).join('、')}`
+          : `目标「${goal.name}」达成啦！`
+      )
+      return true
+    },
+    [commit]
+  )
+
+  const abandonGoal = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const goal = current.goals.find((item) => item.id === id)
+      if (!goal || goal.status !== 'active') {
+        setToast('这个目标已经结束啦')
+        return
+      }
+      const at = nowISO()
+      commit({
+        ...current,
+        goals: current.goals.map((item) =>
+          item.id === id ? { ...item, status: 'abandoned' as const, abandonedAt: at, updatedAt: at } : item
+        )
+      })
+      setToast(`已放弃「${goal.name}」，记录保留在「我的目标」里`)
+    },
+    [commit]
+  )
+
+  const saveRule = useCallback(
+    (rule: BadgeRule) => {
+      const current = dataRef.current
+      if (!current) return
+      const exists = current.rules.some((r) => r.id === rule.id)
+      const rules = exists ? current.rules.map((r) => (r.id === rule.id ? rule : r)) : [...current.rules, rule]
+      commit(syncAwards({ ...current, rules }).data)
+      setToast(exists ? '勋章规则已更新' : '新勋章已添加')
+    },
+    [commit]
+  )
+
+  const deleteRule = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({ ...current, rules: current.rules.filter((r) => r.id !== id) })
+      setToast('勋章规则已删除')
+    },
+    [commit]
+  )
+
+  const saveReward = useCallback(
+    (reward: Reward) => {
+      const current = dataRef.current
+      if (!current) return
+      const exists = current.rewards.some((item) => item.id === reward.id)
+      const rewards = exists
+        ? current.rewards.map((item) => (item.id === reward.id ? reward : item))
+        : [...current.rewards, reward]
+      commit({ ...current, rewards })
+      setToast(exists ? '奖励已更新' : '新奖励已添加')
+    },
+    [commit]
+  )
+
+  const archiveReward = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        rewards: current.rewards.map((item) => (item.id === id ? { ...item, archived: true } : item))
+      })
+      setToast('奖励已删除，历史兑换记录仍然保留')
+    },
+    [commit]
+  )
+
+  const redeem = useCallback(
+    (input: {
+      reward: string
+      cost: number
+      note?: string
+      date?: string
+      type?: RewardType
+      device?: string
+      minutes?: number
+    }) => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return false
+      const { balance } = balanceOf(current, childId)
+      const cost = Math.round(Number(input.cost) || 0)
+      if (cost <= 0) {
+        setToast('兑换所需勋章要大于 0 哦')
+        return false
+      }
+      if (cost > balance) {
+        setToast(`勋章不够啦，还差 ${cost - balance} 枚`)
+        return false
+      }
+      const type: RewardType = input.type ?? 'item'
+      const device = input.device?.trim()
+      const minutes = Math.round(Number(input.minutes) || 0)
+      if (type === 'screen' && (!device || minutes <= 0)) {
+        setToast('请填写屏幕时间的设备和分钟数')
+        return false
+      }
+      const record: Redemption = {
+        id: uid('redeem'),
+        childId,
+        reward: input.reward,
+        cost,
+        note: input.note,
+        date: input.date ?? todayKey(),
+        at: nowISO(),
+        type,
+        device: type === 'screen' ? device : undefined,
+        minutes: type === 'screen' ? minutes : undefined,
+        used: type !== 'screen',
+        usedAt: type === 'screen' ? undefined : nowISO()
+      }
+      commit({ ...current, redemptions: [...current.redemptions, record] })
+      setToast(
+        type === 'screen'
+          ? `已兑换「${input.reward}」：${device} ${minutes} 分钟，等待使用`
+          : `兑换成功：${input.reward}`
+      )
+      return true
+    },
+    [commit]
+  )
+
+  const useVoucher = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const record = current.redemptions.find((r) => r.id === id)
+      if (!record || record.type !== 'screen' || record.used) return
+      commit({
+        ...current,
+        redemptions: current.redemptions.map((r) => (r.id === id ? { ...r, used: true, usedAt: nowISO() } : r))
+      })
+      setToast(`已核销：${record.device ?? '屏幕时间'} ${record.minutes ?? 0} 分钟`)
+    },
+    [commit]
+  )
+
+  const undoRedeem = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const record = current.redemptions.find((r) => r.id === id)
+      if (!record) return
+      if (record.type === 'screen' && record.used) {
+        setToast('这张屏幕时间券已经用过了，不能撤销')
+        return
+      }
+      commit({ ...current, redemptions: current.redemptions.filter((r) => r.id !== id) })
+      setToast(`已撤销兑换「${record.reward}」，${record.cost} 枚勋章已退回`)
+    },
+    [commit]
+  )
+
+  const adjustMedals = useCallback(
+    (input: { amount: number; reason: string }) => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return false
+      const amount = Math.round(Number(input.amount) || 0)
+      if (amount === 0) {
+        setToast('调整数量不能为 0 枚')
+        return false
+      }
+      const reason = input.reason.trim()
+      if (!reason) {
+        setToast('请填写调整原因')
+        return false
+      }
+      const { balance } = balanceOf(current, childId)
+      if (amount < 0 && Math.abs(amount) > balance) {
+        setToast(`当前只有 ${balance} 枚勋章，最多扣减 ${balance} 枚`)
+        return false
+      }
+      const record: MedalAdjustment = {
+        id: uid('adjust'),
+        childId,
+        amount,
+        reason,
+        at: nowISO(),
+        by: 'parent'
+      }
+      commit({ ...current, medalAdjustments: [...current.medalAdjustments, record] })
+      setToast(
+        amount > 0
+          ? `已奖励 ${amount} 枚勋章，记录已保存`
+          : `已扣减 ${Math.abs(amount)} 枚勋章，记录已保存`
+      )
+      return true
+    },
+    [commit]
+  )
+
+  const updateSettings = useCallback((patch: Partial<Settings>) => {
+    const current = dataRef.current
+    if (!current) return
+    commit({ ...current, settings: { ...current.settings, ...patch } })
+  }, [commit])
+
+  const updateDisplay = useCallback(
+    (patch: Partial<DisplaySettings>) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        settings: { ...current.settings, display: { ...current.settings.display, ...patch } }
+      })
+    },
+    [commit]
+  )
+
+  const resetDemo = useCallback(() => {
+    const current = dataRef.current
+    const seeded = createSeedData()
+    if (current) seeded.settings = current.settings
+    commit(seeded)
+    void window.babyAPI?.clearWorkImages()
+    setToast('示例数据已恢复')
+  }, [commit])
+
+  const clearAll = useCallback(() => {
+    const current = dataRef.current
+    commit(createEmptyData(current?.settings))
+    void window.babyAPI?.clearWorkImages()
+    setToast('数据已清空，可以重新开始啦')
+  }, [commit])
+
+  const dismissCelebration = useCallback(() => setCelebration(null), [])
+
+  const actions = useMemo(
+    () => ({
+      checkin,
+      checkinWork,
+      deleteWorkCheckin,
+      shareWork,
+      addChild,
+      updateChild,
+      deleteChild,
+      switchChild,
+      saveActivity,
+      archiveActivity,
+      saveGoal,
+      deleteGoal,
+      addGoalProgress,
+      completeGoal,
+      abandonGoal,
+      saveRule,
+      deleteRule,
+      saveReward,
+      archiveReward,
+      redeem,
+      useVoucher,
+      undoRedeem,
+      adjustMedals,
+      updateSettings,
+      updateDisplay,
+      resetDemo,
+      clearAll,
+      showToast,
+      dismissCelebration
+    }),
+    [
+      checkin,
+      checkinWork,
+      deleteWorkCheckin,
+      shareWork,
+      addChild,
+      updateChild,
+      deleteChild,
+      switchChild,
+      saveActivity,
+      archiveActivity,
+      saveGoal,
+      deleteGoal,
+      addGoalProgress,
+      completeGoal,
+      abandonGoal,
+      saveRule,
+      deleteRule,
+      saveReward,
+      archiveReward,
+      redeem,
+      useVoucher,
+      undoRedeem,
+      adjustMedals,
+      updateSettings,
+      updateDisplay,
+      resetDemo,
+      clearAll,
+      showToast,
+      dismissCelebration
+    ]
+  )
+
+  const activeChild = data?.children.find((c) => c.id === data.activeChildId) ?? null
+
+  const value: StoreValue = {
+    data,
+    ready,
+    activeChild,
+    celebration,
+    toast,
+    actions
+  }
+
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
+}
+
+export function useApp(): StoreValue {
+  const value = useContext(StoreContext)
+  if (!value) throw new Error('useApp 必须在 AppProvider 中使用')
+  return value
+}
