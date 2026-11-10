@@ -36,6 +36,17 @@ export async function saveData(data: AppData): Promise<void> {
   }
 }
 
+function normalizeReminderTimes(times: unknown): string[] {
+  if (!Array.isArray(times)) return [...DEFAULT_SETTINGS.mi.reminderTimes]
+  const valid = times
+    .filter(
+      (time): time is string =>
+        typeof time === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(time)
+    )
+    .map((time) => time.padStart(5, '0'))
+  return Array.from(new Set(valid)).sort()
+}
+
 export function normalizeData(input: AppData): AppData {
   // 旧数据（schemaVersion < 3）只有行为型项目，补上作品型默认模板，历史记录原样保留
   const legacyWork = (input.schemaVersion ?? 0) < 3
@@ -86,7 +97,7 @@ export function normalizeData(input: AppData): AppData {
 
   const data: AppData = {
     ...input,
-    schemaVersion: 4,
+    schemaVersion: 5,
     children: input.children ?? [],
     activities,
     goals,
@@ -116,6 +127,11 @@ export function normalizeData(input: AppData): AppData {
         ...DEFAULT_SETTINGS.display,
         ...(input.settings?.display ?? {}),
         holidays: input.settings?.display?.holidays ?? []
+      },
+      mi: {
+        ...DEFAULT_SETTINGS.mi,
+        ...(input.settings?.mi ?? {}),
+        reminderTimes: normalizeReminderTimes(input.settings?.mi?.reminderTimes)
       }
     }
   }

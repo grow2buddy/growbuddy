@@ -15,6 +15,7 @@ import { execFileSync } from 'child_process'
 import { randomBytes } from 'crypto'
 import { promises as fs } from 'fs'
 import type { AppData } from '../shared/types'
+import { initMi, shutdownMi } from './mi'
 
 const HIDDEN_ARG = '--hidden'
 const LOGIN_ITEM_NAME = 'BaobeiKuaiZhangDa'
@@ -51,6 +52,7 @@ if (!gotLock) {
 } else {
   app.on('before-quit', () => {
     quitting = true
+    shutdownMi()
   })
 
   app.on('second-instance', () => {
@@ -71,6 +73,10 @@ if (!gotLock) {
     applyData(latestData)
     syncAutoLaunchFromData()
     registerIpc()
+    await initMi({
+      getData: () => latestData,
+      notify: (channel, payload) => sendToRenderer(channel, payload)
+    })
 
     createWindow(!isHiddenLaunch || pendingShow)
     pendingShow = false

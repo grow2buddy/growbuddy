@@ -1,0 +1,388 @@
+import { BrowserWindow, ipcMain, session } from 'electron'
+import type { AppData, MiAnnounceInput, MiState } from '../../shared/types'
+import {
+  clearAuth,
+  getAuth,
+  loadAuth,
+  newDeviceId,
+  refreshServiceToken,
+  saveAuth
+} from './account'
+import { listDevices, textToSpeech } from './mina'
+
+interface MiOptions {
+  getData: () => AppData | null
+  notify: (channel: string, payload: unknown) => void
+}
+
+const LOGIN_URL = 'https://account.xiaomi.com/pass/serviceLogin?sid=micoapi&_locale=zh_CN'
+const LOGIN_TIMEOUT = 5 * 60 * 1000
+/** 登录失败时统一提示，退出后重登失败可通过重启应用恢复 */
+const RESTART_HINT = '（如多次登录失败，请关闭应用后重新打开再试）'
+const REMINDER_GRACE_MINUTES = 10
+
+let options: MiOptions | null = null
+let loginWindow: BrowserWindow | null = null
+let loginPending = false
+let lastError: string | null = null
+let lastSpokenAt: string | null = null
+let scheduler: NodeJS.Timeout | null = null
+const firedReminders = new Set<string>()
+let speechQueue: Promise<void> = Promise.resolve()
+
+export async function initMi(next: MiOptions): Promise<void> {
+  options = next
+  await loadAuth()
+  registerIpc()
+  startScheduler()
+}
+
+export function shutdownMi(): void {
+  if (scheduler) {
+    clearInterval(scheduler)
+    scheduler = null
+  }
+  if (loginWindow && !loginWindow.isDestroyed()) loginWindow.destroy()
+  loginWindow = null
+}
+
+function currentMi(): AppData['settings']['mi'] | null {
+  return options?.getData()?.settings?.mi ?? null
+}
+
+function buildState(): MiState {
+  const mi = currentMi()
+  return {
+    loggedIn: Boolean(getAuth()),
+    loginPending,
+    deviceId: mi?.deviceId ?? '',
+    deviceName: mi?.deviceName ?? '',
+    lastError,
+    lastSpokenAt
+  }
+}
+
+function emitState(): void {
+  options?.notify('mi:state', buildState())
+}
+
+function errorText(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback
+}
+
+/** 串行播报，避免多条播报互相打断 */
+function enqueueSpeech(text: string): Promise<boolean> {
+  const task = speechQueue.then(() => deliver(text))
+  speechQueue = task.then(
+    () => undefined,
+    () => undefined
+  )
+  return task
+}
+
+async function deliver(text: string): Promise<boolean> {
+  if (!getAuth()) {
+    lastError = '请先登录小米账号'
+    emitState()
+    return false
+  }
+  const mi = currentMi()
+  if (!mi?.deviceId) {
+    lastError = '请先选择播报音箱'
+    emitState()
+    return false
+  }
+  try {
+    await textToSpeech(mi.deviceId, text)
+    lastError = null
+    lastSpokenAt = new Date().toISOString()
+    emitState()
+    return true
+  } catch (error) {
+    lastError = errorText(error, '小爱音箱播报失败')
+    emitState()
+    return false
+  }
+}
+
+function speak(text: string): void {
+  const mi = currentMi()
+  if (!mi?.enabled || !mi.deviceId || !getAuth()) return
+  void enqueueSpeech(text)
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+function localToday(now: Date): string {
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`
+}
+
+function toMinutes(value: string): number | null {
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(value)
+  if (!match) return null
+  return Number(match[1]) * 60 + Number(match[2])
+}
+
+function startScheduler(): void {
+  if (scheduler) clearInterval(scheduler)
+  scheduler = setInterval(tickReminder, 20_000)
+}
+
+function tickReminder(): void {
+  try {
+    const data = options?.getData()
+    const mi = data?.settings?.mi
+    if (!data || !mi?.enabled || !mi.deviceId || !mi.reminderEnabled) return
+    if (!getAuth()) return
+
+    const now = new Date()
+    const today = localToday(now)
+    for (const key of Array.from(firedReminders)) {
+      if (!key.startsWith(today)) firedReminders.delete(key)
+    }
+
+    const nowMinutes = now.getHours() * 60 + now.getMinutes()
+    const due = (mi.reminderTimes ?? []).find((time) => {
+      const target = toMinutes(time)
+      if (target === null) return false
+      const diff = nowMinutes - target
+      return diff >= 0 && diff <= REMINDER_GRACE_MINUTES
+    })
+    if (!due) return
+
+    const key = `${today} ${due}`
+    if (firedReminders.has(key)) return
+    firedReminders.add(key)
+
+    const unchecked = data.children.filter(
+      (child) => !data.checkins.some((item) => item.childId === child.id && item.date === today)
+    )
+    if (unchecked.length === 0) return
+
+    const names = unchecked.map((child) => child.name).join('、')
+    speak(`宝贝快长大提醒：${names}今天还没有打卡哦，快去完成今天的小任务吧。`)
+  } catch (error) {
+    console.error('米家提醒调度失败', error)
+  }
+}
+
+function buildAnnouncement(input: MiAnnounceInput): string {
+  if (input.kind === 'goal' && input.goalName) {
+    return `${input.childName}完成了目标「${input.goalName}」，太棒啦！`
+  }
+  const activity = input.activityName ?? '打卡'
+  const done = input.doneCount ?? 0
+  const total = input.totalCount ?? 0
+  const parts: string[] = []
+  if (total > 0 && done >= total) {
+    parts.push(`${input.childName}，${activity}完成啦，今天的任务全部完成，太厉害啦！`)
+  } else {
+    parts.push(`${input.childName}，${activity}打卡成功，今天已经完成 ${done} 项啦。`)
+  }
+  if (currentMi()?.announceBadge && input.badges && input.badges.length > 0) {
+    parts.push(`恭喜获得新勋章：${input.badges.join('、')}。`)
+  }
+  return parts.join('')
+}
+
+async function announce(input: MiAnnounceInput): Promise<void> {
+  const mi = currentMi()
+  if (!mi?.enabled || !mi.deviceId) return
+  if (input.kind === 'checkin' && !mi.announceCheckin) return
+  if (input.kind === 'goal' && !mi.announceGoal) return
+  speak(buildAnnouncement(input))
+}
+
+function cleanLoginSession(): Promise<void> {
+  try {
+    return session.fromPartition('persist:mi-login').clearStorageData({ storages: ['cookies'] })
+  } catch {
+    return Promise.resolve()
+  }
+}
+
+function openLoginWindow(): Promise<{ ok: boolean; error?: string }> {
+  return new Promise((resolve) => {
+    const partition = 'persist:mi-login'
+    const ses = session.fromPartition(partition)
+    const parent =
+      BrowserWindow.getAllWindows().find((win) => !win.isDestroyed() && win.isVisible()) ?? null
+
+    const win = new BrowserWindow({
+      width: 520,
+      height: 760,
+      minWidth: 420,
+      minHeight: 560,
+      show: true,
+      autoHideMenuBar: true,
+      title: '登录小米账号',
+      parent: parent ?? undefined,
+      modal: Boolean(parent),
+      webPreferences: {
+        partition,
+        sandbox: true,
+        contextIsolation: true
+      }
+    })
+    loginWindow = win
+
+    // 去掉 Electron 标识，使用小米网页认可的 UA
+    win.webContents.setUserAgent(
+      win.webContents
+        .getUserAgent()
+        .replace(/\sElectron\/[\d.]+/i, '')
+        .replace(/\s宝贝快长大\/[\d.]+/i, '')
+    )
+
+    let finished = false
+    let checking = false
+    let failures = 0
+    let nextAttemptAt = 0
+    let poll: NodeJS.Timeout | null = null
+    let timeout: NodeJS.Timeout | null = null
+    // 整个登录窗口期间保持同一个 deviceId，避免触发服务端风控
+    const windowDeviceId = getAuth()?.deviceId ?? newDeviceId()
+
+    const stopTimers = (): void => {
+      if (poll) clearInterval(poll)
+      if (timeout) clearTimeout(timeout)
+      poll = null
+      timeout = null
+    }
+
+    const finish = (result: { ok: boolean; error?: string }): void => {
+      if (finished) return
+      finished = true
+      stopTimers()
+      if (!win.isDestroyed()) win.close()
+      loginWindow = null
+      resolve(result)
+    }
+
+    const checkCookies = async (): Promise<void> => {
+      if (checking || finished) return
+      checking = true
+      try {
+        const cookies = await ses.cookies.get({})
+        const find = (name: string, domainHint: string): string => {
+          const matches = cookies.filter((cookie) => cookie.name === name && cookie.value)
+          const preferred = matches.find((cookie) => cookie.domain?.includes(domainHint))
+          return preferred?.value ?? matches[0]?.value ?? ''
+        }
+        const userId = find('userId', 'xiaomi.com')
+        const passToken = find('passToken', 'xiaomi.com')
+        const serviceToken = find('serviceToken', 'mina.mi.com')
+        // 网页登录签发的设备标识，passToken 与它绑定，换票必须沿用
+        const webDeviceId = find('deviceId', 'account.xiaomi.com')
+        const loginDeviceId = webDeviceId || windowDeviceId
+
+        if (userId && serviceToken) {
+          // 网页自身换票成功时直接取用，无需再发请求
+          await saveAuth({
+            userId,
+            passToken,
+            serviceToken,
+            deviceId: loginDeviceId,
+            savedAt: new Date().toISOString()
+          })
+        } else if (passToken) {
+          // 失败后降低重试频率，避免频繁请求把换票 ticket 用废
+          if (Date.now() < nextAttemptAt) return
+          await refreshServiceToken({ userId, passToken, deviceId: loginDeviceId })
+          nextAttemptAt = 0
+        } else {
+          return
+        }
+
+        await listDevices()
+        lastError = null
+        finish({ ok: true })
+      } catch (error) {
+        failures += 1
+        nextAttemptAt = Date.now() + 5000
+        if (failures >= 12) {
+          finish({ ok: false, error: `${errorText(error, '登录失败')}${RESTART_HINT}` })
+        }
+      } finally {
+        checking = false
+      }
+    }
+
+    poll = setInterval(() => {
+      void checkCookies()
+    }, 1200)
+
+    timeout = setTimeout(() => {
+      finish({ ok: false, error: '登录超时，请重试' })
+    }, LOGIN_TIMEOUT)
+
+    win.on('closed', () => {
+      if (finished) return
+      finished = true
+      stopTimers()
+      loginWindow = null
+      resolve({ ok: false, error: '已取消登录' })
+    })
+
+    void win.loadURL(LOGIN_URL)
+  })
+}
+
+function registerIpc(): void {
+  ipcMain.handle('mi:get-state', () => buildState())
+
+  ipcMain.handle('mi:login', async () => {
+    if (loginPending) return { ok: false, error: '正在登录中，请稍候' }
+    if (loginWindow) return { ok: false, error: '请先在登录窗口完成登录' }
+    loginPending = true
+    lastError = null
+    emitState()
+    try {
+      await cleanLoginSession()
+      const result = await openLoginWindow()
+      if (!result.ok) lastError = result.error ?? '登录失败'
+      return result
+    } catch (error) {
+      lastError = `${errorText(error, '登录失败')}${RESTART_HINT}`
+      return { ok: false, error: lastError }
+    } finally {
+      loginPending = false
+      emitState()
+    }
+  })
+
+  ipcMain.handle('mi:logout', async () => {
+    await clearAuth()
+    lastError = null
+    lastSpokenAt = null
+    emitState()
+  })
+
+  ipcMain.handle('mi:list-devices', async () => {
+    if (!getAuth()) return []
+    try {
+      const devices = await listDevices()
+      lastError = null
+      emitState()
+      return devices
+    } catch (error) {
+      lastError = errorText(error, '获取音箱列表失败')
+      emitState()
+      return []
+    }
+  })
+
+  ipcMain.handle('mi:test-speak', async () => {
+    const mi = currentMi()
+    if (!getAuth()) return { ok: false, error: '请先登录小米账号' }
+    if (!mi?.deviceId) return { ok: false, error: '请先选择播报音箱' }
+    const ok = await enqueueSpeech('小爱同学你好，宝贝快长大的打卡播报已经连接成功啦。')
+    return ok ? { ok: true } : { ok: false, error: lastError ?? '测试播报失败' }
+  })
+
+  ipcMain.on('mi:announce', (_event, input: MiAnnounceInput) => {
+    void announce(input)
+  })
+}

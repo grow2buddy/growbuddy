@@ -211,10 +211,53 @@ export interface DisplaySettings {
   exitHoldSeconds: number
 }
 
+/** 米家小爱音箱联动设置 */
+export interface MiSettings {
+  enabled: boolean
+  deviceId: string
+  deviceName: string
+  reminderEnabled: boolean
+  /** 每天提醒时间点 HH:mm，去重排序 */
+  reminderTimes: string[]
+  /** 孩子打卡成功时播报 */
+  announceCheckin: boolean
+  /** 打卡播报里追加新勋章 */
+  announceBadge: boolean
+  /** 目标达成时播报 */
+  announceGoal: boolean
+}
+
+export interface MiDevice {
+  id: string
+  name: string
+  model: string
+}
+
+/** 主进程回传的米家连接状态，不包含任何登录凭证 */
+export interface MiState {
+  loggedIn: boolean
+  loginPending: boolean
+  deviceId: string
+  deviceName: string
+  lastError: string | null
+  lastSpokenAt: string | null
+}
+
+export interface MiAnnounceInput {
+  kind: 'checkin' | 'goal'
+  childName: string
+  activityName?: string
+  goalName?: string
+  doneCount?: number
+  totalCount?: number
+  badges?: string[]
+}
+
 export interface Settings {
   parentPin: string
   autoLaunch: boolean
   display: DisplaySettings
+  mi: MiSettings
 }
 
 export interface AppData {
@@ -248,4 +291,11 @@ export interface BabyAPI {
   enterDisplayMode: () => Promise<void>
   exitDisplayMode: () => Promise<void>
   quit: () => void
+  miGetState: () => Promise<MiState>
+  miLogin: () => Promise<{ ok: boolean; error?: string }>
+  miLogout: () => Promise<void>
+  miListDevices: () => Promise<MiDevice[]>
+  miTestSpeak: () => Promise<{ ok: boolean; error?: string }>
+  miAnnounce: (input: MiAnnounceInput) => void
+  onMiStateChanged: (callback: (state: MiState) => void) => () => void
 }

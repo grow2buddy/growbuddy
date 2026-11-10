@@ -8,6 +8,7 @@ import type {
   DisplaySettings,
   Goal,
   MedalAdjustment,
+  MiSettings,
   Redemption,
   Reward,
   RewardType,
@@ -71,6 +72,7 @@ interface Actions {
   adjustMedals: (input: { amount: number; reason: string }) => boolean
   updateSettings: (patch: Partial<Settings>) => void
   updateDisplay: (patch: Partial<DisplaySettings>) => void
+  updateMi: (patch: Partial<MiSettings>) => void
   resetDemo: () => void
   clearAll: () => void
   showToast: (message: string) => void
@@ -202,6 +204,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (badgeRules.length > 0) {
           setToast(`获得新勋章：${badgeRules.map((r) => r.name).join('、')}`)
         }
+        const doneCount = new Set(
+          synced.data.checkins
+            .filter((item) => item.childId === childId && item.date === date)
+            .map((item) => item.activityId)
+        ).size
+        window.babyAPI?.miAnnounce({
+          kind: 'checkin',
+          childName: current.children.find((c) => c.id === childId)?.name ?? '宝贝',
+          activityName: activity.name,
+          doneCount,
+          totalCount: current.activities.filter((item) => !item.archived).length,
+          badges: badgeRules.map((rule) => rule.name)
+        })
       } else {
         setToast(`已帮${current.children.find((c) => c.id === childId)?.name ?? '孩子'}打卡：${activity.name}`)
       }
@@ -266,6 +281,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (badgeRules.length > 0) {
           setToast(`获得新勋章：${badgeRules.map((r) => r.name).join('、')}`)
         }
+        const doneCount = new Set(
+          synced.data.checkins
+            .filter((item) => item.childId === childId && item.date === date)
+            .map((item) => item.activityId)
+        ).size
+        window.babyAPI?.miAnnounce({
+          kind: 'checkin',
+          childName: current.children.find((c) => c.id === childId)?.name ?? '宝贝',
+          activityName: activity.name,
+          doneCount,
+          totalCount: current.activities.filter((item) => !item.archived).length,
+          badges: badgeRules.map((rule) => rule.name)
+        })
       } else {
         setToast(`已帮${current.children.find((c) => c.id === childId)?.name ?? '孩子'}记录作品：${activity.name}`)
       }
@@ -531,6 +559,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       if (by === 'child') {
         setCelebration({ activityName: goal.name, activityEmoji: '🎯', badgeRules, kind: 'goal' })
+        window.babyAPI?.miAnnounce({
+          kind: 'goal',
+          childName: current.children.find((child) => child.id === goal.childId)?.name ?? '宝贝',
+          goalName: goal.name
+        })
       }
       setToast(
         badgeRules.length > 0
@@ -755,6 +788,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
+  const updateMi = useCallback(
+    (patch: Partial<MiSettings>) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        settings: { ...current.settings, mi: { ...current.settings.mi, ...patch } }
+      })
+    },
+    [commit]
+  )
+
   const resetDemo = useCallback(() => {
     const current = dataRef.current
     const seeded = createSeedData()
@@ -800,6 +845,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       adjustMedals,
       updateSettings,
       updateDisplay,
+      updateMi,
       resetDemo,
       clearAll,
       showToast,
@@ -831,6 +877,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       adjustMedals,
       updateSettings,
       updateDisplay,
+      updateMi,
       resetDemo,
       clearAll,
       showToast,

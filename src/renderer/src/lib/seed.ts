@@ -340,6 +340,16 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
     idleMinutes: 0,
     carouselSeconds: 20,
     exitHoldSeconds: 3
+  },
+  mi: {
+    enabled: false,
+    deviceId: '',
+    deviceName: '',
+    reminderEnabled: true,
+    reminderTimes: ['19:30'],
+    announceCheckin: true,
+    announceBadge: true,
+    announceGoal: true
   }
 }
 

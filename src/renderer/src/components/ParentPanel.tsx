@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type {
   Activity,
   ActivityType,
@@ -8,6 +8,8 @@ import type {
   Child,
   Goal,
   GoalMilestone,
+  MiDevice,
+  MiState,
   Reward,
   RewardType,
   RuleType,
@@ -99,6 +101,51 @@ export default function ParentPanel({
   const [adjustReason, setAdjustReason] = useState('')
   const [pinDraft, setPinDraft] = useState('')
   const [holidayDraft, setHolidayDraft] = useState('')
+  const [miState, setMiState] = useState<MiState | null>(null)
+  const [miDevices, setMiDevices] = useState<MiDevice[]>([])
+  const [miBusy, setMiBusy] = useState(false)
+  const [reminderDraft, setReminderDraft] = useState('19:30')
+
+  useEffect(() => {
+    const api = window.babyAPI
+    if (!api) return
+    let alive = true
+    void api
+      .miGetState()
+      .then((state) => {
+        if (alive) setMiState(state)
+      })
+      .catch(() => undefined)
+    const off = api.onMiStateChanged((state) => setMiState(state))
+    return () => {
+      alive = false
+      off()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!miState?.loggedIn) {
+      setMiDevices([])
+      return
+    }
+    let alive = true
+    void window.babyAPI
+      ?.miListDevices()
+      .then((devices) => {
+        if (alive) setMiDevices(devices)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [miState?.loggedIn])
+
+  const miDeviceId = data?.settings.mi.deviceId ?? ''
+
+  useEffect(() => {
+    if (miDeviceId || miDevices.length !== 1) return
+    actions.updateMi({ deviceId: miDevices[0].id, deviceName: miDevices[0].name })
+  }, [miDeviceId, miDevices, actions])
 
   if (!data || !activeChild) return null
 
@@ -129,6 +176,90 @@ export default function ParentPanel({
 
   const removeHoliday = (day: string) => {
     actions.updateDisplay({ holidays: display.holidays.filter((item) => item !== day) })
+  }
+
+  const mi = data.settings.mi
+  const miStatusClass = miState?.loginPending
+    ? 'pending'
+    : miState?.loggedIn && !miState.lastError
+      ? 'ok'
+      : 'off'
+  const miStatusText = miState?.loginPending
+    ? '登录中…'
+    : !miState?.loggedIn
+      ? '未连接'
+      : miState.lastError
+        ? '连接异常'
+        : '已连接'
+
+  const loginMi = async () => {
+    const api = window.babyAPI
+    if (!api) return
+    setMiBusy(true)
+    try {
+      const result = await api.miLogin()
+      if (!result.ok) actions.showToast(result.error ?? '登录未完成')
+      else actions.showToast('小米账号已连接，请选择播报音箱')
+    } finally {
+      setMiBusy(false)
+    }
+  }
+
+  const logoutMi = async () => {
+    setMiBusy(true)
+    try {
+      await window.babyAPI?.miLogout()
+      actions.showToast('已退出小米账号。如果再次登录失败，请重启应用后再试')
+    } finally {
+      setMiBusy(false)
+    }
+  }
+
+  const refreshMiDevices = async () => {
+    const api = window.babyAPI
+    if (!api) return
+    setMiBusy(true)
+    try {
+      const devices = await api.miListDevices()
+      setMiDevices(devices)
+      if (devices.length === 0) actions.showToast('没有找到可播报的小爱音箱')
+    } finally {
+      setMiBusy(false)
+    }
+  }
+
+  const testMiSpeak = async () => {
+    const api = window.babyAPI
+    if (!api) return
+    setMiBusy(true)
+    try {
+      const result = await api.miTestSpeak()
+      actions.showToast(result.ok ? '已发送测试播报，听听音箱有没有说话' : result.error ?? '测试播报失败')
+    } finally {
+      setMiBusy(false)
+    }
+  }
+
+  const addReminderTime = () => {
+    if (!reminderDraft) return
+    if (mi.reminderTimes.includes(reminderDraft)) {
+      actions.showToast('这个时间点已经添加过了')
+      return
+    }
+    actions.updateMi({ reminderTimes: [...mi.reminderTimes, reminderDraft].sort() })
+  }
+
+  const removeReminderTime = (time: string) => {
+    actions.updateMi({ reminderTimes: mi.reminderTimes.filter((item) => item !== time) })
+  }
+
+  const changeMiDevice = (nextId: string) => {
+    const device = miDevices.find((item) => item.id === nextId)
+    actions.updateMi({
+      deviceId: nextId,
+      deviceName: device?.name ?? '',
+      ...(nextId ? {} : { enabled: false })
+    })
   }
 
   const saveChildDraft = () => {
@@ -1177,6 +1308,241 @@ export default function ParentPanel({
                       </button>
                     </div>
                   </div>
+                </>
+              )}
+
+              <div className="settings-row">
+                <div>
+                  <strong>米家小爱音箱</strong>
+                  <p>登录小米账号后，让家里的小爱音箱播报打卡提醒和打卡成功</p>
+                </div>
+                <span className={`mi-status ${miStatusClass}`}>
+                  <i />
+                  {miStatusText}
+                </span>
+              </div>
+
+              {!isElectron() ? (
+                <div className="settings-row sub">
+                  <div>
+                    <strong>桌面版专属</strong>
+                    <p>浏览器预览无法连接米家，请在桌面应用里配置</p>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="settings-row sub">
+                    <div>
+                      <strong>小米账号</strong>
+                      <p>登录凭证只保存在本机，不保存账号密码</p>
+                    </div>
+                    <div className="settings-inline">
+                      <button
+                        type="button"
+                        className="btn btn-secondary small"
+                        disabled={miBusy || miState?.loginPending}
+                        onClick={() => void loginMi()}
+                      >
+                        {miState?.loggedIn ? '重新登录' : '登录小米账号'}
+                      </button>
+                      {miState?.loggedIn && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost small"
+                          disabled={miBusy}
+                          onClick={() => void logoutMi()}
+                        >
+                          退出登录
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {miState?.lastError && (
+                    <div className="settings-row sub">
+                      <div>
+                        <p className="mi-error">{miState.lastError}</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {miState?.loggedIn && (
+                    <>
+                      <div className="settings-row sub">
+                        <div>
+                          <strong>播报音箱</strong>
+                          <p>选择用来播报的小爱音箱</p>
+                        </div>
+                        <div className="settings-inline">
+                          <select
+                            className="num-input"
+                            value={mi.deviceId}
+                            onChange={(e) => changeMiDevice(e.target.value)}
+                          >
+                            <option value="">请选择音箱</option>
+                            {miDevices.map((device) => (
+                              <option key={device.id} value={device.id}>
+                                {device.name}
+                              </option>
+                            ))}
+                            {mi.deviceId && !miDevices.some((device) => device.id === mi.deviceId) && (
+                              <option value={mi.deviceId}>{mi.deviceName || '已选音箱'}</option>
+                            )}
+                          </select>
+                          <button
+                            type="button"
+                            className="btn btn-ghost small"
+                            disabled={miBusy}
+                            onClick={() => void refreshMiDevices()}
+                          >
+                            刷新
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="settings-row sub">
+                        <div>
+                          <strong>启用米家播报</strong>
+                          <p>关闭后不会向音箱发送任何请求</p>
+                        </div>
+                        <button
+                          type="button"
+                          className={`switch ${mi.enabled ? 'on' : ''}`}
+                          role="switch"
+                          aria-checked={mi.enabled}
+                          disabled={!mi.deviceId}
+                          onClick={() => actions.updateMi({ enabled: !mi.enabled })}
+                        >
+                          <span />
+                        </button>
+                      </div>
+
+                      {mi.enabled && (
+                        <>
+                          <div className="settings-row sub">
+                            <div>
+                              <strong>打卡提醒</strong>
+                              <p>到点后如果还有孩子没打卡，就让音箱提醒一次</p>
+                            </div>
+                            <button
+                              type="button"
+                              className={`switch ${mi.reminderEnabled ? 'on' : ''}`}
+                              role="switch"
+                              aria-checked={mi.reminderEnabled}
+                              onClick={() => actions.updateMi({ reminderEnabled: !mi.reminderEnabled })}
+                            >
+                              <span />
+                            </button>
+                          </div>
+
+                          {mi.reminderEnabled && (
+                            <>
+                              <div className="settings-row sub">
+                                <div>
+                                  <strong>提醒时间</strong>
+                                  <p>可以添加多个时间点，全部打卡完成后不会打扰</p>
+                                </div>
+                                <div className="settings-inline">
+                                  <input
+                                    type="time"
+                                    className="num-input"
+                                    value={reminderDraft}
+                                    onChange={(e) => setReminderDraft(e.target.value)}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="btn btn-secondary small"
+                                    onClick={addReminderTime}
+                                  >
+                                    添加
+                                  </button>
+                                </div>
+                              </div>
+
+                              {mi.reminderTimes.length > 0 && (
+                                <div className="mi-time-list">
+                                  {mi.reminderTimes.map((time) => (
+                                    <button
+                                      key={time}
+                                      type="button"
+                                      className="holiday-chip"
+                                      onClick={() => removeReminderTime(time)}
+                                    >
+                                      {time}
+                                      <span aria-hidden="true">×</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </>
+                          )}
+
+                          <div className="settings-row sub">
+                            <div>
+                              <strong>打卡成功播报</strong>
+                              <p>孩子本人打卡或提交作品时立即播报</p>
+                            </div>
+                            <button
+                              type="button"
+                              className={`switch ${mi.announceCheckin ? 'on' : ''}`}
+                              role="switch"
+                              aria-checked={mi.announceCheckin}
+                              onClick={() => actions.updateMi({ announceCheckin: !mi.announceCheckin })}
+                            >
+                              <span />
+                            </button>
+                          </div>
+
+                          <div className="settings-row sub">
+                            <div>
+                              <strong>勋章加播</strong>
+                              <p>触发新勋章时，在打卡播报后补一句祝贺</p>
+                            </div>
+                            <button
+                              type="button"
+                              className={`switch ${mi.announceBadge ? 'on' : ''}`}
+                              role="switch"
+                              aria-checked={mi.announceBadge}
+                              onClick={() => actions.updateMi({ announceBadge: !mi.announceBadge })}
+                            >
+                              <span />
+                            </button>
+                          </div>
+
+                          <div className="settings-row sub">
+                            <div>
+                              <strong>目标达成播报</strong>
+                              <p>孩子完成目标时让音箱祝贺一下</p>
+                            </div>
+                            <button
+                              type="button"
+                              className={`switch ${mi.announceGoal ? 'on' : ''}`}
+                              role="switch"
+                              aria-checked={mi.announceGoal}
+                              onClick={() => actions.updateMi({ announceGoal: !mi.announceGoal })}
+                            >
+                              <span />
+                            </button>
+                          </div>
+
+                          <div className="settings-row sub">
+                            <div>
+                              <strong>测试播报</strong>
+                              <p>让音箱说一句“连接成功”，确认能听到</p>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-secondary small"
+                              disabled={miBusy || !mi.deviceId}
+                              onClick={() => void testMiSpeak()}
+                            >
+                              测试播报
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </>
+                  )}
                 </>
               )}
 
