@@ -47,3 +47,16 @@ export function playErrorSound(): void {
   playTone(220, 0, 0.16, 0.05)
   playTone(174.61, 0.14, 0.24, 0.05)
 }
+
+/** 屏幕时间快结束的轻提示 */
+export function playTimerWarningSound(): void {
+  playTone(880, 0, 0.12, 0.05)
+  playTone(880, 0.18, 0.16, 0.05)
+}
+
+/** 屏幕时间到点的提醒音 */
+export function playTimerEndSound(): void {
+  playTone(783.99, 0, 0.2)
+  playTone(659.25, 0.2, 0.2)
+  playTone(523.25, 0.4, 0.4)
+}

@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useApp } from '../store'
 import { balanceOf, screenVoucherSummary } from '../lib/badges'
 import { deviceEmoji } from '../lib/constants'
 import { formatCN, todayKey } from '../lib/date'
+import { formatRemaining, sessionProgress, sessionRemainingMs } from '../lib/screenTimer'
 import Modal from './Modal'
 import PinGate from './PinGate'
 
@@ -19,14 +20,24 @@ export default function RewardsPage() {
   const [type, setType] = useState<'item' | 'screen'>('item')
   const [device, setDevice] = useState('')
   const [minutes, setMinutes] = useState(20)
+  const [startNow, setStartNow] = useState(true)
   const [note, setNote] = useState('')
   const [date, setDate] = useState(todayKey())
+  const [now, setNow] = useState(Date.now())
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   if (!data || !activeChild) return null
 
   const stats = balanceOf(data, activeChild.id)
   const library = data.rewards.filter((item) => !item.archived)
   const vouchers = screenVoucherSummary(data, activeChild.id)
+  const activeTimers = data.screenSessions.filter(
+    (session) => session.status === 'running' && session.childId === activeChild.id
+  )
   const history = data.redemptions
     .filter((r) => r.childId === activeChild.id)
     .sort((a, b) => (a.at < b.at ? 1 : -1))
@@ -38,6 +49,7 @@ export default function RewardsPage() {
     setType('item')
     setDevice('')
     setMinutes(20)
+    setStartNow(true)
     setDate(todayKey())
   }
 
@@ -56,6 +68,7 @@ export default function RewardsPage() {
     setType(item.type)
     setDevice(item.device ?? '')
     setMinutes(item.minutes ?? 20)
+    setStartNow(true)
     openForm()
   }
 
@@ -87,7 +100,8 @@ export default function RewardsPage() {
       date,
       type,
       device: type === 'screen' ? device.trim() : undefined,
-      minutes: type === 'screen' ? Number(minutes) : undefined
+      minutes: type === 'screen' ? Number(minutes) : undefined,
+      startNow: type === 'screen' ? startNow : undefined
     })
     if (ok) {
       setFormOpen(false)
@@ -139,6 +153,39 @@ export default function RewardsPage() {
           <h3>我的屏幕时间</h3>
           <p>兑换好的小额度，跟爸爸妈妈说一声就能用一次</p>
         </div>
+        {activeTimers.length > 0 && (
+          <div className="active-timer-row">
+            {activeTimers.map((session) => (
+              <article key={session.id} className="active-timer-card">
+                <span className="voucher-emoji" aria-hidden="true">
+                  {deviceEmoji(session.device)}
+                </span>
+                <div className="active-timer-main">
+                  <div className="active-timer-head">
+                    <strong>{session.device}</strong>
+                    <span className="active-timer-count">
+                      {formatRemaining(sessionRemainingMs(session, now))}
+                    </span>
+                  </div>
+                  <div className="screen-timer-track">
+                    <i style={{ width: `${sessionProgress(session, now)}%` }} />
+                  </div>
+                  <p>
+                    共 {session.minutes} 分钟 · 快到时间会提醒
+                    {session.warnedAt ? ' · 已提醒' : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => actions.stopScreenTimer(session.id)}
+                >
+                  结束
+                </button>
+              </article>
+            ))}
+          </div>
+        )}
         {vouchers.length === 0 ? (
           <div className="empty-card">
             还没有屏幕时间券。攒够勋章后，可以换一次看电视或玩平板的时间哦。
@@ -205,6 +252,11 @@ export default function RewardsPage() {
             {history.map((item) => {
               const isScreen = item.type === 'screen'
               const pending = isScreen && item.used === false
+              const running = isScreen
+                ? data.screenSessions.find(
+                    (session) => session.redemptionId === item.id && session.status === 'running'
+                  )
+                : undefined
               const label = isScreen
                 ? `${item.reward} · ${item.device ?? '屏幕时间'} ${item.minutes ?? 0} 分钟`
                 : item.reward
@@ -215,8 +267,10 @@ export default function RewardsPage() {
                     <strong>
                       {label}
                       {isScreen && (
-                        <span className={`history-status ${pending ? 'pending' : 'done'}`}>
-                          {pending ? '待使用' : '已使用'}
+                        <span
+                          className={`history-status ${running ? 'running' : pending ? 'pending' : 'done'}`}
+                        >
+                          {running ? '计时中' : pending ? '待使用' : '已使用'}
                         </span>
                       )}
                     </strong>
@@ -234,7 +288,7 @@ export default function RewardsPage() {
                       className="history-use"
                       onClick={() => askUse({ id: item.id, label: `${item.device ?? '屏幕时间'} ${item.minutes ?? 0} 分钟` })}
                     >
-                      核销
+                      开始计时
                     </button>
                   )}
                   {(!isScreen || pending) && (
@@ -257,7 +311,7 @@ export default function RewardsPage() {
       {pinOpen && (
         <PinGate
           title={
-            pinPurpose === 'undo' ? '撤销这次兑换' : pinPurpose === 'use' ? '核销屏幕时间' : '家长验证'
+            pinPurpose === 'undo' ? '撤销这次兑换' : pinPurpose === 'use' ? '开始屏幕时间计时' : '家长验证'
           }
           onClose={() => {
             setPinOpen(false)
@@ -342,29 +396,42 @@ export default function RewardsPage() {
           </div>
 
           {type === 'screen' && (
-            <div className="form-row">
-              <div className="form-field">
-                <label htmlFor="redeem-device">设备</label>
-                <input
-                  id="redeem-device"
-                  value={device}
-                  maxLength={8}
-                  onChange={(e) => setDevice(e.target.value)}
-                  placeholder="例如：电视 / 平板 / 手机"
-                />
+            <>
+              <div className="form-row">
+                <div className="form-field">
+                  <label htmlFor="redeem-device">设备</label>
+                  <input
+                    id="redeem-device"
+                    value={device}
+                    maxLength={8}
+                    onChange={(e) => setDevice(e.target.value)}
+                    placeholder="例如：电视 / 平板 / 手机"
+                  />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="redeem-minutes">单次时长（分钟）</label>
+                  <input
+                    id="redeem-minutes"
+                    type="number"
+                    min={1}
+                    max={240}
+                    value={minutes}
+                    onChange={(e) => setMinutes(Number(e.target.value))}
+                  />
+                </div>
               </div>
-              <div className="form-field">
-                <label htmlFor="redeem-minutes">单次时长（分钟）</label>
+              <label className="timer-start-toggle">
                 <input
-                  id="redeem-minutes"
-                  type="number"
-                  min={1}
-                  max={240}
-                  value={minutes}
-                  onChange={(e) => setMinutes(Number(e.target.value))}
+                  type="checkbox"
+                  checked={startNow}
+                  onChange={(e) => setStartNow(e.target.checked)}
                 />
-              </div>
-            </div>
+                <span>
+                  <strong>兑换后立即开始计时</strong>
+                  <em>取消勾选会先生成一张待使用的屏幕时间券</em>
+                </span>
+              </label>
+            </>
           )}
 
           <div className="form-field">
@@ -378,7 +445,10 @@ export default function RewardsPage() {
           </div>
           <p className="form-hint">
             当前余额 {stats.balance} 枚，兑换后剩余 {Math.max(0, stats.balance - Number(cost || 0))} 枚。
-            {type === 'screen' && ' 屏幕时间会先生成待使用额度券，核销后才算用掉。'}
+            {type === 'screen' &&
+              (startNow
+                ? ' 确认后会立即开始倒计时，快到时间和到点都会提醒。'
+                : ' 屏幕时间会先生成待使用额度券，开始计时后才算用掉。')}
           </p>
         </Modal>
       )}

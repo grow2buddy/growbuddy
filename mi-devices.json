@@ -1,0 +1,881 @@
+{
+  "exportedAt": "2026-11-11T00:37:59.932Z",
+  "count": 125,
+  "devices": [
+    {
+      "id": "174faa72-b80b-4c5c-8350-d809e650840e",
+      "name": "小爱音箱mini",
+      "model": "LX01",
+      "miotDid": "89169460",
+      "isTv": false
+    },
+    {
+      "id": "1d415318-c661-4655-a128-b6f0b7a70efb",
+      "name": "小可爱",
+      "model": "LX04",
+      "miotDid": "330738677",
+      "isTv": false
+    },
+    {
+      "id": "b4fd7024-e44b-4394-a182-03adac46d64b",
+      "name": "Xiaomi 智能家庭屏 6",
+      "model": "X6A",
+      "miotDid": "1212939179",
+      "isTv": false
+    },
+    {
+      "id": "e5dd63d1-3c48-441f-a818-50d672a4bedd",
+      "name": "Xiaomi Sound Pro",
+      "model": "L17A",
+      "miotDid": "1072262885",
+      "isTv": false
+    },
+    {
+      "id": "1039085468",
+      "name": "小米智能摄像机2 AI增强版",
+      "model": "chuangmi.camera.051a01",
+      "miotDid": "1039085468",
+      "isTv": false
+    },
+    {
+      "id": "1144853673",
+      "name": "观察者",
+      "model": "chuangmi.camera.069a01",
+      "miotDid": "1144853673",
+      "isTv": false
+    },
+    {
+      "id": "1212432768",
+      "name": "小米智能摄像机 4 4K",
+      "model": "chuangmi.camera.079ac1",
+      "miotDid": "1212432768",
+      "isTv": false
+    },
+    {
+      "id": "1033007540",
+      "name": "小白智能全景球机 Q1",
+      "model": "chuangmi.camera.055a02",
+      "miotDid": "1033007540",
+      "isTv": false
+    },
+    {
+      "id": "393269908",
+      "name": "电视机插座",
+      "model": "chuangmi.plug.212a01",
+      "miotDid": "393269908",
+      "isTv": false
+    },
+    {
+      "id": "61399958",
+      "name": "麻将机烤火",
+      "model": "chuangmi.plug.m1",
+      "miotDid": "61399958",
+      "isTv": false
+    },
+    {
+      "id": "61411284",
+      "name": "AR运动机",
+      "model": "chuangmi.plug.m1",
+      "miotDid": "61411284",
+      "isTv": false
+    },
+    {
+      "id": "630199275",
+      "name": "电视",
+      "model": "xiaomi.tv.rmh1",
+      "miotDid": "630199275",
+      "isTv": true
+    },
+    {
+      "id": "mitv.0674a9ff342963a38ea97501221b26ec:acdfdb1d58a0494f82d4d102454d4597",
+      "name": "客厅的小米盒子",
+      "model": "xiaomi.tvbox.v1",
+      "miotDid": "mitv.0674a9ff342963a38ea97501221b26ec:acdfdb1d58a0494f82d4d102454d4597",
+      "isTv": false
+    },
+    {
+      "id": "619318339",
+      "name": "悟净",
+      "model": "zhimi.airpurifier.va1",
+      "miotDid": "619318339",
+      "isTv": false
+    },
+    {
+      "id": "74800613",
+      "name": "小米米家空气净化器2S",
+      "model": "zhimi.airpurifier.ma2",
+      "miotDid": "74800613",
+      "isTv": false
+    },
+    {
+      "id": "80599887",
+      "name": "网关",
+      "model": "lumi.gateway.v3",
+      "miotDid": "80599887",
+      "isTv": false
+    },
+    {
+      "id": "532700346",
+      "name": "米家吸顶灯Pro 卧室版2",
+      "model": "philips.light.pceilb",
+      "miotDid": "532700346",
+      "isTv": false
+    },
+    {
+      "id": "532700901",
+      "name": "米家吸顶灯Pro 卧室版",
+      "model": "philips.light.pceilb",
+      "miotDid": "532700901",
+      "isTv": false
+    },
+    {
+      "id": "591473060",
+      "name": "头顶有道光",
+      "model": "philips.light.sread9",
+      "miotDid": "591473060",
+      "isTv": false
+    },
+    {
+      "id": "317686109",
+      "name": "米家床头灯2代",
+      "model": "yeelink.light.bslamp2",
+      "miotDid": "317686109",
+      "isTv": false
+    },
+    {
+      "id": "859326871",
+      "name": "一灯大师",
+      "model": "yeelink.light.ceil40",
+      "miotDid": "859326871",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1bj3k9kg0eg00",
+      "name": "夜灯",
+      "model": "yeelink.light.nl1",
+      "miotDid": "blt.3.1bj3k9kg0eg00",
+      "isTv": false
+    },
+    {
+      "id": "xiaoxun.2F269DF7506EEA0DD484FFC2EA883F61",
+      "name": "米兔儿童学习手表7X",
+      "model": "xiaomi.watch.sw776",
+      "miotDid": "xiaoxun.2F269DF7506EEA0DD484FFC2EA883F61",
+      "isTv": false
+    },
+    {
+      "id": "1190043580",
+      "name": "明星山庄星网",
+      "model": "xiaomi.router.rp02",
+      "miotDid": "1190043580",
+      "isTv": false
+    },
+    {
+      "id": "2119796277",
+      "name": "rp03_minet_ed5d",
+      "model": "xiaomi.router.rp03",
+      "miotDid": "2119796277",
+      "isTv": false
+    },
+    {
+      "id": "2119797174",
+      "name": "rp03_minet_f0de",
+      "model": "xiaomi.router.rp03",
+      "miotDid": "2119797174",
+      "isTv": false
+    },
+    {
+      "id": "2119798436",
+      "name": "rp03_minet_f5cc",
+      "model": "xiaomi.router.rp03",
+      "miotDid": "2119798436",
+      "isTv": false
+    },
+    {
+      "id": "2119798486",
+      "name": "rp03_minet_f5fe",
+      "model": "xiaomi.router.rp03",
+      "miotDid": "2119798486",
+      "isTv": false
+    },
+    {
+      "id": "2119798487",
+      "name": "rp03_minet_f5ff",
+      "model": "xiaomi.router.rp03",
+      "miotDid": "2119798487",
+      "isTv": false
+    },
+    {
+      "id": "729013036",
+      "name": "rd08_minet_95ed",
+      "model": "xiaomi.router.rd08",
+      "miotDid": "729013036",
+      "isTv": false
+    },
+    {
+      "id": "977372718",
+      "name": "rd16_minet_6d84",
+      "model": "xiaomi.router.rd16",
+      "miotDid": "977372718",
+      "isTv": false
+    },
+    {
+      "id": "miwifi.6a6dc750-9cf5-c604-bf23-d3687bf6cb11",
+      "name": "Lys1314",
+      "model": "xiaomi.router.rc06",
+      "miotDid": "miwifi.6a6dc750-9cf5-c604-bf23-d3687bf6cb11",
+      "isTv": false
+    },
+    {
+      "id": "miwifi.c8c7f15b-4e8f-1905-e0c5-9e3c40cc050d",
+      "name": "CMCC-m4ay",
+      "model": "xiaomi.router.cr6608",
+      "miotDid": "miwifi.c8c7f15b-4e8f-1905-e0c5-9e3c40cc050d",
+      "isTv": false
+    },
+    {
+      "id": "1002664557",
+      "name": "领普墙壁开关MESH（双键）",
+      "model": "linp.switch.q3s2",
+      "miotDid": "1002664557",
+      "isTv": false
+    },
+    {
+      "id": "1005401966",
+      "name": "领普墙壁开关MESH（三键）",
+      "model": "linp.switch.q3s3",
+      "miotDid": "1005401966",
+      "isTv": false
+    },
+    {
+      "id": "1036772888",
+      "name": "智能门锁",
+      "model": "loock.lock.t1pro",
+      "miotDid": "1036772888",
+      "isTv": false
+    },
+    {
+      "id": "1049293809",
+      "name": "小米米家智能墙壁插座",
+      "model": "zimi.plug.zncz01",
+      "miotDid": "1049293809",
+      "isTv": false
+    },
+    {
+      "id": "1049538404",
+      "name": "书房插座",
+      "model": "zimi.plug.zncz01",
+      "miotDid": "1049538404",
+      "isTv": false
+    },
+    {
+      "id": "1049557310",
+      "name": "展柜插座",
+      "model": "zimi.plug.zncz01",
+      "miotDid": "1049557310",
+      "isTv": false
+    },
+    {
+      "id": "1057592603",
+      "name": "Xiaomi 中枢网关",
+      "model": "xiaomi.gateway.hub1",
+      "miotDid": "1057592603",
+      "isTv": false
+    },
+    {
+      "id": "1072262885",
+      "name": "Xiaomi Sound Pro",
+      "model": "xiaomi.wifispeaker.l17a",
+      "miotDid": "1072262885",
+      "isTv": false
+    },
+    {
+      "id": "1085144291",
+      "name": "PTX多功能无线开关(MESH)",
+      "model": "090615.remote.mlsw0a",
+      "miotDid": "1085144291",
+      "isTv": false
+    },
+    {
+      "id": "1092029675",
+      "name": "沙发插座",
+      "model": "zimi.plug.zncz01",
+      "miotDid": "1092029675",
+      "isTv": false
+    },
+    {
+      "id": "1094733796",
+      "name": "智能轨道插座3",
+      "model": "090615.plug.plusm2",
+      "miotDid": "1094733796",
+      "isTv": false
+    },
+    {
+      "id": "1094735205",
+      "name": "插座1",
+      "model": "090615.plug.plusm2",
+      "miotDid": "1094735205",
+      "isTv": false
+    },
+    {
+      "id": "1094735588",
+      "name": "智能轨道插座2",
+      "model": "090615.plug.plusm2",
+      "miotDid": "1094735588",
+      "isTv": false
+    },
+    {
+      "id": "1095560330",
+      "name": "颈椎优化大师",
+      "model": "soocare.magic_touch.m14",
+      "miotDid": "1095560330",
+      "isTv": false
+    },
+    {
+      "id": "1126125258",
+      "name": "电脑",
+      "model": "lemesh.switch.sw0a04",
+      "miotDid": "1126125258",
+      "isTv": false
+    },
+    {
+      "id": "1191608251",
+      "name": "小米智能太阳能摄像机 4 Pro 4G双摄版",
+      "model": "xiaomi.camera.bw701a",
+      "miotDid": "1191608251",
+      "isTv": false
+    },
+    {
+      "id": "1192661477",
+      "name": "室外摄像机2",
+      "model": "xiaomi.camera.hl4g",
+      "miotDid": "1192661477",
+      "isTv": false
+    },
+    {
+      "id": "1192703379",
+      "name": "室外摄像机1",
+      "model": "xiaomi.camera.hl4g",
+      "miotDid": "1192703379",
+      "isTv": false
+    },
+    {
+      "id": "1212939179",
+      "name": "Xiaomi 智能家庭屏 6",
+      "model": "xiaomi.wifispeaker.x6a",
+      "miotDid": "1212939179",
+      "isTv": false
+    },
+    {
+      "id": "2092373902",
+      "name": "大儿台灯",
+      "model": "xiaomi.light.lamp33",
+      "miotDid": "2092373902",
+      "isTv": false
+    },
+    {
+      "id": "2095287860",
+      "name": "米家无线吸尘器 4 Pro",
+      "model": "xiaomi.cleaner.4pro",
+      "miotDid": "2095287860",
+      "isTv": false
+    },
+    {
+      "id": "2112970166",
+      "name": "AI空间交互传感器",
+      "model": "careco.gesture.o651",
+      "miotDid": "2112970166",
+      "isTv": false
+    },
+    {
+      "id": "2122715890",
+      "name": "小7",
+      "model": "micar.car.ms12",
+      "miotDid": "2122715890",
+      "isTv": false
+    },
+    {
+      "id": "2174009831",
+      "name": "空调 巨省电 柔风版 大1.5匹 一级能效6",
+      "model": "xiaomi.airc.f49h00",
+      "miotDid": "2174009831",
+      "isTv": false
+    },
+    {
+      "id": "2174134275",
+      "name": "空调 巨省电 柔风版 大1.5匹 一级能效3",
+      "model": "xiaomi.airc.f49h00",
+      "miotDid": "2174134275",
+      "isTv": false
+    },
+    {
+      "id": "2174156821",
+      "name": "空调 巨省电 柔风版 大1.5匹 一级能效",
+      "model": "xiaomi.airc.f49h00",
+      "miotDid": "2174156821",
+      "isTv": false
+    },
+    {
+      "id": "2174191915",
+      "name": "空调 巨省电 柔风版 大1.5匹 一级能效2",
+      "model": "xiaomi.airc.f49h00",
+      "miotDid": "2174191915",
+      "isTv": false
+    },
+    {
+      "id": "2174318309",
+      "name": "空调 巨省电Pro 柔风版 立式大3匹 超一级能效",
+      "model": "xiaomi.airc.frlh00",
+      "miotDid": "2174318309",
+      "isTv": false
+    },
+    {
+      "id": "2174811048",
+      "name": "空调 巨省电 柔风版 大1.5匹 一级能效4",
+      "model": "xiaomi.airc.f49h00",
+      "miotDid": "2174811048",
+      "isTv": false
+    },
+    {
+      "id": "2174855252",
+      "name": "空调 巨省电 柔风版 大1.5匹 一级能效5",
+      "model": "xiaomi.airc.f49h00",
+      "miotDid": "2174855252",
+      "isTv": false
+    },
+    {
+      "id": "2180212533",
+      "name": "当贝智能激光投影仪-D7X Pro",
+      "model": "dangb.projector.dbd7xp",
+      "miotDid": "2180212533",
+      "isTv": false
+    },
+    {
+      "id": "2187359326",
+      "name": "领普超薄触屏开关（MESH2.0）",
+      "model": "linp.switch.s5db",
+      "miotDid": "2187359326",
+      "isTv": false
+    },
+    {
+      "id": "2196150645",
+      "name": "空调 巨省电 大1匹新一级能效",
+      "model": "xiaomi.airc.h51h00",
+      "miotDid": "2196150645",
+      "isTv": false
+    },
+    {
+      "id": "2196205343",
+      "name": "空调 巨省电 大1匹新一级能效3",
+      "model": "xiaomi.airc.h51h00",
+      "miotDid": "2196205343",
+      "isTv": false
+    },
+    {
+      "id": "325663218",
+      "name": "小米手表Color",
+      "model": "midr.watch.ds",
+      "miotDid": "325663218",
+      "isTv": false
+    },
+    {
+      "id": "330738677",
+      "name": "小可爱",
+      "model": "xiaomi.wifispeaker.lx04",
+      "miotDid": "330738677",
+      "isTv": false
+    },
+    {
+      "id": "462276677",
+      "name": "FIVE智能刀筷砧板杀菌架",
+      "model": "uvfive.steriliser.tiger",
+      "miotDid": "462276677",
+      "isTv": false
+    },
+    {
+      "id": "496119034",
+      "name": "米家智能浴霸Pro2",
+      "model": "yeelink.bhf_light.v5",
+      "miotDid": "496119034",
+      "isTv": false
+    },
+    {
+      "id": "499235996",
+      "name": "Aqara 妙控开关 S1E",
+      "model": "lumi.switch.acn032",
+      "miotDid": "499235996",
+      "isTv": false
+    },
+    {
+      "id": "530900015",
+      "name": "饭桶",
+      "model": "chunmi.cooker.wy4",
+      "miotDid": "530900015",
+      "isTv": false
+    },
+    {
+      "id": "534380882",
+      "name": "米家智能浴霸Pro",
+      "model": "yeelink.bhf_light.v5",
+      "miotDid": "534380882",
+      "isTv": false
+    },
+    {
+      "id": "554550079",
+      "name": "米家新风空调 （尊享版 1.5匹）",
+      "model": "xiaomi.aircondition.mt0",
+      "miotDid": "554550079",
+      "isTv": false
+    },
+    {
+      "id": "555553165",
+      "name": "净坛使者",
+      "model": "yunmi.waterpuri.lx28",
+      "miotDid": "555553165",
+      "isTv": false
+    },
+    {
+      "id": "556163111",
+      "name": "寒冰器",
+      "model": "xiaomi.aircondition.c20",
+      "miotDid": "556163111",
+      "isTv": false
+    },
+    {
+      "id": "556955266",
+      "name": "摆烂神器",
+      "model": "msj.dishwasher.v1",
+      "miotDid": "556955266",
+      "isTv": false
+    },
+    {
+      "id": "571569016",
+      "name": "热水器",
+      "model": "zimi.waterheater.h01",
+      "miotDid": "571569016",
+      "isTv": false
+    },
+    {
+      "id": "574129029",
+      "name": "寒冰器",
+      "model": "xiaomi.aircondition.c22",
+      "miotDid": "574129029",
+      "isTv": false
+    },
+    {
+      "id": "574204918",
+      "name": "寒冰器",
+      "model": "xiaomi.aircondition.c22",
+      "miotDid": "574204918",
+      "isTv": false
+    },
+    {
+      "id": "574205204",
+      "name": "寒冰器",
+      "model": "xiaomi.aircondition.c22",
+      "miotDid": "574205204",
+      "isTv": false
+    },
+    {
+      "id": "576168135",
+      "name": "吐纸机",
+      "model": "hannto.printer.rmy",
+      "miotDid": "576168135",
+      "isTv": false
+    },
+    {
+      "id": "585357622",
+      "name": "Yeelight 智能凉霸",
+      "model": "yeelink.ven_fan.vf3",
+      "miotDid": "585357622",
+      "isTv": false
+    },
+    {
+      "id": "585364558",
+      "name": "抽烟使者",
+      "model": "cykj.hood.jyj22",
+      "miotDid": "585364558",
+      "isTv": false
+    },
+    {
+      "id": "619547792",
+      "name": "云米泉先AI冷热管线机 Super 2E",
+      "model": "yunmi.ysj.mg8",
+      "miotDid": "619547792",
+      "isTv": false
+    },
+    {
+      "id": "619935456",
+      "name": "会吹风的灯",
+      "model": "opple.light.dcfan",
+      "miotDid": "619935456",
+      "isTv": false
+    },
+    {
+      "id": "642433236",
+      "name": "噗呲噗呲君",
+      "model": "chunmi.oven.p1",
+      "miotDid": "642433236",
+      "isTv": false
+    },
+    {
+      "id": "645518109",
+      "name": "米家智能窗帘1S",
+      "model": "lumi.curtain.mcn005",
+      "miotDid": "645518109",
+      "isTv": false
+    },
+    {
+      "id": "648828434",
+      "name": "米家智能晾衣机 1S",
+      "model": "hyd.airer.1s",
+      "miotDid": "648828434",
+      "isTv": false
+    },
+    {
+      "id": "656703172",
+      "name": "落地扇",
+      "model": "dmaker.fan.p5c",
+      "miotDid": "656703172",
+      "isTv": false
+    },
+    {
+      "id": "656919889",
+      "name": "米家智能调香机",
+      "model": "xwhzp.diffuser.xwxfj",
+      "miotDid": "656919889",
+      "isTv": false
+    },
+    {
+      "id": "658455458",
+      "name": "米家智能水暖毯",
+      "model": "xiaomi.blanket.mj2",
+      "miotDid": "658455458",
+      "isTv": false
+    },
+    {
+      "id": "675573307",
+      "name": "米家智能鱼缸",
+      "model": "hfjh.fishbowl.m100",
+      "miotDid": "675573307",
+      "isTv": false
+    },
+    {
+      "id": "740475844",
+      "name": "米家循环扇2",
+      "model": "xiaomi.fan.p51",
+      "miotDid": "740475844",
+      "isTv": false
+    },
+    {
+      "id": "744428624",
+      "name": "大儿床上水暖毯",
+      "model": "xiaomi.blanket.mj2",
+      "miotDid": "744428624",
+      "isTv": false
+    },
+    {
+      "id": "811749419",
+      "name": "风扇",
+      "model": "dmaker.fan.p8",
+      "miotDid": "811749419",
+      "isTv": false
+    },
+    {
+      "id": "919824276",
+      "name": "AInice电子围栏传感器",
+      "model": "ainice.sensor_occupy.bt",
+      "miotDid": "919824276",
+      "isTv": false
+    },
+    {
+      "id": "973319551",
+      "name": "洗刷刷",
+      "model": "mibx2.washer.v10",
+      "miotDid": "973319551",
+      "isTv": false
+    },
+    {
+      "id": "996170379",
+      "name": "空调 巨省电 大1匹新一级能效2",
+      "model": "xiaomi.airc.h51h00",
+      "miotDid": "996170379",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.15go5burslc00",
+      "name": "冰箱贴贴",
+      "model": "isa.magnet.dw2hl",
+      "miotDid": "blt.3.15go5burslc00",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1b5imqamkec00",
+      "name": "甲醛检测仪",
+      "model": "yuemee.airmonitor.mhfd1",
+      "miotDid": "blt.3.1b5imqamkec00",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1bspl3cvke800",
+      "name": "霍尼韦尔甲醛监测仪",
+      "model": "yuemee.airmonitor.mhfd1",
+      "miotDid": "blt.3.1bspl3cvke800",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1eehba7o45k01",
+      "name": "小米无线开关（蓝牙版）",
+      "model": "lumi.remote.mcn001",
+      "miotDid": "blt.3.1eehba7o45k01",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1eg4chfqoe800",
+      "name": "领普人体传感器2",
+      "model": "linp.motion.hs1bb1",
+      "miotDid": "blt.3.1eg4chfqoe800",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1emf013qoc400",
+      "name": "领普人体传感器2",
+      "model": "linp.motion.hs1bb1",
+      "miotDid": "blt.3.1emf013qoc400",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1emimi4004k02",
+      "name": "小米无线开关（蓝牙版）2",
+      "model": "lumi.remote.mcn001",
+      "miotDid": "blt.3.1emimi4004k02",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1fc4ic8socc02",
+      "name": "小米人体传感器2S",
+      "model": "xiaomi.motion.pir1",
+      "miotDid": "blt.3.1fc4ic8socc02",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1gb04f2f0co00",
+      "name": "小米人体传感器2S2",
+      "model": "xiaomi.motion.pir1",
+      "miotDid": "blt.3.1gb04f2f0co00",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1h13m9p344s00",
+      "name": "小米烟感卫士",
+      "model": "lumi.sensor_smoke.mcn02",
+      "miotDid": "blt.3.1h13m9p344s00",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1hhktlo4ock00",
+      "name": "小米人体传感器2S3",
+      "model": "xiaomi.motion.pir1",
+      "miotDid": "blt.3.1hhktlo4ock00",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1hsk5jmio4o01",
+      "name": "小米人在传感器",
+      "model": "xiaomi.sensor_occupy.03",
+      "miotDid": "blt.3.1hsk5jmio4o01",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1ieq3bda0kk00",
+      "name": "洗菜盆下面",
+      "model": "linp.flood.rs1bb",
+      "miotDid": "blt.3.1ieq3bda0kk00",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1j375t9qoc400",
+      "name": "卫生间门",
+      "model": "isa.magnet.dw2hl",
+      "miotDid": "blt.3.1j375t9qoc400",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1j8s0i6r8kc01",
+      "name": "一指定乾坤",
+      "model": "giot.remote.v56kwm",
+      "miotDid": "blt.3.1j8s0i6r8kc01",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1jp3l49i4k800",
+      "name": "领普人体存在传感器ES3",
+      "model": "linp.sensor_occupy.es2",
+      "miotDid": "blt.3.1jp3l49i4k800",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1n0epq9nl0c00",
+      "name": "米家伺服扫振电动牙刷 Pro",
+      "model": "xiaomi.toothbrush.24p",
+      "miotDid": "blt.3.1n0epq9nl0c00",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1n3i7qcc44k02",
+      "name": "小米水浸卫士2",
+      "model": "xiaomi.flood.oh83w",
+      "miotDid": "blt.3.1n3i7qcc44k02",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1ositbl9sc003",
+      "name": "Xiaomi 户外蓝牙音箱 Camp",
+      "model": "xiaomi.wifispeaker.m06",
+      "miotDid": "blt.3.1ositbl9sc003",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1pgfe1dqt0800",
+      "name": "小米人在传感器",
+      "model": "xiaomi.sensor_occupy.03",
+      "miotDid": "blt.3.1pgfe1dqt0800",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1q6ksb498c802",
+      "name": "领普水浸及雨水传感器",
+      "model": "linp.flood.rs1bb",
+      "miotDid": "blt.3.1q6ksb498c802",
+      "isTv": false
+    },
+    {
+      "id": "blt.3.1qfqii1qo4c00",
+      "name": "米家体脂秤 4 Pro",
+      "model": "xiaomi.scales.s401",
+      "miotDid": "blt.3.1qfqii1qo4c00",
+      "isTv": false
+    },
+    {
+      "id": "group.1994804970759020544",
+      "name": "全屋灯组",
+      "model": "mijia.light.group3",
+      "miotDid": "group.1994804970759020544",
+      "isTv": false
+    },
+    {
+      "id": "phone.2C2F46D2A4B8AD20.09B480D0957F932D106A43076BDBD02190DA2E52",
+      "name": "Xiaomi 14",
+      "model": "mphone.phone.online",
+      "miotDid": "phone.2C2F46D2A4B8AD20.09B480D0957F932D106A43076BDBD02190DA2E52",
+      "isTv": false
+    },
+    {
+      "id": "E8CBEDFFFE6166E2",
+      "name": "小米体脂秤2",
+      "model": "hmpace.scales.mibfs",
+      "miotDid": "E8CBEDFFFE6166E2",
+      "isTv": false
+    }
+  ]
+}

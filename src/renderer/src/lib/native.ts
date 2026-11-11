@@ -1,0 +1,244 @@
+import { Capacitor } from '@capacitor/core'
+import { App as CapApp } from '@capacitor/app'
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
+import { KeepAwake } from '@capacitor-community/keep-awake'
+import { StatusBar } from '@capacitor/status-bar'
+import type { AppData, BabyAPI, MiState } from '@shared/types'
+
+/** Android 应用私有数据目录（files）的 URI，启动时解析一次 */
+let dataDirUri = ''
+
+export function isAndroid(): boolean {
+  return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
+}
+
+function emptyUnsubscribe(): () => void {
+  return () => undefined
+}
+
+function randomName(ext: string): string {
+  const bytes = new Uint8Array(6)
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256)
+  }
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${Date.now()}-${hex}.${ext}`
+}
+
+function base64Bytes(base64: string): number {
+  const clean = base64.replace(/=+$/, '')
+  return Math.floor((clean.length * 3) / 4)
+}
+
+function isSafeFileName(name: string): boolean {
+  return Boolean(name) && !name.includes('..') && !name.includes('/') && !name.includes('\\')
+}
+
+async function loadData(): Promise<AppData | null> {
+  try {
+    const { data } = await Filesystem.readFile({
+      path: 'data.json',
+      directory: Directory.Data,
+      encoding: Encoding.UTF8
+    })
+    return JSON.parse(String(data)) as AppData
+  } catch {
+    return null
+  }
+}
+
+async function saveData(data: AppData): Promise<boolean> {
+  try {
+    await Filesystem.writeFile({
+      path: 'data.json.tmp',
+      data: JSON.stringify(data, null, 2),
+      directory: Directory.Data,
+      encoding: Encoding.UTF8
+    })
+    // 先写临时文件再替换，避免进程中断导致数据文件损坏
+    try {
+      await Filesystem.deleteFile({ path: 'data.json', directory: Directory.Data })
+    } catch {
+      // 首次写入没有旧文件
+    }
+    await Filesystem.rename({
+      from: 'data.json.tmp',
+      to: 'data.json',
+      directory: Directory.Data,
+      toDirectory: Directory.Data
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function saveWorkImage(
+  dataUrl: string
+): Promise<{ path: string; size: number; mime: string } | null> {
+  if (typeof dataUrl !== 'string') return null
+  const comma = dataUrl.indexOf(',')
+  if (comma < 0) return null
+  const match = /^data:(image\/(?:png|jpeg|jpg|webp));base64$/i.exec(dataUrl.slice(0, comma).trim())
+  if (!match) return null
+
+  const rawMime = match[1].toLowerCase()
+  const mime = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime
+  const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg'
+  const base64 = dataUrl.slice(comma + 1)
+  const size = base64Bytes(base64)
+  if (size <= 0 || size > 10 * 1024 * 1024) return null
+
+  const name = randomName(ext)
+  try {
+    await Filesystem.mkdir({ path: 'works', directory: Directory.Data, recursive: true })
+    await Filesystem.writeFile({
+      path: `works/${name}`,
+      data: base64,
+      directory: Directory.Data
+    })
+    return { path: name, size, mime }
+  } catch {
+    return null
+  }
+}
+
+async function deleteWorkImage(name: string): Promise<boolean> {
+  if (!isSafeFileName(name)) return false
+  try {
+    await Filesystem.deleteFile({ path: `works/${name}`, directory: Directory.Data })
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function clearWorkImages(): Promise<boolean> {
+  try {
+    const { files } = await Filesystem.readdir({ path: 'works', directory: Directory.Data })
+    for (const file of files) {
+      if (!isSafeFileName(file.name)) continue
+      try {
+        await Filesystem.deleteFile({ path: `works/${file.name}`, directory: Directory.Data })
+      } catch {
+        // 单个文件删除失败不影响其余清理
+      }
+    }
+  } catch {
+    // works 目录可能还不存在
+  }
+  return true
+}
+
+async function enterDisplayMode(): Promise<void> {
+  try {
+    await StatusBar.hide()
+  } catch {
+    // 忽略状态栏不可用的异常
+  }
+  try {
+    await KeepAwake.keepAwake()
+  } catch {
+    // 忽略防息屏不可用的异常
+  }
+}
+
+async function exitDisplayMode(): Promise<void> {
+  try {
+    await StatusBar.show()
+  } catch {
+    // 忽略状态栏不可用的异常
+  }
+  try {
+    await KeepAwake.allowSleep()
+  } catch {
+    // 忽略防息屏不可用的异常
+  }
+}
+
+const miState: MiState = {
+  loggedIn: false,
+  loginPending: false,
+  deviceId: '',
+  deviceName: '',
+  lastError: null,
+  lastSpokenAt: null
+}
+
+function createBridge(): BabyAPI {
+  return {
+    loadData,
+    saveData,
+    setAutoLaunch: async (enabled: boolean) => enabled,
+    getAutoLaunch: async () => false,
+    saveWorkImage,
+    deleteWorkImage,
+    clearWorkImages,
+    isPackaged: async () => true,
+    isHiddenLaunch: async () => false,
+    onAutoLaunchChanged: emptyUnsubscribe,
+    onOpenBoard: emptyUnsubscribe,
+    enterDisplayMode,
+    exitDisplayMode,
+    quit: () => {
+      void CapApp.exitApp()
+    },
+    miGetState: async () => miState,
+    miLogin: async () => ({ ok: false, error: 'Android 平板端暂不支持米家播报' }),
+    miLogout: async () => undefined,
+    miListDevices: async () => [],
+    miListAllDevices: async () => [],
+    miTestSpeak: async () => ({ ok: false, error: 'Android 平板端暂不支持米家播报' }),
+    miAnnounce: () => undefined,
+    onMiStateChanged: emptyUnsubscribe,
+    onScreenTimer: emptyUnsubscribe
+  }
+}
+
+/**
+ * 在首屏渲染前安装 Android 版 babyAPI，并解析数据目录 URI。
+ * Web / Electron 下直接返回，不改变原有行为。
+ */
+export async function initNativeBridge(): Promise<void> {
+  if (!isAndroid()) return
+  if (!window.babyAPI) window.babyAPI = createBridge()
+
+  const resolveDir = async (path: string): Promise<string> => {
+    const { uri } = await Filesystem.getUri({ path, directory: Directory.Data })
+    return uri.replace(/\/+$/, '')
+  }
+  try {
+    dataDirUri = await resolveDir('')
+  } catch {
+    try {
+      dataDirUri = await resolveDir('.')
+    } catch {
+      dataDirUri = ''
+    }
+  }
+}
+
+/** 作品图片在 Android WebView 中可访问的地址 */
+export function androidMediaUrl(relativePath: string): string | undefined {
+  if (!isAndroid() || !dataDirUri) return undefined
+  return Capacitor.convertFileSrc(`${dataDirUri}/${relativePath}`)
+}
+
+/**
+ * Android 返回键监听。
+ * handler 返回 true 表示已处理，返回 false 时最小化应用。
+ */
+export function onAndroidBack(handler: () => boolean): () => void {
+  if (!isAndroid()) return emptyUnsubscribe()
+  let removed = false
+  const pending = CapApp.addListener('backButton', () => {
+    if (!handler()) void CapApp.minimizeApp()
+  })
+  return () => {
+    if (removed) return
+    removed = true
+    void pending.then((listener) => listener.remove()).catch(() => undefined)
+  }
+}

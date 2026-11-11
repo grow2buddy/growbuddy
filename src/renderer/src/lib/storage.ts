@@ -1,4 +1,5 @@
-import type { Activity, AppData, BabyAPI, Goal, WorkImage } from '@shared/types'
+import type { Activity, AppData, BabyAPI, Goal, ScreenSession, WorkImage } from '@shared/types'
+import { isAndroid } from './native'
 import { DEFAULT_REWARDS, DEFAULT_SETTINGS, GOAL_RULES, WORK_ACTIVITIES, WORK_RULES } from './seed'
 
 const STORAGE_KEY = 'baobei-kuai-zhang-da:data:v1'
@@ -7,8 +8,9 @@ function api(): BabyAPI | undefined {
   return (window as Window & { babyAPI?: BabyAPI }).babyAPI
 }
 
-export function isElectron(): boolean {
-  return Boolean(api())
+/** 当前是否运行在 Windows 桌面壳（Electron）中 */
+export function isDesktop(): boolean {
+  return Boolean(api()) && !isAndroid()
 }
 
 export async function loadData(): Promise<AppData | null> {
@@ -45,6 +47,53 @@ function normalizeReminderTimes(times: unknown): string[] {
     )
     .map((time) => time.padStart(5, '0'))
   return Array.from(new Set(valid)).sort()
+}
+
+function normalizeScreenSessions(input: unknown): ScreenSession[] {
+  if (!Array.isArray(input)) return []
+  const now = Date.now()
+  const sessions: ScreenSession[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<ScreenSession>
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.childId !== 'string' ||
+      typeof raw.redemptionId !== 'string' ||
+      typeof raw.startedAt !== 'string' ||
+      typeof raw.endsAt !== 'string'
+    ) {
+      continue
+    }
+    const status = raw.status === 'finished' || raw.status === 'stopped' ? raw.status : 'running'
+    // 已结束的计时只保留一天，避免数据文件长期堆积
+    if (status !== 'running') {
+      const ended = Date.parse(raw.endedAt ?? raw.endsAt)
+      if (!Number.isFinite(ended) || now - ended > 24 * 60 * 60 * 1000) continue
+    }
+    sessions.push({
+      id: raw.id,
+      childId: raw.childId,
+      redemptionId: raw.redemptionId,
+      reward: raw.reward ?? '屏幕时间',
+      device: raw.device ?? '屏幕',
+      minutes: Math.max(1, Math.round(Number(raw.minutes) || 1)),
+      startedAt: raw.startedAt,
+      endsAt: raw.endsAt,
+      status,
+      warnedAt: raw.warnedAt,
+      endedAt: raw.endedAt,
+      tvOff: raw.tvOff,
+      tvOffError: raw.tvOffError
+    })
+  }
+  return sessions
+}
+
+function normalizeWarnMinutes(value: unknown): number {
+  const num = Number(value)
+  if (!Number.isFinite(num)) return DEFAULT_SETTINGS.screenTimer.warnMinutes
+  return Math.min(15, Math.max(0, Math.round(num)))
 }
 
 export function normalizeData(input: AppData): AppData {
@@ -97,7 +146,7 @@ export function normalizeData(input: AppData): AppData {
 
   const data: AppData = {
     ...input,
-    schemaVersion: 5,
+    schemaVersion: 6,
     children: input.children ?? [],
     activities,
     goals,
@@ -119,6 +168,7 @@ export function normalizeData(input: AppData): AppData {
       type: record.type ?? 'item',
       used: record.used ?? true
     })),
+    screenSessions: normalizeScreenSessions(input.screenSessions),
     medalAdjustments: input.medalAdjustments ?? [],
     settings: {
       ...DEFAULT_SETTINGS,
@@ -132,6 +182,15 @@ export function normalizeData(input: AppData): AppData {
         ...DEFAULT_SETTINGS.mi,
         ...(input.settings?.mi ?? {}),
         reminderTimes: normalizeReminderTimes(input.settings?.mi?.reminderTimes)
+      },
+      screenTimer: {
+        ...DEFAULT_SETTINGS.screenTimer,
+        ...(input.settings?.screenTimer ?? {}),
+        warnMinutes: normalizeWarnMinutes(input.settings?.screenTimer?.warnMinutes),
+        announce: input.settings?.screenTimer?.announce ?? DEFAULT_SETTINGS.screenTimer.announce,
+        autoOffTv: input.settings?.screenTimer?.autoOffTv ?? DEFAULT_SETTINGS.screenTimer.autoOffTv,
+        tvDeviceId: input.settings?.screenTimer?.tvDeviceId ?? '',
+        tvDeviceName: input.settings?.screenTimer?.tvDeviceName ?? ''
       }
     }
   }

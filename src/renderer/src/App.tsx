@@ -10,7 +10,9 @@ import PinGate from './components/PinGate'
 import Celebration from './components/Celebration'
 import Onboarding from './components/Onboarding'
 import DisplayBoard from './components/DisplayBoard'
+import ScreenTimerBar from './components/ScreenTimerBar'
 import { shouldShowBoard } from './lib/display'
+import { onAndroidBack } from './lib/native'
 
 type Tab = 'home' | 'goals' | 'works' | 'badges' | 'rewards'
 
@@ -131,6 +133,22 @@ export default function App() {
       setPinOpen(false)
     }
   }, [activeChild])
+
+  // Android 返回键：先关弹层，看板内不响应，其余情况最小化应用
+  useEffect(() => {
+    return onAndroidBack(() => {
+      if (displayMode) return true
+      if (pinOpen) {
+        setPinOpen(false)
+        return true
+      }
+      if (parentOpen) {
+        setParentOpen(false)
+        return true
+      }
+      return false
+    })
+  }, [displayMode, pinOpen, parentOpen])
 
   const startHold = () => {
     setHolding(true)
@@ -256,6 +274,7 @@ export default function App() {
         ))}
       </nav>
 
+      <ScreenTimerBar />
       {toast && <div className="toast">{toast}</div>}
       <Celebration />
       {pinOpen && (

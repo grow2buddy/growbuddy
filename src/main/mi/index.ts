@@ -1,5 +1,5 @@
 import { BrowserWindow, ipcMain, session } from 'electron'
-import type { AppData, MiAnnounceInput, MiState } from '../../shared/types'
+import type { AppData, MiAnnounceInput, MiState, ScreenSession, ScreenTimerEvent } from '../../shared/types'
 import {
   clearAuth,
   getAuth,
@@ -8,7 +8,8 @@ import {
   refreshServiceToken,
   saveAuth
 } from './account'
-import { listDevices, textToSpeech } from './mina'
+import { listAllDevices, listDevices, textToSpeech } from './mina'
+import { turnOffTv } from './tv'
 
 interface MiOptions {
   getData: () => AppData | null
@@ -20,6 +21,10 @@ const LOGIN_TIMEOUT = 5 * 60 * 1000
 /** 登录失败时统一提示，退出后重登失败可通过重启应用恢复 */
 const RESTART_HINT = '（如多次登录失败，请关闭应用后重新打开再试）'
 const REMINDER_GRACE_MINUTES = 10
+/** 计时结束后超过这个时间才启动应用，不再播报或关电视，只同步状态 */
+const SCREEN_END_GRACE_MS = 10 * 60 * 1000
+/** 计时事件检查间隔 */
+const SCREEN_TICK_MS = 5000
 
 let options: MiOptions | null = null
 let loginWindow: BrowserWindow | null = null
@@ -27,7 +32,9 @@ let loginPending = false
 let lastError: string | null = null
 let lastSpokenAt: string | null = null
 let scheduler: NodeJS.Timeout | null = null
+let screenScheduler: NodeJS.Timeout | null = null
 const firedReminders = new Set<string>()
+const firedScreenEvents = new Set<string>()
 let speechQueue: Promise<void> = Promise.resolve()
 
 export async function initMi(next: MiOptions): Promise<void> {
@@ -35,12 +42,17 @@ export async function initMi(next: MiOptions): Promise<void> {
   await loadAuth()
   registerIpc()
   startScheduler()
+  startScreenScheduler()
 }
 
 export function shutdownMi(): void {
   if (scheduler) {
     clearInterval(scheduler)
     scheduler = null
+  }
+  if (screenScheduler) {
+    clearInterval(screenScheduler)
+    screenScheduler = null
   }
   if (loginWindow && !loginWindow.isDestroyed()) loginWindow.destroy()
   loginWindow = null
@@ -165,6 +177,123 @@ function tickReminder(): void {
     speak(`宝贝快长大提醒：${names}今天还没有打卡哦，快去完成今天的小任务吧。`)
   } catch (error) {
     console.error('米家提醒调度失败', error)
+  }
+}
+
+function startScreenScheduler(): void {
+  if (screenScheduler) clearInterval(screenScheduler)
+  screenScheduler = setInterval(tickScreenTimers, SCREEN_TICK_MS)
+  // 等窗口加载完成后再做首次检查，避免启动瞬间的事件丢失
+  setTimeout(tickScreenTimers, 8000)
+}
+
+function notifyScreenEvent(event: ScreenTimerEvent): void {
+  options?.notify('screen:timer', event)
+}
+
+function screenEndMessage(
+  childName: string,
+  session: ScreenSession,
+  tvOff: ScreenTimerEvent['tvOff'],
+  overdue: boolean
+): string {
+  if (overdue) return `${childName}的${session.device}计时已经结束啦。`
+  if (tvOff === 'ok') {
+    return `${childName}，${session.device}的${session.minutes}分钟时间到啦。电视已经帮你关掉了，让眼睛休息一下吧。`
+  }
+  return `${childName}，${session.device}的${session.minutes}分钟时间到啦，请关掉${session.device}，让眼睛休息一下。`
+}
+
+async function handleScreenEnd(
+  session: ScreenSession,
+  childName: string,
+  timer: AppData['settings']['screenTimer'],
+  now: number
+): Promise<void> {
+  const endsAt = Date.parse(session.endsAt)
+  const overdue = Number.isFinite(endsAt) ? now - endsAt > SCREEN_END_GRACE_MS : false
+  let tvOff: ScreenTimerEvent['tvOff'] = 'skipped'
+  let tvOffError: string | undefined
+
+  if (!overdue && timer?.autoOffTv && timer.tvDeviceId) {
+    try {
+      await turnOffTv(timer.tvDeviceId)
+      tvOff = 'ok'
+    } catch (error) {
+      tvOff = 'failed'
+      tvOffError = errorText(error, '关闭电视失败')
+      console.error('自动关闭电视失败', error)
+    }
+  }
+
+  const message = screenEndMessage(childName, session, tvOff, overdue)
+  if (!overdue && timer?.announce) speak(message)
+  notifyScreenEvent({
+    sessionId: session.id,
+    phase: 'end',
+    message,
+    tvOff,
+    tvOffError
+  })
+}
+
+function tickScreenTimers(): void {
+  try {
+    const data = options?.getData()
+    if (!data) return
+    const sessions = data.screenSessions ?? []
+    const running = new Map<string, ScreenSession>()
+    for (const item of sessions) {
+      if (item?.status === 'running') running.set(item.id, item)
+    }
+    for (const key of Array.from(firedScreenEvents)) {
+      const sessionId = key.split('|')[0]
+      if (!running.has(sessionId)) firedScreenEvents.delete(key)
+    }
+
+    const timer = data.settings?.screenTimer
+    const now = Date.now()
+
+    for (const session of running.values()) {
+      const startedAt = Date.parse(session.startedAt)
+      const endsAt = Date.parse(session.endsAt)
+      if (!Number.isFinite(startedAt) || !Number.isFinite(endsAt)) continue
+      const childName =
+        data.children.find((child) => child.id === session.childId)?.name ?? '宝贝'
+
+      if (now < endsAt) {
+        const warnMinutes = Math.min(15, Math.max(0, Math.round(timer?.warnMinutes ?? 3)))
+        const duration = endsAt - startedAt
+        // 计时本身比提醒窗口还短时，只保留到点提醒，避免刚开始就播报
+        const warnAt = endsAt - warnMinutes * 60_000
+        if (
+          warnMinutes > 0 &&
+          duration > warnMinutes * 60_000 + 5_000 &&
+          !session.warnedAt &&
+          now >= warnAt &&
+          !firedScreenEvents.has(`${session.id}|warn`)
+        ) {
+          firedScreenEvents.add(`${session.id}|warn`)
+          const remainingMinutes = Math.max(1, Math.ceil((endsAt - now) / 60_000))
+          const message = `${childName}，${session.device}还有${remainingMinutes}分钟就到时间啦，提前准备一下哦。`
+          if (timer?.announce) speak(message)
+          notifyScreenEvent({
+            sessionId: session.id,
+            phase: 'warn',
+            message,
+            remainingMinutes
+          })
+        }
+        continue
+      }
+
+      const endKey = `${session.id}|end`
+      if (firedScreenEvents.has(endKey)) continue
+      firedScreenEvents.add(endKey)
+      void handleScreenEnd(session, childName, timer, now)
+    }
+  } catch (error) {
+    console.error('屏幕时间计时调度失败', error)
   }
 }
 
@@ -369,6 +498,20 @@ function registerIpc(): void {
       return devices
     } catch (error) {
       lastError = errorText(error, '获取音箱列表失败')
+      emitState()
+      return []
+    }
+  })
+
+  ipcMain.handle('mi:list-all-devices', async () => {
+    if (!getAuth()) return []
+    try {
+      const devices = await listAllDevices()
+      lastError = null
+      emitState()
+      return devices
+    } catch (error) {
+      lastError = errorText(error, '获取米家设备列表失败')
       emitState()
       return []
     }

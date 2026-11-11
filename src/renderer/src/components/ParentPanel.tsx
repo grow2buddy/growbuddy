@@ -39,7 +39,8 @@ import {
   toggleGroupSelection
 } from '../lib/goals'
 import type { CommonGoalGroup } from '../lib/goals'
-import { isElectron } from '../lib/storage'
+import { isDesktop } from '../lib/storage'
+import { isAndroid } from '../lib/native'
 import Modal from './Modal'
 import WorkCheckinModal from './WorkCheckinModal'
 import WorksGallery from './WorksGallery'
@@ -116,6 +117,7 @@ export default function ParentPanel({
   const [holidayDraft, setHolidayDraft] = useState('')
   const [miState, setMiState] = useState<MiState | null>(null)
   const [miDevices, setMiDevices] = useState<MiDevice[]>([])
+  const [miAllDevices, setMiAllDevices] = useState<MiDevice[]>([])
   const [miBusy, setMiBusy] = useState(false)
   const [reminderDraft, setReminderDraft] = useState('19:30')
 
@@ -139,6 +141,7 @@ export default function ParentPanel({
   useEffect(() => {
     if (!miState?.loggedIn) {
       setMiDevices([])
+      setMiAllDevices([])
       return
     }
     let alive = true
@@ -146,6 +149,12 @@ export default function ParentPanel({
       ?.miListDevices()
       .then((devices) => {
         if (alive) setMiDevices(devices)
+      })
+      .catch(() => undefined)
+    void window.babyAPI
+      ?.miListAllDevices()
+      .then((devices) => {
+        if (alive) setMiAllDevices(devices)
       })
       .catch(() => undefined)
     return () => {
@@ -165,6 +174,10 @@ export default function ParentPanel({
   const activities = data.activities.filter((a) => !a.archived)
   const isoToday = todayKey()
   const display = data.settings.display
+  const screenTimer = data.settings.screenTimer
+  const tvCandidates = [...miAllDevices].sort(
+    (a, b) => Number(Boolean(b.isTv)) - Number(Boolean(a.isTv))
+  )
   const medalStats = balanceOf(data, activeChild.id)
   const childGoals = goalsOf(data, activeChild.id).sort((a, b) => {
     if (a.status !== b.status) {
@@ -237,6 +250,19 @@ export default function ParentPanel({
       const devices = await api.miListDevices()
       setMiDevices(devices)
       if (devices.length === 0) actions.showToast('没有找到可播报的小爱音箱')
+    } finally {
+      setMiBusy(false)
+    }
+  }
+
+  const refreshAllDevices = async () => {
+    const api = window.babyAPI
+    if (!api) return
+    setMiBusy(true)
+    try {
+      const devices = await api.miListAllDevices()
+      setMiAllDevices(devices)
+      if (devices.length === 0) actions.showToast('没有找到米家设备')
     } finally {
       setMiBusy(false)
     }
@@ -607,7 +633,7 @@ export default function ParentPanel({
 
   const toggleAutoLaunch = async () => {
     const next = !data.settings.autoLaunch
-    if (!isElectron() || !window.babyAPI) {
+    if (!isDesktop() || !window.babyAPI) {
       actions.showToast('当前是网页预览，安装版才支持开机自启')
       return
     }
@@ -1190,7 +1216,7 @@ export default function ParentPanel({
             <div className="panel-section-head">
               <div>
                 <h3>设置</h3>
-                <p>家长 PIN、开机自启与本地数据管理</p>
+                <p>{isAndroid() ? '家长 PIN 与本地数据管理' : '家长 PIN、开机自启与本地数据管理'}</p>
               </div>
             </div>
 
@@ -1215,21 +1241,23 @@ export default function ParentPanel({
                 </div>
               </div>
 
-              <div className="settings-row">
-                <div>
-                  <strong>开机自启</strong>
-                  <p>开机后静默进入托盘，不弹窗口；安装版生效</p>
+              {isDesktop() && (
+                <div className="settings-row">
+                  <div>
+                    <strong>开机自启</strong>
+                    <p>开机后静默进入托盘，不弹窗口；安装版生效</p>
+                  </div>
+                  <button
+                    type="button"
+                    className={`switch ${data.settings.autoLaunch ? 'on' : ''}`}
+                    role="switch"
+                    aria-checked={data.settings.autoLaunch}
+                    onClick={() => void toggleAutoLaunch()}
+                  >
+                    <span />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className={`switch ${data.settings.autoLaunch ? 'on' : ''}`}
-                  role="switch"
-                  aria-checked={data.settings.autoLaunch}
-                  onClick={() => void toggleAutoLaunch()}
-                >
-                  <span />
-                </button>
-              </div>
+              )}
 
               <div className="settings-row">
                 <div>
@@ -1366,22 +1394,28 @@ export default function ParentPanel({
                 </>
               )}
 
-              <div className="settings-row">
-                <div>
-                  <strong>米家小爱音箱</strong>
-                  <p>登录小米账号后，让家里的小爱音箱播报打卡提醒和打卡成功</p>
+              {isDesktop() && (
+                <div className="settings-row">
+                  <div>
+                    <strong>米家小爱音箱</strong>
+                    <p>登录小米账号后，让家里的小爱音箱播报打卡提醒和打卡成功</p>
+                  </div>
+                  <span className={`mi-status ${miStatusClass}`}>
+                    <i />
+                    {miStatusText}
+                  </span>
                 </div>
-                <span className={`mi-status ${miStatusClass}`}>
-                  <i />
-                  {miStatusText}
-                </span>
-              </div>
+              )}
 
-              {!isElectron() ? (
+              {!isDesktop() ? (
                 <div className="settings-row sub">
                   <div>
-                    <strong>桌面版专属</strong>
-                    <p>浏览器预览无法连接米家，请在桌面应用里配置</p>
+                    <strong>{isAndroid() ? 'Android 平板端' : '桌面版专属'}</strong>
+                    <p>
+                      {isAndroid()
+                        ? 'Android 平板端暂不支持米家小爱播报'
+                        : '浏览器预览无法连接米家，请在桌面应用里配置'}
+                    </p>
                   </div>
                 </div>
               ) : (
@@ -1603,6 +1637,129 @@ export default function ParentPanel({
 
               <div className="settings-row">
                 <div>
+                  <strong>屏幕时间计时</strong>
+                  <p>兑换屏幕时间后自动倒计时，临近结束与到点都会提醒</p>
+                </div>
+              </div>
+
+              <div className="settings-row sub">
+                <div>
+                  <strong>提前提醒</strong>
+                  <p>剩余多少分钟时提醒；0 表示不提前提醒</p>
+                </div>
+                <input
+                  type="number"
+                  className="num-input"
+                  min={0}
+                  max={15}
+                  value={screenTimer.warnMinutes}
+                  onChange={(e) =>
+                    actions.updateScreenTimer({
+                      warnMinutes: Math.min(15, Math.max(0, Math.round(Number(e.target.value) || 0)))
+                    })
+                  }
+                />
+              </div>
+
+              <div className="settings-row sub">
+                <div>
+                  <strong>音箱播报提醒</strong>
+                  <p>需要先在米家登录并启用播报；关闭后只在本机提示</p>
+                </div>
+                <button
+                  type="button"
+                  className={`switch ${screenTimer.announce ? 'on' : ''}`}
+                  role="switch"
+                  aria-checked={screenTimer.announce}
+                  disabled={!mi.enabled}
+                  onClick={() => actions.updateScreenTimer({ announce: !screenTimer.announce })}
+                >
+                  <span />
+                </button>
+              </div>
+
+              <div className="settings-row sub">
+                <div>
+                  <strong>到点自动关电视</strong>
+                  <p>时间到后通过米家关闭电视，仅支持同一账号下绑定的电视</p>
+                </div>
+                <button
+                  type="button"
+                  className={`switch ${screenTimer.autoOffTv ? 'on' : ''}`}
+                  role="switch"
+                  aria-checked={screenTimer.autoOffTv}
+                  disabled={!screenTimer.tvDeviceId}
+                  onClick={() => actions.updateScreenTimer({ autoOffTv: !screenTimer.autoOffTv })}
+                >
+                  <span />
+                </button>
+              </div>
+
+              {isDesktop() ? (
+                miState?.loggedIn ? (
+                  <div className="settings-row sub">
+                    <div>
+                      <strong>电视设备</strong>
+                      <p>
+                        {tvCandidates.some((device) => device.isTv)
+                          ? '选择时间到后要关闭的电视'
+                          : '没有检测到电视，下面列出账号下的全部米家设备'}
+                      </p>
+                    </div>
+                    <div className="settings-inline">
+                      <select
+                        className="num-input"
+                        value={screenTimer.tvDeviceId}
+                        onChange={(e) => {
+                          const did = e.target.value
+                          const device = miAllDevices.find(
+                            (item) => (item.miotDid ?? item.id) === did
+                          )
+                          actions.updateScreenTimer({
+                            tvDeviceId: did,
+                            tvDeviceName: device?.name ?? '',
+                            autoOffTv: Boolean(did)
+                          })
+                        }}
+                      >
+                        <option value="">不自动关电视</option>
+                        {tvCandidates.map((device) => (
+                          <option
+                            key={device.id}
+                            value={device.miotDid ?? device.id}
+                          >
+                            {device.name}
+                            {device.isTv ? '（电视）' : `（${device.model || '米家设备'}）`}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        disabled={miBusy}
+                        onClick={() => void refreshAllDevices()}
+                      >
+                        刷新
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="settings-row sub">
+                    <div>
+                      <p>登录小米账号后可设置音箱播报与自动关电视</p>
+                    </div>
+                  </div>
+                )
+              ) : (
+                <div className="settings-row sub">
+                  <div>
+                    <p>米家播报与自动关电视仅在桌面版生效</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="settings-row">
+                <div>
                   <strong>示例数据</strong>
                   <p>恢复示例孩子与打卡记录，或清空全部数据重新开始</p>
                 </div>
@@ -1636,7 +1793,7 @@ export default function ParentPanel({
                 <span className="settings-badge">本地存储</span>
               </div>
 
-              {isElectron() && (
+              {isDesktop() && (
                 <div className="settings-row">
                   <div>
                     <strong>退出程序</strong>

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AppData, BabyAPI, MiState } from '../shared/types'
+import type { AppData, BabyAPI, MiState, ScreenTimerEvent } from '../shared/types'
 
 const api: BabyAPI = {
   loadData: () => ipcRenderer.invoke('data:load'),
@@ -25,12 +25,18 @@ const api: BabyAPI = {
   miLogin: () => ipcRenderer.invoke('mi:login'),
   miLogout: () => ipcRenderer.invoke('mi:logout'),
   miListDevices: () => ipcRenderer.invoke('mi:list-devices'),
+  miListAllDevices: () => ipcRenderer.invoke('mi:list-all-devices'),
   miTestSpeak: () => ipcRenderer.invoke('mi:test-speak'),
   miAnnounce: (input) => ipcRenderer.send('mi:announce', input),
   onMiStateChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, state: MiState) => callback(state)
     ipcRenderer.on('mi:state', listener)
     return () => ipcRenderer.removeListener('mi:state', listener)
+  },
+  onScreenTimer: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, event: ScreenTimerEvent) => callback(event)
+    ipcRenderer.on('screen:timer', listener)
+    return () => ipcRenderer.removeListener('screen:timer', listener)
   },
   enterDisplayMode: () => {
     ipcRenderer.send('display:enter')

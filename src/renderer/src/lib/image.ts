@@ -1,4 +1,5 @@
 import type { WorkImage } from '@shared/types'
+import { androidMediaUrl, isAndroid } from './native'
 
 /** 作品截图：单张上限 10MB；超过 1600px 或体积偏大时自动压缩 */
 export const IMAGE_MAX_BYTES = 10 * 1024 * 1024
@@ -133,5 +134,6 @@ export async function persistWorkImage(prepared: PreparedImage): Promise<WorkIma
 export function workImageSrc(image?: WorkImage): string | undefined {
   if (!image?.path) return undefined
   if (image.path.startsWith('data:') || image.path.startsWith('app-media://')) return image.path
+  if (isAndroid()) return androidMediaUrl(`works/${encodeURIComponent(image.path)}`)
   return `app-media://works/${encodeURIComponent(image.path)}`
 }

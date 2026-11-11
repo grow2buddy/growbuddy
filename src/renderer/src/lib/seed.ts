@@ -350,6 +350,13 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
     announceCheckin: true,
     announceBadge: true,
     announceGoal: true
+  },
+  screenTimer: {
+    warnMinutes: 3,
+    announce: true,
+    autoOffTv: false,
+    tvDeviceId: '',
+    tvDeviceName: ''
   }
 }
 
@@ -448,7 +455,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 4,
+    schemaVersion: 6,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -462,6 +469,7 @@ export function createSeedData(): AppData {
     awards: [],
     rewards: DEFAULT_REWARDS.map((r) => ({ ...r })),
     redemptions: [],
+    screenSessions: [],
     medalAdjustments: [],
     settings: { ...DEFAULT_SETTINGS, display: { ...DEFAULT_SETTINGS.display, holidays: [] } },
     activeChildId: 'child_xiaoxing'
@@ -485,7 +493,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 4,
+    schemaVersion: 6,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],
@@ -494,6 +502,7 @@ export function createEmptyData(settings?: AppData['settings']): AppData {
     awards: [],
     rewards: DEFAULT_REWARDS.map((r) => ({ ...r })),
     redemptions: [],
+    screenSessions: [],
     medalAdjustments: [],
     settings: settings
       ? { ...settings, display: { ...settings.display, holidays: [...settings.display.holidays] } }

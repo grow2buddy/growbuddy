@@ -132,6 +132,52 @@ export interface Redemption {
   usedAt?: string
 }
 
+export type ScreenSessionStatus = 'running' | 'finished' | 'stopped'
+
+/** 一次屏幕时间计时：开始使用券时创建，到点或手动结束后保留到用户确认 */
+export interface ScreenSession {
+  id: string
+  childId: string
+  redemptionId: string
+  reward: string
+  device: string
+  minutes: number
+  /** ISO 时间戳 */
+  startedAt: string
+  /** ISO 时间戳，到点时间 */
+  endsAt: string
+  status: ScreenSessionStatus
+  /** 已发送“快结束”提醒的时间 */
+  warnedAt?: string
+  endedAt?: string
+  /** 到点时自动关电视的结果 */
+  tvOff?: 'ok' | 'failed' | 'skipped'
+  tvOffError?: string
+}
+
+/** 屏幕时间计时设置 */
+export interface ScreenTimerSettings {
+  /** 提前多少分钟提醒，0 表示不提前提醒 */
+  warnMinutes: number
+  /** 通过米家音箱播报提醒 */
+  announce: boolean
+  /** 时间到自动关闭电视 */
+  autoOffTv: boolean
+  /** 米家电视的 miot did */
+  tvDeviceId: string
+  tvDeviceName: string
+}
+
+/** 主进程推送的计时事件，渲染层据此更新计时状态 */
+export interface ScreenTimerEvent {
+  sessionId: string
+  phase: 'warn' | 'end'
+  message: string
+  remainingMinutes?: number
+  tvOff?: 'ok' | 'failed' | 'skipped'
+  tvOffError?: string
+}
+
 export interface MedalAdjustment {
   id: string
   childId: string
@@ -231,6 +277,10 @@ export interface MiDevice {
   id: string
   name: string
   model: string
+  /** miot 设备 did，用于米家云属性控制 */
+  miotDid?: string
+  /** 根据名称/型号判断是否为电视 */
+  isTv?: boolean
 }
 
 /** 主进程回传的米家连接状态，不包含任何登录凭证 */
@@ -258,6 +308,7 @@ export interface Settings {
   autoLaunch: boolean
   display: DisplaySettings
   mi: MiSettings
+  screenTimer: ScreenTimerSettings
 }
 
 export interface AppData {
@@ -271,6 +322,8 @@ export interface AppData {
   awards: BadgeAward[]
   rewards: Reward[]
   redemptions: Redemption[]
+  /** 屏幕时间计时会话 */
+  screenSessions: ScreenSession[]
   medalAdjustments: MedalAdjustment[]
   settings: Settings
   activeChildId: string | null
@@ -295,7 +348,9 @@ export interface BabyAPI {
   miLogin: () => Promise<{ ok: boolean; error?: string }>
   miLogout: () => Promise<void>
   miListDevices: () => Promise<MiDevice[]>
+  miListAllDevices: () => Promise<MiDevice[]>
   miTestSpeak: () => Promise<{ ok: boolean; error?: string }>
   miAnnounce: (input: MiAnnounceInput) => void
   onMiStateChanged: (callback: (state: MiState) => void) => () => void
+  onScreenTimer: (callback: (event: ScreenTimerEvent) => void) => () => void
 }

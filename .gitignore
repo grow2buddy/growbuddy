@@ -28,3 +28,11 @@ Thumbs.db
 
 # 构建时可能生成的临时配置
 electron.vite.config.*.mjs
+
+# Android / Capacitor 构建产物
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+*.apk
+*.aab
