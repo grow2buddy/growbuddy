@@ -2295,6 +2295,168 @@ ol {
   font-weight: 700;
 }
 
+/* 家长中心 · 今日动态 */
+.daily-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  margin: 8px 0 6px;
+}
+
+.daily-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: #fffcf6;
+}
+
+.daily-stats span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.daily-stats strong {
+  font-size: 18px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-block {
+  margin-top: 18px;
+}
+
+.daily-block-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 2px 9px;
+  border-bottom: 2px dashed #f5ecdf;
+  margin-bottom: 4px;
+}
+
+.daily-block-head h4 {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.daily-block-head span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.daily-pending {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #fffaf0;
+  border: 2px dashed #f0e0c8;
+}
+
+.daily-pending > span {
+  font-size: 12px;
+  font-weight: 800;
+  color: #8a6a15;
+}
+
+.daily-pending > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.daily-pending em {
+  font-style: normal;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff4dd;
+  color: #8a6a2f;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.daily-pending.done {
+  background: #f0fbf6;
+  border-color: #b9ecdf;
+}
+
+.daily-pending.done > span {
+  color: #168a72;
+}
+
+.daily-pending.done em {
+  background: #e2f8f0;
+  color: #168a72;
+}
+
+.daily-works {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+  list-style: none;
+}
+
+.daily-work {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: #fffcf6;
+}
+
+.daily-work-thumb {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #fff7e9;
+  font-size: 24px;
+}
+
+.daily-work-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.daily-work > div:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.daily-work strong {
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.daily-work > div:last-child span {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.status-minus {
+  font-size: 12px;
+  font-weight: 800;
+  color: #b4543f;
+}
+
 .manage-list {
   display: flex;
   flex-direction: column;

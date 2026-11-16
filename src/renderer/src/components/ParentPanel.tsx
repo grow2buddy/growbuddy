@@ -23,6 +23,7 @@ import {
   CATEGORIES,
   ACTIVITY_TYPE_LABEL,
   AVATARS,
+  deviceEmoji,
   AVATAR_COLORS,
   LEDGER_DIRECTIONS,
   REPEAT_LABEL,
@@ -58,6 +59,8 @@ import {
 } from '../lib/goals'
 import type { CommonGoalGroup } from '../lib/goals'
 import { HABIT_TEMPLATE_GROUPS } from '../lib/habitTemplate'
+import { dailySummaryOf } from '../lib/daily'
+import { workImageSrc } from '../lib/image'
 import { formatRemaining, isTimerEnded, timerRemainingMs } from '../lib/timer'
 import { isDesktop } from '../lib/storage'
 import { isAndroid } from '../lib/native'
@@ -70,6 +73,7 @@ import WorkCheckinModal from './WorkCheckinModal'
 import WorksGallery from './WorksGallery'
 
 type PanelTab =
+  | 'daily'
   | 'checkin'
   | 'timers'
   | 'children'
@@ -83,6 +87,7 @@ type PanelTab =
   | 'settings'
 
 const TABS: { key: PanelTab; label: string; icon: string }[] = [
+  { key: 'daily', label: '今日动态', icon: '📰' },
   { key: 'checkin', label: '打卡管理', icon: '✅' },
   { key: 'timers', label: '计时器', icon: '⏱️' },
   { key: 'children', label: '孩子档案', icon: '🧒' },
@@ -132,6 +137,12 @@ const TIERS: { key: BadgeTier; label: string }[] = [
   { key: 'rainbow', label: '彩虹章' }
 ]
 
+const TIMER_STATUS_LABEL = {
+  running: '进行中',
+  finished: '已结束',
+  stopped: '已停止'
+} as const
+
 export default function ParentPanel({
   onClose,
   onPreviewDisplay
@@ -140,8 +151,9 @@ export default function ParentPanel({
   onPreviewDisplay: () => void
 }) {
   const { data, activeChild, actions } = useApp()
-  const [tab, setTab] = useState<PanelTab>('checkin')
+  const [tab, setTab] = useState<PanelTab>('daily')
   const [date, setDate] = useState(todayKey())
+  const [dailyDate, setDailyDate] = useState(todayKey())
   const [ledgerMonth, setLedgerMonth] = useState(() => monthKey(todayKey()))
   const [ledgerOpen, setLedgerOpen] = useState(false)
   const [childDraft, setChildDraft] = useState<Child | null>(null)
@@ -286,6 +298,25 @@ export default function ParentPanel({
     childLedger.filter((entry) => entry.date.slice(0, 7) === ledgerMonth)
   )
   const ledgerBalanceText = `${ledgerTotal.balance < 0 ? '-' : ''}${formatMoneyCN(Math.abs(ledgerTotal.balance))}`
+
+  // 今日动态：按所选日期汇总孩子当天的打卡、作品、目标、勋章、奖励与记账
+  const activityById = new Map(data.activities.map((activity) => [activity.id, activity]))
+  const {
+    checkins: dailyCheckins,
+    doneCount: dailyDoneCount,
+    totalCount: dailyTotalCount,
+    percent: dailyPercent,
+    pending: dailyPending,
+    works: dailyWorks,
+    awards: dailyAwards,
+    medals: dailyMedals,
+    adjustments: dailyAdjustments,
+    goalEvents: dailyGoalEvents,
+    completedGoals: dailyCompletedGoals,
+    redemptions: dailyRedemptions,
+    ledger: dailyLedger,
+    timers: dailyTimers
+  } = dailySummaryOf(data, activeChild.id, dailyDate)
 
   const effectiveTimerChildId = timerChildId || activeChild.id
   const allTimers = [...data.timers].sort((a, b) => Date.parse(a.endsAt) - Date.parse(b.endsAt))
@@ -955,6 +986,324 @@ export default function ParentPanel({
       </nav>
 
       <div className="panel-body">
+        {tab === 'daily' && (
+          <section className="panel-section">
+            <div className="panel-section-head">
+              <div>
+                <h3>
+                  今日动态 · {activeChild.avatar} {activeChild.name}
+                </h3>
+                <p>按日期查看孩子当天的打卡、作品、目标、勋章、奖励、记账与计时情况</p>
+              </div>
+              <div className="date-nav">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setDailyDate(addDays(dailyDate, -1))}
+                  aria-label="前一天"
+                >
+                  ‹
+                </button>
+                <input
+                  type="date"
+                  value={dailyDate}
+                  max={isoToday}
+                  onChange={(e) => setDailyDate(e.target.value || isoToday)}
+                />
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setDailyDate(addDays(dailyDate, 1))}
+                  disabled={dailyDate >= isoToday}
+                  aria-label="后一天"
+                >
+                  ›
+                </button>
+                <button type="button" className="btn btn-ghost small" onClick={() => setDailyDate(isoToday)}>
+                  今天
+                </button>
+              </div>
+            </div>
+            <p className="panel-note">
+              {formatCN(dailyDate)} · {weekdayCN(dailyDate)}
+              {dailyDate === isoToday ? ' · 今天' : ' · 历史记录'}
+            </p>
+
+            <div className="daily-stats">
+              <div>
+                <span>打卡完成</span>
+                <strong>
+                  {dailyDoneCount}/{dailyTotalCount}
+                </strong>
+              </div>
+              <div>
+                <span>完成度</span>
+                <strong>{dailyPercent}%</strong>
+              </div>
+              <div>
+                <span>新获得勋章</span>
+                <strong>{dailyMedals} 枚</strong>
+              </div>
+              <div>
+                <span>作品</span>
+                <strong>{dailyWorks.length} 件</strong>
+              </div>
+              <div>
+                <span>奖励兑换</span>
+                <strong>{dailyRedemptions.length} 次</strong>
+              </div>
+              <div>
+                <span>记账</span>
+                <strong>{dailyLedger.length} 笔</strong>
+              </div>
+            </div>
+
+            <div className="daily-block">
+              <div className="daily-block-head">
+                <h4>打卡记录</h4>
+                <span>
+                  {dailyDoneCount}/{dailyTotalCount} 项完成
+                </span>
+              </div>
+              {dailyCheckins.length === 0 ? (
+                <div className="empty-card">这一天还没有打卡记录。</div>
+              ) : (
+                <ul className="manage-list">
+                  {dailyCheckins.map((checkin) => {
+                    const activity = activityById.get(checkin.activityId)
+                    return (
+                      <li key={checkin.id} className="manage-row">
+                        <span className="manage-emoji">{activity?.emoji ?? '✅'}</span>
+                        <div className="manage-body">
+                          <strong>
+                            {activity?.name ?? '已删除项目'}
+                            {activity?.type === 'work' && <span className="work-type-tag">作品</span>}
+                            {checkin.by === 'parent' && <span className="work-type-tag">家长补记</span>}
+                          </strong>
+                          <span>
+                            {timeLabel(checkin.at)} · {checkin.note || '完成打卡'}
+                          </span>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+              {dailyPending.length > 0 && (
+                <div className="daily-pending">
+                  <span>未完成 {dailyPending.length} 项</span>
+                  <div>
+                    {dailyPending.map((activity) => (
+                      <em key={activity.id}>
+                        {activity.emoji} {activity.name}
+                      </em>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {dailyWorks.length > 0 && (
+              <div className="daily-block">
+                <div className="daily-block-head">
+                  <h4>作品</h4>
+                  <span>{dailyWorks.length} 件</span>
+                </div>
+                <ul className="daily-works">
+                  {dailyWorks.map((work) => {
+                    const activity = activityById.get(work.activityId)
+                    const src = workImageSrc(work.images?.[0])
+                    return (
+                      <li key={work.id} className="daily-work">
+                        <div className="daily-work-thumb">
+                          {src ? <img src={src} alt={work.note ?? '作品图片'} loading="lazy" /> : <span>{activity?.emoji ?? '🛠️'}</span>}
+                        </div>
+                        <div>
+                          <strong>{work.note || activity?.name || '作品'}</strong>
+                          <span>
+                            {activity?.name ?? '作品'} · {timeLabel(work.at)}
+                          </span>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
+
+            {(dailyGoalEvents.length > 0 || dailyCompletedGoals.length > 0) && (
+              <div className="daily-block">
+                <div className="daily-block-head">
+                  <h4>目标进展</h4>
+                  <span>{dailyGoalEvents.length} 次推进</span>
+                </div>
+                {dailyGoalEvents.length > 0 && (
+                  <ul className="goal-history">
+                    {dailyGoalEvents.map(({ goal, entry }) => (
+                      <li key={`${goal.id}-${entry.id}`} className="goal-history-item">
+                        <span className="goal-history-plus">+{entry.amount}</span>
+                        <div className="goal-history-body">
+                          <strong>
+                            {goal.name} · {entry.at}/{goal.target} {goal.unit}
+                          </strong>
+                          <span>
+                            {entry.note || '推进进度'} ·{' '}
+                            {entry.by === 'parent' ? '家长推进' : entry.by === 'checkin' ? '打卡自动推进' : '孩子推进'}
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {dailyCompletedGoals.length > 0 && (
+                  <div className="daily-pending done">
+                    <span>🎉 完成目标</span>
+                    <div>
+                      {dailyCompletedGoals.map((goal) => (
+                        <em key={goal.id}>{goal.name}</em>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {(dailyAwards.length > 0 || dailyAdjustments.length > 0) && (
+              <div className="daily-block">
+                <div className="daily-block-head">
+                  <h4>勋章</h4>
+                  <span>{dailyAwards.length + dailyAdjustments.length} 条</span>
+                </div>
+                <ul className="manage-list">
+                  {dailyAwards.map((award) => {
+                    const rule = data.rules.find((item) => item.id === award.ruleId)
+                    return (
+                      <li key={award.id} className="manage-row">
+                        <span className={`manage-emoji ${rule ? `tier-${rule.tier}` : ''}`}>
+                          {rule?.emoji ?? '🏅'}
+                        </span>
+                        <div className="manage-body">
+                          <strong>
+                            {rule?.name ?? '勋章'}
+                            <span className="status-done">+{award.medals ?? 1} 枚</span>
+                          </strong>
+                          <span>
+                            {rule?.repeat ? `${REPEAT_LABEL[rule.repeat]} · ` : '新获得 · '}
+                            {timeLabel(award.at)}
+                          </span>
+                        </div>
+                      </li>
+                    )
+                  })}
+                  {dailyAdjustments.map((item) => (
+                    <li key={item.id} className="manage-row">
+                      <span className="manage-emoji">{item.amount >= 0 ? '🪙' : '🔻'}</span>
+                      <div className="manage-body">
+                        <strong>
+                          {item.reason}
+                          <span className={item.amount >= 0 ? 'status-done' : 'status-minus'}>
+                            {item.amount >= 0 ? '+' : '-'}
+                            {Math.abs(item.amount)} 枚
+                          </span>
+                        </strong>
+                        <span>
+                          家长{item.amount >= 0 ? '奖励' : '扣减'} · {timeLabel(item.at)}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {dailyRedemptions.length > 0 && (
+              <div className="daily-block">
+                <div className="daily-block-head">
+                  <h4>奖励兑换</h4>
+                  <span>{dailyRedemptions.length} 次</span>
+                </div>
+                <ul className="manage-list">
+                  {dailyRedemptions.map((record) => (
+                    <li key={record.id} className="manage-row">
+                      <span className="manage-emoji">
+                        {record.type === 'screen' ? deviceEmoji(record.device) : '🎁'}
+                      </span>
+                      <div className="manage-body">
+                        <strong>
+                          {record.reward}
+                          <span className="work-type-tag">-{record.cost} 枚</span>
+                        </strong>
+                        <span>
+                          {record.type === 'screen'
+                            ? `屏幕时间${record.device ? ` · ${record.device}` : ''}${
+                                record.minutes ? ` · ${record.minutes} 分钟` : ''
+                              } · ${record.used === false ? '待使用' : '已核销'}`
+                            : '已兑换'}
+                          {' · '}
+                          {timeLabel(record.at)}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {dailyLedger.length > 0 && (
+              <div className="daily-block">
+                <div className="daily-block-head">
+                  <h4>记账</h4>
+                  <span>{dailyLedger.length} 笔</span>
+                </div>
+                <ul className="manage-list">
+                  {dailyLedger.map((entry) => {
+                    const meta = LEDGER_DIRECTIONS[entry.direction]
+                    return (
+                      <li key={entry.id} className="manage-row">
+                        <span className="manage-emoji">{meta.emoji}</span>
+                        <div className="manage-body">
+                          <strong>{entry.note}</strong>
+                          <span>
+                            {meta.label} · {entry.by === 'parent' ? '家长记录' : '孩子记录'} ·{' '}
+                            {timeLabel(entry.at)}
+                          </span>
+                        </div>
+                        <strong className={`ledger-amount ${entry.direction}`}>
+                          {meta.sign}
+                          {formatMoneyCN(entry.amount)}
+                        </strong>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
+
+            {dailyTimers.length > 0 && (
+              <div className="daily-block">
+                <div className="daily-block-head">
+                  <h4>计时器</h4>
+                  <span>{dailyTimers.length} 次</span>
+                </div>
+                <ul className="manage-list">
+                  {dailyTimers.map((timer) => (
+                    <li key={timer.id} className="manage-row">
+                      <span className="manage-emoji">{timer.emoji}</span>
+                      <div className="manage-body">
+                        <strong>{timer.title}</strong>
+                        <span>
+                          {timer.minutes} 分钟 · {timer.source === 'reward' ? '兑换屏幕时间' : '手动计时'} ·{' '}
+                          {timeLabel(timer.startedAt)} · {TIMER_STATUS_LABEL[timer.status]}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+        )}
+
         {tab === 'checkin' && (
           <section className="panel-section">
             <div className="panel-section-head">
