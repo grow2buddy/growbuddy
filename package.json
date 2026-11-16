@@ -20,7 +20,8 @@
     "android:open": "cap open android",
     "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug",
     "dist": "electron-vite build && electron-builder --win",
-    "pack": "electron-vite build && electron-builder --win --dir"
+    "pack": "electron-vite build && electron-builder --win --dir",
+    "update:local": "node scripts/update-local.cjs"
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "^7.1.0",
@@ -56,7 +57,9 @@
     "afterPack": "scripts/after-pack.cjs",
     "files": [
       "out/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/@capacitor/**",
+      "!node_modules/@capacitor-community/**"
     ],
     "extraResources": [
       {
