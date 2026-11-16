@@ -10,14 +10,16 @@ import PinGate from './components/PinGate'
 import Celebration from './components/Celebration'
 import Onboarding from './components/Onboarding'
 import DisplayBoard from './components/DisplayBoard'
-import ScreenTimerBar from './components/ScreenTimerBar'
+import TimerDock from './components/TimerDock'
+import TimerPage from './components/TimerPage'
 import { shouldShowBoard } from './lib/display'
 import { onAndroidBack } from './lib/native'
 
-type Tab = 'home' | 'goals' | 'works' | 'badges' | 'rewards'
+type Tab = 'home' | 'timers' | 'goals' | 'works' | 'badges' | 'rewards'
 
 const TABS: { key: Tab; label: string; icon: string }[] = [
   { key: 'home', label: '今日打卡', icon: '🏡' },
+  { key: 'timers', label: '计时器', icon: '⏱️' },
   { key: 'goals', label: '我的目标', icon: '🎯' },
   { key: 'works', label: '我的作品', icon: '🖼️' },
   { key: 'badges', label: '勋章墙', icon: '🏅' },
@@ -253,6 +255,7 @@ export default function App() {
             onGoGoals={() => setTab('goals')}
           />
         )}
+        {tab === 'timers' && <TimerPage />}
         {tab === 'goals' && <GoalsPage />}
         {tab === 'works' && <WorksGallery mode="child" />}
         {tab === 'badges' && <BadgeWall />}
@@ -269,12 +272,12 @@ export default function App() {
             aria-current={tab === item.key}
           >
             <span className="tab-icon">{item.icon}</span>
-            <span>{item.label}</span>
+            <span className="tab-label">{item.label}</span>
           </button>
         ))}
       </nav>
 
-      <ScreenTimerBar />
+      <TimerDock />
       {toast && <div className="toast">{toast}</div>}
       <Celebration />
       {pinOpen && (

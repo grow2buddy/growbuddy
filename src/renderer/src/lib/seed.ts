@@ -1,4 +1,13 @@
-import type { Activity, AppData, BadgeRule, Child, Checkin, Goal, Reward } from '@shared/types'
+import type {
+  Activity,
+  AppData,
+  BadgeRule,
+  Child,
+  Checkin,
+  Goal,
+  Reward,
+  TimerPreset
+} from '@shared/types'
 import { syncAwards } from './badges'
 import { addDays, todayKey, uid } from './date'
 
@@ -135,6 +144,7 @@ export const DEFAULT_RULES: BadgeRule[] = [
     type: 'activity',
     activityId: 'act_read',
     threshold: 20,
+    levels: [20, 50, 100],
     tier: 'silver',
     enabled: true
   },
@@ -146,6 +156,7 @@ export const DEFAULT_RULES: BadgeRule[] = [
     type: 'activity',
     activityId: 'act_sport',
     threshold: 20,
+    levels: [20, 50, 100],
     tier: 'silver',
     enabled: true
   },
@@ -186,6 +197,7 @@ export const DEFAULT_RULES: BadgeRule[] = [
     description: '累计完成 10 个作品',
     type: 'workTotal',
     threshold: 10,
+    levels: [10, 30, 60],
     tier: 'silver',
     enabled: true
   },
@@ -228,6 +240,7 @@ export const DEFAULT_RULES: BadgeRule[] = [
     type: 'workGroup',
     group: 'art',
     threshold: 5,
+    levels: [5, 15, 30],
     tier: 'silver',
     enabled: true
   },
@@ -248,7 +261,63 @@ export const DEFAULT_RULES: BadgeRule[] = [
     description: '累计完成 3 个目标',
     type: 'goalTotal',
     threshold: 3,
+    levels: [3, 6, 12],
     tier: 'silver',
+    enabled: true
+  },
+  {
+    id: 'rule_week_total',
+    name: '每周小坚持',
+    emoji: '📆',
+    description: '一周内累计打卡 10 次',
+    type: 'total',
+    threshold: 10,
+    repeat: 'weekly',
+    tier: 'bronze',
+    enabled: true
+  },
+  {
+    id: 'rule_week_full',
+    name: '本周全勤星',
+    emoji: '🗓️',
+    description: '一周 7 天每天都打卡',
+    type: 'fullWeek',
+    threshold: 1,
+    repeat: 'weekly',
+    tier: 'silver',
+    enabled: true
+  },
+  {
+    id: 'rule_week_goals',
+    name: '本周全能王',
+    emoji: '🏆',
+    description: '一周内每个项目的目标都达成',
+    type: 'weeklyGoals',
+    threshold: 1,
+    repeat: 'weekly',
+    tier: 'gold',
+    enabled: true
+  },
+  {
+    id: 'rule_month_total',
+    name: '月度耐力奖',
+    emoji: '🌙',
+    description: '一个月内累计打卡 30 次',
+    type: 'total',
+    threshold: 30,
+    repeat: 'monthly',
+    tier: 'silver',
+    enabled: true
+  },
+  {
+    id: 'rule_month_works',
+    name: '月度创作奖',
+    emoji: '🎁',
+    description: '一个月内完成 3 个作品',
+    type: 'workTotal',
+    threshold: 3,
+    repeat: 'monthly',
+    tier: 'gold',
     enabled: true
   }
 ]
@@ -266,6 +335,74 @@ export const WORK_RULES: BadgeRule[] = DEFAULT_RULES.filter(
 
 /** 旧版本升级时追加的目标勋章（累计完成目标数） */
 export const GOAL_RULES: BadgeRule[] = DEFAULT_RULES.filter((rule) => rule.type === 'goalTotal')
+
+/** 旧版本升级时追加的周期重复勋章，保证长期都有新目标 */
+export const LONG_TERM_RULES: BadgeRule[] = DEFAULT_RULES.filter((rule) => Boolean(rule.repeat))
+
+export interface BadgeTemplate {
+  id: string
+  name: string
+  description: string
+  emoji: string
+  rules: BadgeRule[]
+}
+
+/** 家长可一键套用的勋章模板 */
+export const BADGE_TEMPLATES: BadgeTemplate[] = [
+  {
+    id: 'tpl_weekly',
+    name: '每周挑战包',
+    description: '每周都有新目标，适合已经拿到大部分基础勋章的孩子',
+    emoji: '📆',
+    rules: LONG_TERM_RULES.filter((rule) => rule.repeat === 'weekly')
+  },
+  {
+    id: 'tpl_monthly',
+    name: '每月坚持包',
+    description: '用月度目标拉长坚持周期，奖励更稳定',
+    emoji: '🌙',
+    rules: LONG_TERM_RULES.filter((rule) => rule.repeat === 'monthly')
+  },
+  {
+    id: 'tpl_read_advanced',
+    name: '阅读进阶包',
+    description: '在阅读家之后继续升级，适合阅读习惯稳定的孩子',
+    emoji: '📚',
+    rules: [
+      {
+        id: 'tpl_read_30',
+        name: '阅读进阶家',
+        emoji: '📖',
+        description: '亲子阅读累计 30 次',
+        type: 'activity',
+        activityId: 'act_read',
+        threshold: 30,
+        levels: [30, 60, 120],
+        tier: 'bronze',
+        enabled: true
+      }
+    ]
+  },
+  {
+    id: 'tpl_create_advanced',
+    name: '创作进阶包',
+    description: '鼓励持续产出作品，适合喜欢动手创造的孩子',
+    emoji: '🛠️',
+    rules: [
+      {
+        id: 'tpl_work_20',
+        name: '创作达人',
+        emoji: '🎨',
+        description: '累计完成 20 个作品',
+        type: 'workTotal',
+        threshold: 20,
+        levels: [20, 50, 100],
+        tier: 'bronze',
+        enabled: true
+      }
+    ]
+  }
+]
 
 /** 示例目标：小星读完 3 本绘本，绑定亲子阅读，每次打卡自动 +1 */
 export function buildSeedGoals(): Goal[] {
@@ -321,12 +458,21 @@ export const SEED_GOAL_RULE: BadgeRule = {
 }
 
 export const DEFAULT_REWARDS: Reward[] = [
-  { id: 'reward_movie', name: '看一场电影', emoji: '🎬', type: 'item', cost: 3 },
-  { id: 'reward_book', name: '买一本新书', emoji: '📚', type: 'item', cost: 4 },
-  { id: 'reward_picnic', name: '去公园野餐', emoji: '🧺', type: 'item', cost: 5 },
-  { id: 'reward_cartoon', name: '选一部动画片', emoji: '🍿', type: 'item', cost: 2 },
-  { id: 'reward_tv', name: '看电视', emoji: '📺', type: 'screen', device: '电视', minutes: 20, cost: 1 },
-  { id: 'reward_tablet', name: '玩平板', emoji: '📱', type: 'screen', device: '平板', minutes: 15, cost: 1 }
+  { id: 'reward_movie', name: '看一场电影', emoji: '🎬', type: 'item', cost: 8 },
+  { id: 'reward_book', name: '买一本新书', emoji: '📚', type: 'item', cost: 10 },
+  { id: 'reward_picnic', name: '去公园野餐', emoji: '🧺', type: 'item', cost: 14 },
+  { id: 'reward_cartoon', name: '选一部动画片', emoji: '🍿', type: 'item', cost: 4 },
+  { id: 'reward_tv', name: '看电视', emoji: '📺', type: 'screen', device: '电视', minutes: 20, cost: 3 },
+  { id: 'reward_tablet', name: '玩平板', emoji: '📱', type: 'screen', device: '平板', minutes: 15, cost: 2 }
+]
+
+export const DEFAULT_TIMER_PRESETS: TimerPreset[] = [
+  { id: 'preset_tv', title: '看电视', emoji: '📺', minutes: 20, action: 'turnOffTv' },
+  { id: 'preset_read', title: '阅读时间', emoji: '📖', minutes: 20, action: 'none' },
+  { id: 'preset_homework', title: '写作业', emoji: '✍️', minutes: 30, action: 'none' },
+  { id: 'preset_practice', title: '练琴', emoji: '🎹', minutes: 20, action: 'none' },
+  { id: 'preset_bath', title: '洗澡', emoji: '🛁', minutes: 15, action: 'none' },
+  { id: 'preset_brush', title: '刷牙', emoji: '🦷', minutes: 2, action: 'none' }
 ]
 
 export const DEFAULT_SETTINGS: AppData['settings'] = {
@@ -351,7 +497,7 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
     announceBadge: true,
     announceGoal: true
   },
-  screenTimer: {
+  timer: {
     warnMinutes: 3,
     announce: true,
     autoOffTv: false,
@@ -455,7 +601,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 6,
+    schemaVersion: 9,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -469,7 +615,8 @@ export function createSeedData(): AppData {
     awards: [],
     rewards: DEFAULT_REWARDS.map((r) => ({ ...r })),
     redemptions: [],
-    screenSessions: [],
+    timers: [],
+    timerPresets: DEFAULT_TIMER_PRESETS.map((preset) => ({ ...preset })),
     medalAdjustments: [],
     settings: { ...DEFAULT_SETTINGS, display: { ...DEFAULT_SETTINGS.display, holidays: [] } },
     activeChildId: 'child_xiaoxing'
@@ -493,7 +640,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 6,
+    schemaVersion: 9,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],
@@ -502,7 +649,8 @@ export function createEmptyData(settings?: AppData['settings']): AppData {
     awards: [],
     rewards: DEFAULT_REWARDS.map((r) => ({ ...r })),
     redemptions: [],
-    screenSessions: [],
+    timers: [],
+    timerPresets: DEFAULT_TIMER_PRESETS.map((preset) => ({ ...preset })),
     medalAdjustments: [],
     settings: settings
       ? { ...settings, display: { ...settings.display, holidays: [...settings.display.holidays] } }

@@ -193,7 +193,7 @@ function createBridge(): BabyAPI {
     miTestSpeak: async () => ({ ok: false, error: 'Android 平板端暂不支持米家播报' }),
     miAnnounce: () => undefined,
     onMiStateChanged: emptyUnsubscribe,
-    onScreenTimer: emptyUnsubscribe
+    onTimer: emptyUnsubscribe
   }
 }
 

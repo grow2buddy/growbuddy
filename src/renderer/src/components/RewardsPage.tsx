@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { useApp } from '../store'
 import { balanceOf, screenVoucherSummary } from '../lib/badges'
 import { deviceEmoji } from '../lib/constants'
-import { formatCN, todayKey } from '../lib/date'
-import { formatRemaining, sessionProgress, sessionRemainingMs } from '../lib/screenTimer'
+import { addDays, formatCN, monthKey, startOfWeek, todayKey } from '../lib/date'
+import { formatRemaining, timerProgress, timerRemainingMs } from '../lib/timer'
 import Modal from './Modal'
 import PinGate from './PinGate'
 
@@ -33,10 +33,24 @@ export default function RewardsPage() {
   if (!data || !activeChild) return null
 
   const stats = balanceOf(data, activeChild.id)
+  const today = todayKey()
+  const weekStart = startOfWeek(today)
+  const weekEnd = addDays(weekStart, 6)
+  const currentMonth = monthKey(today)
+  const childAwards = data.awards.filter((award) => award.childId === activeChild.id)
+  const earnedThisWeek = childAwards
+    .filter((award) => award.date >= weekStart && award.date <= weekEnd)
+    .reduce((sum, award) => sum + (award.medals ?? 1), 0)
+  const earnedThisMonth = childAwards
+    .filter((award) => monthKey(award.date) === currentMonth)
+    .reduce((sum, award) => sum + (award.medals ?? 1), 0)
   const library = data.rewards.filter((item) => !item.archived)
   const vouchers = screenVoucherSummary(data, activeChild.id)
-  const activeTimers = data.screenSessions.filter(
-    (session) => session.status === 'running' && session.childId === activeChild.id
+  const activeTimers = data.timers.filter(
+    (timer) =>
+      timer.status === 'running' &&
+      timer.source === 'reward' &&
+      timer.childId === activeChild.id
   )
   const history = data.redemptions
     .filter((r) => r.childId === activeChild.id)
@@ -130,6 +144,14 @@ export default function RewardsPage() {
             <span>累计获得</span>
             <strong>{stats.earned}</strong>
           </div>
+          <div className="balance-stat">
+            <span>本周获得</span>
+            <strong>{earnedThisWeek}</strong>
+          </div>
+          <div className="balance-stat">
+            <span>本月获得</span>
+            <strong>{earnedThisMonth}</strong>
+          </div>
           {stats.adjusted !== 0 && (
             <div className="balance-stat">
               <span>家长调整</span>
@@ -155,30 +177,30 @@ export default function RewardsPage() {
         </div>
         {activeTimers.length > 0 && (
           <div className="active-timer-row">
-            {activeTimers.map((session) => (
-              <article key={session.id} className="active-timer-card">
+            {activeTimers.map((timer) => (
+              <article key={timer.id} className="active-timer-card">
                 <span className="voucher-emoji" aria-hidden="true">
-                  {deviceEmoji(session.device)}
+                  {timer.emoji || deviceEmoji(timer.device)}
                 </span>
                 <div className="active-timer-main">
                   <div className="active-timer-head">
-                    <strong>{session.device}</strong>
+                    <strong>{timer.title}</strong>
                     <span className="active-timer-count">
-                      {formatRemaining(sessionRemainingMs(session, now))}
+                      {formatRemaining(timerRemainingMs(timer, now))}
                     </span>
                   </div>
-                  <div className="screen-timer-track">
-                    <i style={{ width: `${sessionProgress(session, now)}%` }} />
+                  <div className="timer-track">
+                    <i style={{ width: `${timerProgress(timer, now)}%` }} />
                   </div>
                   <p>
-                    共 {session.minutes} 分钟 · 快到时间会提醒
-                    {session.warnedAt ? ' · 已提醒' : ''}
+                    共 {timer.minutes} 分钟 · 快到时间会提醒
+                    {timer.warnedAt ? ' · 已提醒' : ''}
                   </p>
                 </div>
                 <button
                   type="button"
                   className="btn btn-ghost"
-                  onClick={() => actions.stopScreenTimer(session.id)}
+                  onClick={() => actions.stopTimer(timer.id)}
                 >
                   结束
                 </button>
@@ -253,8 +275,8 @@ export default function RewardsPage() {
               const isScreen = item.type === 'screen'
               const pending = isScreen && item.used === false
               const running = isScreen
-                ? data.screenSessions.find(
-                    (session) => session.redemptionId === item.id && session.status === 'running'
+                ? data.timers.find(
+                    (timer) => timer.redemptionId === item.id && timer.status === 'running'
                   )
                 : undefined
               const label = isScreen

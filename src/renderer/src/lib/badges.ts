@@ -1,10 +1,19 @@
-import type { Activity, AppData, BadgeAward, BadgeRule, WorkGroup } from '@shared/types'
-import { addDays, startOfWeek, todayKey, uid, weekDates } from './date'
+import type { Activity, AppData, BadgeAward, BadgeRule, BadgeTier, WorkGroup } from '@shared/types'
+import { TIER_MEDALS, TIER_ORDER } from './constants'
+import { addDays, endOfMonth, monthKey, startOfMonth, startOfWeek, todayKey, uid, weekDates } from './date'
 
 export interface BadgeProgress {
   rule: BadgeRule
   earned: boolean
-  earnedDate?: string
+  /** 重复规则当前周期是否已获得 */
+  earnedThisPeriod: boolean
+  /** 该规则累计获得次数（等级勋章即已达成等级数） */
+  earnedCount: number
+  /** 当前等级（1 起） */
+  level: number
+  maxLevel: number
+  /** 当前展示等级对应的勋章等级 */
+  tier: BadgeTier
   current: number
   target: number
   percent: number
@@ -25,6 +34,16 @@ interface Metrics {
   workGroupCounts: Record<string, number>
   goalsDone: number
   goalDoneIds: Set<string>
+}
+
+interface PeriodStats {
+  total: number
+  activityCounts: Record<string, number>
+  workTotal: number
+  workGroupCounts: Record<string, number>
+  daysCovered: number
+  activityTotal: number
+  weekGoalsMet: number
 }
 
 function activeActivities(data: AppData): Activity[] {
@@ -134,7 +153,113 @@ function groupLabel(group: WorkGroup | undefined): string {
   return '编程作品'
 }
 
-function ruleValue(rule: BadgeRule, metrics: Metrics): number {
+function periodKeyFor(rule: BadgeRule, date: string): string | undefined {
+  if (rule.repeat === 'weekly') return startOfWeek(date)
+  if (rule.repeat === 'monthly') return monthKey(date)
+  return undefined
+}
+
+function computePeriodStats(
+  data: AppData,
+  childId: string,
+  activities: Activity[],
+  rule: BadgeRule,
+  period: string
+): PeriodStats {
+  const start = rule.repeat === 'monthly' ? startOfMonth(period) : period
+  const end = rule.repeat === 'monthly' ? endOfMonth(period) : addDays(period, 6)
+
+  const workGroupById = new Map<string, WorkGroup>()
+  for (const activity of data.activities) {
+    if (activity.type === 'work') {
+      workGroupById.set(activity.id, activity.group ?? (activity.id === 'act_ai' ? 'ai' : 'code'))
+    }
+  }
+
+  const activityCounts: Record<string, number> = {}
+  const workGroupCounts: Record<string, number> = {}
+  const days = new Set<string>()
+  let total = 0
+  let workTotal = 0
+
+  for (const checkin of data.checkins) {
+    if (checkin.childId !== childId || checkin.date < start || checkin.date > end) continue
+    total += 1
+    days.add(checkin.date)
+    activityCounts[checkin.activityId] = (activityCounts[checkin.activityId] ?? 0) + 1
+    const group = workGroupById.get(checkin.activityId)
+    if (group) {
+      workTotal += 1
+      workGroupCounts[group] = (workGroupCounts[group] ?? 0) + 1
+    }
+  }
+
+  return {
+    total,
+    activityCounts,
+    workTotal,
+    workGroupCounts,
+    daysCovered: days.size,
+    activityTotal: activities.length,
+    weekGoalsMet: activities.filter((a) => (activityCounts[a.id] ?? 0) >= a.weeklyGoal).length
+  }
+}
+
+function levelTier(base: BadgeTier, level: number): BadgeTier {
+  const baseIndex = TIER_ORDER.indexOf(base)
+  return TIER_ORDER[Math.min(TIER_ORDER.length - 1, baseIndex + Math.max(0, level - 1))]
+}
+
+function awardKey(award: Pick<BadgeAward, 'childId' | 'ruleId' | 'period' | 'level'>): string {
+  return `${award.childId}|${award.ruleId}|${award.period ?? ''}|${award.level ?? 1}`
+}
+
+function unitFor(type: BadgeRule['type']): string {
+  if (type === 'streak') return '天'
+  if (type === 'workTotal' || type === 'workGroup' || type === 'goalTotal') return '个'
+  return '次'
+}
+
+/** 重复规则的当前周期进度；不适用于周期规则时返回 null */
+function repeatBar(rule: BadgeRule, stats: PeriodStats): { current: number; target: number } | null {
+  switch (rule.type) {
+    case 'total':
+      return { current: stats.total, target: rule.threshold }
+    case 'activity':
+      return {
+        current: rule.activityId ? (stats.activityCounts[rule.activityId] ?? 0) : 0,
+        target: rule.threshold
+      }
+    case 'workTotal':
+      return { current: stats.workTotal, target: rule.threshold }
+    case 'workGroup':
+      return { current: stats.workGroupCounts[rule.group ?? 'art'] ?? 0, target: rule.threshold }
+    case 'fullWeek':
+      return { current: rule.repeat === 'weekly' ? stats.daysCovered : 0, target: 7 }
+    case 'weeklyGoals':
+      return {
+        current: rule.repeat === 'weekly' ? stats.weekGoalsMet : 0,
+        target: Math.max(1, stats.activityTotal)
+      }
+    default:
+      return null
+  }
+}
+
+function repeatValue(rule: BadgeRule, stats: PeriodStats): number {
+  const bar = repeatBar(rule, stats)
+  if (!bar) return 0
+  if (rule.type === 'fullWeek' || rule.type === 'weeklyGoals') {
+    return bar.target > 0 && bar.current >= bar.target ? 1 : 0
+  }
+  return bar.current
+}
+
+function ruleValue(rule: BadgeRule, metrics: Metrics, periodStats?: PeriodStats): number {
+  if (rule.repeat && periodStats) {
+    const bar = repeatBar(rule, periodStats)
+    if (bar) return repeatValue(rule, periodStats)
+  }
   switch (rule.type) {
     case 'total':
       return metrics.total
@@ -161,7 +286,16 @@ function ruleValue(rule: BadgeRule, metrics: Metrics): number {
   }
 }
 
-function barFor(rule: BadgeRule, metrics: Metrics, data: AppData): { current: number; target: number } {
+function barFor(
+  rule: BadgeRule,
+  metrics: Metrics,
+  data: AppData,
+  periodStats?: PeriodStats
+): { current: number; target: number } {
+  if (rule.repeat && periodStats) {
+    const bar = repeatBar(rule, periodStats)
+    if (bar) return bar
+  }
   switch (rule.type) {
     case 'total':
       return { current: metrics.total, target: rule.threshold }
@@ -188,7 +322,36 @@ function barFor(rule: BadgeRule, metrics: Metrics, data: AppData): { current: nu
   }
 }
 
-function hintFor(rule: BadgeRule, metrics: Metrics, data: AppData): string {
+function hintFor(
+  rule: BadgeRule,
+  metrics: Metrics,
+  data: AppData,
+  periodStats?: PeriodStats
+): string {
+  if (rule.repeat && periodStats) {
+    const label = rule.repeat === 'weekly' ? '本周' : '本月'
+    switch (rule.type) {
+      case 'fullWeek':
+        return periodStats.daysCovered >= 7
+          ? `${label}全勤达成`
+          : `${label}已打卡 ${periodStats.daysCovered}/7 天`
+      case 'weeklyGoals':
+        return periodStats.activityTotal > 0 && periodStats.weekGoalsMet >= periodStats.activityTotal
+          ? `${label}所有目标都完成啦`
+          : `${label}目标完成 ${periodStats.weekGoalsMet}/${periodStats.activityTotal}`
+      case 'total':
+      case 'activity':
+      case 'workTotal':
+      case 'workGroup': {
+        const current = repeatValue(rule, periodStats)
+        return current >= rule.threshold
+          ? `${label}已完成`
+          : `${label}还差 ${rule.threshold - current} ${unitFor(rule.type)}`
+      }
+      default:
+        break
+    }
+  }
   switch (rule.type) {
     case 'total':
       return metrics.total >= rule.threshold
@@ -249,53 +412,216 @@ function hintFor(rule: BadgeRule, metrics: Metrics, data: AppData): string {
   }
 }
 
+function clampPercent(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.max(0, Math.min(99, Math.round(value)))
+}
+
+function levelProgress(
+  rule: BadgeRule,
+  value: number,
+  awards: BadgeAward[]
+): { level: number; maxLevel: number; tier: BadgeTier; current: number; target: number; percent: number; hint: string } {
+  const levels = [...(rule.levels ?? [])].sort((a, b) => a - b)
+  const maxLevel = levels.length
+  const earnedLevel = Math.min(
+    maxLevel,
+    Math.max(0, ...awards.map((award) => award.level ?? 1))
+  )
+  const displayLevel = Math.max(1, earnedLevel)
+  const tier = levelTier(rule.tier, displayLevel)
+
+  if (earnedLevel >= maxLevel) {
+    const top = levels[maxLevel - 1] ?? rule.threshold
+    return {
+      level: maxLevel,
+      maxLevel,
+      tier,
+      current: top,
+      target: top,
+      percent: 100,
+      hint: `已升到最高等级 Lv.${maxLevel}`
+    }
+  }
+
+  const prev = earnedLevel > 0 ? levels[earnedLevel - 1] : 0
+  const next = levels[earnedLevel] ?? rule.threshold
+  const span = Math.max(1, next - prev)
+  const percent = clampPercent(((value - prev) / span) * 100)
+  const hint =
+    earnedLevel === 0
+      ? `还差 ${Math.max(0, next - value)} ${unitFor(rule.type)}解锁`
+      : value >= next
+        ? '可以升级啦'
+        : `再完成 ${next - value} ${unitFor(rule.type)}升到 Lv.${earnedLevel + 1}`
+
+  return {
+    level: displayLevel,
+    maxLevel,
+    tier,
+    current: Math.max(0, Math.min(value, next)),
+    target: next,
+    percent,
+    hint
+  }
+}
+
 export function getBadgeProgress(data: AppData, childId: string): BadgeProgress[] {
   const metrics = computeMetrics(data, childId)
-  const awards = new Map<string, BadgeAward>()
+  const today = todayKey()
+  const activities = activeActivities(data)
+  const periodCache = new Map<string, PeriodStats>()
+  const awardsByRule = new Map<string, BadgeAward[]>()
+
   for (const award of data.awards) {
-    if (award.childId === childId) awards.set(award.ruleId, award)
+    if (award.childId !== childId) continue
+    const list = awardsByRule.get(award.ruleId) ?? []
+    list.push(award)
+    awardsByRule.set(award.ruleId, list)
+  }
+
+  const statsFor = (rule: BadgeRule): PeriodStats | undefined => {
+    const period = periodKeyFor(rule, today)
+    if (!period) return undefined
+    const key = `${rule.repeat}|${period}`
+    const cached = periodCache.get(key)
+    if (cached) return cached
+    const stats = computePeriodStats(data, childId, activities, rule, period)
+    periodCache.set(key, stats)
+    return stats
   }
 
   return data.rules
-    .filter((rule) => rule.enabled || awards.has(rule.id))
+    .filter((rule) => rule.enabled || awardsByRule.has(rule.id))
     .map((rule) => {
-      const award = awards.get(rule.id)
-      const bar = barFor(rule, metrics, data)
-      const isMet = ruleValue(rule, metrics) >= rule.threshold
-      const percent = award ? 100 : Math.max(0, Math.min(99, Math.round((bar.current / Math.max(1, bar.target)) * 100)))
+      const awards = awardsByRule.get(rule.id) ?? []
+      const earned = awards.length > 0
+      const period = periodKeyFor(rule, today)
+      const earnedThisPeriod = rule.repeat
+        ? Boolean(period && awards.some((award) => award.period === period))
+        : earned
+      const stats = rule.repeat ? statsFor(rule) : undefined
+      const value = ruleValue(rule, metrics, stats)
+
+      if (rule.levels?.length) {
+        const progress = levelProgress(rule, value, awards)
+        return {
+          rule,
+          earned,
+          earnedThisPeriod,
+          earnedCount: awards.length,
+          level: progress.level,
+          maxLevel: progress.maxLevel,
+          tier: progress.tier,
+          current: progress.current,
+          target: progress.target,
+          percent: earned && progress.level >= progress.maxLevel ? 100 : progress.percent,
+          hint: progress.hint
+        }
+      }
+
+      const bar = barFor(rule, metrics, data, stats)
+      const percent = earnedThisPeriod
+        ? 100
+        : clampPercent((bar.current / Math.max(1, bar.target)) * 100)
       return {
         rule,
-        earned: Boolean(award),
-        earnedDate: award?.date,
+        earned,
+        earnedThisPeriod,
+        earnedCount: awards.length,
+        level: 1,
+        maxLevel: 1,
+        tier: rule.tier,
         current: bar.current,
         target: bar.target,
-        percent: isMet && !award ? 100 : percent,
-        hint: hintFor(rule, metrics, data)
+        percent,
+        hint: hintFor(rule, metrics, data, stats)
       }
     })
 }
 
 /** 检查所有孩子是否满足新勋章条件，返回补发的勋章 */
 export function syncAwards(data: AppData): { data: AppData; newAwards: BadgeAward[] } {
-  const existing = new Set(data.awards.map((a) => `${a.childId}|${a.ruleId}`))
+  const existing = new Set(data.awards.map((award) => awardKey(award)))
   const newAwards: BadgeAward[] = []
   const today = todayKey()
+  const activities = activeActivities(data)
+  const periodCache = new Map<string, PeriodStats>()
+
+  const statsFor = (childId: string, rule: BadgeRule): PeriodStats | undefined => {
+    const period = periodKeyFor(rule, today)
+    if (!period) return undefined
+    const key = `${childId}|${rule.repeat}|${period}`
+    const cached = periodCache.get(key)
+    if (cached) return cached
+    const stats = computePeriodStats(data, childId, activities, rule, period)
+    periodCache.set(key, stats)
+    return stats
+  }
 
   for (const child of data.children) {
     const metrics = computeMetrics(data, child.id)
     for (const rule of data.rules) {
       if (!rule.enabled) continue
-      if (existing.has(`${child.id}|${rule.id}`)) continue
+
+      if (rule.levels?.length) {
+        const levels = [...rule.levels].sort((a, b) => a - b)
+        const value = ruleValue(rule, metrics)
+        for (let index = 0; index < levels.length; index += 1) {
+          const level = index + 1
+          const key = awardKey({ childId: child.id, ruleId: rule.id, level })
+          if (existing.has(key)) continue
+          if (value < levels[index]) break
+          existing.add(key)
+          newAwards.push({
+            id: uid('award'),
+            childId: child.id,
+            ruleId: rule.id,
+            date: today,
+            at: new Date().toISOString(),
+            level,
+            medals: TIER_MEDALS[levelTier(rule.tier, level)]
+          })
+        }
+        continue
+      }
+
+      if (rule.repeat) {
+        const period = periodKeyFor(rule, today)
+        if (!period) continue
+        const key = awardKey({ childId: child.id, ruleId: rule.id, period, level: 1 })
+        if (existing.has(key)) continue
+        const stats = statsFor(child.id, rule)
+        if (!stats) continue
+        if (repeatValue(rule, stats) >= rule.threshold) {
+          existing.add(key)
+          newAwards.push({
+            id: uid('award'),
+            childId: child.id,
+            ruleId: rule.id,
+            date: today,
+            at: new Date().toISOString(),
+            period,
+            level: 1,
+            medals: TIER_MEDALS[rule.tier]
+          })
+        }
+        continue
+      }
+
+      const key = awardKey({ childId: child.id, ruleId: rule.id, level: 1 })
+      if (existing.has(key)) continue
       if (ruleValue(rule, metrics) >= rule.threshold) {
-        const award: BadgeAward = {
+        existing.add(key)
+        newAwards.push({
           id: uid('award'),
           childId: child.id,
           ruleId: rule.id,
           date: today,
-          at: new Date().toISOString()
-        }
-        existing.add(`${child.id}|${rule.id}`)
-        newAwards.push(award)
+          at: new Date().toISOString(),
+          level: 1,
+          medals: TIER_MEDALS[rule.tier]
+        })
       }
     }
   }
@@ -312,7 +638,9 @@ export function balanceOf(
   data: AppData,
   childId: string
 ): { earned: number; adjusted: number; spent: number; balance: number } {
-  const earned = data.awards.filter((a) => a.childId === childId).length
+  const earned = data.awards
+    .filter((a) => a.childId === childId)
+    .reduce((sum, award) => sum + (award.medals ?? 1), 0)
   const adjusted = data.medalAdjustments
     .filter((item) => item.childId === childId)
     .reduce((sum, item) => sum + item.amount, 0)

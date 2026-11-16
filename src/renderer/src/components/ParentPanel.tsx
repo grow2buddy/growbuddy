@@ -13,6 +13,7 @@ import type {
   Reward,
   RewardType,
   RuleType,
+  TimerPreset,
   WorkGroup
 } from '@shared/types'
 import { useApp } from '../store'
@@ -22,7 +23,11 @@ import {
   ACTIVITY_TYPE_LABEL,
   AVATARS,
   AVATAR_COLORS,
+  REPEAT_LABEL,
   RULE_TYPE_LABEL,
+  TIER_MEDALS,
+  TIER_ORDER,
+  TIMER_EMOJIS,
   WORK_GROUPS,
   WORK_GROUP_ORDER
 } from '../lib/constants'
@@ -39,14 +44,17 @@ import {
   toggleGroupSelection
 } from '../lib/goals'
 import type { CommonGoalGroup } from '../lib/goals'
+import { formatRemaining, isTimerEnded, timerRemainingMs } from '../lib/timer'
 import { isDesktop } from '../lib/storage'
 import { isAndroid } from '../lib/native'
+import { BADGE_TEMPLATES, type BadgeTemplate } from '../lib/seed'
 import Modal from './Modal'
 import WorkCheckinModal from './WorkCheckinModal'
 import WorksGallery from './WorksGallery'
 
 type PanelTab =
   | 'checkin'
+  | 'timers'
   | 'children'
   | 'activities'
   | 'goals'
@@ -58,6 +66,7 @@ type PanelTab =
 
 const TABS: { key: PanelTab; label: string; icon: string }[] = [
   { key: 'checkin', label: '打卡管理', icon: '✅' },
+  { key: 'timers', label: '计时器', icon: '⏱️' },
   { key: 'children', label: '孩子档案', icon: '🧒' },
   { key: 'activities', label: '打卡项目', icon: '🎯' },
   { key: 'goals', label: '目标管理', icon: '🏁' },
@@ -103,6 +112,8 @@ export default function ParentPanel({
   const [activityDraft, setActivityDraft] = useState<Activity | null>(null)
   const [workDraft, setWorkDraft] = useState<Activity | null>(null)
   const [ruleDraft, setRuleDraft] = useState<BadgeRule | null>(null)
+  const [ruleLevels, setRuleLevels] = useState('')
+  const [templateOpen, setTemplateOpen] = useState(false)
   const [rewardDraft, setRewardDraft] = useState<Reward | null>(null)
   const [goalDraft, setGoalDraft] = useState<Goal | null>(null)
   const [commonOpen, setCommonOpen] = useState(false)
@@ -120,6 +131,17 @@ export default function ParentPanel({
   const [miAllDevices, setMiAllDevices] = useState<MiDevice[]>([])
   const [miBusy, setMiBusy] = useState(false)
   const [reminderDraft, setReminderDraft] = useState('19:30')
+  const [timerChildId, setTimerChildId] = useState('')
+  const [timerTitle, setTimerTitle] = useState('')
+  const [timerEmoji, setTimerEmoji] = useState(TIMER_EMOJIS[0])
+  const [timerMinutes, setTimerMinutes] = useState('')
+  const [timerAutoOff, setTimerAutoOff] = useState(false)
+  const [presetEditingId, setPresetEditingId] = useState<string | null>(null)
+  const [presetTitle, setPresetTitle] = useState('')
+  const [presetEmoji, setPresetEmoji] = useState(TIMER_EMOJIS[0])
+  const [presetMinutes, setPresetMinutes] = useState('')
+  const [presetAutoOff, setPresetAutoOff] = useState(false)
+  const [now, setNow] = useState(Date.now())
 
   useEffect(() => {
     const api = window.babyAPI
@@ -162,6 +184,13 @@ export default function ParentPanel({
     }
   }, [miState?.loggedIn])
 
+  useEffect(() => {
+    if (tab !== 'timers') return
+    setNow(Date.now())
+    const handle = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(handle)
+  }, [tab])
+
   const miDeviceId = data?.settings.mi.deviceId ?? ''
 
   useEffect(() => {
@@ -174,7 +203,7 @@ export default function ParentPanel({
   const activities = data.activities.filter((a) => !a.archived)
   const isoToday = todayKey()
   const display = data.settings.display
-  const screenTimer = data.settings.screenTimer
+  const timerSettings = data.settings.timer
   const tvCandidates = [...miAllDevices].sort(
     (a, b) => Number(Boolean(b.isTv)) - Number(Boolean(a.isTv))
   )
@@ -190,6 +219,57 @@ export default function ParentPanel({
     .filter((item) => item.childId === activeChild.id)
     .sort((a, b) => (a.at < b.at ? 1 : -1))
   const existingGoalNames = new Set(childGoals.map((goal) => goal.name))
+
+  const effectiveTimerChildId = timerChildId || activeChild.id
+  const allTimers = [...data.timers].sort((a, b) => Date.parse(a.endsAt) - Date.parse(b.endsAt))
+
+  const startParentTimer = () => {
+    const minutes = Math.round(Number(timerMinutes) || 0)
+    const ok = actions.addTimer({
+      title: timerTitle || '计时器',
+      emoji: timerEmoji,
+      minutes,
+      childId: effectiveTimerChildId,
+      createdBy: 'parent',
+      source: 'manual',
+      action: timerAutoOff && timerSettings.tvDeviceId ? 'turnOffTv' : 'none'
+    })
+    if (ok) {
+      setTimerTitle('')
+      setTimerMinutes('')
+      setTimerEmoji(TIMER_EMOJIS[0])
+      setTimerAutoOff(false)
+    }
+  }
+
+  const timerPresets = data.timerPresets ?? []
+
+  const resetPresetForm = () => {
+    setPresetEditingId(null)
+    setPresetTitle('')
+    setPresetEmoji(TIMER_EMOJIS[0])
+    setPresetMinutes('')
+    setPresetAutoOff(false)
+  }
+
+  const editPreset = (preset: TimerPreset) => {
+    setPresetEditingId(preset.id)
+    setPresetTitle(preset.title)
+    setPresetEmoji(preset.emoji)
+    setPresetMinutes(String(preset.minutes))
+    setPresetAutoOff(preset.action === 'turnOffTv')
+  }
+
+  const submitPreset = () => {
+    const ok = actions.saveTimerPreset({
+      id: presetEditingId ?? undefined,
+      title: presetTitle,
+      emoji: presetEmoji,
+      minutes: Math.round(Number(presetMinutes) || 0),
+      action: presetAutoOff ? 'turnOffTv' : 'none'
+    })
+    if (ok) resetPresetForm()
+  }
 
   const addHoliday = () => {
     if (!holidayDraft) return
@@ -361,6 +441,23 @@ export default function ParentPanel({
     setActivityDraft(null)
   }
 
+  const openRuleEditor = (rule: BadgeRule) => {
+    setRuleDraft(rule)
+    setRuleLevels(rule.levels?.join(', ') ?? '')
+  }
+
+  const applyTemplate = (template: BadgeTemplate) => {
+    const existing = new Set(data.rules.map((rule) => rule.id))
+    const additions = template.rules
+      .filter((rule) => !existing.has(rule.id))
+      .map((rule) => ({ ...rule, levels: rule.levels ? [...rule.levels] : undefined }))
+    for (const rule of additions) actions.saveRule(rule)
+    actions.showToast(
+      additions.length > 0 ? `已添加 ${additions.length} 条勋章规则` : '这些规则已经存在啦'
+    )
+    setTemplateOpen(false)
+  }
+
   const saveRuleDraft = () => {
     if (!ruleDraft) return
     if (!ruleDraft.name.trim()) {
@@ -371,16 +468,66 @@ export default function ParentPanel({
       actions.showToast('请选择一个打卡项目')
       return
     }
-    const requestedThreshold = Number(ruleDraft.threshold) || 0
+
+    const isRepeat = Boolean(ruleDraft.repeat)
+    const levelText = ruleLevels.trim()
+    let levels: number[] | undefined
+
+    if (levelText) {
+      if (isRepeat) {
+        actions.showToast('周期勋章不能同时设置等级阈值')
+        return
+      }
+      const parsed = levelText
+        .split(/[,，\s]+/)
+        .map((item) => Number(item))
+        .filter((item) => Number.isFinite(item))
+      if (parsed.length === 0 || parsed.length > 4) {
+        actions.showToast('等级阈值最多填写 4 个')
+        return
+      }
+      if (parsed.some((item) => !Number.isInteger(item) || item < 1 || item > 365)) {
+        actions.showToast('等级阈值需要是 1～365 的整数')
+        return
+      }
+      for (let index = 1; index < parsed.length; index += 1) {
+        if (parsed[index] <= parsed[index - 1]) {
+          actions.showToast('等级阈值需要从小到大填写')
+          return
+        }
+      }
+      const maxLevels = TIER_ORDER.length - TIER_ORDER.indexOf(ruleDraft.tier)
+      if (parsed.length > maxLevels) {
+        actions.showToast(`当前勋章等级最多可以设置 ${maxLevels} 级`)
+        return
+      }
+      levels = parsed
+    }
+
+    if (isRepeat && !['total', 'activity', 'workTotal', 'workGroup', 'fullWeek', 'weeklyGoals'].includes(ruleDraft.type)) {
+      actions.showToast('这个规则类型暂不支持按周期重复')
+      return
+    }
+    if (
+      ruleDraft.repeat === 'monthly' &&
+      (ruleDraft.type === 'fullWeek' || ruleDraft.type === 'weeklyGoals')
+    ) {
+      actions.showToast('每月重复只支持计数类规则')
+      return
+    }
+
+    const requestedThreshold = levels ? levels[0] : Number(ruleDraft.threshold) || 0
     const threshold = Math.min(365, Math.max(1, requestedThreshold))
     actions.saveRule({
       ...ruleDraft,
       id: ruleDraft.id || uid('rule'),
       name: ruleDraft.name.trim(),
       threshold,
+      levels,
+      repeat: ruleDraft.repeat || undefined,
       enabled: ruleDraft.enabled
     })
-    if (threshold !== requestedThreshold) {
+    if (!levels && threshold !== requestedThreshold) {
       actions.showToast(`达成次数需在 1～365 之间，已调整为 ${threshold}`)
     }
     setRuleDraft(null)
@@ -992,24 +1139,29 @@ export default function ParentPanel({
                 <h3>勋章规则</h3>
                 <p>达到条件会自动颁发，修改规则后会为满足条件的孩子补发</p>
               </div>
-              <button
-                type="button"
-                className="btn btn-primary small"
-                onClick={() =>
-                  setRuleDraft({
-                    id: '',
-                    name: '',
-                    emoji: '🎖️',
-                    description: '',
-                    type: 'total',
-                    threshold: 20,
-                    tier: 'silver',
-                    enabled: true
-                  })
-                }
-              >
-                + 添加勋章
-              </button>
+              <div className="panel-section-actions">
+                <button type="button" className="btn btn-ghost small" onClick={() => setTemplateOpen(true)}>
+                  套用模板
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary small"
+                  onClick={() =>
+                    openRuleEditor({
+                      id: '',
+                      name: '',
+                      emoji: '🎖️',
+                      description: '',
+                      type: 'total',
+                      threshold: 20,
+                      tier: 'silver',
+                      enabled: true
+                    })
+                  }
+                >
+                  + 添加勋章
+                </button>
+              </div>
             </div>
 
             <ul className="manage-list">
@@ -1020,6 +1172,10 @@ export default function ParentPanel({
                     <strong>
                       {rule.name}
                       {!rule.enabled && <span className="muted-tag">已停用</span>}
+                      {rule.repeat && <span className="rule-tag">{REPEAT_LABEL[rule.repeat]}</span>}
+                      {rule.levels && rule.levels.length > 1 && (
+                        <span className="rule-tag">可升级 Lv.1–{rule.levels.length}</span>
+                      )}
                     </strong>
                     <span>
                       {RULE_TYPE_LABEL[rule.type]} · {rule.threshold}
@@ -1029,6 +1185,8 @@ export default function ParentPanel({
                         ` 个（${WORK_GROUPS[rule.group ?? 'art'].label}）`}
                       {rule.type === 'goalDone' &&
                         `（${data.goals.find((goal) => goal.id === rule.goalId)?.name ?? '目标已删除'}）`}
+                      {' · '}
+                      每次 {TIER_MEDALS[rule.tier]} 枚
                     </span>
                   </div>
                   <div className="manage-actions">
@@ -1042,7 +1200,7 @@ export default function ParentPanel({
                     >
                       <span />
                     </button>
-                    <button type="button" className="btn btn-ghost small" onClick={() => setRuleDraft(rule)}>
+                    <button type="button" className="btn btn-ghost small" onClick={() => openRuleEditor(rule)}>
                       编辑
                     </button>
                     <button type="button" className="btn btn-danger small" onClick={() => tryDeleteRule(rule)}>
@@ -1206,6 +1364,269 @@ export default function ParentPanel({
                     <span className="adjust-child">{activeChild.avatar}</span>
                   </li>
                 ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {tab === 'timers' && (
+          <section className="panel-section">
+            <div className="panel-section-head">
+              <div>
+                <h3>计时器</h3>
+                <p>管理孩子常用的快捷场景，也可以临时添加倒计时</p>
+              </div>
+            </div>
+
+            <div className="panel-section-head timer-manage-head">
+              <div>
+                <h3>快捷场景</h3>
+                <p>孩子端会展示这些场景，点一下直接开始，不用填信息</p>
+              </div>
+            </div>
+
+            {timerPresets.length === 0 ? (
+              <div className="empty-card">还没有快捷场景，添加一个孩子常用的吧。</div>
+            ) : (
+              <ul className="timer-preset-manage-list">
+                {timerPresets.map((preset) => (
+                  <li key={preset.id} className="timer-preset-manage-item">
+                    <span className="timer-manage-emoji">{preset.emoji}</span>
+                    <div className="timer-preset-manage-body">
+                      <strong>{preset.title}</strong>
+                      <p>
+                        {preset.minutes} 分钟
+                        {preset.action === 'turnOffTv' ? ' · 到点关电视' : ''}
+                      </p>
+                    </div>
+                    <div className="timer-preset-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        onClick={() => editPreset(preset)}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger small"
+                        onClick={() => actions.deleteTimerPreset(preset.id)}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="settings-card timer-create-card timer-preset-form">
+              <div className="timer-preset-form-head">
+                <strong>{presetEditingId ? '编辑快捷场景' : '添加快捷场景'}</strong>
+                {presetEditingId && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost small"
+                    onClick={resetPresetForm}
+                  >
+                    取消编辑
+                  </button>
+                )}
+              </div>
+
+              <div className="timer-emoji-row" aria-label="选择场景图标">
+                {TIMER_EMOJIS.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={`timer-emoji-chip ${presetEmoji === item ? 'active' : ''}`}
+                    onClick={() => setPresetEmoji(item)}
+                    aria-pressed={presetEmoji === item}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+
+              <div className="timer-input-row">
+                <label>
+                  场景名称
+                  <input
+                    type="text"
+                    maxLength={20}
+                    value={presetTitle}
+                    placeholder="例如：看电视 / 写作业 / 练琴"
+                    onChange={(event) => setPresetTitle(event.target.value)}
+                  />
+                </label>
+                <label>
+                  时长（分钟）
+                  <input
+                    type="number"
+                    min={1}
+                    max={240}
+                    value={presetMinutes}
+                    placeholder="1–240"
+                    onChange={(event) => setPresetMinutes(event.target.value)}
+                  />
+                </label>
+              </div>
+
+              <label className="timer-start-toggle">
+                <input
+                  type="checkbox"
+                  checked={presetAutoOff}
+                  onChange={(event) => setPresetAutoOff(event.target.checked)}
+                />
+                <span>
+                  到点关闭电视
+                  <em>需要米家已选择电视；孩子使用这个场景时自动关</em>
+                </span>
+              </label>
+
+              <button type="button" className="btn btn-primary" onClick={submitPreset}>
+                {presetEditingId ? '保存修改' : '添加场景'}
+              </button>
+            </div>
+
+            <div className="panel-section-head timer-manage-head">
+              <div>
+                <h3>给孩子开始一个计时</h3>
+                <p>临时计时，不会保存为快捷场景</p>
+              </div>
+            </div>
+
+            <div className="settings-card timer-create-card">
+              <div className="timer-input-row">
+                <label>
+                  孩子
+                  <select
+                    value={effectiveTimerChildId}
+                    onChange={(event) => setTimerChildId(event.target.value)}
+                  >
+                    {data.children.map((child) => (
+                      <option key={child.id} value={child.id}>
+                        {child.avatar} {child.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="timer-emoji-row" aria-label="选择图标">
+                {TIMER_EMOJIS.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={`timer-emoji-chip ${timerEmoji === item ? 'active' : ''}`}
+                    onClick={() => setTimerEmoji(item)}
+                    aria-pressed={timerEmoji === item}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+
+              <div className="timer-input-row">
+                <label>
+                  计时名称
+                  <input
+                    type="text"
+                    maxLength={20}
+                    value={timerTitle}
+                    placeholder="例如：阅读时间 / 看电视 / 刷牙"
+                    onChange={(event) => setTimerTitle(event.target.value)}
+                  />
+                </label>
+                <label>
+                  时长（分钟）
+                  <input
+                    type="number"
+                    min={1}
+                    max={240}
+                    value={timerMinutes}
+                    placeholder="1–240"
+                    onChange={(event) => setTimerMinutes(event.target.value)}
+                  />
+                </label>
+              </div>
+
+              {timerSettings.tvDeviceId && (
+                <label className="timer-start-toggle">
+                  <input
+                    type="checkbox"
+                    checked={timerAutoOff}
+                    onChange={(event) => setTimerAutoOff(event.target.checked)}
+                  />
+                  <span>
+                    到点关闭电视
+                    <em>需要米家已选择电视；只对这次计时生效</em>
+                  </span>
+                </label>
+              )}
+
+              <button type="button" className="btn btn-primary" onClick={startParentTimer}>
+                开始计时
+              </button>
+            </div>
+
+            <div className="panel-section-head timer-manage-head">
+              <div>
+                <h3>全部计时</h3>
+                <p>进行中的计时可以随时结束，结束后点「知道啦」清除提醒</p>
+              </div>
+            </div>
+
+            {allTimers.length === 0 ? (
+              <div className="empty-card">还没有计时记录，先给孩子添加一个吧。</div>
+            ) : (
+              <ul className="timer-manage-list">
+                {allTimers.map((timer) => {
+                  const running = timer.status === 'running'
+                  const over = running && isTimerEnded(timer, now)
+                  const childName =
+                    data.children.find((child) => child.id === timer.childId)?.name ?? '全家'
+                  return (
+                    <li key={timer.id} className="timer-manage-item">
+                      <span className="timer-manage-emoji">{timer.emoji}</span>
+                      <div className="timer-manage-body">
+                        <div className="timer-manage-title">
+                          <strong>
+                            {childName} · {timer.title}
+                          </strong>
+                          <span>
+                            {running
+                              ? over
+                                ? '时间到'
+                                : formatRemaining(timerRemainingMs(timer, now))
+                              : '已结束'}
+                          </span>
+                        </div>
+                        <p>
+                          共 {timer.minutes} 分钟
+                          {running ? ' · 进行中' : timer.actionResult === 'ok' ? ' · 已关电视' : ''}
+                        </p>
+                      </div>
+                      {running ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost small"
+                          onClick={() => actions.stopTimer(timer.id)}
+                        >
+                          结束
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-secondary small"
+                          onClick={() => actions.ackTimer(timer.id)}
+                        >
+                          知道啦
+                        </button>
+                      )}
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </section>
@@ -1637,8 +2058,8 @@ export default function ParentPanel({
 
               <div className="settings-row">
                 <div>
-                  <strong>屏幕时间计时</strong>
-                  <p>兑换屏幕时间后自动倒计时，临近结束与到点都会提醒</p>
+                  <strong>计时器提醒</strong>
+                  <p>所有计时的提前提醒与播报设置；兑换屏幕时间会自动创建计时</p>
                 </div>
               </div>
 
@@ -1652,9 +2073,9 @@ export default function ParentPanel({
                   className="num-input"
                   min={0}
                   max={15}
-                  value={screenTimer.warnMinutes}
+                  value={timerSettings.warnMinutes}
                   onChange={(e) =>
-                    actions.updateScreenTimer({
+                    actions.updateTimerSettings({
                       warnMinutes: Math.min(15, Math.max(0, Math.round(Number(e.target.value) || 0)))
                     })
                   }
@@ -1668,11 +2089,11 @@ export default function ParentPanel({
                 </div>
                 <button
                   type="button"
-                  className={`switch ${screenTimer.announce ? 'on' : ''}`}
+                  className={`switch ${timerSettings.announce ? 'on' : ''}`}
                   role="switch"
-                  aria-checked={screenTimer.announce}
+                  aria-checked={timerSettings.announce}
                   disabled={!mi.enabled}
-                  onClick={() => actions.updateScreenTimer({ announce: !screenTimer.announce })}
+                  onClick={() => actions.updateTimerSettings({ announce: !timerSettings.announce })}
                 >
                   <span />
                 </button>
@@ -1680,16 +2101,16 @@ export default function ParentPanel({
 
               <div className="settings-row sub">
                 <div>
-                  <strong>到点自动关电视</strong>
-                  <p>时间到后通过米家关闭电视，仅支持同一账号下绑定的电视</p>
+                  <strong>兑换屏幕时间时默认关电视</strong>
+                  <p>开启后，兑换屏幕时间自动创建的计时默认到点关电视；手动计时可在「计时器」页单独勾选</p>
                 </div>
                 <button
                   type="button"
-                  className={`switch ${screenTimer.autoOffTv ? 'on' : ''}`}
+                  className={`switch ${timerSettings.autoOffTv ? 'on' : ''}`}
                   role="switch"
-                  aria-checked={screenTimer.autoOffTv}
-                  disabled={!screenTimer.tvDeviceId}
-                  onClick={() => actions.updateScreenTimer({ autoOffTv: !screenTimer.autoOffTv })}
+                  aria-checked={timerSettings.autoOffTv}
+                  disabled={!timerSettings.tvDeviceId}
+                  onClick={() => actions.updateTimerSettings({ autoOffTv: !timerSettings.autoOffTv })}
                 >
                   <span />
                 </button>
@@ -1709,13 +2130,13 @@ export default function ParentPanel({
                     <div className="settings-inline">
                       <select
                         className="num-input"
-                        value={screenTimer.tvDeviceId}
+                        value={timerSettings.tvDeviceId}
                         onChange={(e) => {
                           const did = e.target.value
                           const device = miAllDevices.find(
                             (item) => (item.miotDid ?? item.id) === did
                           )
-                          actions.updateScreenTimer({
+                          actions.updateTimerSettings({
                             tvDeviceId: did,
                             tvDeviceName: device?.name ?? '',
                             autoOffTv: Boolean(did)
@@ -2332,9 +2753,11 @@ export default function ParentPanel({
                 value={ruleDraft.type}
                 onChange={(e) => {
                   const type = e.target.value as RuleType
+                  const repeatSupported = ['total', 'activity', 'workTotal', 'workGroup', 'fullWeek', 'weeklyGoals'].includes(type)
                   setRuleDraft({
                     ...ruleDraft,
                     type,
+                    repeat: repeatSupported ? ruleDraft.repeat : undefined,
                     activityId: type === 'activity' ? (ruleDraft.activityId ?? activities[0]?.id) : undefined,
                     group: type === 'workGroup' ? ruleDraft.group ?? 'art' : undefined
                   })
@@ -2360,8 +2783,10 @@ export default function ParentPanel({
                 min={1}
                 max={365}
                 value={ruleDraft.threshold}
+                disabled={Boolean(ruleLevels.trim())}
                 onChange={(e) => setRuleDraft({ ...ruleDraft, threshold: Number(e.target.value) })}
               />
+              {ruleLevels.trim() && <span className="form-hint">已按等级阈值的第一级计算</span>}
             </div>
             <div className="form-field">
               <label>勋章等级</label>
@@ -2375,6 +2800,44 @@ export default function ParentPanel({
                   </option>
                 ))}
               </select>
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div className="form-field">
+              <label>重复周期</label>
+              <select
+                value={ruleDraft.repeat ?? ''}
+                onChange={(e) => {
+                  const repeat =
+                    e.target.value === 'weekly' || e.target.value === 'monthly'
+                      ? (e.target.value as 'weekly' | 'monthly')
+                      : undefined
+                  setRuleDraft({ ...ruleDraft, repeat })
+                  if (repeat) setRuleLevels('')
+                }}
+              >
+                <option value="">一次性</option>
+                <option value="weekly">每周重复</option>
+                <option value="monthly">每月重复</option>
+              </select>
+              <span className="form-hint">每周/每月达标后可重复获得</span>
+            </div>
+            <div className="form-field">
+              <label>等级阈值（可选）</label>
+              <input
+                value={ruleLevels}
+                disabled={Boolean(ruleDraft.repeat)}
+                onChange={(e) => setRuleLevels(e.target.value)}
+                placeholder="例如：10, 30, 60"
+              />
+              <span className="form-hint">
+                {ruleDraft.repeat ? '周期勋章不支持等级晋升' : '最多 4 级，从小到大用逗号分隔'}
+              </span>
+            </div>
+            <div className="form-field">
+              <label>每次获得价值</label>
+              <span className="form-value">🏅 {TIER_MEDALS[ruleDraft.tier]} 枚</span>
             </div>
           </div>
 
@@ -2415,6 +2878,62 @@ export default function ParentPanel({
           )}
 
           <p className="form-hint">保存后，所有已达成条件的孩子会自动获得这枚勋章。</p>
+        </Modal>
+      )}
+
+      {templateOpen && (
+        <Modal
+          title="套用勋章模板"
+          wide
+          onClose={() => setTemplateOpen(false)}
+          footer={
+            <button type="button" className="btn btn-ghost" onClick={() => setTemplateOpen(false)}>
+              关闭
+            </button>
+          }
+        >
+          <p className="form-hint">套用时会自动跳过已经存在的规则，不会重复添加。</p>
+          <div className="template-list">
+            {BADGE_TEMPLATES.map((template) => {
+              const addCount = template.rules.filter(
+                (rule) => !data.rules.some((item) => item.id === rule.id)
+              ).length
+              return (
+                <div key={template.id} className="template-card">
+                  <div className="template-head">
+                    <span className="template-emoji">{template.emoji}</span>
+                    <div>
+                      <strong>{template.name}</strong>
+                      <p>{template.description}</p>
+                    </div>
+                  </div>
+                  <ul className="template-rules">
+                    {template.rules.map((rule) => (
+                      <li key={rule.id}>
+                        <span>{rule.emoji}</span>
+                        <span>{rule.name}</span>
+                        <em>
+                          {rule.levels && rule.levels.length > 1
+                            ? `Lv.1–${rule.levels.length}`
+                            : rule.repeat
+                              ? REPEAT_LABEL[rule.repeat]
+                              : '一次性'}
+                        </em>
+                      </li>
+                    ))}
+                  </ul>
+                  <button
+                    type="button"
+                    className="btn btn-primary small"
+                    disabled={addCount === 0}
+                    onClick={() => applyTemplate(template)}
+                  >
+                    {addCount === 0 ? '已全部添加' : `添加 ${addCount} 条`}
+                  </button>
+                </div>
+              )
+            })}
+          </div>
         </Modal>
       )}
 

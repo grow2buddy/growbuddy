@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Activity } from '@shared/types'
 import { useApp } from '../store'
-import { currentStreak, getBadgeProgress, screenVoucherSummary } from '../lib/badges'
+import { balanceOf, currentStreak, getBadgeProgress, screenVoucherSummary } from '../lib/badges'
 import { CATEGORIES, deviceEmoji } from '../lib/constants'
 import { formatCN, greeting, startOfWeek, todayKey, weekDates, weekdayCN } from '../lib/date'
 import { activeGoals, goalPercent, nextMilestone } from '../lib/goals'
@@ -76,11 +76,11 @@ export default function KidHome({
   const weekGoalMet = activities.filter((a) => (weekCounts.get(a.id) ?? 0) >= a.weeklyGoal).length
 
   const states = getBadgeProgress(data, activeChild.id)
-  const earnedCount = states.filter((s) => s.earned).length
+  const { balance: medalBalance } = balanceOf(data, activeChild.id)
   const vouchers = screenVoucherSummary(data, activeChild.id)
   const voucherCount = vouchers.reduce((sum, item) => sum + item.count, 0)
   const nextBadges = states
-    .filter((s) => !s.earned)
+    .filter((s) => (s.rule.repeat ? !s.earnedThisPeriod : !s.earned))
     .sort((a, b) => b.percent - a.percent)
     .slice(0, 3)
 
@@ -120,7 +120,7 @@ export default function KidHome({
             <span className="stat-pill">
               🎯 本周目标 {weekGoalMet}/{activities.length}
             </span>
-            <span className="stat-pill">🏅 勋章 {earnedCount} 枚</span>
+            <span className="stat-pill">🏅 勋章余额 {medalBalance} 枚</span>
             {voucherCount > 0 && <span className="stat-pill screen-pill">📺 屏幕时间 {voucherCount} 次</span>}
           </div>
         </div>
@@ -303,9 +303,9 @@ export default function KidHome({
           </div>
         ) : (
           <div className="badge-preview-row">
-            {nextBadges.map(({ rule, percent, hint }) => (
+            {nextBadges.map(({ rule, tier, percent, hint }) => (
               <button key={rule.id} type="button" className="badge-preview" onClick={onGoBadges}>
-                <span className={`badge-mini tier-${rule.tier}`}>{rule.emoji}</span>
+                <span className={`badge-mini tier-${tier}`}>{rule.emoji}</span>
                 <div className="badge-preview-body">
                   <strong>{rule.name}</strong>
                   <div className="mini-bar">

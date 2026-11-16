@@ -37,6 +37,20 @@ export function endOfWeek(key: string): string {
   return addDays(startOfWeek(key), 6)
 }
 
+/** YYYY-MM */
+export function monthKey(key: string): string {
+  return key.slice(0, 7)
+}
+
+export function startOfMonth(key: string): string {
+  return `${monthKey(key)}-01`
+}
+
+export function endOfMonth(key: string): string {
+  const d = parseKey(key)
+  return dateKey(new Date(d.getFullYear(), d.getMonth() + 1, 0))
+}
+
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 export function weekdayCN(key: string): string {

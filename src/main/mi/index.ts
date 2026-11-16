@@ -1,5 +1,5 @@
 import { BrowserWindow, ipcMain, session } from 'electron'
-import type { AppData, MiAnnounceInput, MiState, ScreenSession, ScreenTimerEvent } from '../../shared/types'
+import type { AppData, MiAnnounceInput, MiState, Timer, TimerEvent } from '../../shared/types'
 import {
   clearAuth,
   getAuth,
@@ -22,9 +22,9 @@ const LOGIN_TIMEOUT = 5 * 60 * 1000
 const RESTART_HINT = '（如多次登录失败，请关闭应用后重新打开再试）'
 const REMINDER_GRACE_MINUTES = 10
 /** 计时结束后超过这个时间才启动应用，不再播报或关电视，只同步状态 */
-const SCREEN_END_GRACE_MS = 10 * 60 * 1000
+const TIMER_END_GRACE_MS = 10 * 60 * 1000
 /** 计时事件检查间隔 */
-const SCREEN_TICK_MS = 5000
+const TIMER_TICK_MS = 5000
 
 let options: MiOptions | null = null
 let loginWindow: BrowserWindow | null = null
@@ -32,9 +32,9 @@ let loginPending = false
 let lastError: string | null = null
 let lastSpokenAt: string | null = null
 let scheduler: NodeJS.Timeout | null = null
-let screenScheduler: NodeJS.Timeout | null = null
+let timerScheduler: NodeJS.Timeout | null = null
 const firedReminders = new Set<string>()
-const firedScreenEvents = new Set<string>()
+const firedTimerEvents = new Set<string>()
 let speechQueue: Promise<void> = Promise.resolve()
 
 export async function initMi(next: MiOptions): Promise<void> {
@@ -42,7 +42,7 @@ export async function initMi(next: MiOptions): Promise<void> {
   await loadAuth()
   registerIpc()
   startScheduler()
-  startScreenScheduler()
+  startTimerScheduler()
 }
 
 export function shutdownMi(): void {
@@ -50,9 +50,9 @@ export function shutdownMi(): void {
     clearInterval(scheduler)
     scheduler = null
   }
-  if (screenScheduler) {
-    clearInterval(screenScheduler)
-    screenScheduler = null
+  if (timerScheduler) {
+    clearInterval(timerScheduler)
+    timerScheduler = null
   }
   if (loginWindow && !loginWindow.isDestroyed()) loginWindow.destroy()
   loginWindow = null
@@ -180,105 +180,109 @@ function tickReminder(): void {
   }
 }
 
-function startScreenScheduler(): void {
-  if (screenScheduler) clearInterval(screenScheduler)
-  screenScheduler = setInterval(tickScreenTimers, SCREEN_TICK_MS)
+function startTimerScheduler(): void {
+  if (timerScheduler) clearInterval(timerScheduler)
+  timerScheduler = setInterval(tickTimers, TIMER_TICK_MS)
   // 等窗口加载完成后再做首次检查，避免启动瞬间的事件丢失
-  setTimeout(tickScreenTimers, 8000)
+  setTimeout(tickTimers, 8000)
 }
 
-function notifyScreenEvent(event: ScreenTimerEvent): void {
-  options?.notify('screen:timer', event)
+function notifyTimerEvent(event: TimerEvent): void {
+  options?.notify('timer:event', event)
 }
 
-function screenEndMessage(
+function timerEndMessage(
   childName: string,
-  session: ScreenSession,
-  tvOff: ScreenTimerEvent['tvOff'],
+  timer: Timer,
+  actionResult: TimerEvent['actionResult'],
   overdue: boolean
 ): string {
-  if (overdue) return `${childName}的${session.device}计时已经结束啦。`
-  if (tvOff === 'ok') {
-    return `${childName}，${session.device}的${session.minutes}分钟时间到啦。电视已经帮你关掉了，让眼睛休息一下吧。`
+  const prefix = childName ? `${childName}，` : ''
+  if (overdue) return `${prefix}「${timer.title}」计时已经结束啦。`
+  if (actionResult === 'ok') {
+    return `${prefix}「${timer.title}」的时间到啦。电视已经帮你关掉了，让眼睛休息一下吧。`
   }
-  return `${childName}，${session.device}的${session.minutes}分钟时间到啦，请关掉${session.device}，让眼睛休息一下。`
+  return `${prefix}「${timer.title}」的时间到啦，记得休息一下。`
 }
 
-async function handleScreenEnd(
-  session: ScreenSession,
+async function handleTimerEnd(
+  timer: Timer,
   childName: string,
-  timer: AppData['settings']['screenTimer'],
+  settings: AppData['settings']['timer'],
   now: number
 ): Promise<void> {
-  const endsAt = Date.parse(session.endsAt)
-  const overdue = Number.isFinite(endsAt) ? now - endsAt > SCREEN_END_GRACE_MS : false
-  let tvOff: ScreenTimerEvent['tvOff'] = 'skipped'
-  let tvOffError: string | undefined
+  const endsAt = Date.parse(timer.endsAt)
+  const overdue = Number.isFinite(endsAt) ? now - endsAt > TIMER_END_GRACE_MS : false
+  let actionResult: TimerEvent['actionResult'] = 'skipped'
+  let actionError: string | undefined
 
-  if (!overdue && timer?.autoOffTv && timer.tvDeviceId) {
+  if (!overdue && timer.action === 'turnOffTv' && settings?.tvDeviceId) {
     try {
-      await turnOffTv(timer.tvDeviceId)
-      tvOff = 'ok'
+      await turnOffTv(settings.tvDeviceId)
+      actionResult = 'ok'
     } catch (error) {
-      tvOff = 'failed'
-      tvOffError = errorText(error, '关闭电视失败')
+      actionResult = 'failed'
+      actionError = errorText(error, '关闭电视失败')
       console.error('自动关闭电视失败', error)
     }
   }
 
-  const message = screenEndMessage(childName, session, tvOff, overdue)
-  if (!overdue && timer?.announce) speak(message)
-  notifyScreenEvent({
-    sessionId: session.id,
+  const message = timerEndMessage(childName, timer, actionResult, overdue)
+  if (!overdue && settings?.announce) speak(message)
+  notifyTimerEvent({
+    timerId: timer.id,
     phase: 'end',
     message,
-    tvOff,
-    tvOffError
+    actionResult,
+    actionError
   })
 }
 
-function tickScreenTimers(): void {
+function tickTimers(): void {
   try {
     const data = options?.getData()
     if (!data) return
-    const sessions = data.screenSessions ?? []
-    const running = new Map<string, ScreenSession>()
-    for (const item of sessions) {
+    const timers = data.timers ?? []
+    const running = new Map<string, Timer>()
+    for (const item of timers) {
       if (item?.status === 'running') running.set(item.id, item)
     }
-    for (const key of Array.from(firedScreenEvents)) {
-      const sessionId = key.split('|')[0]
-      if (!running.has(sessionId)) firedScreenEvents.delete(key)
+    for (const key of Array.from(firedTimerEvents)) {
+      const timerId = key.split('|')[0]
+      if (!running.has(timerId)) firedTimerEvents.delete(key)
     }
 
-    const timer = data.settings?.screenTimer
+    const settings = data.settings?.timer
     const now = Date.now()
 
-    for (const session of running.values()) {
-      const startedAt = Date.parse(session.startedAt)
-      const endsAt = Date.parse(session.endsAt)
+    for (const timer of running.values()) {
+      const startedAt = Date.parse(timer.startedAt)
+      const endsAt = Date.parse(timer.endsAt)
       if (!Number.isFinite(startedAt) || !Number.isFinite(endsAt)) continue
       const childName =
-        data.children.find((child) => child.id === session.childId)?.name ?? '宝贝'
+        (timer.childId
+          ? data.children.find((child) => child.id === timer.childId)?.name
+          : undefined) ?? ''
 
       if (now < endsAt) {
-        const warnMinutes = Math.min(15, Math.max(0, Math.round(timer?.warnMinutes ?? 3)))
+        const warnMinutes = Math.min(15, Math.max(0, Math.round(settings?.warnMinutes ?? 3)))
         const duration = endsAt - startedAt
         // 计时本身比提醒窗口还短时，只保留到点提醒，避免刚开始就播报
         const warnAt = endsAt - warnMinutes * 60_000
         if (
           warnMinutes > 0 &&
           duration > warnMinutes * 60_000 + 5_000 &&
-          !session.warnedAt &&
+          !timer.warnedAt &&
           now >= warnAt &&
-          !firedScreenEvents.has(`${session.id}|warn`)
+          !firedTimerEvents.has(`${timer.id}|warn`)
         ) {
-          firedScreenEvents.add(`${session.id}|warn`)
+          firedTimerEvents.add(`${timer.id}|warn`)
           const remainingMinutes = Math.max(1, Math.ceil((endsAt - now) / 60_000))
-          const message = `${childName}，${session.device}还有${remainingMinutes}分钟就到时间啦，提前准备一下哦。`
-          if (timer?.announce) speak(message)
-          notifyScreenEvent({
-            sessionId: session.id,
+          const prefix = childName ? `${childName}，` : ''
+          const message = `${prefix}「${timer.title}」还有${remainingMinutes}分钟就到时间啦，提前准备一下哦。`
+          if (settings?.announce) speak(message)
+          notifyTimerEvent({
+            timerId: timer.id,
             phase: 'warn',
             message,
             remainingMinutes
@@ -287,13 +291,13 @@ function tickScreenTimers(): void {
         continue
       }
 
-      const endKey = `${session.id}|end`
-      if (firedScreenEvents.has(endKey)) continue
-      firedScreenEvents.add(endKey)
-      void handleScreenEnd(session, childName, timer, now)
+      const endKey = `${timer.id}|end`
+      if (firedTimerEvents.has(endKey)) continue
+      firedTimerEvents.add(endKey)
+      void handleTimerEnd(timer, childName, settings, now)
     }
   } catch (error) {
-    console.error('屏幕时间计时调度失败', error)
+    console.error('计时器调度失败', error)
   }
 }
 

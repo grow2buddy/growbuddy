@@ -1,4 +1,4 @@
-import type { ActivityType, BadgeAward, BadgeRule, Category, WorkGroup } from '@shared/types'
+import type { ActivityType, BadgeRule, BadgeTier, Category, WorkGroup } from '@shared/types'
 
 export const WORK_GROUPS: Record<WorkGroup, { label: string; emoji: string }> = {
   code: { label: '编程', emoji: '💻' },
@@ -26,6 +26,8 @@ export const AVATARS = ['🦊', '🐰', '🐻', '🐼', '🐯', '🦁', '🐨', 
 
 export const AVATAR_COLORS = ['mint', 'coral', 'sky', 'lavender', 'sun', 'pink']
 
+export const TIMER_EMOJIS = ['⏰', '📖', '✍️', '🎹', '🧹', '🛁', '🦷', '😴', '🍚', '🏃', '🎮', '📺']
+
 export const RULE_TYPE_LABEL: Record<BadgeRule['type'], string> = {
   total: '累计打卡',
   streak: '连续打卡',
@@ -40,16 +42,25 @@ export const RULE_TYPE_LABEL: Record<BadgeRule['type'], string> = {
   goalDone: '完成指定目标'
 }
 
+/** 勋章等级对应的余额价值 */
+export const TIER_MEDALS: Record<BadgeTier, number> = {
+  bronze: 1,
+  silver: 2,
+  gold: 3,
+  rainbow: 5
+}
+
+export const TIER_ORDER: BadgeTier[] = ['bronze', 'silver', 'gold', 'rainbow']
+
+export const REPEAT_LABEL: Record<'weekly' | 'monthly', string> = {
+  weekly: '每周挑战',
+  monthly: '每月挑战'
+}
+
 export function deviceEmoji(device = ''): string {
   if (device.includes('电视')) return '📺'
   if (device.includes('平板')) return '📱'
   if (device.includes('手机')) return '📱'
   if (device.includes('游戏')) return '🎮'
   return '⏱️'
-}
-
-export function balanceOf(childId: string, awards: BadgeAward[], redemptions: { childId: string; cost: number }[]): number {
-  const earned = awards.filter((a) => a.childId === childId).length
-  const spent = redemptions.filter((r) => r.childId === childId).reduce((sum, r) => sum + r.cost, 0)
-  return earned - spent
 }

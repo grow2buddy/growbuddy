@@ -88,6 +88,10 @@ export interface BadgeRule {
   group?: WorkGroup
   /** goalDone 规则绑定的目标 id（单个目标专属勋章） */
   goalId?: string
+  /** 重复周期：缺省为一次性勋章；weekly 按周结算，monthly 按月结算 */
+  repeat?: 'weekly' | 'monthly'
+  /** 等级阈值（升序，1–4 个）。有值时 threshold 恒等于 levels[0] */
+  levels?: number[]
   tier: BadgeTier
   enabled: boolean
 }
@@ -98,6 +102,12 @@ export interface BadgeAward {
   ruleId: string
   date: string
   at: string
+  /** 重复勋章的周期标识：周为周一日期 YYYY-MM-DD，月为 YYYY-MM */
+  period?: string
+  /** 等级（1 起），一次性勋章为 1 */
+  level?: number
+  /** 本次实际计入余额的勋章数快照 */
+  medals?: number
 }
 
 export interface Reward {
@@ -132,36 +142,64 @@ export interface Redemption {
   usedAt?: string
 }
 
-export type ScreenSessionStatus = 'running' | 'finished' | 'stopped'
+export type TimerStatus = 'running' | 'finished' | 'stopped'
 
-/** 一次屏幕时间计时：开始使用券时创建，到点或手动结束后保留到用户确认 */
-export interface ScreenSession {
+/** manual 手动创建；reward 兑换屏幕时间自动创建；auto 预留自动触发 */
+export type TimerSource = 'manual' | 'reward' | 'auto'
+
+export type TimerCreatedBy = 'child' | 'parent' | 'system'
+
+/** 到点动作：默认只提醒；turnOffTv 额外关闭电视 */
+export type TimerAction = 'none' | 'turnOffTv'
+
+export type TimerActionResult = 'ok' | 'failed' | 'skipped'
+
+/** 一次通用倒计时：手动创建、兑换屏幕时间自动创建或系统自动触发 */
+export interface Timer {
   id: string
-  childId: string
-  redemptionId: string
-  reward: string
-  device: string
+  /** 归属孩子；null 表示不区分孩子的家庭计时 */
+  childId: string | null
+  /** 展示标题，如「看电视」「阅读时间」 */
+  title: string
+  emoji: string
   minutes: number
   /** ISO 时间戳 */
   startedAt: string
   /** ISO 时间戳，到点时间 */
   endsAt: string
-  status: ScreenSessionStatus
+  status: TimerStatus
+  source: TimerSource
+  createdBy: TimerCreatedBy
+  /** 到点动作，默认 none */
+  action: TimerAction
+  /** 屏幕时间设备名，用于展示和关电视提示 */
+  device?: string
+  /** source=reward 时对应的兑换记录 id */
+  redemptionId?: string
   /** 已发送“快结束”提醒的时间 */
   warnedAt?: string
   endedAt?: string
-  /** 到点时自动关电视的结果 */
-  tvOff?: 'ok' | 'failed' | 'skipped'
-  tvOffError?: string
+  /** 到点动作执行结果 */
+  actionResult?: TimerActionResult
+  actionError?: string
 }
 
-/** 屏幕时间计时设置 */
-export interface ScreenTimerSettings {
+/** 家长可维护的快捷计时场景，孩子点一下即可开始 */
+export interface TimerPreset {
+  id: string
+  title: string
+  emoji: string
+  minutes: number
+  action: TimerAction
+}
+
+/** 计时器提醒设置 */
+export interface TimerSettings {
   /** 提前多少分钟提醒，0 表示不提前提醒 */
   warnMinutes: number
   /** 通过米家音箱播报提醒 */
   announce: boolean
-  /** 时间到自动关闭电视 */
+  /** 兑换屏幕时间时默认到点关电视 */
   autoOffTv: boolean
   /** 米家电视的 miot did */
   tvDeviceId: string
@@ -169,13 +207,13 @@ export interface ScreenTimerSettings {
 }
 
 /** 主进程推送的计时事件，渲染层据此更新计时状态 */
-export interface ScreenTimerEvent {
-  sessionId: string
+export interface TimerEvent {
+  timerId: string
   phase: 'warn' | 'end'
   message: string
   remainingMinutes?: number
-  tvOff?: 'ok' | 'failed' | 'skipped'
-  tvOffError?: string
+  actionResult?: TimerActionResult
+  actionError?: string
 }
 
 export interface MedalAdjustment {
@@ -308,7 +346,7 @@ export interface Settings {
   autoLaunch: boolean
   display: DisplaySettings
   mi: MiSettings
-  screenTimer: ScreenTimerSettings
+  timer: TimerSettings
 }
 
 export interface AppData {
@@ -322,8 +360,10 @@ export interface AppData {
   awards: BadgeAward[]
   rewards: Reward[]
   redemptions: Redemption[]
-  /** 屏幕时间计时会话 */
-  screenSessions: ScreenSession[]
+  /** 通用倒计时 */
+  timers: Timer[]
+  /** 孩子端快捷场景 */
+  timerPresets: TimerPreset[]
   medalAdjustments: MedalAdjustment[]
   settings: Settings
   activeChildId: string | null
@@ -352,5 +392,5 @@ export interface BabyAPI {
   miTestSpeak: () => Promise<{ ok: boolean; error?: string }>
   miAnnounce: (input: MiAnnounceInput) => void
   onMiStateChanged: (callback: (state: MiState) => void) => () => void
-  onScreenTimer: (callback: (event: ScreenTimerEvent) => void) => () => void
+  onTimer: (callback: (event: TimerEvent) => void) => () => void
 }

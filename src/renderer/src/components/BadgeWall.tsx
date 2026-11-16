@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useApp } from '../store'
-import { getBadgeProgress } from '../lib/badges'
+import { balanceOf, getBadgeProgress } from '../lib/badges'
+import { REPEAT_LABEL } from '../lib/constants'
 import { dateKey, formatCN } from '../lib/date'
 
 type Filter = 'all' | 'earned' | 'locked'
@@ -22,6 +23,13 @@ export default function BadgeWall() {
   const locked = states.filter((s) => !s.earned)
   const visible = filter === 'all' ? states : filter === 'earned' ? earned : locked
   const percent = states.length === 0 ? 0 : Math.round((earned.length / states.length) * 100)
+  const { earned: earnedMedals } = balanceOf(data, activeChild.id)
+  const latestAwardDate = new Map<string, string>()
+  for (const award of data.awards) {
+    if (award.childId !== activeChild.id) continue
+    const prev = latestAwardDate.get(award.ruleId)
+    if (!prev || award.date > prev) latestAwardDate.set(award.ruleId, award.date)
+  }
   const recentAdjustments = data.medalAdjustments
     .filter((item) => item.childId === activeChild.id)
     .sort((a, b) => (a.at < b.at ? 1 : -1))
@@ -35,12 +43,13 @@ export default function BadgeWall() {
             {activeChild.avatar} {activeChild.name} 的勋章墙
           </p>
           <h2>
-            已获得 <em>{earned.length}</em> / {states.length} 枚勋章
+            已点亮 <em>{earned.length}</em> / {states.length} 枚勋章
           </h2>
           <div className="wall-bar">
             <i style={{ width: `${percent}%` }} />
           </div>
           <p className="wall-tip">
+            累计获得 <b>{earnedMedals}</b> 枚奖章 ·{' '}
             {earned.length === 0 ? '从今天的第一次打卡开始，就能点亮第一枚勋章！' : percent === 100 ? '整面墙都亮起来啦，太了不起了！' : '继续加油，下一枚勋章就在前面～'}
           </p>
         </div>
@@ -73,32 +82,58 @@ export default function BadgeWall() {
         <div className="empty-card">{filter === 'earned' ? '还没有获得勋章，先去打卡吧！' : '这个分类下暂时没有勋章。'}</div>
       ) : (
         <div className="badge-grid">
-          {visible.map(({ rule, earned: isEarned, earnedDate, percent: barPercent, hint }) => (
-            <article
-              key={rule.id}
-              className={`badge-card tier-${rule.tier} ${isEarned ? 'earned' : 'locked'}`}
-              title={rule.description}
-            >
-              {isEarned && <span className="badge-ribbon">已获得</span>}
-              <div className="badge-medal">
-                <span className="badge-emoji">{rule.emoji}</span>
-                {!isEarned && <span className="badge-lock">🔒</span>}
-              </div>
-              <span className="badge-tier">{TIER_LABEL[rule.tier] ?? '勋章'}</span>
-              <h4>{rule.name}</h4>
-              <p className="badge-desc">{rule.description}</p>
-              {isEarned ? (
-                <p className="badge-date">{earnedDate ? `${formatCN(earnedDate)} 获得` : '已获得'}</p>
-              ) : (
-                <div className="badge-progress">
-                  <div className="mini-bar">
-                    <i style={{ width: `${barPercent}%` }} />
-                  </div>
-                  <span>{hint}</span>
+          {visible.map(({ rule, earned: isEarned, earnedThisPeriod, earnedCount, level, maxLevel, tier, percent: barPercent, hint }) => {
+            const showProgress =
+              !isEarned || (Boolean(rule.repeat) && !earnedThisPeriod) || (maxLevel > 1 && level < maxLevel)
+            const earnedDate = latestAwardDate.get(rule.id)
+            return (
+              <article
+                key={rule.id}
+                className={`badge-card tier-${tier} ${isEarned ? 'earned' : 'locked'}`}
+                title={rule.description}
+              >
+                {isEarned && (
+                  <span className="badge-ribbon">
+                    {rule.repeat && earnedThisPeriod ? '本期已获得' : '已获得'}
+                  </span>
+                )}
+                <div className="badge-medal">
+                  <span className="badge-emoji">{rule.emoji}</span>
+                  {!isEarned && <span className="badge-lock">🔒</span>}
                 </div>
-              )}
-            </article>
-          ))}
+                <span className="badge-tier">{TIER_LABEL[tier] ?? '勋章'}</span>
+                <div className="badge-tags">
+                  {rule.repeat && <span className="badge-tag repeat">{REPEAT_LABEL[rule.repeat]}</span>}
+                  {maxLevel > 1 && (
+                    <span className="badge-tag level">
+                      Lv.{level} / {maxLevel}
+                    </span>
+                  )}
+                </div>
+                <h4>{rule.name}</h4>
+                <p className="badge-desc">{rule.description}</p>
+                {showProgress ? (
+                  <div className="badge-progress">
+                    <div className="mini-bar">
+                      <i style={{ width: `${barPercent}%` }} />
+                    </div>
+                    <span>{hint}</span>
+                    {isEarned && rule.repeat && <span className="badge-count">已获得 {earnedCount} 次</span>}
+                  </div>
+                ) : (
+                  <p className="badge-date">
+                    {rule.repeat
+                      ? `已获得 ${earnedCount} 次`
+                      : maxLevel > 1
+                        ? `已满级 · ${earnedDate ? `${formatCN(earnedDate)} 获得` : '已获得'}`
+                        : earnedDate
+                          ? `${formatCN(earnedDate)} 获得`
+                          : '已获得'}
+                  </p>
+                )}
+              </article>
+            )
+          })}
         </div>
       )}
 

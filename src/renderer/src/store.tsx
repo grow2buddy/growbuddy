@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type {
   Activity,
   AppData,
+  BadgeAward,
   BadgeRule,
   Child,
   Checkin,
@@ -12,17 +13,20 @@ import type {
   Redemption,
   Reward,
   RewardType,
-  ScreenSession,
-  ScreenTimerSettings,
   Settings,
+  Timer,
+  TimerPreset,
+  TimerSettings,
   WorkImage
 } from '@shared/types'
 import { balanceOf, syncAwards } from './lib/badges'
+import { deviceEmoji } from './lib/constants'
 import { nowISO, todayKey, uid } from './lib/date'
 import { goalCoversDate, pushGoalProgress } from './lib/goals'
 import { playTimerEndSound, playTimerWarningSound } from './lib/sound'
 import { createEmptyData, createSeedData } from './lib/seed'
-import { loadData, normalizeData, saveData } from './lib/storage'
+import { isDesktop, loadData, normalizeData, saveData } from './lib/storage'
+import { buildTimer, isTimerEnded, type NewTimerInput } from './lib/timer'
 
 export interface Celebration {
   activityName: string
@@ -30,6 +34,20 @@ export interface Celebration {
   badgeRules: BadgeRule[]
   /** goal 表示目标达成，文案会显示“完成目标” */
   kind?: 'checkin' | 'goal'
+}
+
+/** 同一规则可能一次补发多个等级，庆祝与播报只展示一次 */
+function uniqueAwardRules(awards: BadgeAward[], rules: BadgeRule[]): BadgeRule[] {
+  const seen = new Set<string>()
+  const result: BadgeRule[] = []
+  for (const award of awards) {
+    if (seen.has(award.ruleId)) continue
+    const rule = rules.find((item) => item.id === award.ruleId)
+    if (!rule) continue
+    seen.add(award.ruleId)
+    result.push(rule)
+  }
+  return result
 }
 
 interface Actions {
@@ -74,14 +92,23 @@ interface Actions {
     startNow?: boolean
   }) => boolean
   useVoucher: (id: string) => void
-  stopScreenTimer: (id: string) => void
-  ackScreenSession: (id: string) => void
+  addTimer: (input: NewTimerInput) => boolean
+  stopTimer: (id: string) => void
+  ackTimer: (id: string) => void
+  saveTimerPreset: (input: {
+    id?: string
+    title: string
+    emoji: string
+    minutes: number
+    action: TimerPreset['action']
+  }) => boolean
+  deleteTimerPreset: (id: string) => void
   undoRedeem: (id: string) => void
   adjustMedals: (input: { amount: number; reason: string }) => boolean
   updateSettings: (patch: Partial<Settings>) => void
   updateDisplay: (patch: Partial<DisplaySettings>) => void
   updateMi: (patch: Partial<MiSettings>) => void
-  updateScreenTimer: (patch: Partial<ScreenTimerSettings>) => void
+  updateTimerSettings: (patch: Partial<TimerSettings>) => void
   resetDemo: () => void
   clearAll: () => void
   showToast: (message: string) => void
@@ -108,27 +135,29 @@ function removeImageFiles(paths: string[]): void {
   }
 }
 
-/** 用一张屏幕时间券创建计时会话 */
-function buildScreenSession(record: Redemption): ScreenSession {
-  const minutes = Math.max(1, Math.round(Number(record.minutes) || 0))
-  const started = Date.now()
-  return {
-    id: uid('timer'),
+/** 用一张屏幕时间券自动创建计时 */
+function buildRewardTimer(record: Redemption, settings: Settings): Timer {
+  const device = record.device ?? '屏幕'
+  return buildTimer({
+    title: record.reward,
+    emoji: deviceEmoji(device),
+    minutes: Number(record.minutes) || 1,
     childId: record.childId,
-    redemptionId: record.id,
-    reward: record.reward,
-    device: record.device ?? '屏幕',
-    minutes,
-    startedAt: new Date(started).toISOString(),
-    endsAt: new Date(started + minutes * 60_000).toISOString(),
-    status: 'running'
-  }
+    source: 'reward',
+    createdBy: 'parent',
+    action: settings.timer.autoOffTv && settings.timer.tvDeviceId ? 'turnOffTv' : 'none',
+    device,
+    redemptionId: record.id
+  })
 }
 
-function hasRunningSession(data: AppData, childId: string, device: string): boolean {
-  return (data.screenSessions ?? []).some(
-    (session) =>
-      session.status === 'running' && session.childId === childId && session.device === device
+function hasRunningRewardTimer(data: AppData, childId: string, device: string): boolean {
+  return (data.timers ?? []).some(
+    (timer) =>
+      timer.status === 'running' &&
+      timer.source === 'reward' &&
+      timer.childId === childId &&
+      timer.device === device
   )
 }
 
@@ -200,33 +229,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // 主进程计时调度到点/临期时推送事件，这里同步数据并提示
   useEffect(() => {
     const api = window.babyAPI
-    if (!api?.onScreenTimer) return
-    return api.onScreenTimer((event) => {
+    if (!api?.onTimer) return
+    return api.onTimer((event) => {
       const current = dataRef.current
       if (!current) return
-      const session = (current.screenSessions ?? []).find((item) => item.id === event.sessionId)
-      if (!session) return
+      const timer = (current.timers ?? []).find((item) => item.id === event.timerId)
+      if (!timer) return
       if (event.phase === 'warn') {
-        if (session.warnedAt) return
+        if (timer.warnedAt) return
         commit({
           ...current,
-          screenSessions: current.screenSessions.map((item) =>
-            item.id === event.sessionId ? { ...item, warnedAt: nowISO() } : item
+          timers: current.timers.map((item) =>
+            item.id === event.timerId ? { ...item, warnedAt: nowISO() } : item
           )
         })
         playTimerWarningSound()
       } else {
-        if (session.status !== 'running') return
+        if (timer.status !== 'running') return
         commit({
           ...current,
-          screenSessions: current.screenSessions.map((item) =>
-            item.id === event.sessionId
+          timers: current.timers.map((item) =>
+            item.id === event.timerId
               ? {
                   ...item,
                   status: 'finished',
                   endedAt: nowISO(),
-                  tvOff: event.tvOff,
-                  tvOffError: event.tvOffError
+                  actionResult: event.actionResult,
+                  actionError: event.actionError
                 }
               : item
           )
@@ -235,6 +264,43 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       setToast(event.message)
     })
+  }, [commit])
+
+  // 浏览器/Android 没有主进程调度，本地兜底检测到点
+  useEffect(() => {
+    if (isDesktop()) return
+    const fired = new Set<string>()
+    const tick = (): void => {
+      const current = dataRef.current
+      if (!current) return
+      const expired = (current.timers ?? []).filter(
+        (timer) => timer.status === 'running' && isTimerEnded(timer)
+      )
+      if (expired.length === 0) return
+      const ids = new Set(expired.map((timer) => timer.id))
+      commit({
+        ...current,
+        timers: current.timers.map((timer) =>
+          ids.has(timer.id)
+            ? {
+                ...timer,
+                status: 'finished',
+                endedAt: nowISO(),
+                actionResult: 'skipped'
+              }
+            : timer
+        )
+      })
+      for (const timer of expired) {
+        if (fired.has(timer.id)) continue
+        fired.add(timer.id)
+        playTimerEndSound()
+        setToast(`「${timer.title}」时间到啦`)
+      }
+    }
+    tick()
+    const handle = window.setInterval(tick, 1000)
+    return () => window.clearInterval(handle)
   }, [commit])
 
   const showToast = useCallback((message: string) => setToast(message), [])
@@ -267,10 +333,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const synced = syncAwards({ ...withCheckin, goals: advanced.goals })
       commit(synced.data)
 
-      const badgeRules = synced.newAwards
-        .filter((a) => a.childId === childId)
-        .map((a) => current.rules.find((r) => r.id === a.ruleId))
-        .filter((r): r is BadgeRule => Boolean(r))
+      const badgeRules = uniqueAwardRules(
+        synced.newAwards.filter((award) => award.childId === childId),
+        current.rules
+      )
 
       if (by === 'child') {
         setCelebration({ activityName: activity.name, activityEmoji: activity.emoji, badgeRules })
@@ -344,10 +410,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const synced = syncAwards({ ...withCheckin, goals: advanced.goals })
       commit(synced.data)
 
-      const badgeRules = synced.newAwards
-        .filter((a) => a.childId === childId)
-        .map((a) => current.rules.find((r) => r.id === a.ruleId))
-        .filter((r): r is BadgeRule => Boolean(r))
+      const badgeRules = uniqueAwardRules(
+        synced.newAwards.filter((award) => award.childId === childId),
+        current.rules
+      )
 
       if (by === 'child') {
         setCelebration({ activityName: activity.name, activityEmoji: activity.emoji, badgeRules })
@@ -409,10 +475,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const synced = syncAwards(next)
       commit(synced.data)
-      const badgeRules = synced.newAwards
-        .filter((a) => a.childId === record.childId)
-        .map((a) => current.rules.find((r) => r.id === a.ruleId))
-        .filter((r): r is BadgeRule => Boolean(r))
+      const badgeRules = uniqueAwardRules(
+        synced.newAwards.filter((award) => award.childId === record.childId),
+        current.rules
+      )
       setToast(
         badgeRules.length > 0
           ? `已展示给家人，获得新勋章：${badgeRules.map((r) => r.name).join('、')}`
@@ -477,7 +543,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         rules: current.rules.filter((rule) => !goalRuleIds.has(rule.id)),
         awards: current.awards.filter((a) => a.childId !== id),
         redemptions: current.redemptions.filter((r) => r.childId !== id),
-        screenSessions: (current.screenSessions ?? []).filter((s) => s.childId !== id),
+        timers: (current.timers ?? []).filter((timer) => timer.childId !== id),
         medalAdjustments: current.medalAdjustments.filter((item) => item.childId !== id),
         activeChildId: current.activeChildId === id ? (remaining[0]?.id ?? null) : current.activeChildId
       })
@@ -636,10 +702,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const synced = syncAwards({ ...current, goals, rules })
       commit(synced.data)
 
-      const badgeRules = synced.newAwards
-        .filter((award) => award.childId === goal.childId)
-        .map((award) => rules.find((rule) => rule.id === award.ruleId))
-        .filter((rule): rule is BadgeRule => Boolean(rule))
+      const badgeRules = uniqueAwardRules(
+        synced.newAwards.filter((award) => award.childId === goal.childId),
+        rules
+      )
 
       if (by === 'child') {
         setCelebration({ activityName: goal.name, activityEmoji: '🎯', badgeRules, kind: 'goal' })
@@ -761,7 +827,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return false
       }
       const startNow = type === 'screen' && input.startNow !== false
-      if (startNow && device && hasRunningSession(current, childId, device)) {
+      if (startNow && device && hasRunningRewardTimer(current, childId, device)) {
         setToast(`${device}还在计时中，先结束这次再兑换吧`)
         return false
       }
@@ -779,11 +845,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         used: type !== 'screen' || startNow,
         usedAt: type !== 'screen' ? nowISO() : startNow ? nowISO() : undefined
       }
-      const screenSessions =
+      const timers =
         type === 'screen' && startNow
-          ? [...current.screenSessions, buildScreenSession(record)]
-          : current.screenSessions
-      commit({ ...current, redemptions: [...current.redemptions, record], screenSessions })
+          ? [...current.timers, buildRewardTimer(record, current.settings)]
+          : current.timers
+      commit({ ...current, redemptions: [...current.redemptions, record], timers })
       setToast(
         type === 'screen'
           ? startNow
@@ -803,48 +869,128 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const record = current.redemptions.find((r) => r.id === id)
       if (!record || record.type !== 'screen' || record.used) return
       const device = record.device ?? '屏幕'
-      if (hasRunningSession(current, record.childId, device)) {
+      if (hasRunningRewardTimer(current, record.childId, device)) {
         setToast(`${device}还在计时中，先结束这次再用吧`)
         return
       }
-      const session = buildScreenSession(record)
+      const timer = buildRewardTimer(record, current.settings)
       commit({
         ...current,
         redemptions: current.redemptions.map((r) =>
           r.id === id ? { ...r, used: true, usedAt: nowISO() } : r
         ),
-        screenSessions: [...current.screenSessions, session]
+        timers: [...current.timers, timer]
       })
-      setToast(`${device} ${session.minutes} 分钟开始计时啦，到点会提醒你`)
+      setToast(`${device} ${timer.minutes} 分钟开始计时啦，到点会提醒你`)
     },
     [commit]
   )
 
-  const stopScreenTimer = useCallback(
+  const addTimer = useCallback(
+    (input: NewTimerInput): boolean => {
+      const current = dataRef.current
+      if (!current) return false
+      const title = input.title.trim()
+      const minutes = Math.round(Number(input.minutes) || 0)
+      if (!title) {
+        setToast('请填写计时器名称')
+        return false
+      }
+      if (minutes <= 0) {
+        setToast('计时时长需要大于 0 分钟')
+        return false
+      }
+      const timer = buildTimer({
+        ...input,
+        title,
+        minutes,
+        childId: input.childId ?? current.activeChildId
+      })
+      commit({ ...current, timers: [...current.timers, timer] })
+      setToast(`「${timer.title}」计时开始，到点会提醒你`)
+      return true
+    },
+    [commit]
+  )
+
+  const stopTimer = useCallback(
     (id: string) => {
       const current = dataRef.current
       if (!current) return
-      const session = current.screenSessions.find((item) => item.id === id)
-      if (!session || session.status !== 'running') return
+      const timer = current.timers.find((item) => item.id === id)
+      if (!timer || timer.status !== 'running') return
       commit({
         ...current,
-        screenSessions: current.screenSessions.map((item) =>
+        timers: current.timers.map((item) =>
           item.id === id ? { ...item, status: 'stopped' as const, endedAt: nowISO() } : item
         )
       })
-      setToast(`已结束${session.device}计时，这张屏幕时间券已使用`)
+      setToast(`已结束「${timer.title}」计时`)
     },
     [commit]
   )
 
-  const ackScreenSession = useCallback(
+  const ackTimer = useCallback(
     (id: string) => {
       const current = dataRef.current
       if (!current) return
       commit({
         ...current,
-        screenSessions: current.screenSessions.filter((item) => item.id !== id)
+        timers: current.timers.filter((item) => item.id !== id)
       })
+    },
+    [commit]
+  )
+
+  const saveTimerPreset = useCallback(
+    (input: {
+      id?: string
+      title: string
+      emoji: string
+      minutes: number
+      action: TimerPreset['action']
+    }): boolean => {
+      const current = dataRef.current
+      if (!current) return false
+      const title = input.title.trim()
+      const minutes = Math.round(Number(input.minutes) || 0)
+      if (!title) {
+        setToast('请填写场景名称')
+        return false
+      }
+      if (minutes <= 0) {
+        setToast('场景时长需要大于 0 分钟')
+        return false
+      }
+      const preset: TimerPreset = {
+        id: input.id ?? uid('preset'),
+        title: title.slice(0, 20),
+        emoji: input.emoji || '⏱️',
+        minutes: Math.min(240, minutes),
+        action: input.action
+      }
+      const exists = (current.timerPresets ?? []).some((item) => item.id === preset.id)
+      commit({
+        ...current,
+        timerPresets: exists
+          ? current.timerPresets.map((item) => (item.id === preset.id ? preset : item))
+          : [...current.timerPresets, preset]
+      })
+      setToast(exists ? '快捷场景已更新' : '快捷场景已添加')
+      return true
+    },
+    [commit]
+  )
+
+  const deleteTimerPreset = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        timerPresets: current.timerPresets.filter((item) => item.id !== id)
+      })
+      setToast('快捷场景已删除')
     },
     [commit]
   )
@@ -934,15 +1080,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
-  const updateScreenTimer = useCallback(
-    (patch: Partial<ScreenTimerSettings>) => {
+  const updateTimerSettings = useCallback(
+    (patch: Partial<TimerSettings>) => {
       const current = dataRef.current
       if (!current) return
       commit({
         ...current,
         settings: {
           ...current.settings,
-          screenTimer: { ...current.settings.screenTimer, ...patch }
+          timer: { ...current.settings.timer, ...patch }
         }
       })
     },
@@ -991,14 +1137,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       archiveReward,
       redeem,
       useVoucher,
-      stopScreenTimer,
-      ackScreenSession,
+      addTimer,
+      stopTimer,
+      ackTimer,
+      saveTimerPreset,
+      deleteTimerPreset,
       undoRedeem,
       adjustMedals,
       updateSettings,
       updateDisplay,
       updateMi,
-      updateScreenTimer,
+      updateTimerSettings,
       resetDemo,
       clearAll,
       showToast,
@@ -1027,14 +1176,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       archiveReward,
       redeem,
       useVoucher,
-      stopScreenTimer,
-      ackScreenSession,
+      addTimer,
+      stopTimer,
+      ackTimer,
+      saveTimerPreset,
+      deleteTimerPreset,
       undoRedeem,
       adjustMedals,
       updateSettings,
       updateDisplay,
       updateMi,
-      updateScreenTimer,
+      updateTimerSettings,
       resetDemo,
       clearAll,
       showToast,
