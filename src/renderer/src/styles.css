@@ -2614,6 +2614,49 @@ ol {
   white-space: nowrap;
 }
 
+.changelog-list {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.changelog-release {
+  display: grid;
+  gap: 8px;
+}
+
+.changelog-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.changelog-head strong {
+  font-size: 15px;
+}
+
+.changelog-date {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.changelog-items {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.changelog-items li {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
 /* ---------- onboarding / loading ---------- */
 .onboarding {
   position: relative;

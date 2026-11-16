@@ -62,6 +62,8 @@ import { formatRemaining, isTimerEnded, timerRemainingMs } from '../lib/timer'
 import { isDesktop } from '../lib/storage'
 import { isAndroid } from '../lib/native'
 import { BADGE_TEMPLATES, REWARD_TEMPLATES, type BadgeTemplate } from '../lib/seed'
+import { CHANGELOG } from '../lib/changelog'
+import packageInfo from '../../../../package.json'
 import LedgerEntryModal from './LedgerEntryModal'
 import Modal from './Modal'
 import WorkCheckinModal from './WorkCheckinModal'
@@ -165,6 +167,7 @@ export default function ParentPanel({
   const [adjustAmount, setAdjustAmount] = useState(1)
   const [adjustReason, setAdjustReason] = useState('')
   const [pinDraft, setPinDraft] = useState('')
+  const [changelogOpen, setChangelogOpen] = useState(false)
   const [holidayDraft, setHolidayDraft] = useState('')
   const [miState, setMiState] = useState<MiState | null>(null)
   const [miDevices, setMiDevices] = useState<MiDevice[]>([])
@@ -2600,6 +2603,30 @@ export default function ParentPanel({
                 </div>
               )}
             </div>
+
+            <div className="settings-card">
+              <div className="settings-row">
+                <div>
+                  <strong>版本号</strong>
+                  <p>宝贝快长大 v{packageInfo.version}</p>
+                </div>
+                <span className="settings-badge">v{packageInfo.version}</span>
+              </div>
+
+              <div className="settings-row">
+                <div>
+                  <strong>更新日志</strong>
+                  <p>看看每个版本都带来了什么新变化</p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary small"
+                  onClick={() => setChangelogOpen(true)}
+                >
+                  查看
+                </button>
+              </div>
+            </div>
           </section>
         )}
       </div>
@@ -2611,6 +2638,29 @@ export default function ParentPanel({
           by="parent"
           onClose={() => setWorkDraft(null)}
         />
+      )}
+
+      {changelogOpen && (
+        <Modal title="更新日志" onClose={() => setChangelogOpen(false)}>
+          <ul className="changelog-list">
+            {CHANGELOG.map((release) => (
+              <li key={release.version} className="changelog-release">
+                <div className="changelog-head">
+                  <strong>v{release.version}</strong>
+                  {release.version === packageInfo.version && (
+                    <span className="settings-badge">当前版本</span>
+                  )}
+                  <span className="changelog-date">{release.date}</span>
+                </div>
+                <ul className="changelog-items">
+                  {release.items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </Modal>
       )}
 
       {childDraft && (
