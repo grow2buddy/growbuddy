@@ -630,6 +630,92 @@ export function syncAwards(data: AppData): { data: AppData; newAwards: BadgeAwar
   return { data: { ...data, awards: [...data.awards, ...newAwards] }, newAwards }
 }
 
+/** 截止指定日期的连续打卡天数（含当天） */
+function streakEndingOn(data: AppData, childId: string, date: string): number {
+  const dates = new Set(
+    data.checkins.filter((checkin) => checkin.childId === childId).map((checkin) => checkin.date)
+  )
+  let cursor = dates.has(date) ? date : addDays(date, -1)
+  let streak = 0
+  while (dates.has(cursor)) {
+    streak += 1
+    cursor = addDays(cursor, -1)
+  }
+  return streak
+}
+
+/** 截止指定日期所在周的连续有作品周数 */
+function workWeekStreakEndingOn(data: AppData, childId: string, date: string): number {
+  const workActivityIds = new Set(
+    data.activities.filter((activity) => activity.type === 'work').map((activity) => activity.id)
+  )
+  const weeks = new Set(
+    data.checkins
+      .filter((checkin) => checkin.childId === childId && workActivityIds.has(checkin.activityId))
+      .map((checkin) => startOfWeek(checkin.date))
+  )
+  let cursor = weeks.has(startOfWeek(date)) ? startOfWeek(date) : addDays(startOfWeek(date), -7)
+  let streak = 0
+  while (weeks.has(cursor)) {
+    streak += 1
+    cursor = addDays(cursor, -7)
+  }
+  return streak
+}
+
+/** 按勋章获得时的日期评估历史型指标，避免撤销后续打卡误伤更早的连续记录 */
+function awardValue(
+  rule: BadgeRule,
+  metrics: Metrics,
+  data: AppData,
+  childId: string,
+  award: BadgeAward
+): number {
+  if (rule.type === 'streak') return streakEndingOn(data, childId, award.date)
+  if (rule.type === 'workWeeks') return workWeekStreakEndingOn(data, childId, award.date)
+  return ruleValue(rule, metrics)
+}
+
+function awardStillEarned(data: AppData, rule: BadgeRule, award: BadgeAward): boolean {
+  if (rule.type === 'goalDone') {
+    const goal = (data.goals ?? []).find((item) => item.id === rule.goalId)
+    return Boolean(goal && goal.status === 'done')
+  }
+
+  const activities = activeActivities(data)
+  if (rule.repeat && award.period && !rule.levels?.length) {
+    const stats = computePeriodStats(data, award.childId, activities, rule, award.period)
+    return repeatValue(rule, stats) >= rule.threshold
+  }
+
+  const metrics = computeMetrics(data, award.childId)
+  const value = awardValue(rule, metrics, data, award.childId, award)
+  if (rule.levels?.length) {
+    const levels = [...rule.levels].sort((a, b) => a - b)
+    const threshold = levels[(award.level ?? 1) - 1] ?? rule.threshold
+    return value >= threshold
+  }
+  return value >= rule.threshold
+}
+
+/**
+ * 重新核对已有勋章：数据变动后不再满足条件的勋章收回。
+ * 已停用规则、已删除规则对应的历史勋章保留，与勋章墙展示规则一致。
+ */
+export function revokeUnsupportedAwards(data: AppData): { data: AppData; revoked: BadgeAward[] } {
+  if (data.awards.length === 0) return { data, revoked: [] }
+  const revoked: BadgeAward[] = []
+  const awards = data.awards.filter((award) => {
+    const rule = data.rules.find((item) => item.id === award.ruleId)
+    if (!rule || !rule.enabled) return true
+    if (awardStillEarned(data, rule, award)) return true
+    revoked.push(award)
+    return false
+  })
+  if (revoked.length === 0) return { data, revoked }
+  return { data: { ...data, awards }, revoked }
+}
+
 export function currentStreak(data: AppData, childId: string): number {
   return computeMetrics(data, childId).streak
 }

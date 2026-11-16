@@ -885,7 +885,7 @@ export default function ParentPanel({
             <div className="panel-section-head">
               <div>
                 <h3>帮孩子打卡 / 补记</h3>
-                <p>历史打卡记录不可修改，只能补记；扣减勋章请到「勋章调整」</p>
+                <p>可为孩子补记或撤销打卡；撤销会同步收回因此不再满足条件的勋章，作品图片也会一起清理</p>
               </div>
               <div className="date-nav">
                 <button type="button" className="icon-btn" onClick={() => setDate(addDays(date, -1))} aria-label="前一天">
@@ -933,6 +933,22 @@ export default function ParentPanel({
                     {record ? (
                       <div className="manage-actions">
                         <span className="status-done">已完成</span>
+                        <button
+                          type="button"
+                          className="btn btn-ghost small"
+                          onClick={() => {
+                            const extra = record.images?.length ? '作品图片会一起清理。' : ''
+                            if (
+                              window.confirm(
+                                `确定撤销「${activity.name}」在 ${formatCN(date)} 的打卡吗？${extra}因此不再满足条件的勋章会同步收回。`
+                              )
+                            ) {
+                              actions.undoCheckin(record.id)
+                            }
+                          }}
+                        >
+                          撤销
+                        </button>
                       </div>
                     ) : (
                       <button

@@ -20,6 +20,7 @@ import type {
   WorkImage
 } from '@shared/types'
 import { balanceOf, syncAwards } from './lib/badges'
+import { undoCheckinInData } from './lib/checkins'
 import { deviceEmoji } from './lib/constants'
 import { nowISO, todayKey, uid } from './lib/date'
 import { goalCoversDate, pushGoalProgress } from './lib/goals'
@@ -61,6 +62,7 @@ interface Actions {
     by?: 'child' | 'parent'
   }) => boolean
   deleteWorkCheckin: (id: string) => void
+  undoCheckin: (id: string) => void
   shareWork: (id: string) => void
   addChild: (input: { name: string; avatar: string; color: string }) => void
   updateChild: (id: string, patch: Partial<Child>) => void
@@ -451,11 +453,44 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (id: string) => {
       const current = dataRef.current
       if (!current) return
-      const record = current.checkins.find((c) => c.id === id)
-      if (!record) return
-      if (record.images?.length) removeImageFiles(record.images.map((image) => image.path))
-      commit({ ...current, checkins: current.checkins.filter((c) => c.id !== id) })
-      setToast('作品已删除，图片文件也一起清理了')
+      const result = undoCheckinInData(current, id)
+      if (!result) return
+      if (result.removed.images?.length) {
+        removeImageFiles(result.removed.images.map((image) => image.path))
+      }
+      commit(result.data)
+      const revoked = result.revoked.length > 0
+      setToast(
+        `作品已删除，图片文件也一起清理了${revoked ? `，同步收回 ${result.revoked.length} 枚勋章` : ''}`
+      )
+    },
+    [commit]
+  )
+
+  const undoCheckin = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const result = undoCheckinInData(current, id)
+      if (!result) return
+      const { removed, rollbackGoals, revoked } = result
+      if (removed.images?.length) removeImageFiles(removed.images.map((image) => image.path))
+      commit(result.data)
+
+      const activity = current.activities.find((a) => a.id === removed.activityId)
+      const parts = [`已撤销打卡：${activity?.name ?? '项目'}`]
+      if (rollbackGoals.length > 0) parts.push(`目标「${rollbackGoals.join('、')}」进度已回退`)
+      if (revoked.length > 0) {
+        const names = [
+          ...new Set(
+            revoked
+              .map((award) => current.rules.find((rule) => rule.id === award.ruleId)?.name)
+              .filter((name): name is string => Boolean(name))
+          )
+        ]
+        parts.push(`已收回勋章：${names.join('、') || `${revoked.length} 枚`}`)
+      }
+      setToast(parts.join('；'))
     },
     [commit]
   )
@@ -1135,6 +1170,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       checkin,
       checkinWork,
       deleteWorkCheckin,
+      undoCheckin,
       shareWork,
       addChild,
       updateChild,
@@ -1174,6 +1210,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       checkin,
       checkinWork,
       deleteWorkCheckin,
+      undoCheckin,
       shareWork,
       addChild,
       updateChild,
