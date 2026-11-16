@@ -550,7 +550,7 @@ export const SEED_GOAL_RULE: BadgeRule = {
 
 export const DEFAULT_REWARDS: Reward[] = [
   // 小确幸（1–3 枚）
-  { id: 'reward_icecream', name: '一根冰淇淋', emoji: '🍦', type: 'item', cost: 1, category: 'small', stock: null },
+  { id: 'reward_icecream', name: '一根冰淇淋', emoji: '🍦', type: 'item', cost: 2, category: 'small', stock: null },
   { id: 'reward_tablet', name: '玩平板', emoji: '📱', type: 'screen', device: '平板', minutes: 15, cost: 2, category: 'small', stock: null },
   { id: 'reward_cartoon', name: '选一部动画片', emoji: '🍿', type: 'item', cost: 2, category: 'small', stock: null },
   { id: 'reward_tv', name: '看电视', emoji: '📺', type: 'screen', device: '电视', minutes: 20, cost: 3, category: 'small', stock: null },
@@ -760,7 +760,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 10,
+    schemaVersion: 11,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -801,7 +801,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 10,
+    schemaVersion: 11,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],

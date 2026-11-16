@@ -71,6 +71,18 @@ describe('normalizeData - rewards 字段', () => {
     expect(normalized.rewards[2].stock).toBeNull()
   })
 
+  it('旧数据里的冰淇淋成本提升到 2 枚', () => {
+    const data = baseData({
+      schemaVersion: 10,
+      rewards: [
+        { id: 'reward_icecream', name: '一根冰淇淋', emoji: '🍦', type: 'item', cost: 1, category: 'small' } as Reward
+      ]
+    })
+    const normalized = normalizeData(data)
+    expect(normalized.rewards[0].cost).toBe(2)
+    expect(normalized.rewards[0].category).toBe('small')
+  })
+
   it('rewards 缺省时使用默认奖励库', () => {
     const data = baseData({ rewards: undefined })
     const normalized = normalizeData(data)
@@ -112,7 +124,7 @@ describe('normalizeData - 记账本', () => {
     expect(expense?.ledgerTrigger).toBe('expense')
     expect(normalized.rules.some((rule) => rule.type === 'ledgerCount')).toBe(true)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerStreak')).toBe(true)
-    expect(normalized.schemaVersion).toBe(10)
+    expect(normalized.schemaVersion).toBe(11)
     expect(normalized.ledger).toEqual([])
   })
 

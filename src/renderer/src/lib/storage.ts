@@ -232,6 +232,8 @@ export function normalizeData(input: AppData): AppData {
   const legacyLongTerm = version < 9
   // schemaVersion < 10 还没有记账本，补内置记账项目与相关勋章
   const legacyLedger = version < 10
+  // schemaVersion < 11 冰淇淋默认成本从 1 枚调整为 2 枚
+  const legacyIceCream = version < 11
   const activities: Activity[] = (input.activities ?? []).map((activity) => {
     const type = activity.type ?? 'behavior'
     return {
@@ -313,7 +315,7 @@ export function normalizeData(input: AppData): AppData {
 
   const data: AppData = {
     ...input,
-    schemaVersion: 10,
+    schemaVersion: 11,
     children: input.children ?? [],
     activities,
     goals,
@@ -333,11 +335,16 @@ export function normalizeData(input: AppData): AppData {
       level: award.level ?? 1,
       medals: award.medals ?? 1
     })),
-    rewards: (input.rewards ?? DEFAULT_REWARDS).map((reward) => ({
-      ...reward,
-      category: reward.category ?? rewardCategoryOf(reward.cost),
-      stock: reward.stock === undefined ? null : reward.stock
-    })),
+    rewards: (input.rewards ?? DEFAULT_REWARDS).map((reward) => {
+      const cost =
+        legacyIceCream && reward.id === 'reward_icecream' && reward.cost < 2 ? 2 : reward.cost
+      return {
+        ...reward,
+        cost,
+        category: reward.category ?? rewardCategoryOf(cost),
+        stock: reward.stock === undefined ? null : reward.stock
+      }
+    }),
     // 旧记录没有类型与核销状态，按已完成的普通奖励处理
     redemptions: (input.redemptions ?? []).map((record) => ({
       ...record,
