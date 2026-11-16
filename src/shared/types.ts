@@ -26,6 +26,9 @@ export type GoalStatus = 'active' | 'done' | 'abandoned'
 
 export type RewardType = 'item' | 'screen'
 
+/** 奖励分类：按勋章成本分档，小确幸 / 小惊喜 / 大心愿 */
+export type RewardCategory = 'small' | 'medium' | 'large'
+
 export interface Child {
   id: string
   name: string
@@ -120,6 +123,10 @@ export interface Reward {
   device?: string
   /** 屏幕时间奖励：单次时长（分钟） */
   minutes?: number
+  /** 分类：小确幸 / 小惊喜 / 大心愿，缺省时按成本推导 */
+  category?: RewardCategory
+  /** 剩余可兑换次数；null/缺省 = 不限量，0 = 已兑完，>0 = 剩余次数 */
+  stock?: number | null
   archived?: boolean
 }
 
@@ -131,6 +138,8 @@ export interface Redemption {
   note?: string
   date: string
   at: string
+  /** 关联的奖励库条目 id，用于回查图标与库存回补；自由输入兑换时缺省 */
+  rewardId?: string
   /** 奖励类型；旧记录缺省视为 item */
   type?: RewardType
   /** 屏幕时间：设备名称 */

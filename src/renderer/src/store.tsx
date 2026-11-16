@@ -23,6 +23,7 @@ import { balanceOf, syncAwards } from './lib/badges'
 import { deviceEmoji } from './lib/constants'
 import { nowISO, todayKey, uid } from './lib/date'
 import { goalCoversDate, pushGoalProgress } from './lib/goals'
+import { isRewardSoldOut, redeemStock, restoreStock } from './lib/rewards'
 import { playTimerEndSound, playTimerWarningSound } from './lib/sound'
 import { createEmptyData, createSeedData } from './lib/seed'
 import { isDesktop, loadData, normalizeData, saveData } from './lib/storage'
@@ -90,6 +91,8 @@ interface Actions {
     minutes?: number
     /** 屏幕时间：兑换后是否立即开始计时（默认是） */
     startNow?: boolean
+    /** 关联的奖励库条目 id，用于扣减库存 */
+    rewardId?: string
   }) => boolean
   useVoucher: (id: string) => void
   addTimer: (input: NewTimerInput) => boolean
@@ -805,6 +808,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       device?: string
       minutes?: number
       startNow?: boolean
+      rewardId?: string
     }) => {
       const current = dataRef.current
       const childId = current?.activeChildId
@@ -831,6 +835,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setToast(`${device}还在计时中，先结束这次再兑换吧`)
         return false
       }
+      // 库存校验与扣减：仅当关联了奖励库条目且库存为有限数时生效
+      const rewardId = input.rewardId
+      const linkedReward = rewardId ? current.rewards.find((item) => item.id === rewardId) : undefined
+      if (linkedReward && isRewardSoldOut(linkedReward)) {
+        setToast('这个奖励已经兑完啦')
+        return false
+      }
       const record: Redemption = {
         id: uid('redeem'),
         childId,
@@ -839,6 +850,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         note: input.note,
         date: input.date ?? todayKey(),
         at: nowISO(),
+        rewardId,
         type,
         device: type === 'screen' ? device : undefined,
         minutes: type === 'screen' ? minutes : undefined,
@@ -849,7 +861,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         type === 'screen' && startNow
           ? [...current.timers, buildRewardTimer(record, current.settings)]
           : current.timers
-      commit({ ...current, redemptions: [...current.redemptions, record], timers })
+      const rewards = rewardId ? redeemStock(current.rewards, rewardId) : current.rewards
+      commit({ ...current, redemptions: [...current.redemptions, record], timers, rewards })
       setToast(
         type === 'screen'
           ? startNow
@@ -1005,7 +1018,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setToast('这张屏幕时间券已经用过了，不能撤销')
         return
       }
-      commit({ ...current, redemptions: current.redemptions.filter((r) => r.id !== id) })
+      // 若兑换关联了奖励库条目且库存为有限数，撤销时回补一次库存
+      const rewards = record.rewardId
+        ? restoreStock(current.rewards, record.rewardId)
+        : current.rewards
+      commit({ ...current, redemptions: current.redemptions.filter((r) => r.id !== id), rewards })
       setToast(`已撤销兑换「${record.reward}」，${record.cost} 枚勋章已退回`)
     },
     [commit]

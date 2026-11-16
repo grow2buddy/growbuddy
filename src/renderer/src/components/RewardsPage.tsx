@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '../store'
 import { balanceOf, screenVoucherSummary } from '../lib/badges'
-import { deviceEmoji } from '../lib/constants'
+import { deviceEmoji, REWARD_CATEGORIES, REWARD_CATEGORY_ORDER, rewardCategoryOf } from '../lib/constants'
 import { addDays, formatCN, monthKey, startOfWeek, todayKey } from '../lib/date'
 import { formatRemaining, timerProgress, timerRemainingMs } from '../lib/timer'
 import Modal from './Modal'
@@ -23,6 +23,7 @@ export default function RewardsPage() {
   const [startNow, setStartNow] = useState(true)
   const [note, setNote] = useState('')
   const [date, setDate] = useState(todayKey())
+  const [rewardId, setRewardId] = useState<string | undefined>(undefined)
   const [now, setNow] = useState(Date.now())
 
   useEffect(() => {
@@ -65,6 +66,7 @@ export default function RewardsPage() {
     setMinutes(20)
     setStartNow(true)
     setDate(todayKey())
+    setRewardId(undefined)
   }
 
   const openForm = () => {
@@ -83,6 +85,7 @@ export default function RewardsPage() {
     setDevice(item.device ?? '')
     setMinutes(item.minutes ?? 20)
     setStartNow(true)
+    setRewardId(item.id)
     openForm()
   }
 
@@ -115,7 +118,8 @@ export default function RewardsPage() {
       type,
       device: type === 'screen' ? device.trim() : undefined,
       minutes: type === 'screen' ? Number(minutes) : undefined,
-      startNow: type === 'screen' ? startNow : undefined
+      startNow: type === 'screen' ? startNow : undefined,
+      rewardId
     })
     if (ok) {
       setFormOpen(false)
@@ -241,23 +245,79 @@ export default function RewardsPage() {
         {library.length === 0 ? (
           <div className="empty-card">奖励库还是空的，请家长在「家长模式 → 奖励库」里添加。</div>
         ) : (
-          <div className="idea-row">
-            {library.map((idea) => (
-              <button key={idea.id} type="button" className="idea-chip" onClick={() => pickReward(idea)}>
-                <span className="idea-label">
-                  <span className="idea-emoji" aria-hidden="true">
-                    {idea.emoji}
-                  </span>
-                  {idea.name}
-                  {idea.type === 'screen' && (
+          <div className="reward-groups">
+            {REWARD_CATEGORY_ORDER.map((catKey) => {
+              const cat = REWARD_CATEGORIES[catKey]
+              const items = library
+                .filter((idea) => (idea.category ?? rewardCategoryOf(idea.cost)) === catKey)
+                .sort((a, b) => a.cost - b.cost)
+              if (items.length === 0) return null
+              return (
+                <div key={catKey} className="reward-group">
+                  <div className="reward-group-title">
+                    <span className="reward-group-emoji" aria-hidden="true">
+                      {cat.emoji}
+                    </span>
+                    <strong>{cat.label}</strong>
                     <small>
-                      {idea.device} {idea.minutes} 分钟
+                      {cat.min}
+                      {cat.max === Infinity ? '+' : `-${cat.max}`} 枚
                     </small>
-                  )}
-                </span>
-                <em>🏅 {idea.cost}</em>
-              </button>
-            ))}
+                  </div>
+                  <div className="idea-row">
+                    {items.map((idea) => {
+                      const soldOut =
+                        idea.stock !== null && idea.stock !== undefined && idea.stock <= 0
+                      const affordable = stats.balance >= idea.cost
+                      const stockLimited = idea.stock !== null && idea.stock !== undefined
+                      const className = [
+                        'idea-chip',
+                        soldOut ? 'sold-out' : '',
+                        !soldOut && !affordable ? 'locked' : ''
+                      ]
+                        .filter(Boolean)
+                        .join(' ')
+                      return (
+                        <button
+                          key={idea.id}
+                          type="button"
+                          className={className}
+                          disabled={soldOut}
+                          onClick={() => {
+                            if (soldOut) return
+                            pickReward(idea)
+                          }}
+                        >
+                          <span className="idea-label">
+                            <span className="idea-emoji" aria-hidden="true">
+                              {idea.emoji}
+                            </span>
+                            {idea.name}
+                            {idea.type === 'screen' && (
+                              <small>
+                                {idea.device} {idea.minutes} 分钟
+                              </small>
+                            )}
+                          </span>
+                          <span className="idea-meta">
+                            {soldOut ? (
+                              <em className="idea-state sold-out-tag">已兑完</em>
+                            ) : !affordable ? (
+                              <em className="idea-state locked-tag">还差 {idea.cost - stats.balance} 枚</em>
+                            ) : (
+                              <em>🏅 {idea.cost}</em>
+                            )}
+                            {stockLimited && !soldOut && idea.stock !== undefined && idea.stock !== null && (
+                              <span className="stock-badge">剩 {idea.stock}</span>
+                            )}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })}
           </div>
         )}
       </section>
@@ -282,9 +342,12 @@ export default function RewardsPage() {
               const label = isScreen
                 ? `${item.reward} · ${item.device ?? '屏幕时间'} ${item.minutes ?? 0} 分钟`
                 : item.reward
+              // 优先用奖励库条目的图标，找不到再按类型兜底
+              const linkedReward = item.rewardId ? data.rewards.find((r) => r.id === item.rewardId) : undefined
+              const historyIcon = linkedReward?.emoji ?? (isScreen ? deviceEmoji(item.device) : '🎁')
               return (
                 <li key={item.id} className="history-item">
-                  <span className="history-icon">{isScreen ? deviceEmoji(item.device) : '🎁'}</span>
+                  <span className="history-icon">{historyIcon}</span>
                   <div className="history-body">
                     <strong>
                       {label}

@@ -458,12 +458,32 @@ export const SEED_GOAL_RULE: BadgeRule = {
 }
 
 export const DEFAULT_REWARDS: Reward[] = [
-  { id: 'reward_movie', name: '看一场电影', emoji: '🎬', type: 'item', cost: 8 },
-  { id: 'reward_book', name: '买一本新书', emoji: '📚', type: 'item', cost: 10 },
-  { id: 'reward_picnic', name: '去公园野餐', emoji: '🧺', type: 'item', cost: 14 },
-  { id: 'reward_cartoon', name: '选一部动画片', emoji: '🍿', type: 'item', cost: 4 },
-  { id: 'reward_tv', name: '看电视', emoji: '📺', type: 'screen', device: '电视', minutes: 20, cost: 3 },
-  { id: 'reward_tablet', name: '玩平板', emoji: '📱', type: 'screen', device: '平板', minutes: 15, cost: 2 }
+  // 小确幸（1–3 枚）
+  { id: 'reward_icecream', name: '一根冰淇淋', emoji: '🍦', type: 'item', cost: 1, category: 'small', stock: null },
+  { id: 'reward_tablet', name: '玩平板', emoji: '📱', type: 'screen', device: '平板', minutes: 15, cost: 2, category: 'small', stock: null },
+  { id: 'reward_cartoon', name: '选一部动画片', emoji: '🍿', type: 'item', cost: 2, category: 'small', stock: null },
+  { id: 'reward_tv', name: '看电视', emoji: '📺', type: 'screen', device: '电视', minutes: 20, cost: 3, category: 'small', stock: null },
+  // 小惊喜（4–8 枚）
+  { id: 'reward_toy', name: '选个小玩具', emoji: '🧸', type: 'item', cost: 5, category: 'medium', stock: null },
+  { id: 'reward_book', name: '买一本新书', emoji: '📚', type: 'item', cost: 6, category: 'medium', stock: null },
+  { id: 'reward_screen_extra', name: '周末多玩 30 分钟屏幕', emoji: '🎮', type: 'screen', device: '屏幕', minutes: 30, cost: 6, category: 'medium', stock: null },
+  { id: 'reward_picnic', name: '去公园野餐', emoji: '🧺', type: 'item', cost: 8, category: 'medium', stock: null },
+  // 大心愿（9 枚及以上）
+  { id: 'reward_movie', name: '看一场电影', emoji: '🎬', type: 'item', cost: 10, category: 'large', stock: 1 },
+  { id: 'reward_amusement', name: '去一次游乐场', emoji: '🎢', type: 'item', cost: 15, category: 'large', stock: 1 },
+  { id: 'reward_lego', name: '买一套乐高', emoji: '🧱', type: 'item', cost: 20, category: 'large', stock: 1 },
+  { id: 'reward_travel', name: '家庭旅行日', emoji: '✈️', type: 'item', cost: 30, category: 'large', stock: 1 }
+]
+
+/** 家长可一键套用的奖励模板（包含默认项及额外常用奖励） */
+export const REWARD_TEMPLATES: Reward[] = [
+  ...DEFAULT_REWARDS,
+  { id: 'tpl_burger', name: '吃一次汉堡', emoji: '🍔', type: 'item', cost: 4, category: 'medium', stock: null },
+  { id: 'tpl_crayon', name: '买一盒彩笔', emoji: '🖍️', type: 'item', cost: 5, category: 'medium', stock: null },
+  { id: 'tpl_bike', name: '一起骑自行车', emoji: '🚲', type: 'item', cost: 6, category: 'medium', stock: null },
+  { id: 'tpl_draw', name: '买一本绘画本', emoji: '🎨', type: 'item', cost: 4, category: 'medium', stock: null },
+  { id: 'tpl_game', name: '玩 30 分钟游戏', emoji: '🎮', type: 'screen', device: '游戏', minutes: 30, cost: 5, category: 'medium', stock: null },
+  { id: 'tpl_castle', name: '去一次主题乐园', emoji: '🏰', type: 'item', cost: 25, category: 'large', stock: 1 }
 ]
 
 export const DEFAULT_TIMER_PRESETS: TimerPreset[] = [

@@ -11,6 +11,7 @@ import type {
   MiDevice,
   MiState,
   Reward,
+  RewardCategory,
   RewardType,
   RuleType,
   TimerPreset,
@@ -24,12 +25,16 @@ import {
   AVATARS,
   AVATAR_COLORS,
   REPEAT_LABEL,
+  REWARD_CATEGORIES,
+  REWARD_CATEGORY_ORDER,
+  REWARD_EMOJIS,
   RULE_TYPE_LABEL,
   TIER_MEDALS,
   TIER_ORDER,
   TIMER_EMOJIS,
   WORK_GROUPS,
-  WORK_GROUP_ORDER
+  WORK_GROUP_ORDER,
+  rewardCategoryOf
 } from '../lib/constants'
 import { addDays, dateKey, formatCN, timeLabel, todayKey, uid, weekdayCN } from '../lib/date'
 import {
@@ -47,7 +52,7 @@ import type { CommonGoalGroup } from '../lib/goals'
 import { formatRemaining, isTimerEnded, timerRemainingMs } from '../lib/timer'
 import { isDesktop } from '../lib/storage'
 import { isAndroid } from '../lib/native'
-import { BADGE_TEMPLATES, type BadgeTemplate } from '../lib/seed'
+import { BADGE_TEMPLATES, REWARD_TEMPLATES, type BadgeTemplate } from '../lib/seed'
 import Modal from './Modal'
 import WorkCheckinModal from './WorkCheckinModal'
 import WorksGallery from './WorksGallery'
@@ -78,7 +83,6 @@ const TABS: { key: PanelTab; label: string; icon: string }[] = [
 ]
 
 const ACTIVITY_EMOJIS = ['📚', '⚽', '🪥', '🧹', '🎨', '🎹', '🏊', '🚴', '🧩', '🌱', '🍎', '🐶']
-const REWARD_EMOJIS = ['🎁', '🎬', '📚', '🧺', '🍿', '📺', '📱', '🎮', '🍦', '🚲', '🎨', '⚽']
 const RULE_TYPES: RuleType[] = [
   'total',
   'streak',
@@ -115,6 +119,10 @@ export default function ParentPanel({
   const [ruleLevels, setRuleLevels] = useState('')
   const [templateOpen, setTemplateOpen] = useState(false)
   const [rewardDraft, setRewardDraft] = useState<Reward | null>(null)
+  const [rewardSearch, setRewardSearch] = useState('')
+  const [rewardFilter, setRewardFilter] = useState<'all' | 'item' | 'screen' | RewardCategory>('all')
+  const [rewardTemplateOpen, setRewardTemplateOpen] = useState(false)
+  const [rewardTemplatePicked, setRewardTemplatePicked] = useState<string[]>([])
   const [goalDraft, setGoalDraft] = useState<Goal | null>(null)
   const [commonOpen, setCommonOpen] = useState(false)
   const [commonPicked, setCommonPicked] = useState<string[]>([])
@@ -567,18 +575,50 @@ export default function ParentPanel({
         actions.showToast(`屏幕时间需在 1～240 分钟之间，已调整为 ${minutes} 分钟`)
       }
     }
+    // 分类：家长未显式设置时按成本推导
+    const category: RewardCategory = rewardDraft.category ?? rewardCategoryOf(cost)
+    // 库存：null/undefined 表示不限量；0 及以上为有限数量
+    const rawStock = rewardDraft.stock
+    const stock: number | null =
+      rawStock === null || rawStock === undefined || Number.isNaN(Number(rawStock))
+        ? null
+        : Math.max(0, Math.min(999, Math.round(Number(rawStock))))
     actions.saveReward({
       ...rewardDraft,
       id: rewardDraft.id || uid('reward'),
       name,
       cost,
       device,
-      minutes
+      minutes,
+      category,
+      stock
     })
     if (cost !== requestedCost && rewardDraft.type !== 'screen') {
       actions.showToast(`所需勋章需在 1～99 枚之间，已调整为 ${cost} 枚`)
     }
     setRewardDraft(null)
+  }
+
+  const addRewardsFromTemplates = () => {
+    if (rewardTemplatePicked.length === 0) {
+      actions.showToast('请先选择要添加的奖励')
+      return
+    }
+    const existingNames = new Set(data?.rewards.map((r) => r.name) ?? [])
+    let added = 0
+    for (const tpl of REWARD_TEMPLATES) {
+      if (!rewardTemplatePicked.includes(tpl.id)) continue
+      if (existingNames.has(tpl.name)) continue
+      actions.saveReward({
+        ...tpl,
+        id: uid('reward'),
+        category: tpl.category ?? rewardCategoryOf(tpl.cost)
+      })
+      added += 1
+    }
+    setRewardTemplateOpen(false)
+    setRewardTemplatePicked([])
+    actions.showToast(added > 0 ? `已添加 ${added} 个奖励` : '这些奖励已经在库里了')
   }
 
   const openNewGoal = () => {
@@ -1220,58 +1260,132 @@ export default function ParentPanel({
                 <h3>奖励库</h3>
                 <p>实物/活动奖励和屏幕时间奖励共用同一个列表，孩子兑换时直接选用</p>
               </div>
-              <button
-                type="button"
-                className="btn btn-primary small"
-                onClick={() =>
-                  setRewardDraft({
-                    id: '',
-                    name: '',
-                    emoji: '🎁',
-                    type: 'item',
-                    cost: 2,
-                    device: '',
-                    minutes: 20
-                  })
-                }
-              >
-                + 添加奖励
-              </button>
+              <div className="panel-section-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost small"
+                  onClick={() => {
+                    setRewardTemplatePicked([])
+                    setRewardTemplateOpen(true)
+                  }}
+                >
+                  从模板添加
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary small"
+                  onClick={() =>
+                    setRewardDraft({
+                      id: '',
+                      name: '',
+                      emoji: '🎁',
+                      type: 'item',
+                      cost: 2,
+                      device: '',
+                      minutes: 20,
+                      category: 'small',
+                      stock: null
+                    })
+                  }
+                >
+                  + 添加奖励
+                </button>
+              </div>
+            </div>
+
+            <div className="reward-toolbar">
+              <input
+                type="search"
+                className="reward-search"
+                placeholder="搜索奖励名称…"
+                value={rewardSearch}
+                onChange={(e) => setRewardSearch(e.target.value)}
+              />
+              <div className="filter-chips">
+                {(['all', 'item', 'screen', ...REWARD_CATEGORY_ORDER] as const).map((key) => {
+                  const label =
+                    key === 'all'
+                      ? '全部'
+                      : key === 'item'
+                        ? '实物/活动'
+                        : key === 'screen'
+                          ? '屏幕时间'
+                          : `${REWARD_CATEGORIES[key].emoji} ${REWARD_CATEGORIES[key].label}`
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`filter-chip ${rewardFilter === key ? 'active' : ''}`}
+                      onClick={() => setRewardFilter(key)}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
 
             <ul className="manage-list">
               {data.rewards
                 .filter((reward) => !reward.archived)
-                .map((reward) => (
-                  <li key={reward.id} className="manage-row">
-                    <span className="manage-emoji">{reward.emoji}</span>
-                    <div className="manage-body">
-                      <strong>{reward.name}</strong>
-                      <span>
-                        {reward.type === 'screen'
-                          ? `屏幕时间 · ${reward.device ?? '设备'} ${reward.minutes ?? 0} 分钟`
-                          : '实物 / 活动奖励'}{' '}
-                        · {reward.cost} 枚勋章
-                      </span>
-                    </div>
-                    <div className="manage-actions">
-                      <button type="button" className="btn btn-ghost small" onClick={() => setRewardDraft(reward)}>
-                        编辑
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-danger small"
-                        onClick={() => {
-                          if (window.confirm(`删除奖励「${reward.name}」？历史兑换记录会保留。`)) {
-                            actions.archiveReward(reward.id)
-                          }
-                        }}
-                      >
-                        删除
-                      </button>
-                    </div>
-                  </li>
-                ))}
+                .filter((reward) => {
+                  if (rewardSearch && !reward.name.toLowerCase().includes(rewardSearch.trim().toLowerCase()))
+                    return false
+                  if (rewardFilter === 'all') return true
+                  if (rewardFilter === 'item' || rewardFilter === 'screen') return reward.type === rewardFilter
+                  return (reward.category ?? rewardCategoryOf(reward.cost)) === rewardFilter
+                })
+                .sort((a, b) => {
+                  const ca = REWARD_CATEGORY_ORDER.indexOf(a.category ?? rewardCategoryOf(a.cost))
+                  const cb = REWARD_CATEGORY_ORDER.indexOf(b.category ?? rewardCategoryOf(b.cost))
+                  if (ca !== cb) return ca - cb
+                  return a.cost - b.cost
+                })
+                .map((reward) => {
+                  const cat = REWARD_CATEGORIES[reward.category ?? rewardCategoryOf(reward.cost)]
+                  const stock = reward.stock
+                  const stockLabel =
+                    stock === null || stock === undefined
+                      ? '不限量'
+                      : stock <= 0
+                        ? '已兑完'
+                        : `剩 ${stock} 次`
+                  return (
+                    <li key={reward.id} className="manage-row">
+                      <span className="manage-emoji">{reward.emoji}</span>
+                      <div className="manage-body">
+                        <strong>
+                          {reward.name}
+                          <span className={`reward-cat-tag cat-${cat.color}`}>
+                            {cat.emoji} {cat.label}
+                          </span>
+                        </strong>
+                        <span>
+                          {reward.type === 'screen'
+                            ? `屏幕时间 · ${reward.device ?? '设备'} ${reward.minutes ?? 0} 分钟`
+                            : '实物 / 活动奖励'}{' '}
+                          · {reward.cost} 枚勋章 · {stockLabel}
+                        </span>
+                      </div>
+                      <div className="manage-actions">
+                        <button type="button" className="btn btn-ghost small" onClick={() => setRewardDraft(reward)}>
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger small"
+                          onClick={() => {
+                            if (window.confirm(`删除奖励「${reward.name}」？历史兑换记录会保留。`)) {
+                              actions.archiveReward(reward.id)
+                            }
+                          }}
+                        >
+                          删除
+                        </button>
+                      </div>
+                    </li>
+                  )
+                })}
             </ul>
           </section>
         )}
@@ -3017,8 +3131,28 @@ export default function ParentPanel({
                 min={1}
                 max={99}
                 value={rewardDraft.cost}
-                onChange={(e) => setRewardDraft({ ...rewardDraft, cost: Number(e.target.value) })}
+                onChange={(e) => {
+                  const cost = Number(e.target.value)
+                  setRewardDraft({ ...rewardDraft, cost, category: rewardCategoryOf(cost) })
+                }}
               />
+            </div>
+            <div className="form-field">
+              <label htmlFor="reward-category">分类</label>
+              <select
+                id="reward-category"
+                value={rewardDraft.category ?? rewardCategoryOf(rewardDraft.cost)}
+                onChange={(e) =>
+                  setRewardDraft({ ...rewardDraft, category: e.target.value as RewardCategory })
+                }
+              >
+                {REWARD_CATEGORY_ORDER.map((key) => (
+                  <option key={key} value={key}>
+                    {REWARD_CATEGORIES[key].emoji} {REWARD_CATEGORIES[key].label}（{REWARD_CATEGORIES[key].min}
+                    {REWARD_CATEGORIES[key].max === Infinity ? '+' : `-${REWARD_CATEGORIES[key].max}`} 枚）
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -3048,9 +3182,76 @@ export default function ParentPanel({
             </div>
           )}
 
+          <div className="form-field">
+            <label htmlFor="reward-stock">可兑换次数（留空 = 不限量）</label>
+            <input
+              id="reward-stock"
+              type="number"
+              min={0}
+              max={999}
+              value={rewardDraft.stock === null || rewardDraft.stock === undefined ? '' : String(rewardDraft.stock)}
+              onChange={(e) =>
+                setRewardDraft({
+                  ...rewardDraft,
+                  stock: e.target.value === '' ? null : Number(e.target.value)
+                })
+              }
+              placeholder="例如：1 表示每月只能兑换一次"
+            />
+          </div>
+
           <p className="form-hint">
             屏幕时间奖励兑换后会生成一张待使用额度券，家长在兑换记录里核销后才算用完。
+            设置可兑换次数后，兑完会自动对孩子隐藏，撤销兑换会自动回补次数。
           </p>
+        </Modal>
+      )}
+
+      {rewardTemplateOpen && (
+        <Modal
+          title="从模板添加奖励"
+          onClose={() => setRewardTemplateOpen(false)}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setRewardTemplateOpen(false)}>
+                取消
+              </button>
+              <button type="button" className="btn btn-primary" onClick={addRewardsFromTemplates}>
+                添加选中（{rewardTemplatePicked.length}）
+              </button>
+            </>
+          }
+        >
+          <p className="form-hint">勾选常用奖励，一键加入奖励库（已存在的同名奖励会自动跳过）。</p>
+          <div className="reward-template-list">
+            {REWARD_TEMPLATES.map((tpl) => {
+              const checked = rewardTemplatePicked.includes(tpl.id)
+              const cat = REWARD_CATEGORIES[tpl.category ?? rewardCategoryOf(tpl.cost)]
+              return (
+                <label key={tpl.id} className={`reward-template-item ${checked ? 'checked' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) =>
+                      setRewardTemplatePicked((prev) =>
+                        e.target.checked ? [...prev, tpl.id] : prev.filter((id) => id !== tpl.id)
+                      )
+                    }
+                  />
+                  <span className="manage-emoji">{tpl.emoji}</span>
+                  <div className="manage-body">
+                    <strong>{tpl.name}</strong>
+                    <span>
+                      {tpl.type === 'screen'
+                        ? `屏幕时间 · ${tpl.device} ${tpl.minutes} 分钟`
+                        : '实物 / 活动奖励'}{' '}
+                      · {tpl.cost} 枚 · {cat.emoji} {cat.label}
+                    </span>
+                  </div>
+                </label>
+              )
+            })}
+          </div>
         </Modal>
       )}
     </div>

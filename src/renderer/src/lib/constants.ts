@@ -1,4 +1,4 @@
-import type { ActivityType, BadgeRule, BadgeTier, Category, WorkGroup } from '@shared/types'
+import type { ActivityType, BadgeRule, BadgeTier, Category, RewardCategory, WorkGroup } from '@shared/types'
 
 export const WORK_GROUPS: Record<WorkGroup, { label: string; emoji: string }> = {
   code: { label: '编程', emoji: '💻' },
@@ -64,3 +64,29 @@ export function deviceEmoji(device = ''): string {
   if (device.includes('游戏')) return '🎮'
   return '⏱️'
 }
+
+/** 奖励分类：按勋章成本分档 */
+export const REWARD_CATEGORIES: Record<
+  RewardCategory,
+  { label: string; emoji: string; min: number; max: number; color: string }
+> = {
+  small: { label: '小确幸', emoji: '🍬', min: 1, max: 3, color: 'mint' },
+  medium: { label: '小惊喜', emoji: '🎈', min: 4, max: 8, color: 'sun' },
+  large: { label: '大心愿', emoji: '🏆', min: 9, max: Infinity, color: 'coral' }
+}
+
+export const REWARD_CATEGORY_ORDER: RewardCategory[] = ['small', 'medium', 'large']
+
+/** 按勋章成本自动归类 */
+export function rewardCategoryOf(cost: number): RewardCategory {
+  const c = Math.max(1, Math.round(Number(cost) || 1))
+  if (c <= REWARD_CATEGORIES.small.max) return 'small'
+  if (c <= REWARD_CATEGORIES.medium.max) return 'medium'
+  return 'large'
+}
+
+/** 奖励表单可选图标 */
+export const REWARD_EMOJIS = [
+  '🎁', '🎬', '📚', '🧺', '🍿', '📺', '📱', '🎮', '🍦', '🚲', '🎨', '⚽',
+  '🍔', '🧸', '🖍️', '🎢', '✈️', '🏰'
+]

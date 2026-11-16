@@ -1,5 +1,5 @@
 import type { Activity, AppData, BabyAPI, BadgeRule, Goal, Timer, TimerPreset, WorkImage } from '@shared/types'
-import { deviceEmoji } from './constants'
+import { deviceEmoji, rewardCategoryOf } from './constants'
 import { isAndroid } from './native'
 import {
   DEFAULT_REWARDS,
@@ -268,7 +268,11 @@ export function normalizeData(input: AppData): AppData {
       level: award.level ?? 1,
       medals: award.medals ?? 1
     })),
-    rewards: input.rewards ?? DEFAULT_REWARDS.map((reward) => ({ ...reward })),
+    rewards: (input.rewards ?? DEFAULT_REWARDS).map((reward) => ({
+      ...reward,
+      category: reward.category ?? rewardCategoryOf(reward.cost),
+      stock: reward.stock === undefined ? null : reward.stock
+    })),
     // 旧记录没有类型与核销状态，按已完成的普通奖励处理
     redemptions: (input.redemptions ?? []).map((record) => ({
       ...record,
