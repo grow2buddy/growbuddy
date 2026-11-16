@@ -778,6 +778,7 @@ export function createSeedData(): AppData {
     timers: [],
     timerPresets: DEFAULT_TIMER_PRESETS.map((preset) => ({ ...preset })),
     medalAdjustments: [],
+    badgeRounds: [],
     settings: { ...DEFAULT_SETTINGS, display: { ...DEFAULT_SETTINGS.display, holidays: [] } },
     activeChildId: 'child_xiaoxing'
   }
@@ -813,6 +814,7 @@ export function createEmptyData(settings?: AppData['settings']): AppData {
     timers: [],
     timerPresets: DEFAULT_TIMER_PRESETS.map((preset) => ({ ...preset })),
     medalAdjustments: [],
+    badgeRounds: [],
     settings: settings
       ? { ...settings, display: { ...settings.display, holidays: [...settings.display.holidays] } }
       : { ...DEFAULT_SETTINGS, display: { ...DEFAULT_SETTINGS.display, holidays: [] } },

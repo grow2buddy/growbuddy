@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type {
   Activity,
   ActivityType,
@@ -18,7 +18,7 @@ import type {
   WorkGroup
 } from '@shared/types'
 import { useApp } from '../store'
-import { balanceOf } from '../lib/badges'
+import { balanceOf, getBadgeProgress } from '../lib/badges'
 import {
   CATEGORIES,
   ACTIVITY_TYPE_LABEL,
@@ -57,6 +57,7 @@ import {
   toggleGroupSelection
 } from '../lib/goals'
 import type { CommonGoalGroup } from '../lib/goals'
+import { HABIT_TEMPLATE_GROUPS } from '../lib/habitTemplate'
 import { formatRemaining, isTimerEnded, timerRemainingMs } from '../lib/timer'
 import { isDesktop } from '../lib/storage'
 import { isAndroid } from '../lib/native'
@@ -94,6 +95,9 @@ const TABS: { key: PanelTab; label: string; icon: string }[] = [
 ]
 
 const ACTIVITY_EMOJIS = ['📚', '⚽', '🪥', '🧹', '🎨', '🎹', '🏊', '🚴', '🧩', '🌱', '🍎', '🐶']
+const HABIT_TEMPLATE_DEFAULT_KEYS = HABIT_TEMPLATE_GROUPS.filter((group) => group.defaultSelected).flatMap(
+  (group) => group.items.map((item) => item.key)
+)
 
 function shiftMonth(month: string, delta: number): string {
   const [year, value] = month.split('-').map(Number)
@@ -140,6 +144,8 @@ export default function ParentPanel({
   const [ledgerOpen, setLedgerOpen] = useState(false)
   const [childDraft, setChildDraft] = useState<Child | null>(null)
   const [activityDraft, setActivityDraft] = useState<Activity | null>(null)
+  const [habitTemplateOpen, setHabitTemplateOpen] = useState(false)
+  const [habitTemplatePicked, setHabitTemplatePicked] = useState<string[]>([])
   const [workDraft, setWorkDraft] = useState<Activity | null>(null)
   const [ruleDraft, setRuleDraft] = useState<BadgeRule | null>(null)
   const [ruleLevels, setRuleLevels] = useState('')
@@ -231,6 +237,16 @@ export default function ParentPanel({
     if (miDeviceId || miDevices.length !== 1) return
     actions.updateMi({ deviceId: miDevices[0].id, deviceName: miDevices[0].name })
   }, [miDeviceId, miDevices, actions])
+
+  // 勋章等级页需要按孩子展示轮次进度，集中计算避免每行重复统计
+  const badgeProgressByChild = useMemo(() => {
+    const map = new Map<string, Map<string, ReturnType<typeof getBadgeProgress>[number]>>()
+    if (!data) return map
+    for (const child of data.children) {
+      map.set(child.id, new Map(getBadgeProgress(data, child.id).map((item) => [item.rule.id, item])))
+    }
+    return map
+  }, [data])
 
   if (!data || !activeChild) return null
 
@@ -487,6 +503,22 @@ export default function ParentPanel({
       actions.showToast(`每周目标需在 1～21 次之间，已调整为 ${weeklyGoal} 次`)
     }
     setActivityDraft(null)
+  }
+
+  const openHabitTemplate = () => {
+    setHabitTemplatePicked([...HABIT_TEMPLATE_DEFAULT_KEYS])
+    setHabitTemplateOpen(true)
+  }
+
+  const toggleHabitTemplateItem = (key: string) => {
+    setHabitTemplatePicked((picked) =>
+      picked.includes(key) ? picked.filter((item) => item !== key) : [...picked, key]
+    )
+  }
+
+  const confirmHabitTemplate = () => {
+    actions.applyHabitTemplate(habitTemplatePicked)
+    setHabitTemplateOpen(false)
   }
 
   const openRuleEditor = (rule: BadgeRule) => {
@@ -1188,22 +1220,32 @@ export default function ParentPanel({
                 <h3>课外打卡项目</h3>
                 <p>行为型（阅读、运动、习惯、家务、才艺）与作品型（动手创造）共用打卡与勋章</p>
               </div>
-              <button
-                type="button"
-                className="btn btn-primary small"
-                onClick={() =>
-                  setActivityDraft({
-                    id: '',
-                    name: '',
-                    emoji: '🏃',
-                    category: 'sport',
-                    type: 'behavior',
-                    weeklyGoal: 3
-                  })
-                }
-              >
-                + 添加项目
-              </button>
+              <div className="panel-section-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary small"
+                  data-testid="open-habit-template"
+                  onClick={openHabitTemplate}
+                >
+                  套用模板
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary small"
+                  onClick={() =>
+                    setActivityDraft({
+                      id: '',
+                      name: '',
+                      emoji: '🏃',
+                      category: 'sport',
+                      type: 'behavior',
+                      weeklyGoal: 3
+                    })
+                  }
+                >
+                  + 添加项目
+                </button>
+              </div>
             </div>
 
             <ul className="manage-list">
@@ -1420,6 +1462,32 @@ export default function ParentPanel({
                       {' · '}
                       每次 {TIER_MEDALS[rule.tier]} 枚
                     </span>
+                    {rule.levels && rule.levels.length > 1 && rule.id.startsWith('rule_tpl_') && (
+                      <div className="rule-rounds">
+                        {data.children.map((child) => {
+                          const progress = badgeProgressByChild.get(child.id)?.get(rule.id)
+                          const maxed = Boolean(progress?.earned && progress.level >= progress.maxLevel)
+                          return (
+                            <span key={child.id} className="rule-round">
+                              <span>
+                                {child.avatar} {child.name} · Lv.{progress?.level ?? 1}/
+                                {progress?.maxLevel ?? rule.levels!.length}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn-ghost small"
+                                data-testid={`restart-badge-${rule.id}-${child.id}`}
+                                disabled={!maxed}
+                                title={maxed ? '清空本轮等级并开启新一轮，勋章余额保留' : '满级后才能重新开始'}
+                                onClick={() => actions.restartBadge(rule.id, child.id)}
+                              >
+                                {maxed ? '满级重新开始' : '未满级'}
+                              </button>
+                            </span>
+                          )
+                        })}
+                      </div>
+                    )}
                   </div>
                   <div className="manage-actions">
                     <button
@@ -2718,6 +2786,74 @@ export default function ParentPanel({
               >
                 {item}
               </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+
+      {habitTemplateOpen && (
+        <Modal
+          title="生活自理与作息模板"
+          wide
+          onClose={() => setHabitTemplateOpen(false)}
+          footer={
+            <>
+              <span className="common-goal-count" data-testid="habit-template-count">
+                已选 {habitTemplatePicked.length} 项
+              </span>
+              <button type="button" className="btn btn-ghost" onClick={() => setHabitTemplateOpen(false)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-testid="habit-template-confirm"
+                disabled={habitTemplatePicked.length === 0}
+                onClick={confirmHabitTemplate}
+              >
+                一键添加已选 {habitTemplatePicked.length} 项
+              </button>
+            </>
+          }
+        >
+          <div data-testid="habit-template-modal">
+            <p className="form-hint">
+              适合小学中高年级；所有孩子共用项目，每个孩子的打卡和勋章进度分别累计。
+            </p>
+            <p className="form-hint">
+              只添加打卡庆祝和进阶勋章，不添加任何奖励兑换项。勋章按累计次数升级，漏打不会清零；满级后可在「勋章规则」开启新一轮。
+            </p>
+            {HABIT_TEMPLATE_GROUPS.map((group) => (
+              <section key={group.key} className="common-goal-group" data-testid={`habit-template-group-${group.key}`}>
+                <div className="common-goal-group-head">
+                  <strong>{group.label}</strong>
+                  <span className="common-goal-meta">{group.defaultSelected ? '基础 · 默认勾选' : '扩展 · 按需勾选'}</span>
+                </div>
+                <div className="common-goal-list">
+                  {group.items.map((item) => {
+                    const picked = habitTemplatePicked.includes(item.key)
+                    return (
+                      <label key={item.key} className={`common-goal-item ${picked ? 'picked' : ''}`}>
+                        <input
+                          type="checkbox"
+                          data-testid={`habit-template-item-${item.key}`}
+                          checked={picked}
+                          onChange={() => toggleHabitTemplateItem(item.key)}
+                        />
+                        <span className="common-goal-emoji">{item.activity.emoji}</span>
+                        <span className="common-goal-body">
+                          <strong>{item.activity.name}</strong>
+                          <span>{item.criterion}</span>
+                          <span>
+                            {item.badge.name} · 铜 / 银 / 金 / 彩：{item.badge.levels?.join(' / ')} 次（累计）
+                          </span>
+                        </span>
+                        <span className="common-goal-meta">每周 {item.activity.weeklyGoal} 次</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </section>
             ))}
           </div>
         </Modal>

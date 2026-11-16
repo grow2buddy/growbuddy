@@ -21,12 +21,13 @@ import type {
   TimerSettings,
   WorkImage
 } from '@shared/types'
-import { balanceOf, revokeUnsupportedAwards, syncAwards } from './lib/badges'
+import { balanceOf, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './lib/badges'
 import { undoCheckinInData } from './lib/checkins'
 import { deviceEmoji, LEDGER_DIRECTIONS, LEDGER_NOTE_LIMIT } from './lib/constants'
 import { nowISO, todayKey, uid } from './lib/date'
 import { findLedgerTriggerActivity } from './lib/ledger'
 import { goalCoversDate, pushGoalProgress } from './lib/goals'
+import { mergeHabitTemplate } from './lib/habitTemplate'
 import { isRewardSoldOut, redeemStock, restoreStock } from './lib/rewards'
 import { playTimerEndSound, playTimerWarningSound } from './lib/sound'
 import { createEmptyData, createSeedData } from './lib/seed'
@@ -81,6 +82,8 @@ interface Actions {
   switchChild: (id: string) => void
   saveActivity: (activity: Activity) => void
   archiveActivity: (id: string) => void
+  applyHabitTemplate: (selectedKeys: string[]) => void
+  restartBadge: (ruleId: string, childId: string) => void
   saveGoal: (goal: Goal, badge?: { name: string; emoji: string }) => void
   addGoals: (goals: Goal[]) => void
   deleteGoal: (id: string) => void
@@ -817,6 +820,51 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
+  const applyHabitTemplate = useCallback(
+    (selectedKeys: string[]) => {
+      const current = dataRef.current
+      if (!current) return
+      if (selectedKeys.length === 0) {
+        setToast('请先选择要添加的打卡项目')
+        return
+      }
+      const merged = mergeHabitTemplate(current, selectedKeys)
+      commit(
+        syncAwards({
+          ...current,
+          activities: merged.activities,
+          rules: merged.rules
+        }).data
+      )
+      const summary = [
+        merged.addedActivities > 0 ? `新增 ${merged.addedActivities} 个项目` : '',
+        merged.restoredActivities > 0 ? `恢复 ${merged.restoredActivities} 个项目` : '',
+        merged.addedRules > 0 ? `新增 ${merged.addedRules} 条勋章规则` : '',
+        merged.upgradedRules > 0 ? `${merged.upgradedRules} 条勋章补上第 4 级` : ''
+      ].filter(Boolean)
+      setToast(summary.length > 0 ? `模板已套用：${summary.join('，')}` : '所选项目和勋章已存在，未重复添加')
+    },
+    [commit]
+  )
+
+  const restartBadge = useCallback(
+    (ruleId: string, childId: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const result = restartBadgeRound(current, childId, ruleId)
+      if (!result) {
+        setToast('该勋章还没有满级，暂时不能重新开始')
+        return
+      }
+      commit(syncAwards(result.data).data)
+      const child = current.children.find((item) => item.id === childId)
+      setToast(
+        `${child?.name ?? '孩子'}已开启第 ${result.round} 轮，保留 ${result.preserved} 枚已得勋章`
+      )
+    },
+    [commit]
+  )
+
   const saveGoal = useCallback(
     (goal: Goal, badge?: { name: string; emoji: string }) => {
       const current = dataRef.current
@@ -1376,6 +1424,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       switchChild,
       saveActivity,
       archiveActivity,
+      applyHabitTemplate,
+      restartBadge,
       saveGoal,
       addGoals,
       deleteGoal,
@@ -1418,6 +1468,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       switchChild,
       saveActivity,
       archiveActivity,
+      applyHabitTemplate,
+      restartBadge,
       saveGoal,
       addGoals,
       deleteGoal,

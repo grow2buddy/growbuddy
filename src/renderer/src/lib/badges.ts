@@ -1,4 +1,4 @@
-import type { Activity, AppData, BadgeAward, BadgeRule, BadgeTier, WorkGroup } from '@shared/types'
+import type { Activity, AppData, BadgeAward, BadgeRound, BadgeRule, BadgeTier, WorkGroup } from '@shared/types'
 import { TIER_MEDALS, TIER_ORDER } from './constants'
 import { addDays, endOfMonth, monthKey, startOfMonth, startOfWeek, todayKey, uid, weekDates } from './date'
 
@@ -233,6 +233,78 @@ function levelTier(base: BadgeTier, level: number): BadgeTier {
 
 function awardKey(award: Pick<BadgeAward, 'childId' | 'ruleId' | 'period' | 'level'>): string {
   return `${award.childId}|${award.ruleId}|${award.period ?? ''}|${award.level ?? 1}`
+}
+
+/** 多级勋章本轮的累计基线；没有重新开始过时为 0 */
+export function badgeRoundBaseline(data: AppData, childId: string, ruleId: string): number {
+  let baseline = 0
+  for (const item of data.badgeRounds ?? []) {
+    if (item.childId === childId && item.ruleId === ruleId) {
+      baseline = Math.max(baseline, item.baseline)
+    }
+  }
+  return baseline
+}
+
+/** 本轮进度 = 累计值 - 重新开始时的基线 */
+function roundValue(value: number, baseline: number): number {
+  return Math.max(0, value - baseline)
+}
+
+/**
+ * 满级后重新开始：清空本轮等级勋章，用勋章调整保留已得余额，并记录新的累计基线。
+ * 只对模板生成的单项目累计勋章生效；未满级或规则不匹配时返回 null。
+ */
+export function restartBadgeRound(
+  data: AppData,
+  childId: string,
+  ruleId: string
+): { data: AppData; preserved: number; round: number } | null {
+  const rule = data.rules.find((item) => item.id === ruleId)
+  if (!rule || !rule.enabled || rule.type !== 'activity') return null
+  if (!rule.levels || rule.levels.length < 2) return null
+  if (!rule.id.startsWith('rule_tpl_')) return null
+
+  const cleared = data.awards.filter((award) => award.childId === childId && award.ruleId === ruleId)
+  const maxLevel = rule.levels.length
+  const earnedLevel = cleared.reduce((max, award) => Math.max(max, award.level ?? 1), 0)
+  if (earnedLevel < maxLevel) return null
+
+  const preserved = cleared.reduce((sum, award) => sum + (award.medals ?? 1), 0)
+  const baseline = ruleValue(rule, computeMetrics(data, childId))
+  const at = new Date().toISOString()
+  const rounds = data.badgeRounds ?? []
+  const current = rounds.find((item) => item.childId === childId && item.ruleId === ruleId)
+  const round = (current?.round ?? 1) + 1
+  const nextRound: BadgeRound = current
+    ? { ...current, round, baseline, at }
+    : { id: uid('round'), childId, ruleId, round, baseline, at }
+
+  return {
+    data: {
+      ...data,
+      awards: data.awards.filter((award) => award.childId !== childId || award.ruleId !== ruleId),
+      medalAdjustments:
+        preserved > 0
+          ? [
+              ...data.medalAdjustments,
+              {
+                id: uid('adj'),
+                childId,
+                amount: preserved,
+                reason: `「${rule.name}」满级重新开始，保留已有勋章`,
+                at,
+                by: 'parent' as const
+              }
+            ]
+          : data.medalAdjustments,
+      badgeRounds: current
+        ? rounds.map((item) => (item.id === current.id ? nextRound : item))
+        : [...rounds, nextRound]
+    },
+    preserved,
+    round
+  }
 }
 
 function unitFor(type: BadgeRule['type']): string {
@@ -547,7 +619,11 @@ export function getBadgeProgress(data: AppData, childId: string): BadgeProgress[
       const value = ruleValue(rule, metrics, stats)
 
       if (rule.levels?.length) {
-        const progress = levelProgress(rule, value, awards)
+        const progress = levelProgress(
+          rule,
+          roundValue(value, badgeRoundBaseline(data, childId, rule.id)),
+          awards
+        )
         return {
           rule,
           earned,
@@ -609,7 +685,7 @@ export function syncAwards(data: AppData): { data: AppData; newAwards: BadgeAwar
 
       if (rule.levels?.length) {
         const levels = [...rule.levels].sort((a, b) => a - b)
-        const value = ruleValue(rule, metrics)
+        const value = roundValue(ruleValue(rule, metrics), badgeRoundBaseline(data, child.id, rule.id))
         for (let index = 0; index < levels.length; index += 1) {
           const level = index + 1
           const key = awardKey({ childId: child.id, ruleId: rule.id, level })

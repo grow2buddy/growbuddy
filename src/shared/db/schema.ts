@@ -114,6 +114,15 @@ export const COLLECTIONS: CollectionSpec[] = [
     }
   },
   {
+    key: 'badgeRounds',
+    spec: {
+      name: 'badge_rounds',
+      columns: ['id', 'childId', 'ruleId', 'round', 'baseline', 'at'],
+      jsonColumns: [],
+      boolColumns: []
+    }
+  },
+  {
     key: 'rewards',
     spec: {
       name: 'rewards',
@@ -227,6 +236,10 @@ export const SCHEMA_STATEMENTS: string[] = [
     "id" TEXT PRIMARY KEY, "childId" TEXT, "ruleId" TEXT, "date" TEXT, "at" TEXT,
     "period" TEXT, "level" INTEGER, "medals" INTEGER
   )`,
+  `CREATE TABLE IF NOT EXISTS "badge_rounds" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "ruleId" TEXT, "round" INTEGER,
+    "baseline" INTEGER, "at" TEXT
+  )`,
   `CREATE TABLE IF NOT EXISTS "rewards" (
     "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "type" TEXT, "cost" INTEGER,
     "device" TEXT, "minutes" INTEGER, "category" TEXT, "stock" INTEGER, "archived" INTEGER
@@ -252,6 +265,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS "idx_checkins_activity" ON "checkins" ("activityId")`,
   `CREATE INDEX IF NOT EXISTS "idx_ledger_child_date" ON "ledger" ("childId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_awards_child_rule" ON "awards" ("childId", "ruleId")`,
+  `CREATE INDEX IF NOT EXISTS "idx_badge_rounds_child_rule" ON "badge_rounds" ("childId", "ruleId")`,
   `CREATE INDEX IF NOT EXISTS "idx_redemptions_child" ON "redemptions" ("childId")`,
   `CREATE INDEX IF NOT EXISTS "idx_goals_child_status" ON "goals" ("childId", "status")`,
   `CREATE INDEX IF NOT EXISTS "idx_timers_status" ON "timers" ("status")`

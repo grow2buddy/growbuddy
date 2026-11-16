@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Page } from 'playwright-core'
 import {
   cleanup,
   closeApp,
@@ -22,6 +23,13 @@ async function startWithFixture(label: string, mutate?: (data: Record<string, an
   await seedJson(dir, data)
   const launched = await launchOrSkip(dir, label)
   return { dir, data, launched }
+}
+
+async function openParentPanel(page: Page): Promise<void> {
+  await page.keyboard.press('Control+Shift+P')
+  await page.locator('.pin-panel').waitFor({ state: 'visible', timeout: 15_000 })
+  await enterPin(page, '1234')
+  await page.getByTestId('parent-panel').waitFor({ state: 'visible', timeout: 15_000 })
 }
 
 describe('核心功能端到端', () => {
@@ -176,6 +184,250 @@ describe('核心功能端到端', () => {
       await enterPin(page, '1234')
       await page.getByTestId('parent-panel').waitFor({ state: 'visible', timeout: 15_000 })
       await closeApp(app)
+    } finally {
+      await cleanup(dir)
+    }
+  })
+
+  it('生活习惯模板：双孩子进度独立、重复套用幂等、扩展与重启持久化', async () => {
+    const { dir, data, launched } = await startWithFixture('生活习惯模板', (fixture) => {
+      fixture.children.push({
+        id: 'c2',
+        name: '小舟',
+        avatar: '🐳',
+        color: 'sky',
+        createdAt: '2026-01-01T00:00:00.000Z'
+      })
+    })
+    if (!launched) {
+      await cleanup(dir)
+      return
+    }
+
+    const initialActivities = data.activities.length
+    const initialRules = data.rules.length
+    const initialRewards = data.rewards.length
+    const initialCheckins = data.checkins.length
+    const basicKeys = ['bed', 'vitd', 'desk', 'bag', 'sleep']
+    const extensionKeys = ['wake', 'clothes', 'table_set', 'table_clear', 'eye', 'trash', 'laundry']
+
+    try {
+      const { app, page } = launched
+      await waitForHome(page)
+      await openParentPanel(page)
+      await page.locator('.panel-tab').filter({ hasText: '打卡项目' }).click()
+      await page.getByTestId('open-habit-template').click()
+      await page.getByTestId('habit-template-modal').waitFor({ state: 'visible' })
+
+      for (const key of basicKeys) {
+        expect(await page.getByTestId(`habit-template-item-${key}`).isChecked()).toBe(true)
+      }
+      for (const key of extensionKeys) {
+        expect(await page.getByTestId(`habit-template-item-${key}`).isChecked()).toBe(false)
+      }
+      expect(await page.getByTestId('habit-template-count').textContent()).toContain('已选 5 项')
+      expect(await page.getByTestId('habit-template-modal').textContent()).toContain('不添加任何奖励兑换项')
+
+      const lastItem = page.getByTestId('habit-template-item-laundry')
+      await lastItem.scrollIntoViewIfNeeded()
+      await lastItem.check()
+      expect(await page.getByTestId('habit-template-count').textContent()).toContain('已选 6 项')
+      await lastItem.uncheck()
+      for (const key of basicKeys) {
+        await page.getByTestId(`habit-template-item-${key}`).uncheck()
+      }
+      expect(await page.getByTestId('habit-template-count').textContent()).toContain('已选 0 项')
+      expect(await page.getByTestId('habit-template-confirm').isDisabled()).toBe(true)
+      for (const key of basicKeys) {
+        await page.getByTestId(`habit-template-item-${key}`).check()
+      }
+      expect(await page.getByTestId('habit-template-count').textContent()).toContain('已选 5 项')
+      await page.getByTestId('habit-template-confirm').click()
+
+      const activityList = page.locator('.manage-list')
+      await activityList.getByText('21点前就寝', { exact: true }).waitFor({ state: 'visible' })
+      for (const name of ['床铺整理', '每天吃维D', '整理书桌', '整理书包', '21点前就寝']) {
+        expect(await activityList.textContent()).toContain(name)
+      }
+      await page.locator('.panel-tab').filter({ hasText: '勋章规则' }).click()
+      const ruleList = page.locator('.manage-list')
+      for (const name of ['床铺小能手', '健康小卫士', '书桌小管家', '书包小管家', '准时晚安星']) {
+        expect(await ruleList.textContent()).toContain(name)
+      }
+
+      await settle(page)
+      await closeApp(app)
+      expect(countTable(dir, 'activities')).toBe(initialActivities + 5)
+      expect(countTable(dir, 'rules')).toBe(initialRules + 5)
+      expect(countTable(dir, 'rewards')).toBe(initialRewards)
+      expect(countTable(dir, 'checkins')).toBe(initialCheckins)
+
+      const second = await launchOrSkip(dir, '生活习惯模板双孩子验证')
+      const secondPage = second.page
+      await waitForHome(secondPage)
+      for (const key of basicKeys) {
+        await secondPage.getByTestId(`task-act_tpl_${key}`).waitFor({ state: 'visible' })
+      }
+
+      await secondPage.locator('.child-chip').filter({ hasText: '小舟' }).click()
+      for (const key of basicKeys) {
+        await secondPage.getByTestId(`task-act_tpl_${key}`).waitFor({ state: 'visible' })
+      }
+
+      await secondPage.locator('.child-chip').filter({ hasText: '小满' }).click()
+      await secondPage.getByTestId('task-act_tpl_bed').click()
+      await dismissCelebration(secondPage)
+      expect(await secondPage.getByTestId('task-act_tpl_bed').textContent()).toContain('今天完成啦')
+
+      await secondPage.locator('.child-chip').filter({ hasText: '小舟' }).click()
+      expect(await secondPage.getByTestId('task-act_tpl_bed').textContent()).not.toContain('今天完成啦')
+
+      await openParentPanel(secondPage)
+      await secondPage.locator('.panel-tab').filter({ hasText: '打卡项目' }).click()
+      await secondPage.getByTestId('open-habit-template').click()
+      await secondPage.getByTestId('habit-template-confirm').click()
+      await secondPage.locator('.toast').waitFor({ state: 'visible' })
+      expect(await secondPage.locator('.toast').textContent()).toContain('未重复添加')
+
+      await secondPage.getByTestId('open-habit-template').click()
+      expect(await secondPage.getByTestId('habit-template-item-clothes').isChecked()).toBe(false)
+      expect(await secondPage.getByTestId('habit-template-item-eye').isChecked()).toBe(false)
+      await secondPage.getByTestId('habit-template-item-clothes').check()
+      await secondPage.getByTestId('habit-template-item-eye').check()
+      expect(await secondPage.getByTestId('habit-template-count').textContent()).toContain('已选 7 项')
+      await secondPage.getByTestId('habit-template-confirm').click()
+      await secondPage.locator('.manage-list').getByText('准备明日衣物', { exact: true }).waitFor({ state: 'visible' })
+      await secondPage.locator('.manage-list').getByText('学习后远眺护眼', { exact: true }).waitFor({ state: 'visible' })
+
+      await settle(secondPage)
+      await closeApp(second.app)
+      expect(countTable(dir, 'activities')).toBe(initialActivities + 7)
+      expect(countTable(dir, 'rules')).toBe(initialRules + 7)
+      expect(countTable(dir, 'rewards')).toBe(initialRewards)
+      expect(countTable(dir, 'checkins')).toBe(initialCheckins + 1)
+      const bedCheckins = readDbRows<{ childId: string }>(
+        dir,
+        'SELECT "childId" FROM "checkins" WHERE "activityId" = ?',
+        ['act_tpl_bed']
+      )
+      expect(bedCheckins).toEqual([{ childId: 'c1' }])
+
+      const third = await launchOrSkip(dir, '生活习惯模板重启验证')
+      await waitForHome(third.page)
+      await third.page.locator('.child-chip').filter({ hasText: '小满' }).click()
+      expect(await third.page.getByTestId('task-act_tpl_bed').textContent()).toContain('今天完成啦')
+      await third.page.getByTestId('task-act_tpl_clothes').waitFor({ state: 'visible' })
+      await third.page.getByTestId('task-act_tpl_eye').waitFor({ state: 'visible' })
+      await settle(third.page)
+      await closeApp(third.app)
+      expect(countTable(dir, 'activities')).toBe(initialActivities + 7)
+      expect(countTable(dir, 'rules')).toBe(initialRules + 7)
+      expect(countTable(dir, 'checkins')).toBe(initialCheckins + 1)
+    } finally {
+      await cleanup(dir)
+    }
+  })
+
+  it('满级重新开始：保留勋章余额并开启新一轮', async () => {
+    const { dir, launched } = await startWithFixture('满级重新开始', (fixture) => {
+      fixture.activities.push({
+        id: 'act_tpl_bed',
+        name: '床铺整理',
+        emoji: '🛏️',
+        category: 'chores',
+        type: 'behavior',
+        weeklyGoal: 7
+      })
+      fixture.rules.push({
+        id: 'rule_tpl_bed',
+        name: '床铺小能手',
+        emoji: '🛏️',
+        description: '累计完成「床铺整理」',
+        type: 'activity',
+        threshold: 7,
+        activityId: 'act_tpl_bed',
+        levels: [7, 21, 60, 120],
+        tier: 'bronze',
+        enabled: true
+      })
+      fixture.checkins.push(
+        ...Array.from({ length: 120 }, (_, index) => {
+          const date = new Date(2026, 0, 1 + index)
+          const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+            date.getDate()
+          ).padStart(2, '0')}`
+          return {
+            id: `ck_bed_${index}`,
+            childId: 'c1',
+            activityId: 'act_tpl_bed',
+            date: key,
+            at: `${key}T08:00:00.000Z`,
+            by: 'child'
+          }
+        })
+      )
+    })
+    if (!launched) {
+      await cleanup(dir)
+      return
+    }
+
+    try {
+      const { app, page } = launched
+      await waitForHome(page)
+      // 触发一次打卡让既有累计记录同步出四枚等级勋章
+      await page.getByTestId('task-act_read').click()
+      await dismissCelebration(page)
+      await settle(page)
+
+      await openParentPanel(page)
+      await page.locator('.panel-tab').filter({ hasText: '勋章规则' }).click()
+      const restartButton = page.getByTestId('restart-badge-rule_tpl_bed-c1')
+      await restartButton.waitFor({ state: 'visible', timeout: 15_000 })
+      expect(await restartButton.isDisabled()).toBe(false)
+      await restartButton.click()
+      await page.locator('.toast').waitFor({ state: 'visible' })
+      expect(await page.locator('.toast').textContent()).toContain('第 2 轮')
+      await settle(page)
+      await closeApp(app)
+
+      expect(
+        readDbRows<{ count: number }>(
+          dir,
+          `SELECT COUNT(*) AS "count" FROM "awards" WHERE "ruleId" = 'rule_tpl_bed'`
+        )[0].count
+      ).toBe(0)
+      const rounds = readDbRows<{ round: number; baseline: number }>(
+        dir,
+        `SELECT "round", "baseline" FROM "badge_rounds" WHERE "ruleId" = 'rule_tpl_bed'`
+      )
+      expect(rounds).toEqual([{ round: 2, baseline: 120 }])
+      const adjustments = readDbRows<{ amount: number }>(
+        dir,
+        `SELECT "amount" FROM "medal_adjustments" WHERE "childId" = 'c1'`
+      )
+      expect(adjustments.filter((item) => item.amount === 11)).toHaveLength(1)
+
+      const restarted = await launchOrSkip(dir, '满级重新开始后重启')
+      if (!restarted) return
+
+      await waitForHome(restarted.page)
+      await openParentPanel(restarted.page)
+      await restarted.page.locator('.panel-tab').filter({ hasText: '勋章规则' }).click()
+      const again = restarted.page.getByTestId('restart-badge-rule_tpl_bed-c1')
+      await again.waitFor({ state: 'visible', timeout: 15_000 })
+      expect(await again.isDisabled()).toBe(true)
+      expect(await again.textContent()).toContain('未满级')
+      expect(await restarted.page.locator('.rule-round').first().textContent()).toContain('Lv.1/4')
+      await settle(restarted.page)
+      await closeApp(restarted.app)
+      expect(countTable(dir, 'badge_rounds')).toBe(1)
+      expect(
+        readDbRows<{ count: number }>(
+          dir,
+          `SELECT COUNT(*) AS "count" FROM "awards" WHERE "ruleId" = 'rule_tpl_bed'`
+        )[0].count
+      ).toBe(0)
     } finally {
       await cleanup(dir)
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AppData, BadgeAward, BadgeRule, Checkin, LedgerEntry } from '@shared/types'
-import { balanceOf, getBadgeProgress, revokeUnsupportedAwards, syncAwards } from './badges'
+import { balanceOf, badgeRoundBaseline, getBadgeProgress, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './badges'
 import { addDays, dateKey, monthKey, startOfWeek, todayKey, weekDates } from './date'
 import { DEFAULT_SETTINGS, DEFAULT_TIMER_PRESETS } from './seed'
 
@@ -518,5 +518,93 @@ describe('勋章余额与一次性规则', () => {
     expect(first.newAwards[0].level).toBe(1)
     expect(first.newAwards[0].medals).toBe(2)
     expect(syncAwards(first.data).newAwards).toHaveLength(0)
+  })
+})
+
+describe('多级勋章满级后重新开始', () => {
+  const rule = makeRule({
+    id: 'rule_tpl_bed',
+    name: '床铺小能手',
+    type: 'activity',
+    activityId: 'act_read',
+    threshold: 2,
+    levels: [2, 4, 6, 8],
+    tier: 'bronze'
+  })
+
+  function history(count: number, offset = 0): Checkin[] {
+    return Array.from({ length: count }, (_, index) =>
+      makeCheckin(`ck_${offset + index}`, addDays(todayKey(), -(offset + index)))
+    )
+  }
+
+  it('满级前不允许重新开始', () => {
+    const synced = syncAwards(makeData({ rules: [rule], checkins: history(6) }))
+    expect(synced.newAwards.map((award) => award.level)).toEqual([1, 2, 3])
+    expect(restartBadgeRound(synced.data, CHILD, rule.id)).toBeNull()
+  })
+
+  it('满级后重新开始：清空等级、保留勋章余额并记录基线', () => {
+    const synced = syncAwards(makeData({ rules: [rule], checkins: history(8) }))
+    expect(synced.newAwards.map((award) => award.medals)).toEqual([1, 2, 3, 5])
+    const before = balanceOf(synced.data, CHILD)
+
+    const result = restartBadgeRound(synced.data, CHILD, rule.id)
+    expect(result).not.toBeNull()
+    expect(result!.round).toBe(2)
+    expect(result!.preserved).toBe(11)
+    expect(result!.data.awards.filter((award) => award.ruleId === rule.id)).toEqual([])
+    expect(balanceOf(result!.data, CHILD).balance).toBe(before.balance)
+    expect(badgeRoundBaseline(result!.data, CHILD, rule.id)).toBe(8)
+    expect(result!.data.badgeRounds).toEqual([
+      expect.objectContaining({ childId: CHILD, ruleId: rule.id, round: 2, baseline: 8 })
+    ])
+
+    const afterRestart = syncAwards(result!.data)
+    expect(afterRestart.newAwards).toEqual([])
+    const progress = getBadgeProgress(afterRestart.data, CHILD).find(
+      (item) => item.rule.id === rule.id
+    )!
+    expect(progress.current).toBe(0)
+    expect(progress.level).toBe(1)
+    expect(progress.earned).toBe(false)
+  })
+
+  it('新一轮重新累计并按同样阈值再次发章', () => {
+    const synced = syncAwards(makeData({ rules: [rule], checkins: history(8) }))
+    const round = restartBadgeRound(synced.data, CHILD, rule.id)!
+    const withNew = {
+      ...round.data,
+      checkins: [...round.data.checkins, ...history(2, 50)]
+    }
+
+    const next = syncAwards(withNew)
+    expect(next.newAwards).toHaveLength(1)
+    expect(next.newAwards[0]).toMatchObject({ ruleId: rule.id, level: 1, medals: 1 })
+    const progress = getBadgeProgress(next.data, CHILD).find((item) => item.rule.id === rule.id)!
+    expect(progress.current).toBe(2)
+    expect(progress.level).toBe(1)
+    expect(progress.earned).toBe(true)
+    expect(balanceOf(next.data, CHILD).balance).toBe(balanceOf(synced.data, CHILD).balance + 1)
+  })
+
+  it('非模板规则、停用规则和单级规则不受影响', () => {
+    const custom = makeRule({
+      id: 'rule_custom',
+      type: 'activity',
+      activityId: 'act_read',
+      levels: [2, 4, 6, 8]
+    })
+    const synced = syncAwards(makeData({ rules: [custom], checkins: history(8) }))
+    expect(synced.newAwards).toHaveLength(4)
+    expect(restartBadgeRound(synced.data, CHILD, custom.id)).toBeNull()
+
+    const disabled = { ...rule, enabled: false }
+    const disabledData = syncAwards(makeData({ rules: [disabled], checkins: history(8) }))
+    expect(restartBadgeRound(disabledData.data, CHILD, disabled.id)).toBeNull()
+
+    const single = makeRule({ id: 'rule_tpl_single', type: 'activity', activityId: 'act_read' })
+    const singleData = syncAwards(makeData({ rules: [single], checkins: history(8) }))
+    expect(restartBadgeRound(singleData.data, CHILD, single.id)).toBeNull()
   })
 })

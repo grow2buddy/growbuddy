@@ -140,6 +140,18 @@ export interface BadgeAward {
   medals?: number
 }
 
+/** 多级勋章的轮次：记录满级重新开始时的累计基线，新一轮从基线之后重新计数 */
+export interface BadgeRound {
+  id: string
+  childId: string
+  ruleId: string
+  /** 第几轮，从 1 开始；每次重新开始 +1 */
+  round: number
+  /** 本轮开始时的累计次数基线 */
+  baseline: number
+  at: string
+}
+
 export interface Reward {
   id: string
   name: string
@@ -403,6 +415,8 @@ export interface AppData {
   /** 孩子端快捷场景 */
   timerPresets: TimerPreset[]
   medalAdjustments: MedalAdjustment[]
+  /** 多级勋章重新开始的轮次记录 */
+  badgeRounds?: BadgeRound[]
   settings: Settings
   activeChildId: string | null
 }

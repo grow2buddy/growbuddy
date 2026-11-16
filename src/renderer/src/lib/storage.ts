@@ -351,6 +351,7 @@ export function normalizeData(input: AppData): AppData {
     ),
     timerPresets: normalizeTimerPresets(input.timerPresets),
     medalAdjustments: input.medalAdjustments ?? [],
+    badgeRounds: input.badgeRounds ?? [],
     settings: {
       parentPin: input.settings?.parentPin ?? DEFAULT_SETTINGS.parentPin,
       autoLaunch: input.settings?.autoLaunch ?? DEFAULT_SETTINGS.autoLaunch,

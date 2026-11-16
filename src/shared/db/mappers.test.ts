@@ -82,7 +82,8 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'actionError'
   ],
   timerPresets: ['id', 'title', 'emoji', 'minutes', 'action'],
-  medalAdjustments: ['id', 'childId', 'amount', 'reason', 'at', 'by']
+  medalAdjustments: ['id', 'childId', 'amount', 'reason', 'at', 'by'],
+  badgeRounds: ['id', 'childId', 'ruleId', 'round', 'baseline', 'at']
 }
 
 const fullEntities: Record<string, Record<string, unknown>> = {
@@ -229,6 +230,14 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     reason: '超时未关电视',
     at: '2026-01-05T12:00:00.000Z',
     by: 'parent'
+  },
+  badgeRounds: {
+    id: 'br1',
+    childId: 'c1',
+    ruleId: 'rule_tpl_bed',
+    round: 2,
+    baseline: 120,
+    at: '2026-01-06T12:00:00.000Z'
   }
 }
 

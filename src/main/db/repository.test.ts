@@ -206,6 +206,9 @@ function makeData(): AppData {
     medalAdjustments: [
       { id: 'ma1', childId: 'c1', amount: -2, reason: '超时未关电视', at: '2026-01-05T12:00:00.000Z', by: 'parent' }
     ],
+    badgeRounds: [
+      { id: 'br1', childId: 'c1', ruleId: 'r1', round: 2, baseline: 120, at: '2026-01-05T12:00:00.000Z' }
+    ],
     settings: DEFAULT_SETTINGS,
     activeChildId: 'c1'
   }
