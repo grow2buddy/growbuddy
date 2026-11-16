@@ -879,7 +879,7 @@ export default function ParentPanel({
   }
 
   return (
-    <div className="parent-panel">
+    <div className="parent-panel" data-testid="parent-panel">
       <header className="panel-head">
         <div className="panel-title">
           <span className="panel-icon">🧑‍🚀</span>

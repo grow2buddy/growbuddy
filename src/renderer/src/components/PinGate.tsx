@@ -78,7 +78,13 @@ export default function PinGate({ onSuccess, onClose, title = '家长验证' }: 
           {KEYS.map((key) => {
             if (key === 'clear') {
               return (
-                <button key={key} type="button" className="pin-key ghost" onClick={onClose}>
+                <button
+                  key={key}
+                  type="button"
+                  data-testid="pin-cancel"
+                  className="pin-key ghost"
+                  onClick={onClose}
+                >
                   取消
                 </button>
               )
@@ -88,6 +94,7 @@ export default function PinGate({ onSuccess, onClose, title = '家长验证' }: 
                 <button
                   key={key}
                   type="button"
+                  data-testid="pin-back"
                   className="pin-key ghost"
                   onClick={() => setValue((prev) => prev.slice(0, -1))}
                   aria-label="删除"
@@ -97,7 +104,13 @@ export default function PinGate({ onSuccess, onClose, title = '家长验证' }: 
               )
             }
             return (
-              <button key={key} type="button" className="pin-key" onClick={() => press(key)}>
+              <button
+                key={key}
+                type="button"
+                data-testid={`pin-key-${key}`}
+                className="pin-key"
+                onClick={() => press(key)}
+              >
                 {key}
               </button>
             )

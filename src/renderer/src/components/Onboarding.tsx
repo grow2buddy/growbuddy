@@ -32,6 +32,7 @@ export default function Onboarding() {
         <label className="form-field">
           <span>宝贝的小名</span>
           <input
+            data-testid="onboarding-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="例如：小星"
@@ -76,7 +77,12 @@ export default function Onboarding() {
           </div>
         </div>
 
-        <button type="button" className="btn btn-primary btn-big" onClick={submit}>
+        <button
+          type="button"
+          data-testid="onboarding-submit"
+          className="btn btn-primary btn-big"
+          onClick={submit}
+        >
           开始打卡 🚀
         </button>
         <p className="onboarding-hint">数据只保存在这台电脑上，不会上传网络</p>

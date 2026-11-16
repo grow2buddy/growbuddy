@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 10,
+  "children": [],
+  "activities": [
+    {
+      "id": "act_read",
+      "name": "亲子阅读",
+      "emoji": "📚",
+      "category": "reading",
+      "type": "behavior",
+      "weeklyGoal": 5
+    },
+    {
+      "id": "act_sport",
+      "name": "户外运动",
+      "emoji": "⚽",
+      "category": "sport",
+      "type": "behavior",
+      "weeklyGoal": 4
+    },
+    {
+      "id": "act_habit",
+      "name": "睡前刷牙",
+      "emoji": "🪥",
+      "category": "habit",
+      "type": "behavior",
+      "weeklyGoal": 7
+    },
+    {
+      "id": "act_chores",
+      "name": "整理房间",
+      "emoji": "🧹",
+      "category": "chores",
+      "type": "behavior",
+      "weeklyGoal": 3
+    }
+  ],
+  "goals": [],
+  "checkins": [],
+  "ledger": [],
+  "rules": [],
+  "awards": [],
+  "rewards": [],
+  "redemptions": [],
+  "timers": [],
+  "timerPresets": [],
+  "medalAdjustments": [],
+  "settings": {
+    "parentPin": "1234",
+    "autoLaunch": false,
+    "display": {
+      "enabled": false,
+      "weekdayStart": "16:30",
+      "holidayAllDay": true,
+      "holidays": [],
+      "idleMinutes": 0,
+      "carouselSeconds": 20,
+      "exitHoldSeconds": 3
+    },
+    "mi": {
+      "enabled": false,
+      "deviceId": "",
+      "deviceName": "",
+      "reminderEnabled": true,
+      "reminderTimes": ["19:30"],
+      "announceCheckin": true,
+      "announceBadge": true,
+      "announceGoal": true
+    },
+    "timer": {
+      "warnMinutes": 3,
+      "announce": true,
+      "autoOffTv": false,
+      "tvDeviceId": "",
+      "tvDeviceName": ""
+    }
+  },
+  "activeChildId": null
+}

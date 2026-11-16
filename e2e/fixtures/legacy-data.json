@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 9,
+  "children": [
+    {
+      "id": "c1",
+      "name": "小满",
+      "avatar": "🐣",
+      "color": "#ff8a3d",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "activities": [
+    {
+      "id": "act_read",
+      "name": "亲子阅读",
+      "emoji": "📚",
+      "category": "reading",
+      "type": "behavior",
+      "weeklyGoal": 5
+    },
+    {
+      "id": "act_draw",
+      "name": "画画",
+      "emoji": "🎨",
+      "category": "create",
+      "type": "work",
+      "group": "art",
+      "weeklyGoal": 3
+    }
+  ],
+  "goals": [
+    {
+      "id": "g1",
+      "childId": "c1",
+      "name": "读完 10 本书",
+      "category": "reading",
+      "startDate": "2026-01-01",
+      "endDate": "2026-12-31",
+      "target": 10,
+      "unit": "本",
+      "progress": 2,
+      "status": "active",
+      "milestones": [{ "id": "m1", "title": "过半", "at": 5 }],
+      "stepPerCheckin": 1,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-02T00:00:00.000Z",
+      "history": []
+    }
+  ],
+  "checkins": [
+    {
+      "id": "k1",
+      "childId": "c1",
+      "activityId": "act_draw",
+      "date": "2026-01-05",
+      "at": "2026-01-05T12:00:00.000Z",
+      "by": "child",
+      "note": "画了一只小猫",
+      "image": {
+        "path": "works/legacy.jpg",
+        "width": 800,
+        "height": 600,
+        "size": 20480,
+        "mime": "image/jpeg"
+      }
+    },
+    {
+      "id": "k2",
+      "childId": "c1",
+      "activityId": "act_read",
+      "date": "2026-01-06",
+      "at": "2026-01-06T12:00:00.000Z",
+      "by": "child",
+      "images": []
+    }
+  ],
+  "ledger": [
+    {
+      "id": "l1",
+      "childId": "c1",
+      "direction": "expense",
+      "amount": 1250,
+      "note": "买铅笔",
+      "date": "2026-01-05",
+      "at": "2026-01-05T12:00:00.000Z",
+      "by": "child"
+    }
+  ],
+  "rules": [
+    {
+      "id": "rule_read",
+      "name": "阅读达人",
+      "emoji": "🏅",
+      "description": "累计阅读",
+      "type": "activity",
+      "threshold": 1,
+      "activityId": "act_read",
+      "repeat": "daily",
+      "levels": [1, 3, 7, 15],
+      "enabled": true
+    }
+  ],
+  "awards": [
+    {
+      "id": "w1",
+      "childId": "c1",
+      "ruleId": "rule_read",
+      "date": "2026-01-05",
+      "at": "2026-01-05T12:00:00.000Z",
+      "period": "2026-01-05",
+      "level": 1,
+      "medals": 2
+    }
+  ],
+  "rewards": [
+    {
+      "id": "rw_screen",
+      "name": "看动画片",
+      "emoji": "📺",
+      "type": "screen",
+      "cost": 5,
+      "device": "电视",
+      "minutes": 30,
+      "category": "medium",
+      "stock": null
+    }
+  ],
+  "redemptions": [
+    {
+      "id": "d1",
+      "childId": "c1",
+      "reward": "看动画片",
+      "cost": 5,
+      "note": "周末兑换",
+      "date": "2026-01-05",
+      "at": "2026-01-05T12:00:00.000Z",
+      "rewardId": "rw_screen",
+      "type": "screen",
+      "device": "电视",
+      "minutes": 30,
+      "used": false
+    }
+  ],
+  "screenSessions": [
+    {
+      "id": "s1",
+      "childId": "c1",
+      "reward": "看动画片",
+      "device": "电视",
+      "minutes": 20,
+      "startedAt": "2026-01-05T12:00:00.000Z",
+      "endsAt": "2026-01-05T12:20:00.000Z",
+      "status": "running",
+      "source": "reward"
+    }
+  ],
+  "timerPresets": [{ "id": "p1", "title": "刷牙", "emoji": "🪥", "minutes": 3, "action": "none" }],
+  "medalAdjustments": [
+    {
+      "id": "ma1",
+      "childId": "c1",
+      "amount": -1,
+      "reason": "超时未关电视",
+      "at": "2026-01-05T12:00:00.000Z",
+      "by": "parent"
+    }
+  ],
+  "settings": {
+    "parentPin": "1234",
+    "autoLaunch": false,
+    "display": { "enabled": true, "carouselSeconds": 20, "holidays": [] },
+    "mi": { "enabled": false, "reminderTimes": ["08:00"] },
+    "screenTimer": {
+      "warnMinutes": 5,
+      "announce": true,
+      "autoOffTv": false,
+      "tvDeviceId": "",
+      "tvDeviceName": ""
+    }
+  },
+  "activeChildId": "c1"
+}

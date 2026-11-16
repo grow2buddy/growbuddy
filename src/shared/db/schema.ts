@@ -1,0 +1,265 @@
+import type { SqlDriver } from './driver'
+
+/** 单张实体表的列定义。列名与 AppData 里的字段名保持一致，减少映射出错 */
+export interface TableSpec {
+  /** 数据库表名 */
+  name: string
+  /** 列清单，顺序即 encodeRow 的参数顺序 */
+  columns: string[]
+  /** 需要 JSON 序列化的列 */
+  jsonColumns: string[]
+  /** 以 0/1 存储的布尔列 */
+  boolColumns: string[]
+}
+
+export interface CollectionSpec {
+  /** AppData 里对应的集合字段名 */
+  key: string
+  spec: TableSpec
+}
+
+/** 集合类表：每张表对应 AppData 的一个数组字段 */
+export const COLLECTIONS: CollectionSpec[] = [
+  {
+    key: 'children',
+    spec: { name: 'children', columns: ['id', 'name', 'avatar', 'color', 'createdAt'], jsonColumns: [], boolColumns: [] }
+  },
+  {
+    key: 'activities',
+    spec: {
+      name: 'activities',
+      columns: ['id', 'name', 'emoji', 'category', 'type', 'group', 'weeklyGoal', 'ledgerTrigger', 'archived'],
+      jsonColumns: [],
+      boolColumns: ['archived']
+    }
+  },
+  {
+    key: 'goals',
+    spec: {
+      name: 'goals',
+      columns: [
+        'id',
+        'childId',
+        'name',
+        'description',
+        'category',
+        'startDate',
+        'endDate',
+        'target',
+        'unit',
+        'progress',
+        'status',
+        'milestones',
+        'boundActivityId',
+        'stepPerCheckin',
+        'badgeRuleId',
+        'createdAt',
+        'updatedAt',
+        'completedAt',
+        'abandonedAt',
+        'history'
+      ],
+      jsonColumns: ['milestones', 'history'],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'checkins',
+    spec: {
+      name: 'checkins',
+      columns: ['id', 'childId', 'activityId', 'date', 'at', 'by', 'note', 'images', 'shared', 'sharedAt'],
+      jsonColumns: ['images'],
+      boolColumns: ['shared']
+    }
+  },
+  {
+    key: 'ledger',
+    spec: {
+      name: 'ledger',
+      columns: ['id', 'childId', 'direction', 'amount', 'note', 'date', 'at', 'by', 'activityId', 'checkinId'],
+      jsonColumns: [],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'rules',
+    spec: {
+      name: 'rules',
+      columns: [
+        'id',
+        'name',
+        'emoji',
+        'description',
+        'type',
+        'threshold',
+        'activityId',
+        'group',
+        'goalId',
+        'repeat',
+        'levels',
+        'tier',
+        'enabled'
+      ],
+      jsonColumns: ['levels'],
+      boolColumns: ['enabled']
+    }
+  },
+  {
+    key: 'awards',
+    spec: {
+      name: 'awards',
+      columns: ['id', 'childId', 'ruleId', 'date', 'at', 'period', 'level', 'medals'],
+      jsonColumns: [],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'rewards',
+    spec: {
+      name: 'rewards',
+      columns: ['id', 'name', 'emoji', 'type', 'cost', 'device', 'minutes', 'category', 'stock', 'archived'],
+      jsonColumns: [],
+      boolColumns: ['archived']
+    }
+  },
+  {
+    key: 'redemptions',
+    spec: {
+      name: 'redemptions',
+      columns: [
+        'id',
+        'childId',
+        'reward',
+        'cost',
+        'note',
+        'date',
+        'at',
+        'rewardId',
+        'type',
+        'device',
+        'minutes',
+        'used',
+        'usedAt'
+      ],
+      jsonColumns: [],
+      boolColumns: ['used']
+    }
+  },
+  {
+    key: 'timers',
+    spec: {
+      name: 'timers',
+      columns: [
+        'id',
+        'childId',
+        'title',
+        'emoji',
+        'minutes',
+        'startedAt',
+        'endsAt',
+        'status',
+        'source',
+        'createdBy',
+        'action',
+        'device',
+        'redemptionId',
+        'warnedAt',
+        'endedAt',
+        'actionResult',
+        'actionError'
+      ],
+      jsonColumns: [],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'timerPresets',
+    spec: {
+      name: 'timer_presets',
+      columns: ['id', 'title', 'emoji', 'minutes', 'action'],
+      jsonColumns: [],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'medalAdjustments',
+    spec: {
+      name: 'medal_adjustments',
+      columns: ['id', 'childId', 'amount', 'reason', 'at', 'by'],
+      jsonColumns: [],
+      boolColumns: []
+    }
+  }
+]
+
+/** 所有标识符统一加双引号，避免 group / repeat / by 等关键字冲突 */
+export const SCHEMA_STATEMENTS: string[] = [
+  `CREATE TABLE IF NOT EXISTS "meta" ("key" TEXT PRIMARY KEY, "value" TEXT)`,
+  `CREATE TABLE IF NOT EXISTS "settings" ("id" INTEGER PRIMARY KEY CHECK ("id" = 1), "data" TEXT)`,
+  `CREATE TABLE IF NOT EXISTS "children" (
+    "id" TEXT PRIMARY KEY, "name" TEXT, "avatar" TEXT, "color" TEXT, "createdAt" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "activities" (
+    "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "category" TEXT, "type" TEXT,
+    "group" TEXT, "weeklyGoal" INTEGER, "ledgerTrigger" TEXT, "archived" INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS "goals" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "name" TEXT, "description" TEXT,
+    "category" TEXT, "startDate" TEXT, "endDate" TEXT, "target" INTEGER, "unit" TEXT,
+    "progress" INTEGER, "status" TEXT, "milestones" TEXT, "boundActivityId" TEXT, "stepPerCheckin" INTEGER,
+    "badgeRuleId" TEXT, "createdAt" TEXT, "updatedAt" TEXT, "completedAt" TEXT,
+    "abandonedAt" TEXT, "history" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "checkins" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "activityId" TEXT, "date" TEXT, "at" TEXT,
+    "by" TEXT, "note" TEXT, "images" TEXT, "shared" INTEGER, "sharedAt" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "ledger" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "direction" TEXT, "amount" INTEGER, "note" TEXT,
+    "date" TEXT, "at" TEXT, "by" TEXT, "activityId" TEXT, "checkinId" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "rules" (
+    "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "description" TEXT, "type" TEXT,
+    "threshold" INTEGER, "activityId" TEXT, "group" TEXT, "goalId" TEXT, "repeat" TEXT,
+    "levels" TEXT, "tier" TEXT, "enabled" INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS "awards" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "ruleId" TEXT, "date" TEXT, "at" TEXT,
+    "period" TEXT, "level" INTEGER, "medals" INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS "rewards" (
+    "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "type" TEXT, "cost" INTEGER,
+    "device" TEXT, "minutes" INTEGER, "category" TEXT, "stock" INTEGER, "archived" INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS "redemptions" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "reward" TEXT, "cost" INTEGER, "note" TEXT,
+    "date" TEXT, "at" TEXT, "rewardId" TEXT, "type" TEXT, "device" TEXT, "minutes" INTEGER,
+    "used" INTEGER, "usedAt" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "timers" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "title" TEXT, "emoji" TEXT, "minutes" INTEGER,
+    "startedAt" TEXT, "endsAt" TEXT, "status" TEXT, "source" TEXT, "createdBy" TEXT,
+    "action" TEXT, "device" TEXT, "redemptionId" TEXT, "warnedAt" TEXT, "endedAt" TEXT,
+    "actionResult" TEXT, "actionError" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "timer_presets" (
+    "id" TEXT PRIMARY KEY, "title" TEXT, "emoji" TEXT, "minutes" INTEGER, "action" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "medal_adjustments" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "amount" INTEGER, "reason" TEXT, "at" TEXT, "by" TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS "idx_checkins_child_date" ON "checkins" ("childId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_checkins_activity" ON "checkins" ("activityId")`,
+  `CREATE INDEX IF NOT EXISTS "idx_ledger_child_date" ON "ledger" ("childId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_awards_child_rule" ON "awards" ("childId", "ruleId")`,
+  `CREATE INDEX IF NOT EXISTS "idx_redemptions_child" ON "redemptions" ("childId")`,
+  `CREATE INDEX IF NOT EXISTS "idx_goals_child_status" ON "goals" ("childId", "status")`,
+  `CREATE INDEX IF NOT EXISTS "idx_timers_status" ON "timers" ("status")`
+]
+
+/** 按顺序执行建表语句，可重复执行 */
+export async function ensureSchema(driver: SqlDriver): Promise<void> {
+  for (const statement of SCHEMA_STATEMENTS) {
+    await driver.run(statement)
+  }
+}

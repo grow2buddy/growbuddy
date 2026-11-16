@@ -270,6 +270,7 @@ export default function App() {
           <button
             key={item.key}
             type="button"
+            data-testid={`tab-${item.key}`}
             className={`tab-item ${tab === item.key ? 'active' : ''}`}
             onClick={() => setTab(item.key)}
             aria-current={tab === item.key}

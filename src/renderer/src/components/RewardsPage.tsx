@@ -281,6 +281,7 @@ export default function RewardsPage() {
                         <button
                           key={idea.id}
                           type="button"
+                          data-testid={`redeem-${idea.id}`}
                           className={className}
                           disabled={soldOut}
                           onClick={() => {
@@ -330,7 +331,7 @@ export default function RewardsPage() {
         {history.length === 0 ? (
           <div className="empty-card">还没有兑换记录。等勋章攒够了，来这里许下第一个心愿吧！</div>
         ) : (
-          <ul className="history-list">
+          <ul className="history-list" data-testid="redemption-list">
             {history.map((item) => {
               const isScreen = item.type === 'screen'
               const pending = isScreen && item.used === false
@@ -430,7 +431,12 @@ export default function RewardsPage() {
               <button type="button" className="btn btn-ghost" onClick={() => setFormOpen(false)}>
                 取消
               </button>
-              <button type="button" className="btn btn-primary" onClick={submit}>
+              <button
+                type="button"
+                data-testid="redeem-confirm"
+                className="btn btn-primary"
+                onClick={submit}
+              >
                 确认兑换
               </button>
             </>

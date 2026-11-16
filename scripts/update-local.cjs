@@ -23,7 +23,7 @@
  *   5. electron-builder --win 生成 NSIS 安装包
  *   6. 运行安装包 /S 静默安装（保留用户数据）
  *
- * 用户数据保存在 %APPDATA%\baobei-kuai-zhang-da\data.json，安装更新不会清除。
+ * 用户数据保存在 %APPDATA%\baobei-kuai-zhang-da\growup.db（SQLite），安装更新不会清除。
  */
 
 const HELP_TEXT = `宝贝快长大 — 本地安装更新脚本
@@ -49,7 +49,7 @@ const HELP_TEXT = `宝贝快长大 — 本地安装更新脚本
   6. 运行安装包 /S 静默安装（保留用户数据）
   7. 验证安装结果；若 NSIS 安装不完整，自动回退到快速覆盖模式
 
-用户数据保存在 %APPDATA%\\baobei-kuai-zhang-da\\data.json，安装更新不会清除。
+用户数据保存在 %APPDATA%\\baobei-kuai-zhang-da\\growup.db，安装更新不会清除。
 `
 
 const { execSync, spawnSync } = require('child_process')

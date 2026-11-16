@@ -2,7 +2,7 @@
 
 儿童课外打卡 + 勋章奖励的 Windows 桌面应用。面向小学生：大按钮、卡片、进度条和勋章插画，全部使用 emoji 与 CSS/SVG 自绘，不依赖网络图片和在线字体。
 
-技术栈：Electron + React + TypeScript + Vite，数据保存在本机 JSON 文件，electron-builder 打包 Windows 安装包。
+技术栈：Electron + React + TypeScript + Vite，数据保存在本机 SQLite 数据库（`growup.db`），electron-builder 打包 Windows 安装包。
 
 ## 功能
 
@@ -17,11 +17,13 @@
 - **成长看板（屏保模式）**：默认工作日 16:30 后自动全屏展示，周末与法定假期可全天展示，也支持电脑闲置自动进入。展示今日清单、连续天数、周进度、下一枚勋章进度和鼓励语；退出需长按按钮 + PIN 双保险。
 - **系统托盘**：关闭窗口默认收起到托盘，左键单击显示/隐藏主窗口；右键菜单可打开主界面、成长看板、切换开机自启或退出程序。有待使用屏幕时间券或今天未打卡时，托盘图标显示红点提醒。
 - **开机自启**：家长中心或托盘菜单均可开关（仅安装版生效）。开机后静默进入托盘，不弹主窗口和看板；重复启动会激活已有窗口。
-- **本地持久化**：所有数据写入本机 `data.json`，无需网络，重启后完整恢复。
+- **本地持久化**：所有数据写入本机 SQLite 数据库，无需网络，重启后完整恢复；旧版 `data.json` 会在首次启动时自动导入并备份。
 - **米家小爱音箱**：登录小米账号后可选择家里的小爱音箱，在设定的时间点提醒未打卡，孩子打卡成功、获得勋章、完成目标时实时播报。
 - **示例数据**：首次启动自带示例孩子、打卡记录与 12 枚勋章规则，可在设置中一键清空或恢复示例。
 
 ## 快速开始
+
+需要 Node.js ≥ 22.5（`node:sqlite` 单元测试与 better-sqlite3 版本要求）。
 
 ```bash
 npm install
@@ -47,7 +49,9 @@ npm run dev:web    # 纯浏览器预览：http://localhost:5180
 
 ```bash
 npm run typecheck  # 类型检查
+npm test           # 单元测试（含 SQLite 真实读写）
 npm run build      # 编译主进程 / preload / 渲染进程到 out/
+npm run test:ui    # 构建后启动 Electron 跑端到端 UI 测试
 npm run pack       # 免安装目录版，输出到 release/win-unpacked
 npm run dist       # NSIS 安装包，输出到 release/
 ```
@@ -99,7 +103,7 @@ npm run dist       # NSIS 安装包，输出到 release/
   - **添加场景**：选择图标、填写名称（最多 20 字）与时长（1–240 分钟），可选勾选「到点关闭电视」（需先在设置中选择米家电视）；
   - **编辑场景**：点列表项的「编辑」，表单会预填当前值，修改后点「保存修改」；
   - **删除场景**：点「删除」立即移除，孩子端同步隐藏。
-- **数据说明**：快捷场景保存在 `data.json` 的 `timerPresets` 中，随应用数据一起持久化；把场景全部删除后不会被默认场景重新覆盖，方便家长按需定制。
+- **数据说明**：快捷场景保存在数据库的 `timer_presets` 表中，随应用数据一起持久化；把场景全部删除后不会被默认场景重新覆盖，方便家长按需定制。
 
 ## 米家小爱音箱播报
 
@@ -113,18 +117,22 @@ npm run dist       # NSIS 安装包，输出到 release/
 
 ## 数据存储位置
 
-- 安装版 / Electron 开发模式：`%APPDATA%\baobei-kuai-zhang-da\data.json`
+- 安装版 / Electron 开发模式：`%APPDATA%\baobei-kuai-zhang-da\growup.db`（SQLite）
+- 旧版 JSON 迁移：首次启动若检测到 `data.json` 且数据库为空，会自动导入并改名为 `data.json.bak-<时间戳>`，不会覆盖原文件
+- 数据库损坏：无法打开时会改名为 `growup.db.broken-<时间戳>` 并自动重建空库
 - 米家登录凭证：`%APPDATA%\baobei-kuai-zhang-da\mi-auth.json`（仅本机）
-- 浏览器预览：localStorage，键名 `baobei-kuai-zhang-da:data:v1`
+- 浏览器预览：localStorage，键名 `baobei-kuai-zhang-da:data:v1`，桌面端不可用时自动降级
 
-写入采用临时文件 + 重命名的方式，避免进程中断导致数据文件损坏。
+桌面端所有写操作都在事务内完成：按 id 差异增删改，单次保存即可保持一致。
 
 ## 目录结构
 
 ```
 src/
   shared/types.ts        共享数据类型与 preload API 定义
+  shared/db/             SQLite 表结构、行映射、全量同步仓储与旧 JSON 结构迁移
   main/index.ts          Electron 主进程（窗口、托盘、单实例、IPC、开机自启、展示模式）
+  main/db/               桌面端 SQLite 驱动、数据库初始化、旧数据导入与损坏恢复
   main/mi/               米家账号登录、MiNA 请求与打卡提醒 / 播报调度
   preload/index.ts       contextBridge 暴露 babyAPI
   renderer/
@@ -133,6 +141,8 @@ src/
       App.tsx            主框架、底部导航、展示模式调度
       store.tsx          全局状态与打卡 / 勋章 / 兑换逻辑
       lib/               日期、勋章引擎、计时器、示例数据、存储、音效、展示规则
+      lib/db/            Android Capacitor SQLite 驱动与数据库初始化
       components/        今日打卡、计时器、勋章墙、兑换页、家长中心、成长看板等
       styles.css         设计系统与全部界面样式
+e2e/                      Electron 端到端 UI 测试与 fixtures
 ```

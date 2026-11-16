@@ -81,7 +81,13 @@ export default function LedgerEntryModal({
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             取消
           </button>
-          <button type="button" className="btn btn-primary" onClick={submit} disabled={saving}>
+          <button
+            type="button"
+            data-testid="ledger-save"
+            className="btn btn-primary"
+            onClick={submit}
+            disabled={saving}
+          >
             {saving ? '保存中…' : '保存'}
           </button>
         </>
@@ -94,6 +100,7 @@ export default function LedgerEntryModal({
             <button
               key={key}
               type="button"
+              data-testid={`ledger-dir-${key}`}
               className={`adjust-mode-btn ${direction === key ? `active ${key === 'income' ? 'plus' : 'minus'}` : ''}`}
               onClick={() => {
                 setDirection(key)
@@ -113,6 +120,7 @@ export default function LedgerEntryModal({
           <span>¥</span>
           <input
             id="ledger-amount"
+            data-testid="ledger-amount"
             value={amountText}
             inputMode="decimal"
             placeholder="0.00"
@@ -130,6 +138,7 @@ export default function LedgerEntryModal({
         <label htmlFor="ledger-note">事项说明</label>
         <input
           id="ledger-note"
+          data-testid="ledger-note"
           value={note}
           maxLength={LEDGER_NOTE_LIMIT}
           placeholder="例如：帮妈妈洗碗 / 买了贴纸"

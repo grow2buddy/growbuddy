@@ -6,6 +6,9 @@
   "author": "宝贝快长大",
   "license": "MIT",
   "private": true,
+  "engines": {
+    "node": ">=22.5"
+  },
   "scripts": {
     "dev": "electron-vite dev",
     "dev:web": "vite --config vite.web.config.ts",
@@ -13,6 +16,8 @@
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
+    "test:ui": "npm run build && vitest run --config vitest.e2e.config.ts",
+    "test:all": "npm test && npm run test:ui",
     "icons": "node scripts/generate-icons.cjs",
     "android:assets": "node scripts/generate-android-assets.cjs",
     "build:android": "vite build --config vite.android.config.ts",
@@ -25,22 +30,25 @@
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "^7.1.0",
+    "@capacitor-community/sqlite": "^7.0.3",
     "@capacitor/android": "^7.6.10",
     "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.6.10",
     "@capacitor/filesystem": "^7.1.9",
     "@capacitor/screen-orientation": "^7.0.4",
     "@capacitor/status-bar": "^7.0.6",
+    "better-sqlite3": "^13.2.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.6.10",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
-    "electron": "^33.3.1",
+    "electron": "^35.7.5",
     "electron-builder": "^25.1.8",
     "electron-vite": "^2.3.0",
     "playwright-core": "^1.65.0",
@@ -55,6 +63,10 @@
       "output": "release"
     },
     "afterPack": "scripts/after-pack.cjs",
+    "npmRebuild": false,
+    "asarUnpack": [
+      "node_modules/better-sqlite3/**"
+    ],
     "files": [
       "out/**/*",
       "package.json",

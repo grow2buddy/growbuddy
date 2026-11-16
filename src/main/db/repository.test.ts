@@ -1,0 +1,360 @@
+import { createRequire } from 'node:module'
+import { describe, expect, it } from 'vitest'
+import type { DatabaseSync as DatabaseSyncType } from 'node:sqlite'
+import type { AppData, Checkin, LedgerEntry } from '@shared/types'
+import { DEFAULT_SETTINGS } from '@renderer/lib/seed'
+import type { SqlDriver, SqlValue } from '@shared/db/driver'
+import { COLLECTIONS, SCHEMA_STATEMENTS } from '@shared/db/schema'
+import { loadAppData, saveAppData } from '@shared/db/repository'
+
+// vitest 的 vite 版本不认识 node:sqlite 内置模块，这里用 require 直接加载
+const nodeRequire = createRequire(import.meta.url)
+const { DatabaseSync } = nodeRequire('node:sqlite') as {
+  DatabaseSync: new (path: string) => DatabaseSyncType
+}
+
+/** 用 Node 内置 node:sqlite 跑真实 SQL，避免依赖 Electron ABI 的 better-sqlite3 */
+class NodeSqliteDriver implements SqlDriver {
+  readonly db = new DatabaseSync(':memory:')
+
+  async init(): Promise<void> {
+    for (const statement of SCHEMA_STATEMENTS) this.db.exec(statement)
+  }
+
+  async all<T = Record<string, unknown>>(sql: string, params: SqlValue[] = []): Promise<T[]> {
+    return this.db.prepare(sql).all(...params) as T[]
+  }
+
+  async run(sql: string, params: SqlValue[] = []): Promise<void> {
+    this.db.prepare(sql).run(...params)
+  }
+
+  async transaction<T>(work: () => Promise<T>): Promise<T> {
+    this.db.exec('BEGIN')
+    try {
+      const result = await work()
+      this.db.exec('COMMIT')
+      return result
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  async close(): Promise<void> {
+    this.db.close()
+  }
+
+  count(sql: string): number {
+    const rows = this.db.prepare(sql).all() as Array<{ count: number }>
+    return Number(rows[0]?.count ?? 0)
+  }
+}
+
+function makeCheckin(id: string, childId: string, activityId: string, date = '2026-01-05'): Checkin {
+  return {
+    id,
+    childId,
+    activityId,
+    date,
+    at: `${date}T12:00:00.000Z`,
+    by: 'child',
+    note: `记录 ${id}`,
+    images: [{ path: `${id}.jpg`, width: 100, height: 80, size: 1024, mime: 'image/jpeg' }],
+    shared: false
+  }
+}
+
+function makeLedger(id: string, childId: string, note = '买铅笔'): LedgerEntry {
+  return {
+    id,
+    childId,
+    direction: 'expense',
+    amount: 1250,
+    note,
+    date: '2026-01-05',
+    at: '2026-01-05T12:00:00.000Z',
+    by: 'parent',
+    activityId: 'ledger_expense',
+    checkinId: 'k1'
+  }
+}
+
+function makeData(): AppData {
+  return {
+    schemaVersion: 10,
+    children: [
+      { id: 'c1', name: '宝宝', avatar: '🐣', color: '#ff8800', createdAt: '2026-01-01T00:00:00.000Z' },
+      { id: 'c2', name: '二宝', avatar: '🐥', color: '#0088ff', createdAt: '2026-01-02T00:00:00.000Z' }
+    ],
+    activities: [
+      {
+        id: 'act_read',
+        name: '亲子阅读',
+        emoji: '📚',
+        category: 'reading',
+        type: 'behavior',
+        group: 'code',
+        weeklyGoal: 5,
+        ledgerTrigger: 'expense',
+        archived: false
+      },
+      {
+        id: 'act_draw',
+        name: '画画',
+        emoji: '🎨',
+        category: 'create',
+        type: 'work',
+        group: 'art',
+        weeklyGoal: 3,
+        archived: true
+      }
+    ],
+    goals: [
+      {
+        id: 'g1',
+        childId: 'c1',
+        name: '读完 10 本书',
+        category: 'reading',
+        startDate: '2026-01-01',
+        endDate: '2026-12-31',
+        target: 10,
+        unit: '本',
+        progress: 4,
+        status: 'active',
+        milestones: [{ id: 'm1', title: '过半', at: 5 }],
+        stepPerCheckin: 1,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-02-01T00:00:00.000Z',
+        history: [{ id: 'h1', at: 4, date: '2026-01-05', amount: 4, by: 'checkin' }]
+      }
+    ],
+    checkins: [makeCheckin('k1', 'c1', 'act_read'), makeCheckin('k2', 'c2', 'act_draw', '2026-01-06')],
+    ledger: [makeLedger('l1', 'c1'), makeLedger('l2', 'c2', '买橡皮')],
+    rules: [
+      {
+        id: 'r1',
+        name: '阅读达人',
+        emoji: '🏅',
+        description: '累计阅读',
+        type: 'activity',
+        threshold: 1,
+        activityId: 'act_read',
+        group: 'code',
+        goalId: 'g1',
+        repeat: 'weekly',
+        levels: [1, 3, 7, 15],
+        tier: 'gold',
+        enabled: true
+      }
+    ],
+    awards: [
+      { id: 'w1', childId: 'c1', ruleId: 'r1', date: '2026-01-05', at: '2026-01-05T12:00:00.000Z', period: '2026-01-05', level: 2, medals: 3 }
+    ],
+    rewards: [
+      {
+        id: 'v1',
+        name: '看动画片',
+        emoji: '📺',
+        type: 'screen',
+        cost: 5,
+        device: '电视',
+        minutes: 30,
+        category: 'medium',
+        stock: null,
+        archived: false
+      }
+    ],
+    redemptions: [
+      {
+        id: 'd1',
+        childId: 'c1',
+        reward: '看动画片',
+        cost: 5,
+        note: '周末兑换',
+        date: '2026-01-05',
+        at: '2026-01-05T12:00:00.000Z',
+        rewardId: 'v1',
+        type: 'screen',
+        device: '电视',
+        minutes: 30,
+        used: true,
+        usedAt: '2026-01-05T13:00:00.000Z'
+      }
+    ],
+    timers: [
+      {
+        id: 't1',
+        childId: null,
+        title: '看电视',
+        emoji: '📺',
+        minutes: 30,
+        startedAt: '2026-01-05T12:00:00.000Z',
+        endsAt: '2026-01-05T12:30:00.000Z',
+        status: 'finished',
+        source: 'reward',
+        createdBy: 'parent',
+        action: 'turnOffTv',
+        device: '电视',
+        redemptionId: 'd1',
+        warnedAt: '2026-01-05T12:25:00.000Z',
+        endedAt: '2026-01-05T12:30:00.000Z',
+        actionResult: 'ok'
+      }
+    ],
+    timerPresets: [{ id: 'p1', title: '刷牙', emoji: '🪥', minutes: 3, action: 'none' }],
+    medalAdjustments: [
+      { id: 'ma1', childId: 'c1', amount: -2, reason: '超时未关电视', at: '2026-01-05T12:00:00.000Z', by: 'parent' }
+    ],
+    settings: DEFAULT_SETTINGS,
+    activeChildId: 'c1'
+  }
+}
+
+async function freshDriver(): Promise<NodeSqliteDriver> {
+  const driver = new NodeSqliteDriver()
+  await driver.init()
+  return driver
+}
+
+/** NULL 列读回时被省略（如 timer.childId / reward.stock），null 语义由 normalizeData 还原 */
+function withoutNulls<T>(value: T): T {
+  if (Array.isArray(value)) return value.map((item) => withoutNulls(item)) as T
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([, item]) => item !== null)
+        .map(([key, item]) => [key, withoutNulls(item)])
+    ) as T
+  }
+  return value
+}
+
+function expectedRoundTrip(data: AppData): AppData {
+  const expected: Record<string, unknown> = { ...data }
+  for (const { key } of COLLECTIONS) {
+    expected[key] = withoutNulls((data as unknown as Record<string, unknown>)[key])
+  }
+  return expected as unknown as AppData
+}
+
+describe('repository', () => {
+  it('空库返回 null，交给渲染层写入种子数据', async () => {
+    const driver = await freshDriver()
+    expect(await loadAppData(driver)).toBeNull()
+  })
+
+  it('全量保存后读回与输入一致', async () => {
+    const driver = await freshDriver()
+    const data = makeData()
+    await saveAppData(driver, data)
+    expect(await loadAppData(driver)).toEqual(expectedRoundTrip(data))
+  })
+
+  it('增量同步：删除、更新、新增都只影响对应行', async () => {
+    const driver = await freshDriver()
+    const data = makeData()
+    await saveAppData(driver, data)
+
+    const next: AppData = {
+      ...data,
+      checkins: [data.checkins[0]],
+      ledger: [data.ledger[0], { ...data.ledger[1], note: '买橡皮擦' }],
+      awards: [
+        ...data.awards,
+        { id: 'w2', childId: 'c2', ruleId: 'r1', date: '2026-01-06', at: '2026-01-06T12:00:00.000Z' }
+      ]
+    }
+    await saveAppData(driver, next)
+
+    expect(await loadAppData(driver)).toEqual(expectedRoundTrip(next))
+    expect(driver.count('SELECT COUNT(*) AS "count" FROM "checkins"')).toBe(1)
+    expect(driver.count('SELECT COUNT(*) AS "count" FROM "ledger"')).toBe(2)
+    expect(driver.count('SELECT COUNT(*) AS "count" FROM "awards"')).toBe(2)
+  })
+
+  it('settings 始终只有一行', async () => {
+    const driver = await freshDriver()
+    const data = makeData()
+    await saveAppData(driver, data)
+    await saveAppData(driver, { ...data, settings: { ...data.settings, parentPin: '9999' } })
+    await saveAppData(driver, { ...data, settings: { ...data.settings, parentPin: '1234' } })
+    expect(driver.count('SELECT COUNT(*) AS "count" FROM "settings"')).toBe(1)
+    expect((await loadAppData(driver))?.settings.parentPin).toBe('1234')
+  })
+
+  it('宽松导入旧数据：缺字段与旧 schemaVersion 也能写入', async () => {
+    const driver = await freshDriver()
+    const legacy = {
+      schemaVersion: 3,
+      children: [{ id: 'c1', name: '旧宝宝', avatar: '🐣', color: '#fff', createdAt: '2024-01-01' }],
+      activities: [{ id: 'act_read', name: '亲子阅读', emoji: '📚', weeklyGoal: 5 }],
+      checkins: [{ id: 'k1', childId: 'c1', activityId: 'act_read', date: '2024-01-01', at: '2024-01-01T00:00:00.000Z', by: 'child' }],
+      settings: {},
+      activeChildId: 'c1'
+    } as unknown as AppData
+
+    await saveAppData(driver, legacy)
+    const loaded = await loadAppData(driver)
+    expect(loaded?.schemaVersion).toBe(3)
+    expect(loaded?.checkins).toHaveLength(1)
+    expect(loaded?.checkins[0].images).toBeUndefined()
+    expect(loaded?.rewards).toEqual([])
+  })
+
+  it('事务原子性：中途失败时库保持上一次的数据', async () => {
+    const driver = await freshDriver()
+    const data = makeData()
+    await saveAppData(driver, data)
+
+    let calls = 0
+    const faulty: SqlDriver = {
+      init: () => driver.init(),
+      all: (sql, params) => driver.all(sql, params),
+      run: async (sql, params) => {
+        calls += 1
+        if (calls > 4) throw new Error('模拟写入失败')
+        return driver.run(sql, params)
+      },
+      transaction: (work) => driver.transaction(work),
+      close: () => driver.close()
+    }
+
+    const broken: AppData = { ...data, children: [...data.children, { id: 'c3', name: '三宝', avatar: '🐤', color: '#000', createdAt: '2026-01-03' }] }
+    await expect(saveAppData(faulty, broken)).rejects.toThrow('模拟写入失败')
+    expect(await loadAppData(driver)).toEqual(expectedRoundTrip(data))
+  })
+
+  it('批量数据：1200 条打卡与 600 条记账在分块删除下保持正确且不慢', async () => {
+    const driver = await freshDriver()
+    const data = makeData()
+    const batch: AppData = {
+      ...data,
+      checkins: Array.from({ length: 1200 }, (_, index) =>
+        makeCheckin(`k${index}`, 'c1', 'act_read', '2026-01-05')
+      ),
+      ledger: Array.from({ length: 600 }, (_, index) => makeLedger(`l${index}`, 'c1'))
+    }
+
+    const startedAt = Date.now()
+    await saveAppData(driver, batch)
+    const pruned: AppData = { ...batch, checkins: batch.checkins.slice(0, 600) }
+    await saveAppData(driver, pruned)
+    const elapsed = Date.now() - startedAt
+
+    expect(driver.count('SELECT COUNT(*) AS "count" FROM "checkins"')).toBe(600)
+    expect(driver.count('SELECT COUNT(*) AS "count" FROM "ledger"')).toBe(600)
+    expect(elapsed).toBeLessThan(1500)
+    expect((await loadAppData(driver))?.checkins).toHaveLength(600)
+  })
+
+  it('切换 activeChildId 只更新 meta，不新增行', async () => {
+    const driver = await freshDriver()
+    const data = makeData()
+    await saveAppData(driver, data)
+    await saveAppData(driver, { ...data, activeChildId: 'c2' })
+    expect(driver.count('SELECT COUNT(*) AS "count" FROM "meta" WHERE "key" = \'activeChildId\'')).toBe(1)
+    expect((await loadAppData(driver))?.activeChildId).toBe('c2')
+    expect(driver.count('SELECT COUNT(*) AS "count" FROM "children"')).toBe(2)
+  })
+})

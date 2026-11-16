@@ -1,0 +1,363 @@
+import { describe, expect, it } from 'vitest'
+import { COLLECTIONS } from './schema'
+import { buildDeleteSql, buildUpsertSql, decodeRow, diffIds, encodeRow } from './mappers'
+
+/** 与 types.ts 一一对应的列期望值：将来实体加字段却忘了加列，这里会失败 */
+const EXPECTED_COLUMNS: Record<string, string[]> = {
+  children: ['id', 'name', 'avatar', 'color', 'createdAt'],
+  activities: ['id', 'name', 'emoji', 'category', 'type', 'group', 'weeklyGoal', 'ledgerTrigger', 'archived'],
+  goals: [
+    'id',
+    'childId',
+    'name',
+    'description',
+    'category',
+    'startDate',
+    'endDate',
+    'target',
+    'unit',
+    'progress',
+    'status',
+    'milestones',
+    'boundActivityId',
+    'stepPerCheckin',
+    'badgeRuleId',
+    'createdAt',
+    'updatedAt',
+    'completedAt',
+    'abandonedAt',
+    'history'
+  ],
+  checkins: ['id', 'childId', 'activityId', 'date', 'at', 'by', 'note', 'images', 'shared', 'sharedAt'],
+  ledger: ['id', 'childId', 'direction', 'amount', 'note', 'date', 'at', 'by', 'activityId', 'checkinId'],
+  rules: [
+    'id',
+    'name',
+    'emoji',
+    'description',
+    'type',
+    'threshold',
+    'activityId',
+    'group',
+    'goalId',
+    'repeat',
+    'levels',
+    'tier',
+    'enabled'
+  ],
+  awards: ['id', 'childId', 'ruleId', 'date', 'at', 'period', 'level', 'medals'],
+  rewards: ['id', 'name', 'emoji', 'type', 'cost', 'device', 'minutes', 'category', 'stock', 'archived'],
+  redemptions: [
+    'id',
+    'childId',
+    'reward',
+    'cost',
+    'note',
+    'date',
+    'at',
+    'rewardId',
+    'type',
+    'device',
+    'minutes',
+    'used',
+    'usedAt'
+  ],
+  timers: [
+    'id',
+    'childId',
+    'title',
+    'emoji',
+    'minutes',
+    'startedAt',
+    'endsAt',
+    'status',
+    'source',
+    'createdBy',
+    'action',
+    'device',
+    'redemptionId',
+    'warnedAt',
+    'endedAt',
+    'actionResult',
+    'actionError'
+  ],
+  timerPresets: ['id', 'title', 'emoji', 'minutes', 'action'],
+  medalAdjustments: ['id', 'childId', 'amount', 'reason', 'at', 'by']
+}
+
+const fullEntities: Record<string, Record<string, unknown>> = {
+  children: { id: 'c1', name: '宝宝', avatar: '🐣', color: '#ff8800', createdAt: '2026-01-01T00:00:00.000Z' },
+  activities: {
+    id: 'a1',
+    name: '亲子阅读',
+    emoji: '📚',
+    category: 'reading',
+    type: 'work',
+    group: 'art',
+    weeklyGoal: 5,
+    ledgerTrigger: 'expense',
+    archived: true
+  },
+  goals: {
+    id: 'g1',
+    childId: 'c1',
+    name: '读完 10 本书',
+    description: '慢慢来',
+    category: 'reading',
+    startDate: '2026-01-01',
+    endDate: '2026-12-31',
+    target: 10,
+    unit: '本',
+    progress: 3,
+    status: 'active',
+    milestones: [{ id: 'm1', title: '一半', at: 5 }],
+    boundActivityId: 'a1',
+    stepPerCheckin: 2,
+    badgeRuleId: 'r9',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-02-01T00:00:00.000Z',
+    completedAt: '2026-03-01T00:00:00.000Z',
+    abandonedAt: '2026-04-01T00:00:00.000Z',
+    history: [
+      { id: 'h1', at: 3, date: '2026-01-05', amount: 3, note: '连续三天', by: 'checkin' }
+    ]
+  },
+  checkins: {
+    id: 'k1',
+    childId: 'c1',
+    activityId: 'a1',
+    date: '2026-01-05',
+    at: '2026-01-05T12:00:00.000Z',
+    by: 'child',
+    note: '画了一只小猫',
+    images: [
+      { path: 'works/1.jpg', width: 100, height: 80, size: 1024, mime: 'image/jpeg' },
+      { path: 'works/2.jpg', width: 100, height: 80, size: 2048, mime: 'image/jpeg' },
+      { path: 'works/3.jpg', width: 100, height: 80, size: 3072, mime: 'image/jpeg' }
+    ],
+    shared: true,
+    sharedAt: '2026-01-05T13:00:00.000Z'
+  },
+  ledger: {
+    id: 'l1',
+    childId: 'c1',
+    direction: 'expense',
+    amount: 1250,
+    note: '买铅笔',
+    date: '2026-01-05',
+    at: '2026-01-05T12:00:00.000Z',
+    by: 'parent',
+    activityId: 'a1',
+    checkinId: 'k1'
+  },
+  rules: {
+    id: 'r1',
+    name: '阅读达人',
+    emoji: '🏅',
+    description: '累计阅读',
+    type: 'activity',
+    threshold: 1,
+    activityId: 'a1',
+    group: 'code',
+    goalId: 'g1',
+    repeat: 'weekly',
+    levels: [1, 3, 7, 15],
+    tier: 'gold',
+    enabled: true
+  },
+  awards: {
+    id: 'w1',
+    childId: 'c1',
+    ruleId: 'r1',
+    date: '2026-01-05',
+    at: '2026-01-05T12:00:00.000Z',
+    period: '2026-01-05',
+    level: 2,
+    medals: 3
+  },
+  rewards: {
+    id: 'v1',
+    name: '看动画片',
+    emoji: '📺',
+    type: 'screen',
+    cost: 5,
+    device: '电视',
+    minutes: 30,
+    category: 'medium',
+    stock: 3,
+    archived: true
+  },
+  redemptions: {
+    id: 'd1',
+    childId: 'c1',
+    reward: '看动画片',
+    cost: 5,
+    note: '周末兑换',
+    date: '2026-01-05',
+    at: '2026-01-05T12:00:00.000Z',
+    rewardId: 'v1',
+    type: 'screen',
+    device: '电视',
+    minutes: 30,
+    used: true,
+    usedAt: '2026-01-05T13:00:00.000Z'
+  },
+  timers: {
+    id: 't1',
+    childId: null,
+    title: '看电视',
+    emoji: '📺',
+    minutes: 30,
+    startedAt: '2026-01-05T12:00:00.000Z',
+    endsAt: '2026-01-05T12:30:00.000Z',
+    status: 'finished',
+    source: 'reward',
+    createdBy: 'parent',
+    action: 'turnOffTv',
+    device: '电视',
+    redemptionId: 'd1',
+    warnedAt: '2026-01-05T12:25:00.000Z',
+    endedAt: '2026-01-05T12:30:00.000Z',
+    actionResult: 'ok',
+    actionError: ''
+  },
+  timerPresets: { id: 'p1', title: '刷牙', emoji: '🪥', minutes: 3, action: 'none' },
+  medalAdjustments: {
+    id: 'ma1',
+    childId: 'c1',
+    amount: -2,
+    reason: '超时未关电视',
+    at: '2026-01-05T12:00:00.000Z',
+    by: 'parent'
+  }
+}
+
+function specOf(key: string) {
+  const found = COLLECTIONS.find((collection) => collection.key === key)
+  if (!found) throw new Error(`missing table ${key}`)
+  return found.spec
+}
+
+describe('表结构', () => {
+  it('每张表的列与实体字段一一对应', () => {
+    for (const { key, spec } of COLLECTIONS) {
+      expect(spec.columns, key).toEqual(EXPECTED_COLUMNS[key])
+    }
+  })
+
+  it('所有集合都有对应的实体样本', () => {
+    expect(Object.keys(fullEntities).sort()).toEqual(COLLECTIONS.map((item) => item.key).sort())
+  })
+})
+
+describe('encodeRow / decodeRow', () => {
+  // NULL 列读回时会被省略，null 语义由 normalizeData 还原（如 timer.childId / reward.stock）
+  const withoutNulls = (entity: Record<string, unknown>): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(entity).filter(([, value]) => value !== null))
+
+  it.each(COLLECTIONS.map((item) => item.key))('%s 全字段往返一致', (key) => {
+    const spec = specOf(key)
+    const entity = fullEntities[key]
+    const encoded = encodeRow(spec, entity)
+    expect(encoded).toHaveLength(spec.columns.length)
+    const row = Object.fromEntries(spec.columns.map((column, index) => [column, encoded[index]]))
+    expect(decodeRow(spec, row)).toEqual(withoutNulls(entity))
+  })
+
+  it('JSON 列序列化后可以还原嵌套结构', () => {
+    const spec = specOf('goals')
+    const encoded = encodeRow(spec, fullEntities.goals)
+    const milestones = encoded[spec.columns.indexOf('milestones')]
+    expect(typeof milestones).toBe('string')
+    expect(JSON.parse(String(milestones))).toEqual(fullEntities.goals.milestones)
+  })
+
+  it('布尔列 false 不会被当成缺省值丢掉', () => {
+    const spec = specOf('checkins')
+    const encoded = encodeRow(spec, { ...fullEntities.checkins, shared: false })
+    expect(encoded[spec.columns.indexOf('shared')]).toBe(0)
+    const decoded = decodeRow(spec, {
+      id: 'k1',
+      childId: 'c1',
+      activityId: 'a1',
+      date: '2026-01-05',
+      at: '2026-01-05T12:00:00.000Z',
+      by: 'child',
+      shared: 0
+    })
+    expect(decoded.shared).toBe(false)
+  })
+
+  it('缺省字段编码为 NULL，读回时省略', () => {
+    const spec = specOf('checkins')
+    const encoded = encodeRow(spec, { id: 'k2', childId: 'c1', activityId: 'a1', date: '2026-01-06', at: 'x', by: 'child' })
+    expect(encoded[spec.columns.indexOf('images')]).toBeNull()
+    expect(encoded[spec.columns.indexOf('shared')]).toBeNull()
+    const decoded = decodeRow(spec, Object.fromEntries(spec.columns.map((column, index) => [column, encoded[index]])))
+    expect(decoded).not.toHaveProperty('images')
+    expect(decoded).not.toHaveProperty('shared')
+    expect(decoded).not.toHaveProperty('note')
+  })
+
+  it('rewards.stock: null（不限量）与 0（已兑完）可区分', () => {
+    const spec = specOf('rewards')
+    const unlimited = encodeRow(spec, { ...fullEntities.rewards, stock: null })
+    const soldOut = encodeRow(spec, { ...fullEntities.rewards, stock: 0 })
+    const index = spec.columns.indexOf('stock')
+    expect(unlimited[index]).toBeNull()
+    expect(soldOut[index]).toBe(0)
+    expect(decodeRow(spec, { id: 'v1', stock: 0 })).toMatchObject({ stock: 0 })
+    expect(decodeRow(spec, { id: 'v1', stock: null })).not.toHaveProperty('stock')
+  })
+
+  it('关键字列名（group/repeat/by/type/action）正常读写', () => {
+    for (const key of ['activities', 'rules', 'ledger', 'redemptions', 'timers']) {
+      const spec = specOf(key)
+      const entity = fullEntities[key]
+      const encoded = encodeRow(spec, entity)
+      const row = Object.fromEntries(spec.columns.map((column, index) => [column, encoded[index]]))
+      expect(decodeRow(spec, row)).toEqual(withoutNulls(entity))
+    }
+  })
+
+  it('损坏的 JSON 列不会抛错', () => {
+    const spec = specOf('checkins')
+    const decoded = decodeRow(spec, { id: 'k1', images: '{not json' })
+    expect(decoded.images).toBeUndefined()
+  })
+})
+
+describe('SQL 生成', () => {
+  it('buildUpsertSql 占位符数量与列数一致，更新集合不含 id', () => {
+    const spec = specOf('checkins')
+    const sql = buildUpsertSql(spec)
+    expect(sql.startsWith('INSERT INTO "checkins" ("id"')).toBe(true)
+    expect(sql.match(/\?/g)).toHaveLength(spec.columns.length)
+    expect(sql).toContain('ON CONFLICT("id") DO UPDATE SET')
+    expect(sql).not.toContain('"id" = excluded."id"')
+    expect(sql).toContain('"images" = excluded."images"')
+  })
+
+  it('buildDeleteSql 按数量生成占位符，0 条时返回 null', () => {
+    const spec = specOf('ledger')
+    expect(buildDeleteSql(spec, 3)).toBe('DELETE FROM "ledger" WHERE "id" IN (?, ?, ?)')
+    expect(buildDeleteSql(spec, 0)).toBeNull()
+  })
+})
+
+describe('diffIds', () => {
+  it('区分新增、删除与交集', () => {
+    expect(diffIds(['a', 'b', 'c'], ['b', 'c', 'd'])).toEqual({ deletes: ['a'], upserts: ['d'] })
+  })
+
+  it('空集合不产生变更', () => {
+    expect(diffIds([], [])).toEqual({ deletes: [], upserts: [] })
+    expect(diffIds([], ['a'])).toEqual({ deletes: [], upserts: ['a'] })
+    expect(diffIds(['a'], [])).toEqual({ deletes: ['a'], upserts: [] })
+  })
+
+  it('重复 id 去重', () => {
+    expect(diffIds([], ['a', 'a', 'b'])).toEqual({ deletes: [], upserts: ['a', 'b'] })
+    expect(diffIds(['a', 'a'], [])).toEqual({ deletes: ['a'], upserts: [] })
+  })
+})

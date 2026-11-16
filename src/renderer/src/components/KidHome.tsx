@@ -186,6 +186,7 @@ export default function KidHome({
                 <button
                   key={activity.id}
                   type="button"
+                  data-testid={`task-${activity.id}`}
                   className={`task-card tone-${category.color} ${done ? 'done' : ''}`}
                   onClick={() => {
                     if (isLedger && activity.ledgerTrigger) {

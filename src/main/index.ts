@@ -9,13 +9,14 @@ import {
   Tray,
   type MenuItemConstructorOptions
 } from 'electron'
-import { join, dirname, normalize, sep } from 'path'
+import { join, normalize, sep } from 'path'
 import { pathToFileURL } from 'url'
 import { execFileSync } from 'child_process'
 import { randomBytes } from 'crypto'
-import { promises as fs } from 'fs'
+import { existsSync, promises as fs } from 'fs'
 import type { AppData } from '../shared/types'
 import { initMi, shutdownMi } from './mi'
+import { closeDatabase, initDatabase, readData, writeData } from './db'
 
 const HIDDEN_ARG = '--hidden'
 const LOGIN_ITEM_NAME = 'BaobeiKuaiZhangDa'
@@ -24,6 +25,12 @@ const STARTUP_APPROVED_KEY =
   'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run'
 
 const isHiddenLaunch = process.argv.includes(HIDDEN_ARG)
+/** 测试钩子：e2e 用独立 userData 目录，避免污染真实数据 */
+const isTestUserData = Boolean(process.env.BKHZD_USER_DATA)
+
+if (isTestUserData) {
+  app.setPath('userData', process.env.BKHZD_USER_DATA as string)
+}
 
 // 作品图片走自定义协议，渲染进程无需文件系统权限
 protocol.registerSchemesAsPrivileged([
@@ -53,6 +60,7 @@ if (!gotLock) {
   app.on('before-quit', () => {
     quitting = true
     shutdownMi()
+    closeDatabase()
   })
 
   app.on('second-instance', () => {
@@ -67,6 +75,7 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     app.setAppUserModelId('com.baobei.growup')
 
+    await initDatabase()
     latestData = await readData()
     registerMediaProtocol()
     createTray()
@@ -85,10 +94,6 @@ if (!gotLock) {
       showMainWindow()
     })
   })
-}
-
-function dataFile(): string {
-  return join(app.getPath('userData'), 'data.json')
 }
 
 /** 作品截图存放目录：<userData>/works */
@@ -161,26 +166,12 @@ async function deleteWorkImageFile(relativePath: string): Promise<boolean> {
   }
 }
 
-async function readData(): Promise<AppData | null> {
-  try {
-    const raw = await fs.readFile(dataFile(), 'utf8')
-    return JSON.parse(raw) as AppData
-  } catch {
-    return null
-  }
-}
-
-async function writeData(data: AppData): Promise<boolean> {
-  const file = dataFile()
-  await fs.mkdir(dirname(file), { recursive: true })
-  const tmp = `${file}.tmp`
-  await fs.writeFile(tmp, JSON.stringify(data, null, 2), 'utf8')
-  await fs.rename(tmp, file)
-  return true
-}
-
 function assetPath(name: string): string {
-  return app.isPackaged ? join(process.resourcesPath, name) : join(__dirname, '../../build', name)
+  const devPath = join(__dirname, '../../build', name)
+  if (!app.isPackaged) return devPath
+  const packagedPath = join(process.resourcesPath, name)
+  // 未打包启动（如端到端测试）时 isPackaged 可能为 true，但资源目录里没有图标
+  return existsSync(packagedPath) ? packagedPath : devPath
 }
 
 function windowIcon(): string {
@@ -403,7 +394,7 @@ function removeLoginItem(): void {
 }
 
 function applyAutoLaunch(enabled: boolean): boolean {
-  if (!app.isPackaged) return false
+  if (!app.isPackaged || isTestUserData) return false
   try {
     if (enabled) writeLoginItem()
     else removeLoginItem()
@@ -422,7 +413,7 @@ function applyAutoLaunch(enabled: boolean): boolean {
 }
 
 function syncAutoLaunchFromData(): void {
-  if (!app.isPackaged) {
+  if (!app.isPackaged || isTestUserData) {
     autoLaunchEnabled = false
     refreshTrayMenu(true)
     return

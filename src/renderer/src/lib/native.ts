@@ -1,9 +1,10 @@
 import { Capacitor } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
-import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
+import { Directory, Filesystem } from '@capacitor/filesystem'
 import { KeepAwake } from '@capacitor-community/keep-awake'
 import { StatusBar } from '@capacitor/status-bar'
-import type { AppData, BabyAPI, MiState } from '@shared/types'
+import type { BabyAPI, MiState } from '@shared/types'
+import { androidLoadData, androidSaveData, initAndroidDatabase } from './db'
 
 /** Android 应用私有数据目录（files）的 URI，启动时解析一次 */
 let dataDirUri = ''
@@ -34,45 +35,6 @@ function base64Bytes(base64: string): number {
 
 function isSafeFileName(name: string): boolean {
   return Boolean(name) && !name.includes('..') && !name.includes('/') && !name.includes('\\')
-}
-
-async function loadData(): Promise<AppData | null> {
-  try {
-    const { data } = await Filesystem.readFile({
-      path: 'data.json',
-      directory: Directory.Data,
-      encoding: Encoding.UTF8
-    })
-    return JSON.parse(String(data)) as AppData
-  } catch {
-    return null
-  }
-}
-
-async function saveData(data: AppData): Promise<boolean> {
-  try {
-    await Filesystem.writeFile({
-      path: 'data.json.tmp',
-      data: JSON.stringify(data, null, 2),
-      directory: Directory.Data,
-      encoding: Encoding.UTF8
-    })
-    // 先写临时文件再替换，避免进程中断导致数据文件损坏
-    try {
-      await Filesystem.deleteFile({ path: 'data.json', directory: Directory.Data })
-    } catch {
-      // 首次写入没有旧文件
-    }
-    await Filesystem.rename({
-      from: 'data.json.tmp',
-      to: 'data.json',
-      directory: Directory.Data,
-      toDirectory: Directory.Data
-    })
-    return true
-  } catch {
-    return false
-  }
 }
 
 async function saveWorkImage(
@@ -169,8 +131,8 @@ const miState: MiState = {
 
 function createBridge(): BabyAPI {
   return {
-    loadData,
-    saveData,
+    loadData: androidLoadData,
+    saveData: androidSaveData,
     setAutoLaunch: async (enabled: boolean) => enabled,
     getAutoLaunch: async () => false,
     saveWorkImage,
@@ -203,6 +165,13 @@ function createBridge(): BabyAPI {
  */
 export async function initNativeBridge(): Promise<void> {
   if (!isAndroid()) return
+
+  try {
+    await initAndroidDatabase()
+  } catch (error) {
+    console.error('[db] Android 数据库初始化失败，本次会话不会保存数据', error)
+  }
+
   if (!window.babyAPI) window.babyAPI = createBridge()
 
   const resolveDir = async (path: string): Promise<string> => {

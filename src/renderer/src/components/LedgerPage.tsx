@@ -74,7 +74,12 @@ export default function LedgerPage() {
           <p className={`ledger-balance ${total.balance < 0 ? 'negative' : ''}`}>{balanceText}</p>
           <p className="ledger-tip">每一笔小小的收支，都是长大的脚印。</p>
         </div>
-        <button type="button" className="btn btn-primary ledger-add-btn" onClick={() => setOpen(true)}>
+        <button
+          type="button"
+          data-testid="ledger-add"
+          className="btn btn-primary ledger-add-btn"
+          onClick={() => setOpen(true)}
+        >
           记一笔
         </button>
       </section>
@@ -173,7 +178,7 @@ export default function LedgerPage() {
           </button>
         </div>
       ) : (
-        <div className="ledger-list">
+        <div className="ledger-list" data-testid="ledger-list">
           {groups.map((group) => (
             <section key={group.date} className="ledger-day">
               <div className="ledger-day-head">
@@ -189,7 +194,11 @@ export default function LedgerPage() {
                 const meta = LEDGER_DIRECTIONS[entry.direction]
                 const activity = entry.activityId ? activityMap.get(entry.activityId) : undefined
                 return (
-                  <div key={entry.id} className="ledger-item">
+                  <div
+                    key={entry.id}
+                    className="ledger-item"
+                    data-testid={`ledger-item-${entry.id}`}
+                  >
                     <span className={`ledger-dir ${entry.direction}`} aria-hidden="true">
                       {meta.emoji}
                     </span>

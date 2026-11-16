@@ -1,0 +1,211 @@
+{
+  "schemaVersion": 10,
+  "children": [
+    {
+      "id": "c1",
+      "name": "小满",
+      "avatar": "🐣",
+      "color": "mint",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "activities": [
+    {
+      "id": "act_read",
+      "name": "亲子阅读",
+      "emoji": "📚",
+      "category": "reading",
+      "type": "behavior",
+      "weeklyGoal": 5
+    },
+    {
+      "id": "act_draw",
+      "name": "画画",
+      "emoji": "🎨",
+      "category": "create",
+      "type": "work",
+      "group": "art",
+      "weeklyGoal": 3
+    },
+    {
+      "id": "act_ledger_income",
+      "name": "记一笔收入",
+      "emoji": "💰",
+      "category": "habit",
+      "type": "behavior",
+      "weeklyGoal": 2,
+      "ledgerTrigger": "income"
+    },
+    {
+      "id": "act_ledger_expense",
+      "name": "记一笔支出",
+      "emoji": "🧾",
+      "category": "habit",
+      "type": "behavior",
+      "weeklyGoal": 2,
+      "ledgerTrigger": "expense"
+    }
+  ],
+  "goals": [
+    {
+      "id": "g1",
+      "childId": "c1",
+      "name": "读完 10 本书",
+      "category": "reading",
+      "startDate": "2026-01-01",
+      "endDate": "2026-12-31",
+      "target": 10,
+      "unit": "本",
+      "progress": 2,
+      "status": "active",
+      "milestones": [{ "id": "m1", "title": "过半", "at": 5 }],
+      "boundActivityId": "act_read",
+      "stepPerCheckin": 1,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-02T00:00:00.000Z",
+      "history": []
+    }
+  ],
+  "checkins": [
+    {
+      "id": "k1",
+      "childId": "c1",
+      "activityId": "act_draw",
+      "date": "2026-01-05",
+      "at": "2026-01-05T12:00:00.000Z",
+      "by": "child",
+      "note": "画了一只小猫",
+      "images": [],
+      "shared": false
+    }
+  ],
+  "ledger": [
+    {
+      "id": "l1",
+      "childId": "c1",
+      "direction": "expense",
+      "amount": 1250,
+      "note": "买铅笔",
+      "date": "2026-01-05",
+      "at": "2026-01-05T12:00:00.000Z",
+      "by": "child",
+      "activityId": "act_ledger_expense"
+    }
+  ],
+  "rules": [
+    {
+      "id": "rule_read",
+      "name": "阅读达人",
+      "emoji": "🏅",
+      "description": "累计阅读",
+      "type": "activity",
+      "threshold": 1,
+      "activityId": "act_read",
+      "levels": [1, 3, 7, 15],
+      "tier": "bronze",
+      "enabled": true
+    }
+  ],
+  "awards": [
+    {
+      "id": "w1",
+      "childId": "c1",
+      "ruleId": "rule_read",
+      "date": "2026-01-05",
+      "at": "2026-01-05T12:00:00.000Z",
+      "period": "2026-01-05",
+      "level": 1,
+      "medals": 10
+    }
+  ],
+  "rewards": [
+    {
+      "id": "rw_screen",
+      "name": "看动画片",
+      "emoji": "📺",
+      "type": "screen",
+      "cost": 5,
+      "device": "电视",
+      "minutes": 30,
+      "category": "medium",
+      "stock": null
+    }
+  ],
+  "redemptions": [
+    {
+      "id": "d1",
+      "childId": "c1",
+      "reward": "看动画片",
+      "cost": 5,
+      "note": "周末兑换",
+      "date": "2026-01-05",
+      "at": "2026-01-05T12:00:00.000Z",
+      "rewardId": "rw_screen",
+      "type": "screen",
+      "device": "电视",
+      "minutes": 30,
+      "used": true,
+      "usedAt": "2026-01-05T13:00:00.000Z"
+    }
+  ],
+  "timers": [
+    {
+      "id": "t1",
+      "childId": "c1",
+      "title": "阅读时间",
+      "emoji": "📖",
+      "minutes": 20,
+      "startedAt": "2026-01-05T12:00:00.000Z",
+      "endsAt": "2026-01-05T12:20:00.000Z",
+      "status": "stopped",
+      "source": "manual",
+      "createdBy": "parent",
+      "action": "none",
+      "endedAt": "2026-01-05T12:10:00.000Z"
+    }
+  ],
+  "timerPresets": [
+    { "id": "p1", "title": "刷牙", "emoji": "🪥", "minutes": 3, "action": "none" }
+  ],
+  "medalAdjustments": [
+    {
+      "id": "ma1",
+      "childId": "c1",
+      "amount": -1,
+      "reason": "超时未关电视",
+      "at": "2026-01-05T12:00:00.000Z",
+      "by": "parent"
+    }
+  ],
+  "settings": {
+    "parentPin": "1234",
+    "autoLaunch": false,
+    "display": {
+      "enabled": false,
+      "weekdayStart": "16:30",
+      "holidayAllDay": true,
+      "holidays": [],
+      "idleMinutes": 0,
+      "carouselSeconds": 20,
+      "exitHoldSeconds": 3
+    },
+    "mi": {
+      "enabled": false,
+      "deviceId": "",
+      "deviceName": "",
+      "reminderEnabled": true,
+      "reminderTimes": ["19:30"],
+      "announceCheckin": true,
+      "announceBadge": true,
+      "announceGoal": true
+    },
+    "timer": {
+      "warnMinutes": 3,
+      "announce": true,
+      "autoOffTv": false,
+      "tvDeviceId": "",
+      "tvDeviceName": ""
+    }
+  },
+  "activeChildId": "c1"
+}

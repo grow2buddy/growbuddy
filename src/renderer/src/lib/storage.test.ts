@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AppData, LedgerEntry, Reward } from '@shared/types'
+import type { AppData, LedgerEntry, Reward, Timer } from '@shared/types'
 import { DEFAULT_SETTINGS } from './seed'
 import { normalizeData } from './storage'
 
@@ -285,5 +285,36 @@ describe('normalizeData - 记账本', () => {
     expect(twice.rules.filter((rule) => rule.type === 'ledgerStreak')).toHaveLength(
       once.rules.filter((rule) => rule.type === 'ledgerStreak').length
     )
+  })
+})
+
+describe('数据库读回后的归一化', () => {
+  it('数据库省略的 NULL 字段被还原，数据不丢字段', () => {
+    const now = new Date()
+    const endedAt = new Date(now.getTime() - 60_000).toISOString()
+    const startedAt = new Date(now.getTime() - 31 * 60_000).toISOString()
+    const decoded = baseData({
+      rewards: [{ id: 'r1', name: '不限量', emoji: '🎁', type: 'item', cost: 3 } as Reward],
+      timers: [
+        {
+          id: 't1',
+          title: '看电视',
+          emoji: '📺',
+          minutes: 30,
+          startedAt,
+          endsAt: endedAt,
+          status: 'finished',
+          source: 'reward',
+          createdBy: 'parent',
+          action: 'none',
+          endedAt
+        } as Timer
+      ]
+    })
+
+    const normalized = normalizeData(decoded)
+    expect(normalized.rewards[0].stock).toBeNull()
+    expect(normalized.timers[0].childId).toBeNull()
+    expect(normalized.timers[0].title).toBe('看电视')
   })
 })
