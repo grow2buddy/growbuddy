@@ -5,6 +5,7 @@ import type {
   Child,
   Checkin,
   Goal,
+  LedgerEntry,
   Reward,
   TimerPreset
 } from '@shared/types'
@@ -17,6 +18,24 @@ export const DEFAULT_ACTIVITIES: Activity[] = [
   { id: 'act_habit', name: '睡前刷牙', emoji: '🪥', category: 'habit', type: 'behavior', weeklyGoal: 7 },
   { id: 'act_chores', name: '整理房间', emoji: '🧹', category: 'chores', type: 'behavior', weeklyGoal: 3 },
   { id: 'act_talent', name: '练习才艺', emoji: '🎨', category: 'talent', type: 'behavior', weeklyGoal: 4 },
+  {
+    id: 'act_ledger_income',
+    name: '记一笔收入',
+    emoji: '💰',
+    category: 'habit',
+    type: 'behavior',
+    weeklyGoal: 2,
+    ledgerTrigger: 'income'
+  },
+  {
+    id: 'act_ledger_expense',
+    name: '记一笔支出',
+    emoji: '🧾',
+    category: 'habit',
+    type: 'behavior',
+    weeklyGoal: 2,
+    ledgerTrigger: 'expense'
+  },
   {
     id: 'act_code',
     name: '编程小作品',
@@ -319,6 +338,69 @@ export const DEFAULT_RULES: BadgeRule[] = [
     repeat: 'monthly',
     tier: 'gold',
     enabled: true
+  },
+  {
+    id: 'rule_ledger_first',
+    name: '记账第一笔',
+    emoji: '💰',
+    description: '记下人生第一笔零花钱',
+    type: 'ledgerCount',
+    threshold: 1,
+    tier: 'bronze',
+    enabled: true
+  },
+  {
+    id: 'rule_ledger_20',
+    name: '记账小能手',
+    emoji: '📒',
+    description: '累计记账 20 笔',
+    type: 'ledgerCount',
+    threshold: 20,
+    levels: [20, 50, 100],
+    tier: 'silver',
+    enabled: true
+  },
+  {
+    id: 'rule_ledger_weekly',
+    name: '记账小勤快',
+    emoji: '📅',
+    description: '一周内记账 3 笔',
+    type: 'ledgerCount',
+    threshold: 3,
+    repeat: 'weekly',
+    tier: 'bronze',
+    enabled: true
+  },
+  {
+    id: 'rule_ledger_monthly',
+    name: '月度记账达人',
+    emoji: '🧮',
+    description: '一个月内记账 10 笔',
+    type: 'ledgerCount',
+    threshold: 10,
+    repeat: 'monthly',
+    tier: 'silver',
+    enabled: true
+  },
+  {
+    id: 'rule_ledger_streak_7',
+    name: '连续记账 7 天',
+    emoji: '🗒️',
+    description: '连续 7 天都记了账',
+    type: 'ledgerStreak',
+    threshold: 7,
+    tier: 'silver',
+    enabled: true
+  },
+  {
+    id: 'rule_ledger_streak_30',
+    name: '记账小管家',
+    emoji: '🧾',
+    description: '连续 30 天都记了账',
+    type: 'ledgerStreak',
+    threshold: 30,
+    tier: 'gold',
+    enabled: true
   }
 ]
 
@@ -335,6 +417,15 @@ export const WORK_RULES: BadgeRule[] = DEFAULT_RULES.filter(
 
 /** 旧版本升级时追加的目标勋章（累计完成目标数） */
 export const GOAL_RULES: BadgeRule[] = DEFAULT_RULES.filter((rule) => rule.type === 'goalTotal')
+
+/** 内置记账打卡项目与勋章 */
+export const LEDGER_ACTIVITIES: Activity[] = DEFAULT_ACTIVITIES.filter(
+  (activity) => Boolean(activity.ledgerTrigger)
+)
+
+export const LEDGER_RULES: BadgeRule[] = DEFAULT_RULES.filter(
+  (rule) => rule.type === 'ledgerCount' || rule.type === 'ledgerStreak'
+)
 
 /** 旧版本升级时追加的周期重复勋章，保证长期都有新目标 */
 export const LONG_TERM_RULES: BadgeRule[] = DEFAULT_RULES.filter((rule) => Boolean(rule.repeat))
@@ -532,11 +623,14 @@ interface SeedDay {
 }
 
 const XIAOXING_PLAN: SeedDay[] = [
-  { daysAgo: 1, acts: ['act_read', 'act_sport', 'act_habit'] },
+  { daysAgo: 1, acts: ['act_read', 'act_sport', 'act_habit', 'act_ledger_income'] },
   { daysAgo: 2, acts: ['act_read', 'act_habit'] },
-  { daysAgo: 3, acts: ['act_read', 'act_sport', 'act_talent', 'act_habit'] },
+  {
+    daysAgo: 3,
+    acts: ['act_read', 'act_sport', 'act_talent', 'act_habit', 'act_ledger_expense']
+  },
   { daysAgo: 4, acts: ['act_read', 'act_chores'] },
-  { daysAgo: 5, acts: ['act_read', 'act_sport', 'act_habit'] },
+  { daysAgo: 5, acts: ['act_read', 'act_sport', 'act_habit', 'act_ledger_income'] },
   { daysAgo: 6, acts: ['act_read', 'act_talent'] },
   { daysAgo: 7, acts: ['act_read', 'act_sport', 'act_habit', 'act_chores'] },
   { daysAgo: 8, acts: ['act_read', 'act_habit'] },
@@ -550,8 +644,8 @@ const XIAOXING_PLAN: SeedDay[] = [
 
 const XIAOYUE_PLAN: SeedDay[] = [
   { daysAgo: 1, acts: ['act_read', 'act_habit'] },
-  { daysAgo: 2, acts: ['act_read'] },
-  { daysAgo: 4, acts: ['act_read', 'act_talent'] },
+  { daysAgo: 2, acts: ['act_read', 'act_ledger_income'] },
+  { daysAgo: 4, acts: ['act_read', 'act_talent', 'act_ledger_expense'] },
   { daysAgo: 6, acts: ['act_read', 'act_habit'] },
   { daysAgo: 8, acts: ['act_sport'] },
   { daysAgo: 10, acts: ['act_read'] }
@@ -613,6 +707,51 @@ function buildCheckins(plan: SeedDay[], childId: string, startHour = 17): Checki
   return result
 }
 
+interface SeedLedger {
+  daysAgo: number
+  direction: LedgerEntry['direction']
+  amount: number
+  note: string
+  activityId?: string
+}
+
+const XIAOXING_LEDGER: SeedLedger[] = [
+  { daysAgo: 1, direction: 'income', amount: 500, note: '帮奶奶拿报纸', activityId: 'act_ledger_income' },
+  { daysAgo: 3, direction: 'expense', amount: 300, note: '买贴纸', activityId: 'act_ledger_expense' },
+  { daysAgo: 5, direction: 'income', amount: 1000, note: '存钱罐里的零花钱', activityId: 'act_ledger_income' }
+]
+
+const XIAOYUE_LEDGER: SeedLedger[] = [
+  { daysAgo: 2, direction: 'income', amount: 500, note: '自己整理玩具', activityId: 'act_ledger_income' },
+  { daysAgo: 4, direction: 'expense', amount: 200, note: '买橡皮', activityId: 'act_ledger_expense' }
+]
+
+function buildLedger(plan: SeedLedger[], childId: string): LedgerEntry[] {
+  const today = todayKey()
+  return plan.map((item, index) => {
+    const date = addDays(today, -item.daysAgo)
+    const at = new Date(`${date}T18:${String(20 + index * 5).padStart(2, '0')}:00`)
+    return {
+      id: uid('ledger'),
+      childId,
+      direction: item.direction,
+      amount: item.amount,
+      note: item.note,
+      date,
+      at: at.toISOString(),
+      by: 'child',
+      activityId: item.activityId
+    }
+  })
+}
+
+export function buildSeedLedger(): LedgerEntry[] {
+  return [
+    ...buildLedger(XIAOXING_LEDGER, 'child_xiaoxing'),
+    ...buildLedger(XIAOYUE_LEDGER, 'child_xiaoyue')
+  ]
+}
+
 export function createSeedData(): AppData {
   const now = new Date().toISOString()
   const children: Child[] = [
@@ -621,7 +760,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 9,
+    schemaVersion: 10,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -631,6 +770,7 @@ export function createSeedData(): AppData {
       ...buildWorks(XIAOXING_WORKS, 'child_xiaoxing'),
       ...buildWorks(XIAOYUE_WORKS, 'child_xiaoyue')
     ],
+    ledger: buildSeedLedger(),
     rules: [...DEFAULT_RULES.map((r) => ({ ...r })), { ...SEED_GOAL_RULE }],
     awards: [],
     rewards: DEFAULT_REWARDS.map((r) => ({ ...r })),
@@ -660,11 +800,12 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 9,
+    schemaVersion: 10,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],
     checkins: [],
+    ledger: [],
     rules: DEFAULT_RULES.map((r) => ({ ...r })),
     awards: [],
     rewards: DEFAULT_REWARDS.map((r) => ({ ...r })),

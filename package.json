@@ -21,7 +21,7 @@
     "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug",
     "dist": "electron-vite build && electron-builder --win",
     "pack": "electron-vite build && electron-builder --win --dir",
-    "update:local": "node scripts/update-local.cjs"
+    "update:local": "node scripts/update-local.cjs --install-dir D:\\BaobeiKuaiZhangDa"
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "^7.1.0",
@@ -90,7 +90,7 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": true,
       "shortcutName": "宝贝快长大",
       "installerIcon": "build/icon.ico",

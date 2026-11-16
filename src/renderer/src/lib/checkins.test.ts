@@ -51,6 +51,7 @@ function makeData(overrides: Partial<AppData> = {}): AppData {
     activities: [],
     goals: [],
     checkins: [makeCheckin()],
+    ledger: [],
     rules: [],
     awards: [],
     rewards: [],

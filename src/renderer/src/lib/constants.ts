@@ -1,4 +1,12 @@
-import type { ActivityType, BadgeRule, BadgeTier, Category, RewardCategory, WorkGroup } from '@shared/types'
+import type {
+  ActivityType,
+  BadgeRule,
+  BadgeTier,
+  Category,
+  LedgerDirection,
+  RewardCategory,
+  WorkGroup
+} from '@shared/types'
 
 export const WORK_GROUPS: Record<WorkGroup, { label: string; emoji: string }> = {
   code: { label: '编程', emoji: '💻' },
@@ -39,8 +47,22 @@ export const RULE_TYPE_LABEL: Record<BadgeRule['type'], string> = {
   workShared: '展示给家人',
   workGroup: '作品方向累计',
   goalTotal: '累计完成目标',
-  goalDone: '完成指定目标'
+  goalDone: '完成指定目标',
+  ledgerCount: '累计记账',
+  ledgerStreak: '连续记账'
 }
+
+/** 记账方向展示文案 */
+export const LEDGER_DIRECTIONS: Record<
+  LedgerDirection,
+  { label: string; emoji: string; sign: '+' | '-' }
+> = {
+  income: { label: '收入', emoji: '⬆️', sign: '+' },
+  expense: { label: '支出', emoji: '⬇️', sign: '-' }
+}
+
+/** 记账事项说明的最大长度 */
+export const LEDGER_NOTE_LIMIT = 40
 
 /** 勋章等级对应的余额价值 */
 export const TIER_MEDALS: Record<BadgeTier, number> = {

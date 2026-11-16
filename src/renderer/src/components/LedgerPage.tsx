@@ -1,0 +1,230 @@
+import { useState } from 'react'
+import type { LedgerDirection } from '@shared/types'
+import { useApp } from '../store'
+import { getBadgeProgress } from '../lib/badges'
+import { LEDGER_DIRECTIONS } from '../lib/constants'
+import { formatCN, monthKey, pad2, todayKey, weekdayCN } from '../lib/date'
+import {
+  formatMoneyCN,
+  groupLedgerByDate,
+  ledgerEntriesOf,
+  ledgerStreak,
+  ledgerSummary,
+  monthSummary,
+  weekCount
+} from '../lib/ledger'
+import LedgerEntryModal from './LedgerEntryModal'
+
+type Filter = 'all' | LedgerDirection
+
+function shiftMonth(month: string, delta: number): string {
+  const [year, value] = month.split('-').map(Number)
+  const date = new Date(year, value - 1 + delta, 1)
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}`
+}
+
+function monthLabel(month: string): string {
+  const [year, value] = month.split('-').map(Number)
+  return `${year}年${value}月`
+}
+
+export default function LedgerPage() {
+  const { data, activeChild, actions } = useApp()
+  const [month, setMonth] = useState(() => monthKey(todayKey()))
+  const [filter, setFilter] = useState<Filter>('all')
+  const [open, setOpen] = useState(false)
+
+  if (!data || !activeChild) return null
+
+  const today = todayKey()
+  const entries = ledgerEntriesOf(data.ledger ?? [], activeChild.id)
+  const total = ledgerSummary(entries)
+  const stats = monthSummary(entries, month)
+  const balanceText = `${total.balance < 0 ? '-' : ''}${formatMoneyCN(Math.abs(total.balance))}`
+  const activityMap = new Map(data.activities.map((activity) => [activity.id, activity]))
+
+  const monthEntries = entries.filter((entry) => {
+    if (entry.date.slice(0, 7) !== month) return false
+    return filter === 'all' || entry.direction === filter
+  })
+  const groups = groupLedgerByDate(monthEntries)
+
+  const incentives = getBadgeProgress(data, activeChild.id)
+    .filter((item) => item.rule.type === 'ledgerCount' && item.rule.repeat)
+    .slice(0, 2)
+
+  const removeEntry = (id: string, note: string) => {
+    if (
+      window.confirm(
+        `撤销「${note}」这笔账吗？如果它是自动打卡生成的，会同步撤销当天打卡并回退相关勋章。`
+      )
+    ) {
+      actions.undoLedgerEntry(id)
+    }
+  }
+
+  return (
+    <div className="ledger-page">
+      <section className="ledger-hero card">
+        <div className="ledger-hero-main">
+          <p className="hero-kicker">
+            {activeChild.avatar} {activeChild.name} 的记账本
+          </p>
+          <p className="ledger-balance-label">当前结余</p>
+          <p className={`ledger-balance ${total.balance < 0 ? 'negative' : ''}`}>{balanceText}</p>
+          <p className="ledger-tip">每一笔小小的收支，都是长大的脚印。</p>
+        </div>
+        <button type="button" className="btn btn-primary ledger-add-btn" onClick={() => setOpen(true)}>
+          记一笔
+        </button>
+      </section>
+
+      <div className="ledger-stats">
+        <div>
+          <span>本月收入</span>
+          <strong className="income">+{formatMoneyCN(stats.income)}</strong>
+        </div>
+        <div>
+          <span>本月支出</span>
+          <strong className="expense">
+            {stats.expense > 0 ? '-' : ''}
+            {formatMoneyCN(stats.expense)}
+          </strong>
+        </div>
+        <div>
+          <span>本周记账</span>
+          <strong>{weekCount(entries)} 笔</strong>
+        </div>
+        <div>
+          <span>累计记账</span>
+          <strong>{entries.length} 笔</strong>
+        </div>
+        <div>
+          <span>连续记账</span>
+          <strong>{ledgerStreak(entries)} 天</strong>
+        </div>
+      </div>
+
+      {incentives.length > 0 && (
+        <div className="ledger-incentives">
+          {incentives.map((item) => (
+            <div key={item.rule.id} className={`ledger-incentive ${item.earnedThisPeriod ? 'done' : ''}`}>
+              <span aria-hidden="true">{item.earnedThisPeriod ? '✅' : '📅'}</span>
+              <span className="ledger-incentive-name">{item.rule.name}</span>
+              <span>
+                {item.earnedThisPeriod
+                  ? `${item.rule.repeat === 'weekly' ? '本周' : '本月'}已达成`
+                  : `${item.current}/${item.target} 笔 · 还差 ${Math.max(0, item.target - item.current)} 笔`}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="ledger-toolbar">
+        <div className="ledger-month-nav">
+          <button
+            type="button"
+            aria-label="上个月"
+            onClick={() => setMonth((value) => shiftMonth(value, -1))}
+          >
+            ‹
+          </button>
+          <strong>{monthLabel(month)}</strong>
+          <button
+            type="button"
+            aria-label="下个月"
+            disabled={month >= monthKey(today)}
+            onClick={() => setMonth((value) => shiftMonth(value, 1))}
+          >
+            ›
+          </button>
+        </div>
+        <div className="ledger-filters" role="group" aria-label="账目筛选">
+          {(
+            [
+              ['all', '全部'],
+              ['income', '收入'],
+              ['expense', '支出']
+            ] as [Filter, string][]
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={filter === key ? 'active' : ''}
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {groups.length === 0 ? (
+        <div className="empty-card ledger-empty">
+          <span className="ledger-empty-icon" aria-hidden="true">
+            🧾
+          </span>
+          <strong>这个月还没有记账</strong>
+          <p>记下第一笔零花钱吧；记完会自动完成对应的记账打卡。</p>
+          <button type="button" className="btn btn-primary small" onClick={() => setOpen(true)}>
+            记下第一笔
+          </button>
+        </div>
+      ) : (
+        <div className="ledger-list">
+          {groups.map((group) => (
+            <section key={group.date} className="ledger-day">
+              <div className="ledger-day-head">
+                <strong>
+                  {formatCN(group.date)} · {weekdayCN(group.date)}
+                </strong>
+                <span>
+                  {group.income > 0 && <em className="income">收入 +{formatMoneyCN(group.income)}</em>}
+                  {group.expense > 0 && <em className="expense">支出 -{formatMoneyCN(group.expense)}</em>}
+                </span>
+              </div>
+              {group.entries.map((entry) => {
+                const meta = LEDGER_DIRECTIONS[entry.direction]
+                const activity = entry.activityId ? activityMap.get(entry.activityId) : undefined
+                return (
+                  <div key={entry.id} className="ledger-item">
+                    <span className={`ledger-dir ${entry.direction}`} aria-hidden="true">
+                      {meta.emoji}
+                    </span>
+                    <div className="ledger-main">
+                      <p className="ledger-note">{entry.note}</p>
+                      <div className="ledger-sub">
+                        {activity && (
+                          <span className="ledger-tag">
+                            ✅ 自动打卡：{activity.emoji} {activity.name}
+                          </span>
+                        )}
+                        <span>{entry.by === 'parent' ? '家长记录' : '孩子记录'}</span>
+                      </div>
+                    </div>
+                    <strong className={`ledger-amount ${entry.direction}`}>
+                      {meta.sign}
+                      {formatMoneyCN(entry.amount)}
+                    </strong>
+                    <button
+                      type="button"
+                      className="ledger-remove"
+                      aria-label={`撤销账目：${entry.note}`}
+                      onClick={() => removeEntry(entry.id, entry.note)}
+                    >
+                      撤销
+                    </button>
+                  </div>
+                )
+              })}
+            </section>
+          ))}
+        </div>
+      )}
+
+      {open && <LedgerEntryModal by="child" onClose={() => setOpen(false)} />}
+    </div>
+  )
+}

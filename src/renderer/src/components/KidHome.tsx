@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import type { Activity } from '@shared/types'
+import type { Activity, LedgerDirection } from '@shared/types'
 import { useApp } from '../store'
 import { balanceOf, currentStreak, getBadgeProgress, screenVoucherSummary } from '../lib/badges'
 import { CATEGORIES, deviceEmoji } from '../lib/constants'
 import { formatCN, greeting, startOfWeek, todayKey, weekDates, weekdayCN } from '../lib/date'
 import { activeGoals, goalPercent, nextMilestone } from '../lib/goals'
 import { workImageSrc } from '../lib/image'
+import LedgerEntryModal from './LedgerEntryModal'
 import WorkCheckinModal from './WorkCheckinModal'
 
 const CHEERS = [
@@ -57,6 +58,7 @@ export default function KidHome({
 }) {
   const { data, activeChild, actions } = useApp()
   const [workActivity, setWorkActivity] = useState<Activity | null>(null)
+  const [ledgerDirection, setLedgerDirection] = useState<LedgerDirection | null>(null)
   if (!data || !activeChild) return null
 
   const today = todayKey()
@@ -179,12 +181,17 @@ export default function KidHome({
               const goalPercent = Math.min(100, Math.round((weekCount / Math.max(1, activity.weeklyGoal)) * 100))
               const category = CATEGORIES[activity.category]
               const isWork = activity.type === 'work'
+              const isLedger = Boolean(activity.ledgerTrigger)
               return (
                 <button
                   key={activity.id}
                   type="button"
                   className={`task-card tone-${category.color} ${done ? 'done' : ''}`}
                   onClick={() => {
+                    if (isLedger && activity.ledgerTrigger) {
+                      setLedgerDirection(activity.ledgerTrigger)
+                      return
+                    }
                     if (isWork) {
                       if (done) {
                         actions.showToast('这项今天已经打过卡啦～')
@@ -208,8 +215,9 @@ export default function KidHome({
                     <i style={{ width: `${goalPercent}%` }} />
                   </div>
                   {isWork && <span className="task-work-tag">作品任务 · 不计屏幕时间</span>}
+                  {isLedger && <span className="task-work-tag ledger-task-tag">记账项目</span>}
                   <span className="task-action">
-                    {done ? '✓ 今天完成啦' : isWork ? '记录作品 +1' : '打卡 +1'}
+                    {done ? '✓ 今天完成啦' : isLedger ? '记一笔 · 自动打卡' : isWork ? '记录作品 +1' : '打卡 +1'}
                   </span>
                   {done && (
                     <span className="task-stamp" aria-hidden="true">
@@ -323,6 +331,12 @@ export default function KidHome({
 
       {workActivity && (
         <WorkCheckinModal activity={workActivity} onClose={() => setWorkActivity(null)} />
+      )}
+      {ledgerDirection && (
+        <LedgerEntryModal
+          initialDirection={ledgerDirection}
+          onClose={() => setLedgerDirection(null)}
+        />
       )}
     </div>
   )

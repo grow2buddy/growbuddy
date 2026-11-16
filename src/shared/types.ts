@@ -3,6 +3,9 @@ export type Category = 'reading' | 'sport' | 'habit' | 'chores' | 'talent' | 'cr
 /** 行为型：完成即打卡；作品型：需要记录作品内容，可选配图 */
 export type ActivityType = 'behavior' | 'work'
 
+/** 记账方向 */
+export type LedgerDirection = 'income' | 'expense'
+
 /** 作品型下的方向：编程 / AI / 艺术（画画、手工同属艺术） */
 export type WorkGroup = 'code' | 'ai' | 'art'
 
@@ -20,6 +23,8 @@ export type RuleType =
   | 'workGroup'
   | 'goalTotal'
   | 'goalDone'
+  | 'ledgerCount'
+  | 'ledgerStreak'
 
 /** 目标状态：进行中 / 已完成 / 已放弃 */
 export type GoalStatus = 'active' | 'done' | 'abandoned'
@@ -47,6 +52,8 @@ export interface Activity {
   /** 作品型方向，用于作品集筛选与艺术勋章统计 */
   group?: WorkGroup
   weeklyGoal: number
+  /** 内置记账打卡项目：记账方向命中后自动完成当天打卡 */
+  ledgerTrigger?: LedgerDirection
   archived?: boolean
 }
 
@@ -77,6 +84,26 @@ export interface Checkin {
   /** 作品是否已经展示给家人 */
   shared?: boolean
   sharedAt?: string
+}
+
+/** 一笔零花钱收支记录，金额以分为单位存储 */
+export interface LedgerEntry {
+  id: string
+  childId: string
+  direction: LedgerDirection
+  /** 金额，单位：分（整数） */
+  amount: number
+  /** 事项说明，必填，最多 40 字 */
+  note: string
+  /** 本地日期 YYYY-MM-DD */
+  date: string
+  /** ISO 时间戳 */
+  at: string
+  by: 'child' | 'parent'
+  /** 自动打卡命中的内置记账项目 */
+  activityId?: string
+  /** 自动生成的打卡记录 id，用于撤销时同步回退 */
+  checkinId?: string
 }
 
 export interface BadgeRule {
@@ -365,6 +392,8 @@ export interface AppData {
   /** 目标类条目：长周期、有终点，不参与每周目标统计 */
   goals: Goal[]
   checkins: Checkin[]
+  /** 零花钱收支账目 */
+  ledger: LedgerEntry[]
   rules: BadgeRule[]
   awards: BadgeAward[]
   rewards: Reward[]

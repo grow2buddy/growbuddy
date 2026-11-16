@@ -24,6 +24,7 @@ import {
   ACTIVITY_TYPE_LABEL,
   AVATARS,
   AVATAR_COLORS,
+  LEDGER_DIRECTIONS,
   REPEAT_LABEL,
   REWARD_CATEGORIES,
   REWARD_CATEGORY_ORDER,
@@ -36,7 +37,14 @@ import {
   WORK_GROUP_ORDER,
   rewardCategoryOf
 } from '../lib/constants'
-import { addDays, dateKey, formatCN, timeLabel, todayKey, uid, weekdayCN } from '../lib/date'
+import { addDays, dateKey, formatCN, monthKey, pad2, timeLabel, todayKey, uid, weekdayCN } from '../lib/date'
+import {
+  formatMoneyCN,
+  groupLedgerByDate,
+  ledgerEntriesOf,
+  ledgerSummary,
+  monthSummary
+} from '../lib/ledger'
 import {
   GOAL_STATUS_LABEL,
   goalPercent,
@@ -53,6 +61,7 @@ import { formatRemaining, isTimerEnded, timerRemainingMs } from '../lib/timer'
 import { isDesktop } from '../lib/storage'
 import { isAndroid } from '../lib/native'
 import { BADGE_TEMPLATES, REWARD_TEMPLATES, type BadgeTemplate } from '../lib/seed'
+import LedgerEntryModal from './LedgerEntryModal'
 import Modal from './Modal'
 import WorkCheckinModal from './WorkCheckinModal'
 import WorksGallery from './WorksGallery'
@@ -63,6 +72,7 @@ type PanelTab =
   | 'children'
   | 'activities'
   | 'goals'
+  | 'ledger'
   | 'works'
   | 'badges'
   | 'rewards'
@@ -75,6 +85,7 @@ const TABS: { key: PanelTab; label: string; icon: string }[] = [
   { key: 'children', label: '孩子档案', icon: '🧒' },
   { key: 'activities', label: '打卡项目', icon: '🎯' },
   { key: 'goals', label: '目标管理', icon: '🏁' },
+  { key: 'ledger', label: '记账本', icon: '💰' },
   { key: 'works', label: '作品集', icon: '🖼️' },
   { key: 'badges', label: '勋章规则', icon: '🏅' },
   { key: 'rewards', label: '奖励库', icon: '🎁' },
@@ -83,6 +94,17 @@ const TABS: { key: PanelTab; label: string; icon: string }[] = [
 ]
 
 const ACTIVITY_EMOJIS = ['📚', '⚽', '🪥', '🧹', '🎨', '🎹', '🏊', '🚴', '🧩', '🌱', '🍎', '🐶']
+
+function shiftMonth(month: string, delta: number): string {
+  const [year, value] = month.split('-').map(Number)
+  const date = new Date(year, value - 1 + delta, 1)
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}`
+}
+
+function monthLabel(month: string): string {
+  const [year, value] = month.split('-').map(Number)
+  return `${year}年${value}月`
+}
 const RULE_TYPES: RuleType[] = [
   'total',
   'streak',
@@ -93,7 +115,9 @@ const RULE_TYPES: RuleType[] = [
   'workWeeks',
   'workShared',
   'workGroup',
-  'goalTotal'
+  'goalTotal',
+  'ledgerCount',
+  'ledgerStreak'
 ]
 const TIERS: { key: BadgeTier; label: string }[] = [
   { key: 'bronze', label: '铜章' },
@@ -112,6 +136,8 @@ export default function ParentPanel({
   const { data, activeChild, actions } = useApp()
   const [tab, setTab] = useState<PanelTab>('checkin')
   const [date, setDate] = useState(todayKey())
+  const [ledgerMonth, setLedgerMonth] = useState(() => monthKey(todayKey()))
+  const [ledgerOpen, setLedgerOpen] = useState(false)
   const [childDraft, setChildDraft] = useState<Child | null>(null)
   const [activityDraft, setActivityDraft] = useState<Activity | null>(null)
   const [workDraft, setWorkDraft] = useState<Activity | null>(null)
@@ -227,6 +253,20 @@ export default function ParentPanel({
     .filter((item) => item.childId === activeChild.id)
     .sort((a, b) => (a.at < b.at ? 1 : -1))
   const existingGoalNames = new Set(childGoals.map((goal) => goal.name))
+  const ruleRepeatSupported = Boolean(
+    ruleDraft &&
+      ['total', 'activity', 'workTotal', 'workGroup', 'fullWeek', 'weeklyGoals', 'ledgerCount'].includes(
+        ruleDraft.type
+      )
+  )
+
+  const childLedger = ledgerEntriesOf(data.ledger ?? [], activeChild.id)
+  const ledgerTotal = ledgerSummary(childLedger)
+  const ledgerStats = monthSummary(childLedger, ledgerMonth)
+  const ledgerGroups = groupLedgerByDate(
+    childLedger.filter((entry) => entry.date.slice(0, 7) === ledgerMonth)
+  )
+  const ledgerBalanceText = `${ledgerTotal.balance < 0 ? '-' : ''}${formatMoneyCN(Math.abs(ledgerTotal.balance))}`
 
   const effectiveTimerChildId = timerChildId || activeChild.id
   const allTimers = [...data.timers].sort((a, b) => Date.parse(a.endsAt) - Date.parse(b.endsAt))
@@ -512,7 +552,7 @@ export default function ParentPanel({
       levels = parsed
     }
 
-    if (isRepeat && !['total', 'activity', 'workTotal', 'workGroup', 'fullWeek', 'weeklyGoals'].includes(ruleDraft.type)) {
+    if (isRepeat && !['total', 'activity', 'workTotal', 'workGroup', 'fullWeek', 'weeklyGoals', 'ledgerCount'].includes(ruleDraft.type)) {
       actions.showToast('这个规则类型暂不支持按周期重复')
       return
     }
@@ -923,11 +963,17 @@ export default function ParentPanel({
                       <strong>
                         {activity.name}
                         {activity.type === 'work' && <span className="work-type-tag">作品</span>}
+                        {activity.ledgerTrigger && (
+                          <span className="work-type-tag ledger-type-tag">
+                            记账 · {LEDGER_DIRECTIONS[activity.ledgerTrigger].label}
+                          </span>
+                        )}
                       </strong>
                       <span>
                         {CATEGORIES[activity.category].label} · {ACTIVITY_TYPE_LABEL[activity.type]}
                         {activity.type === 'work' && `（${WORK_GROUPS[activity.group ?? 'code'].label}）`} ·
                         每周目标 {activity.weeklyGoal} 次
+                        {activity.ledgerTrigger && ' · 此处代打卡不会生成账目'}
                       </span>
                     </div>
                     {record ? (
@@ -969,6 +1015,128 @@ export default function ParentPanel({
                 )
               })}
             </ul>
+          </section>
+        )}
+
+        {tab === 'ledger' && (
+          <section className="panel-section">
+            <div className="panel-section-head">
+              <div>
+                <h3>记账本 · {activeChild.name}</h3>
+                <p>
+                  孩子记账后会自动完成「记一笔收入 / 支出」打卡；家长可以在这里代记或删除，删除自动打卡生成的账目会同步撤销打卡
+                </p>
+              </div>
+              <div className="panel-head-actions">
+                <div className="date-nav">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="上个月"
+                    onClick={() => setLedgerMonth((value) => shiftMonth(value, -1))}
+                  >
+                    ‹
+                  </button>
+                  <strong>{monthLabel(ledgerMonth)}</strong>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="下个月"
+                    disabled={ledgerMonth >= monthKey(isoToday)}
+                    onClick={() => setLedgerMonth((value) => shiftMonth(value, 1))}
+                  >
+                    ›
+                  </button>
+                </div>
+                <button type="button" className="btn btn-primary small" onClick={() => setLedgerOpen(true)}>
+                  + 代记一笔
+                </button>
+              </div>
+            </div>
+
+            <div className="ledger-parent-summary">
+              <div>
+                <span>当前结余</span>
+                <strong className={ledgerTotal.balance < 0 ? 'negative' : ''}>{ledgerBalanceText}</strong>
+              </div>
+              <div>
+                <span>本月收入</span>
+                <strong className="income">+{formatMoneyCN(ledgerStats.income)}</strong>
+              </div>
+              <div>
+                <span>本月支出</span>
+                <strong className="expense">
+                  {ledgerStats.expense > 0 ? '-' : ''}
+                  {formatMoneyCN(ledgerStats.expense)}
+                </strong>
+              </div>
+              <div>
+                <span>本月笔数</span>
+                <strong>{ledgerStats.count} 笔</strong>
+              </div>
+            </div>
+
+            {ledgerGroups.length === 0 ? (
+              <div className="empty-card">这个月还没有账目，可以用「代记一笔」帮孩子记录。</div>
+            ) : (
+              <ul className="manage-list">
+                {ledgerGroups.map((group) => (
+                  <li key={group.date} className="ledger-parent-group">
+                    <div className="ledger-parent-day">
+                      <strong>
+                        {formatCN(group.date)} · {weekdayCN(group.date)}
+                      </strong>
+                      <span>
+                        {group.income > 0 && <em className="income">收入 +{formatMoneyCN(group.income)}</em>}
+                        {group.expense > 0 && <em className="expense">支出 -{formatMoneyCN(group.expense)}</em>}
+                      </span>
+                    </div>
+                    <ul className="ledger-parent-list">
+                      {group.entries.map((entry) => {
+                        const meta = LEDGER_DIRECTIONS[entry.direction]
+                        const activity = entry.activityId
+                          ? data.activities.find((item) => item.id === entry.activityId)
+                          : undefined
+                        return (
+                          <li key={entry.id} className="manage-row">
+                            <span className="manage-emoji">{meta.emoji}</span>
+                            <div className="manage-body">
+                              <strong>{entry.note}</strong>
+                              <span>
+                                {meta.label} · {entry.by === 'parent' ? '家长记录' : '孩子记录'}
+                                {activity && ` · 已自动打卡「${activity.emoji} ${activity.name}」`}
+                              </span>
+                            </div>
+                            <strong className={`ledger-amount ${entry.direction}`}>
+                              {meta.sign}
+                              {formatMoneyCN(entry.amount)}
+                            </strong>
+                            <button
+                              type="button"
+                              className="btn btn-danger small"
+                              aria-label={`删除账目：${entry.note}`}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `删除「${entry.note}」这笔账吗？${
+                                      entry.checkinId ? '对应的自动打卡也会同步撤销。' : ''
+                                    }`
+                                  )
+                                ) {
+                                  actions.undoLedgerEntry(entry.id)
+                                }
+                              }}
+                            >
+                              删除
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         )}
 
@@ -1046,10 +1214,16 @@ export default function ParentPanel({
                     <strong>
                       {activity.name}
                       {activity.type === 'work' && <span className="work-type-tag">作品</span>}
+                      {activity.ledgerTrigger && (
+                        <span className="work-type-tag ledger-type-tag">
+                          记账 · {LEDGER_DIRECTIONS[activity.ledgerTrigger].label}
+                        </span>
+                      )}
                     </strong>
                     <span>
                       {CATEGORIES[activity.category].label} · {ACTIVITY_TYPE_LABEL[activity.type]} · 每周目标{' '}
                       {activity.weeklyGoal} 次
+                      {activity.ledgerTrigger && ' · 由记账自动完成，不可在此调整方向'}
                     </span>
                   </div>
                   <div className="manage-actions">
@@ -1235,6 +1409,8 @@ export default function ParentPanel({
                     </strong>
                     <span>
                       {RULE_TYPE_LABEL[rule.type]} · {rule.threshold}
+                      {rule.type === 'ledgerCount' && ' 笔'}
+                      {rule.type === 'ledgerStreak' && ' 天'}
                       {rule.type === 'activity' &&
                         ` 次（${data.activities.find((a) => a.id === rule.activityId)?.name ?? '已删除项目'}）`}
                       {rule.type === 'workGroup' &&
@@ -2883,7 +3059,7 @@ export default function ParentPanel({
                 value={ruleDraft.type}
                 onChange={(e) => {
                   const type = e.target.value as RuleType
-                  const repeatSupported = ['total', 'activity', 'workTotal', 'workGroup', 'fullWeek', 'weeklyGoals'].includes(type)
+                  const repeatSupported = ['total', 'activity', 'workTotal', 'workGroup', 'fullWeek', 'weeklyGoals', 'ledgerCount'].includes(type)
                   setRuleDraft({
                     ...ruleDraft,
                     type,
@@ -2907,7 +3083,15 @@ export default function ParentPanel({
               )}
             </div>
             <div className="form-field">
-              <label>{ruleDraft.type === 'workWeeks' ? '连续周数' : '达成数量 / 次数'}</label>
+              <label>
+                {ruleDraft.type === 'workWeeks'
+                  ? '连续周数'
+                  : ruleDraft.type === 'ledgerStreak'
+                    ? '连续天数'
+                    : ruleDraft.type === 'ledgerCount'
+                      ? '累计笔数'
+                      : '达成数量 / 次数'}
+              </label>
               <input
                 type="number"
                 min={1}
@@ -2938,6 +3122,7 @@ export default function ParentPanel({
               <label>重复周期</label>
               <select
                 value={ruleDraft.repeat ?? ''}
+                disabled={!ruleRepeatSupported}
                 onChange={(e) => {
                   const repeat =
                     e.target.value === 'weekly' || e.target.value === 'monthly'
@@ -2951,7 +3136,9 @@ export default function ParentPanel({
                 <option value="weekly">每周重复</option>
                 <option value="monthly">每月重复</option>
               </select>
-              <span className="form-hint">每周/每月达标后可重复获得</span>
+              <span className="form-hint">
+                {ruleRepeatSupported ? '每周/每月达标后可重复获得' : '该类型仅支持一次性勋章'}
+              </span>
             </div>
             <div className="form-field">
               <label>等级阈值（可选）</label>
@@ -3009,6 +3196,10 @@ export default function ParentPanel({
 
           <p className="form-hint">保存后，所有已达成条件的孩子会自动获得这枚勋章。</p>
         </Modal>
+      )}
+
+      {ledgerOpen && (
+        <LedgerEntryModal by="parent" onClose={() => setLedgerOpen(false)} />
       )}
 
       {templateOpen && (

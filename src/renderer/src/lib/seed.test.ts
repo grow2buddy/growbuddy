@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_REWARDS, REWARD_TEMPLATES } from './seed'
+import {
+  buildSeedLedger,
+  createEmptyData,
+  createSeedData,
+  DEFAULT_ACTIVITIES,
+  DEFAULT_REWARDS,
+  DEFAULT_RULES,
+  LEDGER_ACTIVITIES,
+  LEDGER_RULES,
+  REWARD_TEMPLATES
+} from './seed'
 import { REWARD_CATEGORIES, REWARD_CATEGORY_ORDER, rewardCategoryOf } from './constants'
 
 describe('DEFAULT_REWARDS 数据完整性', () => {
@@ -76,5 +86,88 @@ describe('REWARD_TEMPLATES 模板数据', () => {
     for (const tpl of extraTemplates) {
       expect(defaultNames.has(tpl.name)).toBe(false)
     }
+  })
+})
+
+describe('内置记账项目', () => {
+  it('恰好包含收入与支出两个项目', () => {
+    expect(LEDGER_ACTIVITIES).toHaveLength(2)
+    expect(LEDGER_ACTIVITIES.map((item) => item.ledgerTrigger).sort()).toEqual(['expense', 'income'])
+  })
+
+  it('项目字段完整且未被归档', () => {
+    for (const activity of LEDGER_ACTIVITIES) {
+      expect(activity.name).toBeTruthy()
+      expect(activity.emoji).toBeTruthy()
+      expect(activity.category).toBe('habit')
+      expect(activity.type).toBe('behavior')
+      expect(activity.weeklyGoal).toBeGreaterThanOrEqual(1)
+      expect(activity.archived).toBeFalsy()
+    }
+  })
+
+  it('默认项目 id 唯一', () => {
+    const ids = DEFAULT_ACTIVITIES.map((item) => item.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+})
+
+describe('记账勋章规则', () => {
+  it('包含累计、周期与连续记账规则', () => {
+    const types = new Set(LEDGER_RULES.map((rule) => rule.type))
+    expect(types.has('ledgerCount')).toBe(true)
+    expect(types.has('ledgerStreak')).toBe(true)
+    expect(LEDGER_RULES.some((rule) => rule.repeat === 'weekly')).toBe(true)
+    expect(LEDGER_RULES.some((rule) => rule.repeat === 'monthly')).toBe(true)
+  })
+
+  it('规则字段完整、阈值合法且 id 不与默认规则冲突', () => {
+    const allIds = DEFAULT_RULES.map((rule) => rule.id)
+    expect(new Set(allIds).size).toBe(allIds.length)
+    for (const rule of LEDGER_RULES) {
+      expect(rule.name).toBeTruthy()
+      expect(rule.emoji).toBeTruthy()
+      expect(rule.threshold).toBeGreaterThanOrEqual(1)
+      expect(rule.enabled).toBe(true)
+      if (rule.repeat) expect(rule.type).toBe('ledgerCount')
+    }
+  })
+})
+
+describe('种子账目', () => {
+  it('为两个孩子生成 5 笔合法账目', () => {
+    const entries = buildSeedLedger()
+    expect(entries).toHaveLength(5)
+    expect(new Set(entries.map((item) => item.id)).size).toBe(5)
+    for (const entry of entries) {
+      expect(['child_xiaoxing', 'child_xiaoyue']).toContain(entry.childId)
+      expect(['income', 'expense']).toContain(entry.direction)
+      expect(Number.isInteger(entry.amount)).toBe(true)
+      expect(entry.amount).toBeGreaterThan(0)
+      expect(entry.note.trim()).toBeTruthy()
+      expect(entry.note.length).toBeLessThanOrEqual(40)
+      expect(entry.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      expect(entry.by).toBe('child')
+    }
+  })
+
+  it('账目关联的打卡项目与收支方向一致', () => {
+    for (const entry of buildSeedLedger()) {
+      const expected = entry.direction === 'income' ? 'act_ledger_income' : 'act_ledger_expense'
+      expect(entry.activityId).toBe(expected)
+    }
+  })
+
+  it('种子数据与空数据都标记为 schemaVersion 10', () => {
+    const seed = createSeedData()
+    expect(seed.schemaVersion).toBe(10)
+    expect(seed.ledger).toHaveLength(5)
+    expect(seed.ledger.every((item) => seed.children.some((child) => child.id === item.childId))).toBe(
+      true
+    )
+
+    const empty = createEmptyData()
+    expect(empty.schemaVersion).toBe(10)
+    expect(empty.ledger).toEqual([])
   })
 })

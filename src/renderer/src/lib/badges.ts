@@ -23,6 +23,8 @@ export interface BadgeProgress {
 interface Metrics {
   total: number
   streak: number
+  ledgerCount: number
+  ledgerStreak: number
   activityCounts: Record<string, number>
   fullWeeks: number
   goalWeeks: number
@@ -38,6 +40,7 @@ interface Metrics {
 
 interface PeriodStats {
   total: number
+  ledgerCount: number
   activityCounts: Record<string, number>
   workTotal: number
   workGroupCounts: Record<string, number>
@@ -76,6 +79,15 @@ function computeMetrics(data: AppData, childId: string): Metrics {
   while (byDate.has(cursor)) {
     streak += 1
     cursor = addDays(cursor, -1)
+  }
+
+  const ledger = (data.ledger ?? []).filter((entry) => entry.childId === childId)
+  const ledgerDates = new Set(ledger.map((entry) => entry.date))
+  let ledgerCursor = ledgerDates.has(today) ? today : addDays(today, -1)
+  let ledgerStreak = 0
+  while (ledgerDates.has(ledgerCursor)) {
+    ledgerStreak += 1
+    ledgerCursor = addDays(ledgerCursor, -1)
   }
 
   const activities = activeActivities(data)
@@ -133,6 +145,8 @@ function computeMetrics(data: AppData, childId: string): Metrics {
   return {
     total: checkins.length,
     streak,
+    ledgerCount: ledger.length,
+    ledgerStreak,
     activityCounts,
     fullWeeks,
     goalWeeks,
@@ -181,6 +195,7 @@ function computePeriodStats(
   const days = new Set<string>()
   let total = 0
   let workTotal = 0
+  let ledgerCount = 0
 
   for (const checkin of data.checkins) {
     if (checkin.childId !== childId || checkin.date < start || checkin.date > end) continue
@@ -194,8 +209,14 @@ function computePeriodStats(
     }
   }
 
+  for (const entry of data.ledger ?? []) {
+    if (entry.childId !== childId || entry.date < start || entry.date > end) continue
+    ledgerCount += 1
+  }
+
   return {
     total,
+    ledgerCount,
     activityCounts,
     workTotal,
     workGroupCounts,
@@ -215,7 +236,8 @@ function awardKey(award: Pick<BadgeAward, 'childId' | 'ruleId' | 'period' | 'lev
 }
 
 function unitFor(type: BadgeRule['type']): string {
-  if (type === 'streak') return '天'
+  if (type === 'streak' || type === 'ledgerStreak') return '天'
+  if (type === 'ledgerCount') return '笔'
   if (type === 'workTotal' || type === 'workGroup' || type === 'goalTotal') return '个'
   return '次'
 }
@@ -234,6 +256,8 @@ function repeatBar(rule: BadgeRule, stats: PeriodStats): { current: number; targ
       return { current: stats.workTotal, target: rule.threshold }
     case 'workGroup':
       return { current: stats.workGroupCounts[rule.group ?? 'art'] ?? 0, target: rule.threshold }
+    case 'ledgerCount':
+      return { current: stats.ledgerCount, target: rule.threshold }
     case 'fullWeek':
       return { current: rule.repeat === 'weekly' ? stats.daysCovered : 0, target: 7 }
     case 'weeklyGoals':
@@ -283,6 +307,10 @@ function ruleValue(rule: BadgeRule, metrics: Metrics, periodStats?: PeriodStats)
       return metrics.goalsDone
     case 'goalDone':
       return rule.goalId && metrics.goalDoneIds.has(rule.goalId) ? 1 : 0
+    case 'ledgerCount':
+      return metrics.ledgerCount
+    case 'ledgerStreak':
+      return metrics.ledgerStreak
   }
 }
 
@@ -319,6 +347,10 @@ function barFor(
       return { current: metrics.goalsDone, target: rule.threshold }
     case 'goalDone':
       return { current: rule.goalId && metrics.goalDoneIds.has(rule.goalId) ? 1 : 0, target: 1 }
+    case 'ledgerCount':
+      return { current: metrics.ledgerCount, target: rule.threshold }
+    case 'ledgerStreak':
+      return { current: metrics.ledgerStreak, target: rule.threshold }
   }
 }
 
@@ -342,7 +374,8 @@ function hintFor(
       case 'total':
       case 'activity':
       case 'workTotal':
-      case 'workGroup': {
+      case 'workGroup':
+      case 'ledgerCount': {
         const current = repeatValue(rule, periodStats)
         return current >= rule.threshold
           ? `${label}已完成`
@@ -409,6 +442,16 @@ function hintFor(
         ? `已完成目标「${goal?.name ?? '专属目标'}」`
         : `完成目标「${goal?.name ?? '专属目标'}」就能解锁`
     }
+    case 'ledgerCount':
+      return metrics.ledgerCount >= rule.threshold
+        ? `已记 ${metrics.ledgerCount} 笔`
+        : `还差 ${rule.threshold - metrics.ledgerCount} 笔记账`
+    case 'ledgerStreak':
+      return metrics.ledgerStreak >= rule.threshold
+        ? `已连续记账 ${metrics.ledgerStreak} 天`
+        : metrics.ledgerStreak > 0
+          ? `已连续记账 ${metrics.ledgerStreak} 天，再坚持 ${rule.threshold - metrics.ledgerStreak} 天`
+          : `连续记账 ${rule.threshold} 天`
   }
 }
 
@@ -663,6 +706,22 @@ function workWeekStreakEndingOn(data: AppData, childId: string, date: string): n
   return streak
 }
 
+/** 截止指定日期的连续记账天数（含当天） */
+function ledgerStreakEndingOn(data: AppData, childId: string, date: string): number {
+  const dates = new Set(
+    (data.ledger ?? [])
+      .filter((entry) => entry.childId === childId)
+      .map((entry) => entry.date)
+  )
+  let cursor = dates.has(date) ? date : addDays(date, -1)
+  let streak = 0
+  while (dates.has(cursor)) {
+    streak += 1
+    cursor = addDays(cursor, -1)
+  }
+  return streak
+}
+
 /** 按勋章获得时的日期评估历史型指标，避免撤销后续打卡误伤更早的连续记录 */
 function awardValue(
   rule: BadgeRule,
@@ -672,6 +731,7 @@ function awardValue(
   award: BadgeAward
 ): number {
   if (rule.type === 'streak') return streakEndingOn(data, childId, award.date)
+  if (rule.type === 'ledgerStreak') return ledgerStreakEndingOn(data, childId, award.date)
   if (rule.type === 'workWeeks') return workWeekStreakEndingOn(data, childId, award.date)
   return ruleValue(rule, metrics)
 }

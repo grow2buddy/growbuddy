@@ -8,6 +8,8 @@ import type {
   Checkin,
   DisplaySettings,
   Goal,
+  LedgerDirection,
+  LedgerEntry,
   MedalAdjustment,
   MiSettings,
   Redemption,
@@ -19,10 +21,11 @@ import type {
   TimerSettings,
   WorkImage
 } from '@shared/types'
-import { balanceOf, syncAwards } from './lib/badges'
+import { balanceOf, revokeUnsupportedAwards, syncAwards } from './lib/badges'
 import { undoCheckinInData } from './lib/checkins'
-import { deviceEmoji } from './lib/constants'
+import { deviceEmoji, LEDGER_DIRECTIONS, LEDGER_NOTE_LIMIT } from './lib/constants'
 import { nowISO, todayKey, uid } from './lib/date'
+import { findLedgerTriggerActivity } from './lib/ledger'
 import { goalCoversDate, pushGoalProgress } from './lib/goals'
 import { isRewardSoldOut, redeemStock, restoreStock } from './lib/rewards'
 import { playTimerEndSound, playTimerWarningSound } from './lib/sound'
@@ -63,6 +66,14 @@ interface Actions {
   }) => boolean
   deleteWorkCheckin: (id: string) => void
   undoCheckin: (id: string) => void
+  addLedgerEntry: (input: {
+    direction: LedgerDirection
+    amount: number
+    note: string
+    date?: string
+    by?: 'child' | 'parent'
+  }) => boolean
+  undoLedgerEntry: (id: string) => void
   shareWork: (id: string) => void
   addChild: (input: { name: string; avatar: string; color: string }) => void
   updateChild: (id: string, patch: Partial<Child>) => void
@@ -495,6 +506,190 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
+  const addLedgerEntry = useCallback(
+    (input: {
+      direction: LedgerDirection
+      amount: number
+      note: string
+      date?: string
+      by?: 'child' | 'parent'
+    }) => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return false
+      const amount = Math.round(Number(input.amount) || 0)
+      if (amount <= 0) {
+        setToast('金额要大于 0 元哦')
+        return false
+      }
+      const note = input.note.trim().slice(0, LEDGER_NOTE_LIMIT)
+      if (!note) {
+        setToast('写一句这笔钱是做什么的吧')
+        return false
+      }
+      const date = input.date ?? todayKey()
+      if (date > todayKey()) {
+        setToast('不能记未来的账哦')
+        return false
+      }
+      const by = input.by ?? 'child'
+      const direction = input.direction
+      const activity = findLedgerTriggerActivity(current.activities, direction)
+      const duplicate = activity
+        ? current.checkins.some(
+            (item) =>
+              item.childId === childId && item.activityId === activity.id && item.date === date
+          )
+        : false
+
+      const record: LedgerEntry = {
+        id: uid('ledger'),
+        childId,
+        direction,
+        amount,
+        note,
+        date,
+        at: nowISO(),
+        by,
+        activityId: activity?.id
+      }
+
+      let next: AppData = { ...current, ledger: [...(current.ledger ?? []), record] }
+      let reachedGoals: string[] = []
+      let newCheckin: Checkin | undefined
+
+      if (activity && !duplicate) {
+        newCheckin = {
+          id: uid('chk'),
+          childId,
+          activityId: activity.id,
+          date,
+          at: nowISO(),
+          by
+        }
+        record.checkinId = newCheckin.id
+        next = { ...next, checkins: [...next.checkins, newCheckin] }
+        const advanced = advanceBoundGoals(next, childId, activity.id, date)
+        reachedGoals = advanced.reachedNames
+        next = { ...next, goals: advanced.goals }
+      }
+
+      const synced = syncAwards(next)
+      commit(synced.data)
+
+      const badgeRules = uniqueAwardRules(
+        synced.newAwards.filter((award) => award.childId === childId),
+        current.rules
+      )
+      const label = LEDGER_DIRECTIONS[direction].label
+      const childName = current.children.find((child) => child.id === childId)?.name ?? '孩子'
+
+      if (by === 'child') {
+        if (newCheckin && activity) {
+          setCelebration({
+            activityName: activity.name,
+            activityEmoji: activity.emoji,
+            badgeRules
+          })
+          setToast(
+            badgeRules.length > 0
+              ? `已记一笔${label}，完成「${activity.name}」打卡；获得新勋章：${badgeRules.map((rule) => rule.name).join('、')}`
+              : `已记一笔${label}，完成「${activity.name}」打卡`
+          )
+          const doneCount = new Set(
+            synced.data.checkins
+              .filter((item) => item.childId === childId && item.date === date)
+              .map((item) => item.activityId)
+          ).size
+          window.babyAPI?.miAnnounce({
+            kind: 'checkin',
+            childName: current.children.find((child) => child.id === childId)?.name ?? '宝贝',
+            activityName: activity.name,
+            doneCount,
+            totalCount: current.activities.filter((item) => !item.archived).length,
+            badges: badgeRules.map((rule) => rule.name)
+          })
+        } else if (badgeRules.length > 0) {
+          setCelebration({ activityName: '记账本', activityEmoji: '💰', badgeRules })
+          setToast(`已记一笔${label}；获得新勋章：${badgeRules.map((rule) => rule.name).join('、')}`)
+        } else {
+          setToast(
+            activity
+              ? `已记一笔${label}，今天「${activity.name}」已经打过卡啦`
+              : `已记一笔${label}`
+          )
+        }
+      } else {
+        setToast(
+          newCheckin && activity
+            ? `已帮${childName}记一笔${label}，并完成「${activity.name}」打卡`
+            : `已帮${childName}记一笔${label}`
+        )
+      }
+
+      if (reachedGoals.length > 0) {
+        setToast(`目标「${reachedGoals.join('、')}」进度满啦，可以标记完成！`)
+      }
+      return true
+    },
+    [commit]
+  )
+
+  const undoLedgerEntry = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const record = (current.ledger ?? []).find((entry) => entry.id === id)
+      if (!record) return
+
+      let base = current
+      let revoked: BadgeAward[] = []
+      let checkinUndone = false
+      const rollbackGoals: string[] = []
+
+      if (record.checkinId) {
+        const result = undoCheckinInData(base, record.checkinId)
+        if (result) {
+          base = result.data
+          revoked = result.revoked
+          checkinUndone = true
+          rollbackGoals.push(...result.rollbackGoals)
+        }
+      }
+
+      const withoutLedger: AppData = {
+        ...base,
+        ledger: (base.ledger ?? []).filter((entry) => entry.id !== id)
+      }
+      const checked = revokeUnsupportedAwards(withoutLedger)
+      commit(checked.data)
+
+      const seen = new Set<string>()
+      const allRevoked = [...revoked, ...checked.revoked].filter((award) => {
+        const key = `${award.ruleId}|${award.period ?? ''}|${award.level ?? 1}`
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+
+      const parts = ['已删除这笔账']
+      if (checkinUndone) parts.push('已同步撤销打卡')
+      if (rollbackGoals.length > 0) parts.push(`目标「${rollbackGoals.join('、')}」进度已回退`)
+      if (allRevoked.length > 0) {
+        const names = [
+          ...new Set(
+            allRevoked
+              .map((award) => current.rules.find((rule) => rule.id === award.ruleId)?.name)
+              .filter((name): name is string => Boolean(name))
+          )
+        ]
+        parts.push(`已收回勋章：${names.join('、') || `${allRevoked.length} 枚`}`)
+      }
+      setToast(parts.join('；'))
+    },
+    [commit]
+  )
+
   const shareWork = useCallback(
     (id: string) => {
       const current = dataRef.current
@@ -578,6 +773,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         children: remaining,
         goals: current.goals.filter((goal) => goal.childId !== id),
         checkins: current.checkins.filter((c) => c.childId !== id),
+        ledger: (current.ledger ?? []).filter((entry) => entry.childId !== id),
         rules: current.rules.filter((rule) => !goalRuleIds.has(rule.id)),
         awards: current.awards.filter((a) => a.childId !== id),
         redemptions: current.redemptions.filter((r) => r.childId !== id),
@@ -1171,6 +1367,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       checkinWork,
       deleteWorkCheckin,
       undoCheckin,
+      addLedgerEntry,
+      undoLedgerEntry,
       shareWork,
       addChild,
       updateChild,
@@ -1211,6 +1409,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       checkinWork,
       deleteWorkCheckin,
       undoCheckin,
+      addLedgerEntry,
+      undoLedgerEntry,
       shareWork,
       addChild,
       updateChild,

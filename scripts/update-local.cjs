@@ -12,6 +12,7 @@
  *   --no-kill     不结束正在运行的应用进程（可能导致文件被占用而安装失败）
  *   --launch      安装完成后自动启动应用
  *   --no-typecheck 仅跳过类型检查（仍跑单元测试）
+ *   --install-dir <路径> 自定义安装目录（仅 --quick 模式生效；NSIS 安装固定为 D:\BaobeiKuaiZhangDa）
  *   --help        显示本帮助
  *
  * 默认流程（NSIS 静默安装）：
@@ -36,7 +37,7 @@ const HELP_TEXT = `宝贝快长大 — 本地安装更新脚本
   --no-kill         不结束正在运行的应用进程（可能导致文件被占用而安装失败）
   --launch          安装完成后自动启动应用
   --no-typecheck    仅跳过类型检查（仍跑单元测试）
-  --install-dir <路径>  指定安装目录（用于 --quick 模式或 NSIS 静默安装的 /D 参数）
+  --install-dir <路径>  自定义安装目录（仅 --quick 模式生效；NSIS 安装固定为 D:\\BaobeiKuaiZhangDa）
   --help            显示本帮助
 
 默认流程（NSIS 静默安装）：
@@ -61,6 +62,8 @@ const ROOT = path.resolve(__dirname, '..')
 const PKG = require(path.join(ROOT, 'package.json'))
 const EXE_NAME = 'BaobeiKuaiZhangDa.exe'
 const PRODUCT_NAME = PKG.build.productName
+// 固定安装目录（未通过 --install-dir 指定时使用）
+const DEFAULT_INSTALL_DIR = 'D:\\BaobeiKuaiZhangDa'
 
 function log(msg) {
   process.stdout.write(`${msg}\n`)
@@ -143,53 +146,6 @@ function findInstaller() {
   return installer ? path.join(releaseDir, installer) : null
 }
 
-/** 从注册表查找安装目录（NSIS 写入的 UninstallString） */
-function findInstallDirFromRegistry() {
-  const keys = [
-    `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall`,
-    `HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall`,
-    `HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall`
-  ]
-  for (const base of keys) {
-    try {
-      const out = execSync(`reg query "${base}" /s /f "${PRODUCT_NAME}"`, {
-        stdio: ['pipe', 'pipe', 'pipe']
-      }).toString()
-      const match = out.match(/UninstallString\s+REG_(?:EXPAND_)?SZ\s+(.+)/i)
-      if (match) {
-        const uninstall = match[1].trim().replace(/^"|"$/g, '')
-        const dir = path.dirname(uninstall)
-        if (fs.existsSync(path.join(dir, EXE_NAME))) return dir
-      }
-      const locMatch = out.match(/InstallLocation\s+REG_(?:EXPAND_)?SZ\s+(.+)/i)
-      if (locMatch) {
-        const dir = locMatch[1].trim().replace(/^"|"$/g, '').replace(/\\$/, '')
-        if (fs.existsSync(path.join(dir, EXE_NAME))) return dir
-      }
-    } catch {
-      // 该注册表项不存在，继续下一个
-    }
-  }
-  return null
-}
-
-/** 在常见默认路径中查找安装目录 */
-function findInstallDirByDefault() {
-  const candidates = [
-    path.join(process.env.LOCALAPPDATA || '', 'Programs', PRODUCT_NAME),
-    path.join(process.env.PROGRAMFILES || '', PRODUCT_NAME),
-    path.join(process.env['PROGRAMFILES(X86)'] || '', PRODUCT_NAME)
-  ]
-  for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, EXE_NAME))) return dir
-  }
-  return null
-}
-
-function findInstallDir() {
-  return findInstallDirFromRegistry() || findInstallDirByDefault()
-}
-
 function hashFile(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 }
@@ -213,9 +169,8 @@ function verifyInstall(installDir) {
 }
 
 function getInstallDir() {
-  // 优先使用命令行指定的安装目录
-  if (global._args.installDir) return global._args.installDir
-  return findInstallDir()
+  // 安装目录固定：命令行 --install-dir 优先，否则用 DEFAULT_INSTALL_DIR
+  return global._args.installDir || DEFAULT_INSTALL_DIR
 }
 
 function silentInstallNsis() {
@@ -224,12 +179,9 @@ function silentInstallNsis() {
     fail('未找到 NSIS 安装包，请确认 electron-builder 已成功输出到 release/ 目录')
   }
   log(`\n📦 运行安装包（静默安装）：${path.basename(installer)}`)
-  const args = ['/S']
-  // 若指定了安装目录，用 /D 传给 NSIS（必须是最后一个参数，不加引号）
-  if (global._args.installDir) {
-    args.push(`/D=${global._args.installDir}`)
-  }
-  const result = spawnSync(installer, args, { stdio: 'inherit' })
+  // 安装目录由安装包的 customInit 固定为 D:\BaobeiKuaiZhangDa（NSIS 会自行消费 /D 参数，
+  // 无法通过 /D 覆盖），因此这里只传 /S
+  const result = spawnSync(installer, ['/S'], { stdio: 'inherit' })
   if (result.status !== 0) {
     log(`  安装包退出码：${result.status}`)
     log('  NSIS 静默安装可能未完整执行，尝试回退到快速覆盖模式...')
@@ -252,15 +204,8 @@ function quickOverwrite() {
   if (!fs.existsSync(unpackedDir)) {
     fail('未找到免安装构建产物 release/win-unpacked，请确认 electron-builder --dir 已执行')
   }
-  let installDir = getInstallDir()
-
-  // 若未找到已安装目录，使用默认路径或命令行指定路径
-  if (!installDir) {
-    installDir = global._args.installDir || path.join(process.env.LOCALAPPDATA || '', 'Programs', PRODUCT_NAME)
-    log(`\n📋 未找到已安装目录，将全新安装到：${installDir}`)
-  } else {
-    log(`\n📋 快速覆盖安装目录：${installDir}`)
-  }
+  const installDir = getInstallDir()
+  log(`\n📋 快速覆盖安装目录：${installDir}`)
 
   if (!fs.existsSync(installDir)) {
     fs.mkdirSync(installDir, { recursive: true })

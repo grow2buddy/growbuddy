@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 interface ModalProps {
   title: string
@@ -17,7 +18,7 @@ export default function Modal({ title, children, onClose, footer, wide }: ModalP
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [onClose])
 
-  return (
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div
         className={`modal ${wide ? 'modal-wide' : ''}`}
@@ -35,6 +36,7 @@ export default function Modal({ title, children, onClose, footer, wide }: ModalP
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-foot">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

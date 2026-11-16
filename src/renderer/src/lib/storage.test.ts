@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AppData, Reward } from '@shared/types'
+import type { AppData, LedgerEntry, Reward } from '@shared/types'
 import { DEFAULT_SETTINGS } from './seed'
 import { normalizeData } from './storage'
 
@@ -10,6 +10,7 @@ function baseData(overrides: Partial<AppData> = {}): AppData {
     activities: [],
     goals: [],
     checkins: [],
+    ledger: [],
     rules: [],
     awards: [],
     rewards: [],
@@ -99,5 +100,190 @@ describe('normalizeData - rewards 字段', () => {
     expect(out.type).toBe('screen')
     expect(out.category).toBe('small')
     expect(out.stock).toBeNull()
+  })
+})
+
+describe('normalizeData - 记账本', () => {
+  it('旧数据补齐内置记账项目与记账勋章', () => {
+    const normalized = normalizeData(baseData())
+    const income = normalized.activities.find((item) => item.id === 'act_ledger_income')
+    const expense = normalized.activities.find((item) => item.id === 'act_ledger_expense')
+    expect(income?.ledgerTrigger).toBe('income')
+    expect(expense?.ledgerTrigger).toBe('expense')
+    expect(normalized.rules.some((rule) => rule.type === 'ledgerCount')).toBe(true)
+    expect(normalized.rules.some((rule) => rule.type === 'ledgerStreak')).toBe(true)
+    expect(normalized.schemaVersion).toBe(10)
+    expect(normalized.ledger).toEqual([])
+  })
+
+  it('保留合法账目并过滤非法记录', () => {
+    const valid: LedgerEntry = {
+      id: 'l1',
+      childId: 'c1',
+      direction: 'income',
+      amount: 500,
+      note: '  零花钱  ',
+      date: '2026-11-16',
+      at: '2026-11-16T08:00:00.000Z',
+      by: 'child'
+    }
+    const normalized = normalizeData(
+      baseData({
+        ledger: [
+          valid,
+          { ...valid, id: 'l2', amount: 0 },
+          { ...valid, id: 'l3', direction: 'other' },
+          { ...valid, id: 'l4', date: '11/16' },
+          { ...valid, id: 'l5', note: '   ' }
+        ] as unknown as LedgerEntry[]
+      })
+    )
+    expect(normalized.ledger).toHaveLength(1)
+    expect(normalized.ledger[0].note).toBe('零花钱')
+    expect(normalized.ledger[0].amount).toBe(500)
+  })
+
+  it('已存在的内置记账项目不会被覆盖', () => {
+    const normalized = normalizeData(
+      baseData({
+        activities: [
+          {
+            id: 'act_ledger_income',
+            name: '我的记收入',
+            emoji: '💰',
+            category: 'habit',
+            type: 'behavior',
+            weeklyGoal: 1,
+            ledgerTrigger: 'income'
+          }
+        ]
+      })
+    )
+    const matched = normalized.activities.filter((item) => item.id === 'act_ledger_income')
+    expect(matched).toHaveLength(1)
+    expect(matched[0].name).toBe('我的记收入')
+  })
+
+  it('归一化说明长度、金额、记录人与关联 id', () => {
+    const normalized = normalizeData(
+      baseData({
+        ledger: [
+          {
+            id: 'l1',
+            childId: 'c1',
+            direction: 'expense',
+            amount: 1000.7,
+            note: `  ${'零花钱'.repeat(20)}  `,
+            date: '2026-11-16',
+            by: 'parent',
+            activityId: 'act_ledger_expense',
+            checkinId: 'checkin_1'
+          } as LedgerEntry
+        ]
+      })
+    )
+    const entry = normalized.ledger[0]
+    expect(entry.note).toHaveLength(40)
+    expect(entry.note.startsWith('零花钱')).toBe(true)
+    expect(entry.amount).toBe(1001)
+    expect(entry.by).toBe('parent')
+    expect(entry.at).toBe('2026-11-16T00:00:00.000Z')
+    expect(entry.activityId).toBe('act_ledger_expense')
+    expect(entry.checkinId).toBe('checkin_1')
+  })
+
+  it('金额超过上限时封顶，非法记录人回退为孩子', () => {
+    const normalized = normalizeData(
+      baseData({
+        ledger: [
+          {
+            id: 'l1',
+            childId: 'c1',
+            direction: 'income',
+            amount: 9_999_999,
+            note: '大额',
+            date: '2026-11-16',
+            at: '2026-11-16T08:00:00.000Z',
+            by: 'other',
+            activityId: 123,
+            checkinId: 456
+          } as unknown as LedgerEntry
+        ]
+      })
+    )
+    expect(normalized.ledger[0].amount).toBe(999999)
+    expect(normalized.ledger[0].by).toBe('child')
+    expect(normalized.ledger[0].activityId).toBeUndefined()
+    expect(normalized.ledger[0].checkinId).toBeUndefined()
+  })
+
+  it('旧版本迁移时保留已有账目', () => {
+    const existing: LedgerEntry = {
+      id: 'legacy',
+      childId: 'c1',
+      direction: 'income',
+      amount: 300,
+      note: '迁移前的账',
+      date: '2026-11-15',
+      at: '2026-11-15T08:00:00.000Z',
+      by: 'child'
+    }
+    const normalized = normalizeData(baseData({ schemaVersion: 9, ledger: [existing] }))
+    expect(normalized.ledger).toHaveLength(1)
+    expect(normalized.ledger[0].id).toBe('legacy')
+    expect(normalized.activities.some((item) => item.id === 'act_ledger_expense')).toBe(true)
+  })
+
+  it('ledger 缺失或非数组时返回空数组', () => {
+    expect(normalizeData(baseData({ ledger: undefined })).ledger).toEqual([])
+    expect(
+      normalizeData(baseData({ ledger: 'oops' as unknown as LedgerEntry[] })).ledger
+    ).toEqual([])
+  })
+
+  it('保留合法的 ledgerTrigger，丢弃非法值', () => {
+    const normalized = normalizeData(
+      baseData({
+        activities: [
+          {
+            id: 'act_custom_income',
+            name: '自定义收入',
+            emoji: '💰',
+            category: 'habit',
+            type: 'behavior',
+            weeklyGoal: 1,
+            ledgerTrigger: 'income'
+          },
+          {
+            id: 'act_custom_bad',
+            name: '非法方向',
+            emoji: '❓',
+            category: 'habit',
+            type: 'behavior',
+            weeklyGoal: 1,
+            ledgerTrigger: 'other'
+          } as unknown as AppData['activities'][number]
+        ]
+      })
+    )
+    expect(normalized.activities.find((item) => item.id === 'act_custom_income')?.ledgerTrigger).toBe(
+      'income'
+    )
+    expect(
+      normalized.activities.find((item) => item.id === 'act_custom_bad')?.ledgerTrigger
+    ).toBeUndefined()
+  })
+
+  it('重复归一化不会重复追加内置项目与规则', () => {
+    const once = normalizeData(baseData())
+    const twice = normalizeData(once)
+    expect(twice.activities.filter((item) => item.id === 'act_ledger_income')).toHaveLength(1)
+    expect(twice.activities.filter((item) => item.id === 'act_ledger_expense')).toHaveLength(1)
+    expect(twice.rules.filter((rule) => rule.type === 'ledgerCount')).toHaveLength(
+      once.rules.filter((rule) => rule.type === 'ledgerCount').length
+    )
+    expect(twice.rules.filter((rule) => rule.type === 'ledgerStreak')).toHaveLength(
+      once.rules.filter((rule) => rule.type === 'ledgerStreak').length
+    )
   })
 })

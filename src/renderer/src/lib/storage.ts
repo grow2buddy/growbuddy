@@ -1,4 +1,14 @@
-import type { Activity, AppData, BabyAPI, BadgeRule, Goal, Timer, TimerPreset, WorkImage } from '@shared/types'
+import type {
+  Activity,
+  AppData,
+  BabyAPI,
+  BadgeRule,
+  Goal,
+  LedgerEntry,
+  Timer,
+  TimerPreset,
+  WorkImage
+} from '@shared/types'
 import { deviceEmoji, rewardCategoryOf } from './constants'
 import { isAndroid } from './native'
 import {
@@ -7,6 +17,8 @@ import {
   DEFAULT_SETTINGS,
   DEFAULT_TIMER_PRESETS,
   GOAL_RULES,
+  LEDGER_ACTIVITIES,
+  LEDGER_RULES,
   LONG_TERM_RULES,
   WORK_ACTIVITIES,
   WORK_RULES
@@ -176,6 +188,40 @@ function normalizeWarnMinutes(value: unknown): number {
   return Math.min(15, Math.max(0, Math.round(num)))
 }
 
+function normalizeLedger(input: unknown): LedgerEntry[] {
+  if (!Array.isArray(input)) return []
+  const entries: LedgerEntry[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<LedgerEntry>
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.childId !== 'string' ||
+      typeof raw.date !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(raw.date)
+    ) {
+      continue
+    }
+    if (raw.direction !== 'income' && raw.direction !== 'expense') continue
+    if (typeof raw.note !== 'string' || !raw.note.trim()) continue
+    const amount = Math.round(Number(raw.amount) || 0)
+    if (amount <= 0) continue
+    entries.push({
+      id: raw.id,
+      childId: raw.childId,
+      direction: raw.direction,
+      amount: Math.min(999999, amount),
+      note: raw.note.trim().slice(0, 40),
+      date: raw.date,
+      at: typeof raw.at === 'string' ? raw.at : `${raw.date}T00:00:00.000Z`,
+      by: raw.by === 'parent' ? 'parent' : 'child',
+      activityId: typeof raw.activityId === 'string' ? raw.activityId : undefined,
+      checkinId: typeof raw.checkinId === 'string' ? raw.checkinId : undefined
+    })
+  }
+  return entries
+}
+
 export function normalizeData(input: AppData): AppData {
   const version = input.schemaVersion ?? 0
   // 旧数据（schemaVersion < 3）只有行为型项目，补上作品型默认模板，历史记录原样保留
@@ -184,6 +230,8 @@ export function normalizeData(input: AppData): AppData {
   const legacyGoal = version < 4
   // schemaVersion < 9 还没有周期重复勋章，补默认长期目标
   const legacyLongTerm = version < 9
+  // schemaVersion < 10 还没有记账本，补内置记账项目与相关勋章
+  const legacyLedger = version < 10
   const activities: Activity[] = (input.activities ?? []).map((activity) => {
     const type = activity.type ?? 'behavior'
     return {
@@ -193,11 +241,22 @@ export function normalizeData(input: AppData): AppData {
       group:
         type === 'work'
           ? activity.group ?? (activity.id === 'act_ai' ? 'ai' : 'code')
+          : undefined,
+      ledgerTrigger:
+        activity.ledgerTrigger === 'income' || activity.ledgerTrigger === 'expense'
+          ? activity.ledgerTrigger
           : undefined
     }
   })
   if (legacyWork) {
     for (const template of WORK_ACTIVITIES) {
+      if (!activities.some((activity) => activity.id === template.id)) {
+        activities.push({ ...template })
+      }
+    }
+  }
+  if (legacyLedger) {
+    for (const template of LEDGER_ACTIVITIES) {
       if (!activities.some((activity) => activity.id === template.id)) {
         activities.push({ ...template })
       }
@@ -230,6 +289,11 @@ export function normalizeData(input: AppData): AppData {
       if (!rules.some((rule) => rule.id === template.id)) rules.push({ ...template })
     }
   }
+  if (legacyLedger) {
+    for (const template of LEDGER_RULES) {
+      if (!rules.some((rule) => rule.id === template.id)) rules.push({ ...template })
+    }
+  }
 
   const goals: Goal[] = (input.goals ?? []).map((goal) => ({
     ...goal,
@@ -249,10 +313,11 @@ export function normalizeData(input: AppData): AppData {
 
   const data: AppData = {
     ...input,
-    schemaVersion: 9,
+    schemaVersion: 10,
     children: input.children ?? [],
     activities,
     goals,
+    ledger: normalizeLedger(input.ledger),
     checkins: (input.checkins ?? []).map((checkin) => {
       // 早期作品打卡只有单图字段 image，升级为 images 数组
       const legacy = checkin as typeof checkin & { image?: WorkImage }
