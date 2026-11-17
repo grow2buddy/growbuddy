@@ -60,6 +60,8 @@ import {
 import type { CommonGoalGroup } from '../lib/goals'
 import { HABIT_TEMPLATE_GROUPS } from '../lib/habitTemplate'
 import { dailySummaryOf } from '../lib/daily'
+import { EPIC_PACKS } from '../lib/epics'
+import { epicMedalsEarned, getEnrollment, recordsOf } from '../lib/epics/progress'
 import { workImageSrc } from '../lib/image'
 import { formatRemaining, isTimerEnded, timerRemainingMs } from '../lib/timer'
 import { isDesktop } from '../lib/storage'
@@ -315,8 +317,20 @@ export default function ParentPanel({
     completedGoals: dailyCompletedGoals,
     redemptions: dailyRedemptions,
     ledger: dailyLedger,
-    timers: dailyTimers
+    timers: dailyTimers,
+    epicStages: dailyEpicStages
   } = dailySummaryOf(data, activeChild.id, dailyDate)
+
+  // 亲子任务：孩子通关后把这一关讲给家人听，家人在家长空间点亮
+  const tellTasks = (data.epicStageRecords ?? [])
+    .filter(
+      (record) =>
+        record.childId === activeChild.id && record.by !== 'parent' && !record.tell?.confirmedAt
+    )
+    .sort((a, b) => b.at.localeCompare(a.at))
+  const tellDoneCount = (data.epicStageRecords ?? []).filter(
+    (record) => record.childId === activeChild.id && record.tell?.confirmedAt
+  ).length
 
   const effectiveTimerChildId = timerChildId || activeChild.id
   const allTimers = [...data.timers].sort((a, b) => Date.parse(a.endsAt) - Date.parse(b.endsAt))
@@ -1029,6 +1043,48 @@ export default function ParentPanel({
               {dailyDate === isoToday ? ' · 今天' : ' · 历史记录'}
             </p>
 
+            {tellTasks.length > 0 && (
+              <div className="daily-block epic-tell" data-testid="epic-tell">
+                <div className="daily-block-head">
+                  <h4>亲子任务 · 讲给家人听</h4>
+                  <span>
+                    {tellTasks.length} 个待点亮
+                    {tellDoneCount > 0 ? ` · 已点亮 ${tellDoneCount}` : ''}
+                  </span>
+                </div>
+                <p className="epic-tell-note">
+                  {activeChild.name} 通关后把这一关讲给家人听，讲完由家人点一下「听到了」。
+                </p>
+                <ul className="epic-tell-list">
+                  {tellTasks.map((record) => (
+                    <li
+                      key={record.id}
+                      className="epic-tell-task tell-task"
+                      data-testid={`tell-task-${record.id}`}
+                    >
+                      <span className="epic-tell-emoji" aria-hidden="true">
+                        {record.stageEmoji}
+                      </span>
+                      <div className="epic-tell-body">
+                        <strong>{record.stageTitle}</strong>
+                        <span>
+                          {record.date} 通关 · 等家人听
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary small"
+                        onClick={() => actions.confirmEpicTelling(record.id)}
+                        data-testid="tell-confirm"
+                      >
+                        听到了 · 点亮
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             <div className="daily-stats">
               <div>
                 <span>打卡完成</span>
@@ -1047,6 +1103,10 @@ export default function ParentPanel({
               <div>
                 <span>作品</span>
                 <strong>{dailyWorks.length} 件</strong>
+              </div>
+              <div>
+                <span>史诗关卡</span>
+                <strong>{dailyEpicStages.length} 关</strong>
               </div>
               <div>
                 <span>奖励兑换</span>
@@ -1122,6 +1182,38 @@ export default function ParentPanel({
                           <strong>{work.note || activity?.name || '作品'}</strong>
                           <span>
                             {activity?.name ?? '作品'} · {timeLabel(work.at)}
+                          </span>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
+
+            {dailyEpicStages.length > 0 && (
+              <div className="daily-block" data-testid="daily-epic">
+                <div className="daily-block-head">
+                  <h4>史诗探险</h4>
+                  <span>{dailyEpicStages.length} 关</span>
+                </div>
+                <ul className="daily-works">
+                  {dailyEpicStages.map((record) => {
+                    const src = workImageSrc(record.work?.images?.[0])
+                    return (
+                      <li key={record.id} className="daily-work">
+                        <div className="daily-work-thumb">
+                          {src ? <img src={src} alt={record.work?.note ?? '史诗作品'} loading="lazy" /> : <span>{record.stageEmoji}</span>}
+                        </div>
+                        <div>
+                          <strong>
+                            {record.stageTitle}
+                            {record.work?.images?.length ? <span className="work-type-tag">作品</span> : null}
+                            {record.by === 'parent' ? <span className="work-type-tag">家长补记</span> : null}
+                          </strong>
+                          <span>
+                            古诗词 · 诗境之旅 · {timeLabel(record.at)}
+                            {record.play?.attempts > 1 ? ` · 试了 ${record.play.attempts} 次` : ''}
                           </span>
                         </div>
                       </li>
@@ -2951,6 +3043,54 @@ export default function ParentPanel({
                   </button>
                 </div>
               )}
+            </div>
+
+            <div className="settings-card" data-testid="epic-reset-card">
+              <div className="settings-row">
+                <div>
+                  <strong>史诗探险</strong>
+                  <p>重置某部史诗后，{activeChild.name}可以从第一关重新开始</p>
+                </div>
+              </div>
+              {EPIC_PACKS.map((pack) => {
+                const enrollment = getEnrollment(data, activeChild.id, pack.id)
+                const records = recordsOf(data, activeChild.id, pack.id)
+                const medals = epicMedalsEarned(data, activeChild.id, pack.id)
+                return (
+                  <div
+                    key={pack.id}
+                    className="settings-row sub"
+                    data-testid={`epic-reset-${pack.id}`}
+                  >
+                    <div>
+                      <strong>
+                        {pack.emoji} {pack.title}
+                      </strong>
+                      <p>
+                        {enrollment
+                          ? `已通关 ${records.length} 关 · 已获得 ${medals} 枚勋章`
+                          : records.length > 0 || medals > 0
+                            ? `未开营 · 留有 ${records.length} 关记录`
+                            : '还没有开营'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-danger small"
+                      data-testid={`reset-epic-${pack.id}`}
+                      disabled={!enrollment && records.length === 0 && medals === 0}
+                      onClick={() => {
+                        const ok = window.confirm(
+                          `重置《${pack.title}》？\n\n会清空 ${activeChild.name} 在这部史诗里的关卡进度、称号、诗人卡和亲子任务，并收回本史诗产出的 ${medals} 枚勋章；已经兑换的奖励不受影响。\n\n确定重置吗？`
+                        )
+                        if (ok) actions.resetEpic(pack.id, activeChild.id)
+                      }}
+                    >
+                      重置
+                    </button>
+                  </div>
+                )
+              })}
             </div>
 
             <div className="settings-card">

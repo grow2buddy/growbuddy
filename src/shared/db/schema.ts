@@ -22,7 +22,12 @@ export interface CollectionSpec {
 export const COLLECTIONS: CollectionSpec[] = [
   {
     key: 'children',
-    spec: { name: 'children', columns: ['id', 'name', 'avatar', 'color', 'createdAt'], jsonColumns: [], boolColumns: [] }
+    spec: {
+      name: 'children',
+      columns: ['id', 'name', 'avatar', 'color', 'createdAt', 'stage'],
+      jsonColumns: [],
+      boolColumns: []
+    }
   },
   {
     key: 'activities',
@@ -198,6 +203,37 @@ export const COLLECTIONS: CollectionSpec[] = [
       jsonColumns: [],
       boolColumns: []
     }
+  },
+  {
+    key: 'epicEnrollments',
+    spec: {
+      name: 'epic_enrollments',
+      columns: ['id', 'childId', 'epicId', 'stageBand', 'startedAt', 'completedAt', 'titles', 'collectibles'],
+      jsonColumns: ['titles', 'collectibles'],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'epicStageRecords',
+    spec: {
+      name: 'epic_stage_records',
+      columns: [
+        'id',
+        'childId',
+        'epicId',
+        'stageId',
+        'stageTitle',
+        'stageEmoji',
+        'date',
+        'at',
+        'by',
+        'play',
+        'work',
+        'tell'
+      ],
+      jsonColumns: ['play', 'work', 'tell'],
+      boolColumns: []
+    }
   }
 ]
 
@@ -206,7 +242,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS "meta" ("key" TEXT PRIMARY KEY, "value" TEXT)`,
   `CREATE TABLE IF NOT EXISTS "settings" ("id" INTEGER PRIMARY KEY CHECK ("id" = 1), "data" TEXT)`,
   `CREATE TABLE IF NOT EXISTS "children" (
-    "id" TEXT PRIMARY KEY, "name" TEXT, "avatar" TEXT, "color" TEXT, "createdAt" TEXT
+    "id" TEXT PRIMARY KEY, "name" TEXT, "avatar" TEXT, "color" TEXT, "createdAt" TEXT, "stage" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "activities" (
     "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "category" TEXT, "type" TEXT,
@@ -261,6 +297,15 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS "medal_adjustments" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "amount" INTEGER, "reason" TEXT, "at" TEXT, "by" TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS "epic_enrollments" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "epicId" TEXT, "stageBand" TEXT,
+    "startedAt" TEXT, "completedAt" TEXT, "titles" TEXT, "collectibles" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "epic_stage_records" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "epicId" TEXT, "stageId" TEXT,
+    "stageTitle" TEXT, "stageEmoji" TEXT, "date" TEXT, "at" TEXT, "by" TEXT,
+    "play" TEXT, "work" TEXT, "tell" TEXT
+  )`,
   `CREATE INDEX IF NOT EXISTS "idx_checkins_child_date" ON "checkins" ("childId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_checkins_activity" ON "checkins" ("activityId")`,
   `CREATE INDEX IF NOT EXISTS "idx_ledger_child_date" ON "ledger" ("childId", "date")`,
@@ -268,12 +313,29 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS "idx_badge_rounds_child_rule" ON "badge_rounds" ("childId", "ruleId")`,
   `CREATE INDEX IF NOT EXISTS "idx_redemptions_child" ON "redemptions" ("childId")`,
   `CREATE INDEX IF NOT EXISTS "idx_goals_child_status" ON "goals" ("childId", "status")`,
-  `CREATE INDEX IF NOT EXISTS "idx_timers_status" ON "timers" ("status")`
+  `CREATE INDEX IF NOT EXISTS "idx_timers_status" ON "timers" ("status")`,
+  `CREATE INDEX IF NOT EXISTS "idx_epic_records_child_epic" ON "epic_stage_records" ("childId", "epicId")`
 ]
+
+/** 给已存在的表补列：老库升级时 CREATE TABLE IF NOT EXISTS 不会加列，用 PRAGMA 判断后再 ALTER */
+export async function ensureColumn(
+  driver: SqlDriver,
+  table: string,
+  column: string,
+  type: string
+): Promise<void> {
+  const rows = await driver.all<{ name: string }>(`PRAGMA table_info("${table}")`)
+  if (rows.some((row) => row.name === column)) return
+  await driver.run(`ALTER TABLE "${table}" ADD COLUMN "${column}" ${type}`)
+}
 
 /** 按顺序执行建表语句，可重复执行 */
 export async function ensureSchema(driver: SqlDriver): Promise<void> {
   for (const statement of SCHEMA_STATEMENTS) {
     await driver.run(statement)
   }
+  // v12：孩子新增学段字段（老库补列）
+  await ensureColumn(driver, 'children', 'stage', 'TEXT')
+  // v13：史诗通关记录新增亲子任务（讲给家人听）
+  await ensureColumn(driver, 'epic_stage_records', 'tell', 'TEXT')
 }

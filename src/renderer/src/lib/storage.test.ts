@@ -124,7 +124,7 @@ describe('normalizeData - 记账本', () => {
     expect(expense?.ledgerTrigger).toBe('expense')
     expect(normalized.rules.some((rule) => rule.type === 'ledgerCount')).toBe(true)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerStreak')).toBe(true)
-    expect(normalized.schemaVersion).toBe(11)
+    expect(normalized.schemaVersion).toBe(13)
     expect(normalized.ledger).toEqual([])
   })
 
@@ -328,5 +328,95 @@ describe('数据库读回后的归一化', () => {
     expect(normalized.rewards[0].stock).toBeNull()
     expect(normalized.timers[0].childId).toBeNull()
     expect(normalized.timers[0].title).toBe('看电视')
+  })
+})
+
+describe('史诗打卡数据归一化', () => {
+  it('旧数据的史诗设置与孩子学段补默认值', () => {
+    const data = baseData({
+      schemaVersion: 11,
+      children: [{ id: 'c1', name: '小满', avatar: '🐻', color: 'sky', createdAt: '2026-01-01T00:00:00.000Z' }],
+      settings: { ...DEFAULT_SETTINGS, epic: undefined } as unknown as AppData['settings']
+    })
+    const normalized = normalizeData(data)
+    expect(normalized.settings.epic).toEqual(DEFAULT_SETTINGS.epic)
+    expect(normalized.children[0].stage).toBe('lower')
+    expect(normalized.epicEnrollments).toEqual([])
+    expect(normalized.epicStageRecords).toEqual([])
+  })
+
+  it('保留孩子已有学段与史诗设置', () => {
+    const data = baseData({
+      children: [
+        {
+          id: 'c1',
+          name: '小山',
+          avatar: '🦊',
+          color: 'mint',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          stage: 'middle'
+        }
+      ],
+      settings: { ...DEFAULT_SETTINGS, epic: { showPinyin: false, speakRate: 1.1 } }
+    })
+    const normalized = normalizeData(data)
+    expect(normalized.children[0].stage).toBe('middle')
+    expect(normalized.settings.epic).toEqual({ showPinyin: false, speakRate: 1.1 })
+  })
+
+  it('过滤掉缺少关键字段的史诗开营与通关记录', () => {
+    const data = baseData({
+      epicEnrollments: [
+        { id: 'e1', childId: 'c1', epicId: 'poetry' },
+        { id: 'bad', childId: 'c1' }
+      ] as unknown as AppData['epicEnrollments'],
+      epicStageRecords: [
+        {
+          id: 'r1',
+          childId: 'c1',
+          epicId: 'poetry',
+          stageId: 'poem_open_1',
+          stageTitle: '拼出第一句',
+          stageEmoji: '🌕',
+          play: { template: 'assemble', attempts: 1, durationMs: 1000 }
+        },
+        { id: 'bad', childId: 'c1', epicId: 'poetry' }
+      ] as unknown as AppData['epicStageRecords']
+    })
+    const normalized = normalizeData(data)
+    expect(normalized.epicEnrollments).toHaveLength(1)
+    expect(normalized.epicEnrollments?.[0].stageBand).toBe('lower')
+    expect(normalized.epicEnrollments?.[0].titles).toEqual([])
+    expect(normalized.epicStageRecords).toHaveLength(1)
+    expect(normalized.epicStageRecords?.[0].by).toBe('child')
+    expect(normalized.epicStageRecords?.[0].date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('归一化亲子任务的请求与点亮时间，非法值丢弃', () => {
+    const play = { template: 'assemble', attempts: 1, durationMs: 1000 }
+    const base = {
+      childId: 'c1',
+      epicId: 'poetry',
+      stageId: 'poem_open_1',
+      stageTitle: '咏鹅',
+      stageEmoji: '🦢',
+      play
+    }
+    const data = baseData({
+      epicStageRecords: [
+        {
+          ...base,
+          id: 'r1',
+          tell: { requestedAt: '2026-01-01T00:00:00.000Z', confirmedAt: '2026-01-02T00:00:00.000Z' }
+        },
+        { ...base, id: 'r2', stageId: 'poem_open_2', tell: { foo: 1 } }
+      ] as unknown as AppData['epicStageRecords']
+    })
+    const normalized = normalizeData(data)
+    expect(normalized.epicStageRecords?.[0].tell).toEqual({
+      requestedAt: '2026-01-01T00:00:00.000Z',
+      confirmedAt: '2026-01-02T00:00:00.000Z'
+    })
+    expect(normalized.epicStageRecords?.[1].tell).toBeUndefined()
   })
 })

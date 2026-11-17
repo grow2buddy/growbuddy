@@ -5,6 +5,7 @@ import BadgeWall from './components/BadgeWall'
 import RewardsPage from './components/RewardsPage'
 import WorksGallery from './components/WorksGallery'
 import GoalsPage from './components/GoalsPage'
+import { EpicsPage } from './components/EpicsPage'
 import LedgerPage from './components/LedgerPage'
 import ParentPanel from './components/ParentPanel'
 import PinGate from './components/PinGate'
@@ -16,12 +17,13 @@ import TimerPage from './components/TimerPage'
 import { shouldShowBoard } from './lib/display'
 import { onAndroidBack } from './lib/native'
 
-type Tab = 'home' | 'timers' | 'goals' | 'ledger' | 'works' | 'badges' | 'rewards'
+type Tab = 'home' | 'timers' | 'goals' | 'epics' | 'ledger' | 'works' | 'badges' | 'rewards'
 
 const TABS: { key: Tab; label: string; icon: string }[] = [
   { key: 'home', label: '今日打卡', icon: '🏡' },
   { key: 'timers', label: '计时器', icon: '⏱️' },
   { key: 'goals', label: '我的目标', icon: '🎯' },
+  { key: 'epics', label: '史诗', icon: '🗺️' },
   { key: 'ledger', label: '记账本', icon: '💰' },
   { key: 'works', label: '我的作品', icon: '🖼️' },
   { key: 'badges', label: '勋章墙', icon: '🏅' },
@@ -259,6 +261,7 @@ export default function App() {
         )}
         {tab === 'timers' && <TimerPage />}
         {tab === 'goals' && <GoalsPage />}
+        {tab === 'epics' && <EpicsPage />}
         {tab === 'ledger' && <LedgerPage />}
         {tab === 'works' && <WorksGallery mode="child" />}
         {tab === 'badges' && <BadgeWall />}

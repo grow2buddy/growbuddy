@@ -60,3 +60,55 @@ export function playTimerEndSound(): void {
   playTone(659.25, 0.2, 0.2)
   playTone(523.25, 0.4, 0.4)
 }
+
+/** 史诗关卡：拼对、连对时的轻快提示 */
+export function playEpicSuccessSound(): void {
+  playTone(587.33, 0, 0.12)
+  playTone(880, 0.1, 0.2)
+}
+
+/** 史诗关卡：每放对一块的轻点反馈，不抢通关音效 */
+export function playEpicPlaceSound(): void {
+  playTone(783.99, 0, 0.07, 0.045)
+  playTone(1046.5, 0.06, 0.11, 0.04)
+}
+
+/** 史诗关卡：还没拼对时的柔和回落，不是报错音 */
+export function playEpicRetrySound(): void {
+  playTone(349.23, 0, 0.12, 0.05)
+  playTone(293.66, 0.12, 0.18, 0.05)
+}
+
+export interface SpeakOptions {
+  rate?: number
+  lang?: string
+  onEnd?: () => void
+}
+
+/** 系统语音朗读：离线可用，缺语音包时静默失败 */
+export function speak(text: string, options: SpeakOptions = {}): boolean {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false
+  const synth = window.speechSynthesis
+  if (!text.trim()) return false
+  try {
+    synth.cancel()
+    const utterance = new SpeechSynthesisUtterance(text)
+    utterance.lang = options.lang ?? 'zh-CN'
+    utterance.rate = Math.min(1.4, Math.max(0.6, options.rate ?? 0.9))
+    if (options.onEnd) utterance.onend = () => options.onEnd?.()
+    synth.speak(utterance)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 是否有可用的中文语音包 */
+export function hasChineseVoice(): boolean {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false
+  try {
+    return window.speechSynthesis.getVoices().some((voice) => voice.lang.toLowerCase().startsWith('zh'))
+  } catch {
+    return false
+  }
+}

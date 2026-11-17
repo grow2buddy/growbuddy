@@ -4,7 +4,7 @@ import { buildDeleteSql, buildUpsertSql, decodeRow, diffIds, encodeRow } from '.
 
 /** 与 types.ts 一一对应的列期望值：将来实体加字段却忘了加列，这里会失败 */
 const EXPECTED_COLUMNS: Record<string, string[]> = {
-  children: ['id', 'name', 'avatar', 'color', 'createdAt'],
+  children: ['id', 'name', 'avatar', 'color', 'createdAt', 'stage'],
   activities: ['id', 'name', 'emoji', 'category', 'type', 'group', 'weeklyGoal', 'ledgerTrigger', 'archived'],
   goals: [
     'id',
@@ -83,11 +83,35 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
   ],
   timerPresets: ['id', 'title', 'emoji', 'minutes', 'action'],
   medalAdjustments: ['id', 'childId', 'amount', 'reason', 'at', 'by'],
-  badgeRounds: ['id', 'childId', 'ruleId', 'round', 'baseline', 'at']
+  badgeRounds: ['id', 'childId', 'ruleId', 'round', 'baseline', 'at'],
+  epicEnrollments: [
+    'id',
+    'childId',
+    'epicId',
+    'stageBand',
+    'startedAt',
+    'completedAt',
+    'titles',
+    'collectibles'
+  ],
+  epicStageRecords: [
+    'id',
+    'childId',
+    'epicId',
+    'stageId',
+    'stageTitle',
+    'stageEmoji',
+    'date',
+    'at',
+    'by',
+    'play',
+    'work',
+    'tell'
+  ]
 }
 
 const fullEntities: Record<string, Record<string, unknown>> = {
-  children: { id: 'c1', name: '宝宝', avatar: '🐣', color: '#ff8800', createdAt: '2026-01-01T00:00:00.000Z' },
+  children: { id: 'c1', name: '宝宝', avatar: '🐣', color: '#ff8800', createdAt: '2026-01-01T00:00:00.000Z', stage: 'middle' },
   activities: {
     id: 'a1',
     name: '亲子阅读',
@@ -238,6 +262,33 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     round: 2,
     baseline: 120,
     at: '2026-01-06T12:00:00.000Z'
+  },
+  epicEnrollments: {
+    id: 'ee1',
+    childId: 'c1',
+    epicId: 'poetry',
+    stageBand: 'middle',
+    startedAt: '2026-01-06T12:00:00.000Z',
+    completedAt: '2026-01-20T12:00:00.000Z',
+    titles: ['poem_title_1', 'poem_title_2'],
+    collectibles: ['poem_yueguang', 'poetry_complete']
+  },
+  epicStageRecords: {
+    id: 'er1',
+    childId: 'c1',
+    epicId: 'poetry',
+    stageId: 'poem_open_3',
+    stageTitle: '我的第一张诗笺',
+    stageEmoji: '🎨',
+    date: '2026-01-06',
+    at: '2026-01-06T12:00:00.000Z',
+    by: 'child',
+    play: { template: 'puzzleArt', attempts: 2, durationMs: 45000, stats: { strokes: 18 } },
+    work: {
+      note: '我画的鹅',
+      images: [{ path: 'works/epic.png', width: 400, height: 300, size: 2048, mime: 'image/png' }]
+    },
+    tell: { requestedAt: '2026-01-06T12:05:00.000Z', confirmedAt: '2026-01-06T18:00:00.000Z' }
   }
 }
 

@@ -1,0 +1,320 @@
+import type { WorkImage } from './types'
+
+/** 学段：小学低/中/高年级、初中 */
+export type ChildStage = 'lower' | 'middle' | 'upper' | 'junior'
+
+/** 学科标签 */
+export type Subject =
+  | 'chinese'
+  | 'math'
+  | 'science'
+  | 'geography'
+  | 'history'
+  | 'art'
+  | 'music'
+  | 'cs'
+  | 'social'
+  | 'labor'
+
+/** 关卡性质 */
+export type EpicStageKind = 'story' | 'game' | 'project' | 'fusion' | 'boss'
+
+/** 通过判定：游戏内达成，或游戏达成 + 作品 */
+export type EpicVerifyMode = 'game' | 'gameWork'
+
+/** 玩法模板 id：内容包只能引用这里的值，不能注入自定义代码 */
+export type EpicTemplateId =
+  | 'story'
+  | 'assemble'
+  | 'sortLine'
+  | 'groupBoard'
+  | 'matchScene'
+  | 'findHidden'
+  | 'simulate'
+  | 'buildMap'
+  | 'pathPlan'
+  | 'rhythmTap'
+  | 'flowWire'
+  | 'codeBlocks'
+  | 'puzzleArt'
+
+/** 通关条件类型 */
+export type EpicWinType =
+  | 'storySeen'
+  | 'allPlaced'
+  | 'allSorted'
+  | 'allGrouped'
+  | 'allMatched'
+  | 'allFound'
+  | 'targetReached'
+  | 'metricsMet'
+  | 'pathConnected'
+  | 'comboReached'
+  | 'flowComplete'
+  | 'outputMatched'
+  | 'artSaved'
+
+export interface EpicStoryboardLine {
+  speaker: string
+  text: string
+  /** 角色姿态：idle / wave / think / point */
+  pose?: string
+  /** 轻动效：fade / slide / glow */
+  fx?: string
+}
+
+export interface EpicStoryboard {
+  scene: string
+  lines: EpicStoryboardLine[]
+  skippable?: boolean
+}
+
+export interface EpicSlot {
+  id: string
+  /** 接受哪些碎片；缺省表示任意碎片 */
+  accept?: string
+  label?: string
+}
+
+export interface EpicPiece {
+  id: string
+  label: string
+  emoji?: string
+  /** 与 slot.id 对应；拼图类可省略，靠拖拽位置判定 */
+  slot?: string
+}
+
+export interface EpicCard {
+  id: string
+  label: string
+  emoji?: string
+  /** 分类归属（sortLine / groupBoard 用） */
+  group?: string
+}
+
+export interface EpicGroup {
+  id: string
+  label: string
+  emoji?: string
+}
+
+export interface EpicZone {
+  id: string
+  label: string
+  /** 该区收哪些 group 的卡片 */
+  acceptGroups?: string[]
+}
+
+export interface EpicPair {
+  left: string
+  right: string
+}
+
+export interface EpicHotspot {
+  id: string
+  label: string
+  /** 百分比坐标 0–100 */
+  x: number
+  y: number
+  r?: number
+}
+
+export interface EpicControl {
+  id: string
+  label: string
+  min: number
+  max: number
+  step: number
+  value: number
+  unit?: string
+}
+
+export interface EpicGrid {
+  cols: number
+  rows: number
+  /** 禁止通行的格子索引 */
+  blocked?: number[]
+  start?: number
+  end?: number
+  /** 必须经过的格子 */
+  waypoints?: number[]
+  /** 会扣分的危险格 */
+  danger?: number[]
+}
+
+/** 诗词点读数据 */
+export interface EpicPoem {
+  title: string
+  author: string
+  lines: string[]
+  /** 多音字 / 古读覆盖：字 → 拼音 */
+  pinyin?: Record<string, string>
+  /** 白话意境，一句即可 */
+  hint?: string
+}
+
+export interface EpicGameData {
+  /** assemble */
+  slots?: EpicSlot[]
+  pieces?: EpicPiece[]
+  /** sortLine / groupBoard */
+  cards?: EpicCard[]
+  groups?: EpicGroup[]
+  zones?: EpicZone[]
+  /** matchScene */
+  left?: EpicCard[]
+  right?: EpicCard[]
+  pairs?: EpicPair[]
+  /** findHidden */
+  hotspots?: EpicHotspot[]
+  targetCount?: number
+  /** simulate */
+  controls?: EpicControl[]
+  sim?: 'moonPhase' | 'waterLevel' | 'balances'
+  target?: Record<string, [number, number]>
+  /** pathPlan */
+  grid?: EpicGrid
+  /** rhythmTap */
+  sequence?: string[]
+  bpm?: number
+  /** puzzleArt */
+  palette?: string[]
+  stickers?: string[]
+  background?: string
+  /** story */
+  scenes?: EpicStoryboard[]
+  /** 诗词：所有展示诗句的地方都带点读与拼音 */
+  poem?: EpicPoem
+  /** 模板可扩展字段，读取方需自行校验 */
+  [key: string]: unknown
+}
+
+export interface EpicGameSpec {
+  template: EpicTemplateId
+  /** 皮肤：ink / star / city / shop / archive / code */
+  skin: string
+  taskCard: string
+  hints: string[]
+  storyboard?: EpicStoryboard[]
+  data: EpicGameData
+  win: { type: EpicWinType; value?: number; tolerance?: number }
+  fx?: { progress?: string; success?: string }
+}
+
+export interface EpicStageWork {
+  minImages?: number
+  minNote?: number
+  /** AI 生成底图必须叠加手绘/贴纸才计入作品 */
+  requireHandEdit?: boolean
+}
+
+export interface EpicStage {
+  id: string
+  chapterId: string
+  title: string
+  emoji: string
+  ageBands: ChildStage[]
+  kind: EpicStageKind
+  verify: EpicVerifyMode
+  primarySubject: Subject
+  subjects?: Subject[]
+  summary: string
+  game: EpicGameSpec
+  work?: EpicStageWork
+  /** 家长共玩的一句话，不是门禁 */
+  coPlay?: string
+  /** 支线关：不阻塞主线 */
+  optional?: boolean
+  /** 前置关卡；缺省按章节顺序解锁 */
+  requires?: string[]
+  collectibleId?: string
+}
+
+export interface EpicChapter {
+  id: string
+  title: string
+  emoji: string
+  summary: string
+  stageIds: string[]
+}
+
+export type EpicTitleCondition =
+  | { type: 'stageCount'; value: number }
+  | { type: 'chapterDone'; chapterId: string }
+  | { type: 'fusionDone' }
+  | { type: 'epicDone' }
+
+export interface EpicTitle {
+  id: string
+  name: string
+  emoji: string
+  description: string
+  condition: EpicTitleCondition
+}
+
+export interface EpicPack {
+  id: string
+  /** 内容包格式版本，v1.0 固定为 2 */
+  formatVersion: 2
+  version: string
+  title: string
+  subtitle: string
+  emoji: string
+  skin: string
+  chapters: EpicChapter[]
+  stages: EpicStage[]
+  titles: EpicTitle[]
+}
+
+export interface EpicPlayResult {
+  template: EpicTemplateId
+  attempts: number
+  durationMs: number
+  stats?: Record<string, number>
+}
+
+export interface EpicWork {
+  note?: string
+  images?: WorkImage[]
+}
+
+/** 亲子任务：孩子讲给家人听，家人在家长空间点亮 */
+export interface EpicTellTask {
+  requestedAt: string
+  confirmedAt?: string
+}
+
+export interface EpicStageRecord {
+  id: string
+  childId: string
+  epicId: string
+  stageId: string
+  stageTitle: string
+  stageEmoji: string
+  /** 本地日期 YYYY-MM-DD */
+  date: string
+  at: string
+  by: 'child' | 'parent'
+  play: EpicPlayResult
+  work?: EpicWork
+  tell?: EpicTellTask
+}
+
+export interface EpicEnrollment {
+  id: string
+  childId: string
+  epicId: string
+  /** 开营时的学段快照，之后改学段不影响已解锁关卡 */
+  stageBand: ChildStage
+  startedAt: string
+  completedAt?: string
+  titles: string[]
+  collectibles: string[]
+}
+
+export interface EpicSettings {
+  /** 诗句是否显示拼音 */
+  showPinyin: boolean
+  /** 朗读语速 0.6–1.4 */
+  speakRate: number
+}

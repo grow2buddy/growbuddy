@@ -21,6 +21,23 @@ import type {
   TimerSettings,
   WorkImage
 } from '@shared/types'
+import type {
+  ChildStage,
+  EpicPack,
+  EpicPlayResult,
+  EpicSettings,
+  EpicStage,
+  EpicTitle,
+  EpicWork
+} from '@shared/epic'
+import {
+  completeStageInData,
+  confirmTellInData,
+  getEnrollment,
+  resetEpicInData,
+  startEpicInData
+} from './lib/epics/progress'
+import { getEpicPack } from './lib/epics'
 import { balanceOf, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './lib/badges'
 import { undoCheckinInData } from './lib/checkins'
 import { deviceEmoji, LEDGER_DIRECTIONS, LEDGER_NOTE_LIMIT } from './lib/constants'
@@ -128,6 +145,16 @@ interface Actions {
   updateDisplay: (patch: Partial<DisplaySettings>) => void
   updateMi: (patch: Partial<MiSettings>) => void
   updateTimerSettings: (patch: Partial<TimerSettings>) => void
+  updateEpicSettings: (patch: Partial<EpicSettings>) => void
+  startEpic: (epicId: string, band?: ChildStage) => void
+  completeEpicStage: (input: {
+    pack: EpicPack
+    stage: EpicStage
+    play: EpicPlayResult
+    work?: EpicWork
+  }) => { newTitles: EpicTitle[]; epicJustDone: boolean; medals: number; pendingTell: boolean }
+  confirmEpicTelling: (recordId: string) => void
+  resetEpic: (epicId: string, childId?: string) => void
   resetDemo: () => void
   clearAll: () => void
   showToast: (message: string) => void
@@ -782,6 +809,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         redemptions: current.redemptions.filter((r) => r.childId !== id),
         timers: (current.timers ?? []).filter((timer) => timer.childId !== id),
         medalAdjustments: current.medalAdjustments.filter((item) => item.childId !== id),
+        epicEnrollments: (current.epicEnrollments ?? []).filter((item) => item.childId !== id),
+        epicStageRecords: (current.epicStageRecords ?? []).filter((item) => item.childId !== id),
         activeChildId: current.activeChildId === id ? (remaining[0]?.id ?? null) : current.activeChildId
       })
       setToast(
@@ -1391,6 +1420,138 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
+  const updateEpicSettings = useCallback(
+    (patch: Partial<EpicSettings>) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        settings: { ...current.settings, epic: { ...current.settings.epic, ...patch } }
+      })
+    },
+    [commit]
+  )
+
+  const startEpic = useCallback(
+    (epicId: string, band?: ChildStage) => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return
+      const child = current.children.find((item) => item.id === childId)
+      const stageBand = band ?? child?.stage ?? 'lower'
+      commit(startEpicInData(current, childId, epicId, stageBand))
+      setToast('史诗开营啦，从第一关开始吧！')
+    },
+    [commit]
+  )
+
+  const completeEpicStage = useCallback(
+    (input: { pack: EpicPack; stage: EpicStage; play: EpicPlayResult; work?: EpicWork }) => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) {
+        return { newTitles: [], epicJustDone: false, medals: 0, pendingTell: false }
+      }
+      const enrollment = getEnrollment(current, childId, input.pack.id)
+      const band =
+        enrollment?.stageBand ??
+        current.children.find((item) => item.id === childId)?.stage ??
+        'lower'
+      const result = completeStageInData(current, {
+        childId,
+        epicId: input.pack.id,
+        stage: input.stage,
+        band,
+        play: input.play,
+        work: input.work,
+        pack: input.pack
+      })
+      commit(result.data)
+      const medalText = result.medals > 0 ? `获得 ${result.medals} 枚勋章` : ''
+      if (result.pendingTell) {
+        setToast('已记录这一关，等家人点亮后计入完成并领取勋章')
+      } else if (result.epicJustDone) {
+        setCelebration({
+          activityName: input.pack.title,
+          activityEmoji: input.pack.emoji,
+          badgeRules: []
+        })
+        setToast(
+          `完成《${input.pack.title}》！${medalText ? `${medalText}，` : ''}称号已点亮，去勋章墙看看吧`
+        )
+      } else if (result.newTitles.length > 0) {
+        setToast(
+          `获得称号：${result.newTitles.map((title) => title.name).join('、')}${
+            medalText ? `；${medalText}` : ''
+          }`
+        )
+      } else if (medalText) {
+        setToast(`通关「${input.stage.title}」，${medalText}`)
+      }
+      return {
+        newTitles: result.newTitles,
+        epicJustDone: result.epicJustDone,
+        medals: result.medals,
+        pendingTell: result.pendingTell
+      }
+    },
+    [commit]
+  )
+
+  const confirmEpicTelling = useCallback(
+    (recordId: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const record = current.epicStageRecords?.find((item) => item.id === recordId)
+      const pack = record ? getEpicPack(record.epicId) : undefined
+      if (!record || !pack) return
+      const result = confirmTellInData(current, recordId, pack)
+      if (!result) return
+      commit(result.data)
+      const medalText = result.medals > 0 ? `获得 ${result.medals} 枚勋章` : ''
+      if (result.epicJustDone) {
+        setCelebration({
+          activityName: pack.title,
+          activityEmoji: pack.emoji,
+          badgeRules: []
+        })
+        setToast(`家人点亮啦！完成《${pack.title}》，${medalText || '进度已更新'}`)
+      } else if (result.newTitles.length > 0) {
+        setToast(
+          `家人点亮啦！获得称号：${result.newTitles.map((title) => title.name).join('、')}${
+            medalText ? `；${medalText}` : ''
+          }`
+        )
+      } else {
+        setToast(
+          medalText
+            ? `家人点亮啦！这一关计入完成，${medalText}`
+            : '家人点亮啦！这一关计入完成'
+        )
+      }
+    },
+    [commit]
+  )
+
+  const resetEpic = useCallback(
+    (epicId: string, childId?: string) => {
+      const current = dataRef.current
+      const target = childId ?? current?.activeChildId
+      if (!current || !target) return
+      const result = resetEpicInData(current, target, epicId)
+      if (!result) {
+        setToast('这部史诗还没有可重置的进度')
+        return
+      }
+      commit(result.data)
+      const pack = getEpicPack(epicId)
+      const parts = [`已重置《${pack?.title ?? '史诗'}》`, `清空 ${result.stages} 关进度`]
+      if (result.medals > 0) parts.push(`收回 ${result.medals} 枚勋章`)
+      setToast(parts.join('，'))
+    },
+    [commit]
+  )
+
   const resetDemo = useCallback(() => {
     const current = dataRef.current
     const seeded = createSeedData()
@@ -1449,6 +1610,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateDisplay,
       updateMi,
       updateTimerSettings,
+      updateEpicSettings,
+      startEpic,
+      completeEpicStage,
+      confirmEpicTelling,
+      resetEpic,
       resetDemo,
       clearAll,
       showToast,
@@ -1493,6 +1659,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateDisplay,
       updateMi,
       updateTimerSettings,
+      updateEpicSettings,
+      startEpic,
+      completeEpicStage,
+      confirmEpicTelling,
+      resetEpic,
       resetDemo,
       clearAll,
       showToast,

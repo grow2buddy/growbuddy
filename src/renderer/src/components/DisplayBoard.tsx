@@ -266,10 +266,12 @@ export default function DisplayBoard({ onExit }: { onExit: () => void }) {
               <div>
                 {awardToday.map((award) => {
                   const rule = data.rules.find((r) => r.id === award.ruleId)
-                  if (!rule) return null
                   return (
-                    <b key={award.id} className={`board-new-badge tier-${rule.tier}`}>
-                      {rule.emoji} {rule.name}
+                    <b
+                      key={award.id}
+                      className={rule ? `board-new-badge tier-${rule.tier}` : 'board-new-badge'}
+                    >
+                      {rule ? `${rule.emoji} ${rule.name}` : `📜 史诗关卡 +${award.medals ?? 1}`}
                     </b>
                   )
                 })}

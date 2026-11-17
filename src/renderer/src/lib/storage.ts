@@ -315,8 +315,11 @@ export function normalizeData(input: AppData): AppData {
 
   const data: AppData = {
     ...input,
-    schemaVersion: 11,
-    children: input.children ?? [],
+    schemaVersion: 13,
+    children: (input.children ?? []).map((child) => ({
+      ...child,
+      stage: child.stage ?? 'lower'
+    })),
     activities,
     goals,
     ledger: normalizeLedger(input.ledger),
@@ -359,6 +362,40 @@ export function normalizeData(input: AppData): AppData {
     timerPresets: normalizeTimerPresets(input.timerPresets),
     medalAdjustments: input.medalAdjustments ?? [],
     badgeRounds: input.badgeRounds ?? [],
+    epicEnrollments: (input.epicEnrollments ?? []).filter(
+      (item) =>
+        item &&
+        typeof item.id === 'string' &&
+        typeof item.childId === 'string' &&
+        typeof item.epicId === 'string'
+    ).map((item) => ({
+      ...item,
+      stageBand: item.stageBand ?? 'lower',
+      startedAt: item.startedAt ?? new Date().toISOString(),
+      titles: Array.isArray(item.titles) ? item.titles : [],
+      collectibles: Array.isArray(item.collectibles) ? item.collectibles : []
+    })),
+    epicStageRecords: (input.epicStageRecords ?? []).filter(
+      (item) =>
+        item &&
+        typeof item.id === 'string' &&
+        typeof item.childId === 'string' &&
+        typeof item.epicId === 'string' &&
+        typeof item.stageId === 'string'
+    ).map((item) => ({
+      ...item,
+      date: item.date ?? new Date().toISOString().slice(0, 10),
+      at: item.at ?? new Date().toISOString(),
+      by: item.by === 'parent' ? 'parent' : 'child',
+      tell:
+        item.tell && typeof item.tell.requestedAt === 'string'
+          ? {
+              requestedAt: item.tell.requestedAt,
+              confirmedAt:
+                typeof item.tell.confirmedAt === 'string' ? item.tell.confirmedAt : undefined
+            }
+          : undefined
+    })),
     settings: {
       parentPin: input.settings?.parentPin ?? DEFAULT_SETTINGS.parentPin,
       autoLaunch: input.settings?.autoLaunch ?? DEFAULT_SETTINGS.autoLaunch,
@@ -380,6 +417,10 @@ export function normalizeData(input: AppData): AppData {
         autoOffTv: timerSettings?.autoOffTv ?? DEFAULT_SETTINGS.timer.autoOffTv,
         tvDeviceId: timerSettings?.tvDeviceId ?? '',
         tvDeviceName: timerSettings?.tvDeviceName ?? ''
+      },
+      epic: {
+        ...DEFAULT_SETTINGS.epic,
+        ...(input.settings?.epic ?? {})
       }
     }
   }

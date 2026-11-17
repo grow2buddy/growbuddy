@@ -3,6 +3,13 @@ import { useApp } from '../store'
 import { balanceOf, getBadgeProgress } from '../lib/badges'
 import { REPEAT_LABEL } from '../lib/constants'
 import { dateKey, formatCN } from '../lib/date'
+import { EPIC_PACKS } from '../lib/epics'
+import {
+  completedStageIds,
+  getEnrollment,
+  STAGE_LABELS,
+  titleStates
+} from '../lib/epics/progress'
 
 type Filter = 'all' | 'earned' | 'locked'
 
@@ -34,6 +41,24 @@ export default function BadgeWall() {
     .filter((item) => item.childId === activeChild.id)
     .sort((a, b) => (a.at < b.at ? 1 : -1))
     .slice(0, 5)
+
+  const epicGroups = EPIC_PACKS.map((pack) => {
+    const enrollment = getEnrollment(data, activeChild.id, pack.id)
+    const band = enrollment?.stageBand ?? activeChild.stage ?? 'lower'
+    const completed = completedStageIds(data, activeChild.id, pack.id)
+    return {
+      pack,
+      band,
+      titles: titleStates(pack, band, completed),
+      started: Boolean(enrollment)
+    }
+  }).filter((group) => group.started)
+
+  const unlockedTitles = epicGroups.reduce(
+    (total, group) => total + group.titles.filter((item) => item.unlocked).length,
+    0
+  )
+  const allTitles = epicGroups.reduce((total, group) => total + group.titles.length, 0)
 
   return (
     <div className="badge-wall">
@@ -135,6 +160,47 @@ export default function BadgeWall() {
             )
           })}
         </div>
+      )}
+
+      {epicGroups.length > 0 && (
+        <section className="section epic-title-section" data-testid="epic-titles">
+          <div className="section-head">
+            <h3>史诗称号</h3>
+            <p>
+              已点亮 <b>{unlockedTitles}</b> / {allTitles} 个称号
+            </p>
+          </div>
+          {epicGroups.map((group) => (
+            <div key={group.pack.id} className={`epic-title-group skin-${group.pack.skin}`}>
+              <header className="epic-title-group-head">
+                <span aria-hidden="true">{group.pack.emoji}</span>
+                <strong>{group.pack.title}</strong>
+                <em>{STAGE_LABELS[group.band]}</em>
+              </header>
+              <div className="title-grid">
+                {group.titles.map(({ title, unlocked, current, target }) => (
+                  <article
+                    key={title.id}
+                    className={`title-card${unlocked ? ' is-unlocked' : ' is-locked'}`}
+                    data-testid={`title-card-${title.id}`}
+                  >
+                    <span className="title-emoji" aria-hidden="true">
+                      {unlocked ? title.emoji : '🔒'}
+                    </span>
+                    <strong>{title.name}</strong>
+                    <p>{title.description}</p>
+                    {!unlocked && target > 0 ? (
+                      <div className="mini-bar">
+                        <i style={{ width: `${Math.round((current / target) * 100)}%` }} />
+                      </div>
+                    ) : null}
+                    <span className="title-state">{unlocked ? '已点亮' : `${current} / ${target}`}</span>
+                  </article>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
       )}
 
       {recentAdjustments.length > 0 && (

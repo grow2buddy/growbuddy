@@ -10,7 +10,7 @@
  *   --skip-test   跳过类型检查与单元测试，直接构建打包
  *   --quick       快速模式：打包为免安装目录并直接覆盖到安装目录（不走 NSIS 安装器，更快）
  *   --no-kill     不结束正在运行的应用进程（可能导致文件被占用而安装失败）
- *   --launch      安装完成后自动启动应用
+ *   --no-launch   安装完成后不自动启动应用（默认会自动启动）
  *   --no-typecheck 仅跳过类型检查（仍跑单元测试）
  *   --install-dir <路径> 自定义安装目录（仅 --quick 模式生效；NSIS 安装固定为 D:\BaobeiKuaiZhangDa）
  *   --help        显示本帮助
@@ -35,7 +35,7 @@ const HELP_TEXT = `宝贝快长大 — 本地安装更新脚本
   --skip-test       跳过类型检查与单元测试，直接构建打包
   --quick           快速模式：打包为免安装目录并直接覆盖到安装目录（不走 NSIS 安装器，更快）
   --no-kill         不结束正在运行的应用进程（可能导致文件被占用而安装失败）
-  --launch          安装完成后自动启动应用
+  --no-launch       安装完成后不自动启动应用（默认会自动启动）
   --no-typecheck    仅跳过类型检查（仍跑单元测试）
   --install-dir <路径>  自定义安装目录（仅 --quick 模式生效；NSIS 安装固定为 D:\\BaobeiKuaiZhangDa）
   --help            显示本帮助
@@ -84,7 +84,7 @@ function parseArgs(argv) {
     skipTest: false,
     quick: false,
     noKill: false,
-    launch: false,
+    noLaunch: false,
     noTypecheck: false,
     installDir: null,
     help: false
@@ -101,8 +101,8 @@ function parseArgs(argv) {
       case '--no-kill':
         args.noKill = true
         break
-      case '--launch':
-        args.launch = true
+      case '--no-launch':
+        args.noLaunch = true
         break
       case '--no-typecheck':
         args.noTypecheck = true
@@ -298,14 +298,17 @@ function main() {
     silentInstallNsis()
   }
 
-  // 6. 启动
-  if (args.launch) {
+  // 6. 启动（默认自动拉起，可通过 --no-launch 禁用）
+  const shouldLaunch = !args.noLaunch
+  if (shouldLaunch) {
     launchApp()
   }
 
   log(`\n✅ 本地安装已更新到 v${PKG.version}`)
-  if (!args.launch) {
-    log('   如需启动应用，加 --launch 参数，或手动从开始菜单/桌面快捷方式打开。')
+  if (shouldLaunch) {
+    log('   应用已自动启动；如需静默安装不启动，加 --no-launch 参数。')
+  } else {
+    log('   手动启动：开始菜单 / 桌面快捷方式，或运行 D:\\BaobeiKuaiZhangDa\\BaobeiKuaiZhangDa.exe')
   }
 }
 

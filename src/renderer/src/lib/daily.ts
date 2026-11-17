@@ -10,6 +10,7 @@ import type {
   Redemption,
   Timer
 } from '@shared/types'
+import type { EpicStageRecord } from '@shared/epic'
 import { dateKey } from './date'
 
 export interface DailyGoalEvent {
@@ -48,6 +49,8 @@ export interface DailySummary {
   ledger: LedgerEntry[]
   /** 当天开始的计时器，按开始时间倒序 */
   timers: Timer[]
+  /** 当天通过的史诗关卡，按时间倒序 */
+  epicStages: EpicStageRecord[]
 }
 
 /**
@@ -105,6 +108,15 @@ export function dailySummaryOf(data: AppData, childId: string, date: string): Da
     )
     .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))
 
+  const epicStages = (data.epicStageRecords ?? [])
+    .filter(
+      (record) =>
+        record.childId === childId &&
+        record.date === date &&
+        (!record.tell || Boolean(record.tell.confirmedAt))
+    )
+    .sort((a, b) => (a.at < b.at ? 1 : -1))
+
   return {
     date,
     checkins,
@@ -120,6 +132,7 @@ export function dailySummaryOf(data: AppData, childId: string, date: string): Da
     completedGoals,
     redemptions,
     ledger,
-    timers
+    timers,
+    epicStages
   }
 }

@@ -210,7 +210,9 @@ function makeData(): AppData {
       { id: 'br1', childId: 'c1', ruleId: 'r1', round: 2, baseline: 120, at: '2026-01-05T12:00:00.000Z' }
     ],
     settings: DEFAULT_SETTINGS,
-    activeChildId: 'c1'
+    activeChildId: 'c1',
+    epicEnrollments: [],
+    epicStageRecords: []
   }
 }
 

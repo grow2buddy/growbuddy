@@ -151,6 +151,7 @@ function makeData(overrides: Partial<AppData> = {}): AppData {
     settings: {
       parentPin: '1234',
       autoLaunch: false,
+      epic: { showPinyin: true, speakRate: 0.9 },
       display: {
         enabled: false,
         weekdayStart: '19:00',
@@ -333,6 +334,68 @@ describe('dailySummaryOf 目标进展', () => {
   })
 })
 
+describe('dailySummaryOf 史诗关卡', () => {
+  it('只汇总当天、当前孩子的史诗通关记录并按时间倒序', () => {
+    const data = makeData({
+      epicStageRecords: [
+        {
+          id: 'er_1',
+          childId: CHILD_ID,
+          epicId: 'poetry',
+          stageId: 'poem_open_1',
+          stageTitle: '咏鹅',
+          stageEmoji: '🦢',
+          date: DATE,
+          at: '2026-11-15T09:00:00.000Z',
+          by: 'child',
+          play: { template: 'assemble', attempts: 1, durationMs: 1000 }
+        },
+        {
+          id: 'er_2',
+          childId: CHILD_ID,
+          epicId: 'poetry',
+          stageId: 'poem_open_2',
+          stageTitle: '静夜思',
+          stageEmoji: '🌕',
+          date: DATE,
+          at: '2026-11-15T20:00:00.000Z',
+          by: 'child',
+          play: { template: 'matchScene', attempts: 2, durationMs: 2000 },
+          work: { note: '月光', images: [] }
+        },
+        {
+          id: 'er_3',
+          childId: CHILD_ID,
+          epicId: 'poetry',
+          stageId: 'poem_land_1',
+          stageTitle: '望庐山瀑布',
+          stageEmoji: '💦',
+          date: '2026-11-14',
+          at: '2026-11-14T20:00:00.000Z',
+          by: 'child',
+          play: { template: 'assemble', attempts: 1, durationMs: 1000 }
+        },
+        {
+          id: 'er_4',
+          childId: OTHER_CHILD_ID,
+          epicId: 'poetry',
+          stageId: 'poem_open_1',
+          stageTitle: '咏鹅',
+          stageEmoji: '🦢',
+          date: DATE,
+          at: '2026-11-15T09:30:00.000Z',
+          by: 'child',
+          play: { template: 'assemble', attempts: 1, durationMs: 1000 }
+        }
+      ]
+    })
+
+    const summary = dailySummaryOf(data, CHILD_ID, DATE)
+
+    expect(summary.epicStages.map((item) => item.id)).toEqual(['er_2', 'er_1'])
+  })
+})
+
 describe('dailySummaryOf 空日期', () => {
   it('没有任何记录时返回空汇总', () => {
     const summary = dailySummaryOf(makeData({ activities: [activity()] }), CHILD_ID, DATE)
@@ -352,5 +415,6 @@ describe('dailySummaryOf 空日期', () => {
     expect(summary.redemptions).toEqual([])
     expect(summary.ledger).toEqual([])
     expect(summary.timers).toEqual([])
+    expect(summary.epicStages).toEqual([])
   })
 })

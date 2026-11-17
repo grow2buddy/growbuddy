@@ -1,3 +1,5 @@
+import type { ChildStage, EpicEnrollment, EpicSettings, EpicStageRecord } from './epic'
+
 export type Category = 'reading' | 'sport' | 'habit' | 'chores' | 'talent' | 'create'
 
 /** 行为型：完成即打卡；作品型：需要记录作品内容，可选配图 */
@@ -40,6 +42,8 @@ export interface Child {
   avatar: string
   color: string
   createdAt: string
+  /** 学段：用于推荐史诗关卡；缺省按小学低年级处理 */
+  stage?: ChildStage
 }
 
 export interface Activity {
@@ -395,6 +399,8 @@ export interface Settings {
   display: DisplaySettings
   mi: MiSettings
   timer: TimerSettings
+  /** 史诗打卡：拼音显示与朗读语速 */
+  epic: EpicSettings
 }
 
 export interface AppData {
@@ -417,6 +423,10 @@ export interface AppData {
   medalAdjustments: MedalAdjustment[]
   /** 多级勋章重新开始的轮次记录 */
   badgeRounds?: BadgeRound[]
+  /** 史诗开营记录：每个孩子每首史诗一条 */
+  epicEnrollments?: EpicEnrollment[]
+  /** 史诗关卡通关记录，同时承载作品证据 */
+  epicStageRecords?: EpicStageRecord[]
   settings: Settings
   activeChildId: string | null
 }

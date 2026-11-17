@@ -614,6 +614,10 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
     autoOffTv: false,
     tvDeviceId: '',
     tvDeviceName: ''
+  },
+  epic: {
+    showPinyin: true,
+    speakRate: 0.9
   }
 }
 
@@ -760,7 +764,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 11,
+    schemaVersion: 13,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -801,7 +805,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 11,
+    schemaVersion: 13,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],
@@ -815,6 +819,8 @@ export function createEmptyData(settings?: AppData['settings']): AppData {
     timerPresets: DEFAULT_TIMER_PRESETS.map((preset) => ({ ...preset })),
     medalAdjustments: [],
     badgeRounds: [],
+    epicEnrollments: [],
+    epicStageRecords: [],
     settings: settings
       ? { ...settings, display: { ...settings.display, holidays: [...settings.display.holidays] } }
       : { ...DEFAULT_SETTINGS, display: { ...DEFAULT_SETTINGS.display, holidays: [] } },

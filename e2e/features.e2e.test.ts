@@ -433,7 +433,7 @@ describe('核心功能端到端', () => {
     }
   })
 
-  it('全实体覆盖：13 张表数据均可在页面读到并持久化', async () => {
+  it('全实体覆盖：15 张表数据均可在页面读到并持久化', async () => {
     const today = todayKey()
     const { dir, launched } = await startWithFixture('全实体覆盖', (data) => {
       // 让记账、作品和计时器都处于当前有效状态
@@ -486,7 +486,9 @@ describe('核心功能端到端', () => {
         ['redemptions', 1],
         ['timers', 1],
         ['timer_presets', 1],
-        ['medal_adjustments', 1]
+        ['medal_adjustments', 1],
+        ['epic_enrollments', 0],
+        ['epic_stage_records', 0]
       ]
       for (const [table, count] of expected) {
         expect(countTable(dir, table), `${table} 行数`).toBe(count)
@@ -496,7 +498,7 @@ describe('核心功能端到端', () => {
         dir,
         `SELECT "value" FROM "meta" WHERE "key" = 'schemaVersion'`
       )
-      expect(meta[0]?.value).toBe('10')
+      expect(meta[0]?.value).toBe('12')
     } finally {
       await cleanup(dir)
     }
