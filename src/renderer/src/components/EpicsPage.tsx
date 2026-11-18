@@ -16,6 +16,7 @@ import {
   titleStates
 } from '../lib/epics/progress'
 import { poetCards } from '../lib/epics/poets'
+import { childActivityRestriction } from '../lib/schedule'
 import { EpicStageModal } from './epic/EpicStageModal'
 
 const PACK = poetryPack
@@ -207,7 +208,14 @@ export function EpicsPage() {
                       isPending ? ' is-pending' : ''
                     }${stage.kind === 'fusion' ? ' is-fusion' : ''}`}
                     disabled={!unlocked}
-                    onClick={() => setPlaying(stage)}
+                    onClick={() => {
+                      const restriction = childActivityRestriction(data.settings)
+                      if (restriction) {
+                        actions.showToast(restriction)
+                        return
+                      }
+                      setPlaying(stage)
+                    }}
                     data-testid={`stage-${stage.id}`}
                     title={stage.summary}
                   >

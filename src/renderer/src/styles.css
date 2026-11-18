@@ -1278,6 +1278,27 @@ ol {
   color: #b0b0b0;
 }
 
+.idea-chip.season-blocked {
+  opacity: 0.5;
+  border-color: #f0e4d0;
+  background: #fff8ec;
+  cursor: not-allowed;
+}
+
+.idea-chip.season-blocked:hover {
+  transform: none;
+}
+
+.restriction-banner {
+  background: #fff5e6;
+  border: 1px solid #ffe0b2;
+  color: #8c5a1a;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+
 .stock-badge {
   font-size: 11px;
   color: #168a72;
@@ -6845,6 +6866,46 @@ body:has(.timer-dock) .toast {
   gap: 10px;
   flex-wrap: wrap;
   justify-content: center;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  border-radius: 999px;
+  border: 1.5px solid #f0e4d0;
+  background: #fffaf0;
+  padding: 4px 12px;
+  font-size: 13px;
+  color: #6b5b48;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.chip:hover {
+  background: #fff0cf;
+  border-color: #ffd9a1;
+}
+
+.chip-active {
+  background: #fff2df;
+  border-color: #ffb36b;
+  color: #8c3b2e;
+  font-weight: 600;
+}
+
+.num-input-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.num-input-sep {
+  color: #9a8a76;
+  font-size: 13px;
 }
 
 .epic-new-title {

@@ -6,6 +6,7 @@ import { CATEGORIES, deviceEmoji } from '../lib/constants'
 import { formatCN, greeting, startOfWeek, todayKey, weekDates, weekdayCN } from '../lib/date'
 import { activeGoals, goalPercent, nextMilestone } from '../lib/goals'
 import { workImageSrc } from '../lib/image'
+import { childActivityRestriction } from '../lib/schedule'
 import LedgerEntryModal from './LedgerEntryModal'
 import WorkCheckinModal from './WorkCheckinModal'
 
@@ -189,6 +190,11 @@ export default function KidHome({
                   data-testid={`task-${activity.id}`}
                   className={`task-card tone-${category.color} ${done ? 'done' : ''}`}
                   onClick={() => {
+                    const restriction = childActivityRestriction(data.settings)
+                    if (restriction) {
+                      actions.showToast(restriction)
+                      return
+                    }
                     if (isLedger && activity.ledgerTrigger) {
                       setLedgerDirection(activity.ledgerTrigger)
                       return

@@ -29,7 +29,8 @@ export default function GoalsPage() {
 
   const submitAdvance = () => {
     if (!advanceTarget) return
-    actions.addGoalProgress(advanceTarget.id, { note })
+    const ok = actions.addGoalProgress(advanceTarget.id, { note })
+    if (!ok) return
     setAdvanceTarget(null)
     setNote('')
   }

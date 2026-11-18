@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import type { Reward } from '@shared/types'
-import { getRewardStock, hasLimitedStock, isRewardSoldOut, redeemStock, restoreStock } from './rewards'
+import type { Reward, Settings } from '@shared/types'
+import {
+  getRewardStock,
+  hasLimitedStock,
+  isRewardDayBlocked,
+  isRewardSeasonBlocked,
+  isRewardSoldOut,
+  redeemStock,
+  restoreStock
+} from './rewards'
+
+const TODAY = '2026-06-15' // 周一
 
 function makeReward(overrides: Partial<Reward> = {}): Reward {
   return {
@@ -13,18 +23,51 @@ function makeReward(overrides: Partial<Reward> = {}): Reward {
   }
 }
 
+function makeSettings(holidays: string[] = []): Settings {
+  return {
+    parentPin: '',
+    autoLaunch: false,
+    checkin: { enabled: false, weekdayStart: '18:00' },
+    display: { holidays, enabled: false, weekdayStart: '18:00', holidayAllDay: true, idleMinutes: 0, carouselSeconds: 0, exitHoldSeconds: 0 },
+    mi: { enabled: false, deviceId: '', deviceName: '', reminderEnabled: false, reminderTimes: [], announceCheckin: false, announceBadge: false, announceGoal: false },
+    timer: { warnMinutes: 3, announce: true, autoOffTv: false, tvDeviceId: '', tvDeviceName: '' },
+    redeem: { enabled: false, weekdayStart: '16:30', weekdayEnd: '21:30' },
+    epic: { showPinyin: true, speakRate: 1 }
+  }
+}
+
 describe('getRewardStock', () => {
   it('返回显式库存数字', () => {
-    expect(getRewardStock(makeReward({ stock: 3 }))).toBe(3)
-    expect(getRewardStock(makeReward({ stock: 0 }))).toBe(0)
+    expect(getRewardStock(makeReward({ stock: 3 }), TODAY)).toBe(3)
+    expect(getRewardStock(makeReward({ stock: 0 }), TODAY)).toBe(0)
   })
 
   it('stock 为 null 时返回 null（不限量）', () => {
-    expect(getRewardStock(makeReward({ stock: null }))).toBeNull()
+    expect(getRewardStock(makeReward({ stock: null }), TODAY)).toBeNull()
   })
 
   it('stock 缺省时返回 null（不限量）', () => {
-    expect(getRewardStock(makeReward())).toBeNull()
+    expect(getRewardStock(makeReward(), TODAY)).toBeNull()
+  })
+
+  it('周期奖励跨周期后返回 stockLimit（视为已重置）', () => {
+    const reward = makeReward({
+      stock: 0,
+      stockLimit: 2,
+      stockReset: 'weekly',
+      stockPeriod: '2026-06-01' // 上一个周期
+    })
+    expect(getRewardStock(reward, TODAY)).toBe(2)
+  })
+
+  it('周期奖励在当前周期内返回实际剩余', () => {
+    const reward = makeReward({
+      stock: 1,
+      stockLimit: 2,
+      stockReset: 'weekly',
+      stockPeriod: '2026-06-15' // 当前周期（本周一）
+    })
+    expect(getRewardStock(reward, TODAY)).toBe(1)
   })
 })
 
@@ -42,99 +85,191 @@ describe('hasLimitedStock', () => {
 
 describe('isRewardSoldOut', () => {
   it('库存为 0 视为已兑完', () => {
-    expect(isRewardSoldOut(makeReward({ stock: 0 }))).toBe(true)
+    expect(isRewardSoldOut(makeReward({ stock: 0 }), TODAY)).toBe(true)
   })
 
   it('库存大于 0 视为可兑换', () => {
-    expect(isRewardSoldOut(makeReward({ stock: 1 }))).toBe(false)
-    expect(isRewardSoldOut(makeReward({ stock: 5 }))).toBe(false)
+    expect(isRewardSoldOut(makeReward({ stock: 1 }), TODAY)).toBe(false)
+    expect(isRewardSoldOut(makeReward({ stock: 5 }), TODAY)).toBe(false)
   })
 
   it('不限量奖励永远不会售罄', () => {
-    expect(isRewardSoldOut(makeReward({ stock: null }))).toBe(false)
-    expect(isRewardSoldOut(makeReward())).toBe(false)
+    expect(isRewardSoldOut(makeReward({ stock: null }), TODAY)).toBe(false)
+    expect(isRewardSoldOut(makeReward(), TODAY)).toBe(false)
+  })
+
+  it('周期奖励跨周期后即使 stock 为 0 也不算售罄（已重置）', () => {
+    const reward = makeReward({
+      stock: 0,
+      stockLimit: 2,
+      stockReset: 'weekly',
+      stockPeriod: '2026-06-01'
+    })
+    expect(isRewardSoldOut(reward, TODAY)).toBe(false)
+  })
+})
+
+describe('isRewardSeasonBlocked', () => {
+  it('allowedMonths 为空时不限制', () => {
+    expect(isRewardSeasonBlocked(makeReward({ allowedMonths: null }), TODAY)).toBe(false)
+    expect(isRewardSeasonBlocked(makeReward(), TODAY)).toBe(false)
+  })
+
+  it('当前月份在允许列表内时不限制', () => {
+    // TODAY 是 6 月
+    expect(isRewardSeasonBlocked(makeReward({ allowedMonths: [6, 7, 8] }), TODAY)).toBe(false)
+  })
+
+  it('当前月份不在允许列表内时受限', () => {
+    expect(isRewardSeasonBlocked(makeReward({ allowedMonths: [12, 1, 2] }), TODAY)).toBe(true)
+  })
+})
+
+describe('isRewardDayBlocked', () => {
+  it('allowedDays 为空时不限制', () => {
+    expect(isRewardDayBlocked(makeReward({ allowedDays: null }), makeSettings(), TODAY)).toBe(false)
+  })
+
+  it('仅节假日：工作日受限', () => {
+    // TODAY 是周一（工作日）
+    expect(isRewardDayBlocked(makeReward({ allowedDays: 'rest' }), makeSettings(), TODAY)).toBe(true)
+  })
+
+  it('仅节假日：休息日不受限', () => {
+    // 2026-06-14 是周日
+    expect(isRewardDayBlocked(makeReward({ allowedDays: 'rest' }), makeSettings(), '2026-06-14')).toBe(false)
+  })
+
+  it('仅工作日：工作日不受限', () => {
+    expect(isRewardDayBlocked(makeReward({ allowedDays: 'weekday' }), makeSettings(), TODAY)).toBe(false)
+  })
+
+  it('仅工作日：休息日受限', () => {
+    expect(isRewardDayBlocked(makeReward({ allowedDays: 'weekday' }), makeSettings(), '2026-06-14')).toBe(true)
+  })
+
+  it('法定假日视为休息日', () => {
+    const settings = makeSettings(['2026-06-15'])
+    expect(isRewardDayBlocked(makeReward({ allowedDays: 'rest' }), settings, TODAY)).toBe(false)
   })
 })
 
 describe('redeemStock', () => {
   it('扣减有限库存奖励的库存 1 次', () => {
     const rewards = [makeReward({ id: 'a', stock: 3 })]
-    const next = redeemStock(rewards, 'a')
+    const next = redeemStock(rewards, 'a', TODAY)
     expect(next[0].stock).toBe(2)
   })
 
   it('不修改不限量奖励', () => {
     const rewards = [makeReward({ id: 'a', stock: null })]
-    const next = redeemStock(rewards, 'a')
+    const next = redeemStock(rewards, 'a', TODAY)
     expect(next[0].stock).toBeNull()
   })
 
   it('不匹配的 rewardId 不受影响', () => {
     const rewards = [makeReward({ id: 'a', stock: 3 }), makeReward({ id: 'b', stock: 5 })]
-    const next = redeemStock(rewards, 'b')
+    const next = redeemStock(rewards, 'b', TODAY)
     expect(next[0].stock).toBe(3)
     expect(next[1].stock).toBe(4)
   })
 
   it('返回新数组，不修改原数组', () => {
     const rewards = [makeReward({ id: 'a', stock: 3 })]
-    const next = redeemStock(rewards, 'a')
+    const next = redeemStock(rewards, 'a', TODAY)
     expect(next).not.toBe(rewards)
     expect(rewards[0].stock).toBe(3)
   })
 
   it('可以扣到 0（售罄）', () => {
     const rewards = [makeReward({ id: 'a', stock: 1 })]
-    const next = redeemStock(rewards, 'a')
+    const next = redeemStock(rewards, 'a', TODAY)
     expect(next[0].stock).toBe(0)
-    expect(isRewardSoldOut(next[0])).toBe(true)
+    expect(isRewardSoldOut(next[0], TODAY)).toBe(true)
+  })
+
+  it('周期奖励跨周期时先重置到 stockLimit 再扣减', () => {
+    const rewards = [
+      makeReward({
+        id: 'a',
+        stock: 0,
+        stockLimit: 2,
+        stockReset: 'weekly',
+        stockPeriod: '2026-06-01'
+      })
+    ]
+    const next = redeemStock(rewards, 'a', TODAY)
+    expect(next[0].stock).toBe(1) // 重置到 2 再扣 1
+    expect(next[0].stockPeriod).toBe('2026-06-15') // 更新为当前周期
   })
 })
 
 describe('restoreStock', () => {
   it('回补有限库存奖励的库存 1 次', () => {
     const rewards = [makeReward({ id: 'a', stock: 2 })]
-    const next = restoreStock(rewards, 'a')
+    const next = restoreStock(rewards, 'a', TODAY)
     expect(next[0].stock).toBe(3)
   })
 
   it('不修改不限量奖励', () => {
     const rewards = [makeReward({ id: 'a', stock: null })]
-    const next = restoreStock(rewards, 'a')
+    const next = restoreStock(rewards, 'a', TODAY)
     expect(next[0].stock).toBeNull()
   })
 
   it('已售罄的奖励回补后变为可兑换', () => {
     const rewards = [makeReward({ id: 'a', stock: 0 })]
-    const next = restoreStock(rewards, 'a')
+    const next = restoreStock(rewards, 'a', TODAY)
     expect(next[0].stock).toBe(1)
-    expect(isRewardSoldOut(next[0])).toBe(false)
+    expect(isRewardSoldOut(next[0], TODAY)).toBe(false)
   })
 
   it('不匹配的 rewardId 不受影响', () => {
     const rewards = [makeReward({ id: 'a', stock: 1 }), makeReward({ id: 'b', stock: 1 })]
-    const next = restoreStock(rewards, 'a')
+    const next = restoreStock(rewards, 'a', TODAY)
     expect(next[0].stock).toBe(2)
     expect(next[1].stock).toBe(1)
+  })
+
+  it('周期奖励回补不超过 stockLimit', () => {
+    const rewards = [
+      makeReward({
+        id: 'a',
+        stock: 2,
+        stockLimit: 2,
+        stockReset: 'weekly',
+        stockPeriod: '2026-06-15'
+      })
+    ]
+    const next = restoreStock(rewards, 'a', TODAY)
+    expect(next[0].stock).toBe(2) // 不超过上限
   })
 })
 
 describe('兑换-撤销 闭环', () => {
   it('先扣减再回补，库存恢复原值', () => {
     const rewards = [makeReward({ id: 'a', stock: 5 })]
-    const afterRedeem = redeemStock(rewards, 'a')
+    const afterRedeem = redeemStock(rewards, 'a', TODAY)
     expect(afterRedeem[0].stock).toBe(4)
-    const afterRestore = restoreStock(afterRedeem, 'a')
+    const afterRestore = restoreStock(afterRedeem, 'a', TODAY)
     expect(afterRestore[0].stock).toBe(5)
   })
 
   it('多次兑换后多次撤销，库存保持一致', () => {
     let rewards = [makeReward({ id: 'a', stock: 3 })]
-    rewards = redeemStock(rewards, 'a')
-    rewards = redeemStock(rewards, 'a')
+    rewards = redeemStock(rewards, 'a', TODAY)
+    rewards = redeemStock(rewards, 'a', TODAY)
     expect(rewards[0].stock).toBe(1)
-    rewards = restoreStock(rewards, 'a')
-    rewards = restoreStock(rewards, 'a')
+    rewards = restoreStock(rewards, 'a', TODAY)
+    rewards = restoreStock(rewards, 'a', TODAY)
     expect(rewards[0].stock).toBe(3)
+  })
+
+  it('旧数据（只有 stock、无 stockReset）行为与之前一致', () => {
+    const rewards = [makeReward({ id: 'a', stock: 5 })]
+    const afterRedeem = redeemStock(rewards, 'a', TODAY)
+    expect(afterRedeem[0].stock).toBe(4)
+    expect(afterRedeem[0].stockReset).toBeUndefined()
+    expect(afterRedeem[0].stockLimit).toBeUndefined()
   })
 })

@@ -42,6 +42,11 @@ export function monthKey(key: string): string {
   return key.slice(0, 7)
 }
 
+/** YYYY */
+export function yearKey(key: string): string {
+  return key.slice(0, 4)
+}
+
 export function startOfMonth(key: string): string {
   return `${monthKey(key)}-01`
 }

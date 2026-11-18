@@ -46,7 +46,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'enabled'
   ],
   awards: ['id', 'childId', 'ruleId', 'date', 'at', 'period', 'level', 'medals'],
-  rewards: ['id', 'name', 'emoji', 'type', 'cost', 'device', 'minutes', 'category', 'stock', 'archived'],
+  rewards: ['id', 'name', 'emoji', 'type', 'cost', 'device', 'minutes', 'category', 'stock', 'stockLimit', 'stockReset', 'stockPeriod', 'allowedMonths', 'allowedDays', 'archived'],
   redemptions: [
     'id',
     'childId',
@@ -210,6 +210,11 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     minutes: 30,
     category: 'medium',
     stock: 3,
+    stockLimit: 5,
+    stockReset: 'weekly',
+    stockPeriod: '2026-01-05',
+    allowedMonths: [6, 7, 8],
+    allowedDays: 'rest',
     archived: true
   },
   redemptions: {

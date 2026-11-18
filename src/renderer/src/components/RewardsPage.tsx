@@ -1,8 +1,21 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '../store'
 import { balanceOf, screenVoucherSummary } from '../lib/badges'
-import { deviceEmoji, REWARD_CATEGORIES, REWARD_CATEGORY_ORDER, rewardCategoryOf } from '../lib/constants'
+import {
+  deviceEmoji,
+  REWARD_CATEGORIES,
+  REWARD_CATEGORY_ORDER,
+  rewardCategoryOf,
+  STOCK_RESET_LABEL
+} from '../lib/constants'
 import { addDays, formatCN, monthKey, startOfWeek, todayKey } from '../lib/date'
+import {
+  getRewardStock,
+  isRewardDayBlocked,
+  isRewardSeasonBlocked,
+  isRewardSoldOut
+} from '../lib/rewards'
+import { redeemRestriction } from '../lib/redeem'
 import { formatRemaining, timerProgress, timerRemainingMs } from '../lib/timer'
 import Modal from './Modal'
 import PinGate from './PinGate'
@@ -35,6 +48,7 @@ export default function RewardsPage() {
 
   const stats = balanceOf(data, activeChild.id)
   const today = todayKey()
+  const redeemBlockedMsg = redeemRestriction(data.settings, new Date(now))
   const weekStart = startOfWeek(today)
   const weekEnd = addDays(weekStart, 6)
   const currentMonth = monthKey(today)
@@ -79,6 +93,10 @@ export default function RewardsPage() {
   }
 
   const pickReward = (item: (typeof library)[number]) => {
+    if (redeemBlockedMsg) {
+      actions.showToast(redeemBlockedMsg)
+      return
+    }
     setReward(item.name)
     setCost(item.cost)
     setType(item.type)
@@ -242,6 +260,9 @@ export default function RewardsPage() {
           <h3>可以换点什么？</h3>
           <p>每枚勋章 = 一次心愿的小筹码</p>
         </div>
+        {redeemBlockedMsg && (
+          <div className="restriction-banner">⏰ {redeemBlockedMsg}</div>
+        )}
         {library.length === 0 ? (
           <div className="empty-card">奖励库还是空的，请家长在「家长模式 → 奖励库」里添加。</div>
         ) : (
@@ -266,14 +287,33 @@ export default function RewardsPage() {
                   </div>
                   <div className="idea-row">
                     {items.map((idea) => {
-                      const soldOut =
-                        idea.stock !== null && idea.stock !== undefined && idea.stock <= 0
+                      const soldOut = isRewardSoldOut(idea, today)
+                      const seasonBlocked = isRewardSeasonBlocked(idea, today)
+                      const dayBlocked = isRewardDayBlocked(idea, data.settings, today)
+                      const blocked = seasonBlocked || dayBlocked
                       const affordable = stats.balance >= idea.cost
-                      const stockLimited = idea.stock !== null && idea.stock !== undefined
+                      const remaining = getRewardStock(idea, today)
+                      const stockLimited = remaining !== null
+                      const periodLabel = idea.stockReset ? STOCK_RESET_LABEL[idea.stockReset] : ''
+                      const seasonHint = idea.allowedMonths?.length
+                        ? `仅 ${idea.allowedMonths.map((m) => `${m}月`).join('、')}`
+                        : ''
+                      const dayHint =
+                        idea.allowedDays === 'rest'
+                          ? '仅节假日'
+                          : idea.allowedDays === 'weekday'
+                            ? '仅工作日'
+                            : ''
+                      const blockedHint = seasonBlocked
+                        ? seasonHint
+                        : dayBlocked
+                          ? dayHint
+                          : ''
                       const className = [
                         'idea-chip',
                         soldOut ? 'sold-out' : '',
-                        !soldOut && !affordable ? 'locked' : ''
+                        blocked ? 'season-blocked' : '',
+                        !soldOut && !blocked && !affordable ? 'locked' : ''
                       ]
                         .filter(Boolean)
                         .join(' ')
@@ -283,9 +323,9 @@ export default function RewardsPage() {
                           type="button"
                           data-testid={`redeem-${idea.id}`}
                           className={className}
-                          disabled={soldOut}
+                          disabled={soldOut || blocked}
                           onClick={() => {
-                            if (soldOut) return
+                            if (soldOut || blocked) return
                             pickReward(idea)
                           }}
                         >
@@ -301,15 +341,22 @@ export default function RewardsPage() {
                             )}
                           </span>
                           <span className="idea-meta">
-                            {soldOut ? (
-                              <em className="idea-state sold-out-tag">已兑完</em>
+                            {blocked ? (
+                              <em className="idea-state sold-out-tag">{blockedHint}开放</em>
+                            ) : soldOut ? (
+                              <em className="idea-state sold-out-tag">
+                                {periodLabel ? `${periodLabel}已兑完` : '已兑完'}
+                              </em>
                             ) : !affordable ? (
                               <em className="idea-state locked-tag">还差 {idea.cost - stats.balance} 枚</em>
                             ) : (
                               <em>🏅 {idea.cost}</em>
                             )}
-                            {stockLimited && !soldOut && idea.stock !== undefined && idea.stock !== null && (
-                              <span className="stock-badge">剩 {idea.stock}</span>
+                            {stockLimited && !soldOut && !blocked && remaining !== null && (
+                              <span className="stock-badge">
+                                {periodLabel ? `${periodLabel}剩 ` : '剩 '}
+                                {remaining}
+                              </span>
                             )}
                           </span>
                         </button>

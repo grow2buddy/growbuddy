@@ -62,6 +62,7 @@ function makeData(overrides: Partial<AppData> = {}): AppData {
     settings: {
       parentPin: '1234',
       autoLaunch: false,
+      checkin: { enabled: false, weekdayStart: '18:00' },
       epic: { showPinyin: true, speakRate: 0.9 },
       display: {
         enabled: false,
@@ -82,7 +83,8 @@ function makeData(overrides: Partial<AppData> = {}): AppData {
         announceBadge: false,
         announceGoal: false
       },
-      timer: { warnMinutes: 0, announce: false, autoOffTv: false, tvDeviceId: '', tvDeviceName: '' }
+      timer: { warnMinutes: 0, announce: false, autoOffTv: false, tvDeviceId: '', tvDeviceName: '' },
+      redeem: { enabled: false, weekdayStart: '16:30', weekdayEnd: '21:30' }
     },
     activeChildId: CHILD_ID,
     ...overrides

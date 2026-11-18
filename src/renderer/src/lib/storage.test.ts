@@ -124,7 +124,7 @@ describe('normalizeData - 记账本', () => {
     expect(expense?.ledgerTrigger).toBe('expense')
     expect(normalized.rules.some((rule) => rule.type === 'ledgerCount')).toBe(true)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerStreak')).toBe(true)
-    expect(normalized.schemaVersion).toBe(13)
+    expect(normalized.schemaVersion).toBe(14)
     expect(normalized.ledger).toEqual([])
   })
 
@@ -418,5 +418,28 @@ describe('史诗打卡数据归一化', () => {
       confirmedAt: '2026-01-02T00:00:00.000Z'
     })
     expect(normalized.epicStageRecords?.[1].tell).toBeUndefined()
+  })
+})
+
+describe('normalizeData - 孩子端打卡时段', () => {
+  it('旧数据缺少 checkin 设置时补默认工作日 18:00', () => {
+    const legacySettings: Partial<AppData['settings']> = { ...DEFAULT_SETTINGS }
+    delete legacySettings.checkin
+    const normalized = normalizeData(
+      baseData({ settings: legacySettings as AppData['settings'] })
+    )
+    expect(normalized.settings.checkin).toEqual({ enabled: true, weekdayStart: '18:00' })
+  })
+
+  it('保留家长已有的开关与开放时间', () => {
+    const normalized = normalizeData(
+      baseData({
+        settings: {
+          ...DEFAULT_SETTINGS,
+          checkin: { enabled: false, weekdayStart: '20:00' }
+        }
+      })
+    )
+    expect(normalized.settings.checkin).toEqual({ enabled: false, weekdayStart: '20:00' })
   })
 })

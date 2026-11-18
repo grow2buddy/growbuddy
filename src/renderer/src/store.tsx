@@ -6,12 +6,14 @@ import type {
   BadgeRule,
   Child,
   Checkin,
+  CheckinSettings,
   DisplaySettings,
   Goal,
   LedgerDirection,
   LedgerEntry,
   MedalAdjustment,
   MiSettings,
+  RedeemSettings,
   Redemption,
   Reward,
   RewardType,
@@ -45,7 +47,14 @@ import { nowISO, todayKey, uid } from './lib/date'
 import { findLedgerTriggerActivity } from './lib/ledger'
 import { goalCoversDate, pushGoalProgress } from './lib/goals'
 import { mergeHabitTemplate } from './lib/habitTemplate'
-import { isRewardSoldOut, redeemStock, restoreStock } from './lib/rewards'
+import {
+  isRewardDayBlocked,
+  isRewardSeasonBlocked,
+  isRewardSoldOut,
+  redeemStock,
+  restoreStock
+} from './lib/rewards'
+import { childActivityRestriction } from './lib/schedule'
 import { playTimerEndSound, playTimerWarningSound } from './lib/sound'
 import { createEmptyData, createSeedData } from './lib/seed'
 import { isDesktop, loadData, normalizeData, saveData } from './lib/storage'
@@ -142,6 +151,8 @@ interface Actions {
   undoRedeem: (id: string) => void
   adjustMedals: (input: { amount: number; reason: string }) => boolean
   updateSettings: (patch: Partial<Settings>) => void
+  updateCheckin: (patch: Partial<CheckinSettings>) => void
+  updateRedeemSettings: (patch: Partial<RedeemSettings>) => void
   updateDisplay: (patch: Partial<DisplaySettings>) => void
   updateMi: (patch: Partial<MiSettings>) => void
   updateTimerSettings: (patch: Partial<TimerSettings>) => void
@@ -152,7 +163,7 @@ interface Actions {
     stage: EpicStage
     play: EpicPlayResult
     work?: EpicWork
-  }) => { newTitles: EpicTitle[]; epicJustDone: boolean; medals: number; pendingTell: boolean }
+  }) => { newTitles: EpicTitle[]; epicJustDone: boolean; medals: number; pendingTell: boolean; blocked?: boolean }
   confirmEpicTelling: (recordId: string) => void
   resetEpic: (epicId: string, childId?: string) => void
   resetDemo: () => void
@@ -351,6 +362,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const showToast = useCallback((message: string) => setToast(message), [])
 
+  const childActivityBlocked = useCallback((settings: Settings) => {
+    const restriction = childActivityRestriction(settings)
+    if (!restriction) return false
+    setToast(restriction)
+    return true
+  }, [])
+
   const checkin = useCallback(
     (activityId: string, date = todayKey(), by: 'child' | 'parent' = 'child') => {
       const current = dataRef.current
@@ -358,6 +376,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!current || !childId) return
       const activity = current.activities.find((a) => a.id === activityId)
       if (!activity) return
+      if (by === 'child' && childActivityBlocked(current.settings)) return
       const duplicate = current.checkins.some(
         (c) => c.childId === childId && c.activityId === activityId && c.date === date
       )
@@ -409,7 +428,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setToast(`目标「${advanced.reachedNames.join('、')}」进度满啦，可以标记完成！`)
       }
     },
-    [commit]
+    [commit, childActivityBlocked]
   )
 
   const checkinWork = useCallback(
@@ -432,6 +451,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const date = input.date ?? todayKey()
       const by = input.by ?? 'child'
+      if (by === 'child' && childActivityBlocked(current.settings)) return false
       const duplicate = current.checkins.some(
         (c) => c.childId === childId && c.activityId === input.activityId && c.date === date
       )
@@ -487,7 +507,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       return true
     },
-    [commit]
+    [commit, childActivityBlocked]
   )
 
   const deleteWorkCheckin = useCallback(
@@ -563,6 +583,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return false
       }
       const by = input.by ?? 'child'
+      if (by === 'child' && childActivityBlocked(current.settings)) return false
       const direction = input.direction
       const activity = findLedgerTriggerActivity(current.activities, direction)
       const duplicate = activity
@@ -662,7 +683,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       return true
     },
-    [commit]
+    [commit, childActivityBlocked]
   )
 
   const undoLedgerEntry = useCallback(
@@ -968,9 +989,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setToast('这个目标已经结束啦')
         return false
       }
+      const by = options.by ?? 'child'
+      if (by === 'child' && childActivityBlocked(current.settings)) return false
       const advanced = pushGoalProgress(goal, options.amount ?? 1, {
         note: options.note,
-        by: options.by ?? 'child'
+        by
       })
       if (!advanced) {
         setToast('进度已经满格，可以标记完成啦')
@@ -987,7 +1010,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       )
       return true
     },
-    [commit]
+    [commit, childActivityBlocked]
   )
 
   const completeGoal = useCallback(
@@ -1003,6 +1026,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setToast(`还差 ${goal.target - goal.progress} ${goal.unit}，继续加油！`)
         return false
       }
+      if (by === 'child' && childActivityBlocked(current.settings)) return false
       const at = nowISO()
       const goals = current.goals.map((item) =>
         item.id === id ? { ...item, status: 'done' as const, completedAt: at, updatedAt: at } : item
@@ -1033,7 +1057,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       )
       return true
     },
-    [commit]
+    [commit, childActivityBlocked]
   )
 
   const abandonGoal = useCallback(
@@ -1145,8 +1169,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       // 库存校验与扣减：仅当关联了奖励库条目且库存为有限数时生效
       const rewardId = input.rewardId
+      const today = todayKey()
       const linkedReward = rewardId ? current.rewards.find((item) => item.id === rewardId) : undefined
-      if (linkedReward && isRewardSoldOut(linkedReward)) {
+      if (linkedReward && isRewardSeasonBlocked(linkedReward, today)) {
+        const months = (linkedReward.allowedMonths ?? [])
+          .map((m) => `${m}月`)
+          .join('、')
+        setToast(`「${linkedReward.name}」仅 ${months} 可兑换`)
+        return false
+      }
+      if (linkedReward && isRewardDayBlocked(linkedReward, current.settings, today)) {
+        setToast(
+          `「${linkedReward.name}」仅${linkedReward.allowedDays === 'rest' ? '节假日' : '工作日'}可兑换`
+        )
+        return false
+      }
+      if (linkedReward && isRewardSoldOut(linkedReward, today)) {
         setToast('这个奖励已经兑完啦')
         return false
       }
@@ -1156,7 +1194,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         reward: input.reward,
         cost,
         note: input.note,
-        date: input.date ?? todayKey(),
+        date: input.date ?? today,
         at: nowISO(),
         rewardId,
         type,
@@ -1169,7 +1207,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         type === 'screen' && startNow
           ? [...current.timers, buildRewardTimer(record, current.settings)]
           : current.timers
-      const rewards = rewardId ? redeemStock(current.rewards, rewardId) : current.rewards
+      const rewards = rewardId ? redeemStock(current.rewards, rewardId, today) : current.rewards
       commit({ ...current, redemptions: [...current.redemptions, record], timers, rewards })
       setToast(
         type === 'screen'
@@ -1328,7 +1366,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       // 若兑换关联了奖励库条目且库存为有限数，撤销时回补一次库存
       const rewards = record.rewardId
-        ? restoreStock(current.rewards, record.rewardId)
+        ? restoreStock(current.rewards, record.rewardId, todayKey())
         : current.rewards
       commit({ ...current, redemptions: current.redemptions.filter((r) => r.id !== id), rewards })
       setToast(`已撤销兑换「${record.reward}」，${record.cost} 枚勋章已退回`)
@@ -1380,6 +1418,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!current) return
     commit({ ...current, settings: { ...current.settings, ...patch } })
   }, [commit])
+
+  const updateCheckin = useCallback(
+    (patch: Partial<CheckinSettings>) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        settings: { ...current.settings, checkin: { ...current.settings.checkin, ...patch } }
+      })
+    },
+    [commit]
+  )
+
+  const updateRedeemSettings = useCallback(
+    (patch: Partial<RedeemSettings>) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        settings: { ...current.settings, redeem: { ...current.settings.redeem, ...patch } }
+      })
+    },
+    [commit]
+  )
 
   const updateDisplay = useCallback(
     (patch: Partial<DisplaySettings>) => {
@@ -1437,12 +1499,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const current = dataRef.current
       const childId = current?.activeChildId
       if (!current || !childId) return
+      if (childActivityBlocked(current.settings)) return
       const child = current.children.find((item) => item.id === childId)
       const stageBand = band ?? child?.stage ?? 'lower'
       commit(startEpicInData(current, childId, epicId, stageBand))
       setToast('史诗开营啦，从第一关开始吧！')
     },
-    [commit]
+    [commit, childActivityBlocked]
   )
 
   const completeEpicStage = useCallback(
@@ -1451,6 +1514,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const childId = current?.activeChildId
       if (!current || !childId) {
         return { newTitles: [], epicJustDone: false, medals: 0, pendingTell: false }
+      }
+      if (childActivityBlocked(current.settings)) {
+        return { newTitles: [], epicJustDone: false, medals: 0, pendingTell: false, blocked: true }
       }
       const enrollment = getEnrollment(current, childId, input.pack.id)
       const band =
@@ -1495,7 +1561,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         pendingTell: result.pendingTell
       }
     },
-    [commit]
+    [commit, childActivityBlocked]
   )
 
   const confirmEpicTelling = useCallback(
@@ -1607,6 +1673,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       undoRedeem,
       adjustMedals,
       updateSettings,
+      updateCheckin,
+      updateRedeemSettings,
       updateDisplay,
       updateMi,
       updateTimerSettings,
@@ -1656,6 +1724,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       undoRedeem,
       adjustMedals,
       updateSettings,
+      updateCheckin,
+      updateRedeemSettings,
       updateDisplay,
       updateMi,
       updateTimerSettings,

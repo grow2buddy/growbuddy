@@ -76,6 +76,7 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
         ? { ...work, note: note.trim() || undefined }
         : undefined
     const result = completeEpicStage({ pack, stage, play, work: mergedWork })
+    if (result.blocked) return
     setTitleNames(result.newTitles.map((title) => title.name))
     onClose()
   }

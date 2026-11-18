@@ -14,6 +14,7 @@ import type {
   RewardCategory,
   RewardType,
   RuleType,
+  StockReset,
   TimerPreset,
   WorkGroup
 } from '@shared/types'
@@ -27,9 +28,13 @@ import {
   AVATAR_COLORS,
   LEDGER_DIRECTIONS,
   REPEAT_LABEL,
+  DAY_PRESETS,
+  MONTH_LABELS,
+  MONTH_PRESETS,
   REWARD_CATEGORIES,
   REWARD_CATEGORY_ORDER,
   REWARD_EMOJIS,
+  STOCK_RESET_LABEL,
   RULE_TYPE_LABEL,
   TIER_MEDALS,
   TIER_ORDER,
@@ -269,6 +274,8 @@ export default function ParentPanel({
 
   const activities = data.activities.filter((a) => !a.archived)
   const isoToday = todayKey()
+  const checkin = data.settings.checkin
+  const redeem = data.settings.redeem
   const display = data.settings.display
   const timerSettings = data.settings.timer
   const tvCandidates = [...miAllDevices].sort(
@@ -697,12 +704,23 @@ export default function ParentPanel({
     }
     // 分类：家长未显式设置时按成本推导
     const category: RewardCategory = rewardDraft.category ?? rewardCategoryOf(cost)
-    // 库存：null/undefined 表示不限量；0 及以上为有限数量
+    // 库存限制方式：不限量 / 终身限量 / 每周/每月/每年限量
+    const stockReset = rewardDraft.stockReset ?? null
     const rawStock = rewardDraft.stock
     const stock: number | null =
       rawStock === null || rawStock === undefined || Number.isNaN(Number(rawStock))
         ? null
         : Math.max(0, Math.min(999, Math.round(Number(rawStock))))
+    // 周期限量时 stockLimit 即配置上限，且 stock 强制对齐到上限（新周期从满额开始）
+    const stockLimit: number | null = stockReset ? stock : null
+    const stockPeriod: string | null = stockReset ? rewardDraft.stockPeriod ?? null : null
+    const allowedMonths = Array.isArray(rewardDraft.allowedMonths)
+      ? rewardDraft.allowedMonths
+      : null
+    const allowedDays =
+      rewardDraft.allowedDays === 'rest' || rewardDraft.allowedDays === 'weekday'
+        ? rewardDraft.allowedDays
+        : null
     actions.saveReward({
       ...rewardDraft,
       id: rewardDraft.id || uid('reward'),
@@ -711,7 +729,12 @@ export default function ParentPanel({
       device,
       minutes,
       category,
-      stock
+      stock: stockReset ? stock : stock,
+      stockLimit,
+      stockReset,
+      stockPeriod,
+      allowedMonths,
+      allowedDays
     })
     if (cost !== requestedCost && rewardDraft.type !== 'screen') {
       actions.showToast(`所需勋章需在 1～99 枚之间，已调整为 ${cost} 枚`)
@@ -2048,12 +2071,27 @@ export default function ParentPanel({
                 .map((reward) => {
                   const cat = REWARD_CATEGORIES[reward.category ?? rewardCategoryOf(reward.cost)]
                   const stock = reward.stock
+                  const period = reward.stockReset ? STOCK_RESET_LABEL[reward.stockReset] : ''
                   const stockLabel =
                     stock === null || stock === undefined
                       ? '不限量'
                       : stock <= 0
-                        ? '已兑完'
-                        : `剩 ${stock} 次`
+                        ? period
+                          ? `${period}已兑完`
+                          : '已兑完'
+                        : period
+                          ? `${period}剩 ${stock} 次`
+                          : `剩 ${stock} 次`
+                  const seasonLabel = reward.allowedMonths?.length
+                    ? `仅 ${reward.allowedMonths.map((m) => `${m}月`).join('、')}`
+                    : ''
+                  const dayLabel =
+                    reward.allowedDays === 'rest'
+                      ? '仅节假日'
+                      : reward.allowedDays === 'weekday'
+                        ? '仅工作日'
+                        : ''
+                  const limitTags = [seasonLabel, dayLabel].filter(Boolean).join(' · ')
                   return (
                     <li key={reward.id} className="manage-row">
                       <span className="manage-emoji">{reward.emoji}</span>
@@ -2069,6 +2107,7 @@ export default function ParentPanel({
                             ? `屏幕时间 · ${reward.device ?? '设备'} ${reward.minutes ?? 0} 分钟`
                             : '实物 / 活动奖励'}{' '}
                           · {reward.cost} 枚勋章 · {stockLabel}
+                          {limitTags ? ` · ${limitTags}` : ''}
                         </span>
                       </div>
                       <div className="manage-actions">
@@ -2500,6 +2539,77 @@ export default function ParentPanel({
 
               <div className="settings-row">
                 <div>
+                  <strong>孩子端打卡时段</strong>
+                  <p>限制打卡、提交作品、记账、目标进度和史诗闯关；家长代打卡与补记不受限</p>
+                </div>
+                <button
+                  type="button"
+                  className={`switch ${checkin.enabled ? 'on' : ''}`}
+                  role="switch"
+                  aria-checked={checkin.enabled}
+                  onClick={() => actions.updateCheckin({ enabled: !checkin.enabled })}
+                >
+                  <span />
+                </button>
+              </div>
+
+              {checkin.enabled && (
+                <div className="settings-row sub">
+                  <div>
+                    <strong>工作日开放时间</strong>
+                    <p>默认晚上 18:00；周末和法定节假日全天开放，调休上班日按工作日处理</p>
+                  </div>
+                  <input
+                    type="time"
+                    className="num-input"
+                    value={checkin.weekdayStart}
+                    onChange={(e) => actions.updateCheckin({ weekdayStart: e.target.value || '18:00' })}
+                  />
+                </div>
+              )}
+
+              <div className="settings-row">
+                <div>
+                  <strong>孩子端兑换时段</strong>
+                  <p>限制孩子在合理时间兑换奖励；家长手动登记不受限</p>
+                </div>
+                <button
+                  type="button"
+                  className={`switch ${redeem.enabled ? 'on' : ''}`}
+                  role="switch"
+                  aria-checked={redeem.enabled}
+                  onClick={() => actions.updateRedeemSettings({ enabled: !redeem.enabled })}
+                >
+                  <span />
+                </button>
+              </div>
+
+              {redeem.enabled && (
+                <div className="settings-row sub">
+                  <div>
+                    <strong>工作日兑换时间窗</strong>
+                    <p>周末和法定节假日全天允许兑换，调休上班日按工作日处理</p>
+                  </div>
+                  <div className="num-input-group">
+                    <input
+                      type="time"
+                      className="num-input"
+                      value={redeem.weekdayStart}
+                      onChange={(e) => actions.updateRedeemSettings({ weekdayStart: e.target.value || '16:30' })}
+                    />
+                    <span className="num-input-sep">～</span>
+                    <input
+                      type="time"
+                      className="num-input"
+                      value={redeem.weekdayEnd}
+                      onChange={(e) => actions.updateRedeemSettings({ weekdayEnd: e.target.value || '21:30' })}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="settings-row">
+                <div>
                   <strong>展示模式 / 成长看板</strong>
                   <p>到点后自动全屏展示今日打卡与勋章进度，可长按退出</p>
                 </div>
@@ -2544,35 +2654,6 @@ export default function ParentPanel({
                       <span />
                     </button>
                   </div>
-
-                  <div className="settings-row sub">
-                    <div>
-                      <strong>法定假期日期</strong>
-                      <p>添加的日期按假期处理，例如国庆、寒假</p>
-                    </div>
-                    <div className="settings-inline">
-                      <input
-                        type="date"
-                        className="num-input"
-                        value={holidayDraft}
-                        onChange={(e) => setHolidayDraft(e.target.value)}
-                      />
-                      <button type="button" className="btn btn-secondary small" onClick={addHoliday}>
-                        添加
-                      </button>
-                    </div>
-                  </div>
-
-                  {display.holidays.length > 0 && (
-                    <div className="holiday-list">
-                      {display.holidays.map((day) => (
-                        <button key={day} type="button" className="holiday-chip" onClick={() => removeHoliday(day)}>
-                          {day}
-                          <span aria-hidden="true">×</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
 
                   <div className="settings-row sub">
                     <div>
@@ -2631,6 +2712,35 @@ export default function ParentPanel({
                     </div>
                   </div>
                 </>
+              )}
+
+              <div className="settings-row">
+                <div>
+                  <strong>额外假期日期</strong>
+                  <p>已内置 2026 年 33 天法定节假日和 6 个调休上班日；可添加寒假等日期，打卡与看板共用</p>
+                </div>
+                <div className="settings-inline">
+                  <input
+                    type="date"
+                    className="num-input"
+                    value={holidayDraft}
+                    onChange={(e) => setHolidayDraft(e.target.value)}
+                  />
+                  <button type="button" className="btn btn-secondary small" onClick={addHoliday}>
+                    添加
+                  </button>
+                </div>
+              </div>
+
+              {display.holidays.length > 0 && (
+                <div className="holiday-list">
+                  {display.holidays.map((day) => (
+                    <button key={day} type="button" className="holiday-chip" onClick={() => removeHoliday(day)}>
+                      {day}
+                      <span aria-hidden="true">×</span>
+                    </button>
+                  ))}
+                </div>
               )}
 
               {isDesktop() && (
@@ -4065,26 +4175,170 @@ export default function ParentPanel({
           )}
 
           <div className="form-field">
-            <label htmlFor="reward-stock">可兑换次数（留空 = 不限量）</label>
-            <input
-              id="reward-stock"
-              type="number"
-              min={0}
-              max={999}
-              value={rewardDraft.stock === null || rewardDraft.stock === undefined ? '' : String(rewardDraft.stock)}
-              onChange={(e) =>
-                setRewardDraft({
-                  ...rewardDraft,
-                  stock: e.target.value === '' ? null : Number(e.target.value)
-                })
+            <label htmlFor="reward-stock-reset">库存限制方式</label>
+            <select
+              id="reward-stock-reset"
+              value={
+                rewardDraft.stock === null || rewardDraft.stock === undefined
+                  ? 'unlimited'
+                  : rewardDraft.stockReset ?? 'lifetime'
               }
-              placeholder="例如：1 表示每月只能兑换一次"
-            />
+              onChange={(e) => {
+                const val = e.target.value
+                if (val === 'unlimited') {
+                  setRewardDraft({
+                    ...rewardDraft,
+                    stock: null,
+                    stockReset: null,
+                    stockLimit: null,
+                    stockPeriod: null
+                  })
+                } else if (val === 'lifetime') {
+                  setRewardDraft({
+                    ...rewardDraft,
+                    stock: rewardDraft.stock ?? 1,
+                    stockReset: null,
+                    stockLimit: null,
+                    stockPeriod: null
+                  })
+                } else {
+                  setRewardDraft({
+                    ...rewardDraft,
+                    stock: rewardDraft.stock ?? 1,
+                    stockReset: val as StockReset,
+                    stockLimit: rewardDraft.stock ?? 1,
+                    stockPeriod: null
+                  })
+                }
+              }}
+            >
+              <option value="unlimited">不限量</option>
+              <option value="lifetime">终身限量</option>
+              <option value="weekly">每周限量</option>
+              <option value="monthly">每月限量</option>
+              <option value="yearly">每年限量</option>
+            </select>
+          </div>
+
+          {rewardDraft.stock !== null && rewardDraft.stock !== undefined && (
+            <div className="form-field">
+              <label htmlFor="reward-stock">
+                可兑换次数{rewardDraft.stockReset ? `（${STOCK_RESET_LABEL[rewardDraft.stockReset]}）` : ''}
+              </label>
+              <input
+                id="reward-stock"
+                type="number"
+                min={0}
+                max={999}
+                value={String(rewardDraft.stock)}
+                onChange={(e) => {
+                  const n = e.target.value === '' ? 0 : Number(e.target.value)
+                  setRewardDraft({
+                    ...rewardDraft,
+                    stock: n,
+                    stockLimit: rewardDraft.stockReset ? n : null
+                  })
+                }}
+                placeholder="例如：1"
+              />
+            </div>
+          )}
+
+          <div className="form-field">
+            <label>可兑换月份</label>
+            <div className="chip-row">
+              {MONTH_PRESETS.map((preset) => {
+                const active =
+                  preset.id === 'custom'
+                    ? !MONTH_PRESETS.slice(0, 4).some((p) => {
+                        const m = rewardDraft.allowedMonths!
+                        return (
+                          (p.months === null && (m === null || m === undefined)) ||
+                          (p.months !== null &&
+                            m !== null &&
+                            m !== undefined &&
+                            m.length === p.months.length &&
+                            p.months.every((x) => m.includes(x)))
+                        )
+                      })
+                    : preset.months === null
+                      ? rewardDraft.allowedMonths === null || rewardDraft.allowedMonths === undefined
+                      : rewardDraft.allowedMonths?.length === preset.months.length &&
+                        preset.months.every((m) => rewardDraft.allowedMonths!.includes(m))
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`chip ${active ? 'chip-active' : ''}`}
+                    onClick={() =>
+                      setRewardDraft({ ...rewardDraft, allowedMonths: preset.months })
+                    }
+                  >
+                    {preset.label}
+                  </button>
+                )
+              })}
+            </div>
+            {rewardDraft.allowedMonths &&
+              rewardDraft.allowedMonths !== undefined &&
+              !MONTH_PRESETS.slice(0, 4).some((p) => {
+                const m = rewardDraft.allowedMonths!
+                return (
+                  p.months !== null &&
+                  m.length === p.months.length &&
+                  p.months.every((x) => m.includes(x))
+                )
+              }) && (
+                <div className="chip-row" style={{ marginTop: 6 }}>
+                  {MONTH_LABELS.map((label, idx) => {
+                    const month = idx + 1
+                    const checked = rewardDraft.allowedMonths!.includes(month)
+                    return (
+                      <button
+                        key={month}
+                        type="button"
+                        className={`chip ${checked ? 'chip-active' : ''}`}
+                        onClick={() => {
+                          const next = checked
+                            ? rewardDraft.allowedMonths!.filter((m) => m !== month)
+                            : [...rewardDraft.allowedMonths!, month].sort((a, b) => a - b)
+                          setRewardDraft({ ...rewardDraft, allowedMonths: next })
+                        }}
+                      >
+                        {label}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+          </div>
+
+          <div className="form-field">
+            <label>可兑换日期</label>
+            <div className="chip-row">
+              {DAY_PRESETS.map((preset) => {
+                const active =
+                  preset.days === null
+                    ? rewardDraft.allowedDays === null || rewardDraft.allowedDays === undefined
+                    : rewardDraft.allowedDays === preset.days
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`chip ${active ? 'chip-active' : ''}`}
+                    onClick={() => setRewardDraft({ ...rewardDraft, allowedDays: preset.days })}
+                  >
+                    {preset.label}
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
           <p className="form-hint">
             屏幕时间奖励兑换后会生成一张待使用额度券，家长在兑换记录里核销后才算用完。
             设置可兑换次数后，兑完会自动对孩子隐藏，撤销兑换会自动回补次数。
+            周期限量（每周/每月/每年）到期后自动恢复次数；月份与日期限制用于季节性奖励（如冰激凌仅夏季、电玩仅节假日）。
           </p>
         </Modal>
       )}

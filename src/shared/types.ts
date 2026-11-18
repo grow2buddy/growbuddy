@@ -36,6 +36,12 @@ export type RewardType = 'item' | 'screen'
 /** 奖励分类：按勋章成本分档，小确幸 / 小惊喜 / 大心愿 */
 export type RewardCategory = 'small' | 'medium' | 'large'
 
+/** 库存重置周期 */
+export type StockReset = 'weekly' | 'monthly' | 'yearly'
+
+/** 允许兑换的日期类型：rest=仅节假日，weekday=仅工作日，null=任意 */
+export type AllowedDays = 'rest' | 'weekday'
+
 export interface Child {
   id: string
   name: string
@@ -170,6 +176,16 @@ export interface Reward {
   category?: RewardCategory
   /** 剩余可兑换次数；null/缺省 = 不限量，0 = 已兑完，>0 = 剩余次数 */
   stock?: number | null
+  /** 每个周期的可兑换上限；stockReset 有值时，新周期开始 stock 重置为 stockLimit */
+  stockLimit?: number | null
+  /** 重置周期；null/缺省 = 不重置（终身库存） */
+  stockReset?: StockReset | null
+  /** stock 当前所对应的周期标识，用于判断是否需要重置 */
+  stockPeriod?: string | null
+  /** 允许兑换的月份（1–12）；null/缺省 = 全年可兑 */
+  allowedMonths?: number[] | null
+  /** 允许兑换的日期类型；null/缺省 = 任意日期 */
+  allowedDays?: AllowedDays | null
   archived?: boolean
 }
 
@@ -393,12 +409,30 @@ export interface MiAnnounceInput {
   badges?: string[]
 }
 
+export interface CheckinSettings {
+  /** 限制孩子端打卡、作品、记账、目标与史诗操作 */
+  enabled: boolean
+  /** 工作日及调休上班日允许操作的起始时间 HH:mm */
+  weekdayStart: string
+}
+
+/** 兑换时段限制：仅限制孩子端兑换，家长登记不受限 */
+export interface RedeemSettings {
+  enabled: boolean
+  /** 工作日允许兑换的起始时间 HH:mm */
+  weekdayStart: string
+  /** 工作日允许兑换的结束时间 HH:mm */
+  weekdayEnd: string
+}
+
 export interface Settings {
   parentPin: string
   autoLaunch: boolean
+  checkin: CheckinSettings
   display: DisplaySettings
   mi: MiSettings
   timer: TimerSettings
+  redeem: RedeemSettings
   /** 史诗打卡：拼音显示与朗读语速 */
   epic: EpicSettings
 }

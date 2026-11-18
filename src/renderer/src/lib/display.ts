@@ -1,9 +1,8 @@
 import type { DisplaySettings } from '@shared/types'
-import { dateKey } from './date'
+import { isRestDay as isScheduledRestDay } from './schedule'
 
 export function isRestDay(display: DisplaySettings, now = new Date()): boolean {
-  const day = now.getDay()
-  return day === 0 || day === 6 || display.holidays.includes(dateKey(now))
+  return isScheduledRestDay(display.holidays, now)
 }
 
 /** 判断此刻是否应该自动进入成长看板 */

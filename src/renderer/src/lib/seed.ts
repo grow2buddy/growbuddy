@@ -550,7 +550,7 @@ export const SEED_GOAL_RULE: BadgeRule = {
 
 export const DEFAULT_REWARDS: Reward[] = [
   // 小确幸（1–3 枚）
-  { id: 'reward_icecream', name: '一根冰淇淋', emoji: '🍦', type: 'item', cost: 2, category: 'small', stock: null },
+  { id: 'reward_icecream', name: '一根冰淇淋', emoji: '🍦', type: 'item', cost: 2, category: 'small', stock: null, allowedMonths: [6, 7, 8] },
   { id: 'reward_tablet', name: '玩平板', emoji: '📱', type: 'screen', device: '平板', minutes: 15, cost: 2, category: 'small', stock: null },
   { id: 'reward_cartoon', name: '选一部动画片', emoji: '🍿', type: 'item', cost: 2, category: 'small', stock: null },
   { id: 'reward_tv', name: '看电视', emoji: '📺', type: 'screen', device: '电视', minutes: 20, cost: 3, category: 'small', stock: null },
@@ -574,7 +574,12 @@ export const REWARD_TEMPLATES: Reward[] = [
   { id: 'tpl_bike', name: '一起骑自行车', emoji: '🚲', type: 'item', cost: 6, category: 'medium', stock: null },
   { id: 'tpl_draw', name: '买一本绘画本', emoji: '🎨', type: 'item', cost: 4, category: 'medium', stock: null },
   { id: 'tpl_game', name: '玩 30 分钟游戏', emoji: '🎮', type: 'screen', device: '游戏', minutes: 30, cost: 5, category: 'medium', stock: null },
-  { id: 'tpl_castle', name: '去一次主题乐园', emoji: '🏰', type: 'item', cost: 25, category: 'large', stock: 1 }
+  { id: 'tpl_castle', name: '去一次主题乐园', emoji: '🏰', type: 'item', cost: 25, category: 'large', stock: 1 },
+  { id: 'tpl_computer', name: '电脑 30 分钟', emoji: '💻', type: 'screen', device: '电脑', minutes: 30, cost: 6, category: 'medium', stock: 2, stockLimit: 2, stockReset: 'weekly' },
+  { id: 'tpl_arcade', name: '去电玩城', emoji: '🕹️', type: 'item', cost: 12, category: 'large', stock: 1, stockLimit: 1, stockReset: 'monthly', allowedDays: 'rest' },
+  { id: 'tpl_haidilao', name: '吃海底捞', emoji: '🍲', type: 'item', cost: 15, category: 'large', stock: 1, stockLimit: 1, stockReset: 'monthly', allowedMonths: [10, 11, 12, 1, 2, 3] },
+  { id: 'tpl_hotpot', name: '吃火锅', emoji: '🍜', type: 'item', cost: 12, category: 'large', stock: 1, stockLimit: 1, stockReset: 'monthly', allowedMonths: [11, 12, 1, 2, 3] },
+  { id: 'tpl_mall', name: '逛商场买东西', emoji: '🛒', type: 'item', cost: 8, category: 'medium', stock: 2, stockLimit: 2, stockReset: 'monthly' }
 ]
 
 export const DEFAULT_TIMER_PRESETS: TimerPreset[] = [
@@ -589,6 +594,10 @@ export const DEFAULT_TIMER_PRESETS: TimerPreset[] = [
 export const DEFAULT_SETTINGS: AppData['settings'] = {
   parentPin: '1234',
   autoLaunch: false,
+  checkin: {
+    enabled: true,
+    weekdayStart: '18:00'
+  },
   display: {
     enabled: true,
     weekdayStart: '16:30',
@@ -614,6 +623,11 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
     autoOffTv: false,
     tvDeviceId: '',
     tvDeviceName: ''
+  },
+  redeem: {
+    enabled: false,
+    weekdayStart: '16:30',
+    weekdayEnd: '21:30'
   },
   epic: {
     showPinyin: true,
@@ -764,7 +778,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 13,
+    schemaVersion: 14,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -805,7 +819,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 13,
+    schemaVersion: 14,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],

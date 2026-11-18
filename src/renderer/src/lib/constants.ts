@@ -1,10 +1,12 @@
 import type {
   ActivityType,
+  AllowedDays,
   BadgeRule,
   BadgeTier,
   Category,
   LedgerDirection,
   RewardCategory,
+  StockReset,
   WorkGroup
 } from '@shared/types'
 
@@ -110,5 +112,34 @@ export function rewardCategoryOf(cost: number): RewardCategory {
 /** 奖励表单可选图标 */
 export const REWARD_EMOJIS = [
   '🎁', '🎬', '📚', '🧺', '🍿', '📺', '📱', '🎮', '🍦', '🚲', '🎨', '⚽',
-  '🍔', '🧸', '🖍️', '🎢', '✈️', '🏰'
+  '🍔', '🧸', '🖍️', '🎢', '✈️', '🏰', '💻', '🕹️', '🍲', '🛒', '🍜'
+]
+
+/** 库存重置周期展示文案 */
+export const STOCK_RESET_LABEL: Record<StockReset, string> = {
+  weekly: '每周',
+  monthly: '每月',
+  yearly: '每年'
+}
+
+/** 可兑换月份快捷预设 */
+export const MONTH_PRESETS: { id: string; label: string; months: number[] | null }[] = [
+  { id: 'all', label: '全年', months: null },
+  { id: 'summer', label: '仅夏季', months: [6, 7, 8] },
+  { id: 'winter', label: '仅冬季', months: [12, 1, 2] },
+  { id: 'springAutumn', label: '春秋', months: [3, 4, 5, 9, 10, 11] },
+  { id: 'custom', label: '自定义', months: null }
+]
+
+/** 可兑换日期类型快捷预设 */
+export const DAY_PRESETS: { id: string; label: string; days: AllowedDays | null }[] = [
+  { id: 'any', label: '任意日期', days: null },
+  { id: 'rest', label: '仅节假日', days: 'rest' },
+  { id: 'weekday', label: '仅工作日', days: 'weekday' }
+]
+
+/** 月份中文标签 */
+export const MONTH_LABELS = [
+  '1月', '2月', '3月', '4月', '5月', '6月',
+  '7月', '8月', '9月', '10月', '11月', '12月'
 ]

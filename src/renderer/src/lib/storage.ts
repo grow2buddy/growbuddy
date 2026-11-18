@@ -24,7 +24,8 @@ import {
   WORK_RULES
 } from './seed'
 
-const STORAGE_KEY = 'baobei-kuai-zhang-da:data:v1'
+const STORAGE_KEY = 'growbuddy:data:v1'
+const LEGACY_STORAGE_KEY = 'baobei-kuai-zhang-da:data:v1'
 
 function api(): BabyAPI | undefined {
   return (window as Window & { babyAPI?: BabyAPI }).babyAPI
@@ -39,7 +40,8 @@ export async function loadData(): Promise<AppData | null> {
   const bridge = api()
   try {
     if (bridge) return await bridge.loadData()
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY)
     return raw ? (JSON.parse(raw) as AppData) : null
   } catch (error) {
     console.error('读取数据失败', error)
@@ -55,6 +57,7 @@ export async function saveData(data: AppData): Promise<void> {
       return
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+    localStorage.removeItem(LEGACY_STORAGE_KEY)
   } catch (error) {
     console.error('保存数据失败', error)
   }
@@ -315,7 +318,7 @@ export function normalizeData(input: AppData): AppData {
 
   const data: AppData = {
     ...input,
-    schemaVersion: 13,
+    schemaVersion: 14,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -345,7 +348,16 @@ export function normalizeData(input: AppData): AppData {
         ...reward,
         cost,
         category: reward.category ?? rewardCategoryOf(cost),
-        stock: reward.stock === undefined ? null : reward.stock
+        stock: reward.stock === undefined ? null : reward.stock,
+        stockLimit:
+          reward.stockLimit ?? (reward.stockReset ? reward.stock : null),
+        stockReset: reward.stockReset ?? null,
+        stockPeriod: reward.stockPeriod ?? null,
+        allowedMonths: Array.isArray(reward.allowedMonths) ? reward.allowedMonths : null,
+        allowedDays:
+          reward.allowedDays === 'rest' || reward.allowedDays === 'weekday'
+            ? reward.allowedDays
+            : null
       }
     }),
     // 旧记录没有类型与核销状态，按已完成的普通奖励处理
@@ -399,6 +411,10 @@ export function normalizeData(input: AppData): AppData {
     settings: {
       parentPin: input.settings?.parentPin ?? DEFAULT_SETTINGS.parentPin,
       autoLaunch: input.settings?.autoLaunch ?? DEFAULT_SETTINGS.autoLaunch,
+      checkin: {
+        ...DEFAULT_SETTINGS.checkin,
+        ...(input.settings?.checkin ?? {})
+      },
       display: {
         ...DEFAULT_SETTINGS.display,
         ...(input.settings?.display ?? {}),
@@ -417,6 +433,10 @@ export function normalizeData(input: AppData): AppData {
         autoOffTv: timerSettings?.autoOffTv ?? DEFAULT_SETTINGS.timer.autoOffTv,
         tvDeviceId: timerSettings?.tvDeviceId ?? '',
         tvDeviceName: timerSettings?.tvDeviceName ?? ''
+      },
+      redeem: {
+        ...DEFAULT_SETTINGS.redeem,
+        ...(input.settings?.redeem ?? {})
       },
       epic: {
         ...DEFAULT_SETTINGS.epic,

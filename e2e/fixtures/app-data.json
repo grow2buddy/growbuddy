@@ -180,6 +180,10 @@
   "settings": {
     "parentPin": "1234",
     "autoLaunch": false,
+    "checkin": {
+      "enabled": false,
+      "weekdayStart": "18:00"
+    },
     "display": {
       "enabled": false,
       "weekdayStart": "16:30",

@@ -131,8 +131,11 @@ export const COLLECTIONS: CollectionSpec[] = [
     key: 'rewards',
     spec: {
       name: 'rewards',
-      columns: ['id', 'name', 'emoji', 'type', 'cost', 'device', 'minutes', 'category', 'stock', 'archived'],
-      jsonColumns: [],
+      columns: [
+        'id', 'name', 'emoji', 'type', 'cost', 'device', 'minutes', 'category',
+        'stock', 'stockLimit', 'stockReset', 'stockPeriod', 'allowedMonths', 'allowedDays', 'archived'
+      ],
+      jsonColumns: ['allowedMonths'],
       boolColumns: ['archived']
     }
   },
@@ -278,7 +281,8 @@ export const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS "rewards" (
     "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "type" TEXT, "cost" INTEGER,
-    "device" TEXT, "minutes" INTEGER, "category" TEXT, "stock" INTEGER, "archived" INTEGER
+    "device" TEXT, "minutes" INTEGER, "category" TEXT, "stock" INTEGER, "stockLimit" INTEGER,
+    "stockReset" TEXT, "stockPeriod" TEXT, "allowedMonths" TEXT, "allowedDays" TEXT, "archived" INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS "redemptions" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "reward" TEXT, "cost" INTEGER, "note" TEXT,
@@ -338,4 +342,10 @@ export async function ensureSchema(driver: SqlDriver): Promise<void> {
   await ensureColumn(driver, 'children', 'stage', 'TEXT')
   // v13：史诗通关记录新增亲子任务（讲给家人听）
   await ensureColumn(driver, 'epic_stage_records', 'tell', 'TEXT')
+  // v14：奖励新增周期库存与兑换时间限制
+  await ensureColumn(driver, 'rewards', 'stockLimit', 'INTEGER')
+  await ensureColumn(driver, 'rewards', 'stockReset', 'TEXT')
+  await ensureColumn(driver, 'rewards', 'stockPeriod', 'TEXT')
+  await ensureColumn(driver, 'rewards', 'allowedMonths', 'TEXT')
+  await ensureColumn(driver, 'rewards', 'allowedDays', 'TEXT')
 }
