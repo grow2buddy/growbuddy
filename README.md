@@ -4,6 +4,10 @@
 
 技术栈：Electron + React + TypeScript + Vite，数据保存在本机 SQLite 数据库（`growup.db`），electron-builder 打包 Windows 安装包。
 
+- 项目地址：<https://gitee.com/xl_wenqiang/growbuddy>
+- 开源许可：MIT（见 `package.json` 的 `license` 字段）
+- 问题反馈：<https://gitee.com/xl_wenqiang/growbuddy/issues>
+
 ## 功能
 
 - **多孩子档案**：添加、编辑、切换孩子，每个孩子拥有独立的打卡、勋章与兑换记录。
@@ -184,3 +188,13 @@ src/
       styles.css         设计系统与全部界面样式
 e2e/                      Electron 端到端 UI 测试与 fixtures
 ```
+
+## 开源许可
+
+本项目采用 MIT 许可证（MIT License），许可声明见 `package.json` 的 `license` 字段。
+
+## 贡献与反馈
+
+- 问题与建议：<https://gitee.com/xl_wenqiang/growbuddy/issues>
+- 提交改动前请运行 `npm run typecheck` 与 `npm test`，确保类型检查和单元测试通过。
+- 欢迎 Fork 后提交 Pull Request，请说明改动目的与影响范围；涉及界面的改动建议附上截图。
