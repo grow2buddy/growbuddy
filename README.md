@@ -5,7 +5,7 @@
 技术栈：Electron + React + TypeScript + Vite，数据保存在本机 SQLite 数据库（`growup.db`），electron-builder 打包 Windows 安装包。
 
 - 项目地址：<https://gitee.com/xl_wenqiang/growbuddy>
-- 开源许可：MIT（见 `package.json` 的 `license` 字段）
+- 许可：个人、家庭等非商业用途免费，商业用途需事先授权（见 [LICENSE](LICENSE)）
 - 问题反馈：<https://gitee.com/xl_wenqiang/growbuddy/issues>
 
 ## 功能
@@ -189,9 +189,9 @@ src/
 e2e/                      Electron 端到端 UI 测试与 fixtures
 ```
 
-## 开源许可
+## 许可协议
 
-本项目采用 MIT 许可证（MIT License），许可声明见 `package.json` 的 `license` 字段。
+本项目采用自定义许可协议：个人、家庭等非商业用途可免费使用、复制、修改和分发；任何商业用途（含企业内部生产经营性使用、对外销售、集成到商业产品或服务、以 SaaS 方式提供）须事先取得版权持有人的书面授权。分发时须保留版权声明与本许可。完整条款见 [LICENSE](LICENSE)。
 
 ## 贡献与反馈
 

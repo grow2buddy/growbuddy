@@ -1,0 +1,79 @@
+GrowBuddy 自定义许可协议
+（非商业用途免费 · 商业用途需授权）
+版本 1.0
+
+版权所有 (c) 2026 GrowBuddy 作者（GrowBuddy Authors）
+保留所有权利。
+
+本许可协议（以下简称「本协议」）适用于 GrowBuddy 项目（含源代码、文档、图标、内置内容与随附资源，以下统称「本软件」）。使用、复制、修改或分发本软件，即表示您已阅读并同意本协议全部条款。若不同意，请停止使用并删除本软件的全部副本。
+
+一、定义
+
+1. 「非商业用途」指个人学习、个人使用、家庭内部使用，以及不以获取经济利益或生产经营为目的的公益、教学与研究用途。
+2. 「商业用途」指任何直接或间接以营利、生产经营或获取商业利益为目的的使用，包括但不限于：
+   （1）企业内部生产经营性使用（含作为业务工具、内部系统或生产流程的一部分）；
+   （2）对外销售、出租、许可、转让本软件或其衍生作品；
+   （3）集成、嵌入或捆绑到商业产品或商业服务中；
+   （4）通过 SaaS、云服务、托管服务、在线平台等方式向第三方提供本软件的功能；
+   （5）以本软件为基础提供收费的技术支持、定制开发或咨询服务。
+
+二、非商业许可
+
+在遵守本协议的前提下，版权持有人授予您一项免费的、非独占的、不可转让的许可，允许您为任何非商业用途：
+1. 使用本软件；
+2. 复制本软件；
+3. 修改本软件并创作衍生作品；
+4. 分发本软件及其衍生作品。
+
+三、商业用途需事先授权
+
+1. 任何商业用途均须事先取得版权持有人的书面授权，未取得授权前不得实施。
+2. 授权申请请通过项目仓库的 Issue 或仓库主页公布的联系方式提出，并说明使用主体、使用场景与规模。
+3. 是否授权、授权范围与授权条件（包括可能的费用）由版权持有人自行决定。
+4. 未经授权的商业使用构成对本协议的违反，版权持有人保留追究法律责任的权利。
+
+四、分发条件
+
+分发本软件或其衍生作品时，您必须：
+1. 保留本协议全文，以及本软件中的所有版权声明、作者署名与许可声明；
+2. 在衍生作品或分发载体中显著说明其来源于 GrowBuddy 项目，并附上本协议的副本或可访问链接；
+3. 不得删除、隐藏或修改本软件中的版权与许可标识；
+4. 不得对本软件或其衍生作品适用与本协议相冲突的其他许可条款。
+
+五、商标
+
+本协议不授予您使用 GrowBuddy 名称、图标、标识等商标或品牌元素的权利，除非用于如实说明本软件的来源。
+
+六、无担保与责任限制
+
+1. 本软件按「现状」（AS IS）提供，不附带任何明示或默示的担保，包括但不限于适销性、特定用途适用性、权利完整性及不侵权的担保。
+2. 使用本软件的风险由您自行承担。在适用法律允许的最大范围内，版权持有人不对因使用或无法使用本软件而产生的任何直接、间接、偶然、特殊或后果性损害（包括但不限于数据丢失、业务中断、利润损失）承担责任。
+3. 本软件包含面向儿童的学习与打卡功能，不构成任何教育、医疗或心理方面的专业建议；监护人应自行评估并承担使用风险。
+
+七、许可终止
+
+1. 您违反本协议任一条款时，本协议授予您的全部权利自动终止。
+2. 许可终止后，您应立即停止使用本软件，并销毁或删除您持有及分发的全部副本。
+3. 本协议中关于免责、责任限制与许可终止的条款在许可终止后继续有效。
+
+八、其他
+
+1. 本协议的解释与适用，以版权持有人所在国家或地区的法律为准；如相关强制性法律规定另有要求，从其规定。
+2. 本协议任何条款被认定为无效或不可执行，不影响其余条款的效力。
+3. 版权持有人保留本协议未明确授予的一切权利。
+
+---
+
+English Summary (non-binding)
+
+GrowBuddy Custom License v1.0
+
+Copyright (c) 2026 GrowBuddy Authors. All rights reserved.
+
+Permission is granted, free of charge, to use, copy, modify and distribute this software for personal, family and other non-commercial purposes, provided that this license and all copyright notices are retained.
+
+Any commercial use — including internal productive or operational use by a company, resale, integration into a commercial product or service, or providing the software (or its functionality) as a SaaS or hosted service — requires prior written permission from the copyright holder. Unauthorized commercial use terminates the rights granted herein.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+This English summary is provided for convenience only; the Chinese text above prevails.
