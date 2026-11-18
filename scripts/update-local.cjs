@@ -140,10 +140,61 @@ function killApp() {
 function findInstaller() {
   const releaseDir = path.join(ROOT, 'release')
   if (!fs.existsSync(releaseDir)) return null
-  const files = fs.readdirSync(releaseDir)
   // NSIS 安装包命名：<productName> Setup <version>.exe
-  const installer = files.find((f) => /\.exe$/i.test(f) && /setup/i.test(f))
-  return installer ? path.join(releaseDir, installer) : null
+  // release/ 里可能残留旧版本的安装包，必须按本次构建的版本号挑选，
+  // 不能直接取第一个匹配项，否则会运行旧版本安装包导致校验失败。
+  const installers = fs
+    .readdirSync(releaseDir)
+    .filter((f) => /\.exe$/i.test(f) && /setup/i.test(f))
+    .map((f) => path.join(releaseDir, f))
+  if (installers.length === 0) return null
+
+  const expected = `${PRODUCT_NAME} Setup ${PKG.version}.exe`
+  const exact = installers.find((f) => path.basename(f) === expected)
+  if (exact) {
+    cleanStaleInstallers(installers, exact)
+    return exact
+  }
+
+  // 版本号没对上时退回最新生成的安装包，并给出提示
+  installers.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)
+  log(`  ⚠️ 未找到本版本安装包「${expected}」，改用最新生成的：${path.basename(installers[0])}`)
+  return installers[0]
+}
+
+/**
+ * 清理 release/ 中旧版本的安装包（连同对应 .blockmap），只保留本次构建的产物。
+ */
+function cleanStaleInstallers(installers, keep) {
+  const removed = []
+  for (const file of installers) {
+    if (file === keep) continue
+    try {
+      fs.rmSync(file, { force: true })
+      fs.rmSync(`${file}.blockmap`, { force: true })
+      removed.push(path.basename(file))
+    } catch (error) {
+      log(`  ⚠️ 旧安装包删除失败：${path.basename(file)}（${error.message}）`)
+    }
+  }
+
+  // 安装包已不存在但 .blockmap 残留的情况也一并清掉
+  const releaseDir = path.dirname(keep)
+  for (const file of fs.readdirSync(releaseDir)) {
+    if (!/\.exe\.blockmap$/i.test(file)) continue
+    const exe = join(releaseDir, file.slice(0, -'.blockmap'.length))
+    if (fs.existsSync(exe)) continue
+    try {
+      fs.rmSync(join(releaseDir, file), { force: true })
+      removed.push(file)
+    } catch (error) {
+      log(`  ⚠️ 残留 .blockmap 删除失败：${file}（${error.message}）`)
+    }
+  }
+
+  if (removed.length > 0) {
+    log(`  🧹 已清理旧安装包：${removed.join('、')}`)
+  }
 }
 
 function hashFile(file) {
