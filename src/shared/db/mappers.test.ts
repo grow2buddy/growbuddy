@@ -107,6 +107,53 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'play',
     'work',
     'tell'
+  ],
+  memories: [
+    'id',
+    'childId',
+    'kind',
+    'content',
+    'tags',
+    'confidence',
+    'source',
+    'evidence',
+    'pinned',
+    'status',
+    'createdAt',
+    'updatedAt',
+    'lastSeenAt'
+  ],
+  assistantTasks: [
+    'id',
+    'childId',
+    'title',
+    'description',
+    'kind',
+    'status',
+    'schedule',
+    'steps',
+    'source',
+    'tags',
+    'createdAt',
+    'updatedAt',
+    'lastRunAt',
+    'doneAt'
+  ],
+  taskRuns: ['id', 'taskId', 'childId', 'date', 'at', 'status', 'note'],
+  insights: [
+    'id',
+    'childId',
+    'kind',
+    'audience',
+    'title',
+    'content',
+    'data',
+    'refId',
+    'date',
+    'at',
+    'read',
+    'dismissed',
+    'model'
   ]
 }
 
@@ -294,6 +341,61 @@ const fullEntities: Record<string, Record<string, unknown>> = {
       images: [{ path: 'works/epic.png', width: 400, height: 300, size: 2048, mime: 'image/png' }]
     },
     tell: { requestedAt: '2026-01-06T12:05:00.000Z', confirmedAt: '2026-01-06T18:00:00.000Z' }
+  },
+  memories: {
+    id: 'mem1',
+    childId: 'c1',
+    kind: 'preference',
+    content: '喜欢在晚饭后读绘本',
+    tags: ['阅读', '晚间'],
+    confidence: 0.85,
+    source: 'digest',
+    evidence: ['连续 5 天 19:40 打卡阅读'],
+    pinned: true,
+    status: 'active',
+    createdAt: '2026-01-06T12:00:00.000Z',
+    updatedAt: '2026-01-06T12:00:00.000Z',
+    lastSeenAt: '2026-01-06T12:00:00.000Z'
+  },
+  assistantTasks: {
+    id: 'task1',
+    childId: 'c1',
+    title: '睡前整理书桌',
+    description: '每天睡前把桌面收拾干净',
+    kind: 'family',
+    status: 'active',
+    schedule: { type: 'daily', time: '20:30' },
+    steps: [{ id: 'step1', title: '收好铅笔', done: false }],
+    source: 'parent',
+    tags: ['习惯'],
+    createdAt: '2026-01-06T12:00:00.000Z',
+    updatedAt: '2026-01-06T12:00:00.000Z',
+    lastRunAt: null,
+    doneAt: null
+  },
+  taskRuns: {
+    id: 'run1',
+    taskId: 'task1',
+    childId: 'c1',
+    date: '2026-01-06',
+    at: '2026-01-06T20:35:00.000Z',
+    status: 'done',
+    note: '主动完成'
+  },
+  insights: {
+    id: 'ins1',
+    childId: 'c1',
+    kind: 'habitSummary',
+    audience: 'parent',
+    title: '本周阅读很稳定',
+    content: '本周阅读 5 次，比上周多 2 次。',
+    data: { highlights: ['阅读稳定'] },
+    refId: null,
+    date: '2026-01-06',
+    at: '2026-01-06T20:30:00.000Z',
+    read: false,
+    dismissed: false,
+    model: 'deepseek-chat'
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useApp } from './store'
 import KidHome from './components/KidHome'
 import BadgeWall from './components/BadgeWall'
@@ -16,6 +16,7 @@ import TimerDock from './components/TimerDock'
 import TimerPage from './components/TimerPage'
 import { shouldShowBoard } from './lib/display'
 import { onAndroidBack } from './lib/native'
+import { useAssistantEngine } from './lib/assistant/useAssistantEngine'
 
 type Tab = 'home' | 'timers' | 'goals' | 'epics' | 'ledger' | 'works' | 'badges' | 'rewards'
 
@@ -35,6 +36,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home')
   const [pinOpen, setPinOpen] = useState(false)
   const [parentOpen, setParentOpen] = useState(false)
+  const [parentInitialTab, setParentInitialTab] = useState<'assistant' | undefined>(undefined)
+  const [parentSession, setParentSession] = useState(0)
   const [holding, setHolding] = useState(false)
   const holdTimer = useRef<number | null>(null)
   const [displayMode, setDisplayMode] = useState(false)
@@ -46,6 +49,16 @@ export default function App() {
   useEffect(() => {
     activeChildRef.current = activeChild
   }, [activeChild])
+
+  const openAssistant = useCallback(() => {
+    setDisplayMode(false)
+    setParentOpen(false)
+    setParentInitialTab('assistant')
+    setParentSession((value) => value + 1)
+    setPinOpen(true)
+  }, [])
+
+  useAssistantEngine({ onOpenAssistant: openAssistant })
 
   useEffect(() => {
     const api = window.babyAPI
@@ -125,6 +138,7 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'p') {
         event.preventDefault()
+        setParentInitialTab(undefined)
         setPinOpen(true)
       }
     }
@@ -146,6 +160,7 @@ export default function App() {
       if (displayMode) return true
       if (pinOpen) {
         setPinOpen(false)
+        setParentInitialTab(undefined)
         return true
       }
       if (parentOpen) {
@@ -161,6 +176,7 @@ export default function App() {
     if (holdTimer.current) window.clearTimeout(holdTimer.current)
     holdTimer.current = window.setTimeout(() => {
       setHolding(false)
+      setParentInitialTab(undefined)
       setPinOpen(true)
     }, 900)
   }
@@ -293,12 +309,20 @@ export default function App() {
             setPinOpen(false)
             setParentOpen(true)
           }}
-          onClose={() => setPinOpen(false)}
+          onClose={() => {
+            setPinOpen(false)
+            setParentInitialTab(undefined)
+          }}
         />
       )}
       {parentOpen && (
         <ParentPanel
-          onClose={() => setParentOpen(false)}
+          key={parentSession}
+          initialTab={parentInitialTab}
+          onClose={() => {
+            setParentOpen(false)
+            setParentInitialTab(undefined)
+          }}
           onPreviewDisplay={() => {
             setParentOpen(false)
             setSnoozeUntil(0)

@@ -4,6 +4,8 @@ import { useApp } from '../store'
 import { formatCN, timeLabel } from '../lib/date'
 import { workImageSrc } from '../lib/image'
 import { WORK_GROUPS, WORK_GROUP_ORDER } from '../lib/constants'
+import { requestWorkReview } from '../lib/assistant/review'
+import { aiAvailable } from '../lib/assistant/engine'
 import Modal from './Modal'
 
 type Filter = WorkGroup | 'all'
@@ -23,6 +25,8 @@ export default function WorksGallery({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [zoomIndex, setZoomIndex] = useState<number | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
+  const [reviewing, setReviewing] = useState(false)
+  const [reviewError, setReviewError] = useState('')
 
   if (!data || !activeChild) return null
 
@@ -55,9 +59,25 @@ export default function WorksGallery({
     setZoomIndex(null)
   }
 
+  const review = selected
+    ? data.insights.find(
+        (insight) =>
+          insight.kind === 'workReview' && insight.refId === selected.id && !insight.dismissed
+      )
+    : undefined
+
+  const runReview = async (work: Checkin) => {
+    setReviewing(true)
+    setReviewError('')
+    const result = await requestWorkReview(data, work.id, actions.saveInsight)
+    setReviewing(false)
+    if (!result.ok) setReviewError(result.error ?? '点评失败，请稍后再试')
+  }
+
   const share = (work: Checkin) => {
     if (work.shared) return
     actions.shareWork(work.id)
+    if (data.settings.assistant.autoWorkReview && aiAvailable(data)) void runReview(work)
   }
 
   const remove = (work: Checkin) => {
@@ -164,6 +184,16 @@ export default function WorksGallery({
                   🌟 展示给家人
                 </button>
               )}
+              {mode === 'parent' && !review && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={reviewing}
+                  onClick={() => void runReview(selected)}
+                >
+                  {reviewing ? 'AI 正在看…' : '🤖 AI 点评'}
+                </button>
+              )}
               {mode === 'parent' && (
                 <button type="button" className="btn btn-danger" onClick={() => remove(selected)}>
                   删除作品
@@ -202,6 +232,33 @@ export default function WorksGallery({
               <span>{selected.by === 'parent' ? '家长代记' : '孩子自己记录'}</span>
               {selected.shared && <span className="shared">已展示给家人</span>}
             </div>
+            {reviewError && <p className="work-review-error">{reviewError}</p>}
+            {review && (
+              <div className="work-review">
+                <div className="work-review-head">
+                  <strong>🤖 AI 点评</strong>
+                  {(review.data as { score?: number } | undefined)?.score && (
+                    <span className="work-review-score">
+                      {(review.data as { score?: number }).score} / 5
+                    </span>
+                  )}
+                </div>
+                <p className="work-review-text">{review.content}</p>
+                {(review.data as { encouragement?: string } | undefined)?.encouragement && (
+                  <p className="work-review-cheer">
+                    对{activeChild.name}说：
+                    {(review.data as { encouragement?: string }).encouragement}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => actions.dismissInsight(review.id)}
+                >
+                  隐藏这条点评
+                </button>
+              </div>
+            )}
           </div>
 
           {zoomIndex !== null && selectedImages[zoomIndex] && (

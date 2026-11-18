@@ -9,6 +9,7 @@ import { workImageSrc } from '../lib/image'
 import { childActivityRestriction } from '../lib/schedule'
 import LedgerEntryModal from './LedgerEntryModal'
 import WorkCheckinModal from './WorkCheckinModal'
+import AssistantKidCard from './AssistantKidCard'
 
 const CHEERS = [
   '每一小步，都是长大的证明 🌱',
@@ -129,6 +130,8 @@ export default function KidHome({
         </div>
         <ProgressRing done={doneCount} total={totalCount} />
       </section>
+
+      <AssistantKidCard />
 
       {homeGoals.length > 0 && (
         <section className="section">

@@ -1,0 +1,122 @@
+import { ipcMain, safeStorage } from 'electron'
+import type { AiChatRequest, AiChatResult, AiProviderInput, AiProviderPublic, AppData } from '../../shared/types'
+import {
+  deleteProvider,
+  getActiveProviderId,
+  getProvider,
+  initAiConfig,
+  listProvidersPublic,
+  saveProvider,
+  tryDecryptKey,
+  type SecretCipher
+} from './config'
+import { createGateway } from './gateway'
+
+interface InitAiOptions {
+  userDataDir: string
+  worksDir: () => string
+  getData: () => AppData | null
+}
+
+const cipher: SecretCipher = {
+  available: () => {
+    try {
+      return safeStorage.isEncryptionAvailable()
+    } catch {
+      return false
+    }
+  },
+  encrypt: (text) => safeStorage.encryptString(text),
+  decrypt: (buffer) => safeStorage.decryptString(buffer)
+}
+
+const chat = createGateway()
+let initialized = false
+
+function resolveProvider(providerId?: string) {
+  const data = chatContext.getData()
+  const preferred = providerId || data?.settings?.ai?.activeProviderId || getActiveProviderId()
+  return getProvider(preferred) ?? getProvider()
+}
+
+const chatContext: { getData: () => AppData | null } = { getData: () => null }
+
+export async function initAi(options: InitAiOptions): Promise<void> {
+  chatContext.getData = options.getData
+  await initAiConfig(options.userDataDir, cipher)
+  if (initialized) return
+  initialized = true
+
+  ipcMain.handle('ai:list-providers', (): AiProviderPublic[] => listProvidersPublic())
+
+  ipcMain.handle(
+    'ai:save-provider',
+    async (_event, input: AiProviderInput) => saveProvider(input)
+  )
+
+  ipcMain.handle('ai:delete-provider', async (_event, id: string) => deleteProvider(id))
+
+  ipcMain.handle('ai:test-provider', async (_event, id: string) => {
+    const provider = getProvider(id)
+    if (!provider) return { ok: false, error: '找不到该模型配置' }
+    const apiKey = tryDecryptKey(provider)
+    if (!apiKey) return { ok: false, error: '该配置没有可用的 API Key' }
+    const started = Date.now()
+    const result = await chat({
+      presetId: provider.presetId,
+      baseUrl: provider.baseUrl,
+      apiKey,
+      model: provider.model,
+      messages: [{ role: 'user', content: 'ping' }],
+      worksDir: options.worksDir(),
+      maxTokens: 8,
+      temperature: 0
+    })
+    return {
+      ok: result.ok,
+      error: result.error,
+      latencyMs: result.ok ? Date.now() - started : undefined
+    }
+  })
+
+  ipcMain.handle('ai:chat', async (_event, input: AiChatRequest): Promise<AiChatResult> => {
+    const data = chatContext.getData()
+    if (data?.settings?.ai && !data.settings.ai.enabled) {
+      return { ok: false, error: 'AI 功能未启用，请先在家长中心开启' }
+    }
+    const provider = resolveProvider(input.providerId)
+    if (!provider) return { ok: false, error: '还没有配置模型厂商' }
+    const apiKey = tryDecryptKey(provider)
+    if (!apiKey) return { ok: false, error: '该模型配置缺少 API Key，请重新填写' }
+    const settings = data?.settings?.ai
+    const hasImages = (input.imagePaths?.length ?? 0) > 0
+    if (hasImages && !data?.settings.assistant.allowImageToCloud) {
+      return { ok: false, error: '作品图片上送未开启，请先在隐私设置中确认' }
+    }
+    const model = input.model ||
+      (hasImages
+        ? settings?.visionModel || provider.visionModel || provider.model
+        : settings?.model || provider.model)
+    return chat({
+      presetId: provider.presetId,
+      baseUrl: provider.baseUrl,
+      apiKey,
+      model,
+      messages: input.messages,
+      imagePaths: input.imagePaths,
+      worksDir: options.worksDir(),
+      temperature: input.temperature ?? settings?.temperature ?? 0.4,
+      maxTokens: input.maxTokens ?? settings?.maxTokens ?? 1200
+    })
+  })
+}
+
+export function shutdownAi(): void {
+  if (!initialized) return
+  ipcMain.removeHandler('ai:list-providers')
+  ipcMain.removeHandler('ai:save-provider')
+  ipcMain.removeHandler('ai:delete-provider')
+  ipcMain.removeHandler('ai:test-provider')
+  ipcMain.removeHandler('ai:chat')
+  initialized = false
+}

@@ -14,10 +14,21 @@ const EXE_NAME = 'GrowBuddy.exe'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function findRcedit() {
-  if (process.env.RCEDIT_PATH && fs.existsSync(process.env.RCEDIT_PATH)) {
-    return process.env.RCEDIT_PATH
+  const local = [
+    process.env.RCEDIT_PATH,
+    path.join(ROOT, 'node_modules', 'rcedit', 'bin', 'rcedit-x64.exe'),
+    path.join(ROOT, 'node_modules', 'rcedit', 'bin', 'rcedit.exe')
+  ]
+  for (const candidate of local) {
+    if (candidate && fs.existsSync(candidate)) return candidate
   }
-  const cacheRoot = path.join(process.env.LOCALAPPDATA || '', 'electron-builder', 'Cache', 'winCodeSign')
+
+  const cacheRoot = path.join(
+    process.env.LOCALAPPDATA || '',
+    'electron-builder',
+    'Cache',
+    'winCodeSign'
+  )
   if (!fs.existsSync(cacheRoot)) return null
 
   const stack = [cacheRoot]
@@ -43,7 +54,10 @@ module.exports = async function afterPack(context) {
     throw new Error(`afterPack: 找不到主程序 ${exe}`)
   }
   if (!rcedit) {
-    throw new Error('afterPack: 找不到 rcedit-x64.exe，请先执行一次 npm run pack 生成 electron-builder 缓存')
+    console.log(
+      '  • 跳过图标与版本写入：未找到 rcedit-x64.exe（可设置 RCEDIT_PATH 指定路径）'
+    )
+    return
   }
 
   const args = [

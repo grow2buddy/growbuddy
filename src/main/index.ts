@@ -4,6 +4,7 @@ import {
   ipcMain,
   Menu,
   net,
+  Notification,
   powerSaveBlocker,
   protocol,
   Tray,
@@ -14,9 +15,19 @@ import { pathToFileURL } from 'url'
 import { execFileSync } from 'child_process'
 import { randomBytes } from 'crypto'
 import { cpSync, existsSync, mkdirSync, promises as fs } from 'fs'
-import type { AppData } from '../shared/types'
-import { initMi, shutdownMi } from './mi'
+import type { AppData, RtspSaveInput } from '../shared/types'
+import { initMi, shutdownMi, speakAssistant } from './mi'
 import { closeDatabase, initDatabase, readData, writeData } from './db'
+import { initAi, shutdownAi } from './ai'
+import { initAssistant, shutdownAssistant } from './assistant'
+import {
+  captureFrame,
+  cleanCameraDir,
+  deleteDevice,
+  hasFfmpeg,
+  listDevices,
+  saveDevice
+} from './camera/rtsp'
 
 const HIDDEN_ARG = '--hidden'
 const LOGIN_ITEM_NAME = 'GrowBuddy'
@@ -89,6 +100,8 @@ if (!gotLock) {
 } else {
   app.on('before-quit', () => {
     quitting = true
+    shutdownAssistant()
+    shutdownAi()
     shutdownMi()
     closeDatabase()
   })
@@ -115,6 +128,25 @@ if (!gotLock) {
     await initMi({
       getData: () => latestData,
       notify: (channel, payload) => sendToRenderer(channel, payload)
+    })
+    await initAi({
+      userDataDir: app.getPath('userData'),
+      worksDir,
+      getData: () => latestData
+    })
+    initAssistant({
+      getData: () => latestData,
+      send: (channel, payload) => sendToRenderer(channel, payload),
+      showWindow: showMainWindow,
+      speak: speakAssistant,
+      balloon: (title, body) => {
+        try {
+          tray?.displayBalloon({ icon: windowIcon(), title, content: body })
+        } catch {
+          // 托盘提示失败不影响主流程
+        }
+      },
+      icon: windowIcon()
     })
 
     createWindow(!isHiddenLaunch || pendingShow)
@@ -580,6 +612,20 @@ function registerIpc(): void {
 
   ipcMain.on('app:quit', () => quitApp())
 
+  ipcMain.on('assistant:notify', (_event, input: { title?: string; body?: string }) => {
+    const title = input?.title || '成长助手'
+    const body = input?.body || ''
+    try {
+      if (Notification.isSupported()) {
+        new Notification({ title, body, icon: windowIcon() }).show()
+        return
+      }
+      tray?.displayBalloon({ icon: windowIcon(), title, content: body })
+    } catch (error) {
+      console.error('主动提醒通知失败', error)
+    }
+  })
+
   ipcMain.on('display:enter', () => {
     if (!mainWindow) return
     if (displayBlockerId === null) {
@@ -600,5 +646,56 @@ function registerIpc(): void {
     if (!mainWindow) return
     mainWindow.setAlwaysOnTop(false)
     mainWindow.setFullScreen(false)
+  })
+
+  ipcMain.handle('camera:list', () => listDevices(app.getPath('userData')))
+  ipcMain.handle('camera:save', (_event, input: RtspSaveInput) =>
+    saveDevice(app.getPath('userData'), input)
+  )
+  ipcMain.handle('camera:delete', (_event, id: string) => {
+    deleteDevice(app.getPath('userData'), id)
+    return true
+  })
+  ipcMain.handle('camera:capture', async (_event, deviceId: string) => {
+    const result = await captureFrame(app.getPath('userData'), deviceId)
+    cleanCameraDir(app.getPath('userData'))
+    return result
+  })
+  ipcMain.handle('camera:has-ffmpeg', () => hasFfmpeg())
+
+  ipcMain.handle('weather:fetch', async (_event, city: string) => {
+    try {
+      const res = await net.fetch(
+        `https://wttr.in/${encodeURIComponent(city)}?format=j1`
+      )
+      if (!res.ok) return { ok: false, error: `天气服务返回 ${res.status}` }
+      const json = (await res.json()) as {
+        current_condition: Array<{
+          temp_C: string
+          weatherDesc: Array<{ value: string }>
+          windspeedKmph: string
+          humidity: string
+          weatherIconUrl: Array<{ value: string }>
+        }>
+        weather: Array<{ maxtempC: string; mintempC: string }>
+      }
+      const cur = json.current_condition?.[0]
+      if (!cur) return { ok: false, error: '天气数据解析失败' }
+      return {
+        ok: true,
+        city,
+        tempC: Number(cur.temp_C),
+        condition: cur.weatherDesc?.[0]?.value ?? '',
+        iconUrl: cur.weatherIconUrl?.[0]?.value ?? '',
+        windKph: Number(cur.windspeedKmph),
+        humidity: Number(cur.humidity),
+        forecastC: json.weather?.slice(0, 3).map((d) => Number(d.maxtempC))
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : '天气查询失败'
+      }
+    }
   })
 }

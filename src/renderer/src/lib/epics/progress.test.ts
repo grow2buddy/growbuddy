@@ -47,6 +47,10 @@ function makeData(overrides: Partial<AppData> = {}): AppData {
     activeChildId: CHILD_ID,
     epicEnrollments: [],
     epicStageRecords: [],
+    memories: [],
+    assistantTasks: [],
+    taskRuns: [],
+    insights: [],
     ...overrides
   }
 }

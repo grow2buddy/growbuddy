@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Reward, Settings } from '@shared/types'
+import { DEFAULT_SETTINGS } from './seed'
 import {
   getRewardStock,
   hasLimitedStock,
@@ -32,7 +33,9 @@ function makeSettings(holidays: string[] = []): Settings {
     mi: { enabled: false, deviceId: '', deviceName: '', reminderEnabled: false, reminderTimes: [], announceCheckin: false, announceBadge: false, announceGoal: false },
     timer: { warnMinutes: 3, announce: true, autoOffTv: false, tvDeviceId: '', tvDeviceName: '' },
     redeem: { enabled: false, weekdayStart: '16:30', weekdayEnd: '21:30' },
-    epic: { showPinyin: true, speakRate: 1 }
+    epic: { showPinyin: true, speakRate: 1 },
+    assistant: DEFAULT_SETTINGS.assistant,
+    ai: DEFAULT_SETTINGS.ai
   }
 }
 

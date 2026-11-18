@@ -123,6 +123,11 @@ function speak(text: string): void {
   void enqueueSpeech(text)
 }
 
+/** 主动智能提醒复用小米音箱播报，沿用米家开关与设备设置 */
+export function speakAssistant(text: string): void {
+  speak(text)
+}
+
 function pad2(value: number): string {
   return String(value).padStart(2, '0')
 }

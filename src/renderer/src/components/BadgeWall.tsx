@@ -175,7 +175,7 @@ export default function BadgeWall() {
               <header className="epic-title-group-head">
                 <span aria-hidden="true">{group.pack.emoji}</span>
                 <strong>{group.pack.title}</strong>
-                <em>{STAGE_LABELS[group.band]}</em>
+                <em>{STAGE_LABELS[group.band as keyof typeof STAGE_LABELS]}</em>
               </header>
               <div className="title-grid">
                 {group.titles.map(({ title, unlocked, current, target }) => (

@@ -24,6 +24,11 @@
 - **开机自启**：家长中心或托盘菜单均可开关（仅安装版生效）。开机后静默进入托盘，不弹主窗口和看板；重复启动会激活已有窗口。
 - **本地持久化**：所有数据写入本机 SQLite 数据库，无需网络，重启后完整恢复；旧版 `data.json` 会在首次启动时自动导入并备份。
 - **米家小爱音箱**：登录小米账号后可选择家里的小爱音箱，在设定的时间点提醒未打卡，孩子打卡成功、获得勋章、完成目标时实时播报。
+- **智能助手**：家长中心新增「智能助手」入口，含概览、模型、提醒、任务、记忆、洞察六个子页。接入任意 OpenAI 兼容模型，API Key 使用系统加密保存；支持每日/每周成长总结、主动提醒、长期记忆与成长洞察，洞察可一键采纳为智能任务。
+- **今日任务与鼓励**：孩子首页展示今天的分步任务和「小助手想对你说」鼓励。周期任务每天自动复位，完成记录写入执行历史。
+- **作品点评与作业检查**：作品展示给家人后可自动生成点评；家长也可上传作业照片，得到鼓励式批改与改进建议。图片上送需要单独开启隐私开关。
+- **上学提醒**：按天气与星期生成书包清单和穿衣建议，可设置每天定时生成。
+- **书桌检查**：连接 RTSP 摄像头抓帧，核对桌面物品清单；内置 ffmpeg，无需另外安装。
 - **示例数据**：首次启动自带示例孩子、打卡记录与 12 枚勋章规则，可在设置中一键清空或恢复示例。
 
 ## 快速开始
@@ -57,6 +62,7 @@ npm run typecheck  # 类型检查
 npm test           # 单元测试（含 SQLite 真实读写）
 npm run build      # 编译主进程 / preload / 渲染进程到 out/
 npm run test:ui    # 构建后启动 Electron 跑端到端 UI 测试
+npm run fetch:ffmpeg # 下载内置 ffmpeg 到 resources/ffmpeg（书桌检查与打包需要，已存在则跳过）
 npm run pack       # 免安装目录版，输出到 release/win-unpacked
 npm run dist       # NSIS 安装包，输出到 release/
 ```
@@ -85,7 +91,7 @@ npm run dist       # NSIS 安装包，输出到 release/
 - `build/icon.ico`：Windows 图标（16/24/32/48/64/128/256），主窗口、任务栏、托盘和安装包共用
 - `build/icon-alert.ico`：托盘提醒图标（右下角红点），尺寸同上
 
-修改 SVG 后执行 `npm run icons` 可重新生成全部尺寸与 ico。打包时 `scripts/after-pack.cjs` 会把图标与版本信息写入 exe（刚复制完的 exe 可能被杀毒软件短暂占用，脚本会自动延时重试）。
+修改 SVG 后执行 `npm run icons` 可重新生成全部尺寸与 ico。打包时 `scripts/after-pack.cjs` 调用 `rcedit` 把图标与版本信息写入 exe；`rcedit` 随 devDependencies 安装，也可用 `RCEDIT_PATH` 指定路径。刚复制完的 exe 可能被杀毒软件短暂占用，脚本会自动延时重试。
 
 ## 托盘与开机自启
 
@@ -155,12 +161,53 @@ npm run dist       # NSIS 安装包，输出到 release/
 - 音箱需要已联网并在米家 App 中绑定，应用需保持托盘运行；播报失败只在设置页提示，不影响打卡和庆祝动画。
 - 登录使用小米官方登录页，登录凭证只保存在本机 `mi-auth.json`，不保存账号密码。
 
+## 智能助手
+
+家长中心 →「智能助手」提供概览、模型、提醒、任务、记忆、洞察六个子页。
+
+### 模型与隐私
+
+- 支持任意 OpenAI 兼容接口：填写 Base URL、模型名与 API Key 即可；API Key 使用系统安全存储加密后写入 `ai-providers.json`，数据库里只有密文。
+- 视觉模型可单独配置，作品、作业与书桌画面会优先使用视觉模型。
+- 「作品图片上送」默认关闭，开启后才允许把作品、作业照片与书桌画面发送给模型厂商。
+- 所有 AI 请求都由主进程发出，超时 60 秒并自动重试一次。
+
+### 提醒、总结与记忆
+
+- **成长总结**：每日默认 20:30、每周默认周日，时间与星期可在概览页修改；模型不可用时自动降级为本地统计总结。
+- **主动提醒**：可配置多个时间点与重复星期，到点发系统通知并同步米家音箱。
+- **长期记忆**：手动添加或由总结自动沉淀，支持置顶、归档，最多保留 200 条。
+- **成长洞察**：分为总结、建议、作品点评、鼓励、任务建议五类，可一键采纳为智能任务。
+
+### 孩子端
+
+- 首页展示今天的分步任务，勾选步骤即完成；周期任务跨天自动复位，完成记录进入执行历史。
+- 「小助手想对你说」只显示未读鼓励，读过即隐藏。
+
+### 作业检查、上学提醒与书桌检查
+
+- **作业检查**：在洞察页「AI 工具」上传最多 2 张作业照片并填写学科，模型给出优点、可改进项与鼓励语。
+- **上学提醒**：在「模型」页配置城市、时间与星期，到点结合天气生成书包清单；也可在洞察页手动生成。
+- **书桌检查**：先在「模型」页添加 RTSP 摄像头（密码加密保存），再到洞察页选择设备检查；画面会上送模型，需开启图片上送。
+
+### 内置 ffmpeg
+
+书桌检查依赖 ffmpeg。执行 `npm run fetch:ffmpeg` 下载到 `resources/ffmpeg/`，打包时自动复制到安装包的 `resources/ffmpeg`。
+
+运行时路径优先级：`FFMPEG_PATH` → 内置 → 系统 `PATH`。详见 [resources/ffmpeg/README.md](resources/ffmpeg/README.md)。
+
+### 数据
+
+记忆、智能任务、任务执行记录与洞察分别保存在 `memories`、`assistant_tasks`、`task_runs`、`insights` 表；模型配置与加密 Key 在 `%APPDATA%\GrowBuddy\ai-providers.json`；书桌截图写在 `%APPDATA%\GrowBuddy\camera\`，只保留最近 10 张。
+
 ## 数据存储位置
 
 - 安装版 / Electron 开发模式：`%APPDATA%\GrowBuddy\growup.db`（SQLite）
 - 旧版 JSON 迁移：首次启动若检测到 `data.json` 且数据库为空，会自动导入并改名为 `data.json.bak-<时间戳>`，不会覆盖原文件
 - 数据库损坏：无法打开时会改名为 `growup.db.broken-<时间戳>` 并自动重建空库
 - 米家登录凭证：`%APPDATA%\GrowBuddy\mi-auth.json`（仅本机）
+- 模型配置与加密 API Key：`%APPDATA%\GrowBuddy\ai-providers.json`（仅本机）
+- 书桌检查截图：`%APPDATA%\GrowBuddy\camera\`，只保留最近 10 张
 - 浏览器预览：localStorage，键名 `growbuddy:data:v1`，桌面端不可用时自动降级
 
 桌面端所有写操作都在事务内完成：按 id 差异增删改，单次保存即可保持一致。
@@ -172,9 +219,13 @@ src/
   shared/types.ts        共享数据类型与 preload API 定义
   shared/epic.ts         史诗内容包、关卡记录与亲子任务类型
   shared/db/             SQLite 表结构、行映射、全量同步仓储与旧 JSON 结构迁移
+  shared/ai/             上下文、提示词、记忆、统计、任务、解析与总结
   main/index.ts          Electron 主进程（窗口、托盘、单实例、IPC、开机自启、展示模式）
   main/db/               桌面端 SQLite 驱动、数据库初始化、旧数据导入与损坏恢复
   main/mi/               米家账号登录、MiNA 请求与打卡提醒 / 播报调度
+  main/ai/               模型配置加密与 AI SDK 网关
+  main/assistant/        主动提醒、总结与上学提醒调度
+  main/camera/           RTSP 设备配置与 ffmpeg 抓帧
   preload/index.ts       contextBridge 暴露 babyAPI
   renderer/
     index.html
@@ -182,6 +233,7 @@ src/
       App.tsx            主框架、底部导航、展示模式调度
       store.tsx          全局状态与打卡 / 勋章 / 兑换逻辑
       lib/               日期、勋章引擎、计时器、示例数据、存储、音效、展示规则
+      lib/assistant/     智能助手引擎、作品点评、作业 / 上学 / 书桌检查
       lib/epics/         史诗进度、称号、诗人卡与内容包（packs/poetry.ts）
       lib/db/            Android Capacitor SQLite 驱动与数据库初始化
       components/        今日打卡、计时器、勋章墙、兑换页、家长中心、成长看板等

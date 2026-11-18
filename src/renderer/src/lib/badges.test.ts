@@ -68,6 +68,10 @@ function makeData(overrides: Partial<AppData> = {}): AppData {
     medalAdjustments: [],
     settings: DEFAULT_SETTINGS,
     activeChildId: CHILD,
+    memories: [],
+    assistantTasks: [],
+    taskRuns: [],
+    insights: [],
     ...overrides
   }
 }

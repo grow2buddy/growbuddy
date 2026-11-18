@@ -155,7 +155,46 @@ function createBridge(): BabyAPI {
     miTestSpeak: async () => ({ ok: false, error: 'Android 平板端暂不支持米家播报' }),
     miAnnounce: () => undefined,
     onMiStateChanged: emptyUnsubscribe,
-    onTimer: emptyUnsubscribe
+    onTimer: emptyUnsubscribe,
+    aiListProviders: async () => [],
+    aiSaveProvider: async () => ({
+      ok: false,
+      error: 'Android 平板端暂不支持模型网关，请在桌面端配置'
+    }),
+    aiDeleteProvider: async () => false,
+    aiTestProvider: async () => ({
+      ok: false,
+      error: 'Android 平板端暂不支持模型网关，请在桌面端配置'
+    }),
+    aiChat: async () => ({
+      ok: false,
+      error: 'Android 平板端暂不支持 AI 调用，已使用本地统计'
+    }),
+    assistantNotify: () => undefined,
+    onAssistantReminder: emptyUnsubscribe,
+    onAssistantDigest: emptyUnsubscribe,
+    onAssistantOpen: emptyUnsubscribe,
+    onAssistantSchool: emptyUnsubscribe,
+    cameraListDevices: async () => [],
+    cameraSaveDevice: async (input) => ({
+      id: input.id ?? 'mock',
+      label: input.label,
+      url: input.url,
+      username: input.username,
+      passwordSet: Boolean(input.password),
+      enabled: input.enabled ?? true
+    }),
+    cameraDeleteDevice: async () => false,
+    cameraCapture: async () => ({
+      ok: false,
+      error: 'Android 平板端暂不支持摄像头 RTSP 抓帧',
+      hasFfmpeg: false
+    }),
+    cameraHasFfmpeg: async () => false,
+    weatherFetch: async () => ({
+      ok: false,
+      error: 'Android 平板端暂不支持天气查询'
+    })
   }
 }
 

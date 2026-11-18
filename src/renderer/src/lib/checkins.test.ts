@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AppData, BadgeAward, BadgeRule, Checkin, Goal } from '@shared/types'
 import { undoCheckinInData } from './checkins'
+import { DEFAULT_SETTINGS } from './seed'
 
 const CHILD_ID = 'child_1'
 const ACTIVITY_ID = 'act_read'
@@ -84,9 +85,15 @@ function makeData(overrides: Partial<AppData> = {}): AppData {
         announceGoal: false
       },
       timer: { warnMinutes: 0, announce: false, autoOffTv: false, tvDeviceId: '', tvDeviceName: '' },
-      redeem: { enabled: false, weekdayStart: '16:30', weekdayEnd: '21:30' }
+      redeem: { enabled: false, weekdayStart: '16:30', weekdayEnd: '21:30' },
+      assistant: DEFAULT_SETTINGS.assistant,
+      ai: DEFAULT_SETTINGS.ai
     },
     activeChildId: CHILD_ID,
+    memories: [],
+    assistantTasks: [],
+    taskRuns: [],
+    insights: [],
     ...overrides
   }
 }

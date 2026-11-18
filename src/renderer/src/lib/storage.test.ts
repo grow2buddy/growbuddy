@@ -20,6 +20,10 @@ function baseData(overrides: Partial<AppData> = {}): AppData {
     medalAdjustments: [],
     settings: DEFAULT_SETTINGS,
     activeChildId: null,
+    memories: [],
+    assistantTasks: [],
+    taskRuns: [],
+    insights: [],
     ...overrides
   }
 }
@@ -124,7 +128,7 @@ describe('normalizeData - 记账本', () => {
     expect(expense?.ledgerTrigger).toBe('expense')
     expect(normalized.rules.some((rule) => rule.type === 'ledgerCount')).toBe(true)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerStreak')).toBe(true)
-    expect(normalized.schemaVersion).toBe(14)
+    expect(normalized.schemaVersion).toBe(15)
     expect(normalized.ledger).toEqual([])
   })
 

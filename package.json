@@ -1,6 +1,6 @@
 {
   "name": "growbuddy",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "GrowBuddy — 儿童课外打卡与勋章奖励桌面应用",
   "main": "./out/main/index.js",
   "author": "GrowBuddy",
@@ -19,6 +19,7 @@
     "test:ui": "npm run build && vitest run --config vitest.e2e.config.ts",
     "test:all": "npm test && npm run test:ui",
     "icons": "node scripts/generate-icons.cjs",
+    "fetch:ffmpeg": "node scripts/fetch-ffmpeg.mjs",
     "android:assets": "node scripts/generate-android-assets.cjs",
     "build:android": "vite build --config vite.android.config.ts",
     "android:sync": "npm run build:android && cap sync android",
@@ -29,6 +30,7 @@
     "update:local": "node scripts/update-local.cjs --install-dir D:\\GrowBuddy"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.93",
     "@capacitor-community/keep-awake": "^7.1.0",
     "@capacitor-community/sqlite": "^7.0.3",
     "@capacitor/android": "^7.6.10",
@@ -37,6 +39,7 @@
     "@capacitor/filesystem": "^7.1.9",
     "@capacitor/screen-orientation": "^7.0.4",
     "@capacitor/status-bar": "^7.0.6",
+    "ai": "^7.0.176",
     "better-sqlite3": "^13.2.0",
     "phaser": "^4.2.1",
     "pinyin-pro": "^3.29.5",
@@ -54,6 +57,7 @@
     "electron-builder": "^25.1.8",
     "electron-vite": "^2.3.0",
     "playwright-core": "^1.65.0",
+    "rcedit": "^5.0.1",
     "typescript": "^5.7.2",
     "vite": "^5.4.11",
     "vitest": "^2.1.9"
@@ -87,6 +91,10 @@
       {
         "from": "build/icon-alert.ico",
         "to": "icon-alert.ico"
+      },
+      {
+        "from": "resources/ffmpeg",
+        "to": "ffmpeg"
       }
     ],
     "win": {

@@ -225,6 +225,262 @@ function normalizeLedger(input: unknown): LedgerEntry[] {
   return entries
 }
 
+function normalizeReminderFires(input: unknown): Record<string, string> {
+  if (!input || typeof input !== 'object') return {}
+  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000
+  const result: Record<string, string> = {}
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (typeof value === 'string' && Date.parse(value) > cutoff) result[key] = value
+  }
+  return result
+}
+
+function normalizeClock(value: unknown, fallback: string): string {
+  return typeof value === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(value)
+    ? value.padStart(5, '0')
+    : fallback
+}
+
+function normalizeSchoolReminder(
+  input: unknown
+): AppData['settings']['assistant']['schoolReminder'] {
+  const base = DEFAULT_SETTINGS.assistant.schoolReminder
+  const raw = (input && typeof input === 'object' ? input : {}) as Partial<
+    AppData['settings']['assistant']['schoolReminder']
+  >
+  const weekdays = Array.isArray(raw.weekdays)
+    ? Array.from(
+        new Set(
+          raw.weekdays.filter(
+            (day): day is number => Number.isInteger(day) && day >= 0 && day <= 6
+          )
+        )
+      )
+    : []
+  return {
+    enabled: Boolean(raw.enabled),
+    time: normalizeClock(raw.time, base.time),
+    city: typeof raw.city === 'string' ? raw.city.trim().slice(0, 30) : '',
+    weekdays: weekdays.length > 0 ? weekdays : [...base.weekdays],
+    customItems: Array.isArray(raw.customItems)
+      ? raw.customItems
+          .filter((item): item is string => typeof item === 'string')
+          .map((item) => item.trim())
+          .filter(Boolean)
+          .slice(0, 10)
+      : []
+  }
+}
+
+function normalizeDeskCheck(input: unknown): AppData['settings']['assistant']['deskCheck'] {
+  const base = DEFAULT_SETTINGS.assistant.deskCheck
+  const raw = (input && typeof input === 'object' ? input : {}) as Partial<
+    AppData['settings']['assistant']['deskCheck']
+  >
+  const checklist = Array.isArray(raw.checklist)
+    ? raw.checklist
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .slice(0, 10)
+    : []
+  return {
+    deviceId: typeof raw.deviceId === 'string' ? raw.deviceId : '',
+    checklist: checklist.length > 0 ? checklist : [...base.checklist]
+  }
+}
+
+function normalizeReminders(input: unknown): AppData['settings']['assistant']['reminders'] {  const source = Array.isArray(input) ? input : DEFAULT_SETTINGS.assistant.reminders
+  const reminders: AppData['settings']['assistant']['reminders'] = []
+  for (const item of source) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<AppData['settings']['assistant']['reminders'][number]>
+    if (typeof raw.id !== 'string' || typeof raw.title !== 'string' || !raw.title.trim()) continue
+    const times = Array.isArray(raw.times)
+      ? raw.times
+          .filter(
+            (time): time is string =>
+              typeof time === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(time)
+          )
+          .map((time) => time.padStart(5, '0'))
+      : []
+    if (times.length === 0) continue
+    const weekdays =
+      Array.isArray(raw.weekdays) && raw.weekdays.length > 0
+        ? Array.from(
+            new Set(
+              raw.weekdays.filter(
+                (day): day is number => Number.isInteger(day) && day >= 0 && day <= 6
+              )
+            )
+          )
+        : null
+    reminders.push({
+      id: raw.id,
+      title: raw.title.trim().slice(0, 20),
+      emoji: typeof raw.emoji === 'string' && raw.emoji ? raw.emoji : '⏰',
+      childId: typeof raw.childId === 'string' ? raw.childId : null,
+      times: Array.from(new Set(times)).sort(),
+      weekdays,
+      channel: raw.channel === 'mi' || raw.channel === 'both' ? raw.channel : 'system',
+      enabled: Boolean(raw.enabled),
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString()
+    })
+  }
+  return reminders
+}
+
+function normalizeMemories(input: unknown): AppData['memories'] {
+  if (!Array.isArray(input)) return []
+  const items: AppData['memories'] = []
+  const kinds = new Set(['habit', 'preference', 'interest', 'trait', 'event', 'limit'])
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<AppData['memories'][number]>
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.childId !== 'string' ||
+      typeof raw.content !== 'string' ||
+      !raw.content.trim()
+    ) {
+      continue
+    }
+    items.push({
+      id: raw.id,
+      childId: raw.childId,
+      kind: kinds.has(String(raw.kind)) ? raw.kind! : 'habit',
+      content: raw.content.trim().slice(0, 80),
+      tags: Array.isArray(raw.tags)
+        ? raw.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 6)
+        : [],
+      confidence: Math.max(
+        0,
+        Math.min(1, Number.isFinite(Number(raw.confidence)) ? Number(raw.confidence) : 0.6)
+      ),
+      source: raw.source === 'manual' ? 'manual' : 'ai',
+      evidence: Array.isArray(raw.evidence)
+        ? raw.evidence.filter((text): text is string => typeof text === 'string').slice(0, 5)
+        : [],
+      pinned: Boolean(raw.pinned),
+      status: raw.status === 'archived' ? 'archived' : 'active',
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+      lastSeenAt: typeof raw.lastSeenAt === 'string' ? raw.lastSeenAt : undefined
+    })
+  }
+  return items
+}
+
+function normalizeAssistantTasks(input: unknown): AppData['assistantTasks'] {
+  if (!Array.isArray(input)) return []
+  const tasks: AppData['assistantTasks'] = []
+  const statuses = new Set(['active', 'paused', 'done', 'abandoned'])
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<AppData['assistantTasks'][number]>
+    if (typeof raw.id !== 'string' || typeof raw.title !== 'string' || !raw.title.trim()) continue
+    const scheduleType =
+      raw.schedule?.type === 'once' || raw.schedule?.type === 'weekly'
+        ? raw.schedule.type
+        : 'daily'
+    tasks.push({
+      id: raw.id,
+      childId: typeof raw.childId === 'string' ? raw.childId : null,
+      title: raw.title.trim().slice(0, 30),
+      description: typeof raw.description === 'string' ? raw.description.slice(0, 200) : undefined,
+      kind: raw.kind === 'smart' ? 'smart' : 'family',
+      status: statuses.has(String(raw.status)) ? raw.status! : 'active',
+      schedule: {
+        type: scheduleType,
+        date: typeof raw.schedule?.date === 'string' ? raw.schedule.date : undefined,
+        time: typeof raw.schedule?.time === 'string' ? raw.schedule.time : '19:00',
+        weekdays: Array.isArray(raw.schedule?.weekdays) ? raw.schedule!.weekdays : undefined
+      },
+      steps: Array.isArray(raw.steps)
+        ? raw.steps
+            .filter((step) => step && typeof step.id === 'string' && typeof step.title === 'string')
+            .map((step) => ({
+              id: step.id,
+              title: step.title.trim().slice(0, 40),
+              done: Boolean(step.done),
+              doneAt: typeof step.doneAt === 'string' ? step.doneAt : undefined
+            }))
+        : [],
+      source: raw.source === 'agent' ? 'agent' : 'parent',
+      tags: Array.isArray(raw.tags)
+        ? raw.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 6)
+        : [],
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+      lastRunAt: typeof raw.lastRunAt === 'string' ? raw.lastRunAt : undefined,
+      doneAt: typeof raw.doneAt === 'string' ? raw.doneAt : undefined
+    })
+  }
+  return tasks
+}
+
+function normalizeTaskRuns(input: unknown): AppData['taskRuns'] {
+  if (!Array.isArray(input)) return []
+  const runs: AppData['taskRuns'] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<AppData['taskRuns'][number]>
+    if (typeof raw.id !== 'string' || typeof raw.taskId !== 'string') continue
+    if (typeof raw.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date)) continue
+    runs.push({
+      id: raw.id,
+      taskId: raw.taskId,
+      childId: typeof raw.childId === 'string' ? raw.childId : null,
+      date: raw.date,
+      at: typeof raw.at === 'string' ? raw.at : new Date().toISOString(),
+      status:
+        raw.status === 'partial' || raw.status === 'skipped' ? raw.status : 'done',
+      note: typeof raw.note === 'string' ? raw.note.slice(0, 80) : undefined
+    })
+  }
+  return runs
+}
+
+function normalizeInsights(input: unknown): AppData['insights'] {
+  if (!Array.isArray(input)) return []
+  const insights: AppData['insights'] = []
+  const kinds = new Set([
+    'habitSummary',
+    'parentSuggestion',
+    'workReview',
+    'encouragement',
+    'taskPlan'
+  ])
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<AppData['insights'][number]>
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.title !== 'string' ||
+      typeof raw.content !== 'string' ||
+      !kinds.has(String(raw.kind))
+    ) {
+      continue
+    }
+    insights.push({
+      id: raw.id,
+      childId: typeof raw.childId === 'string' ? raw.childId : null,
+      kind: raw.kind!,
+      audience: raw.audience === 'child' ? 'child' : 'parent',
+      title: raw.title.slice(0, 40),
+      content: raw.content.slice(0, 2000),
+      data: raw.data,
+      refId: typeof raw.refId === 'string' ? raw.refId : undefined,
+      date: typeof raw.date === 'string' ? raw.date : new Date().toISOString().slice(0, 10),
+      at: typeof raw.at === 'string' ? raw.at : new Date().toISOString(),
+      read: Boolean(raw.read),
+      dismissed: Boolean(raw.dismissed),
+      model: typeof raw.model === 'string' ? raw.model : undefined
+    })
+  }
+  return insights
+}
+
 export function normalizeData(input: AppData): AppData {
   const version = input.schemaVersion ?? 0
   // 旧数据（schemaVersion < 3）只有行为型项目，补上作品型默认模板，历史记录原样保留
@@ -318,7 +574,7 @@ export function normalizeData(input: AppData): AppData {
 
   const data: AppData = {
     ...input,
-    schemaVersion: 14,
+    schemaVersion: 15,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -408,6 +664,10 @@ export function normalizeData(input: AppData): AppData {
             }
           : undefined
     })),
+    memories: normalizeMemories(input.memories),
+    assistantTasks: normalizeAssistantTasks(input.assistantTasks),
+    taskRuns: normalizeTaskRuns(input.taskRuns),
+    insights: normalizeInsights(input.insights),
     settings: {
       parentPin: input.settings?.parentPin ?? DEFAULT_SETTINGS.parentPin,
       autoLaunch: input.settings?.autoLaunch ?? DEFAULT_SETTINGS.autoLaunch,
@@ -441,6 +701,26 @@ export function normalizeData(input: AppData): AppData {
       epic: {
         ...DEFAULT_SETTINGS.epic,
         ...(input.settings?.epic ?? {})
+      },
+      assistant: {
+        ...DEFAULT_SETTINGS.assistant,
+        ...(input.settings?.assistant ?? {}),
+        reminders: normalizeReminders(input.settings?.assistant?.reminders),
+        weeklyDigestDay: Math.max(
+          0,
+          Math.min(6, Number(input.settings?.assistant?.weeklyDigestDay) || 0)
+        ),
+        reminderFires: normalizeReminderFires(input.settings?.assistant?.reminderFires),
+        schoolReminder: normalizeSchoolReminder(input.settings?.assistant?.schoolReminder),
+        deskCheck: normalizeDeskCheck(input.settings?.assistant?.deskCheck),
+        lastSchoolReminderDate:
+          typeof input.settings?.assistant?.lastSchoolReminderDate === 'string'
+            ? input.settings.assistant.lastSchoolReminderDate
+            : ''
+      },
+      ai: {
+        ...DEFAULT_SETTINGS.ai,
+        ...(input.settings?.ai ?? {})
       }
     }
   }

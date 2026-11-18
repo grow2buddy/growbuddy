@@ -237,6 +237,85 @@ export const COLLECTIONS: CollectionSpec[] = [
       jsonColumns: ['play', 'work', 'tell'],
       boolColumns: []
     }
+  },
+  {
+    key: 'memories',
+    spec: {
+      name: 'memories',
+      columns: [
+        'id',
+        'childId',
+        'kind',
+        'content',
+        'tags',
+        'confidence',
+        'source',
+        'evidence',
+        'pinned',
+        'status',
+        'createdAt',
+        'updatedAt',
+        'lastSeenAt'
+      ],
+      jsonColumns: ['tags', 'evidence'],
+      boolColumns: ['pinned']
+    }
+  },
+  {
+    key: 'assistantTasks',
+    spec: {
+      name: 'assistant_tasks',
+      columns: [
+        'id',
+        'childId',
+        'title',
+        'description',
+        'kind',
+        'status',
+        'schedule',
+        'steps',
+        'source',
+        'tags',
+        'createdAt',
+        'updatedAt',
+        'lastRunAt',
+        'doneAt'
+      ],
+      jsonColumns: ['schedule', 'steps', 'tags'],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'taskRuns',
+    spec: {
+      name: 'task_runs',
+      columns: ['id', 'taskId', 'childId', 'date', 'at', 'status', 'note'],
+      jsonColumns: [],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'insights',
+    spec: {
+      name: 'insights',
+      columns: [
+        'id',
+        'childId',
+        'kind',
+        'audience',
+        'title',
+        'content',
+        'data',
+        'refId',
+        'date',
+        'at',
+        'read',
+        'dismissed',
+        'model'
+      ],
+      jsonColumns: ['data'],
+      boolColumns: ['read', 'dismissed']
+    }
   }
 ]
 
@@ -310,6 +389,25 @@ export const SCHEMA_STATEMENTS: string[] = [
     "stageTitle" TEXT, "stageEmoji" TEXT, "date" TEXT, "at" TEXT, "by" TEXT,
     "play" TEXT, "work" TEXT, "tell" TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS "memories" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "kind" TEXT, "content" TEXT, "tags" TEXT,
+    "confidence" REAL, "source" TEXT, "evidence" TEXT, "pinned" INTEGER, "status" TEXT,
+    "createdAt" TEXT, "updatedAt" TEXT, "lastSeenAt" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "assistant_tasks" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "title" TEXT, "description" TEXT, "kind" TEXT,
+    "status" TEXT, "schedule" TEXT, "steps" TEXT, "source" TEXT, "tags" TEXT,
+    "createdAt" TEXT, "updatedAt" TEXT, "lastRunAt" TEXT, "doneAt" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "task_runs" (
+    "id" TEXT PRIMARY KEY, "taskId" TEXT, "childId" TEXT, "date" TEXT, "at" TEXT,
+    "status" TEXT, "note" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "insights" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "kind" TEXT, "audience" TEXT, "title" TEXT,
+    "content" TEXT, "data" TEXT, "refId" TEXT, "date" TEXT, "at" TEXT,
+    "read" INTEGER, "dismissed" INTEGER, "model" TEXT
+  )`,
   `CREATE INDEX IF NOT EXISTS "idx_checkins_child_date" ON "checkins" ("childId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_checkins_activity" ON "checkins" ("activityId")`,
   `CREATE INDEX IF NOT EXISTS "idx_ledger_child_date" ON "ledger" ("childId", "date")`,
@@ -318,7 +416,11 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS "idx_redemptions_child" ON "redemptions" ("childId")`,
   `CREATE INDEX IF NOT EXISTS "idx_goals_child_status" ON "goals" ("childId", "status")`,
   `CREATE INDEX IF NOT EXISTS "idx_timers_status" ON "timers" ("status")`,
-  `CREATE INDEX IF NOT EXISTS "idx_epic_records_child_epic" ON "epic_stage_records" ("childId", "epicId")`
+  `CREATE INDEX IF NOT EXISTS "idx_epic_records_child_epic" ON "epic_stage_records" ("childId", "epicId")`,
+  `CREATE INDEX IF NOT EXISTS "idx_memories_child_status" ON "memories" ("childId", "status")`,
+  `CREATE INDEX IF NOT EXISTS "idx_assistant_tasks_child_status" ON "assistant_tasks" ("childId", "status")`,
+  `CREATE INDEX IF NOT EXISTS "idx_task_runs_task_date" ON "task_runs" ("taskId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_insights_child_date" ON "insights" ("childId", "date")`
 ]
 
 /** 给已存在的表补列：老库升级时 CREATE TABLE IF NOT EXISTS 不会加列，用 PRAGMA 判断后再 ALTER */

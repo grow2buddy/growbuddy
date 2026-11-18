@@ -1,5 +1,19 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AppData, BabyAPI, MiState, TimerEvent } from '../shared/types'
+import type {
+  AiChatRequest,
+  AiChatResult,
+  AiProviderInput,
+  AiProviderPublic,
+  AppData,
+  AssistantDigestScope,
+  AssistantReminderEvent,
+  BabyAPI,
+  MiState,
+  RtspPublic,
+  RtspSaveInput,
+  TimerEvent,
+  WeatherResult
+} from '../shared/types'
 
 const api: BabyAPI = {
   loadData: () => ipcRenderer.invoke('data:load'),
@@ -38,6 +52,64 @@ const api: BabyAPI = {
     ipcRenderer.on('timer:event', listener)
     return () => ipcRenderer.removeListener('timer:event', listener)
   },
+  aiListProviders: () => ipcRenderer.invoke('ai:list-providers') as Promise<AiProviderPublic[]>,
+  aiSaveProvider: (input: AiProviderInput) =>
+    ipcRenderer.invoke('ai:save-provider', input) as Promise<{
+      ok: boolean
+      error?: string
+      id?: string
+    }>,
+  aiDeleteProvider: (id: string) => ipcRenderer.invoke('ai:delete-provider', id) as Promise<boolean>,
+  aiTestProvider: (id: string) =>
+    ipcRenderer.invoke('ai:test-provider', id) as Promise<{
+      ok: boolean
+      error?: string
+      latencyMs?: number
+    }>,
+  aiChat: (input: AiChatRequest) =>
+    ipcRenderer.invoke('ai:chat', input) as Promise<AiChatResult>,
+  assistantNotify: (input) => ipcRenderer.send('assistant:notify', input),
+  onAssistantReminder: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, event: AssistantReminderEvent) =>
+      callback(event)
+    ipcRenderer.on('assistant:reminder', listener)
+    return () => ipcRenderer.removeListener('assistant:reminder', listener)
+  },
+  onAssistantDigest: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      event: { scope: AssistantDigestScope; date: string }
+    ) => callback(event)
+    ipcRenderer.on('assistant:digest', listener)
+    return () => ipcRenderer.removeListener('assistant:digest', listener)
+  },
+  onAssistantOpen: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: { section: 'assistant' }
+    ) => callback(payload)
+    ipcRenderer.on('assistant:open', listener)
+    return () => ipcRenderer.removeListener('assistant:open', listener)
+  },
+  onAssistantSchool: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: { date: string }) =>
+      callback(payload)
+    ipcRenderer.on('assistant:school', listener)
+    return () => ipcRenderer.removeListener('assistant:school', listener)
+  },
+  cameraListDevices: () => ipcRenderer.invoke('camera:list') as Promise<RtspPublic[]>,
+  cameraSaveDevice: (input: RtspSaveInput) =>
+    ipcRenderer.invoke('camera:save', input) as Promise<RtspPublic>,
+  cameraDeleteDevice: (id: string) => ipcRenderer.invoke('camera:delete', id) as Promise<boolean>,
+  cameraCapture: (deviceId: string) =>
+    ipcRenderer.invoke('camera:capture', deviceId) as Promise<{
+      ok: boolean
+      path?: string
+      error?: string
+      hasFfmpeg?: boolean
+    }>,
+  cameraHasFfmpeg: () => ipcRenderer.invoke('camera:has-ffmpeg') as Promise<boolean>,
+  weatherFetch: (city: string) => ipcRenderer.invoke('weather:fetch', city) as Promise<WeatherResult>,
   enterDisplayMode: () => {
     ipcRenderer.send('display:enter')
     return Promise.resolve()

@@ -1,23 +1,30 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type {
   Activity,
+  AiSettings,
   AppData,
+  AssistantSettings,
+  AssistantTask,
   BadgeAward,
   BadgeRule,
-  Child,
   Checkin,
+  Child,
   CheckinSettings,
   DisplaySettings,
   Goal,
+  Insight,
   LedgerDirection,
   LedgerEntry,
   MedalAdjustment,
+  MemoryItem,
+  MemoryKind,
   MiSettings,
   RedeemSettings,
   Redemption,
   Reward,
   RewardType,
   Settings,
+  TaskRun,
   Timer,
   TimerPreset,
   TimerSettings,
@@ -59,6 +66,13 @@ import { playTimerEndSound, playTimerWarningSound } from './lib/sound'
 import { createEmptyData, createSeedData } from './lib/seed'
 import { isDesktop, loadData, normalizeData, saveData } from './lib/storage'
 import { buildTimer, isTimerEnded, type NewTimerInput } from './lib/timer'
+import { mergeMemories } from '@shared/ai/memory'
+import { pruneFires, weekKey } from '@shared/ai/time'
+import { taskStepsForDate } from '@shared/ai/task'
+import type { DigestOutcome } from '@shared/ai/digest'
+import type { TaskSchedule } from '@shared/types'
+
+export type { DigestOutcome } from '@shared/ai/digest'
 
 export interface Celebration {
   activityName: string
@@ -170,6 +184,34 @@ interface Actions {
   clearAll: () => void
   showToast: (message: string) => void
   dismissCelebration: () => void
+  saveMemory: (input: {
+    id?: string
+    childId?: string
+    kind: MemoryKind
+    content: string
+    tags?: string[]
+    pinned?: boolean
+  }) => boolean
+  archiveMemory: (id: string) => void
+  pinMemory: (id: string, pinned: boolean) => void
+  saveAssistantTask: (task: AssistantTask) => boolean
+  deleteAssistantTask: (id: string) => void
+  toggleTaskStep: (taskId: string, stepId: string, done: boolean) => void
+  recordTaskRun: (taskId: string, status: TaskRun['status'], note?: string) => void
+  adoptTaskIdea: (idea: {
+    title: string
+    reason?: string
+    steps: string[]
+    schedule: TaskSchedule
+  }) => void
+  recordDigestResult: (outcome: DigestOutcome) => void
+  saveInsight: (insight: Insight) => void
+  dismissInsight: (id: string) => void
+  markInsightRead: (id: string) => void
+  updateAssistantSettings: (patch: Partial<AssistantSettings>) => void
+  updateAiSettings: (patch: Partial<AiSettings>) => void
+  markReminderFired: (key: string) => void
+  markDigestRun: (scope: 'daily' | 'weekly', date: string) => void
 }
 
 interface StoreValue {
@@ -361,6 +403,425 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [commit])
 
   const showToast = useCallback((message: string) => setToast(message), [])
+
+  const saveMemory = useCallback(
+    (input: {
+      id?: string
+      childId?: string
+      kind: MemoryKind
+      content: string
+      tags?: string[]
+      pinned?: boolean
+    }) => {
+      const current = dataRef.current
+      const childId = input.childId ?? current?.activeChildId
+      if (!current || !childId) return false
+      const content = input.content.trim().slice(0, 80)
+      if (!content) {
+        setToast('先写一句要记住的内容吧')
+        return false
+      }
+      const at = nowISO()
+      const existing = input.id
+        ? current.memories.find((memory) => memory.id === input.id)
+        : undefined
+      const memories: MemoryItem[] = existing
+        ? current.memories.map((memory) =>
+            memory.id === existing.id
+              ? {
+                  ...memory,
+                  childId,
+                  kind: input.kind,
+                  content,
+                  tags: (input.tags ?? memory.tags).slice(0, 6),
+                  pinned: input.pinned ?? memory.pinned,
+                  updatedAt: at
+                }
+              : memory
+          )
+        : [
+            ...current.memories,
+            {
+              id: uid('mem'),
+              childId,
+              kind: input.kind,
+              content,
+              tags: (input.tags ?? []).slice(0, 6),
+              confidence: 1,
+              source: 'manual',
+              evidence: ['家长手记'],
+              pinned: input.pinned ?? true,
+              status: 'active',
+              createdAt: at,
+              updatedAt: at,
+              lastSeenAt: at
+            }
+          ]
+      commit({ ...current, memories })
+      setToast(existing ? '记忆已更新' : '记忆已添加')
+      return true
+    },
+    [commit]
+  )
+
+  const archiveMemory = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        memories: current.memories.map((memory) =>
+          memory.id === id
+            ? { ...memory, status: 'archived' as const, updatedAt: nowISO() }
+            : memory
+        )
+      })
+      setToast('记忆已归档，不再参与 AI 决策')
+    },
+    [commit]
+  )
+
+  const pinMemory = useCallback(
+    (id: string, pinned: boolean) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        memories: current.memories.map((memory) =>
+          memory.id === id ? { ...memory, pinned, updatedAt: nowISO() } : memory
+        )
+      })
+    },
+    [commit]
+  )
+
+  const saveAssistantTask = useCallback(
+    (task: AssistantTask) => {
+      const current = dataRef.current
+      if (!current) return false
+      const title = task.title.trim()
+      if (!title) {
+        setToast('请填写任务名称')
+        return false
+      }
+      const next: AssistantTask = { ...task, title, updatedAt: nowISO() }
+      const exists = current.assistantTasks.some((item) => item.id === task.id)
+      commit({
+        ...current,
+        assistantTasks: exists
+          ? current.assistantTasks.map((item) => (item.id === task.id ? next : item))
+          : [...current.assistantTasks, next]
+      })
+      setToast(exists ? '任务已更新' : '任务已创建')
+      return true
+    },
+    [commit]
+  )
+
+  const deleteAssistantTask = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        assistantTasks: current.assistantTasks.filter((task) => task.id !== id),
+        taskRuns: current.taskRuns.filter((run) => run.taskId !== id)
+      })
+      setToast('任务已删除，执行记录一并清理')
+    },
+    [commit]
+  )
+
+  const appendTaskRun = useCallback(
+    (
+      current: AppData,
+      task: AssistantTask,
+      status: TaskRun['status'],
+      note?: string
+    ): TaskRun[] => {
+      const date = todayKey()
+      const run: TaskRun = {
+        id: uid('run'),
+        taskId: task.id,
+        childId: task.childId ?? current.activeChildId,
+        date,
+        at: nowISO(),
+        status,
+        note
+      }
+      return [...current.taskRuns, run]
+    },
+    []
+  )
+
+  const toggleTaskStep = useCallback(
+    (taskId: string, stepId: string, done: boolean) => {
+      const current = dataRef.current
+      const task = current?.assistantTasks.find((item) => item.id === taskId)
+      if (!current || !task) return
+      const at = nowISO()
+      const steps = taskStepsForDate(task, new Date()).map((step) =>
+        step.id === stepId ? { ...step, done, doneAt: done ? at : undefined } : step
+      )
+      const allDone = steps.length > 0 && steps.every((step) => step.done)
+      const taskRuns = allDone ? appendTaskRun(current, task, 'done') : current.taskRuns
+      commit({
+        ...current,
+        taskRuns,
+        assistantTasks: current.assistantTasks.map((item) =>
+          item.id === taskId
+            ? {
+                ...item,
+                steps,
+                status:
+                  item.schedule.type === 'once' ? (allDone ? 'done' as const : 'active' as const) : item.status,
+                doneAt: item.schedule.type === 'once' ? (allDone ? at : undefined) : item.doneAt,
+                lastRunAt: allDone ? at : item.lastRunAt,
+                updatedAt: at
+              }
+            : item
+        )
+      })
+      if (allDone) setToast(`「${task.title}」完成啦`)
+    },
+    [commit, appendTaskRun]
+  )
+
+  const recordTaskRun = useCallback(
+    (taskId: string, status: TaskRun['status'], note?: string) => {
+      const current = dataRef.current
+      const task = current?.assistantTasks.find((item) => item.id === taskId)
+      if (!current || !task) return
+      const at = nowISO()
+      commit({
+        ...current,
+        taskRuns: appendTaskRun(current, task, status, note),
+        assistantTasks: current.assistantTasks.map((item) =>
+          item.id === taskId
+            ? {
+                ...item,
+                status:
+                  item.schedule.type === 'once' && status === 'done' ? 'done' : item.status,
+                doneAt:
+                  item.schedule.type === 'once' && status === 'done' ? at : item.doneAt,
+                lastRunAt: at,
+                updatedAt: at
+              }
+            : item
+        )
+      })
+      setToast(status === 'skipped' ? `「${task.title}」今天跳过` : `「${task.title}」已记录`)
+    },
+    [commit, appendTaskRun]
+  )
+
+  const adoptTaskIdea = useCallback(
+    (idea: { title: string; reason?: string; steps: string[]; schedule: TaskSchedule }) => {
+      const current = dataRef.current
+      if (!current) return
+      const at = nowISO()
+      const task: AssistantTask = {
+        id: uid('task'),
+        childId: current.activeChildId,
+        title: idea.title.trim().slice(0, 40) || '新任务',
+        description: idea.reason,
+        kind: 'smart',
+        status: 'active',
+        schedule: idea.schedule,
+        steps: (idea.steps.length > 0 ? idea.steps : ['完成一次'])
+          .slice(0, 5)
+          .map((title) => ({ id: uid('step'), title: title.slice(0, 40), done: false })),
+        source: 'agent',
+        tags: ['AI 建议'],
+        createdAt: at,
+        updatedAt: at
+      }
+      commit({ ...current, assistantTasks: [...current.assistantTasks, task] })
+      setToast(`已采纳任务「${task.title}」`)
+    },
+    [commit]
+  )
+
+  const recordDigestResult = useCallback(
+    (outcome: DigestOutcome) => {
+      const current = dataRef.current
+      if (!current) return
+      const at = nowISO()
+      const memories = mergeMemories(current.memories, outcome.childId, outcome.memories, at)
+      const fresh: Insight[] = []
+      const base = {
+        childId: outcome.childId,
+        date: outcome.date,
+        at,
+        read: false,
+        dismissed: false,
+        model: outcome.model
+      }
+      if (outcome.summary?.content) {
+        fresh.push({
+          ...base,
+          id: uid('insight'),
+          kind: 'habitSummary',
+          audience: 'parent',
+          title: outcome.summary.title || '成长小结',
+          content: outcome.summary.content
+        })
+      }
+      for (const suggestion of outcome.suggestions) {
+        if (!suggestion.content) continue
+        fresh.push({
+          ...base,
+          id: uid('insight'),
+          kind: 'parentSuggestion',
+          audience: 'parent',
+          title: suggestion.title || '项目优化建议',
+          content: suggestion.content,
+          refId: suggestion.refId
+        })
+      }
+      for (const idea of outcome.taskIdeas) {
+        if (!idea.title) continue
+        fresh.push({
+          ...base,
+          id: uid('insight'),
+          kind: 'taskPlan',
+          audience: 'parent',
+          title: `任务建议：${idea.title}`,
+          content: idea.reason || '由 AI 根据近期表现建议的家庭任务',
+          data: {
+            title: idea.title,
+            reason: idea.reason,
+            steps: idea.steps,
+            schedule: idea.schedule
+          }
+        })
+      }
+      if (outcome.encouragement) {
+        fresh.push({
+          ...base,
+          id: uid('insight'),
+          kind: 'encouragement',
+          audience: 'child',
+          title: '小助手想对你说',
+          content: outcome.encouragement
+        })
+      }
+      // 同一天同一孩子的总结只保留最新一条，其余洞察按内容去重
+      const keep = current.insights.filter((insight) => {
+        if (insight.childId !== outcome.childId || insight.date !== outcome.date) return true
+        if (insight.kind === 'habitSummary') return false
+        return !fresh.some(
+          (item) => item.kind === insight.kind && item.content === insight.content
+        )
+      })
+      commit({ ...current, memories, insights: [...keep, ...fresh] })
+    },
+    [commit]
+  )
+
+  const saveInsight = useCallback(
+    (insight: Insight) => {
+      const current = dataRef.current
+      if (!current) return
+      const exists = current.insights.some((item) => item.id === insight.id)
+      commit({
+        ...current,
+        insights: exists
+          ? current.insights.map((item) => (item.id === insight.id ? insight : item))
+          : [...current.insights, insight]
+      })
+    },
+    [commit]
+  )
+
+  const dismissInsight = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        insights: current.insights.map((insight) =>
+          insight.id === id ? { ...insight, dismissed: true, read: true } : insight
+        )
+      })
+    },
+    [commit]
+  )
+
+  const markInsightRead = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        insights: current.insights.map((insight) =>
+          insight.id === id ? { ...insight, read: true } : insight
+        )
+      })
+    },
+    [commit]
+  )
+
+  const updateAssistantSettings = useCallback(
+    (patch: Partial<AssistantSettings>) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        settings: {
+          ...current.settings,
+          assistant: { ...current.settings.assistant, ...patch }
+        }
+      })
+    },
+    [commit]
+  )
+
+  const updateAiSettings = useCallback(
+    (patch: Partial<AiSettings>) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        settings: { ...current.settings, ai: { ...current.settings.ai, ...patch } }
+      })
+    },
+    [commit]
+  )
+
+  const markReminderFired = useCallback(
+    (key: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const assistant = current.settings.assistant
+      const fires = pruneFires({ ...assistant.reminderFires, [key]: nowISO() })
+      commit({
+        ...current,
+        settings: { ...current.settings, assistant: { ...assistant, reminderFires: fires } }
+      })
+    },
+    [commit]
+  )
+
+  const markDigestRun = useCallback(
+    (scope: 'daily' | 'weekly', date: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const assistant = current.settings.assistant
+      commit({
+        ...current,
+        settings: {
+          ...current.settings,
+          assistant: {
+            ...assistant,
+            lastDigestDate: scope === 'daily' ? date : assistant.lastDigestDate,
+            lastWeeklyDigest: scope === 'weekly' ? weekKey(date) : assistant.lastWeeklyDigest
+          }
+        }
+      })
+    },
+    [commit]
+  )
 
   const childActivityBlocked = useCallback((settings: Settings) => {
     const restriction = childActivityRestriction(settings)
@@ -832,6 +1293,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         medalAdjustments: current.medalAdjustments.filter((item) => item.childId !== id),
         epicEnrollments: (current.epicEnrollments ?? []).filter((item) => item.childId !== id),
         epicStageRecords: (current.epicStageRecords ?? []).filter((item) => item.childId !== id),
+        memories: current.memories.filter((item) => item.childId !== id),
+        assistantTasks: current.assistantTasks.filter(
+          (item) => item.childId === null || item.childId !== id
+        ),
+        taskRuns: current.taskRuns.filter((item) => item.childId !== id),
+        insights: current.insights.filter((item) => item.childId !== id),
         activeChildId: current.activeChildId === id ? (remaining[0]?.id ?? null) : current.activeChildId
       })
       setToast(
@@ -1686,7 +2153,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resetDemo,
       clearAll,
       showToast,
-      dismissCelebration
+      dismissCelebration,
+      saveMemory,
+      archiveMemory,
+      pinMemory,
+      saveAssistantTask,
+      deleteAssistantTask,
+      toggleTaskStep,
+      recordTaskRun,
+      adoptTaskIdea,
+      recordDigestResult,
+      saveInsight,
+      dismissInsight,
+      markInsightRead,
+      updateAssistantSettings,
+      updateAiSettings,
+      markReminderFired,
+      markDigestRun
     }),
     [
       checkin,
@@ -1737,7 +2220,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resetDemo,
       clearAll,
       showToast,
-      dismissCelebration
+      dismissCelebration,
+      saveMemory,
+      archiveMemory,
+      pinMemory,
+      saveAssistantTask,
+      deleteAssistantTask,
+      toggleTaskStep,
+      recordTaskRun,
+      adoptTaskIdea,
+      recordDigestResult,
+      saveInsight,
+      dismissInsight,
+      markInsightRead,
+      updateAssistantSettings,
+      updateAiSettings,
+      markReminderFired,
+      markDigestRun
     ]
   )
 

@@ -212,7 +212,11 @@ function makeData(): AppData {
     settings: DEFAULT_SETTINGS,
     activeChildId: 'c1',
     epicEnrollments: [],
-    epicStageRecords: []
+    epicStageRecords: [],
+    memories: [],
+    assistantTasks: [],
+    taskRuns: [],
+    insights: []
   }
 }
 

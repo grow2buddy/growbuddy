@@ -632,6 +632,71 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
   epic: {
     showPinyin: true,
     speakRate: 0.9
+  },
+  assistant: {
+    enabled: true,
+    reminders: [
+      {
+        id: 'rem_vitd',
+        title: '吃维生素 D',
+        emoji: '💊',
+        childId: null,
+        times: ['19:00'],
+        weekdays: null,
+        channel: 'system',
+        enabled: false,
+        createdAt: '2026-01-01T00:00:00.000Z'
+      },
+      {
+        id: 'rem_eyes',
+        title: '护眼休息',
+        emoji: '👀',
+        childId: null,
+        times: ['20:30'],
+        weekdays: null,
+        channel: 'system',
+        enabled: false,
+        createdAt: '2026-01-01T00:00:00.000Z'
+      },
+      {
+        id: 'rem_water',
+        title: '喝水',
+        emoji: '💧',
+        childId: null,
+        times: ['10:00'],
+        weekdays: null,
+        channel: 'system',
+        enabled: false,
+        createdAt: '2026-01-01T00:00:00.000Z'
+      }
+    ],
+    digestTime: '20:30',
+    weeklyDigestDay: 0,
+    autoWorkReview: false,
+    allowImageToCloud: false,
+    lastDigestDate: '',
+    lastWeeklyDigest: '',
+    reminderFires: {},
+    schoolReminder: {
+      enabled: false,
+      time: '07:20',
+      city: '',
+      weekdays: [1, 2, 3, 4, 5],
+      customItems: []
+    },
+    deskCheck: {
+      deviceId: '',
+      checklist: ['课本', '作业本', '文具盒', '水杯']
+    },
+    lastSchoolReminderDate: ''
+  },
+  ai: {
+    enabled: false,
+    activeProviderId: '',
+    model: '',
+    visionModel: '',
+    temperature: 0.4,
+    maxTokens: 1200
   }
 }
 
@@ -778,7 +843,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 14,
+    schemaVersion: 15,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -797,6 +862,10 @@ export function createSeedData(): AppData {
     timerPresets: DEFAULT_TIMER_PRESETS.map((preset) => ({ ...preset })),
     medalAdjustments: [],
     badgeRounds: [],
+    memories: [],
+    assistantTasks: [],
+    taskRuns: [],
+    insights: [],
     settings: { ...DEFAULT_SETTINGS, display: { ...DEFAULT_SETTINGS.display, holidays: [] } },
     activeChildId: 'child_xiaoxing'
   }
@@ -819,7 +888,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 14,
+    schemaVersion: 15,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],
@@ -835,6 +904,10 @@ export function createEmptyData(settings?: AppData['settings']): AppData {
     badgeRounds: [],
     epicEnrollments: [],
     epicStageRecords: [],
+    memories: [],
+    assistantTasks: [],
+    taskRuns: [],
+    insights: [],
     settings: settings
       ? { ...settings, display: { ...settings.display, holidays: [...settings.display.holidays] } }
       : { ...DEFAULT_SETTINGS, display: { ...DEFAULT_SETTINGS.display, holidays: [] } },

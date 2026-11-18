@@ -425,6 +425,230 @@ export interface RedeemSettings {
   weekdayEnd: string
 }
 
+export type MemoryKind = 'habit' | 'preference' | 'interest' | 'trait' | 'event' | 'limit'
+export type MemorySource = 'manual' | 'ai'
+
+/** 孩子长期记忆：由 AI 提炼或家长手记，作为 Agent 决策与主动提醒的参考 */
+export interface MemoryItem {
+  id: string
+  childId: string
+  kind: MemoryKind
+  /** 一句话，最多 80 字 */
+  content: string
+  tags: string[]
+  /** 0–1 */
+  confidence: number
+  source: MemorySource
+  /** 证据描述，如「2026-11-17 阅读打卡」 */
+  evidence: string[]
+  pinned: boolean
+  status: 'active' | 'archived'
+  createdAt: string
+  updatedAt: string
+  lastSeenAt?: string
+}
+
+export type AssistantTaskKind = 'family' | 'smart'
+export type AssistantTaskStatus = 'active' | 'paused' | 'done' | 'abandoned'
+export type TaskScheduleType = 'once' | 'daily' | 'weekly'
+
+export interface TaskSchedule {
+  type: TaskScheduleType
+  /** once：YYYY-MM-DD */
+  date?: string
+  /** HH:mm */
+  time?: string
+  /** weekly：0=周日 … 6=周六 */
+  weekdays?: number[]
+}
+
+export interface TaskStep {
+  id: string
+  title: string
+  done: boolean
+  doneAt?: string
+}
+
+/** 家庭任务 / 智能任务：带步骤、周期与执行记录，不参与打卡周目标与勋章 */
+export interface AssistantTask {
+  id: string
+  childId: string | null
+  title: string
+  description?: string
+  kind: AssistantTaskKind
+  status: AssistantTaskStatus
+  schedule: TaskSchedule
+  steps: TaskStep[]
+  source: 'parent' | 'agent'
+  tags: string[]
+  createdAt: string
+  updatedAt: string
+  lastRunAt?: string
+  doneAt?: string
+}
+
+export interface TaskRun {
+  id: string
+  taskId: string
+  childId: string | null
+  /** YYYY-MM-DD */
+  date: string
+  at: string
+  status: 'done' | 'partial' | 'skipped'
+  note?: string
+}
+
+export type InsightKind =
+  | 'habitSummary'
+  | 'parentSuggestion'
+  | 'workReview'
+  | 'encouragement'
+  | 'taskPlan'
+  | 'homeworkReview'
+  | 'schoolReminder'
+  | 'deskCheck'
+
+/** AI 生成的洞察、总结、建议与评价 */
+export interface Insight {
+  id: string
+  childId: string | null
+  kind: InsightKind
+  audience: 'parent' | 'child'
+  title: string
+  content: string
+  /** 作品评价等结构化结果 */
+  data?: unknown
+  /** 关联 checkin / activity / goal / task */
+  refId?: string
+  date: string
+  at: string
+  read: boolean
+  dismissed: boolean
+  model?: string
+}
+
+export interface AssistantReminder {
+  id: string
+  title: string
+  emoji: string
+  childId: string | null
+  /** HH:mm[] */
+  times: string[]
+  /** 0–6；null = 每天 */
+  weekdays: number[] | null
+  channel: 'system' | 'mi' | 'both'
+  enabled: boolean
+  createdAt: string
+}
+
+export interface AssistantSettings {
+  enabled: boolean
+  reminders: AssistantReminder[]
+  /** 每日总结时间 HH:mm */
+  digestTime: string
+  /** 每周总结日 0–6 */
+  weeklyDigestDay: number
+  autoWorkReview: boolean
+  /** 允许把作品图发送给模型厂商 */
+  allowImageToCloud: boolean
+  lastDigestDate: string
+  /** YYYY-Www */
+  lastWeeklyDigest: string
+  /** `${key}|${date}|${time}` → ISO；只保留 7 天 */
+  reminderFires: Record<string, string>
+  /** 上学提醒（Phase 2） */
+  schoolReminder: SchoolReminderSettings
+  /** 书桌检查（Phase 2） */
+  deskCheck: DeskCheckSettings
+  /** 上次上学提醒触发日期 YYYY-MM-DD，避免同日重复 */
+  lastSchoolReminderDate: string
+}
+
+export interface SchoolReminderSettings {
+  enabled: boolean
+  /** HH:mm */
+  time: string
+  /** 天气城市，留空则只给通用建议 */
+  city: string
+  /** 0–6，默认周一到周五 */
+  weekdays: number[]
+  /** 家长追加的清单项 */
+  customItems: string[]
+}
+
+export interface DeskCheckSettings {
+  /** 使用的摄像头设备 id */
+  deviceId: string
+  /** 需要在画面中看到的物品 */
+  checklist: string[]
+}
+
+export interface AiSettings {
+  enabled: boolean
+  activeProviderId: string
+  model: string
+  visionModel: string
+  temperature: number
+  maxTokens: number
+}
+
+/** 渲染层可见的模型厂商配置，不含 API Key 明文 */
+export interface AiProviderPublic {
+  id: string
+  presetId: string
+  label: string
+  baseUrl: string
+  model: string
+  visionModel: string
+  hasKey: boolean
+}
+
+export interface AiProviderInput {
+  id?: string
+  presetId: string
+  label: string
+  baseUrl: string
+  model: string
+  visionModel?: string
+  /** 只在保存瞬间经 IPC 传入，主进程加密后丢弃 */
+  apiKey?: string
+}
+
+export interface AiChatMessage {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+export interface AiChatRequest {
+  providerId?: string
+  model?: string
+  messages: AiChatMessage[]
+  /** works 目录下的相对文件名 */
+  imagePaths?: string[]
+  temperature?: number
+  maxTokens?: number
+}
+
+export interface AiChatResult {
+  ok: boolean
+  text?: string
+  model?: string
+  usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number }
+  error?: string
+}
+
+export type AssistantDigestScope = 'daily' | 'weekly'
+
+export interface AssistantReminderEvent {
+  kind: 'reminder' | 'task'
+  id: string
+  title: string
+  message: string
+  at: string
+  /** 去重键，渲染层用于写入 settings.assistant.reminderFires */
+  key: string
+}
+
 export interface Settings {
   parentPin: string
   autoLaunch: boolean
@@ -435,6 +659,10 @@ export interface Settings {
   redeem: RedeemSettings
   /** 史诗打卡：拼音显示与朗读语速 */
   epic: EpicSettings
+  /** 主动智能：提醒、总结与任务 */
+  assistant: AssistantSettings
+  /** LLM 网关偏好（API Key 不在这里） */
+  ai: AiSettings
 }
 
 export interface AppData {
@@ -461,6 +689,14 @@ export interface AppData {
   epicEnrollments?: EpicEnrollment[]
   /** 史诗关卡通关记录，同时承载作品证据 */
   epicStageRecords?: EpicStageRecord[]
+  /** 孩子长期记忆 */
+  memories: MemoryItem[]
+  /** 家庭任务与智能任务 */
+  assistantTasks: AssistantTask[]
+  /** 任务执行记录 */
+  taskRuns: TaskRun[]
+  /** AI 洞察、总结与建议 */
+  insights: Insight[]
   settings: Settings
   activeChildId: string | null
 }
@@ -489,4 +725,57 @@ export interface BabyAPI {
   miAnnounce: (input: MiAnnounceInput) => void
   onMiStateChanged: (callback: (state: MiState) => void) => () => void
   onTimer: (callback: (event: TimerEvent) => void) => () => void
+  aiListProviders: () => Promise<AiProviderPublic[]>
+  aiSaveProvider: (input: AiProviderInput) => Promise<{ ok: boolean; error?: string; id?: string }>
+  aiDeleteProvider: (id: string) => Promise<boolean>
+  aiTestProvider: (id: string) => Promise<{ ok: boolean; error?: string; latencyMs?: number }>
+  aiChat: (input: AiChatRequest) => Promise<AiChatResult>
+  assistantNotify: (input: { title: string; body: string }) => void
+  onAssistantReminder: (callback: (event: AssistantReminderEvent) => void) => () => void
+  onAssistantDigest: (
+    callback: (event: { scope: AssistantDigestScope; date: string }) => void
+  ) => () => void
+  onAssistantOpen: (callback: (payload: { section: 'assistant' }) => void) => () => void
+  onAssistantSchool: (callback: (event: { date: string }) => void) => () => void
+  cameraListDevices: () => Promise<RtspPublic[]>
+  cameraSaveDevice: (input: RtspSaveInput) => Promise<RtspPublic>
+  cameraDeleteDevice: (id: string) => Promise<boolean>
+  cameraCapture: (deviceId: string) => Promise<{
+    ok: boolean
+    path?: string
+    error?: string
+    hasFfmpeg?: boolean
+  }>
+  cameraHasFfmpeg: () => Promise<boolean>
+  weatherFetch: (city: string) => Promise<WeatherResult>
+}
+
+export interface RtspPublic {
+  id?: string
+  label: string
+  url: string
+  username?: string
+  passwordSet: boolean
+  enabled: boolean
+}
+
+export interface RtspSaveInput {
+  id?: string
+  label: string
+  url: string
+  username?: string
+  password?: string
+  enabled?: boolean
+}
+
+export interface WeatherResult {
+  ok: boolean
+  error?: string
+  city?: string
+  tempC?: number
+  condition?: string
+  iconUrl?: string
+  windKph?: number
+  humidity?: number
+  forecastC?: number[]
 }

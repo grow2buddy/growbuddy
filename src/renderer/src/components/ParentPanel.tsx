@@ -78,8 +78,10 @@ import LedgerEntryModal from './LedgerEntryModal'
 import Modal from './Modal'
 import WorkCheckinModal from './WorkCheckinModal'
 import WorksGallery from './WorksGallery'
+import AssistantPanel from './AssistantPanel'
 
 type PanelTab =
+  | 'assistant'
   | 'daily'
   | 'checkin'
   | 'timers'
@@ -94,6 +96,7 @@ type PanelTab =
   | 'settings'
 
 const TABS: { key: PanelTab; label: string; icon: string }[] = [
+  { key: 'assistant', label: '智能助手', icon: '🤖' },
   { key: 'daily', label: '今日动态', icon: '📰' },
   { key: 'checkin', label: '打卡管理', icon: '✅' },
   { key: 'timers', label: '计时器', icon: '⏱️' },
@@ -152,13 +155,15 @@ const TIMER_STATUS_LABEL = {
 
 export default function ParentPanel({
   onClose,
-  onPreviewDisplay
+  onPreviewDisplay,
+  initialTab
 }: {
   onClose: () => void
   onPreviewDisplay: () => void
+  initialTab?: PanelTab
 }) {
   const { data, activeChild, actions } = useApp()
-  const [tab, setTab] = useState<PanelTab>('daily')
+  const [tab, setTab] = useState<PanelTab>(initialTab ?? 'daily')
   const [date, setDate] = useState(todayKey())
   const [dailyDate, setDailyDate] = useState(todayKey())
   const [ledgerMonth, setLedgerMonth] = useState(() => monthKey(todayKey()))
@@ -2488,6 +2493,8 @@ export default function ParentPanel({
             )}
           </section>
         )}
+
+        {tab === 'assistant' && <AssistantPanel />}
 
         {tab === 'settings' && (
           <section className="panel-section">
