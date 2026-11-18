@@ -9,7 +9,7 @@ const path = require('path')
 
 const ROOT = path.resolve(__dirname, '..')
 const PKG = require(path.join(ROOT, 'package.json'))
-const EXE_NAME = 'BaobeiKuaiZhangDa.exe'
+const EXE_NAME = 'GrowBuddy.exe'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -68,7 +68,7 @@ module.exports = async function afterPack(context) {
     `Copyright © 2026 ${PKG.author}`,
     '--set-version-string',
     'InternalName',
-    'BaobeiKuaiZhangDa',
+    'GrowBuddy',
     '--set-version-string',
     'OriginalFilename',
     EXE_NAME

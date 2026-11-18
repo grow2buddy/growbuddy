@@ -1,4 +1,4 @@
-package com.baobei.growup;
+package com.growbuddy.app;
 
 import com.getcapacitor.BridgeActivity;
 

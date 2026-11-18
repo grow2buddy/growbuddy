@@ -1,4 +1,4 @@
-# 宝贝快长大 🌱
+# GrowBuddy 🌱（宝贝快长大）
 
 儿童课外打卡 + 勋章奖励的 Windows 桌面应用。面向小学生：大按钮、卡片、进度条和勋章插画，全部使用 emoji 与 CSS/SVG 自绘，不依赖网络图片和在线字体。
 
@@ -89,7 +89,7 @@ npm run dist       # NSIS 安装包，输出到 release/
 - 关闭主窗口不会退出程序，而是隐藏到托盘；托盘「退出程序」或设置页的退出才会真正结束进程。
 - 单实例：重复启动 exe 会激活已有窗口，不会出现第二个托盘图标。
 - 开机自启写入当前用户注册表：
-  - `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\BaobeiKuaiZhangDa`，值为 `"<安装目录>\BaobeiKuaiZhangDa.exe" --hidden`
+  - `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\GrowBuddy`，值为 `"<安装目录>\GrowBuddy.exe" --hidden`
   - 程序启动时对比该路径与当前 exe，安装位置变化、重装或路径失效会自动改写
   - 开发模式（`npm run dev`）不会写入
 - 开机后带 `--hidden` 静默启动：只进托盘，不显示主窗口；启动后前 2 分钟不自动弹成长看板，之后按展示设置正常生效。
@@ -153,11 +153,11 @@ npm run dist       # NSIS 安装包，输出到 release/
 
 ## 数据存储位置
 
-- 安装版 / Electron 开发模式：`%APPDATA%\baobei-kuai-zhang-da\growup.db`（SQLite）
+- 安装版 / Electron 开发模式：`%APPDATA%\GrowBuddy\growup.db`（SQLite）
 - 旧版 JSON 迁移：首次启动若检测到 `data.json` 且数据库为空，会自动导入并改名为 `data.json.bak-<时间戳>`，不会覆盖原文件
 - 数据库损坏：无法打开时会改名为 `growup.db.broken-<时间戳>` 并自动重建空库
-- 米家登录凭证：`%APPDATA%\baobei-kuai-zhang-da\mi-auth.json`（仅本机）
-- 浏览器预览：localStorage，键名 `baobei-kuai-zhang-da:data:v1`，桌面端不可用时自动降级
+- 米家登录凭证：`%APPDATA%\GrowBuddy\mi-auth.json`（仅本机）
+- 浏览器预览：localStorage，键名 `growbuddy:data:v1`，桌面端不可用时自动降级
 
 桌面端所有写操作都在事务内完成：按 id 差异增删改，单次保存即可保持一致。
 

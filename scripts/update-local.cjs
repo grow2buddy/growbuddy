@@ -12,21 +12,21 @@
  *   --no-kill     不结束正在运行的应用进程（可能导致文件被占用而安装失败）
  *   --no-launch   安装完成后不自动启动应用（默认会自动启动）
  *   --no-typecheck 仅跳过类型检查（仍跑单元测试）
- *   --install-dir <路径> 自定义安装目录（仅 --quick 模式生效；NSIS 安装固定为 D:\BaobeiKuaiZhangDa）
+ *   --install-dir <路径> 自定义安装目录（仅 --quick 模式生效；NSIS 安装固定为 D:\GrowBuddy）
  *   --help        显示本帮助
  *
  * 默认流程（NSIS 静默安装）：
  *   1. npm run typecheck
  *   2. npm test
- *   3. taskkill 结束 BaobeiKuaiZhangDa.exe
+ *   3. taskkill 结束 GrowBuddy.exe
  *   4. electron-vite build
  *   5. electron-builder --win 生成 NSIS 安装包
  *   6. 运行安装包 /S 静默安装（保留用户数据）
  *
- * 用户数据保存在 %APPDATA%\baobei-kuai-zhang-da\growup.db（SQLite），安装更新不会清除。
+ * 用户数据保存在 %APPDATA%\GrowBuddy\growup.db（SQLite），安装更新不会清除。
  */
 
-const HELP_TEXT = `宝贝快长大 — 本地安装更新脚本
+const HELP_TEXT = `GrowBuddy（宝贝快长大） — 本地安装更新脚本
 
 用法：
   node scripts/update-local.cjs [选项]
@@ -37,19 +37,19 @@ const HELP_TEXT = `宝贝快长大 — 本地安装更新脚本
   --no-kill         不结束正在运行的应用进程（可能导致文件被占用而安装失败）
   --no-launch       安装完成后不自动启动应用（默认会自动启动）
   --no-typecheck    仅跳过类型检查（仍跑单元测试）
-  --install-dir <路径>  自定义安装目录（仅 --quick 模式生效；NSIS 安装固定为 D:\\BaobeiKuaiZhangDa）
+  --install-dir <路径>  自定义安装目录（仅 --quick 模式生效；NSIS 安装固定为 D:\\GrowBuddy）
   --help            显示本帮助
 
 默认流程（NSIS 静默安装）：
   1. npm run typecheck
   2. npm test
-  3. taskkill 结束 BaobeiKuaiZhangDa.exe
+  3. taskkill 结束 GrowBuddy.exe
   4. electron-vite build
   5. electron-builder --win 生成 NSIS 安装包
   6. 运行安装包 /S 静默安装（保留用户数据）
   7. 验证安装结果；若 NSIS 安装不完整，自动回退到快速覆盖模式
 
-用户数据保存在 %APPDATA%\\baobei-kuai-zhang-da\\growup.db，安装更新不会清除。
+用户数据保存在 %APPDATA%\\GrowBuddy\\growup.db，安装更新不会清除。
 `
 
 const { execSync, spawnSync } = require('child_process')
@@ -60,10 +60,10 @@ const path = require('path')
 const join = path.join
 const ROOT = path.resolve(__dirname, '..')
 const PKG = require(path.join(ROOT, 'package.json'))
-const EXE_NAME = 'BaobeiKuaiZhangDa.exe'
+const EXE_NAME = 'GrowBuddy.exe'
 const PRODUCT_NAME = PKG.build.productName
 // 固定安装目录（未通过 --install-dir 指定时使用）
-const DEFAULT_INSTALL_DIR = 'D:\\BaobeiKuaiZhangDa'
+const DEFAULT_INSTALL_DIR = 'D:\\GrowBuddy'
 
 function log(msg) {
   process.stdout.write(`${msg}\n`)
@@ -179,7 +179,7 @@ function silentInstallNsis() {
     fail('未找到 NSIS 安装包，请确认 electron-builder 已成功输出到 release/ 目录')
   }
   log(`\n📦 运行安装包（静默安装）：${path.basename(installer)}`)
-  // 安装目录由安装包的 customInit 固定为 D:\BaobeiKuaiZhangDa（NSIS 会自行消费 /D 参数，
+  // 安装目录由安装包的 customInit 固定为 D:\GrowBuddy（NSIS 会自行消费 /D 参数，
   // 无法通过 /D 覆盖），因此这里只传 /S
   const result = spawnSync(installer, ['/S'], { stdio: 'inherit' })
   if (result.status !== 0) {
@@ -308,7 +308,7 @@ function main() {
   if (shouldLaunch) {
     log('   应用已自动启动；如需静默安装不启动，加 --no-launch 参数。')
   } else {
-    log('   手动启动：开始菜单 / 桌面快捷方式，或运行 D:\\BaobeiKuaiZhangDa\\BaobeiKuaiZhangDa.exe')
+    log('   手动启动：开始菜单 / 桌面快捷方式，或运行 D:\\GrowBuddy\\GrowBuddy.exe')
   }
 }
 

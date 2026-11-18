@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">宝贝快长大</string>
     <string name="title_activity_main">宝贝快长大</string>
-    <string name="package_name">com.baobei.growup</string>
-    <string name="custom_url_scheme">com.baobei.growup</string>
+    <string name="package_name">com.growbuddy.app</string>
+    <string name="custom_url_scheme">com.growbuddy.app</string>
 </resources>

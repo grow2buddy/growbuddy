@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli'
 
 const config: CapacitorConfig = {
-  appId: 'com.baobei.growup',
+  appId: 'com.growbuddy.app',
   appName: '宝贝快长大',
   webDir: 'dist',
   server: {

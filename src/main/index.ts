@@ -13,23 +13,53 @@ import { join, normalize, sep } from 'path'
 import { pathToFileURL } from 'url'
 import { execFileSync } from 'child_process'
 import { randomBytes } from 'crypto'
-import { existsSync, promises as fs } from 'fs'
+import { cpSync, existsSync, mkdirSync, promises as fs } from 'fs'
 import type { AppData } from '../shared/types'
 import { initMi, shutdownMi } from './mi'
 import { closeDatabase, initDatabase, readData, writeData } from './db'
 
 const HIDDEN_ARG = '--hidden'
-const LOGIN_ITEM_NAME = 'BaobeiKuaiZhangDa'
+const LOGIN_ITEM_NAME = 'GrowBuddy'
 const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'
 const STARTUP_APPROVED_KEY =
   'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run'
 
-const isHiddenLaunch = process.argv.includes(HIDDEN_ARG)
+const isHiddenLaunch = process.argv.includes('--hidden')
 /** 测试钩子：e2e 用独立 userData 目录，避免污染真实数据 */
 const isTestUserData = Boolean(process.env.BKHZD_USER_DATA)
 
+/** 英文标识统一为 GrowBuddy 后的数据目录名 */
+const APP_DATA_FOLDER = 'GrowBuddy'
+/** 历史版本使用过的数据目录名（包名 / 旧产品名） */
+const LEGACY_DATA_FOLDERS = ['baobei-kuai-zhang-da', '宝贝快长大']
+
+/**
+ * 固定 userData 到 %APPDATA%\GrowBuddy，并在首次启动时迁移旧目录数据，
+ * 避免改名后用户看不到已有的打卡与勋章记录。
+ */
+function prepareUserData(): void {
+  const appDataRoot = app.getPath('appData')
+  const target = join(appDataRoot, APP_DATA_FOLDER)
+  mkdirSync(target, { recursive: true })
+  app.setPath('userData', target)
+  if (existsSync(join(target, 'growup.db')) || existsSync(join(target, 'data.json'))) return
+  for (const folder of LEGACY_DATA_FOLDERS) {
+    const legacy = join(appDataRoot, folder)
+    if (!existsSync(legacy)) continue
+    try {
+      cpSync(legacy, target, { recursive: true, force: false, errorOnExist: false })
+      console.log(`已迁移旧数据目录：${legacy} -> ${target}`)
+      return
+    } catch (error) {
+      console.error(`迁移旧数据目录失败：${legacy}`, error)
+    }
+  }
+}
+
 if (isTestUserData) {
   app.setPath('userData', process.env.BKHZD_USER_DATA as string)
+} else {
+  prepareUserData()
 }
 
 // 作品图片走自定义协议，渲染进程无需文件系统权限
@@ -73,7 +103,7 @@ if (!gotLock) {
   })
 
   app.whenReady().then(async () => {
-    app.setAppUserModelId('com.baobei.growup')
+    app.setAppUserModelId('com.growbuddy.app')
 
     await initDatabase()
     latestData = await readData()

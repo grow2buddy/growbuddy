@@ -1,9 +1,9 @@
 {
-  "name": "baobei-kuai-zhang-da",
+  "name": "growbuddy",
   "version": "1.1.0",
-  "description": "宝贝快长大 — 儿童课外打卡与勋章奖励桌面应用",
+  "description": "GrowBuddy — 儿童课外打卡与勋章奖励桌面应用",
   "main": "./out/main/index.js",
-  "author": "宝贝快长大",
+  "author": "GrowBuddy",
   "license": "MIT",
   "private": true,
   "engines": {
@@ -26,7 +26,7 @@
     "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug",
     "dist": "electron-vite build && electron-builder --win",
     "pack": "electron-vite build && electron-builder --win --dir",
-    "update:local": "node scripts/update-local.cjs --install-dir D:\\BaobeiKuaiZhangDa"
+    "update:local": "node scripts/update-local.cjs --install-dir D:\\GrowBuddy"
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "^7.1.0",
@@ -59,7 +59,7 @@
     "vitest": "^2.1.9"
   },
   "build": {
-    "appId": "com.baobei.growup",
+    "appId": "com.growbuddy.app",
     "productName": "宝贝快长大",
     "directories": {
       "output": "release"
@@ -91,7 +91,7 @@
     ],
     "win": {
       "icon": "build/icon.ico",
-      "executableName": "BaobeiKuaiZhangDa",
+      "executableName": "GrowBuddy",
       "signAndEditExecutable": false,
       "target": [
         {
