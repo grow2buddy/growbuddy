@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ChildStage, EpicStage } from '@shared/epic'
 import { useApp } from '../store'
-import { poetryPack } from '../lib/epics/packs/poetry'
+import { EPIC_PACKS, getEpicPack } from '../lib/epics'
 import {
   availability,
   chapterViews,
@@ -13,39 +13,73 @@ import {
   requiredStageIds,
   STAGE_LABELS,
   STAGE_ORDER,
+  stagesForBand,
   titleStates
 } from '../lib/epics/progress'
 import { poetCards } from '../lib/epics/poets'
 import { childActivityRestriction } from '../lib/schedule'
 import { EpicStageModal } from './epic/EpicStageModal'
 
-const PACK = poetryPack
-
 export function EpicsPage() {
   const { data, actions } = useApp()
   const { startEpic, updateEpicSettings } = actions
   const [playing, setPlaying] = useState<EpicStage | null>(null)
+  const [packId, setPackId] = useState(EPIC_PACKS[0]?.id ?? '')
+  const PACK = getEpicPack(packId) ?? EPIC_PACKS[0]
   const child = data?.children.find((item) => item.id === data.activeChildId) ?? null
   const enrollment = child && data ? getEnrollment(data, child.id, PACK.id) : undefined
   const band: ChildStage = enrollment?.stageBand ?? child?.stage ?? 'lower'
   const [pickedBand, setPickedBand] = useState<ChildStage>(band)
+  const supportedBands = useMemo(
+    () => STAGE_ORDER.filter((item) => stagesForBand(PACK, item).length > 0),
+    [PACK]
+  )
+  useEffect(() => {
+    setPickedBand(supportedBands.includes(band) ? band : supportedBands[0] ?? band)
+  }, [band, packId, supportedBands])
   const completed = useMemo(
     () => (data && child ? completedStageIds(data, child.id, PACK.id) : new Set<string>()),
     [data, child]
   )
-  const views = useMemo(() => chapterViews(PACK, band, completed), [band, completed])
+  const displayBand: ChildStage = supportedBands.includes(band) ? band : supportedBands[0] ?? band
+  const views = useMemo(() => chapterViews(PACK, displayBand, completed), [PACK, displayBand, completed])
   const pending = useMemo(
     () => (data && child ? pendingStageIds(data, child.id, PACK.id) : new Set<string>()),
     [data, child]
   )
-  const open = useMemo(() => availability(PACK, band, completed), [band, completed])
-  const required = requiredStageIds(PACK, band)
+  const open = useMemo(
+    () => availability(PACK, displayBand, completed),
+    [PACK, displayBand, completed]
+  )
+  const required = requiredStageIds(PACK, displayBand)
   const doneCount = required.filter((id) => completed.has(id)).length
-  const titles = useMemo(() => titleStates(PACK, band, completed), [band, completed])
-  const poets = useMemo(() => poetCards(PACK, band, completed), [band, completed])
+  const titles = useMemo(
+    () => titleStates(PACK, displayBand, completed),
+    [PACK, displayBand, completed]
+  )
+  const poets = useMemo(() => poetCards(PACK, displayBand, completed), [PACK, displayBand, completed])
   const setsDone = poets.filter((card) => card.complete).length
   const medals = data && child ? epicMedalsEarned(data, child.id, PACK.id) : 0
   const showPinyin = data?.settings.epic?.showPinyin ?? true
+  const hasPoem = PACK.stages.some((stage) => Boolean(stage.game.data.poem))
+  const packSwitch = (
+    <div className="epic-pack-switch" role="tablist" aria-label="选择史诗">
+      {EPIC_PACKS.map((pack) => (
+        <button
+          key={pack.id}
+          type="button"
+          role="tab"
+          aria-selected={pack.id === PACK.id}
+          className={`epic-pack-chip${pack.id === PACK.id ? ' is-active' : ''}`}
+          onClick={() => setPackId(pack.id)}
+          data-testid={`epic-pack-${pack.id}`}
+        >
+          <span aria-hidden="true">{pack.emoji}</span>
+          {pack.title.split('·')[0].trim()}
+        </button>
+      ))}
+    </div>
+  )
 
   if (!data || !child) {
     return (
@@ -58,6 +92,7 @@ export function EpicsPage() {
   if (!enrollment) {
     return (
       <div className="page epics-page">
+        {packSwitch}
         <section className="epic-hero" data-testid="epic-hero">
           <div className="epic-hero-emoji">{PACK.emoji}</div>
           <h2>{PACK.title}</h2>
@@ -68,7 +103,7 @@ export function EpicsPage() {
           <div className="epic-band-picker">
             <span>选择适合 {child.name} 的学段：</span>
             <div className="epic-band-options">
-              {STAGE_ORDER.map((item) => (
+              {supportedBands.map((item) => (
                 <button
                   key={item}
                   type="button"
@@ -87,36 +122,39 @@ export function EpicsPage() {
             onClick={() => startEpic(PACK.id, pickedBand)}
             data-testid="start-epic"
           >
-            开启诗境之旅
+            开启{PACK.title.split('·')[0].trim()}之旅
           </button>
         </section>
       </div>
     )
   }
 
-  const finished = epicDone(PACK, band, completed)
+  const finished = epicDone(PACK, displayBand, completed)
 
   return (
     <div className="page epics-page">
+      {packSwitch}
       <header className="epic-head">
         <div className="epic-head-main">
           <span className="epic-head-emoji">{PACK.emoji}</span>
           <div>
             <h2>{PACK.title}</h2>
             <p>
-              {STAGE_LABELS[band]} · 已点亮 {doneCount} / {required.length} 关
+              {STAGE_LABELS[displayBand]} · 已点亮 {doneCount} / {required.length} 关
               {finished ? ' · 已完成' : ''} · 已获得 {medals} 枚勋章
             </p>
           </div>
         </div>
-        <label className="epic-toggle">
-          <input
-            type="checkbox"
-            checked={showPinyin}
-            onChange={(event) => updateEpicSettings({ showPinyin: event.target.checked })}
-          />
-          显示拼音
-        </label>
+        {hasPoem ? (
+          <label className="epic-toggle">
+            <input
+              type="checkbox"
+              checked={showPinyin}
+              onChange={(event) => updateEpicSettings({ showPinyin: event.target.checked })}
+            />
+            显示拼音
+          </label>
+        ) : null}
       </header>
 
       <div className="epic-title-row">
@@ -133,7 +171,8 @@ export function EpicsPage() {
         ))}
       </div>
 
-      <section className="poet-album" data-testid="poet-album">
+      {PACK.id === 'poetry' ? (
+        <section className="poet-album" data-testid="poet-album">
         <header className="poet-album-head">
           <div>
             <strong>诗人卡册</strong>
@@ -180,7 +219,8 @@ export function EpicsPage() {
             </article>
           ))}
         </div>
-      </section>
+        </section>
+      ) : null}
 
       <div className="epic-chapters">
         {views.map((view) => (
@@ -241,7 +281,7 @@ export function EpicsPage() {
       </div>
 
       {playing ? (
-        <EpicStageModal pack={PACK} stage={playing} band={band} onClose={() => setPlaying(null)} />
+        <EpicStageModal pack={PACK} stage={playing} band={displayBand} onClose={() => setPlaying(null)} />
       ) : null}
     </div>
   )

@@ -4,6 +4,9 @@ import type { WorkImage } from '@shared/types'
 import { prepareImage, persistWorkImage } from '../../lib/image'
 import { playEpicPlaceSound, playEpicRetrySound, playEpicSuccessSound } from '../../lib/sound'
 import { PoemPanel } from './PoetryText'
+import { CodeBlocksGame } from './CodeBlocksGame'
+import { FlowWireGame } from './FlowWireGame'
+import { StoryGame } from './StoryGame'
 
 export interface EpicGameProps {
   spec: EpicGameSpec
@@ -15,6 +18,8 @@ export interface EpicGameProps {
   onProgress?: (done: number, total: number) => void
   /** 需要作品证据的模板，保存成功后回调 */
   onWork?: (image: WorkImage) => void
+  /** 代码作品：代码关生成的干净 Python 文本 */
+  onCode?: (code: string) => void
 }
 
 function seededShuffle<T>(items: T[], seed = 7): T[] {
@@ -570,11 +575,24 @@ export function FindHiddenGame({ spec, onWin, onProgress }: EpicGameProps) {
 
   return (
     <div className="game game-find">
-      <div className="find-scene">
-        <span className="find-moon" aria-hidden="true" />
-        <span className="find-hill" aria-hidden="true" />
-        <span className="find-river" aria-hidden="true" />
-        <span className="find-boat" aria-hidden="true" />
+      <div className={`find-scene${spec.data.scene === 'code' ? ' is-code' : ''}`}>
+        {spec.data.scene === 'code' ? (
+          <div className="find-code-lines" aria-hidden="true">
+            <span>print("你好，代码岛")</span>
+            <span>score = 10</span>
+            <span>for i in range(5):</span>
+            <span>&nbsp;&nbsp;&nbsp;&nbsp;bit.paint()</span>
+            <span>if score &gt;= 60:</span>
+            <span>&nbsp;&nbsp;&nbsp;&nbsp;bit.openGate()</span>
+          </div>
+        ) : (
+          <>
+            <span className="find-moon" aria-hidden="true" />
+            <span className="find-hill" aria-hidden="true" />
+            <span className="find-river" aria-hidden="true" />
+            <span className="find-boat" aria-hidden="true" />
+          </>
+        )}
         {hotspots.map((spot) => {
           const isFound = found.includes(spot.id)
           return (
@@ -1075,6 +1093,12 @@ function PoemCaption({ lines }: { lines: string[] }) {
 
 export function EpicGame(props: EpicGameProps) {
   switch (props.spec.template) {
+    case 'story':
+      return <StoryGame {...props} />
+    case 'flowWire':
+      return <FlowWireGame {...props} />
+    case 'codeBlocks':
+      return <CodeBlocksGame {...props} />
     case 'assemble':
       return <AssembleGame {...props} />
     case 'matchScene':

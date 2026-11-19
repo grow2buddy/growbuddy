@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { ChildStage, EpicPack, EpicStage, EpicWork } from '@shared/epic'
 import type { WorkImage } from '@shared/types'
 import { useApp } from '../../store'
-import { workImageSrc } from '../../lib/image'
+import { prepareImage, persistWorkImage, workImageSrc } from '../../lib/image'
 import { EpicGame } from './games'
 import { PoemPanel, PoetryText } from './PoetryText'
 
@@ -25,6 +25,9 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
   const [stats, setStats] = useState<Record<string, number>>({})
   const [work, setWork] = useState<EpicWork>({})
   const [note, setNote] = useState('')
+  const [code, setCode] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState('')
   const [titleNames, setTitleNames] = useState<string[]>([])
   const startedAt = useRef(Date.now())
   const finished = useRef(false)
@@ -64,6 +67,19 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
     setWork((current) => ({ ...current, images: [...(current.images ?? []), image] }))
   }
 
+  async function uploadWork(file: File) {
+    setUploading(true)
+    setUploadError('')
+    try {
+      const prepared = await prepareImage(file)
+      handleArtwork(await persistWorkImage(prepared))
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : '图片保存失败，请换一张再试')
+    } finally {
+      setUploading(false)
+    }
+  }
+
   function finish() {
     const play = {
       template: stage.game.template,
@@ -73,7 +89,11 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
     }
     const mergedWork: EpicWork | undefined =
       stage.verify === 'gameWork'
-        ? { ...work, note: note.trim() || undefined }
+        ? {
+            ...work,
+            note: note.trim() || undefined,
+            code: stage.work?.allowCode ? code || undefined : undefined
+          }
         : undefined
     const result = completeEpicStage({ pack, stage, play, work: mergedWork })
     if (result.blocked) return
@@ -133,6 +153,7 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
               onWin={handleWin}
               onProgress={(done, total) => setProgress({ done, total })}
               onWork={handleArtwork}
+              onCode={setCode}
             />
             {hints.length > 0 ? (
               <ul className="epic-hints">
@@ -172,8 +193,44 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
                     ))}
                   </div>
                 ) : (
-                  <p className="epic-work-empty">作品还没有保存，回到画布点「保存作品」。</p>
+                  <p className="epic-work-empty">
+                    {stage.game.template === 'puzzleArt'
+                      ? '作品还没有保存，回到画布点「保存作品」。'
+                      : '拍一张作品照片贴在这里，就不用打字说明。'}
+                  </p>
                 )}
+                {stage.work?.allowCode && code ? (
+                  <div className="epic-code-work">
+                    <div className="epic-code-work-head">
+                      <span>我的 Python 代码</span>
+                      <button
+                        type="button"
+                        className="btn ghost small"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(code)
+                        }}
+                      >
+                        复制
+                      </button>
+                    </div>
+                    <pre data-testid="epic-work-code">{code}</pre>
+                  </div>
+                ) : null}
+                <label className="epic-upload">
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={uploading}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0]
+                      if (file) void uploadWork(file)
+                      event.target.value = ''
+                    }}
+                    data-testid="epic-work-upload"
+                  />
+                  <span>{uploading ? '正在保存照片…' : '＋ 拍/选一张作品照片'}</span>
+                </label>
+                {uploadError ? <p className="epic-work-empty">{uploadError}</p> : null}
                 <label className="epic-note">
                   <span>说一句话（可不填）</span>
                   <input

@@ -35,11 +35,28 @@ export function stagesForBand(pack: EpicPack, band: ChildStage): EpicStage[] {
   return pack.stages.filter((stage) => stage.ageBands.includes(band))
 }
 
-export function chaptersForBand(pack: EpicPack, band: ChildStage): EpicChapter[] {
-  const allowed = new Set(stagesForBand(pack, band).map((stage) => stage.id))
+export function chaptersForBand(
+  pack: EpicPack,
+  band: ChildStage,
+  completed?: Set<string>
+): EpicChapter[] {
+  const requiredDone = completed
+    ? requiredStageIds(pack, band).filter((id) => completed.has(id)).length
+    : 0
+  const allowed = new Set(
+    stagesForBand(pack, band)
+      .filter((stage) => !stage.hidden || isHiddenUnlocked(stage, requiredDone))
+      .map((stage) => stage.id)
+  )
   return pack.chapters
     .map((chapter) => ({ ...chapter, stageIds: chapter.stageIds.filter((id) => allowed.has(id)) }))
     .filter((chapter) => chapter.stageIds.length > 0)
+}
+
+/** 隐藏关：完成足够多的必做关后才出现在地图上 */
+export function isHiddenUnlocked(stage: EpicStage, requiredDone: number): boolean {
+  if (!stage.hidden) return true
+  return requiredDone >= (stage.unlockAfter ?? 0)
 }
 
 export function getEnrollment(
@@ -119,8 +136,9 @@ export function availability(
   completed: Set<string>
 ): Map<string, boolean> {
   const map = new Map<string, boolean>()
-  const chapters = chaptersForBand(pack, band)
+  const chapters = chaptersForBand(pack, band, completed)
   const byId = stageById(pack)
+  const requiredDone = requiredStageIds(pack, band).filter((id) => completed.has(id)).length
   let prevChapterDone = true
   for (const chapter of chapters) {
     const stages = chapter.stageIds
@@ -129,6 +147,11 @@ export function availability(
     const reachable = prevChapterDone
     let open = prevChapterDone
     for (const stage of stages) {
+      if (stage.hidden) {
+        const requiresMet = (stage.requires ?? []).every((id) => completed.has(id))
+        map.set(stage.id, isHiddenUnlocked(stage, requiredDone) && requiresMet)
+        continue
+      }
       if (stage.optional) {
         const requiresMet = (stage.requires ?? []).every((id) => completed.has(id))
         map.set(stage.id, reachable && requiresMet)
@@ -158,7 +181,7 @@ export function chapterViews(
 ): ChapterView[] {
   const byId = stageById(pack)
   const open = availability(pack, band, completed)
-  return chaptersForBand(pack, band).map((chapter) => {
+  return chaptersForBand(pack, band, completed).map((chapter) => {
     const stages = chapter.stageIds
       .map((id) => byId.get(id))
       .filter((stage): stage is EpicStage => Boolean(stage))

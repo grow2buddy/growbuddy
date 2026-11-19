@@ -8309,3 +8309,456 @@ body:has(.timer-dock) .toast {
 .work-review-text { white-space: pre-line; margin: 8px 0; color: var(--ink); line-height: 1.55; }
 .work-review-cheer { margin: 8px 0; color: #4b3f7a; font-weight: 600; }
 .work-review-error { color: var(--coral); font-weight: 600; margin-top: 10px; }
+
+/* ---------- Python 史诗：代码关、分镜与流程连线 ---------- */
+.epic-pack-switch {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.epic-pack-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1.5px solid #eadcc4;
+  background: #fffdf7;
+  color: #6b5b46;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.epic-pack-chip.is-active {
+  border-color: #2f6f5f;
+  background: #e7f0e8;
+  color: #245a4c;
+  font-weight: 700;
+}
+
+.game-code {
+  display: grid;
+  gap: 10px;
+}
+
+.code-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.code-tip {
+  font-size: 12px;
+  color: #8a7a64;
+}
+
+.code-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(240px, 0.75fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
+.code-workspace {
+  min-height: 420px;
+  border-radius: 16px;
+  border: 1px solid rgba(47, 111, 95, 0.2);
+  background: #fffdf7;
+  overflow: hidden;
+}
+
+.code-side {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.code-preview-head {
+  font-size: 12px;
+  font-weight: 700;
+  color: #4a4033;
+}
+
+.code-preview {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #1f2b26;
+  color: #d9ead9;
+  font: 12px/1.6 'Cascadia Code', Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+.code-stage {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #eef5ef;
+  border: 1px solid rgba(47, 111, 95, 0.18);
+}
+
+.code-bit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.code-bit-emoji {
+  font-size: 26px;
+  animation: epic-pop 0.5s ease;
+}
+
+.code-bubble {
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: #fffdf7;
+  border: 1px solid rgba(47, 111, 95, 0.25);
+  font-size: 13px;
+  color: #2f5e50;
+}
+
+.code-walls {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.code-wall {
+  width: 24px;
+  height: 18px;
+  border-radius: 4px;
+  background: #cdbda2;
+  transition: background 0.25s ease;
+}
+
+.code-wall.is-lit {
+  background: #7bbf9b;
+}
+
+.code-stars {
+  font-size: 18px;
+  letter-spacing: 2px;
+  filter: grayscale(1);
+  opacity: 0.35;
+}
+
+.code-stars .is-lit {
+  filter: none;
+  opacity: 1;
+}
+
+.code-output {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fffdf7;
+  border: 1px solid rgba(47, 111, 95, 0.18);
+  font: 13px/1.6 'Cascadia Code', Consolas, monospace;
+  color: #3b3227;
+  min-height: 72px;
+}
+
+.code-output strong {
+  font: 700 12px/1.4 'Microsoft YaHei', sans-serif;
+  color: #2f6f5f;
+}
+
+.code-output em {
+  color: #9a8a74;
+  font-size: 12px;
+}
+
+.code-message {
+  margin: 0;
+  font-size: 13px;
+  color: #a2624b;
+}
+
+.code-message.is-hint {
+  color: #2f6f5f;
+}
+
+.code-error {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 32px 16px;
+  border-radius: 16px;
+  background: #fffdf7;
+  border: 1px dashed rgba(140, 59, 46, 0.3);
+  color: #7a6a56;
+}
+
+.code-error span {
+  font-size: 32px;
+}
+
+.game-story {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+
+.story-scene {
+  position: relative;
+  width: 100%;
+  min-height: 110px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #dcebe2, #f2e8cf);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 14px 16px;
+  overflow: hidden;
+}
+
+.story-scene-1 {
+  background: linear-gradient(135deg, #e8e0f2, #f6efe0);
+}
+
+.story-scene-2 {
+  background: linear-gradient(135deg, #f7e4c8, #e6f0e2);
+}
+
+.story-scene-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #4a4033;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 253, 247, 0.85);
+}
+
+.story-scene-deco {
+  font-size: 54px;
+  opacity: 0.85;
+}
+
+.story-stage {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.story-portrait {
+  font-size: 38px;
+  line-height: 1;
+}
+
+.story-bubble {
+  flex: 1;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #fffdf7;
+  border: 1px solid rgba(47, 111, 95, 0.2);
+  animation: epic-pop 0.35s ease;
+}
+
+.story-bubble strong {
+  display: block;
+  font-size: 12px;
+  color: #2f6f5f;
+  margin-bottom: 4px;
+}
+
+.story-bubble p {
+  margin: 0;
+  color: #3b3227;
+  line-height: 1.7;
+}
+
+.story-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.story-dots span {
+  width: 26px;
+  height: 5px;
+  border-radius: 999px;
+  background: #e3d6bf;
+}
+
+.story-dots span.is-done {
+  background: #2f6f5f;
+}
+
+.game-flow {
+  display: grid;
+  gap: 10px;
+}
+
+.flow-board {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding: 14px;
+  border-radius: 16px;
+  background: #f2f7f2;
+  border: 1px solid rgba(47, 111, 95, 0.18);
+}
+
+.flow-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+}
+
+.flow-node {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1.5px solid #d9cdb4;
+  background: #fffdf7;
+  color: #3b3227;
+  font-size: 13px;
+}
+
+.flow-node.is-condition {
+  border-color: #2f6f5f;
+  background: #e7f0e8;
+  min-width: 220px;
+}
+
+.flow-node.is-start {
+  border-style: dashed;
+  color: #6b5b46;
+}
+
+.flow-node.is-target {
+  cursor: pointer;
+  min-width: 140px;
+  justify-items: center;
+}
+
+.flow-node.is-target.is-linked {
+  border-color: #7bbf9b;
+  background: #eef8f0;
+}
+
+.flow-node.is-shake {
+  animation: shake 0.35s ease;
+}
+
+.flow-node-label {
+  font-weight: 700;
+}
+
+.flow-ports {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.flow-port {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #cbb98f;
+  background: #fffdf7;
+  color: #6b5b46;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.flow-port.is-selected {
+  border-color: #2f6f5f;
+  background: #d9ead9;
+  color: #245a4c;
+}
+
+.flow-port.is-linked {
+  border-color: #7bbf9b;
+  color: #2f6f5f;
+}
+
+.flow-arrow {
+  font-size: 20px;
+  color: #8a7a64;
+}
+
+.flow-target-emoji {
+  font-size: 24px;
+}
+
+.flow-linked-tag {
+  font-size: 11px;
+  color: #2f6f5f;
+}
+
+.flow-code {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #1f2b26;
+  color: #d9ead9;
+  font: 12px/1.6 'Cascadia Code', Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+.find-scene.is-code {
+  background: #1f2b26;
+  display: grid;
+  align-content: start;
+  padding: 12px;
+}
+
+.find-code-lines {
+  display: grid;
+  gap: 6px;
+  color: #9ec9b4;
+  font: 12px/1.5 'Cascadia Code', Consolas, monospace;
+}
+
+.epic-code-work {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+}
+
+.epic-code-work-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #4a4033;
+}
+
+.epic-code-work pre {
+  margin: 0;
+  max-height: 150px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #1f2b26;
+  color: #d9ead9;
+  font: 12px/1.6 'Cascadia Code', Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+.epic-upload {
+  display: inline-flex;
+  justify-content: center;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1.5px dashed rgba(47, 111, 95, 0.4);
+  background: #fffdf7;
+  color: #2f6f5f;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.epic-upload input {
+  display: none;
+}

@@ -206,6 +206,8 @@ export interface EpicStageWork {
   minNote?: number
   /** AI 生成底图必须叠加手绘/贴纸才计入作品 */
   requireHandEdit?: boolean
+  /** 代码文本计入作品（项目关、融合关） */
+  allowCode?: boolean
 }
 
 export interface EpicStage {
@@ -225,6 +227,10 @@ export interface EpicStage {
   coPlay?: string
   /** 支线关：不阻塞主线 */
   optional?: boolean
+  /** 隐藏关：满足 unlockAfter 后才出现在地图上 */
+  hidden?: boolean
+  /** 隐藏关解锁所需的最小必做关完成数 */
+  unlockAfter?: number
   /** 前置关卡；缺省按章节顺序解锁 */
   requires?: string[]
   collectibleId?: string
@@ -264,6 +270,12 @@ export interface EpicPack {
   chapters: EpicChapter[]
   stages: EpicStage[]
   titles: EpicTitle[]
+  /** 内容许可，运行时第三方组件也在此登记 */
+  license?: string
+  /** 参考或移植来源，便于版权审计 */
+  sources?: { name: string; license: string; url?: string }[]
+  /** 完成整首史诗的专属勋章 */
+  badge?: { id: string; name: string; emoji: string }
 }
 
 export interface EpicPlayResult {
@@ -276,6 +288,8 @@ export interface EpicPlayResult {
 export interface EpicWork {
   note?: string
   images?: WorkImage[]
+  /** 代码作品：项目关与融合关的真实 Python 文本 */
+  code?: string
 }
 
 /** 亲子任务：孩子讲给家人听，家人在家长空间点亮 */
