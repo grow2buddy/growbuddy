@@ -94,6 +94,8 @@ interface IotHomeDevice {
   name?: string
   model?: string
   room_name?: string
+  localip?: string
+  isOnline?: boolean
 }
 
 /** 拉取米家云上的全部设备（含电视），音箱接口看不到这些设备 */

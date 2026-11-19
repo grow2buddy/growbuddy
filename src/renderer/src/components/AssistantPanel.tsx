@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type {
   AssistantReminder,
   AssistantTask,
@@ -7,6 +7,7 @@ import type {
   InsightKind,
   MemoryItem,
   MemoryKind,
+  MiCameraDevice,
   RtspPublic,
   TaskSchedule,
   TaskScheduleType
@@ -25,7 +26,7 @@ import {
   requestSchoolReminder
 } from '../lib/assistant/phase2'
 
-type SubTab = 'overview' | 'models' | 'reminders' | 'tasks' | 'memories' | 'insights'
+type SubTab = 'overview' | 'models' | 'reminders' | 'tasks' | 'memories' | 'insights' | 'cameras'
 
 const SUB_TABS: { key: SubTab; label: string; icon: string }[] = [
   { key: 'overview', label: '概览', icon: '📊' },
@@ -33,7 +34,8 @@ const SUB_TABS: { key: SubTab; label: string; icon: string }[] = [
   { key: 'reminders', label: '提醒', icon: '⏰' },
   { key: 'tasks', label: '任务', icon: '🗂️' },
   { key: 'memories', label: '记忆', icon: '💡' },
-  { key: 'insights', label: '洞察', icon: '✨' }
+  { key: 'insights', label: '洞察', icon: '✨' },
+  { key: 'cameras', label: '摄像头', icon: '📷' }
 ]
 
 const MEMORY_KINDS: MemoryKind[] = ['habit', 'preference', 'interest', 'trait', 'event', 'limit']
@@ -130,6 +132,55 @@ function emptyMemory(): MemoryDraft {
   return { kind: 'habit', content: '', tags: '' }
 }
 
+interface CameraForm {
+  id?: string
+  source: 'mi' | 'manual'
+  label: string
+  url: string
+  username: string
+  password: string
+  passwordSet: boolean
+}
+
+function Card({
+  icon,
+  title,
+  desc,
+  tone,
+  actions,
+  children
+}: {
+  icon: string
+  title: string
+  desc?: string
+  tone?: 'mint' | 'sun' | 'sky' | 'pink'
+  actions?: ReactNode
+  children: ReactNode
+}): JSX.Element {
+  return (
+    <section className="settings-card assistant-card">
+      <div className="assistant-card-head">
+        <span className={`assistant-card-icon ${tone ? `tone-${tone}` : ''}`}>{icon}</span>
+        <div className="assistant-card-title">
+          <h4>{title}</h4>
+          {desc && <p>{desc}</p>}
+        </div>
+        {actions && <div className="assistant-actions">{actions}</div>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Empty({ icon, children }: { icon: string; children: ReactNode }): JSX.Element {
+  return (
+    <div className="assistant-empty">
+      <span>{icon}</span>
+      {children}
+    </div>
+  )
+}
+
 export default function AssistantPanel() {
   const { data, actions } = useApp()
   const [sub, setSub] = useState<SubTab>('overview')
@@ -153,14 +204,19 @@ export default function AssistantPanel() {
     images: [] as string[]
   })
   const [cameraDevices, setCameraDevices] = useState<RtspPublic[]>([])
+  const [miCameras, setMiCameras] = useState<MiCameraDevice[]>([])
+  const [miCameraError, setMiCameraError] = useState('')
+  const [go2rtcReady, setGo2rtcReady] = useState(true)
   const [cameraReady, setCameraReady] = useState(false)
   const [deviceId, setDeviceId] = useState(data?.settings.assistant?.deskCheck?.deviceId ?? '')
-  const [cameraDraft, setCameraDraft] = useState({
-    label: '',
-    url: '',
-    username: '',
-    password: ''
-  })
+  const [cameraForm, setCameraForm] = useState<CameraForm | null>(null)
+  const [cameraTesting, setCameraTesting] = useState('')
+  const [cameraPreview, setCameraPreview] = useState<{
+    id: string
+    label: string
+    image?: string
+    error?: string
+  } | null>(null)
 
   const ai = data?.settings.ai
   const assistant = data?.settings.assistant
@@ -180,22 +236,57 @@ export default function AssistantPanel() {
     void refreshProviders()
   }, [refreshProviders])
 
-  useEffect(() => {
+  const refreshCameras = useCallback(async (): Promise<{
+    manual: RtspPublic[]
+    mi: MiCameraDevice[]
+  }> => {
     const api = window.babyAPI
-    if (!api?.cameraListDevices) return
-    void api
-      .cameraListDevices()
-      .then((devices) => {
-        setCameraDevices(devices)
-        const preferred = data?.settings.assistant?.deskCheck?.deviceId
-        if (!preferred && devices[0]?.id) setDeviceId(devices[0].id)
-      })
-      .catch(() => setCameraDevices([]))
-    void api
-      .cameraHasFfmpeg?.()
-      .then(setCameraReady)
-      .catch(() => setCameraReady(false))
-  }, [data?.settings.assistant?.deskCheck?.deviceId])
+    if (!api) return { manual: [], mi: [] }
+    try {
+      const [manual, mi, ready] = await Promise.all([
+        api.cameraListDevices?.() ?? Promise.resolve([]),
+        api.cameraListMiDevices?.() ??
+          Promise.resolve({ ok: true, devices: [] as MiCameraDevice[] }),
+        api.cameraHasFfmpeg?.() ?? Promise.resolve(false)
+      ])
+      setCameraDevices(manual)
+      setMiCameras(mi.devices ?? [])
+      setMiCameraError(mi.ok ? '' : mi.error ?? '获取米家摄像头失败')
+      setGo2rtcReady(mi.go2rtc !== false)
+      setCameraReady(Boolean(ready))
+      return { manual, mi: mi.devices ?? [] }
+    } catch {
+      setCameraDevices([])
+      setMiCameras([])
+      setMiCameraError('获取摄像头失败，请稍后重试')
+      setCameraReady(false)
+      return { manual: [], mi: [] }
+    }
+  }, [])
+
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      const cameras = await refreshCameras()
+      if (!alive) return
+      const preferred = data?.settings.assistant?.deskCheck?.deviceId
+      const ids = [
+        ...cameras.mi.map((item) => item.id),
+        ...cameras.manual.map((item) => item.id ?? '')
+      ]
+      if (!preferred || !ids.includes(preferred)) {
+        // 优先选同网段在线的米家摄像头，其次任意米家设备，最后才是手动 RTSP
+        const usable = cameras.mi.find(
+          (item) => item.online && item.sameNetwork !== false
+        )?.id
+        const first = usable ?? cameras.mi[0]?.id ?? cameras.manual[0]?.id ?? ''
+        if (first) setDeviceId(first)
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [data?.settings.assistant?.deskCheck?.deviceId, refreshCameras])
 
   const activeProvider = providers.find((item) => item.id === ai?.activeProviderId)
 
@@ -225,6 +316,45 @@ export default function AssistantPanel() {
         .sort((a, b) => b.at.localeCompare(a.at)),
     [data?.insights, insightKind]
   )
+
+  const allCameras = useMemo(
+    () => [
+      ...miCameras.map((item) => ({
+        id: item.id,
+        label: item.label,
+        hint: item.ip || '米家摄像头',
+        source: 'mi' as const
+      })),
+      ...cameraDevices
+        .filter((item) => item.id)
+        .map((item) => ({
+          id: item.id as string,
+          label: item.label,
+          hint: item.url,
+          source: 'manual' as const
+        }))
+    ],
+    [miCameras, cameraDevices]
+  )
+
+  const activeCamera = allCameras.find((item) => item.id === deviceId)
+
+  // 同一网段且在线的摄像头才可能本地直连，其余折叠起来避免干扰
+  const miUsable = useMemo(
+    () => miCameras.filter((item) => item.online && item.sameNetwork !== false),
+    [miCameras]
+  )
+  const miUnusable = useMemo(
+    () => miCameras.filter((item) => !item.online || item.sameNetwork === false),
+    [miCameras]
+  )
+  const enabledReminders = (data?.settings.assistant?.reminders ?? []).filter(
+    (item) => item.enabled
+  ).length
+  const unreadInsights = (data?.insights ?? []).filter(
+    (item) => !item.dismissed && !item.read
+  ).length
+  const activeMemories = (data?.memories ?? []).filter((item) => item.status === 'active').length
 
   if (!data || !assistant || !ai) return null
 
@@ -364,22 +494,45 @@ export default function AssistantPanel() {
     })
   }
 
-  const addCamera = async (): Promise<void> => {
+  const openNewCamera = (): void => {
+    setCameraForm({
+      source: 'manual',
+      label: '',
+      url: '',
+      username: '',
+      password: '',
+      passwordSet: false
+    })
+  }
+
+  const openManualCamera = (device: RtspPublic): void => {
+    setCameraForm({
+      id: device.id,
+      source: 'manual',
+      label: device.label,
+      url: device.url,
+      username: device.username ?? '',
+      password: '',
+      passwordSet: device.passwordSet
+    })
+  }
+
+  const saveCamera = async (): Promise<void> => {
     const api = window.babyAPI
-    if (!api?.cameraSaveDevice) return
-    if (!cameraDraft.label.trim() || !cameraDraft.url.trim()) {
+    if (!cameraForm || !api?.cameraSaveDevice) return
+    if (!cameraForm.label.trim() || !cameraForm.url.trim()) {
       actions.showToast('请填写摄像头名称和 RTSP 地址')
       return
     }
     const saved = await api.cameraSaveDevice({
-      label: cameraDraft.label.trim(),
-      url: cameraDraft.url.trim(),
-      username: cameraDraft.username.trim() || undefined,
-      password: cameraDraft.password || undefined
+      id: cameraForm.id,
+      label: cameraForm.label.trim(),
+      url: cameraForm.url.trim(),
+      username: cameraForm.username.trim() || undefined,
+      password: cameraForm.password || undefined
     })
-    const devices = await api.cameraListDevices()
-    setCameraDevices(devices)
-    setCameraDraft({ label: '', url: '', username: '', password: '' })
+    setCameraForm(null)
+    await refreshCameras()
     if (!deviceId && saved.id) selectDevice(saved.id)
     actions.showToast('摄像头已保存')
   }
@@ -389,8 +542,27 @@ export default function AssistantPanel() {
     if (!api?.cameraDeleteDevice) return
     if (!window.confirm('删除这个摄像头配置？已加密的密码也会一并移除。')) return
     await api.cameraDeleteDevice(id)
-    setCameraDevices(await api.cameraListDevices())
+    await refreshCameras()
     if (deviceId === id) selectDevice('')
+  }
+
+  const testCamera = async (id: string, label: string): Promise<void> => {
+    const api = window.babyAPI
+    if (!api?.cameraCapture) return
+    setCameraTesting(id)
+    setCameraPreview(null)
+    const result = await api.cameraCapture(id)
+    setCameraTesting('')
+    setCameraPreview({
+      id,
+      label,
+      image: result.ok ? result.preview : undefined,
+      error: result.ok
+        ? result.preview
+          ? undefined
+          : '抓帧成功，但这次没有生成预览图'
+        : result.error ?? '抓帧失败'
+    })
   }
 
   const parseList = (text: string): string[] =>
@@ -547,6 +719,51 @@ export default function AssistantPanel() {
     actions.dismissInsight(insight.id)
   }
 
+  const renderMiCamera = (camera: MiCameraDevice): JSX.Element => (
+    <div
+      key={camera.id}
+      className={`assistant-camera ${deviceId === camera.id ? 'selected' : ''}`}
+    >
+      <span className="assistant-camera-icon">🎥</span>
+      <div className="assistant-camera-main">
+        <strong>{camera.label}</strong>
+        <p>
+          {camera.model}
+          {camera.ip ? ` · ${camera.ip}` : ' · 未获取到局域网地址'}
+        </p>
+        <div className="assistant-camera-tags">
+          <span className={`assistant-status ${camera.online ? '' : 'off'}`}>
+            {camera.online ? '在线' : '离线'}
+          </span>
+          {camera.sameNetwork === false && (
+            <span className="assistant-status other">不同网段</span>
+          )}
+          <span className="assistant-status">本地直连</span>
+          {deviceId === camera.id && (
+            <span className="assistant-status picked">检查设备</span>
+          )}
+        </div>
+      </div>
+      <div className="assistant-actions">
+        <button
+          type="button"
+          className="btn btn-ghost small"
+          onClick={() => selectDevice(camera.id)}
+        >
+          {deviceId === camera.id ? '已选用' : '选用'}
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost small"
+          disabled={!cameraReady || !go2rtcReady || cameraTesting !== ''}
+          onClick={() => void testCamera(camera.id, camera.label)}
+        >
+          {cameraTesting === camera.id ? '连接中…' : '测试画面'}
+        </button>
+      </div>
+    </div>
+  )
+
   return (
     <section className="panel-section assistant-panel">
       <div className="panel-section-head">
@@ -554,7 +771,7 @@ export default function AssistantPanel() {
           <h3>智能助手</h3>
           <p>记忆沉淀、模型网关与主动提醒；AI 调用只在桌面端进行</p>
         </div>
-        <label className="assistant-switch">
+        <label className="assistant-toggle">
           <input
             type="checkbox"
             checked={assistant.enabled}
@@ -580,97 +797,157 @@ export default function AssistantPanel() {
 
       {sub === 'overview' && (
         <div className="assistant-stack">
-          <div className="settings-card">
-            <div className="settings-row">
-              <div>
-                <strong>AI 状态</strong>
-                <p>
-                  {!desktop
-                    ? '浏览器/Android 仅支持本地统计与提醒，AI 功能仅桌面端可用'
-                    : ai.enabled
-                      ? `已开启 · ${activeProvider ? activeProvider.label : '未选择模型'}`
-                      : '未开启，记忆与提醒仍可本地运行'}
-                </p>
-              </div>
+          <div className="assistant-stat-grid">
+            <div className="assistant-stat">
+              <span>AI 状态</span>
+              <strong>
+                {!desktop ? '仅本地' : ai.enabled ? '已开启' : '未开启'}
+              </strong>
+              <small>
+                {!desktop
+                  ? '浏览器/Android 仅支持统计与提醒'
+                  : ai.enabled
+                    ? activeProvider?.label ?? '未选择模型'
+                    : '记忆与提醒仍可本地运行'}
+              </small>
+            </div>
+            <div className="assistant-stat">
+              <span>启用中的提醒</span>
+              <strong>{enabledReminders}</strong>
+              <small>共 {assistant.reminders.length} 条</small>
+            </div>
+            <div className="assistant-stat">
+              <span>长期记忆</span>
+              <strong>{activeMemories}</strong>
+              <small>只保存在本机</small>
+            </div>
+            <div className="assistant-stat">
+              <span>未读洞察</span>
+              <strong>{unreadInsights}</strong>
+              <small>默认保留最近 30 天</small>
+            </div>
+          </div>
+
+          <Card
+            icon="🌱"
+            tone="mint"
+            title="成长总结"
+            desc="按天汇总打卡、作品与勋章，生成后会写入洞察"
+            actions={
               <button
                 type="button"
-                className={`btn ${busy ? 'disabled' : ''}`}
+                className="btn btn-primary small"
                 disabled={busy}
                 onClick={() => void generateDigest()}
               >
                 {busy ? '生成中…' : '立即生成总结'}
               </button>
-            </div>
-            <div className="settings-row">
-              <div>
-                <strong>最近一次总结</strong>
-                <p>{assistant.lastDigestDate || '还没有生成过'}</p>
-              </div>
-              <div className="assistant-actions">
-                <label>
-                  每日
-                  <input
-                    type="time"
-                    value={assistant.digestTime}
-                    onChange={(event) => actions.updateAssistantSettings({ digestTime: event.target.value })}
-                  />
-                </label>
-                <label>
-                  每周
-                  <select
-                    value={assistant.weeklyDigestDay}
-                    onChange={(event) =>
-                      actions.updateAssistantSettings({ weeklyDigestDay: Number(event.target.value) })
-                    }
-                  >
-                    {WEEKDAYS.map((day, index) => (
-                      <option key={day} value={index}>周{day}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+            }
+          >
+            <div className="assistant-grid">
+              <label>
+                每日总结时间
+                <input
+                  type="time"
+                  value={assistant.digestTime}
+                  onChange={(event) =>
+                    actions.updateAssistantSettings({ digestTime: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                每周总结日
+                <select
+                  value={assistant.weeklyDigestDay}
+                  onChange={(event) =>
+                    actions.updateAssistantSettings({
+                      weeklyDigestDay: Number(event.target.value)
+                    })
+                  }
+                >
+                  {WEEKDAYS.map((day, index) => (
+                    <option key={day} value={index}>
+                      周{day}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                最近一次总结
+                <input readOnly value={assistant.lastDigestDate || '还没有生成过'} />
+              </label>
             </div>
             {digestError && <p className="assistant-error">{digestError}</p>}
-          </div>
+          </Card>
 
-          <div className="settings-card">
-            <strong>今日提醒</strong>
-            <ul className="assistant-list">
-              {assistant.reminders.map((reminder) => (
-                <li key={reminder.id}>
-                  <span className="assistant-emoji">{reminder.emoji}</span>
-                  <div>
-                    <strong>{reminder.title}</strong>
-                    <p>
-                      {reminder.times.join('、')}
-                      {reminder.childId
-                        ? ` · ${data.children.find((child) => child.id === reminder.childId)?.name ?? ''}`
-                        : ' · 全家'}
-                      {reminder.enabled ? '' : ' · 已关闭'}
-                    </p>
-                  </div>
-                </li>
-              ))}
-              {assistant.reminders.length === 0 && <li className="assistant-muted">还没有提醒</li>}
-            </ul>
-          </div>
+          <Card
+            icon="⏰"
+            tone="sun"
+            title="今日提醒"
+            desc="到点后通过系统通知或小爱音箱提醒"
+            actions={
+              <button
+                type="button"
+                className="btn btn-ghost small"
+                onClick={() => setSub('reminders')}
+              >
+                管理提醒
+              </button>
+            }
+          >
+            {assistant.reminders.length === 0 ? (
+              <Empty icon="⏰">还没有提醒，去「提醒」页建一条吧</Empty>
+            ) : (
+              <ul className="assistant-list">
+                {assistant.reminders.map((reminder) => (
+                  <li key={reminder.id}>
+                    <span className="assistant-emoji">{reminder.emoji}</span>
+                    <div>
+                      <strong>{reminder.title}</strong>
+                      <p>
+                        {reminder.times.join('、')}
+                        {reminder.childId
+                          ? ` · ${data.children.find((child) => child.id === reminder.childId)?.name ?? ''}`
+                          : ' · 全家'}
+                        {reminder.enabled ? '' : ' · 已关闭'}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
 
-          <div className="settings-card">
-            <strong>最近洞察</strong>
-            <ul className="assistant-list">
-              {recentInsights.map((insight) => (
-                <li key={insight.id}>
-                  <div>
-                    <strong>{insight.title}</strong>
-                    <p className="assistant-clamp">{insight.content}</p>
-                  </div>
-                </li>
-              ))}
-              {recentInsights.length === 0 && (
-                <li className="assistant-muted">还没有洞察，点「立即生成总结」试试</li>
-              )}
-            </ul>
-          </div>
+          <Card
+            icon="✨"
+            tone="pink"
+            title="最近洞察"
+            desc="总结、建议、作业与书桌检查的结果都会汇总在这里"
+            actions={
+              <button
+                type="button"
+                className="btn btn-ghost small"
+                onClick={() => setSub('insights')}
+              >
+                查看全部
+              </button>
+            }
+          >
+            {recentInsights.length === 0 ? (
+              <Empty icon="✨">还没有洞察，点「立即生成总结」试试</Empty>
+            ) : (
+              <ul className="assistant-list">
+                {recentInsights.map((insight) => (
+                  <li key={insight.id}>
+                    <div>
+                      <strong>{insight.title}</strong>
+                      <p className="assistant-clamp">{insight.content}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
         </div>
       )}
 
@@ -679,52 +956,63 @@ export default function AssistantPanel() {
           {!desktop && (
             <div className="assistant-note">模型网关仅桌面端可用；当前可以使用本地记忆、任务与提醒。</div>
           )}
-          <div className="settings-card">
+          <Card
+            icon="🧠"
+            tone="sky"
+            title="AI 开关与隐私"
+            desc="关闭后所有 AI 功能降级为本地统计与本地提醒"
+          >
             <div className="settings-row">
               <div>
                 <strong>启用 AI</strong>
                 <p>关闭后所有 AI 功能降级为本地统计与本地提醒</p>
               </div>
-              <input
-                type="checkbox"
-                checked={ai.enabled}
-                disabled={!desktop}
-                onChange={(event) => actions.updateAiSettings({ enabled: event.target.checked })}
-              />
+              <label className="assistant-toggle">
+                <input
+                  type="checkbox"
+                  checked={ai.enabled}
+                  disabled={!desktop}
+                  onChange={(event) => actions.updateAiSettings({ enabled: event.target.checked })}
+                />
+              </label>
             </div>
             <div className="settings-row">
               <div>
                 <strong>展示后自动 AI 点评</strong>
                 <p>作品「展示给家人」后自动调用模型点评，会产生模型调用费用，默认关闭</p>
               </div>
-              <input
-                type="checkbox"
-                checked={assistant.autoWorkReview}
-                disabled={!desktop}
-                onChange={(event) =>
-                  actions.updateAssistantSettings({ autoWorkReview: event.target.checked })
-                }
-              />
+              <label className="assistant-toggle">
+                <input
+                  type="checkbox"
+                  checked={assistant.autoWorkReview}
+                  disabled={!desktop}
+                  onChange={(event) =>
+                    actions.updateAssistantSettings({ autoWorkReview: event.target.checked })
+                  }
+                />
+              </label>
             </div>
             <div className="settings-row">
               <div>
                 <strong>作品图片上送</strong>
                 <p>开启后作品评价会把作品图发送到所选模型厂商，默认关闭</p>
               </div>
-              <input
-                type="checkbox"
-                checked={assistant.allowImageToCloud}
-                disabled={!desktop}
-                onChange={(event) => {
-                  if (
-                    event.target.checked &&
-                    !window.confirm('开启后，作品图片会发送到所选模型厂商，仅用于本次点评。确定开启吗？')
-                  ) {
-                    return
-                  }
-                  actions.updateAssistantSettings({ allowImageToCloud: event.target.checked })
-                }}
-              />
+              <label className="assistant-toggle">
+                <input
+                  type="checkbox"
+                  checked={assistant.allowImageToCloud}
+                  disabled={!desktop}
+                  onChange={(event) => {
+                    if (
+                      event.target.checked &&
+                      !window.confirm('开启后，作品图片会发送到所选模型厂商，仅用于本次点评。确定开启吗？')
+                    ) {
+                      return
+                    }
+                    actions.updateAssistantSettings({ allowImageToCloud: event.target.checked })
+                  }}
+                />
+              </label>
             </div>
             <div className="assistant-grid">
               <label>
@@ -753,10 +1041,14 @@ export default function AssistantPanel() {
                 />
               </label>
             </div>
-          </div>
+          </Card>
 
-          <div className="settings-card">
-            <strong>{providerDraft.id ? '编辑模型配置' : '添加模型配置'}</strong>
+          <Card
+            icon="🔌"
+            tone="sun"
+            title={providerDraft.id ? '编辑模型配置' : '添加模型配置'}
+            desc="厂商预设会自动填写接口地址，API Key 只在保存时写入"
+          >
             <div className="assistant-grid">
               <label>
                 厂商
@@ -836,23 +1128,31 @@ export default function AssistantPanel() {
             </p>
             {providerMsg && <p className="assistant-muted">{providerMsg}</p>}
             <div className="assistant-actions">
-              <button type="button" className="btn" onClick={() => void saveProvider()}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void saveProvider()}
+              >
                 保存配置
               </button>
               {providerDraft.id && (
                 <button
                   type="button"
-                  className="btn ghost"
+                  className="btn btn-ghost"
                   onClick={() => setProviderDraft(emptyProvider())}
                 >
                   取消
                 </button>
               )}
             </div>
-          </div>
+          </Card>
 
-          <div className="settings-card">
-            <strong>已配置模型</strong>
+          <Card
+            icon="📦"
+            tone="mint"
+            title="已配置模型"
+            desc="同一时间只启用一个模型，Key 缺失时会提示"
+          >
             <ul className="assistant-list">
               {providers.map((provider) => (
                 <li key={provider.id}>
@@ -869,228 +1169,53 @@ export default function AssistantPanel() {
                   <div className="assistant-actions">
                     <button
                       type="button"
-                      className="btn ghost"
+                      className="btn btn-secondary small"
                       onClick={() => actions.updateAiSettings({ activeProviderId: provider.id })}
                     >
                       启用
                     </button>
-                    <button type="button" className="btn ghost" onClick={() => void testProvider(provider.id)}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost small"
+                      onClick={() => void testProvider(provider.id)}
+                    >
                       测试
                     </button>
-                    <button type="button" className="btn ghost" onClick={() => editProvider(provider)}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost small"
+                      onClick={() => editProvider(provider)}
+                    >
                       编辑
                     </button>
-                    <button type="button" className="btn ghost" onClick={() => void removeProvider(provider.id)}>
-                      删除
-                    </button>
-                  </div>
-                </li>
-              ))}
-              {providers.length === 0 && <li className="assistant-muted">还没有配置模型</li>}
-            </ul>
-          </div>
-
-          <div className="settings-card">
-            <h4>上学提醒</h4>
-            <div className="settings-row">
-              <div>
-                <strong>每天自动生成</strong>
-                <p>到点后结合天气生成书包清单，写入洞察并发送通知</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={assistant.schoolReminder.enabled}
-                disabled={!desktop}
-                onChange={(event) =>
-                  actions.updateAssistantSettings({
-                    schoolReminder: {
-                      ...assistant.schoolReminder,
-                      enabled: event.target.checked
-                    }
-                  })
-                }
-              />
-            </div>
-            <div className="assistant-grid">
-              <label>
-                提醒时间
-                <input
-                  type="time"
-                  value={assistant.schoolReminder.time}
-                  disabled={!desktop}
-                  onChange={(event) =>
-                    actions.updateAssistantSettings({
-                      schoolReminder: { ...assistant.schoolReminder, time: event.target.value }
-                    })
-                  }
-                />
-              </label>
-              <label>
-                城市（用于天气）
-                <input
-                  defaultValue={assistant.schoolReminder.city}
-                  placeholder="如 杭州"
-                  disabled={!desktop}
-                  onBlur={(event) =>
-                    actions.updateAssistantSettings({
-                      schoolReminder: {
-                        ...assistant.schoolReminder,
-                        city: event.target.value.trim()
-                      }
-                    })
-                  }
-                />
-              </label>
-            </div>
-            <div className="assistant-actions">
-              {WEEKDAYS.map((label, day) => (
-                <label key={label}>
-                  <input
-                    type="checkbox"
-                    checked={assistant.schoolReminder.weekdays.includes(day)}
-                    onChange={(event) => {
-                      const current = assistant.schoolReminder.weekdays
-                      const next = event.target.checked
-                        ? [...new Set([...current, day])].sort((a, b) => a - b)
-                        : current.filter((item) => item !== day)
-                      actions.updateAssistantSettings({
-                        schoolReminder: { ...assistant.schoolReminder, weekdays: next }
-                      })
-                    }}
-                  />
-                  周{label}
-                </label>
-              ))}
-            </div>
-            <label>
-              额外清单（用逗号分隔）
-              <input
-                defaultValue={assistant.schoolReminder.customItems.join('、')}
-                placeholder="如 跳绳、美术袋"
-                disabled={!desktop}
-                onBlur={(event) =>
-                  actions.updateAssistantSettings({
-                    schoolReminder: {
-                      ...assistant.schoolReminder,
-                      customItems: parseList(event.target.value)
-                    }
-                  })
-                }
-              />
-            </label>
-
-            <h4>书桌检查</h4>
-            <label>
-              需要看到的物品（用逗号分隔）
-              <input
-                defaultValue={assistant.deskCheck.checklist.join('、')}
-                disabled={!desktop}
-                onBlur={(event) =>
-                  actions.updateAssistantSettings({
-                    deskCheck: {
-                      ...assistant.deskCheck,
-                      checklist: parseList(event.target.value)
-                    }
-                  })
-                }
-              />
-            </label>
-            <p className="assistant-muted">
-              {cameraReady
-                ? 'ffmpeg 已就绪，可进行抓帧检查'
-                : '内置 ffmpeg 未就绪，请运行 npm run fetch:ffmpeg'}
-            </p>
-
-            <h4>摄像头</h4>
-            <ul className="assistant-list">
-              {cameraDevices.map((device) => (
-                <li key={device.id} className="assistant-task-item">
-                  <div className="assistant-task-main">
-                    <strong>{device.label}</strong>
-                    <p className="assistant-muted">
-                      {device.url}
-                      {device.passwordSet ? ' · 已保存密码' : ''}
-                    </p>
-                  </div>
-                  <div className="assistant-actions">
                     <button
                       type="button"
-                      className="btn ghost"
-                      onClick={() => selectDevice(device.id ?? '')}
-                    >
-                      {deviceId === device.id ? '已选用' : '选用'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn ghost"
-                      onClick={() => void removeCamera(device.id ?? '')}
+                      className="btn btn-danger small"
+                      onClick={() => void removeProvider(provider.id)}
                     >
                       删除
                     </button>
                   </div>
                 </li>
               ))}
-              {cameraDevices.length === 0 && (
-                <li className="assistant-muted">还没有摄像头</li>
+              {providers.length === 0 && (
+                <li className="assistant-list-empty">
+                  <Empty icon="🧠">还没有配置模型，先在上方添加一个</Empty>
+                </li>
               )}
             </ul>
-            <div className="assistant-grid">
-              <label>
-                名称
-                <input
-                  value={cameraDraft.label}
-                  placeholder="书桌摄像头"
-                  onChange={(event) =>
-                    setCameraDraft({ ...cameraDraft, label: event.target.value })
-                  }
-                />
-              </label>
-              <label>
-                RTSP 地址
-                <input
-                  value={cameraDraft.url}
-                  placeholder="rtsp://192.168.1.10:554/stream1"
-                  onChange={(event) => setCameraDraft({ ...cameraDraft, url: event.target.value })}
-                />
-              </label>
-              <label>
-                用户名（可选）
-                <input
-                  value={cameraDraft.username}
-                  onChange={(event) =>
-                    setCameraDraft({ ...cameraDraft, username: event.target.value })
-                  }
-                />
-              </label>
-              <label>
-                密码（可选）
-                <input
-                  type="password"
-                  value={cameraDraft.password}
-                  onChange={(event) =>
-                    setCameraDraft({ ...cameraDraft, password: event.target.value })
-                  }
-                />
-              </label>
-            </div>
-            <div className="assistant-actions">
-              <button
-                type="button"
-                className="btn"
-                disabled={!desktop}
-                onClick={() => void addCamera()}
-              >
-                添加摄像头
-              </button>
-            </div>
-          </div>
+          </Card>
         </div>
       )}
 
       {sub === 'reminders' && (
         <div className="assistant-stack">
-          <div className="assistant-actions">
-            <button type="button" className="btn" onClick={() => setReminderDraft(emptyReminder())}>
+          <div className="assistant-actions assistant-toolbar">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setReminderDraft(emptyReminder())}
+            >
               新建提醒
             </button>
             {[
@@ -1101,7 +1226,7 @@ export default function AssistantPanel() {
               <button
                 key={template.title}
                 type="button"
-                className="btn ghost"
+                className="btn btn-ghost small"
                 onClick={() =>
                   setReminderDraft({
                     ...emptyReminder(),
@@ -1117,8 +1242,12 @@ export default function AssistantPanel() {
           </div>
 
           {reminderDraft && (
-            <div className="settings-card">
-              <strong>{reminderDraft.id ? '编辑提醒' : '新建提醒'}</strong>
+            <Card
+              icon={reminderDraft.id ? '✏️' : '➕'}
+              tone="sun"
+              title={reminderDraft.id ? '编辑提醒' : '新建提醒'}
+              desc="时间可以填多个，用逗号分隔"
+            >
               <div className="assistant-grid">
                 <label>
                   内容
@@ -1183,17 +1312,26 @@ export default function AssistantPanel() {
                 </label>
               </div>
               <div className="assistant-actions">
-                <button type="button" className="btn" onClick={saveReminder}>
+                <button type="button" className="btn btn-primary" onClick={saveReminder}>
                   保存
                 </button>
-                <button type="button" className="btn ghost" onClick={() => setReminderDraft(null)}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setReminderDraft(null)}
+                >
                   取消
                 </button>
               </div>
-            </div>
+            </Card>
           )}
 
-          <div className="settings-card">
+          <Card
+            icon="⏰"
+            tone="mint"
+            title="提醒列表"
+            desc={`共 ${assistant.reminders.length} 条，关闭后不会通知`}
+          >
             <ul className="assistant-list">
               {assistant.reminders.map((reminder) => (
                 <li key={reminder.id}>
@@ -1214,12 +1352,16 @@ export default function AssistantPanel() {
                     </p>
                   </div>
                   <div className="assistant-actions">
-                    <button type="button" className="btn ghost" onClick={() => toggleReminder(reminder)}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost small"
+                      onClick={() => toggleReminder(reminder)}
+                    >
                       {reminder.enabled ? '关闭' : '开启'}
                     </button>
                     <button
                       type="button"
-                      className="btn ghost"
+                      className="btn btn-ghost small"
                       onClick={() =>
                         setReminderDraft({
                           id: reminder.id,
@@ -1235,29 +1377,45 @@ export default function AssistantPanel() {
                     >
                       编辑
                     </button>
-                    <button type="button" className="btn ghost" onClick={() => removeReminder(reminder.id)}>
+                    <button
+                      type="button"
+                      className="btn btn-danger small"
+                      onClick={() => removeReminder(reminder.id)}
+                    >
                       删除
                     </button>
                   </div>
                 </li>
               ))}
-              {assistant.reminders.length === 0 && <li className="assistant-muted">还没有提醒</li>}
+              {assistant.reminders.length === 0 && (
+                <li className="assistant-list-empty">
+                  <Empty icon="⏰">还没有提醒，用上面的模板快速建一条</Empty>
+                </li>
+              )}
             </ul>
-          </div>
+          </Card>
         </div>
       )}
 
       {sub === 'tasks' && (
         <div className="assistant-stack">
-          <div className="assistant-actions">
-            <button type="button" className="btn" onClick={() => setTaskDraft(emptyTask())}>
+          <div className="assistant-toolbar">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setTaskDraft(emptyTask())}
+            >
               新建家庭任务
             </button>
           </div>
 
           {taskDraft && (
-            <div className="settings-card">
-              <strong>{taskDraft.id ? '编辑任务' : '新建家庭任务'}</strong>
+            <Card
+              icon={taskDraft.id ? '✏️' : '➕'}
+              tone="sun"
+              title={taskDraft.id ? '编辑任务' : '新建家庭任务'}
+              desc="按周期生成今日任务，步骤最多 5 个"
+            >
               <div className="assistant-grid">
                 <label>
                   任务名称
@@ -1357,17 +1515,26 @@ export default function AssistantPanel() {
                 />
               </label>
               <div className="assistant-actions">
-                <button type="button" className="btn" onClick={saveTask}>
+                <button type="button" className="btn btn-primary" onClick={saveTask}>
                   保存
                 </button>
-                <button type="button" className="btn ghost" onClick={() => setTaskDraft(null)}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setTaskDraft(null)}
+                >
                   取消
                 </button>
               </div>
-            </div>
+            </Card>
           )}
 
-          <div className="settings-card">
+          <Card
+            icon="🗂️"
+            tone="mint"
+            title="任务列表"
+            desc="勾选步骤即完成；周期任务每天自动复位"
+          >
             <ul className="assistant-list">
               {data.assistantTasks.map((task) => {
                 const now = new Date()
@@ -1415,7 +1582,7 @@ export default function AssistantPanel() {
                       {steps.length === 0 && task.status === 'active' && (
                         <button
                           type="button"
-                          className="btn"
+                          className="btn btn-primary small"
                           onClick={() => actions.recordTaskRun(task.id, 'done')}
                         >
                           {completedToday ? '再次完成' : '完成今天'}
@@ -1423,17 +1590,21 @@ export default function AssistantPanel() {
                       )}
                       <button
                         type="button"
-                        className="btn ghost"
+                        className="btn btn-ghost small"
                         onClick={() => actions.recordTaskRun(task.id, 'skipped')}
                       >
                         今天跳过
                       </button>
-                      <button type="button" className="btn ghost" onClick={() => editTask(task)}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        onClick={() => editTask(task)}
+                      >
                         编辑
                       </button>
                       <button
                         type="button"
-                        className="btn ghost"
+                        className="btn btn-danger small"
                         onClick={() => actions.deleteAssistantTask(task.id)}
                       >
                         删除
@@ -1443,16 +1614,18 @@ export default function AssistantPanel() {
                 )
               })}
               {data.assistantTasks.length === 0 && (
-                <li className="assistant-muted">还没有任务，可以新建，或在「洞察」采纳 AI 的任务建议</li>
+                <li className="assistant-list-empty">
+                  <Empty icon="🗂️">还没有任务，可以新建，或在「洞察」采纳 AI 的任务建议</Empty>
+                </li>
               )}
             </ul>
-          </div>
+          </Card>
         </div>
       )}
 
       {sub === 'memories' && (
         <div className="assistant-stack">
-          <div className="assistant-actions">
+          <div className="assistant-actions assistant-toolbar">
             <select value={memoryChild} onChange={(event) => setMemoryChild(event.target.value)}>
               <option value="">当前孩子</option>
               {data.children.map((child) => (
@@ -1469,17 +1642,25 @@ export default function AssistantPanel() {
               />
               显示已归档
             </label>
-            <button type="button" className="btn" onClick={() => setMemoryDraft(emptyMemory())}>
+            <button
+              type="button"
+              className="btn btn-primary small"
+              onClick={() => setMemoryDraft(emptyMemory())}
+            >
               添加记忆
             </button>
           </div>
-          <p className="assistant-muted">
+          <p className="assistant-hint">
             记忆只保存在本地，用于 AI 决策参考；你可以随时核对、纠正或归档每一条。
           </p>
 
           {memoryDraft && (
-            <div className="settings-card">
-              <strong>{memoryDraft.id ? '编辑记忆' : '添加记忆'}</strong>
+            <Card
+              icon={memoryDraft.id ? '✏️' : '➕'}
+              tone="pink"
+              title={memoryDraft.id ? '编辑记忆' : '添加记忆'}
+              desc="用一句话记录孩子的习惯、偏好或重要事件"
+            >
               <div className="assistant-grid">
                 <label>
                   类型
@@ -1514,14 +1695,18 @@ export default function AssistantPanel() {
                 />
               </label>
               <div className="assistant-actions">
-                <button type="button" className="btn" onClick={saveMemory}>
+                <button type="button" className="btn btn-primary" onClick={saveMemory}>
                   保存
                 </button>
-                <button type="button" className="btn ghost" onClick={() => setMemoryDraft(null)}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setMemoryDraft(null)}
+                >
                   取消
                 </button>
               </div>
-            </div>
+            </Card>
           )}
 
           <div className="assistant-memory-grid">
@@ -1557,14 +1742,14 @@ export default function AssistantPanel() {
                 <div className="assistant-actions">
                   <button
                     type="button"
-                    className="btn ghost"
+                    className="btn btn-ghost small"
                     onClick={() => actions.pinMemory(memory.id, !memory.pinned)}
                   >
                     {memory.pinned ? '取消置顶' : '置顶'}
                   </button>
                   <button
                     type="button"
-                    className="btn ghost"
+                    className="btn btn-ghost small"
                     onClick={() =>
                       setMemoryDraft({
                         id: memory.id,
@@ -1577,7 +1762,11 @@ export default function AssistantPanel() {
                     编辑
                   </button>
                   {memory.status === 'active' && (
-                    <button type="button" className="btn ghost" onClick={() => actions.archiveMemory(memory.id)}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary small"
+                      onClick={() => actions.archiveMemory(memory.id)}
+                    >
                       归档
                     </button>
                   )}
@@ -1585,7 +1774,7 @@ export default function AssistantPanel() {
               </div>
             ))}
             {filteredMemories.length === 0 && (
-              <p className="assistant-muted">还没有记忆，生成总结后会自动沉淀，也可以手动添加。</p>
+              <Empty icon="💡">还没有记忆，生成总结后会自动沉淀，也可以手动添加</Empty>
             )}
           </div>
         </div>
@@ -1593,116 +1782,220 @@ export default function AssistantPanel() {
 
       {sub === 'insights' && (
         <div className="assistant-stack">
-          <div className="settings-card">
-            <h4>AI 工具</h4>
+          <Card
+            icon="🛠️"
+            tone="sky"
+            title="AI 工具"
+            desc="作业与书桌画面会上送模型，需先开启「作品图片上送」"
+          >
             {!desktop && (
               <p className="assistant-note">作业检查、书桌检查与天气提醒仅桌面端可用。</p>
             )}
-            <div className="settings-row">
-              <div>
-                <strong>作业检查</strong>
-                <p>上传作业照片，AI 给出鼓励式批改与改进建议</p>
-              </div>
-            </div>
-            <div className="assistant-actions">
-              <input
-                value={homework.subject}
-                placeholder="学科"
-                onChange={(event) =>
-                  setHomework((draft) => ({ ...draft, subject: event.target.value }))
-                }
-              />
-              <input
-                value={homework.grade}
-                placeholder="年级（可选）"
-                onChange={(event) =>
-                  setHomework((draft) => ({ ...draft, grade: event.target.value }))
-                }
-              />
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={(event) => void pickHomeworkImages(event.target.files)}
-              />
-              <button
-                type="button"
-                className="btn"
-                disabled={!desktop || toolBusy !== ''}
-                onClick={() => void runHomework()}
-              >
-                {toolBusy === 'homework' ? '检查中…' : '开始检查'}
-              </button>
-            </div>
-            <textarea
-              value={homework.note}
-              placeholder="孩子的一句话说明（可选）"
-              onChange={(event) =>
-                setHomework((draft) => ({ ...draft, note: event.target.value }))
-              }
-            />
-            {homework.images.length > 0 && (
-              <p className="assistant-muted">已选择 {homework.images.length} 张图片（最多 2 张）</p>
-            )}
 
-            <div className="settings-row">
-              <div>
-                <strong>书桌检查</strong>
-                <p>从摄像头抓一帧，核对：{assistant.deskCheck.checklist.join('、')}</p>
+            <div className="assistant-tool">
+              <div className="assistant-tool-head">
+                <span className="assistant-card-icon tone-pink">📚</span>
+                <div>
+                  <h5>作业检查</h5>
+                  <p>上传作业照片，AI 给出鼓励式批改与改进建议</p>
+                </div>
+              </div>
+              <div className="assistant-grid">
+                <label>
+                  学科
+                  <input
+                    value={homework.subject}
+                    placeholder="如 语文"
+                    onChange={(event) =>
+                      setHomework((draft) => ({ ...draft, subject: event.target.value }))
+                    }
+                  />
+                </label>
+                <label>
+                  年级（可选）
+                  <input
+                    value={homework.grade}
+                    placeholder="如 二年级"
+                    onChange={(event) =>
+                      setHomework((draft) => ({ ...draft, grade: event.target.value }))
+                    }
+                  />
+                </label>
+                <label>
+                  作业照片（最多 2 张）
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={(event) => void pickHomeworkImages(event.target.files)}
+                  />
+                </label>
+              </div>
+              <textarea
+                rows={2}
+                value={homework.note}
+                placeholder="孩子的一句话说明（可选）"
+                onChange={(event) =>
+                  setHomework((draft) => ({ ...draft, note: event.target.value }))
+                }
+              />
+              <div className="assistant-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!desktop || toolBusy !== ''}
+                  onClick={() => void runHomework()}
+                >
+                  {toolBusy === 'homework' ? '检查中…' : '开始检查'}
+                </button>
+                {homework.images.length > 0 && (
+                  <span className="assistant-hint">已选择 {homework.images.length} 张图片</span>
+                )}
               </div>
             </div>
-            <div className="assistant-actions">
-              <select value={deviceId} onChange={(event) => selectDevice(event.target.value)}>
-                <option value="">选择摄像头</option>
-                {cameraDevices.map((device) => (
-                  <option key={device.id} value={device.id}>
-                    {device.label}
-                  </option>
+
+            <div className="assistant-tool">
+              <div className="assistant-tool-head">
+                <span className="assistant-card-icon tone-mint">🪑</span>
+                <div>
+                  <h5>书桌检查</h5>
+                  <p>从摄像头抓一帧，核对：{assistant.deskCheck.checklist.join('、')}</p>
+                </div>
+              </div>
+              <div className="assistant-actions">
+                <select value={deviceId} onChange={(event) => selectDevice(event.target.value)}>
+                  <option value="">选择摄像头</option>
+                  {allCameras.map((camera) => (
+                    <option key={camera.id} value={camera.id}>
+                      {camera.label}
+                      {camera.source === 'mi' ? '（米家）' : ''}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!desktop || !cameraReady || !deviceId || toolBusy !== ''}
+                  onClick={() => void runDeskCheck()}
+                >
+                  {toolBusy === 'desk' ? '检查中…' : '检查书桌'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setSub('cameras')}
+                >
+                  管理摄像头
+                </button>
+              </div>
+              {!cameraReady && (
+                <p className="assistant-hint">内置 ffmpeg 未就绪，请运行 npm run fetch:ffmpeg</p>
+              )}
+              {allCameras.length === 0 && (
+                <p className="assistant-hint">还没有摄像头，去「摄像头」页获取米家设备或手动添加</p>
+              )}
+            </div>
+
+            <div className="assistant-tool">
+              <div className="assistant-tool-head">
+                <span className="assistant-card-icon tone-sun">🎒</span>
+                <div>
+                  <h5>上学提醒</h5>
+                  <p>
+                    按天气与星期生成书包清单；城市：
+                    {assistant.schoolReminder.city || '未设置'}
+                  </p>
+                </div>
+              </div>
+              <div className="assistant-grid">
+                <label>
+                  提醒时间
+                  <input
+                    type="time"
+                    value={assistant.schoolReminder.time}
+                    disabled={!desktop}
+                    onChange={(event) =>
+                      actions.updateAssistantSettings({
+                        schoolReminder: { ...assistant.schoolReminder, time: event.target.value }
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  城市（用于天气）
+                  <input
+                    defaultValue={assistant.schoolReminder.city}
+                    placeholder="如 杭州"
+                    disabled={!desktop}
+                    onBlur={(event) =>
+                      actions.updateAssistantSettings({
+                        schoolReminder: {
+                          ...assistant.schoolReminder,
+                          city: event.target.value.trim()
+                        }
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  额外清单（用逗号分隔）
+                  <input
+                    defaultValue={assistant.schoolReminder.customItems.join('、')}
+                    placeholder="如 跳绳、美术袋"
+                    disabled={!desktop}
+                    onBlur={(event) =>
+                      actions.updateAssistantSettings({
+                        schoolReminder: {
+                          ...assistant.schoolReminder,
+                          customItems: parseList(event.target.value)
+                        }
+                      })
+                    }
+                  />
+                </label>
+              </div>
+              <div className="assistant-weekdays">
+                {WEEKDAYS.map((label, day) => (
+                  <label key={label}>
+                    <input
+                      type="checkbox"
+                      checked={assistant.schoolReminder.weekdays.includes(day)}
+                      onChange={(event) => {
+                        const current = assistant.schoolReminder.weekdays
+                        const next = event.target.checked
+                          ? [...new Set([...current, day])].sort((a, b) => a - b)
+                          : current.filter((item) => item !== day)
+                        actions.updateAssistantSettings({
+                          schoolReminder: { ...assistant.schoolReminder, weekdays: next }
+                        })
+                      }}
+                    />
+                    周{label}
+                  </label>
                 ))}
-              </select>
-              <button
-                type="button"
-                className="btn"
-                disabled={!desktop || !cameraReady || !deviceId || toolBusy !== ''}
-                onClick={() => void runDeskCheck()}
-              >
-                {toolBusy === 'desk' ? '检查中…' : '检查书桌'}
-              </button>
-            </div>
-            {!cameraReady && (
-              <p className="assistant-muted">内置 ffmpeg 未就绪，请运行 npm run fetch:ffmpeg</p>
-            )}
-            {cameraDevices.length === 0 && (
-              <p className="assistant-muted">还没有摄像头，请在「模型」页添加 RTSP 设备</p>
-            )}
-
-            <div className="settings-row">
-              <div>
-                <strong>上学提醒</strong>
-                <p>
-                  按天气与星期生成书包清单；城市：
-                  {assistant.schoolReminder.city || '未设置'}
-                </p>
+              </div>
+              <div className="assistant-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!desktop || toolBusy !== ''}
+                  onClick={() => void runSchoolReminder()}
+                >
+                  {toolBusy === 'school' ? '生成中…' : '生成今日提醒'}
+                </button>
               </div>
             </div>
-            <div className="assistant-actions">
-              <button
-                type="button"
-                className="btn"
-                disabled={!desktop || toolBusy !== ''}
-                onClick={() => void runSchoolReminder()}
-              >
-                {toolBusy === 'school' ? '生成中…' : '生成今日提醒'}
-              </button>
-            </div>
+
             {!assistant.allowImageToCloud && (
-              <p className="assistant-muted">
+              <p className="assistant-hint">
                 提示：作业图片与书桌画面需要先在「模型」页开启「作品图片上送」
               </p>
             )}
-            {toolMsg && <p className="assistant-muted">{toolMsg}</p>}
-          </div>
-          <div className="assistant-actions">
+            {toolMsg && <p className="assistant-hint">{toolMsg}</p>}
+          </Card>
+
+          <div className="assistant-filter">
+            <strong>成长洞察</strong>
             <select
               value={insightKind}
               onChange={(event) => setInsightKind(event.target.value as InsightKind | 'all')}
@@ -1718,10 +2011,15 @@ export default function AssistantPanel() {
             {filteredInsights.map((insight) => (
               <li key={insight.id} className="assistant-insight-item">
                 <div>
-                  <strong>
-                    {insight.title}
-                    {insight.audience === 'child' ? ' · 给孩子的鼓励' : ''}
-                  </strong>
+                  <div className="assistant-insight-head">
+                    <span className="assistant-insight-kind">
+                      {INSIGHT_KINDS.find((item) => item.key === insight.kind)?.label ?? '洞察'}
+                    </span>
+                    <strong>
+                      {insight.title}
+                      {insight.audience === 'child' ? ' · 给孩子的鼓励' : ''}
+                    </strong>
+                  </div>
                   <p className="assistant-clamp">{insight.content}</p>
                   <p className="assistant-muted">
                     {insight.date}
@@ -1730,14 +2028,18 @@ export default function AssistantPanel() {
                 </div>
                 <div className="assistant-actions">
                   {insight.kind === 'taskPlan' && (
-                    <button type="button" className="btn" onClick={() => adoptIdea(insight)}>
+                    <button
+                      type="button"
+                      className="btn btn-primary small"
+                      onClick={() => adoptIdea(insight)}
+                    >
                       采纳为任务
                     </button>
                   )}
                   {!insight.read && (
                     <button
                       type="button"
-                      className="btn ghost"
+                      className="btn btn-ghost small"
                       onClick={() => actions.markInsightRead(insight.id)}
                     >
                       标为已读
@@ -1745,7 +2047,7 @@ export default function AssistantPanel() {
                   )}
                   <button
                     type="button"
-                    className="btn ghost"
+                    className="btn btn-ghost small"
                     onClick={() => actions.dismissInsight(insight.id)}
                   >
                     忽略
@@ -1754,9 +2056,264 @@ export default function AssistantPanel() {
               </li>
             ))}
             {filteredInsights.length === 0 && (
-              <li className="assistant-muted">还没有洞察，生成总结后会出现在这里</li>
+              <li className="assistant-list-empty">
+                <Empty icon="✨">还没有洞察，生成总结后会出现在这里</Empty>
+              </li>
             )}
           </ul>
+        </div>
+      )}
+
+      {sub === 'cameras' && (
+        <div className="assistant-stack">
+          <Card
+            icon="📷"
+            tone="mint"
+            title="米家摄像头"
+            desc="自动读取已登录米家账号下的摄像头，优先用于书桌检查"
+            actions={
+              <button
+                type="button"
+                className="btn btn-ghost small"
+                onClick={() => void refreshCameras()}
+              >
+                刷新列表
+              </button>
+            }
+          >
+            {miCameraError && <p className="assistant-note">{miCameraError}</p>}
+            {!go2rtcReady && (
+              <p className="assistant-note">
+                内置 go2rtc 缺失，米家摄像头无法直连，请重新安装应用。
+              </p>
+            )}
+            {miCameras.length === 0 ? (
+              <Empty icon="📷">
+                {desktop
+                  ? '还没有获取到米家摄像头，请先在家长中心 → 设置里登录米家账号'
+                  : '摄像头与米家自动获取仅在桌面端可用'}
+              </Empty>
+            ) : (
+              <>
+                {miUsable.length === 0 && (
+                  <Empty icon="📡">当前没有与电脑同网段且在线的摄像头</Empty>
+                )}
+                {miUsable.length > 0 && (
+                  <div className="assistant-camera-grid">
+                    {miUsable.map(renderMiCamera)}
+                  </div>
+                )}
+                {miUnusable.length > 0 && (
+                  <details className="assistant-camera-fold">
+                    <summary>
+                      其他网络 / 离线（{miUnusable.length}）
+                    </summary>
+                    <p className="assistant-hint">
+                      这些摄像头不在电脑所在网段或已离线，本地直连通常不可用。
+                    </p>
+                    <div className="assistant-camera-grid">
+                      {miUnusable.map(renderMiCamera)}
+                    </div>
+                  </details>
+                )}
+              </>
+            )}
+            <p className="assistant-hint">
+              米家摄像头通过内置 go2rtc 走小米本地直连协议，不需要在米家 App 里开启
+              RTSP，也不需要填写密码。只有与电脑处于同一网段且在线的摄像头会显示在列表上方。
+            </p>
+          </Card>
+
+          <Card
+            icon="🔗"
+            tone="sky"
+            title="手动 RTSP 摄像头"
+            desc="米家之外的网络摄像头可以手动添加，密码加密保存在本机"
+            actions={
+              <button type="button" className="btn btn-primary small" onClick={openNewCamera}>
+                添加摄像头
+              </button>
+            }
+          >
+            {cameraDevices.length === 0 ? (
+              <Empty icon="🔗">还没有手动添加的摄像头</Empty>
+            ) : (
+              <div className="assistant-camera-grid">
+                {cameraDevices.map((camera) => (
+                  <div
+                    key={camera.id}
+                    className={`assistant-camera ${deviceId === camera.id ? 'selected' : ''}`}
+                  >
+                    <span className="assistant-camera-icon">📹</span>
+                    <div className="assistant-camera-main">
+                      <strong>{camera.label}</strong>
+                      <p>
+                        {camera.url}
+                        {camera.passwordSet ? ' · 已保存密码' : ''}
+                      </p>
+                      {deviceId === camera.id && (
+                        <div className="assistant-camera-tags">
+                          <span className="assistant-status picked">检查设备</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="assistant-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        onClick={() => selectDevice(camera.id ?? '')}
+                      >
+                        {deviceId === camera.id ? '已选用' : '选用'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary small"
+                        onClick={() => openManualCamera(camera)}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        disabled={!cameraReady || cameraTesting !== ''}
+                        onClick={() => void testCamera(camera.id ?? '', camera.label)}
+                      >
+                        {cameraTesting === camera.id ? '抓拍中…' : '测试画面'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger small"
+                        onClick={() => void removeCamera(camera.id ?? '')}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {cameraForm && (
+              <div className="assistant-tool">
+                <div className="assistant-tool-head">
+                  <span className="assistant-card-icon tone-sky">➕</span>
+                  <div>
+                    <h5>{cameraForm.id ? '编辑摄像头' : '添加摄像头'}</h5>
+                    <p>支持 RTSP / HTTP 抓帧地址，用户名和密码可留空</p>
+                  </div>
+                </div>
+                <div className="assistant-grid">
+                  <label>
+                    名称
+                    <input
+                      value={cameraForm.label}
+                      placeholder="书桌摄像头"
+                      onChange={(event) =>
+                        setCameraForm({ ...cameraForm, label: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    RTSP 地址
+                    <input
+                      value={cameraForm.url}
+                      placeholder="rtsp://192.168.1.10:554/stream1"
+                      onChange={(event) =>
+                        setCameraForm({ ...cameraForm, url: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    用户名（可选）
+                    <input
+                      value={cameraForm.username}
+                      onChange={(event) =>
+                        setCameraForm({ ...cameraForm, username: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    密码（可选）
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      placeholder={cameraForm.passwordSet ? '留空表示保持不变' : '输入密码'}
+                      value={cameraForm.password}
+                      onChange={(event) =>
+                        setCameraForm({ ...cameraForm, password: event.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+                <div className="assistant-actions">
+                  <button type="button" className="btn btn-primary" onClick={() => void saveCamera()}>
+                    保存配置
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setCameraForm(null)}
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            )}
+          </Card>
+
+          <Card
+            icon="🖼️"
+            tone="pink"
+            title="画面测试"
+            desc="抓取一帧确认摄像头可用，画面仅在本机查看"
+          >
+            {cameraPreview ? (
+              <div className="assistant-preview">
+                <div className="assistant-preview-actions">
+                  <strong>{cameraPreview.label}</strong>
+                  <span className={`assistant-status ${cameraPreview.error ? 'off' : ''}`}>
+                    {cameraPreview.error ? '抓拍失败' : '抓拍成功'}
+                  </span>
+                </div>
+                {cameraPreview.image && (
+                  <img src={cameraPreview.image} alt={`${cameraPreview.label} 抓拍画面`} />
+                )}
+                {cameraPreview.error && <p className="assistant-error">{cameraPreview.error}</p>}
+              </div>
+            ) : (
+              <Empty icon="🖼️">在上方点「测试画面」，成功后这里会显示抓拍结果</Empty>
+            )}
+            <p className="assistant-hint">
+              {cameraReady
+                ? 'ffmpeg 已就绪，可以直接抓帧'
+                : '内置 ffmpeg 未就绪，请运行 npm run fetch:ffmpeg，或设置 FFMPEG_PATH'}
+            </p>
+          </Card>
+
+          <Card
+            icon="🧹"
+            tone="sun"
+            title="书桌检查清单"
+            desc="书桌检查时让 AI 核对这些物品是否出现在画面中"
+          >
+            <label className="assistant-field">
+              需要看到的物品（用逗号分隔）
+              <input
+                defaultValue={assistant.deskCheck.checklist.join('、')}
+                disabled={!desktop}
+                onBlur={(event) =>
+                  actions.updateAssistantSettings({
+                    deskCheck: {
+                      ...assistant.deskCheck,
+                      checklist: parseList(event.target.value)
+                    }
+                  })
+                }
+              />
+            </label>
+            <p className="assistant-hint">
+              当前检查设备：{activeCamera ? `${activeCamera.label}（${activeCamera.hint}）` : '未选择'}
+            </p>
+          </Card>
         </div>
       )}
     </section>

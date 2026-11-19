@@ -96,6 +96,10 @@
       {
         "from": "resources/ffmpeg",
         "to": "ffmpeg"
+      },
+      {
+        "from": "resources/go2rtc",
+        "to": "go2rtc"
       }
     ],
     "win": {

@@ -765,16 +765,46 @@ export interface BabyAPI {
   onAssistantOpen: (callback: (payload: { section: 'assistant' }) => void) => () => void
   onAssistantSchool: (callback: (event: { date: string }) => void) => () => void
   cameraListDevices: () => Promise<RtspPublic[]>
+  cameraListMiDevices: () => Promise<MiCameraListResult>
   cameraSaveDevice: (input: RtspSaveInput) => Promise<RtspPublic>
   cameraDeleteDevice: (id: string) => Promise<boolean>
-  cameraCapture: (deviceId: string) => Promise<{
-    ok: boolean
-    path?: string
-    error?: string
-    hasFfmpeg?: boolean
-  }>
+  cameraCapture: (deviceId: string) => Promise<CameraCaptureResult>
   cameraHasFfmpeg: () => Promise<boolean>
   weatherFetch: (city: string) => Promise<WeatherResult>
+}
+
+/** 米家账号下自动发现的摄像头 */
+export interface MiCameraDevice {
+  /** mi:<did>，与手动 RTSP 配置共用同一套抓帧接口 */
+  id: string
+  label: string
+  model: string
+  /** 局域网地址，用于拼出 RTSP 地址 */
+  ip: string
+  online: boolean
+  /** 摄像头是否与电脑处于同一 IPv4 网段，跨网段无法本地直连 */
+  sameNetwork?: boolean
+  /** 默认 RTSP 地址，可在配置中覆盖 */
+  url: string
+  username?: string
+  passwordSet: boolean
+}
+
+export interface MiCameraListResult {
+  ok: boolean
+  devices: MiCameraDevice[]
+  /** 内置 go2rtc 是否可用；缺失时米家摄像头无法直连 */
+  go2rtc?: boolean
+  error?: string
+}
+
+export interface CameraCaptureResult {
+  ok: boolean
+  path?: string
+  /** 抓帧预览（data URL），仅用于界面确认画面 */
+  preview?: string
+  error?: string
+  hasFfmpeg?: boolean
 }
 
 export interface RtspPublic {

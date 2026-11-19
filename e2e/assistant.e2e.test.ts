@@ -96,7 +96,7 @@ async function gotoSubtab(page: Page, label: string): Promise<void> {
 }
 
 describe('智能助手端到端', () => {
-  it('页面骨架：六个子标签可切换，预置提醒与记忆空态可见', async () => {
+  it('页面骨架：七个子标签可切换，预置提醒与记忆空态可见', async () => {
     const { dir, launched } = await startWithAssistantFixture('骨架')
     try {
       const { app, page } = launched
@@ -108,7 +108,7 @@ describe('智能助手端到端', () => {
       await page.getByText('吃维生素 D').waitFor({ state: 'visible', timeout: 15_000 })
       await page.getByText('护眼休息').waitFor({ state: 'visible', timeout: 15_000 })
 
-      const subtabs = ['概览', '模型', '提醒', '任务', '记忆', '洞察']
+      const subtabs = ['概览', '模型', '提醒', '任务', '记忆', '洞察', '摄像头']
       for (const label of subtabs) {
         await gotoSubtab(page, label)
         await page.locator('.assistant-panel').waitFor({ state: 'visible', timeout: 10_000 })
@@ -132,13 +132,13 @@ describe('智能助手端到端', () => {
       // 打开添加弹窗
       await page.locator('.assistant-actions button').filter({ hasText: '添加记忆' }).click()
       await page
-        .locator('.assistant-panel .settings-card strong')
+        .locator('.assistant-panel .assistant-card h4')
         .filter({ hasText: /添加记忆|编辑记忆/ })
         .waitFor({ state: 'visible', timeout: 10_000 })
       await page.waitForTimeout(200)
 
       // 类型：兴趣
-      let form = page.locator('.assistant-panel .settings-card').filter({ hasText: '添加记忆' })
+      let form = page.locator('.assistant-panel .assistant-card').filter({ hasText: '添加记忆' })
       await form.locator('.assistant-grid select').selectOption('interest')
 
       // 标签
@@ -171,7 +171,7 @@ describe('智能助手端到端', () => {
         .click()
       await page.waitForTimeout(200)
       // 重新定位编辑表单（标题为「编辑记忆」）
-      form = page.locator('.assistant-panel .settings-card').filter({ hasText: '编辑记忆' })
+      form = page.locator('.assistant-panel .assistant-card').filter({ hasText: '编辑记忆' })
       await form.locator('.assistant-field textarea').fill('小满最喜欢霸王龙')
       await page.getByRole('button', { name: '保存' }).last().click()
       await settle(page)
@@ -593,7 +593,7 @@ describe('智能助手端到端', () => {
     }
   })
 
-  it('阶段二设置：模型页提供上学提醒、书桌清单与摄像头配置', async () => {
+  it('阶段二设置：模型页配置模型，洞察页配置上学提醒，摄像头页管理设备', async () => {
     const dir = await makeUserDataDir()
     const data = await loadFixture()
     data.schemaVersion = 15
@@ -628,17 +628,29 @@ describe('智能助手端到端', () => {
       await waitForHome(page)
       await openParentPanel(page)
       await gotoAssistant(page)
-      await gotoSubtab(page, '模型')
 
-      const card = page.locator('.settings-card').filter({ hasText: '上学提醒' })
-      await card.waitFor({ state: 'visible', timeout: 15_000 })
-      expect(await card.locator('input[type="time"]').first().inputValue()).toBe('07:20')
-      await card.getByText('书桌检查').waitFor({ state: 'visible', timeout: 5_000 })
-      await card.getByPlaceholder('书桌摄像头').waitFor({ state: 'visible', timeout: 5_000 })
-      await card.getByRole('button', { name: '添加摄像头' }).waitFor({
-        state: 'visible',
-        timeout: 5_000
-      })
+      // 模型页只负责模型配置
+      await gotoSubtab(page, '模型')
+      const modelCard = page.locator('.settings-card').filter({ hasText: '添加模型配置' })
+      await modelCard.waitFor({ state: 'visible', timeout: 15_000 })
+
+      // 上学提醒设置移到洞察页的 AI 工具
+      await gotoSubtab(page, '洞察')
+      const toolsCard = page.locator('.settings-card').filter({ hasText: 'AI 工具' })
+      await toolsCard.waitFor({ state: 'visible', timeout: 15_000 })
+      await toolsCard.getByText('上学提醒').waitFor({ state: 'visible', timeout: 5_000 })
+      expect(await toolsCard.locator('input[type="time"]').first().inputValue()).toBe('07:20')
+
+      // 摄像头页统一管理米家与手动设备
+      await gotoSubtab(page, '摄像头')
+      const cameraCard = page.locator('.settings-card').filter({ hasText: '书桌检查清单' })
+      await cameraCard.waitFor({ state: 'visible', timeout: 15_000 })
+      await cameraCard.getByText('需要看到的物品').waitFor({ state: 'visible', timeout: 5_000 })
+      await page
+        .locator('.settings-card')
+        .filter({ hasText: '手动 RTSP 摄像头' })
+        .getByRole('button', { name: '添加摄像头' })
+        .waitFor({ state: 'visible', timeout: 5_000 })
 
       await closeApp(app)
     } finally {

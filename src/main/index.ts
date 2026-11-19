@@ -31,8 +31,10 @@ import {
   deleteDevice,
   hasFfmpeg,
   listDevices,
+  listMiCameras,
   saveDevice
 } from './camera/rtsp'
+import { isGo2rtcAvailable, stopGo2rtc } from './camera/go2rtc'
 
 const HIDDEN_ARG = '--hidden'
 const LOGIN_ITEM_NAME = 'GrowBuddy'
@@ -131,6 +133,7 @@ if (!gotLock) {
     shutdownAssistant()
     shutdownAi()
     shutdownMi()
+    stopGo2rtc()
     closeDatabase()
   })
 
@@ -711,6 +714,15 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('camera:list', () => listDevices(app.getPath('userData')))
+  ipcMain.handle('camera:list-mi', async () => {
+    try {
+      const devices = await listMiCameras(app.getPath('userData'))
+      return { ok: true, devices, go2rtc: isGo2rtcAvailable() }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '获取米家摄像头失败'
+      return { ok: false, devices: [], go2rtc: isGo2rtcAvailable(), error: message }
+    }
+  })
   ipcMain.handle('camera:save', (_event, input: RtspSaveInput) =>
     saveDevice(app.getPath('userData'), input)
   )

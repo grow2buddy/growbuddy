@@ -176,6 +176,7 @@ function createBridge(): BabyAPI {
     onAssistantOpen: emptyUnsubscribe,
     onAssistantSchool: emptyUnsubscribe,
     cameraListDevices: async () => [],
+    cameraListMiDevices: async () => ({ ok: true, devices: [], go2rtc: false }),
     cameraSaveDevice: async (input) => ({
       id: input.id ?? 'mock',
       label: input.label,

@@ -8,6 +8,8 @@ import type {
   AssistantDigestScope,
   AssistantReminderEvent,
   BabyAPI,
+  CameraCaptureResult,
+  MiCameraListResult,
   MiState,
   RendererErrorReport,
   RtspPublic,
@@ -100,16 +102,13 @@ const api: BabyAPI = {
     return () => ipcRenderer.removeListener('assistant:school', listener)
   },
   cameraListDevices: () => ipcRenderer.invoke('camera:list') as Promise<RtspPublic[]>,
+  cameraListMiDevices: () =>
+    ipcRenderer.invoke('camera:list-mi') as Promise<MiCameraListResult>,
   cameraSaveDevice: (input: RtspSaveInput) =>
     ipcRenderer.invoke('camera:save', input) as Promise<RtspPublic>,
   cameraDeleteDevice: (id: string) => ipcRenderer.invoke('camera:delete', id) as Promise<boolean>,
   cameraCapture: (deviceId: string) =>
-    ipcRenderer.invoke('camera:capture', deviceId) as Promise<{
-      ok: boolean
-      path?: string
-      error?: string
-      hasFfmpeg?: boolean
-    }>,
+    ipcRenderer.invoke('camera:capture', deviceId) as Promise<CameraCaptureResult>,
   cameraHasFfmpeg: () => ipcRenderer.invoke('camera:has-ffmpeg') as Promise<boolean>,
   weatherFetch: (city: string) => ipcRenderer.invoke('weather:fetch', city) as Promise<WeatherResult>,
   enterDisplayMode: () => {
