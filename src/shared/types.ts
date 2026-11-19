@@ -770,6 +770,8 @@ export interface BabyAPI {
   cameraDeleteDevice: (id: string) => Promise<boolean>
   cameraCapture: (deviceId: string) => Promise<CameraCaptureResult>
   cameraHasFfmpeg: () => Promise<boolean>
+  cameraFirewallStatus: () => Promise<CameraFirewallStatus>
+  cameraAuthorizeFirewall: () => Promise<CameraFirewallAuthorizeResult>
   weatherFetch: (city: string) => Promise<WeatherResult>
 }
 
@@ -805,6 +807,16 @@ export interface CameraCaptureResult {
   preview?: string
   error?: string
   hasFfmpeg?: boolean
+}
+
+/** 摄像头本机取流的防火墙授权状态 */
+export type CameraFirewallStatus = 'granted' | 'missing' | 'unsupported'
+
+export interface CameraFirewallAuthorizeResult {
+  ok: boolean
+  /** 用户在 UAC 弹窗里点了「否」 */
+  canceled?: boolean
+  error?: string
 }
 
 export interface RtspPublic {

@@ -15,7 +15,7 @@ import { randomUUID } from 'crypto'
 import { app, safeStorage } from 'electron'
 import type { CameraCaptureResult, MiCameraDevice } from '../../shared/types'
 import { listIotDevices } from '../mi/tv'
-import { ensureMiStream, go2rtcBinaryPath, go2rtcLastError } from './go2rtc'
+import { ensureMiStream, go2rtcLastError } from './go2rtc'
 
 const execFileAsync = promisify(execFile)
 
@@ -359,7 +359,7 @@ export async function captureFrame(
     // 局域网握手超时最常见的原因是 Windows 防火墙未放行 go2rtc 的入站 UDP
     const firewallHint =
       isMi && /i\/o timeout/i.test(localError)
-        ? `若为首次使用，请在 Windows 防火墙中允许 ${go2rtcBinaryPath()} 的入站连接。`
+        ? '若为首次使用，请到「智能助手 → 摄像头」点「启用摄像头直连」完成一次 Windows 授权。'
         : ''
     return {
       ok: false,

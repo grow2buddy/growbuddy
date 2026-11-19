@@ -192,6 +192,11 @@ function createBridge(): BabyAPI {
       hasFfmpeg: false
     }),
     cameraHasFfmpeg: async () => false,
+    cameraFirewallStatus: async () => 'unsupported' as const,
+    cameraAuthorizeFirewall: async () => ({
+      ok: false,
+      error: 'Android 平板端暂不支持摄像头防火墙授权'
+    }),
     weatherFetch: async () => ({
       ok: false,
       error: 'Android 平板端暂不支持天气查询'

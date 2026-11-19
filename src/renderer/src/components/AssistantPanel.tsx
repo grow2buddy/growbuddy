@@ -3,6 +3,7 @@ import type {
   AssistantReminder,
   AssistantTask,
   AiProviderPublic,
+  CameraFirewallStatus,
   Insight,
   InsightKind,
   MemoryItem,
@@ -12,6 +13,7 @@ import type {
   TaskSchedule,
   TaskScheduleType
 } from '@shared/types'
+import Modal from './Modal'
 import { useApp } from '../store'
 import { memoryKindLabel } from '@shared/ai/memory'
 import { AI_PROVIDER_PRESETS, findProviderPreset } from '@shared/ai/providers'
@@ -207,6 +209,9 @@ export default function AssistantPanel() {
   const [miCameras, setMiCameras] = useState<MiCameraDevice[]>([])
   const [miCameraError, setMiCameraError] = useState('')
   const [go2rtcReady, setGo2rtcReady] = useState(true)
+  const [firewallStatus, setFirewallStatus] = useState<CameraFirewallStatus>('unsupported')
+  const [firewallTipOpen, setFirewallTipOpen] = useState(false)
+  const [firewallBusy, setFirewallBusy] = useState(false)
   const [cameraReady, setCameraReady] = useState(false)
   const [deviceId, setDeviceId] = useState(data?.settings.assistant?.deskCheck?.deviceId ?? '')
   const [cameraForm, setCameraForm] = useState<CameraForm | null>(null)
@@ -243,17 +248,19 @@ export default function AssistantPanel() {
     const api = window.babyAPI
     if (!api) return { manual: [], mi: [] }
     try {
-      const [manual, mi, ready] = await Promise.all([
+      const [manual, mi, ready, firewall] = await Promise.all([
         api.cameraListDevices?.() ?? Promise.resolve([]),
         api.cameraListMiDevices?.() ??
           Promise.resolve({ ok: true, devices: [] as MiCameraDevice[] }),
-        api.cameraHasFfmpeg?.() ?? Promise.resolve(false)
+        api.cameraHasFfmpeg?.() ?? Promise.resolve(false),
+        api.cameraFirewallStatus?.() ?? Promise.resolve('unsupported' as CameraFirewallStatus)
       ])
       setCameraDevices(manual)
       setMiCameras(mi.devices ?? [])
       setMiCameraError(mi.ok ? '' : mi.error ?? '获取米家摄像头失败')
       setGo2rtcReady(mi.go2rtc !== false)
       setCameraReady(Boolean(ready))
+      setFirewallStatus(firewall)
       return { manual, mi: mi.devices ?? [] }
     } catch {
       setCameraDevices([])
@@ -544,6 +551,31 @@ export default function AssistantPanel() {
     await api.cameraDeleteDevice(id)
     await refreshCameras()
     if (deviceId === id) selectDevice('')
+  }
+
+  const authorizeCamera = async (): Promise<void> => {
+    const api = window.babyAPI
+    if (!api?.cameraAuthorizeFirewall) {
+      actions.showToast('当前环境不支持摄像头授权')
+      return
+    }
+    setFirewallBusy(true)
+    try {
+      const result = await api.cameraAuthorizeFirewall()
+      if (result.ok) {
+        setFirewallStatus('granted')
+        setFirewallTipOpen(false)
+        actions.showToast('摄像头已启用，可以测试画面了')
+        return
+      }
+      if (result.canceled) {
+        actions.showToast('已取消授权，需要时再点「启用摄像头直连」')
+        return
+      }
+      actions.showToast(result.error ?? '授权失败，请稍后重试')
+    } finally {
+      setFirewallBusy(false)
+    }
   }
 
   const testCamera = async (id: string, label: string): Promise<void> => {
@@ -2066,6 +2098,39 @@ export default function AssistantPanel() {
 
       {sub === 'cameras' && (
         <div className="assistant-stack">
+          {desktop && (
+            <Card
+              icon="🛡️"
+              tone="sun"
+              title="摄像头访问授权"
+              desc="米家摄像头需要 Windows 放行本机取流组件，画面才能在局域网内回传"
+              actions={
+                firewallStatus === 'granted' ? (
+                  <span className="assistant-status">已授权</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary small"
+                    disabled={firewallBusy || !go2rtcReady}
+                    onClick={() => setFirewallTipOpen(true)}
+                  >
+                    启用摄像头直连
+                  </button>
+                )
+              }
+            >
+              {firewallStatus === 'granted' ? (
+                <p className="assistant-hint">
+                  已放行本机取流组件，选择摄像头后即可测试画面或用于书桌检查。
+                </p>
+              ) : (
+                <p className="assistant-hint">
+                  首次启用会弹出一次 Windows 管理员授权，只用于允许本机的 go2rtc
+                  接收摄像头画面；授权一次长期有效，不会重复打扰。
+                </p>
+              )}
+            </Card>
+          )}
           <Card
             icon="📷"
             tone="mint"
@@ -2314,6 +2379,50 @@ export default function AssistantPanel() {
               当前检查设备：{activeCamera ? `${activeCamera.label}（${activeCamera.hint}）` : '未选择'}
             </p>
           </Card>
+
+          {firewallTipOpen && (
+            <Modal
+              title="启用摄像头前的温馨提示"
+              onClose={() => {
+                if (!firewallBusy) setFirewallTipOpen(false)
+              }}
+              footer={
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={firewallBusy}
+                    onClick={() => setFirewallTipOpen(false)}
+                  >
+                    暂不启用
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={firewallBusy}
+                    onClick={() => void authorizeCamera()}
+                  >
+                    {firewallBusy ? '等待授权…' : '去授权'}
+                  </button>
+                </>
+              }
+            >
+              <div className="firewall-tip">
+                <p>
+                  为了让米家摄像头通过家里的 Wi-Fi 把画面传到这台电脑，需要放行内置的取流组件
+                  go2rtc。
+                </p>
+                <ul>
+                  <li>点「去授权」后，Windows 会弹出「用户账户控制」窗口，请选择「是」。</li>
+                  <li>只需授权一次，之后测试画面和书桌检查都不会再弹窗。</li>
+                  <li>
+                    规则只允许摄像头画面进入本机，不会把画面发送到外网，抓拍记录也只保存在本地。
+                  </li>
+                  <li>如果这次点了「否」，随时可以回来重新授权。</li>
+                </ul>
+              </div>
+            </Modal>
+          )}
         </div>
       )}
     </section>

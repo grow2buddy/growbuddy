@@ -3428,21 +3428,12 @@ export default function ParentPanel({
               </select>
             </div>
           )}
-          <p className="form-hint">
+          <p className="form-hint activity-type-hint">
             {activityDraft.type === 'work'
               ? '作品型打卡需要填写“今天做了什么”，图片可选（最多 3 张）；不计入屏幕时间，也不与屏幕时间券扣减相关。'
               : '行为型打卡点一下卡片即可完成，适合阅读、运动、习惯、家务和才艺练习。'}
           </p>
           <div className="form-row">
-            <div className="form-field">
-              <label>图标</label>
-              <input
-                className="emoji-input"
-                value={activityDraft.emoji}
-                maxLength={4}
-                onChange={(e) => setActivityDraft({ ...activityDraft, emoji: e.target.value })}
-              />
-            </div>
             <div className="form-field">
               <label>分类</label>
               <select
@@ -3470,23 +3461,48 @@ export default function ParentPanel({
             </div>
           </div>
           <div className="form-field">
-            <label className="checkbox-row">
+            <label>图标</label>
+            <div className="icon-picker">
               <input
-                type="checkbox"
-                data-testid="activity-required"
-                checked={Boolean(activityDraft.required)}
-                onChange={(e) =>
-                  setActivityDraft({
-                    ...activityDraft,
-                    required: e.target.checked,
-                    requiredDays: e.target.checked ? activityDraft.requiredDays ?? 'everyday' : undefined,
-                    penalty: e.target.checked ? activityDraft.penalty ?? 1 : undefined
-                  })
-                }
+                className="emoji-input icon-preview"
+                value={activityDraft.emoji}
+                maxLength={4}
+                aria-label="当前图标"
+                onChange={(e) => setActivityDraft({ ...activityDraft, emoji: e.target.value })}
               />
-              必打卡（未完成自动扣减勋章）
-            </label>
+              <div className="emoji-row">
+                {ACTIVITY_EMOJIS.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={`emoji-chip ${activityDraft.emoji === item ? 'active' : ''}`}
+                    onClick={() => setActivityDraft({ ...activityDraft, emoji: item })}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
+          <label className={`required-toggle ${activityDraft.required ? 'on' : ''}`}>
+            <span className="required-toggle-text">
+              <strong>必打卡</strong>
+              <em>未完成自动扣减勋章</em>
+            </span>
+            <input
+              type="checkbox"
+              data-testid="activity-required"
+              checked={Boolean(activityDraft.required)}
+              onChange={(e) =>
+                setActivityDraft({
+                  ...activityDraft,
+                  required: e.target.checked,
+                  requiredDays: e.target.checked ? activityDraft.requiredDays ?? 'everyday' : undefined,
+                  penalty: e.target.checked ? activityDraft.penalty ?? 1 : undefined
+                })
+              }
+            />
+          </label>
           {activityDraft.required && (
             <div className="form-row">
               <div className="form-field">
@@ -3528,18 +3544,6 @@ export default function ParentPanel({
               必打卡从今天开始生效，漏打会在第二天自动扣减勋章，余额可以为负；家长补记当天打卡会自动退回。
             </p>
           )}
-          <div className="emoji-row">
-            {ACTIVITY_EMOJIS.map((item) => (
-              <button
-                key={item}
-                type="button"
-                className="emoji-chip"
-                onClick={() => setActivityDraft({ ...activityDraft, emoji: item })}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
         </Modal>
       )}
 

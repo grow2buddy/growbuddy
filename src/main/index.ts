@@ -35,6 +35,7 @@ import {
   saveDevice
 } from './camera/rtsp'
 import { isGo2rtcAvailable, stopGo2rtc } from './camera/go2rtc'
+import { authorizeCameraFirewall, getCameraFirewallStatus } from './camera/firewall'
 
 const HIDDEN_ARG = '--hidden'
 const LOGIN_ITEM_NAME = 'GrowBuddy'
@@ -742,6 +743,14 @@ function registerIpc(): void {
     }
   })
   ipcMain.handle('camera:has-ffmpeg', () => hasFfmpeg())
+  ipcMain.handle('camera:firewall-status', () => getCameraFirewallStatus())
+  ipcMain.handle('camera:firewall-authorize', async () => {
+    const result = await authorizeCameraFirewall()
+    if (!result.ok) {
+      logger.warn('摄像头防火墙授权未完成', result.canceled ? '用户取消' : result.error ?? '未知原因')
+    }
+    return result
+  })
 
   ipcMain.handle('weather:fetch', async (_event, city: string) => {
     try {

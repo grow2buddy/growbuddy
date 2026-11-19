@@ -9,6 +9,8 @@ import type {
   AssistantReminderEvent,
   BabyAPI,
   CameraCaptureResult,
+  CameraFirewallAuthorizeResult,
+  CameraFirewallStatus,
   MiCameraListResult,
   MiState,
   RendererErrorReport,
@@ -110,6 +112,10 @@ const api: BabyAPI = {
   cameraCapture: (deviceId: string) =>
     ipcRenderer.invoke('camera:capture', deviceId) as Promise<CameraCaptureResult>,
   cameraHasFfmpeg: () => ipcRenderer.invoke('camera:has-ffmpeg') as Promise<boolean>,
+  cameraFirewallStatus: () =>
+    ipcRenderer.invoke('camera:firewall-status') as Promise<CameraFirewallStatus>,
+  cameraAuthorizeFirewall: () =>
+    ipcRenderer.invoke('camera:firewall-authorize') as Promise<CameraFirewallAuthorizeResult>,
   weatherFetch: (city: string) => ipcRenderer.invoke('weather:fetch', city) as Promise<WeatherResult>,
   enterDisplayMode: () => {
     ipcRenderer.send('display:enter')
