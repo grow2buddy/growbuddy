@@ -36,6 +36,7 @@ import {
   REWARD_EMOJIS,
   STOCK_RESET_LABEL,
   RULE_TYPE_LABEL,
+  REQUIRED_DAY_LABEL,
   TIER_MEDALS,
   TIER_ORDER,
   TIMER_EMOJIS,
@@ -44,6 +45,7 @@ import {
   rewardCategoryOf
 } from '../lib/constants'
 import { addDays, dateKey, formatCN, monthKey, pad2, timeLabel, todayKey, uid, weekdayCN } from '../lib/date'
+import { normalizePenalty } from '../lib/penalties'
 import {
   formatMoneyCN,
   groupLedgerByDate,
@@ -557,7 +559,8 @@ export default function ParentPanel({
       ...activityDraft,
       id: activityDraft.id || uid('act'),
       name: activityDraft.name.trim(),
-      weeklyGoal
+      weeklyGoal,
+      penalty: activityDraft.required ? normalizePenalty(activityDraft.penalty) : undefined
     })
     if (weeklyGoal !== requestedGoal) {
       actions.showToast(`每周目标需在 1～21 次之间，已调整为 ${weeklyGoal} 次`)
@@ -1435,7 +1438,13 @@ export default function ParentPanel({
                 <button type="button" className="icon-btn" onClick={() => setDate(addDays(date, -1))} aria-label="前一天">
                   ‹
                 </button>
-                <input type="date" value={date} max={isoToday} onChange={(e) => setDate(e.target.value || isoToday)} />
+                <input
+                  type="date"
+                  data-testid="checkin-date"
+                  value={date}
+                  max={isoToday}
+                  onChange={(e) => setDate(e.target.value || isoToday)}
+                />
                 <button
                   type="button"
                   className="icon-btn"
@@ -1472,6 +1481,11 @@ export default function ParentPanel({
                             记账 · {LEDGER_DIRECTIONS[activity.ledgerTrigger].label}
                           </span>
                         )}
+                        {activity.required && (
+                          <span className="work-type-tag required-type-tag">
+                            必打卡 · 漏打扣 {activity.penalty ?? 1} 枚
+                          </span>
+                        )}
                       </strong>
                       <span>
                         {CATEGORIES[activity.category].label} · {ACTIVITY_TYPE_LABEL[activity.type]}
@@ -1486,6 +1500,7 @@ export default function ParentPanel({
                         <button
                           type="button"
                           className="btn btn-ghost small"
+                          data-testid={`checkin-action-${activity.id}`}
                           onClick={() => {
                             const extra = record.images?.length ? '作品图片会一起清理。' : ''
                             if (
@@ -1504,6 +1519,7 @@ export default function ParentPanel({
                       <button
                         type="button"
                         className="btn btn-secondary small"
+                        data-testid={`checkin-action-${activity.id}`}
                         onClick={() => {
                           if (activity.type === 'work') {
                             setWorkDraft(activity)
@@ -1733,6 +1749,12 @@ export default function ParentPanel({
                           记账 · {LEDGER_DIRECTIONS[activity.ledgerTrigger].label}
                         </span>
                       )}
+                      {activity.required && (
+                        <span className="work-type-tag required-type-tag">
+                          必打卡 · {REQUIRED_DAY_LABEL[activity.requiredDays ?? 'everyday']} · 漏打扣{' '}
+                          {activity.penalty ?? 1} 枚
+                        </span>
+                      )}
                     </strong>
                     <span>
                       {CATEGORIES[activity.category].label} · {ACTIVITY_TYPE_LABEL[activity.type]} · 每周目标{' '}
@@ -1741,7 +1763,12 @@ export default function ParentPanel({
                     </span>
                   </div>
                   <div className="manage-actions">
-                    <button type="button" className="btn btn-ghost small" onClick={() => setActivityDraft(activity)}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost small"
+                      data-testid={`edit-activity-${activity.id}`}
+                      onClick={() => setActivityDraft(activity)}
+                    >
                       编辑
                     </button>
                     <button
@@ -2203,7 +2230,7 @@ export default function ParentPanel({
                 </button>
               </div>
               <p className="form-hint">
-                当前余额 {medalStats.balance} 枚，扣减不能超过余额。此操作在家长 PIN 验证后可进入。
+                当前余额 {medalStats.balance} 枚，手动扣减不能超过余额。必打卡漏打由系统自动扣减，允许扣成负数；家长补记后会自动退回。此操作在家长 PIN 验证后可进入。
               </p>
             </div>
 
@@ -2211,7 +2238,7 @@ export default function ParentPanel({
             {adjustments.length === 0 ? (
               <div className="empty-card">还没有勋章调整记录。孩子可以在勋章墙看到这里的每一次调整。</div>
             ) : (
-              <ul className="adjust-list">
+              <ul className="adjust-list" data-testid="adjust-list">
                 {adjustments.map((item) => (
                   <li key={item.id} className="adjust-item">
                     <span className={`adjust-amount ${item.amount > 0 ? 'plus' : 'minus'}`}>
@@ -2220,7 +2247,12 @@ export default function ParentPanel({
                     <div className="adjust-body">
                       <strong>{item.reason}</strong>
                       <span>
-                        {formatCN(dateKey(new Date(item.at)))} {timeLabel(item.at)} · 操作人：家长
+                        {formatCN(item.date ?? dateKey(new Date(item.at)))} {timeLabel(item.at)} ·{' '}
+                        {item.by === 'system'
+                          ? item.amount >= 0
+                            ? '补卡自动退回'
+                            : '漏打自动扣减'
+                          : '操作人：家长'}
                       </span>
                     </div>
                     <span className="adjust-child">{activeChild.avatar}</span>
@@ -3335,7 +3367,12 @@ export default function ParentPanel({
               <button type="button" className="btn btn-ghost" onClick={() => setActivityDraft(null)}>
                 取消
               </button>
-              <button type="button" className="btn btn-primary" onClick={saveActivityDraft}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-testid="activity-save"
+                onClick={saveActivityDraft}
+              >
                 保存
               </button>
             </>
@@ -3432,6 +3469,65 @@ export default function ParentPanel({
               />
             </div>
           </div>
+          <div className="form-field">
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                data-testid="activity-required"
+                checked={Boolean(activityDraft.required)}
+                onChange={(e) =>
+                  setActivityDraft({
+                    ...activityDraft,
+                    required: e.target.checked,
+                    requiredDays: e.target.checked ? activityDraft.requiredDays ?? 'everyday' : undefined,
+                    penalty: e.target.checked ? activityDraft.penalty ?? 1 : undefined
+                  })
+                }
+              />
+              必打卡（未完成自动扣减勋章）
+            </label>
+          </div>
+          {activityDraft.required && (
+            <div className="form-row">
+              <div className="form-field">
+                <label>必打卡日</label>
+                <select
+                  data-testid="activity-required-days"
+                  value={activityDraft.requiredDays ?? 'everyday'}
+                  onChange={(e) =>
+                    setActivityDraft({
+                      ...activityDraft,
+                      requiredDays: e.target.value as Activity['requiredDays']
+                    })
+                  }
+                >
+                  {Object.entries(REQUIRED_DAY_LABEL).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-field">
+                <label>每次扣减勋章</label>
+                <input
+                  type="number"
+                  data-testid="activity-penalty"
+                  min={1}
+                  max={99}
+                  value={activityDraft.penalty ?? 1}
+                  onChange={(e) =>
+                    setActivityDraft({ ...activityDraft, penalty: Number(e.target.value) })
+                  }
+                />
+              </div>
+            </div>
+          )}
+          {activityDraft.required && (
+            <p className="form-hint">
+              必打卡从今天开始生效，漏打会在第二天自动扣减勋章，余额可以为负；家长补记当天打卡会自动退回。
+            </p>
+          )}
           <div className="emoji-row">
             {ACTIVITY_EMOJIS.map((item) => (
               <button

@@ -226,6 +226,11 @@ export default function KidHome({
                   </div>
                   {isWork && <span className="task-work-tag">作品任务 · 不计屏幕时间</span>}
                   {isLedger && <span className="task-work-tag ledger-task-tag">记账项目</span>}
+                  {activity.required && (
+                    <span className="task-work-tag required-task-tag">
+                      必打卡 · 漏打扣 {activity.penalty ?? 1} 枚
+                    </span>
+                  )}
                   <span className="task-action">
                     {done ? '✓ 今天完成啦' : isLedger ? '记一笔 · 自动打卡' : isWork ? '记录作品 +1' : '打卡 +1'}
                   </span>

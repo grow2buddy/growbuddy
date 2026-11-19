@@ -1532,6 +1532,13 @@ ol {
   margin-top: 4px;
 }
 
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
 .form-value {
   display: inline-flex;
   align-items: center;
@@ -3974,6 +3981,16 @@ ol {
   font-size: 10.5px;
   font-weight: 800;
   vertical-align: 1px;
+}
+
+.work-type-tag.required-type-tag {
+  background: rgba(255, 107, 129, 0.16);
+  color: #d6455f;
+}
+
+.task-work-tag.required-task-tag {
+  background: rgba(255, 107, 129, 0.16);
+  color: #d6455f;
 }
 
 .home-works-row {

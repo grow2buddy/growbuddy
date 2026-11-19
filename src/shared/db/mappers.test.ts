@@ -5,7 +5,21 @@ import { buildDeleteSql, buildUpsertSql, decodeRow, diffIds, encodeRow } from '.
 /** 与 types.ts 一一对应的列期望值：将来实体加字段却忘了加列，这里会失败 */
 const EXPECTED_COLUMNS: Record<string, string[]> = {
   children: ['id', 'name', 'avatar', 'color', 'createdAt', 'stage'],
-  activities: ['id', 'name', 'emoji', 'category', 'type', 'group', 'weeklyGoal', 'ledgerTrigger', 'archived'],
+  activities: [
+    'id',
+    'name',
+    'emoji',
+    'category',
+    'type',
+    'group',
+    'weeklyGoal',
+    'ledgerTrigger',
+    'required',
+    'requiredDays',
+    'penalty',
+    'requiredSince',
+    'archived'
+  ],
   goals: [
     'id',
     'childId',
@@ -82,7 +96,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'actionError'
   ],
   timerPresets: ['id', 'title', 'emoji', 'minutes', 'action'],
-  medalAdjustments: ['id', 'childId', 'amount', 'reason', 'at', 'by'],
+  medalAdjustments: ['id', 'childId', 'amount', 'reason', 'at', 'by', 'activityId', 'date', 'kind', 'refundOf'],
   badgeRounds: ['id', 'childId', 'ruleId', 'round', 'baseline', 'at'],
   epicEnrollments: [
     'id',

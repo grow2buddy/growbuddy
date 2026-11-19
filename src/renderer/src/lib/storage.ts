@@ -10,7 +10,9 @@ import type {
   WorkImage
 } from '@shared/types'
 import { deviceEmoji, rewardCategoryOf } from './constants'
+import { todayKey } from './date'
 import { isAndroid } from './native'
+import { normalizePenalty } from './penalties'
 import {
   DEFAULT_REWARDS,
   DEFAULT_RULES,
@@ -495,6 +497,7 @@ export function normalizeData(input: AppData): AppData {
   const legacyIceCream = version < 11
   const activities: Activity[] = (input.activities ?? []).map((activity) => {
     const type = activity.type ?? 'behavior'
+    const required = Boolean(activity.required)
     return {
       ...activity,
       category: activity.category ?? 'reading',
@@ -506,7 +509,15 @@ export function normalizeData(input: AppData): AppData {
       ledgerTrigger:
         activity.ledgerTrigger === 'income' || activity.ledgerTrigger === 'expense'
           ? activity.ledgerTrigger
-          : undefined
+          : undefined,
+      required,
+      requiredDays: required
+        ? activity.requiredDays === 'school' || activity.requiredDays === 'holiday'
+          ? activity.requiredDays
+          : 'everyday'
+        : undefined,
+      penalty: required ? normalizePenalty(activity.penalty) : undefined,
+      requiredSince: required ? activity.requiredSince ?? todayKey() : undefined
     }
   })
   if (legacyWork) {

@@ -79,7 +79,7 @@ export function dailySummaryOf(data: AppData, childId: string, date: string): Da
   )
   const medals = awards.reduce((sum, award) => sum + (award.medals ?? 1), 0)
   const adjustments = data.medalAdjustments.filter(
-    (item) => item.childId === childId && dateKey(new Date(item.at)) === date
+    (item) => item.childId === childId && (item.date ?? dateKey(new Date(item.at))) === date
   )
 
   const goals = data.goals ?? []

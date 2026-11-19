@@ -54,6 +54,7 @@ import { nowISO, todayKey, uid } from './lib/date'
 import { findLedgerTriggerActivity } from './lib/ledger'
 import { goalCoversDate, pushGoalProgress } from './lib/goals'
 import { mergeHabitTemplate } from './lib/habitTemplate'
+import { normalizePenalty, settleRequiredPenalties } from './lib/penalties'
 import {
   isRewardDayBlocked,
   isRewardSeasonBlocked,
@@ -291,9 +292,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<string | null>(null)
   const dataRef = useRef<AppData | null>(null)
 
+  // 所有写入都先结算必打卡漏打，保证扣减/退回只发生一次
   const commit = useCallback((next: AppData) => {
-    dataRef.current = next
-    setData(next)
+    const settled = settleRequiredPenalties(next)
+    dataRef.current = settled.data
+    setData(settled.data)
+    if (settled.penalties.length > 0) {
+      const total = settled.penalties.reduce((sum, item) => sum + Math.abs(item.amount), 0)
+      setToast(`必打卡未完成 ${settled.penalties.length} 项，自动扣减 ${total} 枚勋章`)
+    } else if (settled.refunds.length > 0) {
+      const total = settled.refunds.reduce((sum, item) => sum + item.amount, 0)
+      setToast(`补记打卡成功，退回 ${total} 枚勋章`)
+    }
   }, [])
 
   useEffect(() => {
@@ -302,14 +312,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const stored = await loadData()
       if (!alive) return
       const initial = stored ? normalizeData(stored) : createSeedData()
-      dataRef.current = initial
-      setData(initial)
+      commit(initial)
       setReady(true)
     })()
     return () => {
       alive = false
     }
-  }, [])
+  }, [commit])
+
+  // 跨天或应用恢复可见时补结算漏打（当天不结算，次日生效）
+  useEffect(() => {
+    if (!ready) return
+    let last = todayKey()
+    const settleIfNewDay = () => {
+      const today = todayKey()
+      if (today === last) return
+      last = today
+      const current = dataRef.current
+      if (current) commit(current)
+    }
+    const handle = window.setInterval(settleIfNewDay, 60000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') settleIfNewDay()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(handle)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [ready, commit])
 
   useEffect(() => {
     if (!ready || !data) return
@@ -1315,9 +1346,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const current = dataRef.current
       if (!current) return
       const exists = current.activities.some((a) => a.id === activity.id)
+      const previous = current.activities.find((a) => a.id === activity.id)
+      const required = Boolean(activity.required)
+      const nextActivity: Activity = {
+        ...activity,
+        required,
+        requiredDays: required
+          ? activity.requiredDays === 'school' || activity.requiredDays === 'holiday'
+            ? activity.requiredDays
+            : 'everyday'
+          : undefined,
+        penalty: required ? normalizePenalty(activity.penalty) : undefined,
+        // 只在开启当天写入生效日，避免追溯开启前的历史
+        requiredSince: required
+          ? previous?.required && previous.requiredSince
+            ? previous.requiredSince
+            : todayKey()
+          : undefined
+      }
       const activities = exists
-        ? current.activities.map((a) => (a.id === activity.id ? activity : a))
-        : [...current.activities, activity]
+        ? current.activities.map((a) => (a.id === activity.id ? nextActivity : a))
+        : [...current.activities, nextActivity]
       commit(syncAwards({ ...current, activities }).data)
       setToast(exists ? '项目已更新' : '新项目已添加')
     },

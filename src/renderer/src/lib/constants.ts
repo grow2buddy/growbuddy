@@ -5,6 +5,7 @@ import type {
   BadgeTier,
   Category,
   LedgerDirection,
+  RequiredDayMode,
   RewardCategory,
   StockReset,
   WorkGroup
@@ -30,6 +31,13 @@ export const CATEGORIES: Record<Category, { label: string; emoji: string; color:
 export const ACTIVITY_TYPE_LABEL: Record<ActivityType, string> = {
   behavior: '行为型',
   work: '作品型'
+}
+
+/** 必打卡日类型展示文案 */
+export const REQUIRED_DAY_LABEL: Record<RequiredDayMode, string> = {
+  everyday: '每天',
+  school: '仅上学日',
+  holiday: '仅假期'
 }
 
 export const AVATARS = ['🦊', '🐰', '🐻', '🐼', '🐯', '🦁', '🐨', '🐸', '🦄', '🐙']

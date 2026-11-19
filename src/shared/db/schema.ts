@@ -33,9 +33,12 @@ export const COLLECTIONS: CollectionSpec[] = [
     key: 'activities',
     spec: {
       name: 'activities',
-      columns: ['id', 'name', 'emoji', 'category', 'type', 'group', 'weeklyGoal', 'ledgerTrigger', 'archived'],
+      columns: [
+        'id', 'name', 'emoji', 'category', 'type', 'group', 'weeklyGoal', 'ledgerTrigger',
+        'required', 'requiredDays', 'penalty', 'requiredSince', 'archived'
+      ],
       jsonColumns: [],
-      boolColumns: ['archived']
+      boolColumns: ['required', 'archived']
     }
   },
   {
@@ -202,7 +205,7 @@ export const COLLECTIONS: CollectionSpec[] = [
     key: 'medalAdjustments',
     spec: {
       name: 'medal_adjustments',
-      columns: ['id', 'childId', 'amount', 'reason', 'at', 'by'],
+      columns: ['id', 'childId', 'amount', 'reason', 'at', 'by', 'activityId', 'date', 'kind', 'refundOf'],
       jsonColumns: [],
       boolColumns: []
     }
@@ -328,7 +331,8 @@ export const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS "activities" (
     "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "category" TEXT, "type" TEXT,
-    "group" TEXT, "weeklyGoal" INTEGER, "ledgerTrigger" TEXT, "archived" INTEGER
+    "group" TEXT, "weeklyGoal" INTEGER, "ledgerTrigger" TEXT, "required" INTEGER,
+    "requiredDays" TEXT, "penalty" INTEGER, "requiredSince" TEXT, "archived" INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS "goals" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "name" TEXT, "description" TEXT,
@@ -378,7 +382,8 @@ export const SCHEMA_STATEMENTS: string[] = [
     "id" TEXT PRIMARY KEY, "title" TEXT, "emoji" TEXT, "minutes" INTEGER, "action" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "medal_adjustments" (
-    "id" TEXT PRIMARY KEY, "childId" TEXT, "amount" INTEGER, "reason" TEXT, "at" TEXT, "by" TEXT
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "amount" INTEGER, "reason" TEXT, "at" TEXT,
+    "by" TEXT, "activityId" TEXT, "date" TEXT, "kind" TEXT, "refundOf" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "epic_enrollments" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "epicId" TEXT, "stageBand" TEXT,
@@ -450,4 +455,13 @@ export async function ensureSchema(driver: SqlDriver): Promise<void> {
   await ensureColumn(driver, 'rewards', 'stockPeriod', 'TEXT')
   await ensureColumn(driver, 'rewards', 'allowedMonths', 'TEXT')
   await ensureColumn(driver, 'rewards', 'allowedDays', 'TEXT')
+  // v15：打卡项目支持必打卡与漏打扣减
+  await ensureColumn(driver, 'activities', 'required', 'INTEGER')
+  await ensureColumn(driver, 'activities', 'requiredDays', 'TEXT')
+  await ensureColumn(driver, 'activities', 'penalty', 'INTEGER')
+  await ensureColumn(driver, 'activities', 'requiredSince', 'TEXT')
+  await ensureColumn(driver, 'medal_adjustments', 'activityId', 'TEXT')
+  await ensureColumn(driver, 'medal_adjustments', 'date', 'TEXT')
+  await ensureColumn(driver, 'medal_adjustments', 'kind', 'TEXT')
+  await ensureColumn(driver, 'medal_adjustments', 'refundOf', 'TEXT')
 }
