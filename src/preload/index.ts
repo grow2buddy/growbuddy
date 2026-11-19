@@ -9,6 +9,7 @@ import type {
   AssistantReminderEvent,
   BabyAPI,
   MiState,
+  RendererErrorReport,
   RtspPublic,
   RtspSaveInput,
   TimerEvent,
@@ -16,6 +17,7 @@ import type {
 } from '../shared/types'
 
 const api: BabyAPI = {
+  reportError: (report: RendererErrorReport) => ipcRenderer.send('app:report-error', report),
   loadData: () => ipcRenderer.invoke('data:load'),
   saveData: (data: AppData) => ipcRenderer.invoke('data:save', data),
   setAutoLaunch: (enabled: boolean) => ipcRenderer.invoke('app:set-auto-launch', enabled),

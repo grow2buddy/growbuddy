@@ -10,6 +10,9 @@ import {
 } from './account'
 import { listAllDevices, listDevices, textToSpeech } from './mina'
 import { turnOffTv } from './tv'
+import log from '../logger'
+
+const logger = log.scope('mi')
 
 interface MiOptions {
   getData: () => AppData | null
@@ -181,7 +184,7 @@ function tickReminder(): void {
     const names = unchecked.map((child) => child.name).join('、')
     speak(`宝贝快长大提醒：${names}今天还没有打卡哦，快去完成今天的小任务吧。`)
   } catch (error) {
-    console.error('米家提醒调度失败', error)
+    logger.error('米家提醒调度失败', error)
   }
 }
 
@@ -228,7 +231,7 @@ async function handleTimerEnd(
     } catch (error) {
       actionResult = 'failed'
       actionError = errorText(error, '关闭电视失败')
-      console.error('自动关闭电视失败', error)
+      logger.error('自动关闭电视失败', error)
     }
   }
 
@@ -302,7 +305,7 @@ function tickTimers(): void {
       void handleTimerEnd(timer, childName, settings, now)
     }
   } catch (error) {
-    console.error('计时器调度失败', error)
+    logger.error('计时器调度失败', error)
   }
 }
 

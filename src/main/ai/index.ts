@@ -11,6 +11,9 @@ import {
   type SecretCipher
 } from './config'
 import { createGateway } from './gateway'
+import log from '../logger'
+
+const logger = log.scope('ai')
 
 interface InitAiOptions {
   userDataDir: string
@@ -44,6 +47,7 @@ const chatContext: { getData: () => AppData | null } = { getData: () => null }
 export async function initAi(options: InitAiOptions): Promise<void> {
   chatContext.getData = options.getData
   await initAiConfig(options.userDataDir, cipher)
+  logger.info('AI 配置初始化完成')
   if (initialized) return
   initialized = true
 
@@ -72,10 +76,19 @@ export async function initAi(options: InitAiOptions): Promise<void> {
       maxTokens: 8,
       temperature: 0
     })
+    const latencyMs = Date.now() - started
+    if (!result.ok) {
+      logger.warn('模型连通性测试失败', {
+        provider: provider.presetId,
+        model: provider.model,
+        latencyMs,
+        error: result.error
+      })
+    }
     return {
       ok: result.ok,
       error: result.error,
-      latencyMs: result.ok ? Date.now() - started : undefined
+      latencyMs: result.ok ? latencyMs : undefined
     }
   })
 
@@ -97,7 +110,8 @@ export async function initAi(options: InitAiOptions): Promise<void> {
       (hasImages
         ? settings?.visionModel || provider.visionModel || provider.model
         : settings?.model || provider.model)
-    return chat({
+    const started = Date.now()
+    const result = await chat({
       presetId: provider.presetId,
       baseUrl: provider.baseUrl,
       apiKey,
@@ -108,6 +122,15 @@ export async function initAi(options: InitAiOptions): Promise<void> {
       temperature: input.temperature ?? settings?.temperature ?? 0.4,
       maxTokens: input.maxTokens ?? settings?.maxTokens ?? 1200
     })
+    if (!result.ok) {
+      logger.warn('AI 聊天请求失败', {
+        provider: provider.presetId,
+        model,
+        latencyMs: Date.now() - started,
+        error: result.error
+      })
+    }
+    return result
   })
 }
 

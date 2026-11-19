@@ -1,6 +1,9 @@
 import type { MiDevice } from '../../shared/types'
 import { minaRequest } from './account'
 import { listIotDevices } from './tv'
+import log from '../logger'
+
+const logger = log.scope('mi')
 
 interface MinaDevice {
   deviceID?: string
@@ -75,7 +78,7 @@ export async function listAllDevices(): Promise<MiDevice[]> {
       merged.set(did, { id: did, name, model, miotDid: did, isTv: looksLikeTv(name, model) })
     }
   } catch (error) {
-    console.error('拉取米家云设备列表失败', error)
+    logger.error('拉取米家云设备列表失败', error)
   }
   return Array.from(merged.values())
 }

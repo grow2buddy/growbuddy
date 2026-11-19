@@ -11,6 +11,9 @@ export type LedgerDirection = 'income' | 'expense'
 /** 作品型下的方向：编程 / AI / 艺术（画画、手工同属艺术） */
 export type WorkGroup = 'code' | 'ai' | 'art'
 
+/** 必打卡日类型：每天 / 仅上学日 / 仅假期 */
+export type RequiredDayMode = 'everyday' | 'school' | 'holiday'
+
 export type BadgeTier = 'bronze' | 'silver' | 'gold' | 'rainbow'
 
 export type RuleType =
@@ -64,6 +67,14 @@ export interface Activity {
   weeklyGoal: number
   /** 内置记账打卡项目：记账方向命中后自动完成当天打卡 */
   ledgerTrigger?: LedgerDirection
+  /** 必打卡：漏打自动扣减勋章 */
+  required?: boolean
+  /** 必打卡日类型，缺省 everyday */
+  requiredDays?: RequiredDayMode
+  /** 每次漏打扣减勋章数，缺省 1 */
+  penalty?: number
+  /** 必打卡生效起始日 YYYY-MM-DD；开启当天写入，避免追溯历史 */
+  requiredSince?: string
   archived?: boolean
 }
 
@@ -291,7 +302,16 @@ export interface MedalAdjustment {
   amount: number
   reason: string
   at: string
-  by: 'parent'
+  /** parent 手动调整；system 必打卡自动扣减/退回 */
+  by: 'parent' | 'system'
+  /** 自动扣减/退回关联的打卡项目 */
+  activityId?: string
+  /** 自动记录归属的漏打日期 YYYY-MM-DD */
+  date?: string
+  /** penalty=漏打扣减；refund=补卡退回 */
+  kind?: 'penalty' | 'refund'
+  /** refund 记录对应的 penalty 记录 id，用于幂等与撤销 */
+  refundOf?: string
 }
 
 /** 目标里程碑：进度达到 at 时点亮 */
@@ -701,7 +721,14 @@ export interface AppData {
   activeChildId: string | null
 }
 
+export interface RendererErrorReport {
+  source: 'error' | 'unhandledrejection' | 'bootstrap'
+  message: string
+  stack?: string
+}
+
 export interface BabyAPI {
+  reportError?: (report: RendererErrorReport) => void
   loadData: () => Promise<AppData | null>
   saveData: (data: AppData) => Promise<boolean>
   setAutoLaunch: (enabled: boolean) => Promise<boolean>

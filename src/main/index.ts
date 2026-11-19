@@ -15,7 +15,12 @@ import { pathToFileURL } from 'url'
 import { execFileSync } from 'child_process'
 import { randomBytes } from 'crypto'
 import { cpSync, existsSync, mkdirSync, promises as fs } from 'fs'
-import type { AppData, RtspSaveInput } from '../shared/types'
+import type { AppData, RendererErrorReport, RtspSaveInput } from '../shared/types'
+import log, {
+  getCrashDumpsDir,
+  getLogsDir,
+  initLogging
+} from './logger'
 import { initMi, shutdownMi, speakAssistant } from './mi'
 import { closeDatabase, initDatabase, readData, writeData } from './db'
 import { initAi, shutdownAi } from './ai'
@@ -44,6 +49,14 @@ const APP_DATA_FOLDER = 'GrowBuddy'
 /** 历史版本使用过的数据目录名（包名 / 旧产品名） */
 const LEGACY_DATA_FOLDERS = ['baobei-kuai-zhang-da', '宝贝快长大']
 
+const logger = log.scope('app')
+const rendererLogger = log.scope('renderer')
+const rendererErrorSources: ReadonlySet<RendererErrorReport['source']> = new Set([
+  'error',
+  'unhandledrejection',
+  'bootstrap'
+])
+
 /**
  * 固定 userData 到 %APPDATA%\GrowBuddy，并在首次启动时迁移旧目录数据，
  * 避免改名后用户看不到已有的打卡与勋章记录。
@@ -53,25 +66,38 @@ function prepareUserData(): void {
   const target = join(appDataRoot, APP_DATA_FOLDER)
   mkdirSync(target, { recursive: true })
   app.setPath('userData', target)
+  initLogging(target)
   if (existsSync(join(target, 'growup.db')) || existsSync(join(target, 'data.json'))) return
   for (const folder of LEGACY_DATA_FOLDERS) {
     const legacy = join(appDataRoot, folder)
     if (!existsSync(legacy)) continue
     try {
       cpSync(legacy, target, { recursive: true, force: false, errorOnExist: false })
-      console.log(`已迁移旧数据目录：${legacy} -> ${target}`)
+      logger.info(`已迁移旧数据目录：${legacy} -> ${target}`)
       return
     } catch (error) {
-      console.error(`迁移旧数据目录失败：${legacy}`, error)
+      logger.error(`迁移旧数据目录失败：${legacy}`, error)
     }
   }
 }
 
 if (isTestUserData) {
   app.setPath('userData', process.env.BKHZD_USER_DATA as string)
+  initLogging(app.getPath('userData'))
 } else {
   prepareUserData()
 }
+
+logger.info('应用启动', {
+  version: app.getVersion(),
+  electron: process.versions.electron,
+  node: process.versions.node,
+  platform: process.platform,
+  arch: process.arch,
+  packaged: app.isPackaged,
+  logsDir: getLogsDir(),
+  crashDumpsDir: getCrashDumpsDir()
+})
 
 // 作品图片走自定义协议，渲染进程无需文件系统权限
 protocol.registerSchemesAsPrivileged([
@@ -96,9 +122,11 @@ let menuSignature = ''
 const gotLock = app.requestSingleInstanceLock()
 
 if (!gotLock) {
+  logger.warn('已有应用实例，当前实例退出')
   app.quit()
 } else {
   app.on('before-quit', () => {
+    logger.info('应用开始退出')
     quitting = true
     shutdownAssistant()
     shutdownAi()
@@ -107,6 +135,7 @@ if (!gotLock) {
   })
 
   app.on('second-instance', () => {
+    logger.info('收到第二个实例启动请求')
     pendingShow = true
     if (app.isReady()) showMainWindow()
   })
@@ -115,47 +144,54 @@ if (!gotLock) {
     // 常驻托盘：窗口全部关闭也不退出，只有托盘「退出程序」才真正退出
   })
 
-  app.whenReady().then(async () => {
-    app.setAppUserModelId('com.growbuddy.app')
+  app.whenReady()
+    .then(async () => {
+      logger.info('应用初始化开始')
+      app.setAppUserModelId('com.growbuddy.app')
 
-    await initDatabase()
-    latestData = await readData()
-    registerMediaProtocol()
-    createTray()
-    applyData(latestData)
-    syncAutoLaunchFromData()
-    registerIpc()
-    await initMi({
-      getData: () => latestData,
-      notify: (channel, payload) => sendToRenderer(channel, payload)
-    })
-    await initAi({
-      userDataDir: app.getPath('userData'),
-      worksDir,
-      getData: () => latestData
-    })
-    initAssistant({
-      getData: () => latestData,
-      send: (channel, payload) => sendToRenderer(channel, payload),
-      showWindow: showMainWindow,
-      speak: speakAssistant,
-      balloon: (title, body) => {
-        try {
-          tray?.displayBalloon({ icon: windowIcon(), title, content: body })
-        } catch {
-          // 托盘提示失败不影响主流程
-        }
-      },
-      icon: windowIcon()
-    })
+      await initDatabase()
+      latestData = await readData()
+      registerMediaProtocol()
+      createTray()
+      applyData(latestData)
+      syncAutoLaunchFromData()
+      registerIpc()
+      await initMi({
+        getData: () => latestData,
+        notify: (channel, payload) => sendToRenderer(channel, payload)
+      })
+      await initAi({
+        userDataDir: app.getPath('userData'),
+        worksDir,
+        getData: () => latestData
+      })
+      initAssistant({
+        getData: () => latestData,
+        send: (channel, payload) => sendToRenderer(channel, payload),
+        showWindow: showMainWindow,
+        speak: speakAssistant,
+        balloon: (title, body) => {
+          try {
+            tray?.displayBalloon({ icon: windowIcon(), title, content: body })
+          } catch (error) {
+            logger.warn('成长助手托盘提示失败', error)
+          }
+        },
+        icon: windowIcon()
+      })
 
-    createWindow(!isHiddenLaunch || pendingShow)
-    pendingShow = false
+      createWindow(!isHiddenLaunch || pendingShow)
+      pendingShow = false
+      logger.info('应用初始化完成')
 
-    app.on('activate', () => {
-      showMainWindow()
+      app.on('activate', () => {
+        showMainWindow()
+      })
     })
-  })
+    .catch((error) => {
+      logger.error('应用初始化失败', error)
+      app.exit(1)
+    })
 }
 
 /** 作品截图存放目录：<userData>/works */
@@ -181,7 +217,8 @@ function registerMediaProtocol(): void {
       const target = join(worksDir(), name)
       if (!insideWorks(target)) return new Response('Forbidden', { status: 403 })
       return await net.fetch(pathToFileURL(target).toString())
-    } catch {
+    } catch (error) {
+      logger.warn('读取作品图片失败', error)
       return new Response('Not found', { status: 404 })
     }
   })
@@ -208,9 +245,14 @@ async function saveWorkImageFile(
   const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg'
   const name = `${Date.now()}-${randomBytes(6).toString('hex')}.${ext}`
   const dir = worksDir()
-  await fs.mkdir(dir, { recursive: true })
-  await fs.writeFile(join(dir, name), buffer)
-  return { path: name, size: buffer.byteLength, mime }
+  try {
+    await fs.mkdir(dir, { recursive: true })
+    await fs.writeFile(join(dir, name), buffer)
+    return { path: name, size: buffer.byteLength, mime }
+  } catch (error) {
+    logger.error('保存作品图片失败', error)
+    return null
+  }
 }
 
 async function deleteWorkImageFile(relativePath: string): Promise<boolean> {
@@ -223,7 +265,8 @@ async function deleteWorkImageFile(relativePath: string): Promise<boolean> {
   try {
     await fs.unlink(target)
     return true
-  } catch {
+  } catch (error) {
+    logger.warn('删除作品图片失败', error)
     return false
   }
 }
@@ -469,7 +512,7 @@ function applyAutoLaunch(enabled: boolean): boolean {
     refreshTrayMenu(true)
     return autoLaunchEnabled
   } catch (error) {
-    console.error('更新开机自启失败', error)
+    logger.error('更新开机自启失败', error)
     return autoLaunchEnabled
   }
 }
@@ -533,6 +576,7 @@ function createWindow(showOnReady: boolean): void {
       contextIsolation: true
     }
   })
+  logger.info('主窗口已创建')
 
   mainWindow.on('close', (event) => {
     if (quitting) return
@@ -547,7 +591,7 @@ function createWindow(showOnReady: boolean): void {
           content: '窗口已经收起到托盘的狐狸图标里。点一下托盘图标可以回来，要彻底退出请右键选择「退出程序」。'
         })
       } catch (error) {
-        console.error('托盘提示显示失败', error)
+        logger.error('托盘提示显示失败', error)
       }
     }
   })
@@ -568,6 +612,24 @@ function createWindow(showOnReady: boolean): void {
 }
 
 function registerIpc(): void {
+  ipcMain.on('app:report-error', (_event, report: unknown) => {
+    if (!report || typeof report !== 'object') return
+    const candidate = report as Partial<Record<keyof RendererErrorReport, unknown>>
+    if (
+      typeof candidate.source !== 'string' ||
+      !rendererErrorSources.has(candidate.source as RendererErrorReport['source']) ||
+      typeof candidate.message !== 'string'
+    ) {
+      return
+    }
+    const message = candidate.message.trim().slice(0, 2000)
+    if (!message) return
+    const stack = typeof candidate.stack === 'string' ? candidate.stack.slice(0, 10_000) : ''
+    const text = `[${candidate.source}] ${message}`
+    if (stack) rendererLogger.error(text, stack)
+    else rendererLogger.error(text)
+  })
+
   ipcMain.handle('data:load', async () => {
     const data = await readData()
     applyData(data)
@@ -580,7 +642,7 @@ function registerIpc(): void {
       applyData(data)
       return saved
     } catch (error) {
-      console.error('保存数据失败', error)
+      logger.error('保存数据失败', error)
       return false
     }
   })
@@ -594,7 +656,7 @@ function registerIpc(): void {
       await fs.rm(worksDir(), { recursive: true, force: true })
       return true
     } catch (error) {
-      console.error('清理作品图片失败', error)
+      logger.error('清理作品图片失败', error)
       return false
     }
   })
@@ -622,7 +684,7 @@ function registerIpc(): void {
       }
       tray?.displayBalloon({ icon: windowIcon(), title, content: body })
     } catch (error) {
-      console.error('主动提醒通知失败', error)
+      logger.error('主动提醒通知失败', error)
     }
   })
 
@@ -657,9 +719,15 @@ function registerIpc(): void {
     return true
   })
   ipcMain.handle('camera:capture', async (_event, deviceId: string) => {
-    const result = await captureFrame(app.getPath('userData'), deviceId)
-    cleanCameraDir(app.getPath('userData'))
-    return result
+    try {
+      const result = await captureFrame(app.getPath('userData'), deviceId)
+      if (!result.ok) logger.warn('摄像头抓帧失败', result.error ?? '未知错误')
+      cleanCameraDir(app.getPath('userData'))
+      return result
+    } catch (error) {
+      logger.error('摄像头抓帧异常', error)
+      throw error
+    }
   })
   ipcMain.handle('camera:has-ffmpeg', () => hasFfmpeg())
 
@@ -668,7 +736,10 @@ function registerIpc(): void {
       const res = await net.fetch(
         `https://wttr.in/${encodeURIComponent(city)}?format=j1`
       )
-      if (!res.ok) return { ok: false, error: `天气服务返回 ${res.status}` }
+      if (!res.ok) {
+        logger.warn('天气服务请求失败', `HTTP ${res.status}`)
+        return { ok: false, error: `天气服务返回 ${res.status}` }
+      }
       const json = (await res.json()) as {
         current_condition: Array<{
           temp_C: string
@@ -680,7 +751,10 @@ function registerIpc(): void {
         weather: Array<{ maxtempC: string; mintempC: string }>
       }
       const cur = json.current_condition?.[0]
-      if (!cur) return { ok: false, error: '天气数据解析失败' }
+      if (!cur) {
+        logger.warn('天气数据解析失败')
+        return { ok: false, error: '天气数据解析失败' }
+      }
       return {
         ok: true,
         city,
@@ -692,6 +766,7 @@ function registerIpc(): void {
         forecastC: json.weather?.slice(0, 3).map((d) => Number(d.maxtempC))
       }
     } catch (error) {
+      logger.warn('天气查询失败', error)
       return {
         ok: false,
         error: error instanceof Error ? error.message : '天气查询失败'

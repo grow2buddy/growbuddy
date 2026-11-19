@@ -7,7 +7,9 @@ import { countRows, loadAppData, saveAppData } from '../../shared/db/repository'
 import { ensureSchema } from '../../shared/db/schema'
 import { BetterSqliteDriver } from './driver'
 import { backupLegacyFile, dataJsonPath, fileExists } from './legacyFile'
+import log from '../logger'
 
+const logger = log.scope('db')
 let driver: BetterSqliteDriver | null = null
 let databasePath = ''
 let writeQueue: Promise<unknown> = Promise.resolve()
@@ -40,6 +42,7 @@ async function quarantineDatabase(): Promise<void> {
       // 文件不存在时忽略
     }
   }
+  logger.warn('损坏数据库已隔离', databasePath)
 }
 
 async function importLegacyJson(active: BetterSqliteDriver): Promise<void> {
@@ -55,9 +58,9 @@ async function importLegacyJson(active: BetterSqliteDriver): Promise<void> {
     const backup = await backupLegacyFile(jsonPath)
     const counts = await countRows(active)
     const total = Object.values(counts).reduce((sum, value) => sum + value, 0)
-    console.info(`[db] 已从 data.json 导入 ${total} 条记录，原文件备份为 ${backup}`)
+    logger.info(`[db] 已从 data.json 导入 ${total} 条记录，原文件备份为 ${backup}`)
   } catch (error) {
-    console.error('[db] 迁移 data.json 失败', error)
+    logger.error('[db] 迁移 data.json 失败', error)
     dialog.showErrorBox(
       '数据迁移失败',
       '原 data.json 已保留。请先备份该文件，再重新启动应用重试。'
@@ -73,12 +76,12 @@ export async function initDatabase(): Promise<void> {
   try {
     driver = await openDriver()
   } catch (error) {
-    console.error('[db] 打开数据库失败，尝试重建', error)
+    logger.error('[db] 打开数据库失败，尝试重建', error)
     await quarantineDatabase()
     try {
       driver = await openDriver()
     } catch (retryError) {
-      console.error('[db] 重建数据库失败', retryError)
+      logger.error('[db] 重建数据库失败', retryError)
       dialog.showErrorBox(
         '数据库初始化失败',
         '无法创建本地数据库，请检查磁盘空间或联系开发者。'
@@ -87,7 +90,7 @@ export async function initDatabase(): Promise<void> {
     }
   }
 
-  console.info('[db] ready', databasePath)
+  logger.info('[db] ready', databasePath)
   await importLegacyJson(driver)
 }
 
@@ -96,7 +99,7 @@ export async function readData(): Promise<AppData | null> {
   try {
     return await loadAppData(driver)
   } catch (error) {
-    console.error('[db] 读取数据失败', error)
+    logger.error('[db] 读取数据失败', error)
     return null
   }
 }
@@ -115,7 +118,7 @@ export function closeDatabase(): void {
   try {
     driver.checkpoint()
   } catch (error) {
-    console.error('[db] WAL checkpoint 失败', error)
+    logger.error('[db] WAL checkpoint 失败', error)
   }
   void driver.close()
   driver = null
