@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { WorkImage } from '@shared/types'
 import { prepareImage, persistWorkImage } from '../../lib/image'
+import { diagnoseOutput, outputMatches } from '../../lib/epics/codeOutput'
 import { loadSkulpt, skulptErrorHint } from '../../lib/skulpt'
 import { playEpicPlaceSound, playEpicRetrySound, playEpicSuccessSound } from '../../lib/sound'
 import type { EpicGameProps } from './games'
@@ -42,6 +43,21 @@ const BIT_BLOCKS = [
     tooltip: '画星星'
   },
   {
+    type: 'bit_line',
+    message0: '说 拼一行\n%1 %2 %3 %4 %5',
+    args0: [
+      { type: 'input_value', name: 'PART1', check: 'String' },
+      { type: 'input_value', name: 'PART2', check: 'String' },
+      { type: 'input_value', name: 'PART3', check: 'String' },
+      { type: 'input_value', name: 'PART4', check: 'String' },
+      { type: 'input_value', name: 'PART5', check: 'String' }
+    ],
+    previousStatement: null,
+    nextStatement: null,
+    colour: 160,
+    tooltip: '把空格和符号放进方格里，拼成一行再说出来'
+  },
+  {
     type: 'bit_open_gate',
     message0: '打开大门',
     previousStatement: null,
@@ -51,9 +67,38 @@ const BIT_BLOCKS = [
   }
 ]
 
+const SYMBOLS: { type: string; label: string; value: string }[] = [
+  { type: 'text_symbol_space', label: '空格', value: ' ' },
+  { type: 'text_symbol_star', label: '*', value: '*' },
+  { type: 'text_symbol_star_solid', label: '★', value: '★' },
+  { type: 'text_symbol_star_hollow', label: '☆', value: '☆' },
+  { type: 'text_symbol_plus', label: '+', value: '+' },
+  { type: 'text_symbol_minus', label: '-', value: '-' },
+  { type: 'text_symbol_equal', label: '=', value: '=' },
+  { type: 'text_symbol_hash', label: '#', value: '#' },
+  { type: 'text_symbol_bang', label: '!', value: '!' },
+  { type: 'text_symbol_colon', label: ':', value: ':' }
+]
+
+const SYMBOL_BY_VALUE = new Map(SYMBOLS.map((symbol) => [symbol.value, symbol]))
+
+const SYMBOL_BLOCKS = SYMBOLS.map((symbol) => ({
+  type: symbol.type,
+  message0: symbol.value === ' ' ? '「空格」' : `「${symbol.label}」`,
+  output: 'String',
+  colour: 45,
+  tooltip: symbol.value === ' ' ? '一个空格，可以把图案推到中间' : `文字符号 ${symbol.label}`
+}))
+
 function registerBitBlocks(Blockly: any, pythonGenerator: any, Order: any) {
   if (!Blockly.Blocks['bit_say']) {
     Blockly.common.defineBlocksWithJsonArray(BIT_BLOCKS)
+  }
+  if (!Blockly.Blocks['text_symbol_star']) {
+    Blockly.common.defineBlocksWithJsonArray(SYMBOL_BLOCKS)
+  }
+  for (const symbol of SYMBOLS) {
+    pythonGenerator.forBlock[symbol.type] = () => [JSON.stringify(symbol.value), Order.ATOMIC]
   }
   pythonGenerator.forBlock['bit_say'] = (block: any, gen: any) => {
     const value = gen.valueToCode(block, 'TEXT', Order.NONE) || "''"
@@ -62,6 +107,14 @@ function registerBitBlocks(Blockly: any, pythonGenerator: any, Order: any) {
   pythonGenerator.forBlock['bit_walk'] = (block: any, gen: any) => {
     const value = gen.valueToCode(block, 'STEPS', Order.NONE) || '1'
     return `bit.walk(${value})\n`
+  }
+  pythonGenerator.forBlock['bit_line'] = (block: any, gen: any) => {
+    const parts: string[] = []
+    for (let index = 1; index <= 5; index += 1) {
+      const code = gen.valueToCode(block, `PART${index}`, Order.NONE)
+      if (code) parts.push(code)
+    }
+    return `print("".join([${parts.join(', ')}]))\n`
   }
   pythonGenerator.forBlock['bit_paint'] = () => 'bit.paint()\n'
   pythonGenerator.forBlock['bit_draw_star'] = (block: any, gen: any) => {
@@ -90,7 +143,7 @@ bit = BitRunner()
 `
 
 const GROUPS: { name: string; colour: string; types: string[] }[] = [
-  { name: '说话', colour: '#2f6f5f', types: ['text_print', 'text', 'text_join', 'text_prompt_ext'] },
+  { name: '说话', colour: '#2f6f5f', types: ['bit_line', 'text_print', 'text', 'text_join', 'text_prompt_ext'] },
   { name: '数字', colour: '#3b6ea5', types: ['math_number', 'math_arithmetic'] },
   {
     name: '判断',
@@ -143,15 +196,23 @@ function defaultXml(type: string): string {
   }
 }
 
-function buildToolbox(allowed: string[]): string {
-  const categories = GROUPS.map((group) => {
+function buildToolbox(allowed: string[], symbols: string[]): string {
+  const categories: string[] = []
+  const symbolTypes = symbols
+    .map((value) => SYMBOL_BY_VALUE.get(value)?.type)
+    .filter((type): type is string => Boolean(type))
+  if (symbolTypes.length > 0) {
+    const blocks = symbolTypes.map((type) => `<block type="${type}"></block>`).join('')
+    categories.push(`<category name="符号" colour="#c9a227">${blocks}</category>`)
+  }
+  for (const group of GROUPS) {
     const types = group.types.filter((type) => allowed.includes(type))
-    if (types.length === 0) return ''
+    if (types.length === 0) continue
     const blocks = types
       .map((type) => `<block type="${type}">${defaultXml(type)}</block>`)
       .join('')
-    return `<category name="${group.name}" colour="${group.colour}">${blocks}</category>`
-  })
+    categories.push(`<category name="${group.name}" colour="${group.colour}">${blocks}</category>`)
+  }
   if (allowed.some((type) => type.startsWith('variables_'))) {
     categories.push('<category name="盒子" colour="#8c6d3f" custom="VARIABLE"></category>')
   }
@@ -159,34 +220,6 @@ function buildToolbox(allowed: string[]): string {
     categories.push('<category name="函数" colour="#5a7d9a" custom="PROCEDURE"></category>')
   }
   return `<xml>${categories.join('')}</xml>`
-}
-
-function normalizeLine(line: string): string {
-  return line.trim()
-}
-
-function sameLine(a: string, b: string): boolean {
-  if (normalizeLine(a) === normalizeLine(b)) return true
-  const left = Number(normalizeLine(a))
-  const right = Number(normalizeLine(b))
-  return Number.isFinite(left) && Number.isFinite(right) && left === right
-}
-
-function outputMatches(actual: string[], expected: string[], mode: string): boolean {
-  if (expected.length === 0) return false
-  if (mode === 'lastLine') {
-    if (actual.length === 0) return false
-    return sameLine(actual[actual.length - 1], expected[expected.length - 1])
-  }
-  if (mode === 'contains') {
-    let index = 0
-    for (const line of actual) {
-      if (index < expected.length && sameLine(line, expected[index])) index += 1
-    }
-    return index === expected.length
-  }
-  if (actual.length !== expected.length) return false
-  return actual.every((line, index) => sameLine(line, expected[index]))
 }
 
 interface StageAction {
@@ -280,6 +313,10 @@ export function CodeBlocksGame({ spec, onWin, onProgress, onWork, onCode }: Epic
     () => (Array.isArray(spec.data.vars) ? (spec.data.vars as string[]) : []),
     [spec.data.vars]
   )
+  const symbols = useMemo(
+    () => (Array.isArray(spec.data.symbols) ? (spec.data.symbols as string[]) : []),
+    [spec.data.symbols]
+  )
   const world = (spec.data.world ?? {}) as { walls?: number; stars?: number }
   const captured = useRef(false)
   const progressRef = useRef(onProgress)
@@ -303,7 +340,7 @@ export function CodeBlocksGame({ spec, onWin, onProgress, onWork, onCode }: Epic
         BlocklyRef.current = Blockly
         generatorRef.current = python.pythonGenerator
         const workspace = Blockly.inject(hostRef.current, {
-          toolbox: buildToolbox(allowed),
+          toolbox: buildToolbox(allowed, symbols),
           renderer: 'zelos',
           grid: { spacing: 20, length: 3, colour: '#d8cdb6', snap: true },
           zoom: { controls: false, wheel: true, startScale: 0.8, maxScale: 1.4, minScale: 0.5 },
@@ -336,7 +373,7 @@ export function CodeBlocksGame({ spec, onWin, onProgress, onWork, onCode }: Epic
       workspaceRef.current?.dispose()
       workspaceRef.current = null
     }
-  }, [allowed, vars])
+  }, [allowed, vars, symbols])
 
   useEffect(() => {
     if (actions.length === 0) return
@@ -428,7 +465,12 @@ export function CodeBlocksGame({ spec, onWin, onProgress, onWork, onCode }: Epic
       } else {
         setFailed((current) => current + 1)
         playEpicRetrySound()
-        setMessage('比特跑完啦，但结果还差一点点。看看代码面板，再试一次。')
+        const reason = mode === 'exact' ? diagnoseOutput(target, parsed.output, symbols.length > 0) : ''
+        setMessage(
+          reason
+            ? `比特跑完啦，${reason}再试一次吧。`
+            : '比特跑完啦，但结果还差一点点。看看代码面板，再试一次。'
+        )
       }
     } catch (error) {
       setFailed((current) => current + 1)

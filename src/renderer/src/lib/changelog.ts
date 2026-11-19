@@ -7,6 +7,16 @@ export interface ChangelogRelease {
 /** 版本更新日志，新的版本追加在数组最前面 */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.2.1',
+    date: '2026-11-19',
+    items: [
+      '新增史诗「Python 入门 · 代码魔法师」：打印村、变量谷、判断岔路、循环森林、列表仓库、函数城堡、项目港等关卡',
+      '新增代码积木与连线玩法，内置 Blockly 积木编辑与 Skulpt Python 运行环境',
+      '摄像头防火墙授权改为启用摄像头时提示，避免首次使用被静默拦截',
+      '优化打卡项目编辑弹窗：图标选择更直观、分类与每周目标次数并排、必打卡改为整行开关'
+    ]
+  },
+  {
     version: '1.2.0',
     date: '2026-11-18',
     items: [

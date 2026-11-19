@@ -25,6 +25,7 @@ interface StageSeed {
   input?: { prompt: string; stickers: string[]; maxLength: number; default: string }
   expectedTemplate?: string[]
   toolbox?: string
+  symbols?: string[]
   world?: Record<string, number>
   kind?: EpicStage['kind']
   verify?: EpicStage['verify']
@@ -52,6 +53,7 @@ function codeStage(seed: StageSeed): EpicStage {
   if (seed.vars) data.vars = seed.vars
   if (seed.input) data.input = seed.input
   if (seed.expectedTemplate) data.expectedTemplate = seed.expectedTemplate
+  if (seed.symbols) data.symbols = seed.symbols
   if (seed.world) data.world = seed.world
   if (seed.captureWork) data.captureWork = true
 
@@ -232,9 +234,15 @@ export const pythonPack: EpicPack = {
       title: '字符路牌',
       emoji: '🪧',
       summary: '用三行 print 拼出一个小三角。',
-      task: '用三行 print 拼出小小的三角路牌。',
-      hints: ['第一行前面要有空格，三角才会居中。', '每一行都是独立的 print。'],
-      blocks: ['text_print', 'text'],
+      task: '用三行「说 拼一行」拼出小小的三角路牌。',
+      hints: [
+        '第一行前面要有空格，三角才会居中。',
+        '每一行都是独立的「说 拼一行」。',
+        '把「空格」和「*」拖进「说 拼一行」的方格里，就能拼出缩进。',
+        '目标是三行：␣␣* 、␣*** 、*****（␣ 表示空格）。'
+      ],
+      blocks: ['text_print', 'bit_line', 'text'],
+      symbols: [' ', '*'],
       output: ['  *', ' ***', '*****'],
       collectibleId: 'py_rune_layout',
       subjects: ['art']
@@ -883,9 +891,15 @@ export const pythonPack: EpicPack = {
       title: '字符画',
       emoji: '🎨',
       summary: '用 print 拼一幅字符画。',
-      task: '用三行 print 拼出一颗小星星。',
-      hints: ['每一行都是独立的 print。', '空格能让图案居中。'],
-      blocks: ['text_print', 'text'],
+      task: '用三行「说 拼一行」拼出一颗小星星。',
+      hints: [
+        '每一行都是独立的「说 拼一行」。',
+        '空格能让图案居中。',
+        '把「空格」和「★」拖进「说 拼一行」的方格里。',
+        '目标是三行：␣␣★ 、␣★★ 、★★★（␣ 表示空格）。'
+      ],
+      blocks: ['text_print', 'bit_line', 'text'],
+      symbols: [' ', '★'],
       output: ['  ★', ' ★★', '★★★'],
       collectibleId: 'py_card_art',
       optional: true,
@@ -943,7 +957,11 @@ export const pythonPack: EpicPack = {
       emoji: '🏷️',
       summary: '两个参数一起做一张标签。',
       task: '做一个 label 函数，接收名字和分数，返回「名字:分数」。',
-      hints: ['函数可以装两个参数。', '拼接积木能把文字和数字连起来。'],
+      hints: [
+        '函数可以装两个参数。',
+        '拼接积木能把文字和数字连起来。',
+        '「符号」工具箱里有冒号，拖进拼接积木，不用自己打。'
+      ],
       blocks: [
         'procedures_defreturn',
         'procedures_callreturn',
@@ -954,6 +972,7 @@ export const pythonPack: EpicPack = {
         'text_print'
       ],
       vars: ['name', 'score'],
+      symbols: [':'],
       output: ['比特:90'],
       toolbox: 'func',
       collectibleId: 'py_rune_param'

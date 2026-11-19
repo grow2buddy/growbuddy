@@ -1849,7 +1849,7 @@ ol {
 }
 
 .modal {
-  width: min(560px, 94vw);
+  width: min(640px, 94vw);
   max-height: 88vh;
   display: flex;
   flex-direction: column;
@@ -1861,7 +1861,7 @@ ol {
 }
 
 .modal-wide {
-  width: min(760px, 94vw);
+  width: min(920px, 94vw);
 }
 
 @keyframes popIn {
@@ -6798,15 +6798,15 @@ body:has(.timer-dock) .toast {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+  padding: 24px 24px calc(24px + env(safe-area-inset-bottom));
   background: rgba(38, 32, 24, 0.55);
   backdrop-filter: blur(4px);
   overscroll-behavior: contain;
 }
 
 .epic-stage-panel {
-  width: min(920px, 100%);
-  max-height: calc(100vh - 36px);
+  width: min(1180px, 100%);
+  max-height: calc(100vh - 32px);
   overflow: auto;
   overscroll-behavior: contain;
   border-radius: 24px;
@@ -6821,7 +6821,7 @@ body:has(.timer-dock) .toast {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 14px 18px;
+  padding: 16px 24px;
   border-bottom: 1px solid rgba(140, 59, 46, 0.12);
   background: linear-gradient(180deg, #fffdf7, #f6efdf);
   position: sticky;
@@ -6842,12 +6842,13 @@ body:has(.timer-dock) .toast {
 
 .epic-stage-title strong {
   display: block;
+  font-size: 19px;
   color: #3b3227;
 }
 
 .epic-stage-chapter {
   display: block;
-  font-size: 12px;
+  font-size: 14px;
   color: #8a7a64;
   max-width: 58ch;
   overflow: hidden;
@@ -6869,10 +6870,10 @@ body:has(.timer-dock) .toast {
 .epic-intro,
 .epic-play,
 .epic-done {
-  padding: 18px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .epic-intro {
@@ -6896,12 +6897,13 @@ body:has(.timer-dock) .toast {
 .guide-bubble p {
   margin: 0;
   color: #4a4033;
-  line-height: 1.7;
+  font-size: 16px;
+  line-height: 1.8;
 }
 
 .co-play {
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
   color: #7a6a56;
   background: rgba(255, 246, 222, 0.8);
   padding: 8px 12px;
@@ -6910,21 +6912,80 @@ body:has(.timer-dock) .toast {
 
 .epic-task-card {
   margin: 0;
-  padding: 10px 14px;
+  padding: 14px 18px;
   border-radius: 14px;
   background: rgba(255, 246, 222, 0.9);
   border-left: 4px solid #8c3b2e;
   color: #4a4033;
-  font-size: 14px;
+  font-size: 16px;
+  line-height: 1.7;
 }
 
 .epic-hints {
   margin: 0;
   padding-left: 20px;
   color: #7a6a56;
-  font-size: 13px;
+  font-size: 15px;
+  line-height: 1.7;
   display: grid;
-  gap: 4px;
+  gap: 6px;
+}
+
+/* 英文术语：点一下或悬浮查看解释 */
+.glossary-term {
+  position: relative;
+  display: inline-block;
+  vertical-align: baseline;
+  margin: 0 1px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 5px;
+  border-bottom: 2px dotted #c9a227;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  cursor: help;
+}
+
+.glossary-term:hover,
+.glossary-term:focus-visible {
+  background: #fff3cf;
+  outline: none;
+}
+
+.glossary-pop {
+  position: fixed;
+  display: block;
+  z-index: 200;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 300px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 2px solid #e3c98a;
+  background: #fffdf7;
+  box-shadow: 0 14px 30px rgba(59, 51, 85, 0.22);
+  color: #3b3227;
+  font: 400 15px/1.6 'Microsoft YaHei', sans-serif;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+}
+
+.glossary-pop.is-above {
+  transform: translate(-50%, -100%);
+}
+
+.glossary-pop strong {
+  display: block;
+  margin-bottom: 2px;
+  font: 700 14px/1.4 'Cascadia Code', Consolas, monospace;
+  color: #8a6500;
+}
+
+.glossary-pop span {
+  display: block;
 }
 
 .epic-done {
@@ -8351,7 +8412,7 @@ body:has(.timer-dock) .toast {
 }
 
 .code-tip {
-  font-size: 12px;
+  font-size: 13px;
   color: #8a7a64;
 }
 
@@ -8363,7 +8424,7 @@ body:has(.timer-dock) .toast {
 }
 
 .code-workspace {
-  min-height: 420px;
+  min-height: 500px;
   border-radius: 16px;
   border: 1px solid rgba(47, 111, 95, 0.2);
   background: #fffdf7;
@@ -8384,13 +8445,13 @@ body:has(.timer-dock) .toast {
 
 .code-preview {
   margin: 0;
-  max-height: 180px;
+  max-height: 260px;
   overflow: auto;
   padding: 10px 12px;
   border-radius: 12px;
   background: #1f2b26;
   color: #d9ead9;
-  font: 12px/1.6 'Cascadia Code', Consolas, monospace;
+  font: 13px/1.6 'Cascadia Code', Consolas, monospace;
   white-space: pre-wrap;
 }
 
@@ -8420,7 +8481,7 @@ body:has(.timer-dock) .toast {
   border-radius: 12px;
   background: #fffdf7;
   border: 1px solid rgba(47, 111, 95, 0.25);
-  font-size: 13px;
+  font-size: 15px;
   color: #2f5e50;
 }
 
@@ -8461,9 +8522,13 @@ body:has(.timer-dock) .toast {
   border-radius: 12px;
   background: #fffdf7;
   border: 1px solid rgba(47, 111, 95, 0.18);
-  font: 13px/1.6 'Cascadia Code', Consolas, monospace;
+  font: 14px/1.7 'Cascadia Code', Consolas, monospace;
   color: #3b3227;
-  min-height: 72px;
+  min-height: 84px;
+}
+
+.code-output > span {
+  white-space: pre-wrap;
 }
 
 .code-output strong {
@@ -8478,7 +8543,7 @@ body:has(.timer-dock) .toast {
 
 .code-message {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   color: #a2624b;
 }
 

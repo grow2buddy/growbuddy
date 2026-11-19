@@ -5,6 +5,7 @@ import type { WorkImage } from '@shared/types'
 import { useApp } from '../../store'
 import { prepareImage, persistWorkImage, workImageSrc } from '../../lib/image'
 import { EpicGame } from './games'
+import { GlossaryText } from './GlossaryText'
 import { PoemPanel, PoetryText } from './PoetryText'
 
 interface EpicStageModalProps {
@@ -109,7 +110,9 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
             <span className="epic-stage-emoji">{stage.emoji}</span>
             <div>
               <strong>{stage.title}</strong>
-              <span className="epic-stage-chapter">{stage.summary}</span>
+              <span className="epic-stage-chapter">
+                <GlossaryText text={stage.summary} />
+              </span>
             </div>
           </div>
           <div className="epic-stage-actions">
@@ -128,7 +131,9 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
               <span className="guide-avatar" aria-hidden="true">
                 🪶
               </span>
-              <p>{stage.game.taskCard}</p>
+              <p>
+                <GlossaryText text={stage.game.taskCard} />
+              </p>
             </div>
             {poem ? <PoemPanel poem={poem} showPinyin={showPinyin} rate={rate} /> : null}
             <button
@@ -139,13 +144,19 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
             >
               开始
             </button>
-            {stage.coPlay ? <p className="co-play">👨‍👩‍👧 {stage.coPlay}</p> : null}
+            {stage.coPlay ? (
+              <p className="co-play">
+                👨‍👩‍👧 <GlossaryText text={stage.coPlay} />
+              </p>
+            ) : null}
           </div>
         ) : null}
 
         {phase === 'play' ? (
           <div className="epic-play">
-            <p className="epic-task-card">{stage.game.taskCard}</p>
+            <p className="epic-task-card">
+              <GlossaryText text={stage.game.taskCard} />
+            </p>
             <EpicGame
               spec={stage.game}
               showPinyin={showPinyin}
@@ -158,7 +169,9 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
             {hints.length > 0 ? (
               <ul className="epic-hints">
                 {hints.map((hint) => (
-                  <li key={hint}>{hint}</li>
+                  <li key={hint}>
+                    <GlossaryText text={hint} />
+                  </li>
                 ))}
               </ul>
             ) : null}

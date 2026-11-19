@@ -20,6 +20,22 @@ import { poetCards } from '../lib/epics/poets'
 import { childActivityRestriction } from '../lib/schedule'
 import { EpicStageModal } from './epic/EpicStageModal'
 
+const TEMPLATE_LABELS: Record<string, string> = {
+  story: '动画分镜',
+  assemble: '拼装',
+  sortLine: '排排队',
+  groupBoard: '分组',
+  matchScene: '配对',
+  findHidden: '找一找',
+  simulate: '小实验',
+  buildMap: '摆放',
+  pathPlan: '走路线',
+  rhythmTap: '节奏点击',
+  flowWire: '流程连线',
+  codeBlocks: '代码积木',
+  puzzleArt: '自由创作'
+}
+
 export function EpicsPage() {
   const { data, actions } = useApp()
   const { startEpic, updateEpicSettings } = actions
@@ -39,13 +55,13 @@ export function EpicsPage() {
   }, [band, packId, supportedBands])
   const completed = useMemo(
     () => (data && child ? completedStageIds(data, child.id, PACK.id) : new Set<string>()),
-    [data, child]
+    [data, child, PACK]
   )
   const displayBand: ChildStage = supportedBands.includes(band) ? band : supportedBands[0] ?? band
   const views = useMemo(() => chapterViews(PACK, displayBand, completed), [PACK, displayBand, completed])
   const pending = useMemo(
     () => (data && child ? pendingStageIds(data, child.id, PACK.id) : new Set<string>()),
-    [data, child]
+    [data, child, PACK]
   )
   const open = useMemo(
     () => availability(PACK, displayBand, completed),
@@ -270,7 +286,7 @@ export function EpicsPage() {
                           ? '支线'
                           : stage.kind === 'fusion'
                             ? '融合章'
-                            : `${stage.game.template}`}
+                            : TEMPLATE_LABELS[stage.game.template] ?? '小关卡'}
                     </span>
                   </button>
                 )

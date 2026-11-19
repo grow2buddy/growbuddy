@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { EpicStoryboard } from '@shared/epic'
 import { playEpicPlaceSound, playEpicSuccessSound } from '../../lib/sound'
+import { GlossaryText } from './GlossaryText'
 import type { EpicGameProps } from './games'
 
 const PORTRAITS: Record<string, string> = {
@@ -67,7 +68,9 @@ export function StoryGame({ spec, onWin, onProgress }: EpicGameProps) {
         </span>
         <div className="story-bubble" key={`${sceneIndex}-${lineIndex}`}>
           <strong>{line?.speaker ?? '比特'}</strong>
-          <p>{line?.text ?? ''}</p>
+          <p>
+            <GlossaryText text={line?.text ?? ''} />
+          </p>
         </div>
       </div>
       <div className="story-dots" aria-label="分镜进度">
