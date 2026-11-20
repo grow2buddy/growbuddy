@@ -49,6 +49,9 @@ const api: BabyAPI = {
   miLogout: () => ipcRenderer.invoke('mi:logout'),
   miListDevices: () => ipcRenderer.invoke('mi:list-devices'),
   miListAllDevices: () => ipcRenderer.invoke('mi:list-all-devices'),
+  miListScenes: () => ipcRenderer.invoke('mi:list-scenes'),
+  miRunScene: (sceneId: string) =>
+    ipcRenderer.invoke('mi:run-scene', sceneId) as Promise<{ ok: boolean; error?: string }>,
   miTestSpeak: () => ipcRenderer.invoke('mi:test-speak'),
   miAnnounce: (input) => ipcRenderer.send('mi:announce', input),
   onMiStateChanged: (callback) => {

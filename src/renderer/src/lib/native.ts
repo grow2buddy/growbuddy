@@ -152,6 +152,8 @@ function createBridge(): BabyAPI {
     miLogout: async () => undefined,
     miListDevices: async () => [],
     miListAllDevices: async () => [],
+    miListScenes: async () => [],
+    miRunScene: async () => ({ ok: false, error: 'Android 平板端暂不支持米家场景' }),
     miTestSpeak: async () => ({ ok: false, error: 'Android 平板端暂不支持米家播报' }),
     miAnnounce: () => undefined,
     onMiStateChanged: emptyUnsubscribe,

@@ -247,6 +247,13 @@ function normalizeReminderFires(input: unknown): Record<string, string> {
   return result
 }
 
+function normalizePowerAction(
+  value: unknown,
+  fallback: AppData['settings']['tvCast']['powerOn']
+): AppData['settings']['tvCast']['powerOn'] {
+  return value === 'auto' || value === 'scene' || value === 'none' ? value : fallback
+}
+
 function normalizeClock(value: unknown, fallback: string): string {
   return typeof value === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(value)
     ? value.padStart(5, '0')
@@ -595,7 +602,7 @@ export function normalizeData(input: AppData): AppData {
 
   const data: AppData = {
     ...input,
-    schemaVersion: 15,
+    schemaVersion: 16,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -716,7 +723,19 @@ export function normalizeData(input: AppData): AppData {
           30,
           300,
           DEFAULT_SETTINGS.tvCast.refreshSeconds
-        )
+        ),
+        powerOn: normalizePowerAction(
+          input.settings?.tvCast?.powerOn,
+          DEFAULT_SETTINGS.tvCast.powerOn
+        ),
+        powerOnSceneId: input.settings?.tvCast?.powerOnSceneId ?? '',
+        powerOnSceneName: input.settings?.tvCast?.powerOnSceneName ?? '',
+        powerOff: normalizePowerAction(
+          input.settings?.tvCast?.powerOff,
+          DEFAULT_SETTINGS.tvCast.powerOff
+        ),
+        powerOffSceneId: input.settings?.tvCast?.powerOffSceneId ?? '',
+        powerOffSceneName: input.settings?.tvCast?.powerOffSceneName ?? ''
       },
       mi: {
         ...DEFAULT_SETTINGS.mi,

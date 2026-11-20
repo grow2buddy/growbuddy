@@ -9,7 +9,7 @@ import {
   saveAuth
 } from './account'
 import { listAllDevices, listDevices, textToSpeech } from './mina'
-import { turnOffTv } from './tv'
+import { listMiScenes, runMiScene, turnOffTv } from './tv'
 import log from '../logger'
 
 const logger = log.scope('mi')
@@ -526,6 +526,35 @@ function registerIpc(): void {
       lastError = errorText(error, '获取米家设备列表失败')
       emitState()
       return []
+    }
+  })
+
+  ipcMain.handle('mi:list-scenes', async () => {
+    if (!getAuth()) return []
+    try {
+      const scenes = await listMiScenes()
+      lastError = null
+      emitState()
+      return scenes
+    } catch (error) {
+      lastError = errorText(error, '获取米家场景失败')
+      emitState()
+      return []
+    }
+  })
+
+  ipcMain.handle('mi:run-scene', async (_event, sceneId: string) => {
+    if (!getAuth()) return { ok: false, error: '请先登录小米账号' }
+    try {
+      await runMiScene(sceneId)
+      lastError = null
+      emitState()
+      return { ok: true }
+    } catch (error) {
+      const message = errorText(error, '执行米家场景失败')
+      lastError = message
+      emitState()
+      return { ok: false, error: message }
     }
   })
 

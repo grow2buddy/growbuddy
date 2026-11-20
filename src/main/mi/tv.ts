@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes } from 'crypto'
+import type { MiScene } from '../../shared/types'
 import { ensureIotAuth, getAuth, MI_UA, refreshIotToken, type MiIotAuth } from './account'
 
 const IOT_BASE = 'https://api.io.mi.com/app'
@@ -114,13 +115,99 @@ export async function listIotDevices(): Promise<IotHomeDevice[]> {
  * 关机是 action：siid=2、aiid=1（urn:...:action:turn-off:...），无入参。
  */
 export async function turnOffTv(did: string): Promise<void> {
-  if (!did) throw new Error('还没有选择要关闭的电视')
+  await tvPowerAction(did, 1, '还没有选择要关闭的电视')
+}
+
+/**
+ * 打开小米/红米电视。
+ * 多数电视规范里 siid=2 的 aiid=2 是 turn-on；不支持远程唤醒的机型会报错，
+ * 调用方应回退到家长配置的米家场景。
+ */
+export async function turnOnTv(did: string): Promise<void> {
+  await tvPowerAction(did, 2, '还没有选择要打开的电视')
+}
+
+async function tvPowerAction(did: string, aiid: number, missing: string): Promise<void> {
+  if (!did) throw new Error(missing)
   // 注意：action 接口的 params 是单个对象（prop/get、prop/set 才是数组）
   const result = await iotRequest('/miotspec/action', {
-    params: { did, siid: 2, aiid: 1, in: [] }
+    params: { did, siid: 2, aiid, in: [] }
   })
   const item = (result as { code?: number; message?: string } | null) ?? null
   if (item && typeof item.code === 'number' && item.code !== 0) {
     throw new Error(item.message || `电视没有响应（${item.code}）`)
+  }
+}
+
+interface IotHome {
+  id?: string | number
+  name?: string
+}
+
+interface IotScene {
+  scene_id?: string | number
+  name?: string
+}
+
+/** 米家场景 id 通常是整数，按原类型回传，避免服务端类型校验失败 */
+function sceneIdPayload(value: string): string | number {
+  if (!/^\d+$/.test(value)) return value
+  const num = Number(value)
+  return Number.isSafeInteger(num) ? num : value
+}
+
+/** 拉取米家家庭列表，场景按家庭分组存放 */
+async function listHomes(): Promise<IotHome[]> {
+  const result = await iotRequest('/v2/homeroom/gethome_merged', {
+    fg: true,
+    fetch_share: true,
+    fetch_share_dev: true,
+    limit: 300,
+    app_ver: 7
+  })
+  const list = (result as { homelist?: IotHome[] } | null)?.homelist
+  return Array.isArray(list) ? list : []
+}
+
+/** 拉取米家 App「手动控制」里创建的全部手动场景 */
+export async function listMiScenes(): Promise<MiScene[]> {
+  const homes = await listHomes()
+  const scenes: MiScene[] = []
+  for (const home of homes) {
+    if (home.id === undefined || home.id === null || home.id === '') continue
+    const homeId = String(home.id)
+    try {
+      const result = await iotRequest(
+        '/appgateway/miot/appsceneservice/AppSceneService/GetSceneList',
+        { home_id: sceneIdPayload(homeId) }
+      )
+      const list = (result as { scene_info_list?: IotScene[] } | null)?.scene_info_list
+      for (const item of list ?? []) {
+        if (item?.scene_id === undefined || item.scene_id === null) continue
+        if (typeof item.name !== 'string' || !item.name.trim()) continue
+        scenes.push({
+          id: String(item.scene_id),
+          name: item.name.trim(),
+          homeId,
+          homeName: home.name ?? ''
+        })
+      }
+    } catch {
+      // 共享家庭等场景可能无权限读取，跳过即可
+    }
+  }
+  return scenes
+}
+
+/** 执行米家的手动场景，例如「打开电视」 */
+export async function runMiScene(sceneId: string): Promise<void> {
+  if (!sceneId) throw new Error('还没有选择米家场景')
+  const result = await iotRequest(
+    '/appgateway/miot/appsceneservice/AppSceneService/RunScene',
+    { scene_id: sceneIdPayload(sceneId), trigger_key: 'user.click' }
+  )
+  const item = (result as { code?: number; message?: string } | null) ?? null
+  if (item && typeof item.code === 'number' && item.code !== 0) {
+    throw new Error(item.message || `场景执行失败（${item.code}）`)
   }
 }
