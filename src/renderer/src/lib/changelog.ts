@@ -7,6 +7,15 @@ export interface ChangelogRelease {
 /** 版本更新日志，新的版本追加在数组最前面 */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.3.2',
+    date: '2026-11-20',
+    items: [
+      '到点投屏前自动打开电视：优先使用米家电视直连开机，开机后等待电视上线再投屏',
+      '电视不支持远程开机时，可改选米家「手动控制」场景来打开电视',
+      '投屏结束（到点或手动停止）后自动关闭电视，直连失败时可回退到米家场景'
+    ]
+  },
+  {
     version: '1.3.1',
     date: '2026-11-20',
     items: [

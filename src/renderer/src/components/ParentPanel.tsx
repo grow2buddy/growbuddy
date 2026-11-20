@@ -9,6 +9,7 @@ import type {
   Goal,
   GoalMilestone,
   MiDevice,
+  MiScene,
   MiState,
   Reward,
   RewardCategory,
@@ -18,6 +19,7 @@ import type {
   TimerPreset,
   TvCastDevice,
   TvCastFirewallStatus,
+  TvCastPowerAction,
   TvCastState,
   WorkGroup
 } from '@shared/types'
@@ -201,6 +203,8 @@ export default function ParentPanel({
   const [miState, setMiState] = useState<MiState | null>(null)
   const [miDevices, setMiDevices] = useState<MiDevice[]>([])
   const [miAllDevices, setMiAllDevices] = useState<MiDevice[]>([])
+  const [miScenes, setMiScenes] = useState<MiScene[]>([])
+  const [miScenesBusy, setMiScenesBusy] = useState(false)
   const [miBusy, setMiBusy] = useState(false)
   const [tvCastState, setTvCastState] = useState<TvCastState | null>(null)
   const [tvCastDevices, setTvCastDevices] = useState<TvCastDevice[]>([])
@@ -287,6 +291,7 @@ export default function ParentPanel({
     if (!miState?.loggedIn) {
       setMiDevices([])
       setMiAllDevices([])
+      setMiScenes([])
       return
     }
     let alive = true
@@ -300,6 +305,12 @@ export default function ParentPanel({
       ?.miListAllDevices()
       .then((devices) => {
         if (alive) setMiAllDevices(devices)
+      })
+      .catch(() => undefined)
+    void window.babyAPI
+      ?.miListScenes()
+      .then((scenes) => {
+        if (alive) setMiScenes(scenes)
       })
       .catch(() => undefined)
     return () => {
@@ -671,6 +682,32 @@ export default function ParentPanel({
     } finally {
       setTvCastBusy(false)
     }
+  }
+
+  const refreshMiScenes = async () => {
+    const api = window.babyAPI
+    if (!api?.miListScenes) return
+    setMiScenesBusy(true)
+    try {
+      const scenes = await api.miListScenes()
+      setMiScenes(scenes)
+      if (scenes.length === 0) {
+        actions.showToast('没有找到米家场景，请先在米家 App 的「手动控制」里创建')
+      }
+    } finally {
+      setMiScenesBusy(false)
+    }
+  }
+
+  const testMiScene = async (sceneId: string) => {
+    const api = window.babyAPI
+    if (!api?.miRunScene) return
+    if (!sceneId) {
+      actions.showToast('请先选择米家场景')
+      return
+    }
+    const result = await api.miRunScene(sceneId)
+    actions.showToast(result.ok ? '场景已执行，看看电视有没有反应' : result.error ?? '场景执行失败')
   }
 
   const saveChildDraft = () => {
@@ -3505,6 +3542,194 @@ export default function ParentPanel({
                           <option value="180">3 分钟</option>
                         </select>
                       </div>
+
+                      <div className="settings-row sub">
+                        <div>
+                          <strong>到点自动打开电视</strong>
+                          <p>
+                            自动方式使用「计时器」里选中的米家电视；电视不支持远程开机时，会改用下面的米家场景
+                          </p>
+                        </div>
+                        <select
+                          className="num-input"
+                          value={tvCast.powerOn}
+                          onChange={(e) =>
+                            actions.updateTvCast({ powerOn: e.target.value as TvCastPowerAction })
+                          }
+                        >
+                          <option value="auto">自动（米家电视）</option>
+                          <option value="scene">米家场景</option>
+                          <option value="none">不自动开机</option>
+                        </select>
+                      </div>
+
+                      {tvCast.powerOn !== 'none' && (
+                        <div className="settings-row sub">
+                          <div>
+                            <strong>
+                              {tvCast.powerOn === 'auto'
+                                ? '开机失败时执行场景（可选）'
+                                : '打开电视的米家场景'}
+                            </strong>
+                            <p>在米家 App 里通过「添加 → 手动控制」创建「打开电视」场景</p>
+                          </div>
+                          <div className="settings-inline">
+                            <select
+                              className="num-input"
+                              value={tvCast.powerOnSceneId}
+                              disabled={!miState?.loggedIn}
+                              onChange={(e) => {
+                                const scene = miScenes.find((item) => item.id === e.target.value)
+                                actions.updateTvCast({
+                                  powerOnSceneId: e.target.value,
+                                  powerOnSceneName: scene?.name ?? ''
+                                })
+                              }}
+                            >
+                              <option value="">
+                                {!miState?.loggedIn
+                                  ? '请先登录小米账号'
+                                  : tvCast.powerOn === 'auto'
+                                    ? '不使用场景'
+                                    : '请选择场景'}
+                              </option>
+                              {miScenes.map((scene) => (
+                                <option key={scene.id} value={scene.id}>
+                                  {scene.homeName ? `${scene.homeName} · ${scene.name}` : scene.name}
+                                </option>
+                              ))}
+                              {tvCast.powerOnSceneId &&
+                                !miScenes.some((scene) => scene.id === tvCast.powerOnSceneId) && (
+                                  <option value={tvCast.powerOnSceneId}>
+                                    {tvCast.powerOnSceneName || '已选场景'}
+                                  </option>
+                                )}
+                            </select>
+                            <button
+                              type="button"
+                              className="btn btn-ghost small"
+                              disabled={miScenesBusy || !miState?.loggedIn}
+                              onClick={() => void refreshMiScenes()}
+                            >
+                              {miScenesBusy ? '读取中…' : '刷新'}
+                            </button>
+                            {tvCast.powerOnSceneId && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary small"
+                                disabled={!miState?.loggedIn}
+                                onClick={() => void testMiScene(tvCast.powerOnSceneId)}
+                              >
+                                测试
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="settings-row sub">
+                        <div>
+                          <strong>投屏结束自动关电视</strong>
+                          <p>到点或手动停止投屏后执行；自动方式同样使用「计时器」里选中的米家电视</p>
+                        </div>
+                        <select
+                          className="num-input"
+                          value={tvCast.powerOff}
+                          onChange={(e) =>
+                            actions.updateTvCast({ powerOff: e.target.value as TvCastPowerAction })
+                          }
+                        >
+                          <option value="auto">自动（米家电视）</option>
+                          <option value="scene">米家场景</option>
+                          <option value="none">不自动关机</option>
+                        </select>
+                      </div>
+
+                      {tvCast.powerOff !== 'none' && (
+                        <div className="settings-row sub">
+                          <div>
+                            <strong>
+                              {tvCast.powerOff === 'auto'
+                                ? '关机失败时执行场景（可选）'
+                                : '关闭电视的米家场景'}
+                            </strong>
+                            <p>在米家 App 里创建「关闭电视」场景后，在这里选择</p>
+                          </div>
+                          <div className="settings-inline">
+                            <select
+                              className="num-input"
+                              value={tvCast.powerOffSceneId}
+                              disabled={!miState?.loggedIn}
+                              onChange={(e) => {
+                                const scene = miScenes.find((item) => item.id === e.target.value)
+                                actions.updateTvCast({
+                                  powerOffSceneId: e.target.value,
+                                  powerOffSceneName: scene?.name ?? ''
+                                })
+                              }}
+                            >
+                              <option value="">
+                                {!miState?.loggedIn
+                                  ? '请先登录小米账号'
+                                  : tvCast.powerOff === 'auto'
+                                    ? '不使用场景'
+                                    : '请选择场景'}
+                              </option>
+                              {miScenes.map((scene) => (
+                                <option key={scene.id} value={scene.id}>
+                                  {scene.homeName ? `${scene.homeName} · ${scene.name}` : scene.name}
+                                </option>
+                              ))}
+                              {tvCast.powerOffSceneId &&
+                                !miScenes.some((scene) => scene.id === tvCast.powerOffSceneId) && (
+                                  <option value={tvCast.powerOffSceneId}>
+                                    {tvCast.powerOffSceneName || '已选场景'}
+                                  </option>
+                                )}
+                            </select>
+                            <button
+                              type="button"
+                              className="btn btn-ghost small"
+                              disabled={miScenesBusy || !miState?.loggedIn}
+                              onClick={() => void refreshMiScenes()}
+                            >
+                              {miScenesBusy ? '读取中…' : '刷新'}
+                            </button>
+                            {tvCast.powerOffSceneId && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary small"
+                                disabled={!miState?.loggedIn}
+                                onClick={() => void testMiScene(tvCast.powerOffSceneId)}
+                              >
+                                测试
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {(tvCast.powerOn === 'auto' || tvCast.powerOff === 'auto') &&
+                        !timerSettings.tvDeviceId && (
+                          <div className="settings-row sub">
+                            <div>
+                              <p className="mi-error">
+                                还没有在「计时器 → 电视设备」里选择米家电视，自动开关电视不会生效，也可以改用米家场景。
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                      {(tvCast.powerOn !== 'none' || tvCast.powerOff !== 'none') &&
+                        !miState?.loggedIn && (
+                          <div className="settings-row sub">
+                            <div>
+                              <p className="mi-error">
+                                自动开关电视需要先在「米家音箱」卡片登录小米账号。
+                              </p>
+                            </div>
+                          </div>
+                        )}
                     </>
                   )}
 

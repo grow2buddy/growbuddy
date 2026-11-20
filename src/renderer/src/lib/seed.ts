@@ -616,7 +616,13 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
     rendererName: '',
     rendererHost: '',
     rendererLocation: '',
-    rendererControlUrl: ''
+    rendererControlUrl: '',
+    powerOn: 'auto',
+    powerOnSceneId: '',
+    powerOnSceneName: '',
+    powerOff: 'auto',
+    powerOffSceneId: '',
+    powerOffSceneName: ''
   },
   mi: {
     enabled: false,

@@ -134,7 +134,13 @@ describe('电视投屏设置', () => {
       rendererName: '测试电视',
       rendererHost: '127.0.0.1',
       rendererLocation: `${base}/description.xml`,
-      rendererControlUrl: `${base}/control`
+      rendererControlUrl: `${base}/control`,
+      powerOn: 'none',
+      powerOnSceneId: '',
+      powerOnSceneName: '',
+      powerOff: 'none',
+      powerOffSceneId: '',
+      powerOffSceneName: ''
     }
     await seedJson(dir, data)
 

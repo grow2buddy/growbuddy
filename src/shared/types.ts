@@ -384,6 +384,9 @@ export interface DisplaySettings {
 }
 
 /** 到点把今日打卡情况推送到电视（DLNA） */
+/** 电视电源处理方式：auto 米家电视直连，scene 米家手动场景，none 不处理 */
+export type TvCastPowerAction = 'auto' | 'scene' | 'none'
+
 export interface TvCastSettings {
   enabled: boolean
   /** 每天自动投屏的时间点 HH:mm，去重排序 */
@@ -401,6 +404,16 @@ export interface TvCastSettings {
   rendererLocation: string
   /** AVTransport 控制地址 */
   rendererControlUrl: string
+  /** 到点投屏前如何打开电视 */
+  powerOn: TvCastPowerAction
+  /** powerOn=scene 时要执行的米家场景 */
+  powerOnSceneId: string
+  powerOnSceneName: string
+  /** 投屏结束后如何关闭电视 */
+  powerOff: TvCastPowerAction
+  /** powerOff=scene 时要执行的米家场景 */
+  powerOffSceneId: string
+  powerOffSceneName: string
 }
 
 /** 局域网内发现的 DLNA 投屏设备 */
@@ -454,6 +467,14 @@ export interface MiDevice {
   miotDid?: string
   /** 根据名称/型号判断是否为电视 */
   isTv?: boolean
+}
+
+/** 米家「手动控制」场景 */
+export interface MiScene {
+  id: string
+  name: string
+  homeId: string
+  homeName: string
 }
 
 /** 主进程回传的米家连接状态，不包含任何登录凭证 */
@@ -797,6 +818,8 @@ export interface BabyAPI {
   miLogout: () => Promise<void>
   miListDevices: () => Promise<MiDevice[]>
   miListAllDevices: () => Promise<MiDevice[]>
+  miListScenes: () => Promise<MiScene[]>
+  miRunScene: (sceneId: string) => Promise<{ ok: boolean; error?: string }>
   miTestSpeak: () => Promise<{ ok: boolean; error?: string }>
   miAnnounce: (input: MiAnnounceInput) => void
   onMiStateChanged: (callback: (state: MiState) => void) => () => void

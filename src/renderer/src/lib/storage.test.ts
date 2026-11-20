@@ -128,7 +128,7 @@ describe('normalizeData - 记账本', () => {
     expect(expense?.ledgerTrigger).toBe('expense')
     expect(normalized.rules.some((rule) => rule.type === 'ledgerCount')).toBe(true)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerStreak')).toBe(true)
-    expect(normalized.schemaVersion).toBe(15)
+    expect(normalized.schemaVersion).toBe(16)
     expect(normalized.ledger).toEqual([])
   })
 
@@ -445,5 +445,54 @@ describe('normalizeData - 孩子端打卡时段', () => {
       })
     )
     expect(normalized.settings.checkin).toEqual({ enabled: false, weekdayStart: '20:00' })
+  })
+})
+
+describe('normalizeData - 投屏开关电视', () => {
+  it('旧数据缺少电源设置时补默认自动开关机', () => {
+    const legacySettings: Partial<AppData['settings']> = { ...DEFAULT_SETTINGS }
+    legacySettings.tvCast = {
+      enabled: true,
+      times: ['19:00'],
+      durationMinutes: 30,
+      refreshSeconds: 30,
+      rendererId: 'tv',
+      rendererName: '客厅电视',
+      rendererHost: '192.168.1.2',
+      rendererLocation: 'http://192.168.1.2/desc.xml',
+      rendererControlUrl: 'http://192.168.1.2/control'
+    } as AppData['settings']['tvCast']
+    const normalized = normalizeData(
+      baseData({ settings: legacySettings as AppData['settings'] })
+    )
+    expect(normalized.settings.tvCast.powerOn).toBe('auto')
+    expect(normalized.settings.tvCast.powerOff).toBe('auto')
+    expect(normalized.settings.tvCast.powerOnSceneId).toBe('')
+    expect(normalized.settings.tvCast.powerOffSceneId).toBe('')
+  })
+
+  it('保留家长配置的米家场景，非法电源方式回退为自动', () => {
+    const normalized = normalizeData(
+      baseData({
+        settings: {
+          ...DEFAULT_SETTINGS,
+          tvCast: {
+            ...DEFAULT_SETTINGS.tvCast,
+            powerOn: 'bad' as unknown as AppData['settings']['tvCast']['powerOn'],
+            powerOnSceneId: '1001',
+            powerOnSceneName: '打开电视',
+            powerOff: 'scene',
+            powerOffSceneId: '1002',
+            powerOffSceneName: '关闭电视'
+          }
+        }
+      })
+    )
+    expect(normalized.settings.tvCast.powerOn).toBe('auto')
+    expect(normalized.settings.tvCast.powerOnSceneId).toBe('1001')
+    expect(normalized.settings.tvCast.powerOnSceneName).toBe('打开电视')
+    expect(normalized.settings.tvCast.powerOff).toBe('scene')
+    expect(normalized.settings.tvCast.powerOffSceneId).toBe('1002')
+    expect(normalized.settings.tvCast.powerOffSceneName).toBe('关闭电视')
   })
 })

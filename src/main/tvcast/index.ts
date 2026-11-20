@@ -15,6 +15,7 @@ import {
 import { encodeDashboardVideo } from './encoder'
 import { buildTvFrameHtml, type TvFrameChild, type TvFrameData } from './frame'
 import { authorizeTvCastFirewall, getTvCastFirewallStatus } from './firewall'
+import { runMiScene, turnOffTv, turnOnTv } from '../mi/tv'
 import {
   clampDurationMinutes,
   dueCastSlot,
@@ -36,6 +37,9 @@ const PORT_START = 18760
 const PORT_END = 18769
 const AUTO_RETRY_MS = 30_000
 const SCHEDULER_MS = 15_000
+/** 电视开机后等待 DLNA 服务上线的最长时间 */
+const POWER_ON_WAIT_MS = 45_000
+const POWER_ON_RETRY_MS = 5_000
 /** 保留最近几段视频，供电视端正在读取的旧视频继续流式播放 */
 const SEGMENT_KEEP = 3
 
@@ -81,6 +85,7 @@ let renderChain: Promise<unknown> = Promise.resolve()
 let served: ServedMedia | null = null
 let segmentDir = ''
 let session: CastSession | null = null
+let starting = false
 let dataDebounce: NodeJS.Timeout | null = null
 let lastAutoAttemptAt = 0
 const firedSlots = new Set<string>()
@@ -534,6 +539,136 @@ async function resolveDevice(preferred?: TvCastDevice): Promise<TvCastDevice> {
   return matched
 }
 
+function miTvOf(): { id: string; name: string } {
+  const timer = options?.getData()?.settings?.timer
+  return { id: timer?.tvDeviceId ?? '', name: timer?.tvDeviceName ?? '' }
+}
+
+interface TvPowerResult {
+  /** 是否执行了开机动作 */
+  attempted: boolean
+  /** 开机动作是否成功 */
+  ok: boolean
+  error?: string
+}
+
+/** 投屏前打开电视：优先米家电视直连，失败后回退到家长配置的米家场景 */
+async function powerOnTv(): Promise<TvPowerResult> {
+  const config = options?.getData()?.settings?.tvCast
+  const mode = config?.powerOn ?? 'auto'
+  if (mode === 'none') return { attempted: false, ok: false }
+  const sceneId = config?.powerOnSceneId ?? ''
+  const tv = miTvOf()
+
+  const runScene = async (): Promise<TvPowerResult | null> => {
+    if (!sceneId) return null
+    try {
+      await runMiScene(sceneId)
+      logger.info('已执行米家场景打开电视')
+      return { attempted: true, ok: true }
+    } catch (error) {
+      const message = errorText(error, '执行米家场景失败')
+      logger.warn(`执行开机场景失败：${message}`)
+      return { attempted: true, ok: false, error: message }
+    }
+  }
+
+  if (mode === 'scene') {
+    return (
+      (await runScene()) ?? {
+        attempted: true,
+        ok: false,
+        error: '请先选择用于打开电视的米家场景'
+      }
+    )
+  }
+
+  if (tv.id) {
+    try {
+      await turnOnTv(tv.id)
+      logger.info(`已通过米家电视指令打开电视：${tv.name || tv.id}`)
+      return { attempted: true, ok: true }
+    } catch (error) {
+      const message = errorText(error, '打开电视失败')
+      logger.warn(`米家电视不支持远程开机，改用米家场景：${message}`)
+      return (await runScene()) ?? { attempted: true, ok: false, error: message }
+    }
+  }
+
+  const fallback = await runScene()
+  if (fallback) return fallback
+  logger.warn('没有配置自动开机方式，直接尝试投屏')
+  return { attempted: false, ok: false }
+}
+
+/** 投屏结束后关闭电视；失败只记录日志，不影响下一次投屏 */
+async function powerOffTv(): Promise<void> {
+  const config = options?.getData()?.settings?.tvCast
+  const mode = config?.powerOff ?? 'auto'
+  if (mode === 'none') return
+  const sceneId = config?.powerOffSceneId ?? ''
+
+  if (mode === 'scene') {
+    if (!sceneId) {
+      logger.warn('没有选择用于关闭电视的米家场景')
+      return
+    }
+    try {
+      await runMiScene(sceneId)
+      logger.info('已执行米家场景关闭电视')
+    } catch (error) {
+      logger.warn('执行关机场景失败', error)
+    }
+    return
+  }
+
+  const tv = miTvOf()
+  if (!tv.id) {
+    if (sceneId) {
+      try {
+        await runMiScene(sceneId)
+        logger.info('未选择米家电视，已执行米家场景关闭电视')
+        return
+      } catch (error) {
+        logger.warn('执行关机场景失败', error)
+      }
+    }
+    logger.warn('没有选择米家电视，跳过自动关电视')
+    return
+  }
+  try {
+    await turnOffTv(tv.id)
+    logger.info(`投屏结束，已关闭电视：${tv.name || tv.id}`)
+  } catch (error) {
+    if (sceneId) {
+      try {
+        await runMiScene(sceneId)
+        logger.info('直连关电视失败，已执行米家场景关闭电视')
+        return
+      } catch {
+        // 保留原始错误用于日志
+      }
+    }
+    logger.warn('投屏结束自动关电视失败', error)
+  }
+}
+
+/** 电视刚开机时 DLNA 还没就绪，短时间内反复探测，避免到点投屏直接失败 */
+async function resolveDeviceAfterPowerOn(): Promise<TvCastDevice> {
+  const deadline = Date.now() + POWER_ON_WAIT_MS
+  let lastError: unknown = null
+  while (true) {
+    try {
+      return await resolveDevice()
+    } catch (error) {
+      lastError = error
+      if (Date.now() >= deadline) break
+      await new Promise((resolve) => setTimeout(resolve, POWER_ON_RETRY_MS))
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('没有找到投屏电视')
+}
+
 /** 把看板画面推给电视：优先 4K 视频通道，编码或播放失败时回退图片通道 */
 async function publishDashboard(
   device: TvCastDevice,
@@ -639,7 +774,7 @@ async function pushFrame(force = false): Promise<void> {
   }
 }
 
-async function stopSession(notifyTv: boolean): Promise<void> {
+async function stopSession(notifyTv: boolean, powerOff = false): Promise<void> {
   const current = session
   session = null
   if (dataDebounce) {
@@ -657,6 +792,8 @@ async function stopSession(notifyTv: boolean): Promise<void> {
       logger.warn('停止电视投屏失败', error)
     }
   }
+  // 只有到点触发的投屏才自动关机，手动投屏保持电视原有状态
+  if (powerOff && current.auto) void powerOffTv()
   state = {
     phase: 'idle',
     mode: null,
@@ -676,13 +813,19 @@ export async function startTvCast(
   preferred?: TvCastDevice
 ): Promise<{ ok: boolean; error?: string }> {
   if (session) return { ok: false, error: '正在投屏中，请先停止当前投屏' }
+  if (starting) return { ok: false, error: '正在准备投屏，请稍候' }
   const config = options?.getData()?.settings?.tvCast
   if (!preferred && !config?.rendererId && !config?.rendererName) {
     return { ok: false, error: '请先选择要投屏的电视' }
   }
 
+  starting = true
   try {
-    const device = await resolveDevice(preferred)
+    // 只有到点投屏才自动开机，手动「立即投屏」不改变电视电源状态
+    const power = auto ? await powerOnTv() : { attempted: false, ok: false }
+    const device = power.ok && !preferred
+      ? await resolveDeviceAfterPowerOn()
+      : await resolveDevice(preferred)
     await ensureServer()
     await resetSegments()
     const token = randomBytes(8).toString('hex')
@@ -736,11 +879,13 @@ export async function startTvCast(
     state = { ...state, phase: 'error', lastError: message }
     emitState()
     return { ok: false, error: message }
+  } finally {
+    starting = false
   }
 }
 
 export async function stopTvCast(): Promise<void> {
-  await stopSession(true)
+  await stopSession(true, true)
 }
 
 async function testTvCast(preferred?: TvCastDevice): Promise<{ ok: boolean; error?: string }> {
@@ -781,11 +926,11 @@ function tickScheduler(): void {
       if (!key.startsWith(today)) firedSlots.delete(key)
     }
     if (!config?.enabled) {
-      if (session?.auto) void stopSession(true)
+      if (session?.auto) void stopSession(true, true)
       return
     }
     if (!config.rendererId && !config.rendererName) return
-    if (session) return
+    if (session || starting) return
     if (!Array.isArray(config.times) || config.times.length === 0) return
 
     const due = dueCastSlot(new Date(), config.times, firedSlots)
@@ -810,7 +955,7 @@ export function notifyTvCastDataChanged(data: AppData | null): void {
   if (!session) return
   const config = data?.settings?.tvCast
   if (session.auto && !config?.enabled) {
-    void stopSession(true)
+    void stopSession(true, true)
     return
   }
   const nextRefresh = videoRefreshSeconds(config?.refreshSeconds)
