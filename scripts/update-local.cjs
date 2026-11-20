@@ -22,6 +22,7 @@
  *   4. electron-vite build
  *   5. electron-builder --win 生成 NSIS 安装包
  *   6. 运行安装包 /S 静默安装（保留用户数据）
+ *   7. 验证安装结果并自动启动应用（--no-launch 可关闭）
  *
  * 用户数据保存在 %APPDATA%\GrowBuddy\growup.db（SQLite），安装更新不会清除。
  */
@@ -48,11 +49,12 @@ const HELP_TEXT = `GrowBuddy（宝贝快长大） — 本地安装更新脚本
   5. electron-builder --win 生成 NSIS 安装包
   6. 运行安装包 /S 静默安装（保留用户数据）
   7. 验证安装结果；若 NSIS 安装不完整，自动回退到快速覆盖模式
+  8. 自动启动应用（--no-launch 可关闭）
 
 用户数据保存在 %APPDATA%\\GrowBuddy\\growup.db，安装更新不会清除。
 `
 
-const { execSync, spawnSync } = require('child_process')
+const { execSync, spawn, spawnSync } = require('child_process')
 const crypto = require('crypto')
 const fs = require('fs')
 const path = require('path')
@@ -290,15 +292,70 @@ function quickOverwrite() {
   log('  覆盖完成并校验通过')
 }
 
+function isAppRunning() {
+  try {
+    const out = execSync(`tasklist /FI "IMAGENAME eq ${EXE_NAME}" /NH`, {
+      stdio: 'pipe',
+      encoding: 'utf8'
+    })
+    return out.includes(EXE_NAME)
+  } catch {
+    return false
+  }
+}
+
+function waitForApp(seconds = 10) {
+  for (let i = 0; i < seconds; i += 1) {
+    execSync('ping -n 2 127.0.0.1 >nul', { stdio: 'pipe' })
+    if (isAppRunning()) return true
+  }
+  return false
+}
+
 function launchApp() {
   const installDir = global._lastInstallDir || getInstallDir()
-  if (installDir && fs.existsSync(path.join(installDir, EXE_NAME))) {
-    const exe = path.join(installDir, EXE_NAME)
-    log(`\n🚀 启动应用：${exe}`)
-    spawnSync(exe, [], { stdio: 'ignore', detached: true })
-  } else {
-    log('\n⚠️ 未找到安装目录，跳过自动启动')
+  const exe = installDir && path.join(installDir, EXE_NAME)
+  if (!exe || !fs.existsSync(exe)) {
+    log(`\n⚠️ 未找到 ${exe || '应用可执行文件'}，跳过自动启动`)
+    return false
   }
+  if (isAppRunning()) {
+    log(`\n🚀 应用已在运行：${exe}`)
+    return true
+  }
+
+  log(`\n🚀 启动应用：${exe}`)
+  // 优先通过资源管理器启动：应用挂在 explorer 下，
+  // 即使脚本运行在受限终端或作业对象中，也不会随终端退出被一起结束
+  try {
+    spawn('explorer.exe', [exe], { detached: true, stdio: 'ignore' }).unref()
+  } catch (error) {
+    log(`  通过资源管理器启动失败：${error.message}`)
+  }
+  if (waitForApp()) {
+    log('  应用已启动')
+    return true
+  }
+
+  // 兜底：直接启动
+  log('  改用以独立进程方式重试...')
+  try {
+    spawn(exe, [], {
+      cwd: installDir,
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false
+    }).unref()
+  } catch (error) {
+    log(`  启动失败：${error.message}`)
+  }
+  if (waitForApp()) {
+    log('  应用已启动')
+    return true
+  }
+
+  log('  ⚠️ 未检测到应用进程，可能被安全软件拦截；请手动双击桌面快捷方式启动')
+  return false
 }
 
 function main() {
@@ -351,15 +408,15 @@ function main() {
 
   // 6. 启动（默认自动拉起，可通过 --no-launch 禁用）
   const shouldLaunch = !args.noLaunch
-  if (shouldLaunch) {
-    launchApp()
-  }
+  const launched = shouldLaunch ? launchApp() : false
 
   log(`\n✅ 本地安装已更新到 v${PKG.version}`)
-  if (shouldLaunch) {
+  if (shouldLaunch && launched) {
     log('   应用已自动启动；如需静默安装不启动，加 --no-launch 参数。')
+  } else if (shouldLaunch) {
+    log(`   自动启动未成功，请手动运行 ${join(getInstallDir(), EXE_NAME)}`)
   } else {
-    log('   手动启动：开始菜单 / 桌面快捷方式，或运行 D:\\GrowBuddy\\GrowBuddy.exe')
+    log(`   手动启动：开始菜单 / 桌面快捷方式，或运行 ${join(getInstallDir(), EXE_NAME)}`)
   }
 }
 

@@ -24,6 +24,10 @@ export interface GatewayChatInput {
   worksDir: string
   temperature?: number
   maxTokens?: number
+  /** 单次请求超时，默认 60 秒 */
+  timeoutMs?: number
+  /** 失败重试次数，默认 1 次 */
+  maxRetries?: number
 }
 
 const MEDIA_TYPES: Record<string, string> = {
@@ -70,6 +74,22 @@ async function loadImageParts(
   return parts
 }
 
+function splitInstructions(messages: AiChatMessage[]): {
+  instructions?: string
+  messages: AiChatMessage[]
+} {
+  const systemParts: string[] = []
+  const rest: AiChatMessage[] = []
+  for (const message of messages) {
+    if (message.role === 'system') systemParts.push(message.content)
+    else rest.push(message)
+  }
+  return {
+    instructions: systemParts.length > 0 ? systemParts.join('\n\n') : undefined,
+    messages: rest
+  }
+}
+
 function toSdkMessages(
   messages: AiChatMessage[],
   images: Array<{ type: 'image'; image: Uint8Array; mediaType: string }>
@@ -112,8 +132,9 @@ export function createGateway(deps: { generateTextImpl?: GenerateTextLike } = {}
     }
 
     const images = await loadImageParts(input.worksDir, input.imagePaths)
+    const prompt = splitInstructions(input.messages)
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 60_000)
+    const timer = setTimeout(() => controller.abort(), input.timeoutMs ?? 60_000)
 
     try {
       const provider = createOpenAICompatible({
@@ -123,10 +144,11 @@ export function createGateway(deps: { generateTextImpl?: GenerateTextLike } = {}
       })
       const result = await generate({
         model: provider(input.model),
-        messages: toSdkMessages(input.messages, images),
+        instructions: prompt.instructions,
+        messages: toSdkMessages(prompt.messages, images),
         temperature: input.temperature ?? 0.4,
         maxOutputTokens: input.maxTokens ?? 1200,
-        maxRetries: 1,
+        maxRetries: input.maxRetries ?? 1,
         abortSignal: controller.signal
       })
       return {

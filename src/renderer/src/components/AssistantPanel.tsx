@@ -189,6 +189,11 @@ export default function AssistantPanel() {
   const [providers, setProviders] = useState<AiProviderPublic[]>([])
   const [providerDraft, setProviderDraft] = useState<ProviderDraft>(emptyProvider)
   const [providerMsg, setProviderMsg] = useState('')
+  const [providerTest, setProviderTest] = useState<{
+    id: string
+    state: 'running' | 'ok' | 'fail'
+    text: string
+  } | null>(null)
   const [reminderDraft, setReminderDraft] = useState<ReminderDraft | null>(null)
   const [taskDraft, setTaskDraft] = useState<TaskDraft | null>(null)
   const [memoryDraft, setMemoryDraft] = useState<MemoryDraft | null>(null)
@@ -423,13 +428,24 @@ export default function AssistantPanel() {
 
   const testProvider = async (id: string): Promise<void> => {
     if (!window.babyAPI?.aiTestProvider) return
-    setProviderMsg('正在测试连接…')
-    const result = await window.babyAPI.aiTestProvider(id)
-    setProviderMsg(
-      result.ok
-        ? `连接成功，用时 ${result.latencyMs ?? 0} ms`
-        : `连接失败：${result.error ?? '未知错误'}`
-    )
+    if (providerTest?.id === id && providerTest.state === 'running') return
+    setProviderTest({ id, state: 'running', text: '正在测试连接，最长约 20 秒…' })
+    try {
+      const result = await window.babyAPI.aiTestProvider(id)
+      setProviderTest({
+        id,
+        state: result.ok ? 'ok' : 'fail',
+        text: result.ok
+          ? `连接成功，用时 ${result.latencyMs ?? 0} ms`
+          : `连接失败：${result.error ?? '未知错误'}`
+      })
+    } catch (error) {
+      setProviderTest({
+        id,
+        state: 'fail',
+        text: `连接失败：${error instanceof Error ? error.message : '未知错误'}`
+      })
+    }
   }
 
   const generateDigest = async (): Promise<void> => {
@@ -1197,21 +1213,42 @@ export default function AssistantPanel() {
                       {provider.model}
                       {provider.hasKey ? ' · 已加密保存 Key' : ' · 缺少 API Key'}
                     </p>
+                    {providerTest?.id === provider.id && (
+                      <p
+                        className={
+                          providerTest.state === 'fail' ? 'assistant-error' : 'assistant-muted'
+                        }
+                      >
+                        {providerTest.text}
+                      </p>
+                    )}
                   </div>
                   <div className="assistant-actions">
-                    <button
-                      type="button"
-                      className="btn btn-secondary small"
-                      onClick={() => actions.updateAiSettings({ activeProviderId: provider.id })}
-                    >
-                      启用
-                    </button>
+                    {ai.activeProviderId === provider.id ? (
+                      <button type="button" className="btn btn-secondary small" disabled>
+                        已启用
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-secondary small"
+                        onClick={() => {
+                          actions.updateAiSettings({ activeProviderId: provider.id })
+                          actions.showToast(`已启用：${provider.label}`)
+                        }}
+                      >
+                        启用
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-ghost small"
+                      disabled={providerTest?.id === provider.id && providerTest.state === 'running'}
                       onClick={() => void testProvider(provider.id)}
                     >
-                      测试
+                      {providerTest?.id === provider.id && providerTest.state === 'running'
+                        ? '测试中…'
+                        : '测试'}
                     </button>
                     <button
                       type="button"

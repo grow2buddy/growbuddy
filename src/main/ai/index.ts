@@ -74,7 +74,10 @@ export async function initAi(options: InitAiOptions): Promise<void> {
       messages: [{ role: 'user', content: 'ping' }],
       worksDir: options.worksDir(),
       maxTokens: 8,
-      temperature: 0
+      temperature: 0,
+      // 连通性测试不做重试，缩短等待时间
+      timeoutMs: 20_000,
+      maxRetries: 0
     })
     const latencyMs = Date.now() - started
     if (!result.ok) {
