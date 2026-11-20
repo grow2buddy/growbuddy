@@ -7540,6 +7540,22 @@ body:has(.timer-dock) .toast {
   white-space: nowrap;
 }
 
+.find-spot.is-inline {
+  position: static;
+  transform: none;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  font-size: 13px;
+}
+
+.find-spot.is-inline.is-found {
+  width: auto;
+  height: auto;
+  padding: 3px 10px;
+  transform: none;
+}
+
 /* 铺路 */
 
 .path-grid {
@@ -8775,15 +8791,26 @@ body:has(.timer-dock) .toast {
 .find-scene.is-code {
   background: #1f2b26;
   display: grid;
-  align-content: start;
-  padding: 12px;
+  align-content: center;
+  padding: 20px 24px;
 }
 
 .find-code-lines {
   display: grid;
-  gap: 6px;
+  gap: 10px;
   color: #9ec9b4;
-  font: 12px/1.5 'Cascadia Code', Consolas, monospace;
+  font: 14px/1.6 'Cascadia Code', Consolas, monospace;
+}
+
+.find-code-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: pre;
+}
+
+.find-code-line.is-bug {
+  color: #ffab97;
 }
 
 .epic-code-work {

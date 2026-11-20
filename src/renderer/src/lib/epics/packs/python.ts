@@ -816,19 +816,27 @@ export const pythonPack: EpicPack = {
       kind: 'game',
       verify: 'game',
       primarySubject: 'cs',
-      summary: '在代码里点出三块坏积木，把调试怪兽修好。',
+      summary: '点出代码里写错的三处，把调试怪兽修好。',
       game: {
         template: 'findHidden',
         skin: 'code',
-        taskCard: '调试怪兽身上挂着三块坏积木，点一点把它们找出来。',
-        hints: ['看看哪块积木没有接上。', '引号不完整也会坏掉。'],
+        taskCard: '调试怪兽的代码里写错了三处，点一点把它们找出来。',
+        hints: ['看看哪一行不对劲，点一下行末的闪光。', '引号、缩进和循环，都可能被怪兽动过手脚。'],
         data: {
           scene: 'code',
           targetCount: 3,
+          codeLines: [
+            'print(“你好，代码岛”)',
+            'score = 10',
+            '    bit.paint()',
+            'for i in range(5):',
+            'if score >= 60:',
+            '    bit.openGate()'
+          ],
           hotspots: [
-            { id: 'bug1', label: '拼错的引号', x: 22, y: 30 },
-            { id: 'bug2', label: '多出来的空块', x: 58, y: 52 },
-            { id: 'bug3', label: '少了一块的循环', x: 78, y: 72 }
+            { id: 'bug1', label: '拼错的引号', line: 0 },
+            { id: 'bug2', label: '多出来的空块', line: 2 },
+            { id: 'bug3', label: '少了一块的循环', line: 3 }
           ]
         },
         win: { type: 'allFound' },

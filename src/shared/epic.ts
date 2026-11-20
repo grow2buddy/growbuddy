@@ -113,9 +113,11 @@ export interface EpicPair {
 export interface EpicHotspot {
   id: string
   label: string
-  /** 百分比坐标 0–100 */
-  x: number
-  y: number
+  /** 百分比坐标 0–100；代码找错关按 line 内联摆放，无需坐标 */
+  x?: number
+  y?: number
+  /** findHidden 代码找错：错误所在的行索引，从 0 开始 */
+  line?: number
   r?: number
 }
 
@@ -168,6 +170,8 @@ export interface EpicGameData {
   /** findHidden */
   hotspots?: EpicHotspot[]
   targetCount?: number
+  /** findHidden 代码找错：按行展示的代码，错误行由 hotspot.line 指定 */
+  codeLines?: string[]
   /** simulate */
   controls?: EpicControl[]
   sim?: 'moonPhase' | 'waterLevel' | 'balances'

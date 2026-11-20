@@ -563,27 +563,82 @@ export function BuildMapGame({ spec, onWin, onProgress }: EpicGameProps) {
 
 /* ------------------------------ 寻找 ------------------------------ */
 
+const FIND_CODE_DEFAULT = [
+  'print("你好，代码岛")',
+  'score = 10',
+  'for i in range(5):',
+  '    bit.paint()',
+  'if score >= 60:',
+  '    bit.openGate()'
+]
+
 export function FindHiddenGame({ spec, onWin, onProgress }: EpicGameProps) {
   const hotspots: EpicHotspot[] = spec.data.hotspots ?? []
   const [found, setFound] = useState<string[]>([])
   const win = useWinOnce(onWin)
+  const codeLines = spec.data.scene === 'code' ? spec.data.codeLines : undefined
+  const isCodeHunt = Boolean(codeLines && codeLines.length > 0)
+  const looseSpots = isCodeHunt ? hotspots.filter((item) => item.line == null) : hotspots
 
   useEffect(() => {
     onProgress?.(found.length, hotspots.length)
     if (hotspots.length > 0 && found.length === hotspots.length) win({ found: found.length })
   }, [found, hotspots.length, onProgress, win])
 
+  function renderSpot(spot: EpicHotspot) {
+    const isFound = found.includes(spot.id)
+    return (
+      <button
+        key={spot.id}
+        type="button"
+        className={`find-spot${isFound ? ' is-found' : ''}${isCodeHunt ? ' is-inline' : ''}`}
+        style={
+          isCodeHunt ? undefined : { left: `${spot.x ?? 50}%`, top: `${spot.y ?? 50}%` }
+        }
+        onClick={() => {
+          if (isFound) return
+          setFound((current) => [...current, spot.id])
+          playEpicPlaceSound()
+        }}
+        data-testid={`hotspot-${spot.id}`}
+        aria-label={isFound ? spot.label : '找一找'}
+      >
+        <span className="find-ripple" aria-hidden="true" />
+        {isFound ? <span className="find-label">{spot.label}</span> : <span className="find-dot">✦</span>}
+      </button>
+    )
+  }
+
+  const footnote =
+    found.length < hotspots.length
+      ? `${
+          isCodeHunt
+            ? '点出代码里写错的 3 处'
+            : spec.data.scene === 'code'
+              ? '找出藏在代码里的宝箱'
+              : '点亮画面里藏着的诗眼'
+        } · 已找到 ${found.length} / ${hotspots.length} 处`
+      : `已经找到 ${found.length} / ${hotspots.length} 处`
+
   return (
     <div className="game game-find">
       <div className={`find-scene${spec.data.scene === 'code' ? ' is-code' : ''}`}>
         {spec.data.scene === 'code' ? (
-          <div className="find-code-lines" aria-hidden="true">
-            <span>print("你好，代码岛")</span>
-            <span>score = 10</span>
-            <span>for i in range(5):</span>
-            <span>&nbsp;&nbsp;&nbsp;&nbsp;bit.paint()</span>
-            <span>if score &gt;= 60:</span>
-            <span>&nbsp;&nbsp;&nbsp;&nbsp;bit.openGate()</span>
+          <div className="find-code-lines">
+            {(codeLines ?? FIND_CODE_DEFAULT).map((line, index) => {
+              const lineSpots = isCodeHunt ? hotspots.filter((item) => item.line === index) : []
+              return (
+                <span
+                  key={index}
+                  className={`find-code-line${
+                    lineSpots.some((item) => found.includes(item.id)) ? ' is-bug' : ''
+                  }`}
+                >
+                  {line}
+                  {lineSpots.map(renderSpot)}
+                </span>
+              )
+            })}
           </div>
         ) : (
           <>
@@ -593,33 +648,9 @@ export function FindHiddenGame({ spec, onWin, onProgress }: EpicGameProps) {
             <span className="find-boat" aria-hidden="true" />
           </>
         )}
-        {hotspots.map((spot) => {
-          const isFound = found.includes(spot.id)
-          return (
-            <button
-              key={spot.id}
-              type="button"
-              className={`find-spot${isFound ? ' is-found' : ''}`}
-              style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
-              onClick={() => {
-                if (isFound) return
-                setFound((current) => [...current, spot.id])
-                playEpicPlaceSound()
-              }}
-              data-testid={`hotspot-${spot.id}`}
-              aria-label={isFound ? spot.label : '找一找'}
-            >
-              <span className="find-ripple" aria-hidden="true" />
-              {isFound ? <span className="find-label">{spot.label}</span> : <span className="find-dot">✦</span>}
-            </button>
-          )
-        })}
+        {looseSpots.map(renderSpot)}
       </div>
-      <p className="game-footnote">
-        {found.length < hotspots.length
-          ? `点亮画面里藏着的诗眼 · 已找到 ${found.length} / ${hotspots.length} 处`
-          : `已经找到 ${found.length} / ${hotspots.length} 处`}
-      </p>
+      <p className="game-footnote">{footnote}</p>
     </div>
   )
 }
