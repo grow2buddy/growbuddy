@@ -30,6 +30,7 @@ function makeSettings(holidays: string[] = []): Settings {
     autoLaunch: false,
     checkin: { enabled: false, weekdayStart: '18:00' },
     display: { holidays, enabled: false, weekdayStart: '18:00', holidayAllDay: true, idleMinutes: 0, carouselSeconds: 0, exitHoldSeconds: 0 },
+    tvCast: { enabled: false, times: [], durationMinutes: 30, refreshSeconds: 30, rendererId: '', rendererName: '', rendererHost: '', rendererLocation: '', rendererControlUrl: '' },
     mi: { enabled: false, deviceId: '', deviceName: '', reminderEnabled: false, reminderTimes: [], announceCheckin: false, announceBadge: false, announceGoal: false },
     timer: { warnMinutes: 3, announce: true, autoOffTv: false, tvDeviceId: '', tvDeviceName: '' },
     redeem: { enabled: false, weekdayStart: '16:30', weekdayEnd: '21:30' },

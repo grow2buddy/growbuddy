@@ -383,6 +383,53 @@ export interface DisplaySettings {
   exitHoldSeconds: number
 }
 
+/** 到点把今日打卡情况推送到电视（DLNA） */
+export interface TvCastSettings {
+  enabled: boolean
+  /** 每天自动投屏的时间点 HH:mm，去重排序 */
+  times: string[]
+  /** 单次投屏时长（分钟）；0 表示一直投到手动停止 */
+  durationMinutes: number
+  /** 画面刷新间隔（秒） */
+  refreshSeconds: number
+  /** 已选电视的 UPnP UDN */
+  rendererId: string
+  rendererName: string
+  /** 电视上一次被发现的局域网地址，用于跳过等待扫描 */
+  rendererHost: string
+  /** UPnP 设备描述地址 */
+  rendererLocation: string
+  /** AVTransport 控制地址 */
+  rendererControlUrl: string
+}
+
+/** 局域网内发现的 DLNA 投屏设备 */
+export interface TvCastDevice {
+  id: string
+  name: string
+  model: string
+  host: string
+  location: string
+  controlUrl: string
+}
+
+/** 主进程回传的电视投屏状态 */
+export interface TvCastState {
+  phase: 'idle' | 'casting' | 'error'
+  /** 当前画面通道：视频通道清晰度更高，图片为编码失败时的兜底 */
+  mode: 'video' | 'image' | null
+  /** 是否由到点计划触发 */
+  auto: boolean
+  deviceName: string
+  startedAt: string | null
+  endsAt: string | null
+  lastPushAt: string | null
+  lastError: string | null
+  frameCount: number
+}
+
+export type TvCastFirewallStatus = 'granted' | 'missing' | 'unsupported'
+
 /** 米家小爱音箱联动设置 */
 export interface MiSettings {
   enabled: boolean
@@ -674,6 +721,8 @@ export interface Settings {
   autoLaunch: boolean
   checkin: CheckinSettings
   display: DisplaySettings
+  /** 到点把打卡情况投屏到电视 */
+  tvCast: TvCastSettings
   mi: MiSettings
   timer: TimerSettings
   redeem: RedeemSettings
@@ -751,6 +800,14 @@ export interface BabyAPI {
   miTestSpeak: () => Promise<{ ok: boolean; error?: string }>
   miAnnounce: (input: MiAnnounceInput) => void
   onMiStateChanged: (callback: (state: MiState) => void) => () => void
+  tvCastGetState: () => Promise<TvCastState>
+  tvCastScan: () => Promise<TvCastDevice[]>
+  tvCastStart: (device?: TvCastDevice) => Promise<{ ok: boolean; error?: string }>
+  tvCastStop: () => Promise<void>
+  tvCastTest: (device?: TvCastDevice) => Promise<{ ok: boolean; error?: string }>
+  tvCastFirewallStatus: () => Promise<TvCastFirewallStatus>
+  tvCastAuthorizeFirewall: () => Promise<{ ok: boolean; canceled?: boolean; error?: string }>
+  onTvCastState: (callback: (state: TvCastState) => void) => () => void
   onTimer: (callback: (event: TimerEvent) => void) => () => void
   aiListProviders: () => Promise<AiProviderPublic[]>
   aiSaveProvider: (input: AiProviderInput) => Promise<{ ok: boolean; error?: string; id?: string }>

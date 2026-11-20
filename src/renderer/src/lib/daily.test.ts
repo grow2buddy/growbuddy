@@ -163,6 +163,7 @@ function makeData(overrides: Partial<AppData> = {}): AppData {
         carouselSeconds: 0,
         exitHoldSeconds: 3
       },
+      tvCast: DEFAULT_SETTINGS.tvCast,
       mi: {
         enabled: false,
         deviceId: '',

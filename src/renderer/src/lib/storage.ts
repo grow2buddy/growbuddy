@@ -65,8 +65,8 @@ export async function saveData(data: AppData): Promise<void> {
   }
 }
 
-function normalizeReminderTimes(times: unknown): string[] {
-  if (!Array.isArray(times)) return [...DEFAULT_SETTINGS.mi.reminderTimes]
+function normalizeTimes(times: unknown, fallback: string[]): string[] {
+  if (!Array.isArray(times)) return [...fallback]
   const valid = times
     .filter(
       (time): time is string =>
@@ -74,6 +74,16 @@ function normalizeReminderTimes(times: unknown): string[] {
     )
     .map((time) => time.padStart(5, '0'))
   return Array.from(new Set(valid)).sort()
+}
+
+function normalizeReminderTimes(times: unknown): string[] {
+  return normalizeTimes(times, DEFAULT_SETTINGS.mi.reminderTimes)
+}
+
+function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
+  const num = Number(value)
+  if (!Number.isFinite(num)) return fallback
+  return Math.min(max, Math.max(min, Math.round(num)))
 }
 
 interface LegacyScreenSession {
@@ -690,6 +700,23 @@ export function normalizeData(input: AppData): AppData {
         ...DEFAULT_SETTINGS.display,
         ...(input.settings?.display ?? {}),
         holidays: input.settings?.display?.holidays ?? []
+      },
+      tvCast: {
+        ...DEFAULT_SETTINGS.tvCast,
+        ...(input.settings?.tvCast ?? {}),
+        times: normalizeTimes(input.settings?.tvCast?.times, DEFAULT_SETTINGS.tvCast.times),
+        durationMinutes: clampNumber(
+          input.settings?.tvCast?.durationMinutes,
+          0,
+          240,
+          DEFAULT_SETTINGS.tvCast.durationMinutes
+        ),
+        refreshSeconds: clampNumber(
+          input.settings?.tvCast?.refreshSeconds,
+          30,
+          300,
+          DEFAULT_SETTINGS.tvCast.refreshSeconds
+        )
       },
       mi: {
         ...DEFAULT_SETTINGS.mi,

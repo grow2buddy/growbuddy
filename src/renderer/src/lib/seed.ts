@@ -607,6 +607,17 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
     carouselSeconds: 20,
     exitHoldSeconds: 3
   },
+  tvCast: {
+    enabled: false,
+    times: ['19:00'],
+    durationMinutes: 30,
+    refreshSeconds: 30,
+    rendererId: '',
+    rendererName: '',
+    rendererHost: '',
+    rendererLocation: '',
+    rendererControlUrl: ''
+  },
   mi: {
     enabled: false,
     deviceId: '',

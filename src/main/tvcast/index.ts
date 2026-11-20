@@ -1,0 +1,882 @@
+import { app, BrowserWindow, ipcMain } from 'electron'
+import { randomBytes } from 'node:crypto'
+import { createReadStream, promises as fs, statSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import { networkInterfaces } from 'node:os'
+import { join } from 'node:path'
+import type { AppData, TvCastDevice, TvCastState } from '../../shared/types'
+import {
+  castImage,
+  castVideo,
+  discoverTvCastDevices,
+  probeCachedDevice,
+  stopCast
+} from './dlna'
+import { encodeDashboardVideo } from './encoder'
+import { buildTvFrameHtml, type TvFrameChild, type TvFrameData } from './frame'
+import { authorizeTvCastFirewall, getTvCastFirewallStatus } from './firewall'
+import {
+  clampDurationMinutes,
+  dueCastSlot,
+  localDateKey,
+  sessionEndsAt,
+  videoRefreshSeconds,
+  videoSegmentSeconds
+} from './schedule'
+import log from '../logger'
+
+const logger = log.scope('tvcast')
+
+const FRAME_WIDTH = 1920
+const FRAME_HEIGHT = 1080
+/** 看板截图放大倍数：2 即输出 3840×2160，避免电视端放大后发虚 */
+const FRAME_SCALE = 2
+const CAPTURE_TIMEOUT_MS = 12_000
+const PORT_START = 18760
+const PORT_END = 18769
+const AUTO_RETRY_MS = 30_000
+const SCHEDULER_MS = 15_000
+/** 保留最近几段视频，供电视端正在读取的旧视频继续流式播放 */
+const SEGMENT_KEEP = 3
+
+interface TvCastOptions {
+  getData: () => AppData | null
+  notify: (channel: string, payload: unknown) => void
+}
+
+interface CastSession {
+  device: TvCastDevice
+  auto: boolean
+  token: string
+  refreshSeconds: number
+  videoSeconds: number
+  interval: NodeJS.Timeout | null
+  endTimer: NodeJS.Timeout | null
+  pushing: boolean
+  pending: boolean
+  lastAttemptAt: number
+}
+
+interface ServedMedia {
+  token: string
+  png: Buffer
+  videos: Map<string, string>
+  videoOrder: string[]
+}
+
+const STAGE_LABELS: Record<string, string> = {
+  lower: '小学低年级',
+  middle: '小学中年级',
+  upper: '小学高年级',
+  junior: '初中'
+}
+
+let options: TvCastOptions | null = null
+let scheduler: NodeJS.Timeout | null = null
+let server: Server | null = null
+let serverPort = 0
+let serverStarting: Promise<number> | null = null
+let frameWindow: BrowserWindow | null = null
+let renderChain: Promise<unknown> = Promise.resolve()
+let served: ServedMedia | null = null
+let segmentDir = ''
+let session: CastSession | null = null
+let dataDebounce: NodeJS.Timeout | null = null
+let lastAutoAttemptAt = 0
+const firedSlots = new Set<string>()
+
+let state: TvCastState = {
+  phase: 'idle',
+  mode: null,
+  auto: false,
+  deviceName: '',
+  startedAt: null,
+  endsAt: null,
+  lastPushAt: null,
+  lastError: null,
+  frameCount: 0
+}
+
+function errorText(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback
+}
+
+function emitState(): void {
+  options?.notify('tvcast:state', state)
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+function dateKeyOf(now: Date): string {
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`
+}
+
+function shiftDate(date: string, days: number): string {
+  const parsed = new Date(`${date}T00:00:00`)
+  if (Number.isNaN(parsed.getTime())) return date
+  parsed.setDate(parsed.getDate() + days)
+  return dateKeyOf(parsed)
+}
+
+/** 连续有打卡记录的天数；今天还没打卡时从昨天开始算 */
+function streakOf(data: AppData, childId: string, today: string): number {
+  const dates = new Set(
+    data.checkins.filter((item) => item.childId === childId).map((item) => item.date)
+  )
+  let cursor = dates.has(today) ? today : shiftDate(today, -1)
+  let count = 0
+  while (dates.has(cursor) && count < 3650) {
+    count += 1
+    cursor = shiftDate(cursor, -1)
+  }
+  return count
+}
+
+function buildFrameChildren(data: AppData | null): TvFrameChild[] {
+  if (!data) return []
+  const today = dateKeyOf(new Date())
+  const activities = data.activities.filter((activity) => !activity.archived)
+  return data.children.map((child) => {
+    const todays = data.checkins.filter(
+      (item) => item.childId === child.id && item.date === today
+    )
+    const doneIds = new Set(todays.map((item) => item.activityId))
+    const done = activities.filter((activity) => doneIds.has(activity.id)).length
+    const total = activities.length
+    const awards = data.awards
+      .filter((award) => award.childId === child.id && award.date === today)
+      .map((award) => {
+        const rule = data.rules.find((item) => item.id === award.ruleId)
+        return rule
+          ? { emoji: rule.emoji, name: rule.name }
+          : { emoji: '📜', name: '史诗关卡' }
+      })
+    const goals = (data.goals ?? [])
+      .filter((goal) => goal.childId === child.id && goal.status === 'active')
+      .slice(0, 2)
+      .map((goal) => ({
+        name: goal.name,
+        progress: goal.progress,
+        target: goal.target,
+        unit: goal.unit
+      }))
+    return {
+      name: child.name,
+      avatar: child.avatar,
+      color: child.color,
+      stageLabel: STAGE_LABELS[child.stage ?? 'lower'] ?? '小学低年级',
+      done,
+      total,
+      percent: total === 0 ? 0 : (done / total) * 100,
+      streak: streakOf(data, child.id, today),
+      items: activities.map((activity) => ({
+        emoji: activity.emoji,
+        name: activity.name,
+        done: doneIds.has(activity.id)
+      })),
+      awards,
+      goals
+    }
+  })
+}
+
+function ensureFrameWindow(): BrowserWindow {
+  if (frameWindow && !frameWindow.isDestroyed()) return frameWindow
+  // 用「屏幕外 + 全透明」的真实窗口渲染，CDP 才能稳定截到 4K 画面；
+  // 隐藏窗口的截图会一直挂起，所以这里必须 show 出来再放到屏幕外。
+  frameWindow = new BrowserWindow({
+    show: true,
+    x: -20000,
+    y: -20000,
+    width: 1280,
+    height: 720,
+    useContentSize: true,
+    opacity: 0,
+    focusable: false,
+    skipTaskbar: true,
+    frame: false,
+    hasShadow: false,
+    webPreferences: {
+      backgroundThrottling: false,
+      sandbox: true,
+      contextIsolation: true
+    }
+  })
+  frameWindow.webContents.setAudioMuted(true)
+  return frameWindow
+}
+
+function withTimeout<T>(task: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label}超时`)), ms)
+    task.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        clearTimeout(timer)
+        reject(error)
+      }
+    )
+  })
+}
+
+async function captureWithCdp(win: BrowserWindow): Promise<Buffer> {
+  const dbg = win.webContents.debugger
+  if (!dbg.isAttached()) dbg.attach('1.3')
+  await dbg.sendCommand('Emulation.setDeviceMetricsOverride', {
+    width: FRAME_WIDTH,
+    height: FRAME_HEIGHT,
+    deviceScaleFactor: FRAME_SCALE,
+    mobile: false
+  })
+  await new Promise((resolve) => setTimeout(resolve, 160))
+  const result = (await withTimeout(
+    dbg.sendCommand('Page.captureScreenshot', {
+      format: 'png',
+      fromSurface: true,
+      captureBeyondViewport: true
+    }),
+    CAPTURE_TIMEOUT_MS,
+    '电视看板截图'
+  )) as { data: string }
+  return Buffer.from(result.data, 'base64')
+}
+
+/** 看板 HTML 落盘后再加载，避免长 data URL 在 Chromium 中偶发加载失败 */
+async function writeFrameHtml(html: string): Promise<string> {
+  const dir = join(app.getPath('userData'), 'tvcast')
+  await fs.mkdir(dir, { recursive: true })
+  const file = join(dir, 'frame.html')
+  await fs.writeFile(file, html, 'utf8')
+  return file
+}
+
+async function captureFrame(): Promise<Buffer> {
+  const data: TvFrameData = {
+    now: new Date(),
+    children: buildFrameChildren(options?.getData() ?? null)
+  }
+  const html = buildTvFrameHtml(data)
+  const file = await writeFrameHtml(html)
+  const win = ensureFrameWindow()
+  await win.loadFile(file)
+  // 等字体与布局稳定后再截图，避免首帧空白
+  await new Promise((resolve) => setTimeout(resolve, 320))
+  try {
+    return await captureWithCdp(win)
+  } catch (error) {
+    logger.warn('4K 看板截图失败，回退到普通截图', error)
+    try {
+      if (win.webContents.debugger.isAttached()) {
+        await win.webContents.debugger.sendCommand('Emulation.clearDeviceMetricsOverride')
+      }
+    } catch {
+      // 忽略清理失败，继续尝试普通截图
+    }
+    const image = await win.webContents.capturePage()
+    return image.toPNG()
+  }
+}
+
+/** 串行渲染，防止多次刷新同时截图 */
+function renderFrame(): Promise<Buffer> {
+  const task = renderChain.then(() => captureFrame())
+  renderChain = task.catch(() => undefined)
+  return task
+}
+
+type HttpRequest = import('node:http').IncomingMessage
+type HttpResponse = import('node:http').ServerResponse
+
+/** 记录电视端的请求来源，便于排查“为什么还是图片/为什么变模糊” */
+function clientInfo(request: HttpRequest): string {
+  const ip = request.socket.remoteAddress ?? '-'
+  const ua = String(request.headers['user-agent'] ?? '-')
+  const range = String(request.headers.range ?? '-')
+  return `ip=${ip} ua="${ua}" range="${range}"`
+}
+
+function parseRange(header: string, total: number): { start: number; end: number } | null {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+  if (!match) return null
+  const [, rawStart, rawEnd] = match
+  if (!rawStart && !rawEnd) return null
+  let start = 0
+  let end = total - 1
+  if (!rawStart) {
+    // bytes=-N 表示最后 N 字节
+    const length = Number(rawEnd)
+    if (!Number.isFinite(length) || length <= 0) return null
+    start = Math.max(0, total - length)
+  } else {
+    start = Number(rawStart)
+    if (rawEnd) end = Number(rawEnd)
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null
+  start = Math.max(0, Math.min(start, total - 1))
+  end = Math.max(start, Math.min(end, total - 1))
+  return { start, end }
+}
+
+/** 支持 Range 的 MP4 输出；电视播放器只会按需拉取片段 */
+function serveVideo(request: HttpRequest, response: HttpResponse, filePath: string): void {
+  let size = 0
+  try {
+    size = statSync(filePath).size
+  } catch {
+    response.writeHead(404, { 'Content-Type': 'text/plain' })
+    response.end('not found')
+    return
+  }
+  const range = request.headers.range
+  const parsed = range ? parseRange(range, size) : null
+  if (parsed) {
+    response.writeHead(206, {
+      'Content-Type': 'video/mp4',
+      'Content-Length': parsed.end - parsed.start + 1,
+      'Content-Range': `bytes ${parsed.start}-${parsed.end}/${size}`,
+      'Accept-Ranges': 'bytes'
+    })
+    if (request.method === 'HEAD') {
+      response.end()
+      return
+    }
+    createReadStream(filePath, { start: parsed.start, end: parsed.end })
+      .on('error', () => response.destroy())
+      .pipe(response)
+    return
+  }
+  response.writeHead(200, {
+    'Content-Type': 'video/mp4',
+    'Content-Length': size,
+    'Accept-Ranges': 'bytes'
+  })
+  if (request.method === 'HEAD') {
+    response.end()
+    return
+  }
+  createReadStream(filePath)
+    .on('error', () => response.destroy())
+    .pipe(response)
+}
+
+function handleRequest(request: HttpRequest, response: HttpResponse): void {
+  try {
+    const url = new URL(request.url ?? '/', 'http://localhost')
+    if (url.pathname === '/health') {
+      response.writeHead(200, { 'Content-Type': 'text/plain' })
+      response.end('ok')
+      return
+    }
+    const imageMatch = /^\/tv\/([0-9a-f]{16})\/frame\.png$/.exec(url.pathname)
+    const videoMatch = /^\/tv\/([0-9a-f]{16})\/([a-z0-9]+)\.mp4$/.exec(url.pathname)
+    const token = imageMatch?.[1] ?? videoMatch?.[1] ?? ''
+    if (!token || !served || token !== served.token) {
+      response.writeHead(404, { 'Content-Type': 'text/plain' })
+      response.end('not found')
+      return
+    }
+    if (videoMatch) {
+      const filePath = served.videos.get(videoMatch[2])
+      logger.info(`电视请求视频 ${videoMatch[2]}.mp4 ${clientInfo(request)}`)
+      if (!filePath) {
+        response.writeHead(404, { 'Content-Type': 'text/plain' })
+        response.end('not found')
+        return
+      }
+      serveVideo(request, response, filePath)
+      return
+    }
+    logger.info(`电视请求图片 ${clientInfo(request)}`)
+    response.writeHead(200, {
+      'Content-Type': 'image/png',
+      'Content-Length': served.png.length,
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+      Pragma: 'no-cache'
+    })
+    response.end(served.png)
+  } catch (error) {
+    logger.warn('投屏请求处理失败', error)
+    response.writeHead(500)
+    response.end()
+  }
+}
+
+function listenOn(port: number): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const next = createServer((request, response) => handleRequest(request, response))
+    const onError = (error: Error): void => {
+      next.close()
+      reject(error)
+    }
+    next.once('error', onError)
+    next.listen(port, '0.0.0.0', () => {
+      next.off('error', onError)
+      server = next
+      serverPort = port
+      logger.info(`电视投屏服务已启动：0.0.0.0:${port}`)
+      resolve(port)
+    })
+  })
+}
+
+async function ensureServer(): Promise<number> {
+  if (serverPort) return serverPort
+  if (serverStarting) return serverStarting
+  serverStarting = (async () => {
+    let lastError: unknown = null
+    for (let port = PORT_START; port <= PORT_END; port += 1) {
+      try {
+        return await listenOn(port)
+      } catch (error) {
+        lastError = error
+      }
+    }
+    throw new Error(
+      `本机 ${PORT_START}-${PORT_END} 端口都被占用，无法启动投屏服务`
+    )
+  })()
+  try {
+    return await serverStarting
+  } catch (error) {
+    throw new Error(errorText(error, '启动投屏服务失败'))
+  } finally {
+    serverStarting = null
+  }
+}
+
+/** 选择与电视同网段的电脑 IP，避免多网卡时电视访问不到 */
+function localAddressFor(host: string): string {
+  const prefix = /^\d+\.\d+\.\d+\./.exec(host)?.[0] ?? ''
+  let fallback = ''
+  for (const list of Object.values(networkInterfaces())) {
+    for (const info of list ?? []) {
+      if (info.family !== 'IPv4' || info.internal) continue
+      if (!fallback) fallback = info.address
+      if (prefix && info.address.startsWith(prefix)) return info.address
+    }
+  }
+  return fallback
+}
+
+function mediaBase(host: string): string {
+  const local = localAddressFor(host)
+  if (!local) throw new Error('电脑没有可用的局域网地址，请检查网络连接')
+  return `http://${local}:${serverPort}/tv`
+}
+
+function frameUrl(host: string, token: string): string {
+  return `${mediaBase(host)}/${token}/frame.png?t=${Date.now()}`
+}
+
+function segmentUrl(host: string, token: string, gen: string): string {
+  return `${mediaBase(host)}/${token}/${gen}.mp4`
+}
+
+function ensureSegmentDir(): string {
+  if (!segmentDir) segmentDir = join(app.getPath('userData'), 'tvcast', 'segments')
+  return segmentDir
+}
+
+/** 清空历史分段，避免上次异常退出留下的文件占空间 */
+async function resetSegments(): Promise<void> {
+  const dir = ensureSegmentDir()
+  await fs.mkdir(dir, { recursive: true }).catch(() => undefined)
+  try {
+    const files = await fs.readdir(dir)
+    await Promise.all(files.map((file) => fs.unlink(join(dir, file)).catch(() => undefined)))
+  } catch {
+    // 目录还不存在时忽略
+  }
+}
+
+/** 释放当前服务的媒体文件；图片只在内存里，无需处理 */
+function disposeServed(): void {
+  const current = served
+  served = null
+  if (!current) return
+  for (const filePath of current.videos.values()) {
+    void fs.unlink(filePath).catch(() => undefined)
+  }
+}
+
+function mediaFor(token: string, png: Buffer): ServedMedia {
+  if (served && served.token === token) return served
+  return { token, png, videos: new Map(), videoOrder: [] }
+}
+
+function sameRenderer(device: TvCastDevice, id: string, name: string): boolean {
+  if (id && device.id === id) return true
+  return Boolean(name) && device.name === name
+}
+
+async function resolveDevice(preferred?: TvCastDevice): Promise<TvCastDevice> {
+  if (preferred) return preferred
+  const config = options?.getData()?.settings?.tvCast
+  if (!config || (!config.rendererId && !config.rendererName) || !config.rendererControlUrl) {
+    throw new Error('请先在设置里选择投屏电视')
+  }
+  if (config.rendererLocation) {
+    const cached = await probeCachedDevice(config.rendererLocation)
+    if (cached && sameRenderer(cached, config.rendererId, config.rendererName)) return cached
+  }
+  const devices = await discoverTvCastDevices()
+  const matched = devices.find((device) =>
+    sameRenderer(device, config.rendererId, config.rendererName)
+  )
+  if (!matched) {
+    throw new Error('没有找到投屏电视，请确认电视已开机，并和电脑连接同一个 Wi-Fi')
+  }
+  return matched
+}
+
+/** 把看板画面推给电视：优先 4K 视频通道，编码或播放失败时回退图片通道 */
+async function publishDashboard(
+  device: TvCastDevice,
+  token: string,
+  png: Buffer,
+  videoSeconds: number,
+  title: string
+): Promise<'video' | 'image'> {
+  try {
+    const gen = Date.now().toString(36)
+    const dir = ensureSegmentDir()
+    await fs.mkdir(dir, { recursive: true })
+    const pngPath = join(dir, `seg-${gen}.png`)
+    const mp4Path = join(dir, `seg-${gen}.mp4`)
+    await fs.writeFile(pngPath, png)
+    const encodeStarted = Date.now()
+    try {
+      await encodeDashboardVideo(pngPath, mp4Path, videoSeconds)
+    } finally {
+      await fs.unlink(pngPath).catch(() => undefined)
+    }
+    const size = statSync(mp4Path).size
+    logger.info(
+      `4K 看板视频生成完成：${videoSeconds}s ${(size / 1024 / 1024).toFixed(1)}MB，耗时 ${Date.now() - encodeStarted}ms`
+    )
+
+    const media = mediaFor(token, png)
+    media.png = png
+    media.videos.set(gen, mp4Path)
+    media.videoOrder.push(gen)
+    while (media.videoOrder.length > SEGMENT_KEEP) {
+      const old = media.videoOrder.shift()
+      if (!old) break
+      const oldPath = media.videos.get(old)
+      media.videos.delete(old)
+      if (oldPath) await fs.unlink(oldPath).catch(() => undefined)
+    }
+    served = media
+    await castVideo(device, segmentUrl(device.host, token, gen), title, videoSeconds)
+    return 'video'
+  } catch (error) {
+    logger.warn('4K 视频通道不可用，回退到图片通道', error)
+    const media = mediaFor(token, png)
+    media.png = png
+    served = media
+    await castImage(device, frameUrl(device.host, token), title)
+    return 'image'
+  }
+}
+
+async function pushFrame(force = false): Promise<void> {
+  const current = session
+  if (!current) return
+  if (current.pushing) {
+    current.pending = true
+    return
+  }
+  // 数据频繁保存时抑制过密的推送
+  if (!force && Date.now() - current.lastAttemptAt < 4000) return
+
+  current.pushing = true
+  current.lastAttemptAt = Date.now()
+  const startedAt = Date.now()
+  try {
+    const png = await renderFrame()
+    logger.info(
+      `看板截图完成：${FRAME_WIDTH * FRAME_SCALE}×${FRAME_HEIGHT * FRAME_SCALE} ${(png.length / 1024).toFixed(0)}KB，耗时 ${Date.now() - startedAt}ms`
+    )
+    await ensureServer()
+    const mode = await publishDashboard(
+      current.device,
+      current.token,
+      png,
+      current.videoSeconds,
+      '宝贝快长大 · 今日打卡'
+    )
+    state = {
+      ...state,
+      phase: 'casting',
+      mode,
+      deviceName: current.device.name,
+      lastPushAt: new Date().toISOString(),
+      lastError: null,
+      frameCount: state.frameCount + 1
+    }
+    emitState()
+    logger.info(
+      `电视投屏刷新完成：通道=${mode === 'video' ? '4K 视频' : '图片兜底'}，总耗时 ${Date.now() - startedAt}ms`
+    )
+  } catch (error) {
+    const message = errorText(error, '投屏刷新失败')
+    state = { ...state, lastError: message }
+    emitState()
+    logger.warn('电视投屏刷新失败', error)
+  } finally {
+    current.pushing = false
+    if (current.pending) {
+      current.pending = false
+      setTimeout(() => {
+        if (session === current) void pushFrame(true)
+      }, 800)
+    }
+  }
+}
+
+async function stopSession(notifyTv: boolean): Promise<void> {
+  const current = session
+  session = null
+  if (dataDebounce) {
+    clearTimeout(dataDebounce)
+    dataDebounce = null
+  }
+  if (!current) return
+  if (current.interval) clearInterval(current.interval)
+  if (current.endTimer) clearTimeout(current.endTimer)
+  disposeServed()
+  if (notifyTv) {
+    try {
+      await stopCast(current.device)
+    } catch (error) {
+      logger.warn('停止电视投屏失败', error)
+    }
+  }
+  state = {
+    phase: 'idle',
+    mode: null,
+    auto: false,
+    deviceName: current.device.name,
+    startedAt: null,
+    endsAt: null,
+    lastPushAt: null,
+    lastError: null,
+    frameCount: 0
+  }
+  emitState()
+}
+
+export async function startTvCast(
+  auto: boolean,
+  preferred?: TvCastDevice
+): Promise<{ ok: boolean; error?: string }> {
+  if (session) return { ok: false, error: '正在投屏中，请先停止当前投屏' }
+  const config = options?.getData()?.settings?.tvCast
+  if (!preferred && !config?.rendererId && !config?.rendererName) {
+    return { ok: false, error: '请先选择要投屏的电视' }
+  }
+
+  try {
+    const device = await resolveDevice(preferred)
+    await ensureServer()
+    await resetSegments()
+    const token = randomBytes(8).toString('hex')
+    const startedAt = Date.now()
+    const refreshSeconds = videoRefreshSeconds(config?.refreshSeconds)
+    const videoSeconds = videoSegmentSeconds(config?.refreshSeconds)
+    const endsAt = sessionEndsAt(startedAt, clampDurationMinutes(config?.durationMinutes))
+
+    session = {
+      device,
+      auto,
+      token,
+      refreshSeconds,
+      videoSeconds,
+      interval: null,
+      endTimer: null,
+      pushing: false,
+      pending: false,
+      lastAttemptAt: 0
+    }
+    state = {
+      phase: 'casting',
+      mode: null,
+      auto,
+      deviceName: device.name,
+      startedAt: new Date(startedAt).toISOString(),
+      endsAt: endsAt ? new Date(endsAt).toISOString() : null,
+      lastPushAt: null,
+      lastError: null,
+      frameCount: 0
+    }
+    emitState()
+    logger.info(`开始电视投屏：${device.name}，刷新 ${refreshSeconds}s，视频 ${videoSeconds}s`)
+
+    await pushFrame(true)
+    if (!state.lastPushAt) throw new Error(state.lastError ?? '投屏失败')
+
+    session.interval = setInterval(() => {
+      void pushFrame()
+    }, refreshSeconds * 1000)
+    if (endsAt) {
+      session.endTimer = setTimeout(
+        () => void stopTvCast(),
+        Math.max(1000, endsAt - Date.now())
+      )
+    }
+    return { ok: true }
+  } catch (error) {
+    const message = errorText(error, '投屏失败')
+    await stopSession(false)
+    state = { ...state, phase: 'error', lastError: message }
+    emitState()
+    return { ok: false, error: message }
+  }
+}
+
+export async function stopTvCast(): Promise<void> {
+  await stopSession(true)
+}
+
+async function testTvCast(preferred?: TvCastDevice): Promise<{ ok: boolean; error?: string }> {
+  if (session) {
+    await pushFrame(true)
+    return { ok: true }
+  }
+  try {
+    const device = await resolveDevice(preferred)
+    await ensureServer()
+    await resetSegments()
+    const token = randomBytes(8).toString('hex')
+    const png = await renderFrame()
+    const mode = await publishDashboard(
+      device,
+      token,
+      png,
+      videoSegmentSeconds(options?.getData()?.settings?.tvCast?.refreshSeconds),
+      '宝贝快长大 · 投屏测试'
+    )
+    state = { ...state, mode, lastError: null }
+    emitState()
+    return { ok: true }
+  } catch (error) {
+    const message = errorText(error, '测试投屏失败')
+    state = { ...state, lastError: message }
+    emitState()
+    return { ok: false, error: message }
+  }
+}
+
+function tickScheduler(): void {
+  try {
+    const data = options?.getData()
+    const config = data?.settings?.tvCast
+    const today = localDateKey(new Date())
+    for (const key of Array.from(firedSlots)) {
+      if (!key.startsWith(today)) firedSlots.delete(key)
+    }
+    if (!config?.enabled) {
+      if (session?.auto) void stopSession(true)
+      return
+    }
+    if (!config.rendererId && !config.rendererName) return
+    if (session) return
+    if (!Array.isArray(config.times) || config.times.length === 0) return
+
+    const due = dueCastSlot(new Date(), config.times, firedSlots)
+    if (!due) return
+    if (Date.now() - lastAutoAttemptAt < AUTO_RETRY_MS) return
+    lastAutoAttemptAt = Date.now()
+    void startTvCast(true).then((result) => {
+      if (result.ok) {
+        firedSlots.add(due.key)
+        logger.info(`到点投屏已开始：${due.time}`)
+      } else {
+        logger.warn(`到点投屏失败：${due.time} ${result.error ?? ''}`)
+      }
+    })
+  } catch (error) {
+    logger.error('电视投屏调度失败', error)
+  }
+}
+
+/** 渲染层每次保存数据后调用：投屏中会尽快刷新画面 */
+export function notifyTvCastDataChanged(data: AppData | null): void {
+  if (!session) return
+  const config = data?.settings?.tvCast
+  if (session.auto && !config?.enabled) {
+    void stopSession(true)
+    return
+  }
+  const nextRefresh = videoRefreshSeconds(config?.refreshSeconds)
+  if (nextRefresh !== session.refreshSeconds) {
+    session.refreshSeconds = nextRefresh
+    session.videoSeconds = videoSegmentSeconds(config?.refreshSeconds)
+    if (session.interval) clearInterval(session.interval)
+    session.interval = setInterval(() => {
+      void pushFrame()
+    }, nextRefresh * 1000)
+  }
+  if (dataDebounce) clearTimeout(dataDebounce)
+  dataDebounce = setTimeout(() => {
+    dataDebounce = null
+    void pushFrame(true)
+  }, 1800)
+}
+
+function registerIpc(): void {
+  ipcMain.handle('tvcast:get-state', () => state)
+  ipcMain.handle('tvcast:scan', async () => {
+    try {
+      return await discoverTvCastDevices()
+    } catch (error) {
+      logger.warn('扫描投屏设备失败', error)
+      return []
+    }
+  })
+  ipcMain.handle('tvcast:start', (_event, device?: TvCastDevice) =>
+    startTvCast(false, device)
+  )
+  ipcMain.handle('tvcast:stop', () => stopTvCast())
+  ipcMain.handle('tvcast:test', (_event, device?: TvCastDevice) => testTvCast(device))
+  ipcMain.handle('tvcast:firewall-status', () => getTvCastFirewallStatus())
+  ipcMain.handle('tvcast:firewall-authorize', () => authorizeTvCastFirewall())
+}
+
+export function initTvCast(next: TvCastOptions): void {
+  options = next
+  registerIpc()
+  void resetSegments()
+  if (scheduler) clearInterval(scheduler)
+  scheduler = setInterval(tickScheduler, SCHEDULER_MS)
+  setTimeout(tickScheduler, 5000)
+}
+
+export function shutdownTvCast(): void {
+  if (scheduler) {
+    clearInterval(scheduler)
+    scheduler = null
+  }
+  if (dataDebounce) {
+    clearTimeout(dataDebounce)
+    dataDebounce = null
+  }
+  void stopSession(false)
+  disposeServed()
+  if (server) {
+    try {
+      server.close()
+    } catch {
+      // 服务可能尚未完全启动
+    }
+    server = null
+    serverPort = 0
+  }
+  if (frameWindow && !frameWindow.isDestroyed()) frameWindow.destroy()
+  frameWindow = null
+}

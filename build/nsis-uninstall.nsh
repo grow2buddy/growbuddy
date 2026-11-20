@@ -7,6 +7,8 @@
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "BaobeiKuaiZhangDa"
   ; 清理启用摄像头时添加的 go2rtc 防火墙规则（需要提权）
   ExecShell "runas" "$SYSDIR\cmd.exe" '/c netsh advfirewall firewall delete rule name="GrowBuddy go2rtc" >nul 2>&1' SW_HIDE
+  ; 清理电视投屏服务的放行规则
+  ExecShell "runas" "$SYSDIR\cmd.exe" '/c netsh advfirewall firewall delete rule name="GrowBuddy TV Cast" >nul 2>&1' SW_HIDE
 !macroend
 
 ; 防火墙放行不再放在安装阶段，避免安装时突然弹出 UAC。

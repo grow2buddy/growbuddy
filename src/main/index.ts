@@ -22,6 +22,7 @@ import log, {
   initLogging
 } from './logger'
 import { initMi, shutdownMi, speakAssistant } from './mi'
+import { initTvCast, notifyTvCastDataChanged, shutdownTvCast } from './tvcast'
 import { closeDatabase, initDatabase, readData, writeData } from './db'
 import { initAi, shutdownAi } from './ai'
 import { initAssistant, shutdownAssistant } from './assistant'
@@ -134,6 +135,7 @@ if (!gotLock) {
     shutdownAssistant()
     shutdownAi()
     shutdownMi()
+    shutdownTvCast()
     stopGo2rtc()
     closeDatabase()
   })
@@ -161,6 +163,10 @@ if (!gotLock) {
       syncAutoLaunchFromData()
       registerIpc()
       await initMi({
+        getData: () => latestData,
+        notify: (channel, payload) => sendToRenderer(channel, payload)
+      })
+      initTvCast({
         getData: () => latestData,
         notify: (channel, payload) => sendToRenderer(channel, payload)
       })
@@ -320,6 +326,7 @@ function computeTrayState(data: AppData | null): { alert: boolean; text: string 
 
 function applyData(data: AppData | null): void {
   latestData = data
+  notifyTvCastDataChanged(data)
   const state = computeTrayState(data)
   trayAlert = state.alert
   trayStatusText = state.text

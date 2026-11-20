@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import {
+  clampDurationMinutes,
+  clampRefreshSeconds,
+  dueCastSlot,
+  localDateKey,
+  minutesOfTime,
+  sessionEndsAt,
+  videoRefreshSeconds,
+  videoSegmentSeconds,
+  VIDEO_EXTRA_SECONDS,
+  VIDEO_MIN_REFRESH_SECONDS
+} from './schedule'
+
+function at(hour: number, minute: number, date = '2026-11-20'): Date {
+  return new Date(`${date}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00`)
+}
+
+describe('minutesOfTime', () => {
+  it('解析合法时间并拒绝非法值', () => {
+    expect(minutesOfTime('19:00')).toBe(19 * 60)
+    expect(minutesOfTime('9:05')).toBe(9 * 60 + 5)
+    expect(minutesOfTime('24:00')).toBeNull()
+    expect(minutesOfTime('19:60')).toBeNull()
+    expect(minutesOfTime('abc')).toBeNull()
+  })
+})
+
+describe('dueCastSlot', () => {
+  it('到点触发，并允许 10 分钟内补投', () => {
+    expect(dueCastSlot(at(19, 0), ['19:00'], new Set())?.time).toBe('19:00')
+    expect(dueCastSlot(at(19, 9), ['19:00'], new Set())?.time).toBe('19:00')
+  })
+
+  it('时间未到或超过宽限期不触发', () => {
+    expect(dueCastSlot(at(18, 59), ['19:00'], new Set())).toBeNull()
+    expect(dueCastSlot(at(19, 11), ['19:00'], new Set())).toBeNull()
+  })
+
+  it('同一天同一时间只触发一次', () => {
+    const now = at(19, 2)
+    const key = `${localDateKey(now)} 19:00`
+    expect(dueCastSlot(now, ['19:00'], new Set([key]))).toBeNull()
+  })
+
+  it('多个时间点按顺序命中', () => {
+    const fired = new Set([`${localDateKey(at(19, 1))} 19:00`])
+    expect(dueCastSlot(at(19, 1), ['19:00', '19:05'], fired)).toBeNull()
+    expect(dueCastSlot(at(19, 6), ['19:00', '19:05'], fired)?.time).toBe('19:05')
+  })
+})
+
+describe('数值约束', () => {
+  it('刷新间隔限制在 10-300 秒', () => {
+    expect(clampRefreshSeconds(1)).toBe(10)
+    expect(clampRefreshSeconds(1000)).toBe(300)
+    expect(clampRefreshSeconds('bad')).toBe(30)
+  })
+
+  it('投屏时长限制在 0-240 分钟', () => {
+    expect(clampDurationMinutes(-5)).toBe(0)
+    expect(clampDurationMinutes(999)).toBe(240)
+  })
+
+  it('时长为 0 时不自动结束', () => {
+    expect(sessionEndsAt(1000, 0)).toBeNull()
+    expect(sessionEndsAt(1000, 30)).toBe(1000 + 30 * 60_000)
+  })
+})
+
+describe('视频通道周期', () => {
+  it('视频刷新间隔不低于 30 秒', () => {
+    expect(videoRefreshSeconds(15)).toBe(VIDEO_MIN_REFRESH_SECONDS)
+    expect(videoRefreshSeconds(30)).toBe(30)
+    expect(videoRefreshSeconds(120)).toBe(120)
+  })
+
+  it('视频时长比刷新周期多出缓冲时间', () => {
+    expect(videoSegmentSeconds(30)).toBe(30 + VIDEO_EXTRA_SECONDS)
+    expect(videoSegmentSeconds(60)).toBe(60 + VIDEO_EXTRA_SECONDS)
+  })
+})

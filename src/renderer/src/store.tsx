@@ -28,6 +28,7 @@ import type {
   Timer,
   TimerPreset,
   TimerSettings,
+  TvCastSettings,
   WorkImage
 } from '@shared/types'
 import type {
@@ -169,6 +170,7 @@ interface Actions {
   updateCheckin: (patch: Partial<CheckinSettings>) => void
   updateRedeemSettings: (patch: Partial<RedeemSettings>) => void
   updateDisplay: (patch: Partial<DisplaySettings>) => void
+  updateTvCast: (patch: Partial<TvCastSettings>) => void
   updateMi: (patch: Partial<MiSettings>) => void
   updateTimerSettings: (patch: Partial<TimerSettings>) => void
   updateEpicSettings: (patch: Partial<EpicSettings>) => void
@@ -1971,6 +1973,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
+  const updateTvCast = useCallback(
+    (patch: Partial<TvCastSettings>) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        settings: {
+          ...current.settings,
+          tvCast: { ...current.settings.tvCast, ...patch }
+        }
+      })
+    },
+    [commit]
+  )
+
   const updateMi = useCallback(
     (patch: Partial<MiSettings>) => {
       const current = dataRef.current
@@ -2192,6 +2209,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateCheckin,
       updateRedeemSettings,
       updateDisplay,
+      updateTvCast,
       updateMi,
       updateTimerSettings,
       updateEpicSettings,
@@ -2259,6 +2277,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateCheckin,
       updateRedeemSettings,
       updateDisplay,
+      updateTvCast,
       updateMi,
       updateTimerSettings,
       updateEpicSettings,

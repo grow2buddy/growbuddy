@@ -254,6 +254,7 @@ describe('统计与项目健康度', () => {
         checkin: { enabled: false, weekdayStart: '18:00' },
         epic: { showPinyin: true, speakRate: 1 },
         display: { enabled: false, weekdayStart: '19:00', holidayAllDay: false, holidays: [], idleMinutes: 0, carouselSeconds: 0, exitHoldSeconds: 3 },
+        tvCast: { enabled: false, times: [], durationMinutes: 30, refreshSeconds: 30, rendererId: '', rendererName: '', rendererHost: '', rendererLocation: '', rendererControlUrl: '' },
         mi: { enabled: false, deviceId: '', deviceName: '', reminderEnabled: false, reminderTimes: [], announceCheckin: false, announceBadge: false, announceGoal: false },
         timer: { warnMinutes: 3, announce: false, autoOffTv: false, tvDeviceId: '', tvDeviceName: '' },
         redeem: { enabled: false, weekdayStart: '16:30', weekdayEnd: '21:30' },

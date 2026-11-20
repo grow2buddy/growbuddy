@@ -156,6 +156,33 @@ function createBridge(): BabyAPI {
     miAnnounce: () => undefined,
     onMiStateChanged: emptyUnsubscribe,
     onTimer: emptyUnsubscribe,
+    tvCastGetState: async () => ({
+      phase: 'idle' as const,
+      mode: null,
+      auto: false,
+      deviceName: '',
+      startedAt: null,
+      endsAt: null,
+      lastPushAt: null,
+      lastError: null,
+      frameCount: 0
+    }),
+    tvCastScan: async () => [],
+    tvCastStart: async (_device?: unknown) => ({
+      ok: false,
+      error: 'Android 平板端暂不支持电视投屏，请在桌面端使用'
+    }),
+    tvCastStop: async () => undefined,
+    tvCastTest: async () => ({
+      ok: false,
+      error: 'Android 平板端暂不支持电视投屏，请在桌面端使用'
+    }),
+    tvCastFirewallStatus: async () => 'unsupported' as const,
+    tvCastAuthorizeFirewall: async () => ({
+      ok: false,
+      error: 'Android 平板端暂不支持电视投屏'
+    }),
+    onTvCastState: emptyUnsubscribe,
     aiListProviders: async () => [],
     aiSaveProvider: async () => ({
       ok: false,

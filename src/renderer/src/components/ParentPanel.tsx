@@ -16,6 +16,9 @@ import type {
   RuleType,
   StockReset,
   TimerPreset,
+  TvCastDevice,
+  TvCastFirewallStatus,
+  TvCastState,
   WorkGroup
 } from '@shared/types'
 import { useApp } from '../store'
@@ -199,6 +202,12 @@ export default function ParentPanel({
   const [miDevices, setMiDevices] = useState<MiDevice[]>([])
   const [miAllDevices, setMiAllDevices] = useState<MiDevice[]>([])
   const [miBusy, setMiBusy] = useState(false)
+  const [tvCastState, setTvCastState] = useState<TvCastState | null>(null)
+  const [tvCastDevices, setTvCastDevices] = useState<TvCastDevice[]>([])
+  const [tvCastBusy, setTvCastBusy] = useState(false)
+  const [tvCastScanning, setTvCastScanning] = useState(false)
+  const [tvCastFirewall, setTvCastFirewall] = useState<TvCastFirewallStatus | null>(null)
+  const [tvTimeDraft, setTvTimeDraft] = useState('19:00')
   const [reminderDraft, setReminderDraft] = useState('19:30')
   const [timerChildId, setTimerChildId] = useState('')
   const [timerTitle, setTimerTitle] = useState('')
@@ -228,6 +237,51 @@ export default function ParentPanel({
       off()
     }
   }, [])
+
+  useEffect(() => {
+    const api = window.babyAPI
+    if (!api?.tvCastGetState) return
+    let alive = true
+    void api
+      .tvCastGetState()
+      .then((next) => {
+        if (alive) setTvCastState(next)
+      })
+      .catch(() => undefined)
+    void api
+      .tvCastFirewallStatus?.()
+      .then((next) => {
+        if (alive) setTvCastFirewall(next)
+      })
+      .catch(() => undefined)
+    const off = api.onTvCastState?.((next) => setTvCastState(next))
+    return () => {
+      alive = false
+      off?.()
+    }
+  }, [])
+
+  // 进入设置页时自动扫描一次局域网内的投屏设备
+  useEffect(() => {
+    if (tab !== 'settings' || !isDesktop()) return
+    const api = window.babyAPI
+    if (!api?.tvCastScan || tvCastDevices.length > 0) return
+    let alive = true
+    setTvCastScanning(true)
+    void api
+      .tvCastScan()
+      .then((devices) => {
+        if (!alive) return
+        setTvCastDevices(devices)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setTvCastScanning(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [tab, tvCastDevices.length])
 
   useEffect(() => {
     if (!miState?.loggedIn) {
@@ -284,6 +338,7 @@ export default function ParentPanel({
   const checkin = data.settings.checkin
   const redeem = data.settings.redeem
   const display = data.settings.display
+  const tvCast = data.settings.tvCast
   const timerSettings = data.settings.timer
   const tvCandidates = [...miAllDevices].sort(
     (a, b) => Number(Boolean(b.isTv)) - Number(Boolean(a.isTv))
@@ -506,6 +561,116 @@ export default function ParentPanel({
       deviceName: device?.name ?? '',
       ...(nextId ? {} : { enabled: false })
     })
+  }
+
+  const scanTvCast = async () => {
+    const api = window.babyAPI
+    if (!api?.tvCastScan) return
+    setTvCastScanning(true)
+    try {
+      const devices = await api.tvCastScan()
+      setTvCastDevices(devices)
+      if (devices.length === 0) {
+        actions.showToast('没有发现电视，请确认电视已开机并与电脑在同一 Wi-Fi')
+      } else if (devices.length === 1 && !tvCast.rendererId) {
+        selectTvCastDevice(devices[0].id)
+      }
+    } finally {
+      setTvCastScanning(false)
+    }
+  }
+
+  const selectTvCastDevice = (id: string) => {
+    const device = tvCastDevices.find((item) => item.id === id)
+    if (!device) {
+      actions.updateTvCast({
+        rendererId: '',
+        rendererName: '',
+        rendererHost: '',
+        rendererLocation: '',
+        rendererControlUrl: '',
+        enabled: false
+      })
+      return
+    }
+    actions.updateTvCast({
+      rendererId: device.id,
+      rendererName: device.name,
+      rendererHost: device.host,
+      rendererLocation: device.location,
+      rendererControlUrl: device.controlUrl
+    })
+  }
+
+  const addTvTime = () => {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(tvTimeDraft)) {
+      actions.showToast('请选择有效的投屏时间')
+      return
+    }
+    if (tvCast.times.includes(tvTimeDraft)) {
+      actions.showToast('这个时间点已经添加过了')
+      return
+    }
+    actions.updateTvCast({ times: [...tvCast.times, tvTimeDraft].sort() })
+  }
+
+  const removeTvTime = (time: string) => {
+    actions.updateTvCast({ times: tvCast.times.filter((item) => item !== time) })
+  }
+
+  const startTvCast = async () => {
+    const api = window.babyAPI
+    if (!api?.tvCastStart) return
+    const device = tvCastDevices.find((item) => item.id === tvCast.rendererId)
+    setTvCastBusy(true)
+    try {
+      const result = await api.tvCastStart(device)
+      actions.showToast(result.ok ? '已开始投屏到电视' : result.error ?? '投屏失败')
+    } finally {
+      setTvCastBusy(false)
+    }
+  }
+
+  const stopTvCast = async () => {
+    const api = window.babyAPI
+    if (!api?.tvCastStop) return
+    setTvCastBusy(true)
+    try {
+      await api.tvCastStop()
+      actions.showToast('已停止电视投屏')
+    } finally {
+      setTvCastBusy(false)
+    }
+  }
+
+  const testTvCast = async () => {
+    const api = window.babyAPI
+    if (!api?.tvCastTest) return
+    const device = tvCastDevices.find((item) => item.id === tvCast.rendererId)
+    setTvCastBusy(true)
+    try {
+      const result = await api.tvCastTest(device)
+      actions.showToast(result.ok ? '已推送测试画面，看看电视上有没有' : result.error ?? '测试投屏失败')
+    } finally {
+      setTvCastBusy(false)
+    }
+  }
+
+  const authorizeTvCast = async () => {
+    const api = window.babyAPI
+    if (!api?.tvCastAuthorizeFirewall) return
+    setTvCastBusy(true)
+    try {
+      const result = await api.tvCastAuthorizeFirewall()
+      if (result.ok) {
+        setTvCastFirewall('granted')
+        actions.showToast('已放行投屏服务，电视可以访问画面了')
+      } else if (!result.canceled) {
+        actions.showToast(result.error ?? '防火墙授权失败')
+      }
+    } finally {
+      setTvCastBusy(false)
+    }
   }
 
   const saveChildDraft = () => {
@@ -3191,6 +3356,269 @@ export default function ParentPanel({
                     退出
                   </button>
                 </div>
+              )}
+            </div>
+
+            <div className="settings-card" data-testid="tvcast-card">
+              <div className="settings-row">
+                <div>
+                  <strong>电视投屏</strong>
+                  <p>到点把今日打卡情况以 4K 视频推到小米电视，画面会随打卡自动刷新</p>
+                </div>
+                <span
+                  className={`mi-status ${
+                    tvCastState?.phase === 'casting'
+                      ? 'ok'
+                      : tvCastState?.lastError
+                        ? 'off'
+                        : 'off'
+                  }`}
+                >
+                  <i />
+                  {tvCastState?.phase === 'casting'
+                    ? tvCastState.mode === 'video'
+                      ? '投屏中 · 4K'
+                      : '投屏中'
+                    : tvCastState?.lastError
+                      ? '投屏异常'
+                      : '未投屏'}
+                </span>
+              </div>
+
+              {!isDesktop() ? (
+                <div className="settings-row sub">
+                  <div>
+                    <p>
+                      {isAndroid()
+                        ? 'Android 平板端暂不支持电视投屏'
+                        : '浏览器预览无法投屏，请在桌面应用里配置'}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="settings-row sub">
+                    <div>
+                      <strong>启用到点投屏</strong>
+                      <p>电脑和电视都开机时生效；周末与假期也会按时间投屏</p>
+                    </div>
+                    <button
+                      type="button"
+                      className={`switch ${tvCast.enabled ? 'on' : ''}`}
+                      role="switch"
+                      aria-checked={tvCast.enabled}
+                      disabled={!tvCast.rendererControlUrl}
+                      onClick={() => actions.updateTvCast({ enabled: !tvCast.enabled })}
+                    >
+                      <span />
+                    </button>
+                  </div>
+
+                  {!tvCast.rendererControlUrl && (
+                    <div className="settings-row sub">
+                      <div>
+                        <p>先扫描并选择电视，才能启用到点投屏。</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {tvCast.enabled && (
+                    <>
+                      <div className="settings-row sub">
+                        <div>
+                          <strong>投屏时间</strong>
+                          <p>可以添加多个时间点；电视未开机时会稍后自动重试</p>
+                        </div>
+                        <div className="settings-inline">
+                          <input
+                            type="time"
+                            className="num-input"
+                            value={tvTimeDraft}
+                            onChange={(e) => setTvTimeDraft(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-secondary small"
+                            onClick={addTvTime}
+                          >
+                            添加
+                          </button>
+                        </div>
+                      </div>
+
+                      {tvCast.times.length > 0 && (
+                        <div className="mi-time-list">
+                          {tvCast.times.map((time) => (
+                            <button
+                              key={time}
+                              type="button"
+                              className="holiday-chip"
+                              onClick={() => removeTvTime(time)}
+                            >
+                              {time}
+                              <span aria-hidden="true">×</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="settings-row sub">
+                        <div>
+                          <strong>每次投屏时长</strong>
+                          <p>到时间后自动停止；0 表示一直投到手动停止</p>
+                        </div>
+                        <div className="settings-inline">
+                          <input
+                            type="number"
+                            className="num-input"
+                            min={0}
+                            max={240}
+                            value={tvCast.durationMinutes}
+                            onChange={(e) =>
+                              actions.updateTvCast({
+                                durationMinutes: Math.min(
+                                  240,
+                                  Math.max(0, Math.round(Number(e.target.value) || 0))
+                                )
+                              })
+                            }
+                          />
+                          <span>分钟</span>
+                        </div>
+                      </div>
+
+                      <div className="settings-row sub">
+                        <div>
+                          <strong>画面刷新间隔</strong>
+                          <p>打卡后画面会自动更新；视频通道最短 30 秒，间隔越短切换越频繁</p>
+                        </div>
+                        <select
+                          className="num-input"
+                          value={String(tvCast.refreshSeconds)}
+                          onChange={(e) =>
+                            actions.updateTvCast({ refreshSeconds: Number(e.target.value) })
+                          }
+                        >
+                          <option value="30">30 秒</option>
+                          <option value="60">60 秒</option>
+                          <option value="120">2 分钟</option>
+                          <option value="180">3 分钟</option>
+                        </select>
+                      </div>
+                    </>
+                  )}
+
+                  <div className="settings-row sub">
+                    <div>
+                      <strong>投屏电视</strong>
+                      <p>扫描同一 Wi-Fi 下支持 DLNA 的小米 / 红米电视</p>
+                    </div>
+                    <div className="settings-inline">
+                      <select
+                        className="num-input"
+                        value={tvCast.rendererId}
+                        onChange={(e) => selectTvCastDevice(e.target.value)}
+                      >
+                        <option value="">请选择电视</option>
+                        {tvCastDevices.map((device) => (
+                          <option key={device.id} value={device.id}>
+                            {device.name}
+                            {device.model ? `（${device.model}）` : ''}
+                          </option>
+                        ))}
+                        {tvCast.rendererId &&
+                          !tvCastDevices.some((device) => device.id === tvCast.rendererId) && (
+                            <option value={tvCast.rendererId}>
+                              {tvCast.rendererName || '已选电视'}
+                            </option>
+                          )}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        disabled={tvCastScanning}
+                        onClick={() => void scanTvCast()}
+                      >
+                        {tvCastScanning ? '扫描中…' : '扫描'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="settings-row sub">
+                    <div>
+                      <strong>投屏操作</strong>
+                      <p>
+                        {tvCastState?.phase === 'casting'
+                          ? `正在投给 ${tvCastState.deviceName}，已刷新 ${tvCastState.frameCount} 次`
+                          : tvCastState?.lastPushAt
+                            ? `最近一次刷新：${new Date(tvCastState.lastPushAt).toLocaleTimeString()}`
+                            : '可先测试一张画面，确认电视能收到'}
+                      </p>
+                    </div>
+                    <div className="settings-inline">
+                      <button
+                        type="button"
+                        className="btn btn-secondary small"
+                        disabled={tvCastBusy || !tvCast.rendererControlUrl}
+                        onClick={() => void testTvCast()}
+                      >
+                        测试投屏
+                      </button>
+                      {tvCastState?.phase === 'casting' ? (
+                        <button
+                          type="button"
+                          className="btn btn-danger small"
+                          disabled={tvCastBusy}
+                          onClick={() => void stopTvCast()}
+                        >
+                          停止投屏
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-primary small"
+                          disabled={tvCastBusy || !tvCast.rendererControlUrl}
+                          onClick={() => void startTvCast()}
+                        >
+                          立即投屏
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {tvCastState?.lastError && (
+                    <div className="settings-row sub">
+                      <div>
+                        <p className="mi-error">{tvCastState.lastError}</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {tvCastFirewall === 'missing' && (
+                    <div className="settings-row sub">
+                      <div>
+                        <strong>允许电视访问</strong>
+                        <p>Windows 防火墙可能拦截电视取图，首次使用请点一次授权</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-secondary small"
+                        disabled={tvCastBusy}
+                        onClick={() => void authorizeTvCast()}
+                      >
+                        允许访问
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="settings-row sub">
+                    <div>
+                      <p>
+                        提示：电视需与电脑连接同一 Wi-Fi；投屏期间电脑需保持开机且不睡眠。部分电视收到画面后会自动切到「无线投屏」。
+                      </p>
+                    </div>
+                  </div>
+                </>
               )}
             </div>
 

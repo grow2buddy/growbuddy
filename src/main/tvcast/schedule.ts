@@ -1,0 +1,78 @@
+/** 电视投屏的纯函数：时间匹配与数值约束，便于单元测试 */
+
+export const TV_CAST_GRACE_MINUTES = 10
+export const TV_CAST_MIN_REFRESH_SECONDS = 10
+export const TV_CAST_MAX_REFRESH_SECONDS = 300
+/** 视频模式下最短刷新周期，避免过于频繁地重新编码和切换画面 */
+export const VIDEO_MIN_REFRESH_SECONDS = 30
+/** 视频比刷新周期多出的缓冲时长，防止新视频还没接上旧视频就播完 */
+export const VIDEO_EXTRA_SECONDS = 20
+
+export function pad2(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+export function localDateKey(now: Date): string {
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`
+}
+
+/** 把 HH:mm 转成当天第几分钟，非法值返回 null */
+export function minutesOfTime(value: string): number | null {
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(value)
+  if (!match) return null
+  return Number(match[1]) * 60 + Number(match[2])
+}
+
+/**
+ * 找出此刻应当触发的投屏时间点。
+ * 允许迟到 graceMinutes 分钟内补投，已触发过的 key 会跳过。
+ */
+export function dueCastSlot(
+  now: Date,
+  times: string[],
+  fired: Set<string>,
+  graceMinutes = TV_CAST_GRACE_MINUTES
+): { key: string; time: string } | null {
+  const nowMinutes = now.getHours() * 60 + now.getMinutes()
+  for (const time of times) {
+    const target = minutesOfTime(time)
+    if (target === null) continue
+    const diff = nowMinutes - target
+    if (diff < 0 || diff > graceMinutes) continue
+    const key = `${localDateKey(now)} ${time}`
+    if (fired.has(key)) continue
+    return { key, time }
+  }
+  return null
+}
+
+export function clampRefreshSeconds(value: unknown): number {
+  const num = Number(value)
+  if (!Number.isFinite(num)) return 30
+  return Math.min(
+    TV_CAST_MAX_REFRESH_SECONDS,
+    Math.max(TV_CAST_MIN_REFRESH_SECONDS, Math.round(num))
+  )
+}
+
+/** 视频模式实际使用的刷新周期 */
+export function videoRefreshSeconds(value: unknown): number {
+  return Math.max(VIDEO_MIN_REFRESH_SECONDS, clampRefreshSeconds(value))
+}
+
+/** 每次编码的视频时长 = 刷新周期 + 缓冲 */
+export function videoSegmentSeconds(value: unknown): number {
+  return videoRefreshSeconds(value) + VIDEO_EXTRA_SECONDS
+}
+
+export function clampDurationMinutes(value: unknown): number {
+  const num = Number(value)
+  if (!Number.isFinite(num)) return 30
+  return Math.min(240, Math.max(0, Math.round(num)))
+}
+
+/** 根据时长计算结束时间，0 表示不自动结束 */
+export function sessionEndsAt(startedAt: number, durationMinutes: number): number | null {
+  const minutes = clampDurationMinutes(durationMinutes)
+  return minutes > 0 ? startedAt + minutes * 60_000 : null
+}

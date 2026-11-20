@@ -17,6 +17,9 @@ import type {
   RtspPublic,
   RtspSaveInput,
   TimerEvent,
+  TvCastDevice,
+  TvCastFirewallStatus,
+  TvCastState,
   WeatherResult
 } from '../shared/types'
 
@@ -57,6 +60,26 @@ const api: BabyAPI = {
     const listener = (_event: Electron.IpcRendererEvent, event: TimerEvent) => callback(event)
     ipcRenderer.on('timer:event', listener)
     return () => ipcRenderer.removeListener('timer:event', listener)
+  },
+  tvCastGetState: () => ipcRenderer.invoke('tvcast:get-state') as Promise<TvCastState>,
+  tvCastScan: () => ipcRenderer.invoke('tvcast:scan') as Promise<TvCastDevice[]>,
+  tvCastStart: (device?: TvCastDevice) =>
+    ipcRenderer.invoke('tvcast:start', device) as Promise<{ ok: boolean; error?: string }>,
+  tvCastStop: () => ipcRenderer.invoke('tvcast:stop') as Promise<void>,
+  tvCastTest: (device?: TvCastDevice) =>
+    ipcRenderer.invoke('tvcast:test', device) as Promise<{ ok: boolean; error?: string }>,
+  tvCastFirewallStatus: () =>
+    ipcRenderer.invoke('tvcast:firewall-status') as Promise<TvCastFirewallStatus>,
+  tvCastAuthorizeFirewall: () =>
+    ipcRenderer.invoke('tvcast:firewall-authorize') as Promise<{
+      ok: boolean
+      canceled?: boolean
+      error?: string
+    }>,
+  onTvCastState: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: TvCastState) => callback(state)
+    ipcRenderer.on('tvcast:state', listener)
+    return () => ipcRenderer.removeListener('tvcast:state', listener)
   },
   aiListProviders: () => ipcRenderer.invoke('ai:list-providers') as Promise<AiProviderPublic[]>,
   aiSaveProvider: (input: AiProviderInput) =>
