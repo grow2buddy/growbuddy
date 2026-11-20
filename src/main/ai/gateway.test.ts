@@ -65,6 +65,29 @@ describe('createGateway', () => {
     expect(captured.maxRetries).toBe(1)
   })
 
+  it('系统消息转为 instructions，不留在 messages 中', async () => {
+    let captured: Record<string, unknown> = {}
+    const chat = createGateway({
+      generateTextImpl: async (options) => {
+        captured = options as Record<string, unknown>
+        return { text: '好的' }
+      }
+    })
+    const result = await chat({
+      presetId: 'zhipu',
+      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+      apiKey: 'k',
+      model: 'glm-4-flash',
+      messages: MESSAGES,
+      worksDir: dir
+    })
+    expect(result.ok).toBe(true)
+    expect(captured.instructions).toBe('你是儿童成长助手')
+    const sent = captured.messages as Array<{ role: string }>
+    expect(sent.some((message) => message.role === 'system')).toBe(false)
+    expect(sent).toHaveLength(1)
+  })
+
   it('作品图片以图片块附加到最后一条用户消息', async () => {
     await writeFile(join(dir, 'work.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
     let messages: unknown
