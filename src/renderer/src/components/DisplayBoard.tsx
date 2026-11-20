@@ -4,7 +4,6 @@ import { currentStreak, getBadgeProgress } from '../lib/badges'
 import { clockText } from '../lib/display'
 import { formatFullCN, dateKey, startOfWeek, todayKey, weekDates, weekdayCN } from '../lib/date'
 import { activeGoals, goalPercent } from '../lib/goals'
-import PinGate from './PinGate'
 
 const CHEERS = [
   '你今天认真努力的样子，闪闪发光。',
@@ -17,7 +16,6 @@ const CHEERS = [
 export default function DisplayBoard({ onExit }: { onExit: () => void }) {
   const { data, activeChild } = useApp()
   const [now, setNow] = useState(new Date())
-  const [pinOpen, setPinOpen] = useState(false)
   const [holding, setHolding] = useState(false)
   const [hint, setHint] = useState(false)
   const holdTimer = useRef<number | null>(null)
@@ -150,7 +148,7 @@ export default function DisplayBoard({ onExit }: { onExit: () => void }) {
   const finish = () => {
     if (hintTimer.current) window.clearTimeout(hintTimer.current)
     setHint(false)
-    setPinOpen(true)
+    onExit()
   }
 
   const startHold = () => {
@@ -407,17 +405,6 @@ export default function DisplayBoard({ onExit }: { onExit: () => void }) {
         </span>
         <span className="board-exit-progress" />
       </button>
-
-      {pinOpen && (
-        <PinGate
-          title="退出成长看板"
-          onClose={() => setPinOpen(false)}
-          onSuccess={() => {
-            setPinOpen(false)
-            onExit()
-          }}
-        />
-      )}
     </div>
   )
 }

@@ -77,7 +77,7 @@ export async function waitForHome(page: Page): Promise<void> {
   throw new Error('等待首页任务卡超时：页面既没有任务卡，也没有成长看板')
 }
 
-/** 长按「长按退出」按钮并输入家长 PIN，回到普通界面 */
+/** 长按「长按退出」按钮，回到普通界面 */
 export async function exitDisplayBoard(page: Page): Promise<void> {
   const button = page.locator('.board-exit')
   const box = await button.boundingBox()
@@ -86,8 +86,6 @@ export async function exitDisplayBoard(page: Page): Promise<void> {
   await page.mouse.down()
   await page.waitForTimeout(3400)
   await page.mouse.up()
-  await page.locator('.pin-panel').waitFor({ state: 'visible', timeout: 10_000 })
-  await enterPin(page, '1234')
   await page.locator('.board').waitFor({ state: 'detached', timeout: 10_000 })
 }
 
