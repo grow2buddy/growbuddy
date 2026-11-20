@@ -1,0 +1,126 @@
+# 开发与构建
+
+[返回文档索引](README.md)
+
+## 环境要求
+
+- Node.js ≥ 22.5（`node:sqlite` 单元测试与 better-sqlite3 版本要求）。
+- Windows 10/11（桌面端打包与电视投屏、米家、摄像头能力以 Windows 为准）。
+
+## 安装
+
+```bash
+npm install
+```
+
+如果 Electron 下载较慢，可使用国内镜像：
+
+```powershell
+$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"
+npm install
+```
+
+## 命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `npm run dev` | Electron 开发模式（热更新） |
+| `npm run dev:web` | 纯浏览器预览：<http://localhost:5180> |
+| `npm run build` | 编译主进程 / preload / 渲染进程到 `out/` |
+| `npm run preview` | 预览构建产物 |
+| `npm run typecheck` | TypeScript 类型检查 |
+| `npm test` | Vitest 单元测试（含 SQLite 真实读写） |
+| `npm run test:ui` | 构建后启动 Electron 跑端到端 UI 测试 |
+| `npm run test:all` | 单元测试 + 端到端测试 |
+| `npm run icons` | 根据 SVG 重新生成全部图标尺寸与 ico |
+| `npm run fetch:ffmpeg` | 下载内置 ffmpeg 到 `resources/ffmpeg`（已存在则跳过） |
+| `npm run pack` | 免安装目录版，输出到 `release/win-unpacked` |
+| `npm run dist` | NSIS 安装包，输出到 `release/` |
+| `npm run update:local` | 类型检查 → 单测 → 构建 → 打包 → 静默安装到本机 |
+| `npm run build:android` | 构建 Android Web 资源到 `dist/` |
+| `npm run android:sync` | 构建并同步到 Capacitor Android 工程 |
+| `npm run android:open` | 用 Android Studio 打开工程 |
+| `npm run android:apk` | 同步并执行 `gradlew assembleDebug` 生成调试 APK |
+| `npm run android:assets` | 生成 Android 图标等资源 |
+
+## 浏览器预览
+
+```bash
+npm run dev:web
+```
+
+- 数据保存到 localStorage，键名 `growbuddy:data:v1`。
+- 开机自启、全屏置顶、防息屏、托盘、米家、电视投屏、摄像头等桌面能力不可用，其余功能一致。
+- 浏览器预览适合调界面和普通交互，不用于验证桌面能力。
+
+## 目录结构
+
+```
+src/
+  shared/types.ts        共享数据类型与 preload API 定义
+  shared/epic.ts         史诗内容包、关卡记录与亲子任务类型
+  shared/db/             SQLite 表结构、行映射、全量同步仓储与旧 JSON 结构迁移
+  shared/ai/             上下文、提示词、记忆、统计、任务、解析与总结
+  main/index.ts          Electron 主进程（窗口、托盘、单实例、IPC、开机自启、展示模式）
+  main/db/               桌面端 SQLite 驱动、数据库初始化、旧数据导入与损坏恢复
+  main/mi/               米家账号登录、MiNA 请求与打卡提醒 / 播报调度
+  main/ai/               模型配置加密与 AI SDK 网关
+  main/assistant/        主动提醒、总结与上学提醒调度
+  main/camera/           go2rtc / RTSP 设备配置与 ffmpeg 抓帧
+  main/tvcast/           DLNA 电视投屏、4K 视频编码、时间调度与防火墙
+  preload/index.ts       contextBridge 暴露 babyAPI
+  renderer/
+    index.html
+    src/
+      App.tsx            主框架、底部导航、展示模式调度
+      store.tsx          全局状态与打卡 / 勋章 / 兑换 / 记账逻辑
+      lib/               日期、勋章、打卡、目标、记账、计时器、示例数据、存储、音效、展示规则
+      lib/assistant/     智能助手引擎、作品点评、作业 / 上学 / 书桌检查
+      lib/epics/         史诗进度、称号、诗人卡与内容包（packs/poetry.ts、packs/python.ts）
+      lib/db/            Android Capacitor SQLite 驱动与数据库初始化
+      components/        今日打卡、计时器、目标、记账、勋章墙、兑换、家长中心、成长看板等
+      components/epic/   史诗关卡游戏（拼诗、配画、代码积木、连线等）
+      styles.css         设计系统与全部界面样式
+e2e/                      Electron 端到端 UI 测试与 fixtures
+docs/                    项目文档
+resources/ffmpeg/        内置 ffmpeg
+resources/go2rtc/        内置 go2rtc
+build/                   图标源文件、NSIS 脚本
+scripts/                 图标生成、ffmpeg 下载、打包后处理、本地更新、Android 资源
+```
+
+## 测试
+
+- **单元测试**：与源码同目录的 `*.test.ts`，覆盖勋章、打卡、目标、记账、计时器、史诗进度、AI 解析、数据库映射等；部分用例会真实读写 SQLite。
+- **端到端测试**：`e2e/` 下使用 Playwright 驱动 Electron，覆盖启动、核心功能、史诗、Python 史诗、智能助手、电视投屏、数据迁移、必打卡等场景。
+- 提交改动前至少运行：
+
+```bash
+npm run typecheck
+npm test
+```
+
+涉及界面或桌面能力时再运行 `npm run test:ui`。
+
+## 扩展指南
+
+- **新增史诗**：在 `src/renderer/src/lib/epics/packs/` 新建内容包，按 `EpicPack` 类型填写章节、关卡、称号、收集品与勋章，然后在 `src/renderer/src/lib/epics/index.ts` 的 `EPIC_PACKS` 中注册。
+- **新增数据表**：在 `src/shared/db/schema.ts` 增加建表语句，并同步 `mappers.ts`、`repository.ts` 与 `src/shared/types.ts`。
+- **新增主进程能力**：在 `src/main/` 实现，通过 `src/preload/index.ts` 暴露方法，并在 `src/shared/types.ts` 声明 `babyAPI`。
+- **新增页面**：孩子端页签在 `App.tsx` 的 `TABS` 注册；家长端页签在 `ParentPanel.tsx` 的 `PANEL_TABS` 注册。
+
+## 常见问题
+
+| 问题 | 处理方式 |
+| --- | --- |
+| 浏览器预览端口被占用 | 默认 5180，可在 `vite.web.config.ts` 调整 |
+| Electron 下载慢 | 设置 `ELECTRON_MIRROR` 后重新安装 |
+| 书桌检查提示缺少 ffmpeg | 运行 `npm run fetch:ffmpeg`，或设置 `FFMPEG_PATH` |
+| 开发模式开机自启无效 | 开发模式不写入真实启动项，仅安装版生效 |
+| 修改图标后 exe 未更新 | 运行 `npm run icons`，再重新打包；`after-pack.cjs` 会写入图标与版本信息 |
+
+## 相关文档
+
+- [数据与架构](data-and-architecture.md)
+- [打包与发布](packaging.md)
+- [智能助手](assistant.md)
