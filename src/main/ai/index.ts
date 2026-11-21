@@ -1,5 +1,6 @@
 import { ipcMain, safeStorage } from 'electron'
 import type { AiChatRequest, AiChatResult, AiProviderInput, AiProviderPublic, AppData } from '../../shared/types'
+import { findProviderPreset } from '../../shared/ai/providers'
 import {
   deleteProvider,
   getActiveProviderId,
@@ -35,6 +36,12 @@ const cipher: SecretCipher = {
 
 const chat = createGateway()
 let initialized = false
+
+function resolveMaxTokens(requested: number | undefined, cap: number | undefined): number {
+  const value = Number.isFinite(requested) ? Math.floor(requested as number) : 1200
+  const clamped = Math.max(1, value)
+  return cap ? Math.min(clamped, cap) : clamped
+}
 
 function resolveProvider(providerId?: string) {
   const data = chatContext.getData()
@@ -113,6 +120,11 @@ export async function initAi(options: InitAiOptions): Promise<void> {
       (hasImages
         ? settings?.visionModel || provider.visionModel || provider.model
         : settings?.model || provider.model)
+    const preset = findProviderPreset(provider.presetId)
+    const maxTokens = resolveMaxTokens(
+      input.maxTokens ?? settings?.maxTokens,
+      hasImages ? preset?.visionMaxOutputTokens : undefined
+    )
     const started = Date.now()
     const result = await chat({
       presetId: provider.presetId,
@@ -123,7 +135,7 @@ export async function initAi(options: InitAiOptions): Promise<void> {
       imagePaths: input.imagePaths,
       worksDir: options.worksDir(),
       temperature: input.temperature ?? settings?.temperature ?? 0.4,
-      maxTokens: input.maxTokens ?? settings?.maxTokens ?? 1200
+      maxTokens
     })
     if (!result.ok) {
       logger.warn('AI 聊天请求失败', {
