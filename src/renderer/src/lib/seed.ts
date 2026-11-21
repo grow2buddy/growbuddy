@@ -632,12 +632,14 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
     reminderTimes: ['19:30'],
     announceCheckin: true,
     announceBadge: true,
-    announceGoal: true
+    announceGoal: true,
+    announceRedeem: true
   },
   timer: {
     warnMinutes: 3,
     announce: true,
     autoOffTv: false,
+    autoCast: false,
     tvDeviceId: '',
     tvDeviceName: ''
   },

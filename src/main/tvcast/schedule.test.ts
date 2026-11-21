@@ -6,6 +6,8 @@ import {
   localDateKey,
   minutesOfTime,
   sessionEndsAt,
+  shouldStartTimerCast,
+  shouldStopTimerCast,
   videoRefreshSeconds,
   videoSegmentSeconds,
   VIDEO_EXTRA_SECONDS,
@@ -65,6 +67,65 @@ describe('数值约束', () => {
   it('时长为 0 时不自动结束', () => {
     expect(sessionEndsAt(1000, 0)).toBeNull()
     expect(sessionEndsAt(1000, 30)).toBe(1000 + 30 * 60_000)
+  })
+})
+
+describe('计时自动投屏', () => {
+  it('开启自动投屏且存在未关闭的计时时才启动', () => {
+    expect(
+      shouldStartTimerCast({
+        autoCast: true,
+        hasRenderer: true,
+        casting: false,
+        runningTimerIds: ['t1'],
+        dismissed: new Set()
+      })
+    ).toBe(true)
+    expect(
+      shouldStartTimerCast({
+        autoCast: false,
+        hasRenderer: true,
+        casting: false,
+        runningTimerIds: ['t1'],
+        dismissed: new Set()
+      })
+    ).toBe(false)
+    expect(
+      shouldStartTimerCast({
+        autoCast: true,
+        hasRenderer: true,
+        casting: true,
+        runningTimerIds: ['t1'],
+        dismissed: new Set()
+      })
+    ).toBe(false)
+    expect(
+      shouldStartTimerCast({
+        autoCast: true,
+        hasRenderer: true,
+        casting: false,
+        runningTimerIds: [],
+        dismissed: new Set()
+      })
+    ).toBe(false)
+  })
+
+  it('家长手动关闭过的计时不再自动重开', () => {
+    expect(
+      shouldStartTimerCast({
+        autoCast: true,
+        hasRenderer: true,
+        casting: false,
+        runningTimerIds: ['t1'],
+        dismissed: new Set(['t1'])
+      })
+    ).toBe(false)
+  })
+
+  it('计时触发的投屏在最后一笔计时结束后自动停止', () => {
+    expect(shouldStopTimerCast({ timerTriggered: true, runningTimerIds: [] })).toBe(true)
+    expect(shouldStopTimerCast({ timerTriggered: true, runningTimerIds: ['t1'] })).toBe(false)
+    expect(shouldStopTimerCast({ timerTriggered: false, runningTimerIds: [] })).toBe(false)
   })
 })
 

@@ -280,6 +280,8 @@ export interface TimerSettings {
   announce: boolean
   /** 兑换屏幕时间时默认到点关电视 */
   autoOffTv: boolean
+  /** 开始计时后自动打开电视并投屏（画面含计时信息） */
+  autoCast: boolean
   /** 米家电视的 miot did */
   tvDeviceId: string
   tvDeviceName: string
@@ -457,6 +459,8 @@ export interface MiSettings {
   announceBadge: boolean
   /** 目标达成时播报 */
   announceGoal: boolean
+  /** 勋章兑换成功时播报 */
+  announceRedeem: boolean
 }
 
 export interface MiDevice {
@@ -488,10 +492,14 @@ export interface MiState {
 }
 
 export interface MiAnnounceInput {
-  kind: 'checkin' | 'goal'
+  kind: 'checkin' | 'goal' | 'redeem'
   childName: string
   activityName?: string
   goalName?: string
+  /** 兑换的奖励名称 */
+  rewardName?: string
+  /** 兑换消耗的勋章数 */
+  cost?: number
   doneCount?: number
   totalCount?: number
   badges?: string[]
@@ -828,6 +836,8 @@ export interface BabyAPI {
   tvCastStart: (device?: TvCastDevice) => Promise<{ ok: boolean; error?: string }>
   tvCastStop: () => Promise<void>
   tvCastTest: (device?: TvCastDevice) => Promise<{ ok: boolean; error?: string }>
+  /** 生成电视上会看到的画面预览（PNG data URL） */
+  tvCastPreview: () => Promise<{ ok: boolean; image?: string; error?: string }>
   tvCastFirewallStatus: () => Promise<TvCastFirewallStatus>
   tvCastAuthorizeFirewall: () => Promise<{ ok: boolean; canceled?: boolean; error?: string }>
   onTvCastState: (callback: (state: TvCastState) => void) => () => void

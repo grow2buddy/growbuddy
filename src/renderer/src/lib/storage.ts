@@ -748,6 +748,7 @@ export function normalizeData(input: AppData): AppData {
         warnMinutes: normalizeWarnMinutes(timerSettings?.warnMinutes),
         announce: timerSettings?.announce ?? DEFAULT_SETTINGS.timer.announce,
         autoOffTv: timerSettings?.autoOffTv ?? DEFAULT_SETTINGS.timer.autoOffTv,
+        autoCast: timerSettings?.autoCast ?? DEFAULT_SETTINGS.timer.autoCast,
         tvDeviceId: timerSettings?.tvDeviceId ?? '',
         tvDeviceName: timerSettings?.tvDeviceName ?? ''
       },

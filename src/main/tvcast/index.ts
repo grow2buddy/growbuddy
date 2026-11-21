@@ -1,10 +1,10 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream, promises as fs, statSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
-import type { AppData, TvCastDevice, TvCastState } from '../../shared/types'
+import type { AppData, Checkin, TvCastDevice, TvCastState } from '../../shared/types'
 import {
   castImage,
   castVideo,
@@ -13,7 +13,12 @@ import {
   stopCast
 } from './dlna'
 import { encodeDashboardVideo } from './encoder'
-import { buildTvFrameHtml, type TvFrameChild, type TvFrameData } from './frame'
+import {
+  buildTvFrameHtml,
+  type TvFrameChild,
+  type TvFrameData,
+  type TvFrameTimer
+} from './frame'
 import { authorizeTvCastFirewall, getTvCastFirewallStatus } from './firewall'
 import { runMiScene, turnOffTv, turnOnTv } from '../mi/tv'
 import {
@@ -21,6 +26,8 @@ import {
   dueCastSlot,
   localDateKey,
   sessionEndsAt,
+  shouldStartTimerCast,
+  shouldStopTimerCast,
   videoRefreshSeconds,
   videoSegmentSeconds
 } from './schedule'
@@ -51,6 +58,8 @@ interface TvCastOptions {
 interface CastSession {
   device: TvCastDevice
   auto: boolean
+  /** 由计时开始自动触发的投屏，所有计时结束后自动停止 */
+  timerTriggered: boolean
   token: string
   refreshSeconds: number
   videoSeconds: number
@@ -59,6 +68,13 @@ interface CastSession {
   pushing: boolean
   pending: boolean
   lastAttemptAt: number
+  /** 上一次推流的画面签名，内容没变时跳过重新推流 */
+  lastSignature: string
+  lastCastAt: number
+  /** 电视是否支持单段循环，不支持时按视频时长定期补推 */
+  repeatSupported: boolean
+  /** 不支持循环时的补推间隔（毫秒） */
+  safetyMs: number
 }
 
 interface ServedMedia {
@@ -88,7 +104,10 @@ let session: CastSession | null = null
 let starting = false
 let dataDebounce: NodeJS.Timeout | null = null
 let lastAutoAttemptAt = 0
+let lastTimerCastAttemptAt = 0
 const firedSlots = new Set<string>()
+/** 家长手动停止计时投屏后，本轮计时不再自动重开 */
+const dismissedTimerCastIds = new Set<string>()
 
 let state: TvCastState = {
   phase: 'idle',
@@ -139,17 +158,61 @@ function streakOf(data: AppData, childId: string, today: string): number {
   return count
 }
 
+/** 正在进行的计时，按结束时间排序后显示在电视看板底部 */
+function buildFrameTimers(data: AppData | null, now: Date): TvFrameTimer[] {
+  if (!data) return []
+  return (data.timers ?? [])
+    .filter((timer) => timer.status === 'running')
+    .map((timer) => ({ timer, endsAt: Date.parse(timer.endsAt) }))
+    .filter(({ endsAt }) => Number.isFinite(endsAt) && endsAt > now.getTime())
+    .sort((a, b) => a.endsAt - b.endsAt)
+    .slice(0, 4)
+    .map(({ timer, endsAt }) => {
+      const end = new Date(endsAt)
+      return {
+        emoji: timer.emoji || '⏱️',
+        title: timer.title,
+        childName: data.children.find((child) => child.id === timer.childId)?.name ?? '',
+        minutes: timer.minutes,
+        endsAtLabel: `${pad2(end.getHours())}:${pad2(end.getMinutes())}`
+      }
+    })
+}
+
+/** 本周一的日期键，用于统计本周打卡次数 */
+function weekStartKey(today: string): string {
+  const date = new Date(`${today}T00:00:00`)
+  if (Number.isNaN(date.getTime())) return today
+  const offset = date.getDay() === 0 ? 6 : date.getDay() - 1
+  return shiftDate(today, -offset)
+}
+
+function timeLabelOf(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+}
+
 function buildFrameChildren(data: AppData | null): TvFrameChild[] {
   if (!data) return []
   const today = dateKeyOf(new Date())
+  const weekStart = weekStartKey(today)
   const activities = data.activities.filter((activity) => !activity.archived)
-  return data.children.map((child) => {
+  const rows = data.children.map((child) => {
     const todays = data.checkins.filter(
       (item) => item.childId === child.id && item.date === today
     )
     const doneIds = new Set(todays.map((item) => item.activityId))
     const done = activities.filter((activity) => doneIds.has(activity.id)).length
     const total = activities.length
+    const weekCount = data.checkins.filter(
+      (item) =>
+        item.childId === child.id && item.date >= weekStart && item.date <= today
+    ).length
+    const lastCheckin = todays.reduce<Checkin | null>((latest, item) => {
+      if (!latest) return item
+      return Date.parse(item.at) > Date.parse(latest.at) ? item : latest
+    }, null)
     const awards = data.awards
       .filter((award) => award.childId === child.id && award.date === today)
       .map((award) => {
@@ -168,23 +231,35 @@ function buildFrameChildren(data: AppData | null): TvFrameChild[] {
         unit: goal.unit
       }))
     return {
-      name: child.name,
-      avatar: child.avatar,
-      color: child.color,
-      stageLabel: STAGE_LABELS[child.stage ?? 'lower'] ?? '小学低年级',
-      done,
-      total,
-      percent: total === 0 ? 0 : (done / total) * 100,
-      streak: streakOf(data, child.id, today),
-      items: activities.map((activity) => ({
-        emoji: activity.emoji,
-        name: activity.name,
-        done: doneIds.has(activity.id)
-      })),
-      awards,
-      goals
+      id: child.id,
+      frame: {
+        name: child.name,
+        avatar: child.avatar,
+        color: child.color,
+        stageLabel: STAGE_LABELS[child.stage ?? 'lower'] ?? '小学低年级',
+        done,
+        total,
+        percent: total === 0 ? 0 : (done / total) * 100,
+        streak: streakOf(data, child.id, today),
+        weekCount,
+        lastCheckinLabel: lastCheckin ? timeLabelOf(lastCheckin.at) : '',
+        items: activities.map((activity) => ({
+          emoji: activity.emoji,
+          name: activity.name,
+          done: doneIds.has(activity.id)
+        })),
+        awards,
+        goals
+      }
     }
   })
+  // 在看板上最多展示两个孩子：当前选中的孩子优先，另一个按今日完成度排序
+  rows.sort((a, b) => {
+    if (a.id === data.activeChildId) return -1
+    if (b.id === data.activeChildId) return 1
+    return b.frame.done - a.frame.done
+  })
+  return rows.slice(0, 2).map((row) => row.frame)
 }
 
 function ensureFrameWindow(): BrowserWindow {
@@ -260,10 +335,33 @@ async function writeFrameHtml(html: string): Promise<string> {
   return file
 }
 
-async function captureFrame(): Promise<Buffer> {
+interface RenderedFrame {
+  png: Buffer
+  signature: string
+}
+
+/** 画面内容签名：只有内容真正变化时才重新推流，避免周期性黑屏 */
+function frameSignature(data: TvFrameData): string {
+  return createHash('sha1')
+    .update(
+      JSON.stringify({
+        date: dateKeyOf(data.now),
+        total: data.totalChildren ?? data.children.length,
+        children: data.children,
+        timers: data.timers ?? []
+      })
+    )
+    .digest('hex')
+}
+
+async function captureFrame(): Promise<RenderedFrame> {
+  const now = new Date()
+  const current = options?.getData() ?? null
   const data: TvFrameData = {
-    now: new Date(),
-    children: buildFrameChildren(options?.getData() ?? null)
+    now,
+    children: buildFrameChildren(current),
+    timers: buildFrameTimers(current, now),
+    totalChildren: current?.children.length ?? 0
   }
   const html = buildTvFrameHtml(data)
   const file = await writeFrameHtml(html)
@@ -271,8 +369,9 @@ async function captureFrame(): Promise<Buffer> {
   await win.loadFile(file)
   // 等字体与布局稳定后再截图，避免首帧空白
   await new Promise((resolve) => setTimeout(resolve, 320))
+  let png: Buffer
   try {
-    return await captureWithCdp(win)
+    png = await captureWithCdp(win)
   } catch (error) {
     logger.warn('4K 看板截图失败，回退到普通截图', error)
     try {
@@ -283,12 +382,13 @@ async function captureFrame(): Promise<Buffer> {
       // 忽略清理失败，继续尝试普通截图
     }
     const image = await win.webContents.capturePage()
-    return image.toPNG()
+    png = image.toPNG()
   }
+  return { png, signature: frameSignature(data) }
 }
 
 /** 串行渲染，防止多次刷新同时截图 */
-function renderFrame(): Promise<Buffer> {
+function renderFrame(): Promise<RenderedFrame> {
   const task = renderChain.then(() => captureFrame())
   renderChain = task.catch(() => undefined)
   return task
@@ -676,7 +776,7 @@ async function publishDashboard(
   png: Buffer,
   videoSeconds: number,
   title: string
-): Promise<'video' | 'image'> {
+): Promise<{ mode: 'video' | 'image'; repeat: boolean }> {
   try {
     const gen = Date.now().toString(36)
     const dir = ensureSegmentDir()
@@ -707,15 +807,21 @@ async function publishDashboard(
       if (oldPath) await fs.unlink(oldPath).catch(() => undefined)
     }
     served = media
-    await castVideo(device, segmentUrl(device.host, token, gen), title, videoSeconds)
-    return 'video'
+    const cast = await castVideo(
+      device,
+      segmentUrl(device.host, token, gen),
+      title,
+      videoSeconds
+    )
+    return { mode: 'video', repeat: cast.repeat }
   } catch (error) {
     logger.warn('4K 视频通道不可用，回退到图片通道', error)
     const media = mediaFor(token, png)
     media.png = png
     served = media
     await castImage(device, frameUrl(device.host, token), title)
-    return 'image'
+    // 图片会常驻，不需要周期性补推
+    return { mode: 'image', repeat: true }
   }
 }
 
@@ -733,22 +839,39 @@ async function pushFrame(force = false): Promise<void> {
   current.lastAttemptAt = Date.now()
   const startedAt = Date.now()
   try {
-    const png = await renderFrame()
+    const { png, signature } = await renderFrame()
     logger.info(
       `看板截图完成：${FRAME_WIDTH * FRAME_SCALE}×${FRAME_HEIGHT * FRAME_SCALE} ${(png.length / 1024).toFixed(0)}KB，耗时 ${Date.now() - startedAt}ms`
     )
+    const contentChanged = !current.lastSignature || signature !== current.lastSignature
+    const needSafety =
+      Number.isFinite(current.safetyMs) &&
+      Date.now() - current.lastCastAt >= current.safetyMs
+    if (!contentChanged && !needSafety && state.lastPushAt) {
+      // 画面没有任何变化，继续播放电视上已有的视频，避免重新推流造成黑屏
+      logger.debug('看板内容未变化，跳过重复推流')
+      return
+    }
     await ensureServer()
-    const mode = await publishDashboard(
+    const published = await publishDashboard(
       current.device,
       current.token,
       png,
       current.videoSeconds,
       '宝贝快长大 · 今日打卡'
     )
+    current.lastSignature = signature
+    current.lastCastAt = Date.now()
+    current.repeatSupported = published.repeat
+    // 电视不支持单段循环时，在视频结束前补推一次，避免播完变黑
+    current.safetyMs =
+      published.mode === 'video' && !published.repeat
+        ? Math.max(30_000, current.videoSeconds * 1000 - 15_000)
+        : Number.POSITIVE_INFINITY
     state = {
       ...state,
       phase: 'casting',
-      mode,
+      mode: published.mode,
       deviceName: current.device.name,
       lastPushAt: new Date().toISOString(),
       lastError: null,
@@ -756,7 +879,7 @@ async function pushFrame(force = false): Promise<void> {
     }
     emitState()
     logger.info(
-      `电视投屏刷新完成：通道=${mode === 'video' ? '4K 视频' : '图片兜底'}，总耗时 ${Date.now() - startedAt}ms`
+      `电视投屏刷新完成：通道=${published.mode === 'video' ? '4K 视频' : '图片兜底'}，总耗时 ${Date.now() - startedAt}ms`
     )
   } catch (error) {
     const message = errorText(error, '投屏刷新失败')
@@ -810,7 +933,8 @@ async function stopSession(notifyTv: boolean, powerOff = false): Promise<void> {
 
 export async function startTvCast(
   auto: boolean,
-  preferred?: TvCastDevice
+  preferred?: TvCastDevice,
+  trigger: 'auto' | 'timer' = 'auto'
 ): Promise<{ ok: boolean; error?: string }> {
   if (session) return { ok: false, error: '正在投屏中，请先停止当前投屏' }
   if (starting) return { ok: false, error: '正在准备投屏，请稍候' }
@@ -832,11 +956,16 @@ export async function startTvCast(
     const startedAt = Date.now()
     const refreshSeconds = videoRefreshSeconds(config?.refreshSeconds)
     const videoSeconds = videoSegmentSeconds(config?.refreshSeconds)
-    const endsAt = sessionEndsAt(startedAt, clampDurationMinutes(config?.durationMinutes))
+    // 计时投屏跟随计时本身，不受「每次投屏时长」限制
+    const endsAt =
+      trigger === 'timer'
+        ? null
+        : sessionEndsAt(startedAt, clampDurationMinutes(config?.durationMinutes))
 
     session = {
       device,
       auto,
+      timerTriggered: trigger === 'timer',
       token,
       refreshSeconds,
       videoSeconds,
@@ -844,7 +973,11 @@ export async function startTvCast(
       endTimer: null,
       pushing: false,
       pending: false,
-      lastAttemptAt: 0
+      lastAttemptAt: 0,
+      lastSignature: '',
+      lastCastAt: 0,
+      repeatSupported: false,
+      safetyMs: Number.POSITIVE_INFINITY
     }
     state = {
       phase: 'casting',
@@ -885,7 +1018,22 @@ export async function startTvCast(
 }
 
 export async function stopTvCast(): Promise<void> {
+  // 家长手动停止后，让当前这批计时保持不投屏，避免下一次保存数据又自动打开
+  if (session?.timerTriggered) {
+    for (const id of runningTimerIds(options?.getData() ?? null)) dismissedTimerCastIds.add(id)
+  }
   await stopSession(true, true)
+}
+
+async function previewTvCast(): Promise<{ ok: boolean; image?: string; error?: string }> {
+  try {
+    const { png } = await renderFrame()
+    return { ok: true, image: `data:image/png;base64,${png.toString('base64')}` }
+  } catch (error) {
+    const message = errorText(error, '生成投屏预览失败')
+    logger.warn('生成投屏预览失败', error)
+    return { ok: false, error: message }
+  }
 }
 
 async function testTvCast(preferred?: TvCastDevice): Promise<{ ok: boolean; error?: string }> {
@@ -898,15 +1046,15 @@ async function testTvCast(preferred?: TvCastDevice): Promise<{ ok: boolean; erro
     await ensureServer()
     await resetSegments()
     const token = randomBytes(8).toString('hex')
-    const png = await renderFrame()
-    const mode = await publishDashboard(
+    const { png } = await renderFrame()
+    const published = await publishDashboard(
       device,
       token,
       png,
       videoSegmentSeconds(options?.getData()?.settings?.tvCast?.refreshSeconds),
       '宝贝快长大 · 投屏测试'
     )
-    state = { ...state, mode, lastError: null }
+    state = { ...state, mode: published.mode, lastError: null }
     emitState()
     return { ok: true }
   } catch (error) {
@@ -926,7 +1074,8 @@ function tickScheduler(): void {
       if (!key.startsWith(today)) firedSlots.delete(key)
     }
     if (!config?.enabled) {
-      if (session?.auto) void stopSession(true, true)
+      // 计时投屏独立于「到点投屏」开关，不在这里停掉
+      if (session?.auto && !session.timerTriggered) void stopSession(true, true)
       return
     }
     if (!config.rendererId && !config.rendererName) return
@@ -950,11 +1099,62 @@ function tickScheduler(): void {
   }
 }
 
+function runningTimerIds(data: AppData | null): string[] {
+  if (!data) return []
+  const now = Date.now()
+  return (data.timers ?? [])
+    .filter((timer) => timer.status === 'running' && Date.parse(timer.endsAt) > now)
+    .map((timer) => timer.id)
+}
+
+/** 计时开始/结束时自动开关投屏，与到点投屏互不抢占 */
+function syncTimerCast(data: AppData | null): void {
+  // 初始化完成前的数据加载不触发投屏，避免选项还没就绪就判定失败
+  if (!options) return
+  const ids = runningTimerIds(data)
+  for (const id of Array.from(dismissedTimerCastIds)) {
+    if (!ids.includes(id)) dismissedTimerCastIds.delete(id)
+  }
+  const settings = data?.settings
+  if (session) {
+    const ended = shouldStopTimerCast({ timerTriggered: session.timerTriggered, runningTimerIds: ids })
+    const disabled = session.timerTriggered && !settings?.timer.autoCast
+    if (ended || disabled) void stopSession(true, true)
+    return
+  }
+  if (starting) return
+  const start = shouldStartTimerCast({
+    autoCast: Boolean(settings?.timer.autoCast),
+    hasRenderer: Boolean(settings?.tvCast.rendererControlUrl),
+    casting: false,
+    runningTimerIds: ids,
+    dismissed: dismissedTimerCastIds
+  })
+  if (!start) {
+    if (ids.length === 0) lastTimerCastAttemptAt = 0
+    return
+  }
+  if (Date.now() - lastTimerCastAttemptAt < AUTO_RETRY_MS) return
+  lastTimerCastAttemptAt = Date.now()
+  void startTvCast(true, undefined, 'timer').then((result) => {
+    if (!result.ok) {
+      logger.warn(`计时自动投屏失败：${result.error ?? ''}`)
+      return
+    }
+    // 投屏准备期间计时可能已经结束，启动后补一次检查
+    const latest = options?.getData() ?? null
+    if (!latest?.settings.timer.autoCast || runningTimerIds(latest).length === 0) {
+      void stopSession(true, true)
+    }
+  })
+}
+
 /** 渲染层每次保存数据后调用：投屏中会尽快刷新画面 */
 export function notifyTvCastDataChanged(data: AppData | null): void {
+  syncTimerCast(data)
   if (!session) return
   const config = data?.settings?.tvCast
-  if (session.auto && !config?.enabled) {
+  if (session.auto && !session.timerTriggered && !config?.enabled) {
     void stopSession(true, true)
     return
   }
@@ -989,6 +1189,7 @@ function registerIpc(): void {
   )
   ipcMain.handle('tvcast:stop', () => stopTvCast())
   ipcMain.handle('tvcast:test', (_event, device?: TvCastDevice) => testTvCast(device))
+  ipcMain.handle('tvcast:preview', () => previewTvCast())
   ipcMain.handle('tvcast:firewall-status', () => getTvCastFirewallStatus())
   ipcMain.handle('tvcast:firewall-authorize', () => authorizeTvCastFirewall())
 }

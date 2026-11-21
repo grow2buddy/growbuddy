@@ -1734,6 +1734,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
             : `已兑换「${input.reward}」：${device} ${minutes} 分钟，可稍后开始`
           : `兑换成功：${input.reward}`
       )
+      window.babyAPI?.miAnnounce({
+        kind: 'redeem',
+        childName: current.children.find((child) => child.id === childId)?.name ?? '宝贝',
+        rewardName: input.reward,
+        cost
+      })
       return true
     },
     [commit]
