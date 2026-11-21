@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Activity, WorkImage } from '@shared/types'
 import { useApp } from '../store'
 import { prepareImage, persistWorkImage, type PreparedImage } from '../lib/image'
+import CameraCapture from './CameraCapture'
 import Modal from './Modal'
 
 const NOTE_LIMIT = 100
@@ -23,6 +24,7 @@ export default function WorkCheckinModal({
   const [previews, setPreviews] = useState<PreparedImage[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [cameraOpen, setCameraOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement | null>(null)
 
   const addFiles = async (files: File[]) => {
@@ -110,7 +112,7 @@ export default function WorkCheckinModal({
       title={`记录作品 · ${activity.name}`}
       wide
       onClose={() => {
-        if (!busy) onClose()
+        if (!busy && !cameraOpen) onClose()
       }}
       footer={
         <>
@@ -170,16 +172,29 @@ export default function WorkCheckinModal({
               </div>
             ))}
             {previews.length < MAX_IMAGES && (
-              <button
-                type="button"
-                className="work-add-more"
-                onClick={() => fileRef.current?.click()}
-                disabled={busy}
-              >
+              <div className="work-add-more">
                 <span>📷</span>
-                <strong>{busy ? '正在处理…' : previews.length === 0 ? '选择本地图片' : '再添加一张'}</strong>
+                <strong>{busy ? '正在处理…' : previews.length === 0 ? '添加作品图片' : '再添加一张'}</strong>
                 <em>{previews.length === 0 ? '支持 jpg / png / webp，单张不超过 10MB' : `还能添加 ${MAX_IMAGES - previews.length} 张`}</em>
-              </button>
+                <div className="work-add-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary small"
+                    onClick={() => setCameraOpen(true)}
+                    disabled={busy}
+                  >
+                    用电脑摄像头拍照
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost small"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={busy}
+                  >
+                    选择本地图片
+                  </button>
+                </div>
+              </div>
             )}
           </div>
           <input
@@ -194,7 +209,7 @@ export default function WorkCheckinModal({
             }}
           />
           <p className="work-paste-hint-line">
-            纸上的画、桌上的手工，可以先<b>拍下来传到电脑</b>再选；也可以直接按 <b>Ctrl+V</b> 粘贴剪贴板里的图片
+            纸上的画、桌上的手工，可以直接<b>用电脑摄像头拍下来</b>，也可以选本地图片或按 <b>Ctrl+V</b> 粘贴剪贴板里的图片
           </p>
           {previews.length === 0 && (
             <p className="work-soft-hint">
@@ -206,6 +221,18 @@ export default function WorkCheckinModal({
 
         {error && <p className="form-error">{error}</p>}
       </div>
+
+      {cameraOpen && (
+        <CameraCapture
+          title="拍下你的作品"
+          hint="把作品放正、光线亮一点，拍清楚再保存"
+          onClose={() => setCameraOpen(false)}
+          onCapture={(image) => {
+            setPreviews((current) => [...current, image].slice(0, MAX_IMAGES))
+            setCameraOpen(false)
+          }}
+        />
+      )}
     </Modal>
   )
 }

@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import type { ChildStage, EpicPack, EpicStage, EpicWork } from '@shared/epic'
 import type { WorkImage } from '@shared/types'
 import { useApp } from '../../store'
-import { prepareImage, persistWorkImage, workImageSrc } from '../../lib/image'
+import { prepareImage, persistWorkImage, workImageSrc, type PreparedImage } from '../../lib/image'
+import CameraCapture from '../CameraCapture'
 import { EpicGame } from './games'
 import { GlossaryText } from './GlossaryText'
 import { PoemPanel, PoetryText } from './PoetryText'
@@ -29,6 +30,7 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
   const [code, setCode] = useState('')
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
+  const [cameraOpen, setCameraOpen] = useState(false)
   const [titleNames, setTitleNames] = useState<string[]>([])
   const startedAt = useRef(Date.now())
   const finished = useRef(false)
@@ -51,11 +53,11 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && !cameraOpen) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, cameraOpen])
 
   function handleWin(nextStats: Record<string, number> = {}) {
     if (finished.current) return
@@ -68,11 +70,11 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
     setWork((current) => ({ ...current, images: [...(current.images ?? []), image] }))
   }
 
-  async function uploadWork(file: File) {
+  async function uploadWork(input: File | PreparedImage) {
     setUploading(true)
     setUploadError('')
     try {
-      const prepared = await prepareImage(file)
+      const prepared = input instanceof File ? await prepareImage(input) : input
       handleArtwork(await persistWorkImage(prepared))
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : '图片保存失败，请换一张再试')
@@ -229,20 +231,30 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
                     <pre data-testid="epic-work-code">{code}</pre>
                   </div>
                 ) : null}
-                <label className="epic-upload">
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                <div className="epic-upload-row">
+                  <label className="epic-upload">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={uploading}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        if (file) void uploadWork(file)
+                        event.target.value = ''
+                      }}
+                      data-testid="epic-work-upload"
+                    />
+                    <span>{uploading ? '正在保存照片…' : '＋ 选择一张作品照片'}</span>
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-ghost small"
                     disabled={uploading}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0]
-                      if (file) void uploadWork(file)
-                      event.target.value = ''
-                    }}
-                    data-testid="epic-work-upload"
-                  />
-                  <span>{uploading ? '正在保存照片…' : '＋ 拍/选一张作品照片'}</span>
-                </label>
+                    onClick={() => setCameraOpen(true)}
+                  >
+                    📷 用电脑摄像头拍照
+                  </button>
+                </div>
                 {uploadError ? <p className="epic-work-empty">{uploadError}</p> : null}
                 <label className="epic-note">
                   <span>说一句话（可不填）</span>
@@ -284,6 +296,17 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
           </div>
         ) : null}
       </div>
+      {cameraOpen ? (
+        <CameraCapture
+          title="拍下作品照片"
+          hint="把作品放正、光线亮一点，拍清楚再保存"
+          onClose={() => setCameraOpen(false)}
+          onCapture={async (image) => {
+            setCameraOpen(false)
+            await uploadWork(image)
+          }}
+        />
+      ) : null}
     </div>,
     document.body
   )
