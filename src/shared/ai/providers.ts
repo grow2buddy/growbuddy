@@ -6,6 +6,8 @@ export interface AiProviderPreset {
   visionModel: string
   /** 是否允许家长编辑 Base URL（仅自定义） */
   editableBaseUrl: boolean
+  /** 视觉模型单次输出 token 上限（部分厂商标注限制更小） */
+  visionMaxOutputTokens?: number
   hint?: string
 }
 
@@ -49,7 +51,8 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
     model: 'glm-4-flash',
     visionModel: 'glm-4v-flash',
-    editableBaseUrl: false
+    editableBaseUrl: false,
+    visionMaxOutputTokens: 1024
   },
   {
     id: 'moonshot',
