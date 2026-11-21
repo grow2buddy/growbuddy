@@ -179,6 +179,10 @@ function createBridge(): BabyAPI {
       ok: false,
       error: 'Android 平板端暂不支持电视投屏，请在桌面端使用'
     }),
+    tvCastPreview: async () => ({
+      ok: false,
+      error: 'Android 平板端暂不支持电视投屏，请在桌面端使用'
+    }),
     tvCastFirewallStatus: async () => 'unsupported' as const,
     tvCastAuthorizeFirewall: async () => ({
       ok: false,

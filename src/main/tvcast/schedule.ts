@@ -6,7 +6,7 @@ export const TV_CAST_MAX_REFRESH_SECONDS = 300
 /** 视频模式下最短刷新周期，避免过于频繁地重新编码和切换画面 */
 export const VIDEO_MIN_REFRESH_SECONDS = 30
 /** 视频比刷新周期多出的缓冲时长，防止新视频还没接上旧视频就播完 */
-export const VIDEO_EXTRA_SECONDS = 20
+export const VIDEO_EXTRA_SECONDS = 90
 
 export function pad2(value: number): string {
   return String(value).padStart(2, '0')
@@ -75,4 +75,24 @@ export function clampDurationMinutes(value: unknown): number {
 export function sessionEndsAt(startedAt: number, durationMinutes: number): number | null {
   const minutes = clampDurationMinutes(durationMinutes)
   return minutes > 0 ? startedAt + minutes * 60_000 : null
+}
+
+/** 有正在进行的计时、且没有被家长手动关闭过，才自动开始投屏 */
+export function shouldStartTimerCast(input: {
+  autoCast: boolean
+  hasRenderer: boolean
+  casting: boolean
+  runningTimerIds: string[]
+  dismissed: Set<string>
+}): boolean {
+  if (!input.autoCast || !input.hasRenderer || input.casting) return false
+  return input.runningTimerIds.some((id) => !input.dismissed.has(id))
+}
+
+/** 由计时触发的投屏，在所有计时结束后自动停止 */
+export function shouldStopTimerCast(input: {
+  timerTriggered: boolean
+  runningTimerIds: string[]
+}): boolean {
+  return input.timerTriggered && input.runningTimerIds.length === 0
 }

@@ -71,6 +71,12 @@ const api: BabyAPI = {
   tvCastStop: () => ipcRenderer.invoke('tvcast:stop') as Promise<void>,
   tvCastTest: (device?: TvCastDevice) =>
     ipcRenderer.invoke('tvcast:test', device) as Promise<{ ok: boolean; error?: string }>,
+  tvCastPreview: () =>
+    ipcRenderer.invoke('tvcast:preview') as Promise<{
+      ok: boolean
+      image?: string
+      error?: string
+    }>,
   tvCastFirewallStatus: () =>
     ipcRenderer.invoke('tvcast:firewall-status') as Promise<TvCastFirewallStatus>,
   tvCastAuthorizeFirewall: () =>

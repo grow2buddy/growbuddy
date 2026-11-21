@@ -211,6 +211,9 @@ export default function ParentPanel({
   const [tvCastBusy, setTvCastBusy] = useState(false)
   const [tvCastScanning, setTvCastScanning] = useState(false)
   const [tvCastFirewall, setTvCastFirewall] = useState<TvCastFirewallStatus | null>(null)
+  const [tvCastPreviewOpen, setTvCastPreviewOpen] = useState(false)
+  const [tvCastPreviewImage, setTvCastPreviewImage] = useState('')
+  const [tvCastPreviewBusy, setTvCastPreviewBusy] = useState(false)
   const [tvTimeDraft, setTvTimeDraft] = useState('19:00')
   const [reminderDraft, setReminderDraft] = useState('19:30')
   const [timerChildId, setTimerChildId] = useState('')
@@ -664,6 +667,20 @@ export default function ParentPanel({
       actions.showToast(result.ok ? '已推送测试画面，看看电视上有没有' : result.error ?? '测试投屏失败')
     } finally {
       setTvCastBusy(false)
+    }
+  }
+
+  const openTvCastPreview = async () => {
+    const api = window.babyAPI
+    if (!api?.tvCastPreview) return
+    setTvCastPreviewOpen(true)
+    setTvCastPreviewBusy(true)
+    try {
+      const result = await api.tvCastPreview()
+      if (result.ok && result.image) setTvCastPreviewImage(result.image)
+      else actions.showToast(result.error ?? '生成投屏预览失败')
+    } finally {
+      setTvCastPreviewBusy(false)
     }
   }
 
@@ -3206,6 +3223,24 @@ export default function ParentPanel({
 
                           <div className="settings-row sub">
                             <div>
+                              <strong>勋章兑换播报</strong>
+                              <p>孩子兑换奖励成功后，让音箱播报兑换内容</p>
+                            </div>
+                            <button
+                              type="button"
+                              className={`switch ${mi.announceRedeem ? 'on' : ''}`}
+                              role="switch"
+                              aria-checked={mi.announceRedeem}
+                              onClick={() =>
+                                actions.updateMi({ announceRedeem: !mi.announceRedeem })
+                              }
+                            >
+                              <span />
+                            </button>
+                          </div>
+
+                          <div className="settings-row sub">
+                            <div>
                               <strong>测试播报</strong>
                               <p>让音箱说一句“连接成功”，确认能听到</p>
                             </div>
@@ -3267,6 +3302,33 @@ export default function ParentPanel({
                   <span />
                 </button>
               </div>
+
+              <div className="settings-row sub">
+                <div>
+                  <strong>计时开始时自动投屏</strong>
+                  <p>
+                    开始任意计时后自动打开电视并推送含剩余时间的看板；所有计时结束后自动停止，并按投屏设置关闭电视
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={`switch ${timerSettings.autoCast ? 'on' : ''}`}
+                  role="switch"
+                  aria-checked={timerSettings.autoCast}
+                  disabled={!tvCast.rendererControlUrl}
+                  onClick={() => actions.updateTimerSettings({ autoCast: !timerSettings.autoCast })}
+                >
+                  <span />
+                </button>
+              </div>
+
+              {!tvCast.rendererControlUrl && (
+                <div className="settings-row sub">
+                  <div>
+                    <p>先在下方「电视投屏」里扫描并选择电视，才能启用计时自动投屏。</p>
+                  </div>
+                </div>
+              )}
 
               <div className="settings-row sub">
                 <div>
@@ -3781,6 +3843,14 @@ export default function ParentPanel({
                       </p>
                     </div>
                     <div className="settings-inline">
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        disabled={tvCastPreviewBusy}
+                        onClick={() => void openTvCastPreview()}
+                      >
+                        {tvCastPreviewBusy ? '生成中…' : '预览画面'}
+                      </button>
                       <button
                         type="button"
                         className="btn btn-secondary small"
@@ -5148,6 +5218,44 @@ export default function ParentPanel({
               )
             })}
           </div>
+        </Modal>
+      )}
+
+      {tvCastPreviewOpen && (
+        <Modal
+          title="投屏预览"
+          wide
+          onClose={() => setTvCastPreviewOpen(false)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={tvCastPreviewBusy}
+                onClick={() => void openTvCastPreview()}
+              >
+                {tvCastPreviewBusy ? '生成中…' : '刷新预览'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setTvCastPreviewOpen(false)}
+              >
+                关闭
+              </button>
+            </>
+          }
+        >
+          <p className="form-hint">
+            这是电视上会看到的画面（4K 分辨率），正在进行的计时会显示在底部，并随刷新间隔更新剩余时间。
+          </p>
+          {tvCastPreviewBusy && !tvCastPreviewImage ? (
+            <div className="tvcast-preview-empty">正在生成预览…</div>
+          ) : tvCastPreviewImage ? (
+            <img className="tvcast-preview-image" src={tvCastPreviewImage} alt="电视投屏画面预览" />
+          ) : (
+            <div className="tvcast-preview-empty">暂时无法生成预览，请稍后再试</div>
+          )}
         </Modal>
       )}
     </div>

@@ -278,7 +278,7 @@ export async function castVideo(
   videoUrl: string,
   title: string,
   seconds: number
-): Promise<void> {
+): Promise<{ repeat: boolean }> {
   const metadata = escapeXml(buildVideoMetadata(videoUrl, title, seconds))
   await soapAction(
     device,
@@ -290,6 +290,19 @@ export async function castVideo(
   } catch {
     // 部分电视收到视频地址后会自动播放，Play 失败不影响展示
   }
+  // 看板是静态画面，循环播放可以避免视频播完后电视停在黑屏
+  let repeat = false
+  try {
+    await soapAction(
+      device,
+      'SetPlayMode',
+      '<InstanceID>0</InstanceID><NewPlayMode>REPEAT_ONE</NewPlayMode>'
+    )
+    repeat = true
+  } catch {
+    // 部分电视不支持循环模式，由上层按视频时长补推
+  }
+  return { repeat }
 }
 
 export async function stopCast(device: TvCastDevice): Promise<void> {

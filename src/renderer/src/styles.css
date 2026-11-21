@@ -1864,6 +1864,26 @@ ol {
   width: min(920px, 94vw);
 }
 
+.tvcast-preview-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 12px;
+  border-radius: 16px;
+  border: 1px solid #f6e3c8;
+  background: #fff7ed;
+}
+
+.tvcast-preview-empty {
+  margin-top: 12px;
+  padding: 48px 20px;
+  border-radius: 16px;
+  background: #fff7ed;
+  color: #a16207;
+  text-align: center;
+  font-size: 15px;
+}
+
 @keyframes popIn {
   from {
     opacity: 0;

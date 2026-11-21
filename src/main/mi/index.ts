@@ -313,6 +313,11 @@ function buildAnnouncement(input: MiAnnounceInput): string {
   if (input.kind === 'goal' && input.goalName) {
     return `${input.childName}完成了目标「${input.goalName}」，太棒啦！`
   }
+  if (input.kind === 'redeem') {
+    const reward = input.rewardName ?? '奖励'
+    const cost = input.cost && input.cost > 0 ? `用 ${input.cost} 枚勋章` : ''
+    return `${input.childName}${cost}兑换了「${reward}」，真棒！记得好好享受这份奖励哦。`
+  }
   const activity = input.activityName ?? '打卡'
   const done = input.doneCount ?? 0
   const total = input.totalCount ?? 0
@@ -333,6 +338,7 @@ async function announce(input: MiAnnounceInput): Promise<void> {
   if (!mi?.enabled || !mi.deviceId) return
   if (input.kind === 'checkin' && !mi.announceCheckin) return
   if (input.kind === 'goal' && !mi.announceGoal) return
+  if (input.kind === 'redeem' && !mi.announceRedeem) return
   speak(buildAnnouncement(input))
 }
 
