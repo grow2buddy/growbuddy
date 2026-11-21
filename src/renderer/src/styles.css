@@ -4451,6 +4451,112 @@ ol {
   text-align: center;
 }
 
+.work-add-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.work-add-actions .btn {
+  width: 100%;
+}
+
+/* ---------- camera capture ---------- */
+.camera-capture {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.camera-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 62vh;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #1c1630;
+  display: grid;
+  place-items: center;
+}
+
+.camera-stage video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.camera-stage-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+  color: #fff;
+}
+
+.camera-stage-state > span {
+  font-size: 40px;
+}
+
+.camera-stage-state strong {
+  max-width: 440px;
+  font-size: 14.5px;
+  line-height: 1.6;
+  font-weight: 700;
+}
+
+.camera-stage-state .btn {
+  margin-top: 4px;
+}
+
+.camera-capture-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.camera-device-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.camera-device-select select {
+  padding: 8px 12px;
+  border: 2px solid #efe3d1;
+  border-radius: 12px;
+  background: #fffdf8;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.camera-capture-name {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #fff2d6;
+  color: #8a6100;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.camera-capture-note {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
 .work-paste-hint-line {
   margin-top: 10px;
   padding: 9px 12px;
@@ -8837,6 +8943,13 @@ body:has(.timer-dock) .toast {
   color: #d9ead9;
   font: 12px/1.6 'Cascadia Code', Consolas, monospace;
   white-space: pre-wrap;
+}
+
+.epic-upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .epic-upload {

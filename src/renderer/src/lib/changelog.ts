@@ -7,6 +7,16 @@ export interface ChangelogRelease {
 /** 版本更新日志，新的版本追加在数组最前面 */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.3.3',
+    date: '2026-11-21',
+    items: [
+      '记录作品支持直接调用电脑摄像头拍照，也可以继续选本地图片或粘贴剪贴板截图',
+      '作业检查新增「用摄像头拍照」，拍完直接交给 AI 批改',
+      '史诗关卡的作品照片也能用电脑摄像头拍摄',
+      '有多个摄像头时可以随时切换，照片依然只保存在本机'
+    ]
+  },
+  {
     version: '1.3.2',
     date: '2026-11-20',
     items: [

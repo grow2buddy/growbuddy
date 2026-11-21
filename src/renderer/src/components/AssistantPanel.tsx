@@ -14,6 +14,7 @@ import type {
   TaskScheduleType
 } from '@shared/types'
 import Modal from './Modal'
+import CameraCapture from './CameraCapture'
 import { useApp } from '../store'
 import { memoryKindLabel } from '@shared/ai/memory'
 import { AI_PROVIDER_PRESETS, findProviderPreset } from '@shared/ai/providers'
@@ -210,6 +211,7 @@ export default function AssistantPanel() {
     note: '',
     images: [] as string[]
   })
+  const [homeworkCameraOpen, setHomeworkCameraOpen] = useState(false)
   const [cameraDevices, setCameraDevices] = useState<RtspPublic[]>([])
   const [miCameras, setMiCameras] = useState<MiCameraDevice[]>([])
   const [miCameraError, setMiCameraError] = useState('')
@@ -1911,6 +1913,14 @@ export default function AssistantPanel() {
               <div className="assistant-actions">
                 <button
                   type="button"
+                  className="btn btn-ghost"
+                  disabled={!desktop || toolBusy !== '' || homework.images.length >= 2}
+                  onClick={() => setHomeworkCameraOpen(true)}
+                >
+                  📷 用摄像头拍照
+                </button>
+                <button
+                  type="button"
                   className="btn btn-primary"
                   disabled={!desktop || toolBusy !== ''}
                   onClick={() => void runHomework()}
@@ -2131,6 +2141,21 @@ export default function AssistantPanel() {
             )}
           </ul>
         </div>
+      )}
+
+      {homeworkCameraOpen && (
+        <CameraCapture
+          title="拍下作业照片"
+          hint="把作业本放平、光线亮一点，字迹拍清楚再保存"
+          onClose={() => setHomeworkCameraOpen(false)}
+          onCapture={(image) => {
+            setHomework((draft) => ({
+              ...draft,
+              images: [...draft.images, image.dataUrl].slice(0, 2)
+            }))
+            setHomeworkCameraOpen(false)
+          }}
+        />
       )}
 
       {sub === 'cameras' && (
