@@ -780,7 +780,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           id: uid('insight'),
           kind: 'encouragement',
           audience: 'child',
-          title: '小助手想对你说',
+          title: '小芽想对你说',
           content: outcome.encouragement
         })
       }
