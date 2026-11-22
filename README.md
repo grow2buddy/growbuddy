@@ -20,10 +20,40 @@
 
 更多日常玩法见 [使用指南](docs/usage.md#典型的一天)。
 
+## 演示视频
+
+| 打卡与庆祝 | 多孩子切换 | 计时器 |
+| --- | --- | --- |
+| [![打卡演示](docs/assets/demo/checkin.gif)](docs/assets/demo/checkin.mp4) | [![多孩子演示](docs/assets/demo/children.gif)](docs/assets/demo/children.mp4) | [![计时器演示](docs/assets/demo/timers.gif)](docs/assets/demo/timers.mp4) |
+| 一键打卡，彩带和勋章一起到来 | 小满、小月各自独立的打卡与勋章 | 阅读、练琴、兑换电视平板都能倒计时 |
+
+| 我的目标 | 记账本 | 史诗闯关 |
+| --- | --- | --- |
+| [![目标演示](docs/assets/demo/goals.gif)](docs/assets/demo/goals.mp4) | [![记账演示](docs/assets/demo/ledger.gif)](docs/assets/demo/ledger.mp4) | [![史诗演示](docs/assets/demo/epics.gif)](docs/assets/demo/epics.mp4) |
+| 长周期目标推进一格，自动算里程碑 | 收入和支出记一笔，零花钱清清楚楚 | 拼诗碑闯关，讲给家人听 |
+
+| 勋章墙 | 勋章兑换 | 我的作品与视频 |
+| --- | --- | --- |
+| [![勋章演示](docs/assets/demo/badges.gif)](docs/assets/demo/badges.mp4) | [![兑换演示](docs/assets/demo/rewards.gif)](docs/assets/demo/rewards.mp4) | [![作品演示](docs/assets/demo/works.gif)](docs/assets/demo/works.mp4) |
+| 已获得和未获得勋章一目了然 | 勋章换屏幕时间，家长验证后生效 | 作品照片和制作视频一起收藏 |
+
+| Python 闯关 | 智能助手 | 作品 AI 点评 |
+| --- | --- | --- |
+| [![Python 演示](docs/assets/demo/python.gif)](docs/assets/demo/python.mp4) | [![智能助手演示](docs/assets/demo/assistant.gif)](docs/assets/demo/assistant.mp4) | [![作品 AI 点评演示](docs/assets/demo/review.gif)](docs/assets/demo/review.mp4) |
+| 拼代码块写 Python，让比特开口说话 | 提醒、长期记忆与成长洞察都在本机 | AI 看懂作品，给出亮点和下一步建议 |
+
+| 录屏与回看 | 成长看板 | 家长中心 |
+| --- | --- | --- |
+| [![录屏演示](docs/assets/demo/recorder.gif)](docs/assets/demo/recorder.mp4) | [![看板演示](docs/assets/demo/board.gif)](docs/assets/demo/board.mp4) | [![家长中心演示](docs/assets/demo/parent.gif)](docs/assets/demo/parent.mp4) |
+| 整个屏幕或窗口一键录制并自动转 MP4 | 电视大屏轮播孩子的打卡与勋章 | 长按进入，统一管理打卡、作品与数据 |
+
+> GIF 为静音预览，点击任意一张可播放完整 MP4。
+
 ## 功能亮点
 
 - **多孩子与课外打卡**：每个孩子独立档案；把亲子阅读、户外运动、睡前刷牙、整理房间、练琴画画等日常场景做成一点即完成的大按钮打卡，另有动手创造作品打卡，支持每周目标与必打卡漏打扣章。详见 [功能详解](docs/features.md#孩子档案与课外打卡)。
 - **目标、作品与勋章**：长周期目标带里程碑，可绑定打卡自动推进；作品集支持展示给家人；13 类勋章规则自动颁发，勋章墙展示已获得、未获得与当前进度。详见 [功能详解](docs/features.md#勋章系统)。
+- **录屏与视频回放**：整个屏幕或应用窗口一键录制作品制作、打卡与史诗闯关，自动转 MP4 并生成封面；视频只存本机，可在「我的作品 · 视频」回看与展示给家人。详见 [功能详解](docs/features.md#录屏与视频回放)。
 - **奖励兑换与记账本**：勋章按铜/银/金/彩虹等级折算兑换价值；实物、活动与屏幕时间奖励支持库存和兑换限制；记账本记录零花钱收支，并自动完成「记一笔」打卡。详见 [功能详解](docs/features.md#奖励与兑换)。
 - **通用计时器**：看电视、阅读、写作业、练琴、洗澡、刷牙等常用场景一点即开始；全局浮条显示倒计时，到点响铃并由小爱音箱播报，可自动关电视。详见 [功能详解](docs/features.md#计时器)。
 - **史诗探险**：内置「古诗词 · 诗境之旅」与「Python 入门 · 代码魔法师」，拼诗碑、配画面、拼代码块等玩法；孩子讲给家人听、由家人点亮后才计完成并发放史诗勋章。详见 [史诗探险](docs/epics.md)。

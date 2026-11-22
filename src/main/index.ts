@@ -11,10 +11,10 @@ import {
   type MenuItemConstructorOptions
 } from 'electron'
 import { join, normalize, sep } from 'path'
-import { pathToFileURL } from 'url'
 import { execFileSync } from 'child_process'
 import { randomBytes } from 'crypto'
-import { cpSync, existsSync, mkdirSync, promises as fs } from 'fs'
+import { cpSync, createReadStream, existsSync, mkdirSync, promises as fs } from 'fs'
+import { Readable } from 'stream'
 import type { AppData, RendererErrorReport, RtspSaveInput } from '../shared/types'
 import log, {
   getCrashDumpsDir,
@@ -24,6 +24,7 @@ import log, {
 import { initMi, shutdownMi, speakAssistant } from './mi'
 import { initTvCast, notifyTvCastDataChanged, shutdownTvCast } from './tvcast'
 import { closeDatabase, initDatabase, readData, writeData } from './db'
+import { initRecorder, recordingsDir } from './recorder'
 import { initAi, shutdownAi } from './ai'
 import { initAssistant, shutdownAssistant } from './assistant'
 import {
@@ -47,6 +48,8 @@ const STARTUP_APPROVED_KEY =
 const isHiddenLaunch = process.argv.includes('--hidden')
 /** 测试钩子：e2e 用独立 userData 目录，避免污染真实数据 */
 const isTestUserData = Boolean(process.env.BKHZD_USER_DATA)
+/** 测试钩子：录制演示素材时不进入全屏，避免高分辨率截图过慢 */
+const isDemoCapture = Boolean(process.env.BKHZD_DEMO_CAPTURE)
 
 /** 英文标识统一为 GrowBuddy 后的数据目录名 */
 const APP_DATA_FOLDER = 'GrowBuddy'
@@ -158,6 +161,7 @@ if (!gotLock) {
       await initDatabase()
       latestData = await readData()
       registerMediaProtocol()
+      initRecorder()
       createTray()
       applyData(latestData)
       syncAutoLaunchFromData()
@@ -215,20 +219,109 @@ function insideWorks(target: string): boolean {
   return resolved.startsWith(base + sep)
 }
 
+function insideRecordings(target: string): boolean {
+  const base = normalize(recordingsDir()).toLowerCase()
+  const resolved = normalize(target).toLowerCase()
+  return resolved.startsWith(base + sep)
+}
+
+const MEDIA_CONTENT_TYPES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm'
+}
+
+function mediaContentType(name: string): string {
+  const dot = name.lastIndexOf('.')
+  return dot < 0 ? 'application/octet-stream' : MEDIA_CONTENT_TYPES[name.slice(dot).toLowerCase()] ?? 'application/octet-stream'
+}
+
+function parseByteRange(header: string, size: number): { start: number; end: number } | null {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+  if (!match) return null
+  const [, startRaw, endRaw] = match
+  if (!startRaw && !endRaw) return null
+  let start: number
+  let end: number
+  if (!startRaw) {
+    const suffix = Number(endRaw)
+    if (!Number.isFinite(suffix) || suffix <= 0) return null
+    start = Math.max(0, size - suffix)
+    end = size - 1
+  } else {
+    start = Number(startRaw)
+    end = endRaw ? Number(endRaw) : size - 1
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) return null
+  return { start, end: Math.min(end, size - 1) }
+}
+
+async function serveMediaFile(
+  dir: string,
+  isInside: (target: string) => boolean,
+  name: string,
+  request: Request
+): Promise<Response> {
+  const target = join(dir, name)
+  if (!isInside(target)) return new Response('Forbidden', { status: 403 })
+  let size: number
+  try {
+    const stat = await fs.stat(target)
+    if (!stat.isFile()) return new Response('Not found', { status: 404 })
+    size = stat.size
+  } catch {
+    return new Response('Not found', { status: 404 })
+  }
+  const headers: Record<string, string> = {
+    'Content-Type': mediaContentType(name),
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'no-cache'
+  }
+  const range = request.headers.get('range')
+  if (range) {
+    const parsed = parseByteRange(range, size)
+    if (!parsed) {
+      return new Response('Range Not Satisfiable', {
+        status: 416,
+        headers: { 'Content-Range': `bytes */${size}` }
+      })
+    }
+    const stream = createReadStream(target, { start: parsed.start, end: parsed.end })
+    return new Response(Readable.toWeb(stream) as unknown as ReadableStream, {
+      status: 206,
+      headers: {
+        ...headers,
+        'Content-Length': String(parsed.end - parsed.start + 1),
+        'Content-Range': `bytes ${parsed.start}-${parsed.end}/${size}`
+      }
+    })
+  }
+  return new Response(
+    Readable.toWeb(createReadStream(target)) as unknown as ReadableStream,
+    { status: 200, headers: { ...headers, 'Content-Length': String(size) } }
+  )
+}
+
 function registerMediaProtocol(): void {
   protocol.handle('app-media', async (request) => {
     try {
       const url = new URL(request.url)
-      if (url.hostname !== 'works') return new Response('Not found', { status: 404 })
       const name = decodeURIComponent(url.pathname).replace(/^\/+/, '')
       if (!name || name.includes('..') || name.includes('/') || name.includes('\\')) {
         return new Response('Not found', { status: 404 })
       }
-      const target = join(worksDir(), name)
-      if (!insideWorks(target)) return new Response('Forbidden', { status: 403 })
-      return await net.fetch(pathToFileURL(target).toString())
+      if (url.hostname === 'works') {
+        return await serveMediaFile(worksDir(), insideWorks, name, request)
+      }
+      if (url.hostname === 'recordings') {
+        return await serveMediaFile(recordingsDir(), insideRecordings, name, request)
+      }
+      return new Response('Not found', { status: 404 })
     } catch (error) {
-      logger.warn('读取作品图片失败', error)
+      logger.warn('读取媒体文件失败', error)
       return new Response('Not found', { status: 404 })
     }
   })
@@ -706,8 +799,10 @@ function registerIpc(): void {
     }
     if (mainWindow.isMinimized()) mainWindow.restore()
     if (!mainWindow.isVisible()) mainWindow.show()
-    mainWindow.setFullScreen(true)
-    mainWindow.setAlwaysOnTop(true, 'screen-saver')
+    if (!isDemoCapture) {
+      mainWindow.setFullScreen(true)
+      mainWindow.setAlwaysOnTop(true, 'screen-saver')
+    }
     mainWindow.focus()
   })
 

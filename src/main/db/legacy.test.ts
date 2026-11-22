@@ -85,7 +85,7 @@ describe('旧 data.json 导入', () => {
     const loaded = await loadAppData(driver)
     const normalized = normalizeData(loaded as AppData)
 
-    expect(normalized.schemaVersion).toBe(16)
+    expect(normalized.schemaVersion).toBe(17)
     expect(normalized.checkins[0].images?.[0]?.path).toBe('works/legacy.jpg')
     expect(normalized.timers[0].title).toBe('看动画片')
     expect(normalized.timers[0].childId).toBe('c1')

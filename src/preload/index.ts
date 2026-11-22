@@ -11,11 +11,14 @@ import type {
   CameraCaptureResult,
   CameraFirewallAuthorizeResult,
   CameraFirewallStatus,
+  CaptureSource,
   MiCameraListResult,
   MiState,
   RendererErrorReport,
   RtspPublic,
   RtspSaveInput,
+  SaveRecordingInput,
+  SavedRecording,
   TimerEvent,
   TvCastDevice,
   TvCastFirewallStatus,
@@ -32,6 +35,15 @@ const api: BabyAPI = {
   saveWorkImage: (dataUrl: string) => ipcRenderer.invoke('work:save-image', dataUrl),
   deleteWorkImage: (relativePath: string) => ipcRenderer.invoke('work:delete-image', relativePath),
   clearWorkImages: () => ipcRenderer.invoke('work:clear-images'),
+  recorderListSources: () =>
+    ipcRenderer.invoke('recorder:list-sources') as Promise<CaptureSource[]>,
+  recorderSelectSource: (id: string) =>
+    ipcRenderer.invoke('recorder:select-source', id) as Promise<boolean>,
+  saveRecording: (input: SaveRecordingInput) =>
+    ipcRenderer.invoke('recorder:save', input) as Promise<SavedRecording | null>,
+  deleteRecording: (path: string, thumb?: string) =>
+    ipcRenderer.invoke('recorder:delete', path, thumb) as Promise<boolean>,
+  clearRecordings: () => ipcRenderer.invoke('recorder:clear') as Promise<boolean>,
   isPackaged: () => ipcRenderer.invoke('app:is-packaged'),
   isHiddenLaunch: () => ipcRenderer.invoke('app:is-hidden-launch'),
   onAutoLaunchChanged: (callback: (enabled: boolean) => void) => {

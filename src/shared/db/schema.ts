@@ -81,6 +81,33 @@ export const COLLECTIONS: CollectionSpec[] = [
     }
   },
   {
+    key: 'recordings',
+    spec: {
+      name: 'recordings',
+      columns: [
+        'id',
+        'childId',
+        'kind',
+        'activityId',
+        'epicId',
+        'stageId',
+        'title',
+        'path',
+        'thumb',
+        'durationSec',
+        'size',
+        'mime',
+        'date',
+        'at',
+        'by',
+        'shared',
+        'sharedAt'
+      ],
+      jsonColumns: [],
+      boolColumns: ['shared']
+    }
+  },
+  {
     key: 'ledger',
     spec: {
       name: 'ledger',
@@ -345,6 +372,12 @@ export const SCHEMA_STATEMENTS: string[] = [
     "id" TEXT PRIMARY KEY, "childId" TEXT, "activityId" TEXT, "date" TEXT, "at" TEXT,
     "by" TEXT, "note" TEXT, "images" TEXT, "shared" INTEGER, "sharedAt" TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS "recordings" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "kind" TEXT, "activityId" TEXT, "epicId" TEXT,
+    "stageId" TEXT, "title" TEXT, "path" TEXT, "thumb" TEXT, "durationSec" INTEGER,
+    "size" INTEGER, "mime" TEXT, "date" TEXT, "at" TEXT, "by" TEXT, "shared" INTEGER,
+    "sharedAt" TEXT
+  )`,
   `CREATE TABLE IF NOT EXISTS "ledger" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "direction" TEXT, "amount" INTEGER, "note" TEXT,
     "date" TEXT, "at" TEXT, "by" TEXT, "activityId" TEXT, "checkinId" TEXT
@@ -415,6 +448,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS "idx_checkins_child_date" ON "checkins" ("childId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_checkins_activity" ON "checkins" ("activityId")`,
+  `CREATE INDEX IF NOT EXISTS "idx_recordings_child_date" ON "recordings" ("childId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_ledger_child_date" ON "ledger" ("childId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_awards_child_rule" ON "awards" ("childId", "ruleId")`,
   `CREATE INDEX IF NOT EXISTS "idx_badge_rounds_child_rule" ON "badge_rounds" ("childId", "ruleId")`,

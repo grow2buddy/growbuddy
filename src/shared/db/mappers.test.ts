@@ -43,6 +43,25 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'history'
   ],
   checkins: ['id', 'childId', 'activityId', 'date', 'at', 'by', 'note', 'images', 'shared', 'sharedAt'],
+  recordings: [
+    'id',
+    'childId',
+    'kind',
+    'activityId',
+    'epicId',
+    'stageId',
+    'title',
+    'path',
+    'thumb',
+    'durationSec',
+    'size',
+    'mime',
+    'date',
+    'at',
+    'by',
+    'shared',
+    'sharedAt'
+  ],
   ledger: ['id', 'childId', 'direction', 'amount', 'note', 'date', 'at', 'by', 'activityId', 'checkinId'],
   rules: [
     'id',
@@ -223,6 +242,25 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     ],
     shared: true,
     sharedAt: '2026-01-05T13:00:00.000Z'
+  },
+  recordings: {
+    id: 'rec1',
+    childId: 'c1',
+    kind: 'epic',
+    activityId: 'a1',
+    epicId: 'poetry',
+    stageId: 'poem_open_3',
+    title: '闯关录制 · 我的第一张诗笺',
+    path: 'rec1.mp4',
+    thumb: 'rec1.jpg',
+    durationSec: 95,
+    size: 2048000,
+    mime: 'video/mp4',
+    date: '2026-01-06',
+    at: '2026-01-06T12:00:00.000Z',
+    by: 'child',
+    shared: true,
+    sharedAt: '2026-01-06T13:00:00.000Z'
   },
   ledger: {
     id: 'l1',
