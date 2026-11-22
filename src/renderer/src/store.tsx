@@ -21,6 +21,7 @@ import type {
   MiSettings,
   RedeemSettings,
   Redemption,
+  Recording,
   Reward,
   RewardType,
   Settings,
@@ -108,6 +109,9 @@ interface Actions {
     by?: 'child' | 'parent'
   }) => boolean
   deleteWorkCheckin: (id: string) => void
+  addRecording: (recording: Recording) => void
+  deleteRecording: (id: string) => void
+  shareRecording: (id: string) => void
   undoCheckin: (id: string) => void
   addLedgerEntry: (input: {
     direction: LedgerDirection
@@ -234,6 +238,15 @@ function removeImageFiles(paths: string[]): void {
   if (!api) return
   for (const path of paths) {
     if (path && !path.startsWith('data:')) void api.deleteWorkImage(path)
+  }
+}
+
+/** 删除录屏记录时同步清理视频与封面文件 */
+function removeRecordingFiles(recordings: Recording[]): void {
+  const api = window.babyAPI
+  if (!api) return
+  for (const recording of recordings) {
+    if (recording?.path) void api.deleteRecording(recording.path, recording.thumb)
   }
 }
 
@@ -1022,6 +1035,46 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
+  const addRecording = useCallback(
+    (recording: Recording) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({ ...current, recordings: [...(current.recordings ?? []), recording] })
+    },
+    [commit]
+  )
+
+  const deleteRecording = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const record = (current.recordings ?? []).find((item) => item.id === id)
+      if (!record) return
+      removeRecordingFiles([record])
+      commit({
+        ...current,
+        recordings: (current.recordings ?? []).filter((item) => item.id !== id)
+      })
+      setToast('视频已删除，文件也一起清理了')
+    },
+    [commit]
+  )
+
+  const shareRecording = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        recordings: (current.recordings ?? []).map((item) =>
+          item.id === id ? { ...item, shared: true, sharedAt: nowISO() } : item
+        )
+      })
+      setToast('已经展示给家人啦')
+    },
+    [commit]
+  )
+
   const undoCheckin = useCallback(
     (id: string) => {
       const current = dataRef.current
@@ -1309,6 +1362,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         .filter((c) => c.childId === id)
         .flatMap((c) => c.images?.map((image) => image.path) ?? [])
       removeImageFiles(imagePaths)
+      const childRecordings = (current.recordings ?? []).filter((item) => item.childId === id)
+      removeRecordingFiles(childRecordings)
       const goalIds = new Set(current.goals.filter((goal) => goal.childId === id).map((goal) => goal.id))
       const goalRuleIds = new Set(
         current.rules.filter((rule) => rule.type === 'goalDone' && rule.goalId && goalIds.has(rule.goalId)).map((rule) => rule.id)
@@ -1318,6 +1373,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         children: remaining,
         goals: current.goals.filter((goal) => goal.childId !== id),
         checkins: current.checkins.filter((c) => c.childId !== id),
+        recordings: (current.recordings ?? []).filter((item) => item.childId !== id),
         ledger: (current.ledger ?? []).filter((entry) => entry.childId !== id),
         rules: current.rules.filter((rule) => !goalRuleIds.has(rule.id)),
         awards: current.awards.filter((a) => a.childId !== id),
@@ -2163,6 +2219,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (current) seeded.settings = current.settings
     commit(seeded)
     void window.babyAPI?.clearWorkImages()
+    void window.babyAPI?.clearRecordings()
     setToast('示例数据已恢复')
   }, [commit])
 
@@ -2170,6 +2227,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const current = dataRef.current
     commit(createEmptyData(current?.settings))
     void window.babyAPI?.clearWorkImages()
+    void window.babyAPI?.clearRecordings()
     setToast('数据已清空，可以重新开始啦')
   }, [commit])
 
@@ -2180,6 +2238,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       checkin,
       checkinWork,
       deleteWorkCheckin,
+      addRecording,
+      deleteRecording,
+      shareRecording,
       undoCheckin,
       addLedgerEntry,
       undoLedgerEntry,
@@ -2248,6 +2309,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       checkin,
       checkinWork,
       deleteWorkCheckin,
+      addRecording,
+      deleteRecording,
+      shareRecording,
       undoCheckin,
       addLedgerEntry,
       undoLedgerEntry,

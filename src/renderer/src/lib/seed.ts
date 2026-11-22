@@ -872,6 +872,7 @@ export function createSeedData(): AppData {
       ...buildWorks(XIAOXING_WORKS, 'child_xiaoxing'),
       ...buildWorks(XIAOYUE_WORKS, 'child_xiaoyue')
     ],
+    recordings: [],
     ledger: buildSeedLedger(),
     rules: [...DEFAULT_RULES.map((r) => ({ ...r })), { ...SEED_GOAL_RULE }],
     awards: [],
@@ -912,6 +913,7 @@ export function createEmptyData(settings?: AppData['settings']): AppData {
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],
     checkins: [],
+    recordings: [],
     ledger: [],
     rules: DEFAULT_RULES.map((r) => ({ ...r })),
     awards: [],

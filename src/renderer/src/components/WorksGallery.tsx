@@ -7,6 +7,7 @@ import { WORK_GROUPS, WORK_GROUP_ORDER } from '../lib/constants'
 import { requestWorkReview } from '../lib/assistant/review'
 import { aiAvailable } from '../lib/assistant/engine'
 import Modal from './Modal'
+import VideoGallery from './VideoGallery'
 
 type Filter = WorkGroup | 'all'
 
@@ -25,6 +26,7 @@ export default function WorksGallery({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [zoomIndex, setZoomIndex] = useState<number | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
+  const [view, setView] = useState<'works' | 'videos'>('works')
   const [reviewing, setReviewing] = useState(false)
   const [reviewError, setReviewError] = useState('')
 
@@ -49,6 +51,7 @@ export default function WorksGallery({
   }
 
   const visible = filter === 'all' ? works : works.filter((work) => groupOf(activityMap.get(work.activityId)) === filter)
+  const videoCount = (data.recordings ?? []).filter((item) => item.childId === activeChild.id).length
 
   const selected = selectedId ? works.find((work) => work.id === selectedId) ?? null : null
   const selectedActivity = selected ? activityMap.get(selected.activityId) : undefined
@@ -95,7 +98,9 @@ export default function WorksGallery({
             <h3>我的作品</h3>
             <p>动手做出来的每一件小东西，都值得被收藏 · 作品任务不计入屏幕时间</p>
           </div>
-          <span className="works-count">共 {works.length} 件</span>
+          <span className="works-count">
+            共 {works.length} 件作品 · {videoCount} 段视频
+          </span>
         </section>
       )}
       {embedded && (
@@ -104,11 +109,34 @@ export default function WorksGallery({
             <h3>{activeChild.name}的作品集</h3>
             <p>点开可看大图和记录；作品任务不计入屏幕时间，也不与屏幕时间券相关</p>
           </div>
-          <span className="works-count">共 {works.length} 件</span>
+          <span className="works-count">
+            共 {works.length} 件作品 · {videoCount} 段视频
+          </span>
         </div>
       )}
 
-      {works.length > 0 && (
+      <div className="works-view-switch">
+        <button
+          type="button"
+          className={`filter-pill ${view === 'works' ? 'active' : ''}`}
+          onClick={() => setView('works')}
+        >
+          🛠️ 作品 <em>{works.length}</em>
+        </button>
+        <button
+          type="button"
+          className={`filter-pill ${view === 'videos' ? 'active' : ''}`}
+          onClick={() => setView('videos')}
+        >
+          🎬 视频 <em>{videoCount}</em>
+        </button>
+      </div>
+
+      {view === 'videos' ? (
+        <VideoGallery mode={mode} />
+      ) : (
+        <>
+          {works.length > 0 && (
         <div className="works-filters">
           <button
             type="button"
@@ -168,8 +196,10 @@ export default function WorksGallery({
           })}
         </div>
       )}
+        </>
+      )}
 
-      {selected && (
+      {view === 'works' && selected && (
         <Modal
           title={selectedActivity ? `作品 · ${selectedActivity.name}` : '作品详情'}
           wide

@@ -33,6 +33,7 @@ npm install
 | `npm run test:ui` | 构建后启动 Electron 跑端到端 UI 测试 |
 | `npm run test:all` | 单元测试 + 端到端测试 |
 | `npm run icons` | 根据 SVG 重新生成全部图标尺寸与 ico |
+| `npm run demo:assets` | 驱动真实界面截图并生成 `docs/assets/demo/` 演示 GIF / MP4（需先 build、有图形会话） |
 | `npm run fetch:ffmpeg` | 下载内置 ffmpeg 到 `resources/ffmpeg`（已存在则跳过） |
 | `npm run pack` | 免安装目录版，输出到 `release/win-unpacked` |
 | `npm run dist` | NSIS 安装包，输出到 `release/` |
@@ -68,6 +69,8 @@ src/
   main/assistant/        主动提醒、总结与上学提醒调度
   main/camera/           go2rtc / RTSP 设备配置与 ffmpeg 抓帧
   main/tvcast/           DLNA 电视投屏、4K 视频编码、时间调度与防火墙
+  main/recorder/         屏幕/窗口采集源、录屏落盘、转码与封面写入
+  main/media/            内置 ffmpeg 路径解析与转码命令封装
   preload/index.ts       contextBridge 暴露 babyAPI
   renderer/
     index.html
@@ -75,6 +78,7 @@ src/
       App.tsx            主框架、底部导航、展示模式调度
       store.tsx          全局状态与打卡 / 勋章 / 兑换 / 记账逻辑
       lib/               日期、勋章、打卡、目标、记账、计时器、示例数据、存储、音效、展示规则
+      lib/recorder.ts    屏幕录制状态机、封面生成与录屏地址
       lib/assistant/     智能助手引擎、作品点评、作业 / 上学 / 书桌检查
       lib/epics/         史诗进度、称号、诗人卡与内容包（packs/poetry.ts、packs/python.ts）
       lib/db/            Android Capacitor SQLite 驱动与数据库初始化
@@ -83,10 +87,11 @@ src/
       styles.css         设计系统与全部界面样式
 e2e/                      Electron 端到端 UI 测试与 fixtures
 docs/                    项目文档
+docs/assets/demo/        README 演示 GIF 与 MP4
 resources/ffmpeg/        内置 ffmpeg
 resources/go2rtc/        内置 go2rtc
 build/                   图标源文件、NSIS 脚本
-scripts/                 图标生成、ffmpeg 下载、打包后处理、本地更新、Android 资源
+scripts/                 图标生成、ffmpeg 下载、打包后处理、本地更新、Android 资源、演示素材生成（capture-demo.mjs）
 ```
 
 ## 测试

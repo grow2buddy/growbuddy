@@ -4,6 +4,7 @@ import type { ChildStage, EpicPack, EpicStage, EpicWork } from '@shared/epic'
 import type { WorkImage } from '@shared/types'
 import { useApp } from '../../store'
 import { prepareImage, persistWorkImage, workImageSrc, type PreparedImage } from '../../lib/image'
+import { requestRecording } from '../../lib/recorder'
 import CameraCapture from '../CameraCapture'
 import { EpicGame } from './games'
 import { GlossaryText } from './GlossaryText'
@@ -121,6 +122,21 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
             <span className="epic-stage-progress" data-testid="stage-progress">
               {progress.total > 0 ? `${progress.done} / ${progress.total}` : '准备中'}
             </span>
+            <button
+              type="button"
+              className="btn btn-ghost small"
+              title="录制这一关的过程"
+              onClick={() =>
+                requestRecording({
+                  kind: 'epic',
+                  epicId: pack.id,
+                  stageId: stage.id,
+                  title: `闯关录制 · ${stage.title}`
+                })
+              }
+            >
+              🎥 录屏
+            </button>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="退出关卡">
               ✕
             </button>

@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 import type { DatabaseSync as DatabaseSyncType } from 'node:sqlite'
-import type { AppData, Checkin, LedgerEntry } from '@shared/types'
+import type { AppData, Checkin, LedgerEntry, Recording } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@renderer/lib/seed'
 import type { SqlDriver, SqlValue } from '@shared/db/driver'
 import { COLLECTIONS, SCHEMA_STATEMENTS } from '@shared/db/schema'
@@ -65,8 +65,26 @@ function makeCheckin(id: string, childId: string, activityId: string, date = '20
   }
 }
 
-function makeLedger(id: string, childId: string, note = '买铅笔'): LedgerEntry {
+function makeRecording(id: string, childId: string): Recording {
   return {
+    id,
+    childId,
+    kind: 'work',
+    activityId: 'act_draw',
+    title: `录制 ${id}`,
+    path: `${id}.mp4`,
+    thumb: `${id}.jpg`,
+    durationSec: 30,
+    size: 2048,
+    mime: 'video/mp4',
+    date: '2026-01-05',
+    at: '2026-01-05T12:00:00.000Z',
+    by: 'child',
+    shared: false
+  }
+}
+
+function makeLedger(id: string, childId: string, note = '买铅笔'): LedgerEntry {  return {
     id,
     childId,
     direction: 'expense',
@@ -130,6 +148,7 @@ function makeData(): AppData {
       }
     ],
     checkins: [makeCheckin('k1', 'c1', 'act_read'), makeCheckin('k2', 'c2', 'act_draw', '2026-01-06')],
+    recordings: [makeRecording('rec1', 'c1'), makeRecording('rec2', 'c2')],
     ledger: [makeLedger('l1', 'c1'), makeLedger('l2', 'c2', '买橡皮')],
     rules: [
       {

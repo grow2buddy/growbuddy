@@ -89,6 +89,66 @@ export interface WorkImage {
   mime: string
 }
 
+/** 录屏来源类型 */
+export type RecordingKind = 'work' | 'checkin' | 'epic' | 'free'
+
+/** 一段录屏：数据文件里只保存相对路径和元信息，视频本体存放在 recordings 目录 */
+export interface Recording {
+  id: string
+  childId: string
+  kind: RecordingKind
+  /** 作品打卡项目 id（可选） */
+  activityId?: string
+  /** 史诗 id（可选） */
+  epicId?: string
+  /** 史诗关卡 id（可选） */
+  stageId?: string
+  title: string
+  /** 相对 recordings 目录的文件名 */
+  path: string
+  /** 封面文件名 */
+  thumb?: string
+  durationSec: number
+  /** 字节数 */
+  size: number
+  mime: string
+  /** 本地日期 YYYY-MM-DD */
+  date: string
+  /** ISO 时间戳 */
+  at: string
+  by: 'child' | 'parent'
+  /** 是否已经展示给家人 */
+  shared?: boolean
+  sharedAt?: string
+}
+
+/** 可录制的屏幕或窗口 */
+export interface CaptureSource {
+  id: string
+  name: string
+  kind: 'screen' | 'window'
+  /** 缩略图 dataURL，仅用于选源弹窗 */
+  thumbnail?: string
+}
+
+/** 渲染层交给主进程落盘的录制结果 */
+export interface SaveRecordingInput {
+  id: string
+  mime: string
+  durationSec: number
+  data: ArrayBuffer
+  /** 封面 dataURL（jpeg） */
+  thumb?: string
+}
+
+/** 主进程落盘后的文件信息 */
+export interface SavedRecording {
+  path: string
+  thumb?: string
+  size: number
+  mime: string
+}
+
 export interface Checkin {
   id: string
   childId: string
@@ -770,6 +830,8 @@ export interface AppData {
   /** 目标类条目：长周期、有终点，不参与每周目标统计 */
   goals: Goal[]
   checkins: Checkin[]
+  /** 作品与打卡过程录屏 */
+  recordings?: Recording[]
   /** 零花钱收支账目 */
   ledger: LedgerEntry[]
   rules: BadgeRule[]
@@ -814,6 +876,11 @@ export interface BabyAPI {
   saveWorkImage: (dataUrl: string) => Promise<{ path: string; size: number; mime: string } | null>
   deleteWorkImage: (relativePath: string) => Promise<boolean>
   clearWorkImages: () => Promise<boolean>
+  recorderListSources: () => Promise<CaptureSource[]>
+  recorderSelectSource: (id: string) => Promise<boolean>
+  saveRecording: (input: SaveRecordingInput) => Promise<SavedRecording | null>
+  deleteRecording: (path: string, thumb?: string) => Promise<boolean>
+  clearRecordings: () => Promise<boolean>
   isPackaged: () => Promise<boolean>
   isHiddenLaunch: () => Promise<boolean>
   onAutoLaunchChanged: (callback: (enabled: boolean) => void) => () => void

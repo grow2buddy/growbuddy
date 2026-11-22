@@ -4,6 +4,7 @@ import { useApp } from '../store'
 import { prepareImage, persistWorkImage, type PreparedImage } from '../lib/image'
 import CameraCapture from './CameraCapture'
 import Modal from './Modal'
+import { requestRecording } from '../lib/recorder'
 
 const NOTE_LIMIT = 100
 const MAX_IMAGES = 3
@@ -217,6 +218,24 @@ export default function WorkCheckinModal({
             </p>
           )}
           <p className="form-hint">大图会自动压缩到合适尺寸；图片只保存在这台电脑上，不会上传网络。</p>
+        </div>
+
+        <div className="work-record-row">
+          <button
+            type="button"
+            className="btn btn-secondary small"
+            onClick={() =>
+              requestRecording({
+                kind: 'work',
+                activityId: activity.id,
+                title: `作品录制 · ${activity.name}`
+              })
+            }
+            disabled={busy}
+          >
+            🎥 录制制作过程
+          </button>
+          <em>边做边讲，视频会保存到「我的作品 · 视频」</em>
         </div>
 
         {error && <p className="form-error">{error}</p>}

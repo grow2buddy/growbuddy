@@ -9,6 +9,7 @@ import type {
   TimerPreset,
   WorkImage
 } from '@shared/types'
+import { normalizeRecording } from '@shared/recordings'
 import { deviceEmoji, rewardCategoryOf } from './constants'
 import { todayKey } from './date'
 import { isAndroid } from './native'
@@ -602,7 +603,7 @@ export function normalizeData(input: AppData): AppData {
 
   const data: AppData = {
     ...input,
-    schemaVersion: 16,
+    schemaVersion: 17,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -618,6 +619,10 @@ export function normalizeData(input: AppData): AppData {
         return { ...rest, images: [image] }
       }
       return checkin
+    }),
+    recordings: (input.recordings ?? []).flatMap((recording) => {
+      const normalized = normalizeRecording(recording)
+      return normalized ? [normalized] : []
     }),
     rules,
     awards: (input.awards ?? []).map((award) => ({

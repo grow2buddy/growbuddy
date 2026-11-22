@@ -13,6 +13,7 @@ import Celebration from './components/Celebration'
 import Onboarding from './components/Onboarding'
 import DisplayBoard from './components/DisplayBoard'
 import TimerDock from './components/TimerDock'
+import RecorderDock from './components/RecorderDock'
 import TimerPage from './components/TimerPage'
 import { shouldShowBoard } from './lib/display'
 import { onAndroidBack } from './lib/native'
@@ -301,6 +302,7 @@ export default function App() {
       </nav>
 
       <TimerDock />
+      <RecorderDock />
       {toast && <div className="toast">{toast}</div>}
       <Celebration />
       {pinOpen && (

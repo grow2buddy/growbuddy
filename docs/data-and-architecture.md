@@ -19,6 +19,8 @@
 - `main/assistant/`：主动提醒、成长总结、上学提醒调度。
 - `main/camera/`：go2rtc / RTSP 设备配置、ffmpeg 抓帧、防火墙。
 - `main/tvcast/`：DLNA 发现与控制、4K 视频编码、投屏时间调度、防火墙。
+- `main/recorder/`：屏幕/窗口采集源、录屏落盘、转码与封面写入。
+- `main/media/`：内置 ffmpeg 路径解析与转码命令封装（tvcast 与录屏共用）。
 
 ## 数据流
 
@@ -37,7 +39,7 @@ renderer store
 
 ## 数据库表
 
-共 21 张表（`src/shared/db/schema.ts`）：
+共 22 张表（`src/shared/db/schema.ts`）：
 
 | 分类 | 表 |
 | --- | --- |
@@ -49,7 +51,10 @@ renderer store
 | 奖励与兑换 | `rewards`、`redemptions` |
 | 计时器 | `timers`、`timer_presets` |
 | 史诗 | `epic_enrollments`、`epic_stage_records` |
+| 录屏 | `recordings` |
 | 智能助手 | `memories`、`assistant_tasks`、`task_runs`、`insights` |
+
+`recordings` 保存录屏元信息：`id`、`childId`、来源 `kind`（`work` / `checkin` / `epic` / `free`）与可选的 `activityId` / `epicId` / `stageId`、`title`、`path`（文件名）、`thumb`、`durationSec`、`size`、`mime`、`date`、`at`、`by`、`shared` / `sharedAt`；视频与封面本体存放在 `recordings/` 目录，数据库只记录文件名。
 
 常用索引：打卡按孩子+日期、记账按孩子+日期、勋章按孩子+规则、史诗记录按孩子+史诗、任务执行按任务+日期等。
 
@@ -60,12 +65,16 @@ renderer store
 | 主数据库 | `%APPDATA%\GrowBuddy\growup.db` |
 | 旧版数据 | `%APPDATA%\GrowBuddy\data.json`（首次启动导入后备份） |
 | 作品图片 | `%APPDATA%\GrowBuddy\works\` |
+| 录屏视频与封面 | `%APPDATA%\GrowBuddy\recordings\` |
 | 米家登录凭证 | `%APPDATA%\GrowBuddy\mi-auth.json`（仅本机） |
 | 模型配置与加密 API Key | `%APPDATA%\GrowBuddy\ai-providers.json`（仅本机） |
 | 书桌检查截图 | `%APPDATA%\GrowBuddy\camera\`（只保留最近 10 张） |
 | 浏览器预览 | localStorage，键名 `growbuddy:data:v1` |
 
-作品图片在数据库中只保存相对路径与元信息，图片本体在 `works/` 目录，通过主进程注册的 `works://` 协议读取。
+作品图片与录屏视频在数据库中只保存相对路径与元信息，本体分别在 `works/`、`recordings/` 目录，通过主进程注册的 `app-media://` 协议读取：
+
+- `app-media://works/<name>`：作品图片；
+- `app-media://recordings/<name>`：录屏视频与封面，支持 HTTP Range（返回 `206 Partial Content`），保证视频可拖动进度。
 
 ## 迁移与损坏恢复
 
@@ -78,7 +87,7 @@ renderer store
 - API Key 使用系统安全存储加密，数据库只保存密文。
 - 作品、作业照片与书桌画面默认不上送模型；需要开启「作品图片上送」。
 - 米家登录凭证与模型配置只保存在本机，不上传。
-- 家长中心「设置」可一键清空数据或恢复示例数据；清空会同时移除 `works/` 下的作品图片。
+- 家长中心「设置」可一键清空数据或恢复示例数据；清空会同时移除 `works/` 下的作品图片与 `recordings/` 下的录屏文件。
 
 ## 相关文档
 

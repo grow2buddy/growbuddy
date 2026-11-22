@@ -1,0 +1,913 @@
+#!/usr/bin/env node
+/**
+ * 生成 README 演示素材：驱动真实应用界面逐帧截图，再用内置 ffmpeg 编码为 GIF / MP4。
+ *
+ * 前置条件：
+ *   1. npm run build
+ *   2. 在带图形会话的 Windows 桌面执行（Electron 需要可见窗口）
+ *
+ * 输出：docs/assets/demo/*.{gif,mp4}（15 个经典场景）
+ */
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { _electron } from 'playwright-core'
+
+const ROOT = process.cwd()
+const OUT_DIR = join(ROOT, 'docs', 'assets', 'demo')
+const FRAME_INTERVAL = 125
+const GIF_MAX_BYTES = 3 * 1024 * 1024
+const MP4_MAX_BYTES = 2 * 1024 * 1024
+
+const SCENES = [
+  'board',
+  'checkin',
+  'children',
+  'timers',
+  'goals',
+  'ledger',
+  'works',
+  'epics',
+  'python',
+  'badges',
+  'rewards',
+  'assistant',
+  'review',
+  'parent',
+  'recorder'
+]
+
+function resolveFfmpeg() {
+  const bundled = join(ROOT, 'resources', 'ffmpeg', 'ffmpeg.exe')
+  return existsSync(bundled) ? bundled : 'ffmpeg'
+}
+
+const FFMPEG = resolveFfmpeg()
+
+function runFfmpeg(args) {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(FFMPEG, args, { windowsHide: true })
+    let stderr = ''
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk.toString()
+      if (stderr.length > 8000) stderr = stderr.slice(-8000)
+    })
+    child.on('error', (error) => {
+      reject(new Error(`无法执行 ffmpeg：${error.message}\n请先运行 npm run fetch:ffmpeg`))
+    })
+    child.on('close', (code) => {
+      if (code === 0) resolvePromise()
+      else reject(new Error(`ffmpeg 退出码 ${code}\n${stderr}`))
+    })
+  })
+}
+
+async function frameCount(dir) {
+  const files = await readdir(dir)
+  return files.filter((name) => /^frame_\d{5}\.jpg$/.test(name)).length
+}
+
+/** 编码一组 PNG 帧为 MP4 与 GIF；按真实采集时长换算帧率，超限时降低宽度重试 */
+async function encodeScene(framesDir, baseName, durationSec) {
+  const count = await frameCount(framesDir)
+  if (count < 4) throw new Error(`${baseName} 采集帧数过少（${count}），请确认窗口可见且应用已启动`)
+  const fps = Math.min(8, Math.max(1, Math.round((count / durationSec) * 10) / 10))
+  const input = join(framesDir, 'frame_%05d.jpg')
+  const mp4 = join(OUT_DIR, `${baseName}.mp4`)
+  const gif = join(OUT_DIR, `${baseName}.gif`)
+
+  const encode = async (width) => {
+    await runFfmpeg([
+      '-y',
+      '-framerate',
+      String(fps),
+      '-i',
+      input,
+      '-vf',
+      `scale=${width}:-2:flags=lanczos`,
+      '-r',
+      String(fps),
+      '-c:v',
+      'libx264',
+      '-preset',
+      'veryfast',
+      '-crf',
+      '24',
+      '-pix_fmt',
+      'yuv420p',
+      '-movflags',
+      '+faststart',
+      '-an',
+      mp4
+    ])
+    await runFfmpeg([
+      '-y',
+      '-framerate',
+      String(fps),
+      '-i',
+      input,
+      '-vf',
+      `scale=${width}:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=192[p];[b][p]paletteuse`,
+      '-loop',
+      '0',
+      gif
+    ])
+  }
+
+  await encode(780)
+  let gifSize = (await stat(gif)).size
+  let mp4Size = (await stat(mp4)).size
+  if (gifSize > GIF_MAX_BYTES || mp4Size > MP4_MAX_BYTES) {
+    await encode(620)
+    gifSize = (await stat(gif)).size
+    mp4Size = (await stat(mp4)).size
+  }
+  return { count, fps, gifSize, mp4Size }
+}
+
+/** 每隔 125ms 截一帧；截图未完成时跳过该 tick，避免堆积 */
+function startCapture(page, dir) {
+  let index = 0
+  let stopped = false
+  let inflight = null
+  const startedAt = Date.now()
+  const timer = setInterval(() => {
+    if (stopped || inflight) return
+    const file = join(dir, `frame_${String(++index).padStart(5, '0')}.jpg`)
+    inflight = page
+      .screenshot({ path: file, type: 'jpeg', quality: 82 })
+      .catch(() => undefined)
+      .finally(() => {
+        inflight = null
+      })
+  }, FRAME_INTERVAL)
+
+  return {
+    async stop() {
+      stopped = true
+      clearInterval(timer)
+      if (inflight) await inflight
+      return (Date.now() - startedAt) / 1000
+    }
+  }
+}
+
+async function waitForHome(page) {
+  const task = page.locator('.task-card').first()
+  const deadline = Date.now() + 30_000
+  while (Date.now() < deadline) {
+    if (await task.isVisible().catch(() => false)) return
+    await page.waitForTimeout(200)
+  }
+  throw new Error('等待首页超时：未出现任务卡。请确认 npm run build 已执行，且演示数据已写入。')
+}
+
+async function dismissCelebration(page) {
+  const overlay = page.locator('.celebration')
+  if ((await overlay.count()) === 0) return
+  await overlay.click({ force: true }).catch(() => undefined)
+  await overlay.waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined)
+}
+
+async function clickTab(page, key) {
+  await page.getByTestId(`tab-${key}`).click()
+  await page.waitForTimeout(600)
+}
+
+async function exitBoard(page) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const button = page.locator('.board-exit')
+    await button.waitFor({ state: 'visible', timeout: 5000 }).catch(() => undefined)
+    const box = await button.boundingBox()
+    if (!box) {
+      await page.waitForTimeout(600)
+      continue
+    }
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(3200)
+    await page.mouse.up()
+    const exited = await page
+      .locator('.board')
+      .waitFor({ state: 'detached', timeout: 6000 })
+      .then(() => true)
+      .catch(() => false)
+    if (exited) return true
+  }
+  return false
+}
+
+async function dragBox(page, box, targetX, targetY) {
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(targetX, targetY, { steps: 14 })
+  await page.waitForTimeout(120)
+  await page.mouse.up()
+  await page.waitForTimeout(450)
+}
+
+/** 拖拽不可靠时，直接通过 React fiber 找到 Blockly workspace，拼出标准答案 */
+async function injectBlocklyPrint(page, text) {
+  return page.evaluate((value) => {
+    const host = document.querySelector('[data-testid="code-workspace"]')
+    if (!host) return false
+    const key = Object.keys(host).find(
+      (name) => name.startsWith('__reactFiber$') || name.startsWith('__reactInternalInstance$')
+    )
+    if (!key) return false
+    let fiber = host[key]
+    let workspace = null
+    for (let depth = 0; fiber && depth < 80 && !workspace; depth += 1) {
+      let hook = fiber.memoizedState
+      let index = 0
+      while (hook && index < 80) {
+        const state = hook.memoizedState
+        if (
+          state &&
+          typeof state === 'object' &&
+          state.current &&
+          typeof state.current.newBlock === 'function' &&
+          typeof state.current.getAllBlocks === 'function'
+        ) {
+          workspace = state.current
+          break
+        }
+        hook = hook.next
+        index += 1
+      }
+      fiber = fiber.return
+    }
+    if (!workspace) return false
+    workspace.clear()
+    const print = workspace.newBlock('text_print')
+    print.initSvg()
+    print.render()
+    print.moveBy(70, 70)
+    const textBlock = workspace.newBlock('text')
+    textBlock.initSvg()
+    textBlock.render()
+    textBlock.setFieldValue(value, 'TEXT')
+    textBlock.moveBy(70, 130)
+    textBlock.render()
+    print.getInput('TEXT').connection.connect(textBlock.outputConnection)
+    return true
+  }, text)
+}
+
+const ART_FILTER = [
+  'drawbox=x=0:y=0:w=960:h=300:color=0x8FD3FF:t=fill',
+  'drawbox=x=0:y=300:w=960:h=340:color=0xBDEBD3:t=fill',
+  'drawbox=x=110:y=90:w=150:h=150:color=0xFFD166:t=fill',
+  'drawbox=x=620:y=330:w=250:h=210:color=0xFFFFFF:t=fill',
+  'drawbox=x=660:y=370:w=170:h=130:color=0xFFB4A2:t=fill',
+  'drawbox=x=300:y=360:w=210:h=280:color=0xFFE3B0:t=fill',
+  'drawbox=x=300:y=300:w=210:h=70:color=0xFF8B73:t=fill',
+  'drawbox=x=350:y=430:w=110:h=110:color=0x9AD5FF:t=fill',
+  'drawbox=x=120:y=470:w=120:h=170:color=0x9BE3C8:t=fill',
+  'drawbox=x=760:y=120:w=120:h=120:color=0xFFC2D1:t=fill'
+].join(',')
+
+/** 生成一张“儿童抽象画”作为作品配图，并基于它生成一段短视频与封面 */
+async function prepareArtworkAssets(userDataDir) {
+  const works = join(userDataDir, 'works')
+  await mkdir(works, { recursive: true })
+  const artPng = join(works, 'demo-art.png')
+  await runFfmpeg([
+    '-y',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=c=0xFFF8ED:s=960x640',
+    '-vf',
+    ART_FILTER,
+    '-frames:v',
+    '1',
+    artPng
+  ])
+
+  const recordings = join(userDataDir, 'recordings')
+  await mkdir(recordings, { recursive: true })
+  const mp4 = join(recordings, 'demo.mp4')
+  const cover = join(recordings, 'demo.jpg')
+  await runFfmpeg([
+    '-y',
+    '-loop',
+    '1',
+    '-i',
+    artPng,
+    '-t',
+    '6',
+    '-r',
+    '8',
+    '-vf',
+    'scale=1280:854:force_original_aspect_ratio=decrease,pad=1280:854:(ow-iw)/2:(oh-ih)/2:color=0xFFF8ED,format=yuv420p',
+    '-c:v',
+    'libx264',
+    '-preset',
+    'veryfast',
+    '-crf',
+    '26',
+    '-movflags',
+    '+faststart',
+    '-an',
+    mp4
+  ])
+  await runFfmpeg(['-y', '-i', artPng, '-vf', 'scale=480:-1', '-q:v', '3', cover])
+  return {
+    artPng,
+    artSize: (await stat(artPng)).size,
+    mp4,
+    cover,
+    size: (await stat(mp4)).size
+  }
+}
+
+function pad(value) {
+  return String(value).padStart(2, '0')
+}
+
+function todayKey() {
+  const now = new Date()
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+async function buildSeedData(recordingSize, artSize) {
+  const fixture = JSON.parse(await readFile(join(ROOT, 'e2e', 'fixtures', 'app-data.json'), 'utf8'))
+  const today = todayKey()
+  const now = new Date().toISOString()
+  const yesterdayDate = new Date(Date.now() - 86_400_000)
+  const yesterday = `${yesterdayDate.getFullYear()}-${pad(yesterdayDate.getMonth() + 1)}-${pad(yesterdayDate.getDate())}`
+  fixture.children.push({
+    id: 'c2',
+    name: '小月',
+    avatar: '🐰',
+    color: 'sky',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    stage: 'primary-low'
+  })
+  fixture.checkins.push({
+    id: 'k_demo_c2',
+    childId: 'c2',
+    activityId: 'act_read',
+    date: today,
+    at: now,
+    by: 'child',
+    note: '自己读完一本绘本',
+    images: [],
+    shared: false
+  })
+  // 旧版样例缺少投屏字段；补上并开启成长看板，便于录制第一个场景
+  fixture.settings = {
+    ...fixture.settings,
+    tvCast: {
+      enabled: false,
+      rendererId: '',
+      rendererName: '',
+      rendererControlUrl: '',
+      refreshSeconds: 30
+    },
+    display: {
+      ...fixture.settings.display,
+      enabled: true,
+      weekdayStart: '00:00',
+      exitHoldSeconds: 2
+    }
+  }
+  fixture.recordings = [
+    {
+      id: 'demo_recording_1',
+      childId: 'c1',
+      kind: 'work',
+      activityId: 'act_draw',
+      title: '画画 · 制作过程',
+      path: 'demo.mp4',
+      thumb: 'demo.jpg',
+      durationSec: 6,
+      size: recordingSize,
+      mime: 'video/mp4',
+      date: today,
+      at: now,
+      by: 'child',
+      shared: false
+    }
+  ]
+  // 带图作品 + AI 点评，用于「作品 AI 点评」场景
+  fixture.checkins.push({
+    id: 'k_demo_review',
+    childId: 'c1',
+    activityId: 'act_draw',
+    date: yesterday,
+    at: new Date(Date.now() - 86_400_000).toISOString(),
+    by: 'child',
+    note: '我画了一座彩虹房子',
+    images: [{ path: 'demo-art.png', width: 960, height: 640, size: artSize, mime: 'image/png' }],
+    shared: true
+  })
+  fixture.insights = [
+    {
+      id: 'ins_demo_summary',
+      childId: 'c1',
+      kind: 'habitSummary',
+      audience: 'parent',
+      title: '本周成长总结',
+      content: '本周完成 12 次打卡，阅读和运动最稳定；画画作品开始出现完整的场景。',
+      date: today,
+      at: now,
+      read: false,
+      dismissed: false,
+      model: '演示模型'
+    },
+    {
+      id: 'ins_demo_review',
+      childId: 'c1',
+      kind: 'workReview',
+      audience: 'parent',
+      title: '作品点评：画画',
+      content: '色彩大胆\n房子结构完整\n试试给草地加深浅层次\n下次可以画上家人',
+      data: {
+        score: 5,
+        highlights: ['色彩大胆', '房子结构完整'],
+        suggestions: ['试试给草地加深浅层次', '下次可以画上家人'],
+        encouragement: '你的彩虹房子让全家都想去住！'
+      },
+      refId: 'k_demo_review',
+      date: today,
+      at: now,
+      read: false,
+      dismissed: false,
+      model: '演示模型'
+    }
+  ]
+  fixture.memories = [
+    {
+      id: 'mem_demo_1',
+      childId: 'c1',
+      kind: 'interest',
+      content: '喜欢画彩虹和房子，最近迷上编程积木。',
+      tags: ['画画', '编程'],
+      confidence: 0.9,
+      source: 'manual',
+      evidence: ['11月20日 画画作品'],
+      pinned: true,
+      status: 'active',
+      createdAt: now,
+      updatedAt: now
+    },
+    {
+      id: 'mem_demo_2',
+      childId: 'c1',
+      kind: 'habit',
+      content: '每天睡前都想读一本绘本。',
+      tags: ['阅读'],
+      confidence: 0.85,
+      source: 'manual',
+      evidence: ['本周阅读打卡 5 次'],
+      pinned: false,
+      status: 'active',
+      createdAt: now,
+      updatedAt: now
+    }
+  ]
+  fixture.settings.assistant = {
+    ...(fixture.settings.assistant ?? {}),
+    enabled: true,
+    reminders: [
+      {
+        id: 'rem_demo_1',
+        title: '睡前阅读提醒',
+        emoji: '📚',
+        childId: 'c1',
+        times: ['19:30'],
+        weekdays: null,
+        channel: 'system',
+        enabled: true,
+        createdAt: now
+      },
+      {
+        id: 'rem_demo_2',
+        title: '整理书包',
+        emoji: '🎒',
+        childId: 'c1',
+        times: ['20:30'],
+        weekdays: [1, 2, 3, 4, 5],
+        channel: 'both',
+        enabled: true,
+        createdAt: now
+      }
+    ]
+  }
+  return fixture
+}
+
+async function main() {
+  if (!existsSync(join(ROOT, 'out', 'main', 'index.js'))) {
+    throw new Error('缺少 out/main/index.js，请先执行 npm run build')
+  }
+  await mkdir(OUT_DIR, { recursive: true })
+
+  const userDataDir = await mkdtemp(join(tmpdir(), 'gb-demo-'))
+  const framesRoot = join(userDataDir, 'frames')
+  const scenes = {}
+  for (const name of SCENES) {
+    scenes[name] = join(framesRoot, name)
+    await mkdir(scenes[name], { recursive: true })
+  }
+
+  const durations = {}
+  let app = null
+  try {
+    const art = await prepareArtworkAssets(userDataDir)
+    const seed = await buildSeedData(art.size, art.artSize)
+    await writeFile(join(userDataDir, 'data.json'), JSON.stringify(seed), 'utf8')
+
+    app = await _electron.launch({
+      args: [join(ROOT, 'out', 'main', 'index.js')],
+      env: {
+        ...process.env,
+        BKHZD_USER_DATA: userDataDir,
+        BKHZD_DEMO_CAPTURE: '1',
+        ELECTRON_DISABLE_SECURITY_WARNINGS: '1'
+      }
+    })
+    const page = await app.firstWindow()
+    await page.waitForLoadState('domcontentloaded')
+    await page.bringToFront().catch(() => undefined)
+
+    const recordScene = async (name, actions) => {
+      const capture = startCapture(page, scenes[name])
+      try {
+        await actions()
+      } finally {
+        durations[name] = await capture.stop()
+      }
+    }
+
+    // 场景一：成长看板（应用启动即进入，大屏轮播）
+    const board = page.locator('.board')
+    if (await board.waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false)) {
+      await recordScene('board', async () => {
+        await page.waitForTimeout(1800)
+        const nextChild = page.getByRole('button', { name: '下一个孩子' })
+        if (await nextChild.isVisible().catch(() => false)) {
+          await nextChild.click()
+          await page.waitForTimeout(2600)
+        }
+        await page.waitForTimeout(1400)
+      })
+      await exitBoard(page)
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await waitForHome(page)
+    await page.waitForTimeout(800)
+
+    // 场景二：打卡 + 庆祝
+    await recordScene('checkin', async () => {
+      await page.waitForTimeout(600)
+      await page.getByTestId('task-act_read').click()
+      await page.waitForTimeout(2200)
+      await dismissCelebration(page)
+      await page.waitForTimeout(1200)
+    })
+
+    // 场景三：多孩子切换
+    await clickTab(page, 'home')
+    await recordScene('children', async () => {
+      await page.waitForTimeout(600)
+      const chips = page.locator('.child-chip')
+      if ((await chips.count()) > 1) {
+        await chips.nth(1).click()
+        await page.waitForTimeout(2600)
+        await chips.nth(0).click()
+        await page.waitForTimeout(1600)
+      }
+    })
+
+    // 场景四：计时器
+    await clickTab(page, 'timers')
+    await recordScene('timers', async () => {
+      await page.waitForTimeout(600)
+      await page.locator('.timer-preset-card').first().click()
+      await page.waitForTimeout(2800)
+    })
+    const endTimer = page.locator('.timer-dock button').filter({ hasText: '结束' }).first()
+    if (await endTimer.isVisible().catch(() => false)) await endTimer.click()
+
+    // 场景五：目标推进
+    await clickTab(page, 'goals')
+    await recordScene('goals', async () => {
+      await page.waitForTimeout(700)
+      await page.getByRole('button', { name: '推进一格' }).first().click()
+      await page.locator('#goal-note').waitFor({ state: 'visible', timeout: 8000 })
+      await page.waitForTimeout(500)
+      await page.locator('#goal-note').fill('今天又前进了一小步')
+      await page.waitForTimeout(600)
+      await page.getByRole('button', { name: '推进 +1' }).click()
+      await page.waitForTimeout(2000)
+    })
+
+    // 场景六：记账本
+    await clickTab(page, 'ledger')
+    await recordScene('ledger', async () => {
+      await page.waitForTimeout(600)
+      await page.getByTestId('ledger-add').click()
+      await page.waitForTimeout(600)
+      await page.getByTestId('ledger-dir-expense').click().catch(() => undefined)
+      await page.getByTestId('ledger-amount').fill('6')
+      await page.getByTestId('ledger-note').fill('帮妈妈买酱油')
+      await page.waitForTimeout(600)
+      await page.getByTestId('ledger-save').click()
+      await page.waitForTimeout(1800)
+    })
+
+    // 进入家长中心：一次长按 + PIN，连续录智能助手、作品 AI 点评与家长中心
+    await clickTab(page, 'home')
+    const entry = page.locator('.parent-entry')
+    const entryBox = await entry.boundingBox()
+    if (entryBox) {
+      await page.mouse.move(entryBox.x + entryBox.width / 2, entryBox.y + entryBox.height / 2)
+      await page.mouse.down()
+      await page.waitForTimeout(1200)
+      await page.mouse.up()
+    }
+    await page.locator('.pin-panel').waitFor({ state: 'visible', timeout: 8000 })
+    for (const digit of ['1', '2', '3', '4']) {
+      await page.getByTestId(`pin-key-${digit}`).click()
+    }
+    await page.getByTestId('parent-panel').waitFor({ state: 'visible', timeout: 10_000 })
+    await page.waitForTimeout(700)
+
+    // 场景七：智能助手（概览 → 记忆 → 概览）
+    await recordScene('assistant', async () => {
+      await page.waitForTimeout(500)
+      await page.locator('.panel-tab').filter({ hasText: '智能助手' }).first().click()
+      await page.waitForTimeout(1500)
+      await page.locator('.assistant-subtab').filter({ hasText: '记忆' }).first().click()
+      await page.waitForTimeout(1800)
+      await page.locator('.assistant-subtab').filter({ hasText: '概览' }).first().click()
+      await page.waitForTimeout(1400)
+    })
+
+    // 场景八：作品 AI 点评
+    await recordScene('review', async () => {
+      await page.waitForTimeout(500)
+      await page.locator('.panel-tab').filter({ hasText: '作品集' }).first().click()
+      await page.waitForTimeout(1200)
+      await page.locator('.work-card').first().click()
+      await page.locator('.work-detail').waitFor({ state: 'visible', timeout: 8000 })
+      await page.waitForTimeout(600)
+      await page.locator('.modal-body').evaluate((el) => {
+        el.scrollTop = el.scrollHeight
+      })
+      await page.waitForTimeout(2400)
+      await page.keyboard.press('Escape')
+      await page.locator('.modal-backdrop').waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined)
+      await page.waitForTimeout(500)
+    })
+
+    // 场景九：家长中心（打卡管理 + 今日动态）
+    await recordScene('parent', async () => {
+      await page.waitForTimeout(600)
+      await page.locator('.panel-tab').filter({ hasText: '打卡管理' }).first().click()
+      await page.waitForTimeout(1900)
+      await page.locator('.panel-tab').filter({ hasText: '今日动态' }).first().click()
+      await page.waitForTimeout(1300)
+    })
+    await page.getByRole('button', { name: '返回孩子界面' }).click().catch(() => undefined)
+    await page.waitForTimeout(600)
+
+    // 场景十：盖章作品 → 作品集 → 视频回看
+    await clickTab(page, 'home')
+    await recordScene('works', async () => {
+      await page.waitForTimeout(400)
+      await page.getByTestId('task-act_draw').click()
+      await page.locator('.work-modal').waitFor({ state: 'visible', timeout: 10_000 })
+      await page.waitForTimeout(500)
+      await page.locator('#work-note').fill('我画了一座彩虹房子')
+      await page.waitForTimeout(500)
+      await page.locator('.work-modal input[type="file"]').setInputFiles(art.artPng)
+      await page.waitForTimeout(900)
+      // 滚到底部展示「录制制作过程」入口，再回到顶部提交
+      await page.locator('.modal-body').evaluate((el) => {
+        el.scrollTop = el.scrollHeight
+      })
+      await page.waitForTimeout(900)
+      await page.locator('.modal-body').evaluate((el) => {
+        el.scrollTop = 0
+      })
+      await page.waitForTimeout(400)
+      await page.getByRole('button', { name: '保存作品' }).click()
+      await page.locator('.work-modal').waitFor({ state: 'detached', timeout: 10_000 }).catch(() => undefined)
+      await page.waitForTimeout(900)
+      await page.getByTestId('tab-works').click()
+      await page.waitForTimeout(900)
+      await page.locator('.work-card').first().click()
+      await page.waitForTimeout(1200)
+      await page.keyboard.press('Escape')
+      await page.locator('.modal-backdrop').waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined)
+      await page.waitForTimeout(400)
+      await page.locator('.works-view-switch button').nth(1).click()
+      await page.waitForTimeout(1100)
+      await page.locator('.video-card').first().click()
+      await page.waitForTimeout(1500)
+      await page.locator('.video-player').click().catch(() => undefined)
+      await page.waitForTimeout(1100)
+      await page.keyboard.press('Escape')
+      await page.locator('.modal-backdrop').waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined)
+      await page.waitForTimeout(500)
+    })
+
+    // 场景十一：史诗开营 → 第一关
+    await clickTab(page, 'epics')
+    await recordScene('epics', async () => {
+      await page.waitForTimeout(500)
+      const startEpic = page.getByTestId('start-epic')
+      if (await startEpic.isVisible().catch(() => false)) {
+        await startEpic.click()
+        await page.waitForTimeout(900)
+      }
+      await page.locator('.epic-node:not([disabled])').first().click()
+      await page
+        .locator('[data-testid="epic-stage-modal"]')
+        .waitFor({ state: 'visible', timeout: 10_000 })
+      await page.waitForTimeout(800)
+      const startStage = page.getByTestId('start-stage')
+      if (await startStage.isVisible().catch(() => false)) {
+        await startStage.click()
+        await page.waitForTimeout(800)
+      }
+      // 《咏鹅》拾句关：依次点诗句再点对应空位
+      const poemPieces = ['鹅，鹅，鹅', '曲项向天歌', '白毛浮绿水', '红掌拨清波']
+      for (let index = 0; index < poemPieces.length; index += 1) {
+        const chip = page.getByRole('button', { name: poemPieces[index], exact: true })
+        if (!(await chip.isVisible().catch(() => false))) break
+        await chip.click()
+        await page.waitForTimeout(300)
+        const slot = page.locator('.assemble-slot').nth(index)
+        if (await slot.isVisible().catch(() => false)) await slot.click()
+        await page.waitForTimeout(600)
+      }
+      for (let step = 0; step < 3; step += 1) {
+        const next = page.getByTestId('story-next')
+        if (!(await next.isVisible().catch(() => false))) break
+        await next.click()
+        await page.waitForTimeout(800)
+      }
+      await page.waitForTimeout(900)
+    })
+    await page.getByRole('button', { name: '退出关卡' }).click().catch(() => undefined)
+
+    // 场景十二：Python 史诗闯关（拼积木 → 生成 Python → 运行）
+    await recordScene('python', async () => {
+      await page.waitForTimeout(500)
+      await page.getByTestId('epic-pack-python').click()
+      await page.waitForTimeout(900)
+      const startPython = page.getByTestId('start-epic')
+      if (await startPython.isVisible().catch(() => false)) {
+        await page.getByTestId('band-upper').click().catch(() => undefined)
+        await page.waitForTimeout(400)
+        await startPython.click()
+        await page.waitForTimeout(900)
+      }
+      await page.locator('.epic-node').filter({ hasText: '和 Python 打招呼' }).first().click()
+      await page.locator('[data-testid="epic-stage-modal"]').waitFor({ state: 'visible', timeout: 10_000 })
+      await page.waitForTimeout(700)
+      await page.getByTestId('start-stage').click()
+      await page.locator('[data-testid="code-workspace"] .blocklySvg').waitFor({ state: 'visible', timeout: 20_000 })
+      await page.waitForTimeout(900)
+
+      const workspace = page.locator('[data-testid="code-workspace"]')
+      const wsBox = await workspace.boundingBox()
+      const target = '你好，代码岛'
+      if (wsBox) {
+        const category = page.locator('.blocklyToolboxCategory').filter({ hasText: '说话' }).first()
+        await category.click()
+        await page.locator('.blocklyFlyout').waitFor({ state: 'visible', timeout: 5000 }).catch(() => undefined)
+        await page.waitForTimeout(400)
+        const printBox = await page.locator('.blocklyFlyout .blocklyDraggable').nth(0).boundingBox()
+        if (printBox) {
+          await dragBox(page, printBox, wsBox.x + wsBox.width * 0.36, wsBox.y + wsBox.height * 0.28)
+        }
+        await page.waitForTimeout(500)
+
+        await category.click().catch(() => undefined)
+        await page.locator('.blocklyFlyout').waitFor({ state: 'visible', timeout: 5000 }).catch(() => undefined)
+        await page.waitForTimeout(400)
+        const printBlockBox = await page.locator('.blocklyBlockCanvas .blocklyDraggable').last().boundingBox()
+        if (printBlockBox) {
+          const textBox = await page.locator('.blocklyFlyout .blocklyDraggable').nth(1).boundingBox()
+          if (textBox) {
+            await dragBox(
+              page,
+              textBox,
+              printBlockBox.x + printBlockBox.width - 8,
+              printBlockBox.y + printBlockBox.height / 2
+            )
+          }
+        }
+        await page.waitForTimeout(700)
+      }
+
+      let codeText = await page.getByTestId('code-preview').innerText().catch(() => '')
+      if (!codeText.includes(target)) {
+        await injectBlocklyPrint(page, target)
+        await page.waitForTimeout(700)
+        codeText = await page.getByTestId('code-preview').innerText().catch(() => '')
+      }
+      if (codeText.includes(target)) {
+        await page.getByRole('button', { name: /运行/ }).first().click()
+        await page
+          .locator('[data-testid="epic-done"]')
+          .waitFor({ state: 'visible', timeout: 25_000 })
+          .catch(() => undefined)
+        await page.waitForTimeout(2400)
+      } else {
+        await page.waitForTimeout(1400)
+      }
+    })
+    await page.getByRole('button', { name: '退出关卡' }).click().catch(() => undefined)
+
+    // 场景十三：勋章墙筛选
+    await clickTab(page, 'badges')
+    await recordScene('badges', async () => {
+      await page.waitForTimeout(800)
+      const earned = page.locator('.filter-chip').filter({ hasText: '已获得' }).first()
+      if (await earned.isVisible().catch(() => false)) {
+        await earned.click()
+        await page.waitForTimeout(1800)
+      }
+      await page
+        .locator('.filter-chip')
+        .filter({ hasText: '全部' })
+        .first()
+        .click()
+        .catch(() => undefined)
+      await page.waitForTimeout(1300)
+    })
+
+    // 场景十四：勋章兑换
+    await clickTab(page, 'rewards')
+    await recordScene('rewards', async () => {
+      await page.waitForTimeout(800)
+      const redeem = page.getByTestId('redeem-rw_screen')
+      if (await redeem.isVisible().catch(() => false)) {
+        await redeem.click()
+        await page.waitForTimeout(500)
+        const pin = page.locator('.pin-panel')
+        if (await pin.isVisible().catch(() => false)) {
+          for (const digit of ['1', '2', '3', '4']) {
+            await page.getByTestId(`pin-key-${digit}`).click()
+          }
+          await page.waitForTimeout(500)
+        }
+        const confirm = page.getByTestId('redeem-confirm')
+        if (await confirm.isVisible().catch(() => false)) {
+          await confirm.click()
+          await page.waitForTimeout(2000)
+        } else {
+          await page.keyboard.press('Escape')
+        }
+      }
+      await page.waitForTimeout(700)
+    })
+    const endScreenTime = page.locator('.timer-dock button').filter({ hasText: '结束' }).first()
+    if (await endScreenTime.isVisible().catch(() => false)) await endScreenTime.click()
+    await page.waitForTimeout(400)
+
+    // 场景十五：录屏 → 保存 → 视频列表
+    await recordScene('recorder', async () => {
+      await page.waitForTimeout(400)
+      await page.locator('.recorder-trigger').click()
+      await page.locator('.recorder-source-card').first().waitFor({ state: 'visible', timeout: 20_000 })
+      await page.waitForTimeout(600)
+      await page.locator('.recorder-source-card').first().click()
+      await page.locator('#recording-title').fill('打卡录屏演示')
+      await page.waitForTimeout(500)
+      await page.getByRole('button', { name: '开始录制' }).click()
+      await page.waitForTimeout(3200)
+      await page.getByRole('button', { name: '停止并保存' }).click()
+      await page.locator('.recorder-trigger').waitFor({ state: 'visible', timeout: 30_000 })
+      await page.waitForTimeout(1400)
+    })
+  } finally {
+    if (app) await app.close().catch(() => undefined)
+  }
+
+  for (const name of SCENES) {
+    const result = await encodeScene(scenes[name], name, durations[name] ?? 1)
+    console.log(
+      `[demo] ${name}.gif ${(result.gifSize / 1024).toFixed(0)} KB · ${name}.mp4 ${(
+        result.mp4Size / 1024
+      ).toFixed(0)} KB（${result.count} 帧 / ${result.fps}fps）`
+    )
+  }
+  await rm(userDataDir, { recursive: true, force: true }).catch(() => undefined)
+  console.log(`[demo] 已输出到 ${OUT_DIR}`)
+}
+
+main().catch((error) => {
+  console.error(`[demo] 生成失败：${error.message}`)
+  console.error('[demo] 请确认已 npm run build，并在有图形会话的 Windows 桌面运行 npm run demo:assets。')
+  process.exitCode = 1
+})
