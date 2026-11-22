@@ -7,6 +7,15 @@ export interface ChangelogRelease {
 /** 版本更新日志，新的版本追加在数组最前面 */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.3.6',
+    date: '2026-11-22',
+    items: [
+      '新增屏幕录制：一键录制整个屏幕或应用窗口，自动转成 MP4 并生成封面',
+      '作品打卡与史诗关卡新增录制入口，录完直接存进「我的作品 · 视频」',
+      '视频只保存在本机，可随时回看、展示给家人，家长也可以删除'
+    ]
+  },
+  {
     version: '1.3.5',
     date: '2026-11-21',
     items: [
