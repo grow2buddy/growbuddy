@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type {
   Activity,
   ActivityType,
+  AllowancePeriod,
   BadgeRule,
   BadgeTier,
   Category,
@@ -52,11 +53,17 @@ import {
 import { addDays, dateKey, formatCN, monthKey, pad2, timeLabel, todayKey, uid, weekdayCN } from '../lib/date'
 import { normalizePenalty } from '../lib/penalties'
 import {
+  ALLOWANCE_PERIOD_LABEL,
+  allowanceStatusOf
+} from '../lib/allowance'
+import {
+  formatMoney,
   formatMoneyCN,
   groupLedgerByDate,
   ledgerEntriesOf,
   ledgerSummary,
-  monthSummary
+  monthSummary,
+  parseMoney
 } from '../lib/ledger'
 import {
   GOAL_STATUS_LABEL,
@@ -175,6 +182,10 @@ export default function ParentPanel({
   const [dailyDate, setDailyDate] = useState(todayKey())
   const [ledgerMonth, setLedgerMonth] = useState(() => monthKey(todayKey()))
   const [ledgerOpen, setLedgerOpen] = useState(false)
+  const [allowanceEnabled, setAllowanceEnabled] = useState(false)
+  const [allowancePeriod, setAllowancePeriod] = useState<AllowancePeriod>('weekly')
+  const [allowanceAmount, setAllowanceAmount] = useState('10')
+  const [allowanceStreak, setAllowanceStreak] = useState(true)
   const [childDraft, setChildDraft] = useState<Child | null>(null)
   const [activityDraft, setActivityDraft] = useState<Activity | null>(null)
   const [habitTemplateOpen, setHabitTemplateOpen] = useState(false)
@@ -329,6 +340,21 @@ export default function ParentPanel({
   }, [tab])
 
   const miDeviceId = data?.settings.mi.deviceId ?? ''
+  const allowanceRule = data?.ledgerAllowances?.find((rule) => rule.childId === activeChild?.id)
+
+  useEffect(() => {
+    if (!allowanceRule) {
+      setAllowanceEnabled(false)
+      setAllowancePeriod('weekly')
+      setAllowanceAmount('10')
+      setAllowanceStreak(true)
+      return
+    }
+    setAllowanceEnabled(allowanceRule.enabled)
+    setAllowancePeriod(allowanceRule.period)
+    setAllowanceAmount(formatMoney(allowanceRule.amount))
+    setAllowanceStreak(allowanceRule.requireStreak)
+  }, [allowanceRule, activeChild?.id])
 
   useEffect(() => {
     if (miDeviceId || miDevices.length !== 1) return
@@ -383,6 +409,21 @@ export default function ParentPanel({
     childLedger.filter((entry) => entry.date.slice(0, 7) === ledgerMonth)
   )
   const ledgerBalanceText = `${ledgerTotal.balance < 0 ? '-' : ''}${formatMoneyCN(Math.abs(ledgerTotal.balance))}`
+  const allowanceStatus = allowanceStatusOf(data, activeChild.id)
+
+  const saveAllowance = () => {
+    const cents = parseMoney(allowanceAmount)
+    if (cents === null) {
+      actions.showToast('请输入 0.01 ~ 9999.99 之间的零花钱金额')
+      return
+    }
+    actions.saveLedgerAllowance({
+      enabled: allowanceEnabled,
+      period: allowancePeriod,
+      amount: cents,
+      requireStreak: allowanceStreak
+    })
+  }
 
   // 今日动态：按所选日期汇总孩子当天的打卡、作品、目标、勋章、奖励与记账
   const activityById = new Map(data.activities.map((activity) => [activity.id, activity]))
@@ -1793,6 +1834,132 @@ export default function ParentPanel({
               </div>
             </div>
 
+            <div className="allowance-config">
+              <div className="allowance-config-head">
+                <span className="allowance-config-icon" aria-hidden="true">
+                  🎁
+                </span>
+                <div className="allowance-config-title">
+                  <div className="allowance-config-title-row">
+                    <strong>零花钱自动发放</strong>
+                    <span className={`allowance-state ${allowanceEnabled ? 'on' : 'off'}`}>
+                      {allowanceEnabled ? '已开启' : '已暂停'}
+                    </span>
+                  </div>
+                  <p>到期自动记一笔收入；每周规则可要求孩子连续记满一周才发放</p>
+                </div>
+                <button
+                  type="button"
+                  className={`switch ${allowanceEnabled ? 'on' : ''}`}
+                  aria-pressed={allowanceEnabled}
+                  aria-label="开启零花钱自动发放"
+                  onClick={() => setAllowanceEnabled((value) => !value)}
+                >
+                  <span />
+                </button>
+              </div>
+
+              <div className="allowance-config-body">
+                <div className="allowance-field">
+                  <div className="allowance-field-text">
+                    <strong>发放周期</strong>
+                    <p>
+                      {allowancePeriod === 'weekly'
+                        ? '每周一发放上一周的零花钱'
+                        : '每月 1 日发放上个月的零花钱'}
+                    </p>
+                  </div>
+                  <div className="allowance-segment" role="group" aria-label="发放周期">
+                    {(['weekly', 'monthly'] as AllowancePeriod[]).map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        className={`allowance-segment-btn ${allowancePeriod === key ? 'active' : ''}`}
+                        aria-pressed={allowancePeriod === key}
+                        onClick={() => setAllowancePeriod(key)}
+                      >
+                        <span aria-hidden="true">{key === 'weekly' ? '📅' : '🗓️'}</span>
+                        {ALLOWANCE_PERIOD_LABEL[key]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="allowance-field">
+                  <div className="allowance-field-text">
+                    <strong>每次金额</strong>
+                    <p>发放时自动记入当天账目</p>
+                  </div>
+                  <label className="allowance-amount">
+                    <span>¥</span>
+                    <input
+                      value={allowanceAmount}
+                      inputMode="decimal"
+                      aria-label="零花钱金额"
+                      onChange={(event) => setAllowanceAmount(event.target.value)}
+                    />
+                  </label>
+                </div>
+
+                {allowancePeriod === 'weekly' && (
+                  <div className="allowance-field">
+                    <div className="allowance-field-text">
+                      <strong>连续记账达标才发放</strong>
+                      <p>本周每天至少记一笔，下周才会到账；未记满则本周不发</p>
+                    </div>
+                    <button
+                      type="button"
+                      className={`switch ${allowanceStreak ? 'on' : ''}`}
+                      aria-pressed={allowanceStreak}
+                      aria-label="连续记满一周才发放"
+                      onClick={() => setAllowanceStreak((value) => !value)}
+                    >
+                      <span />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="allowance-config-foot">
+                <div className="allowance-status">
+                  <span
+                    className={`allowance-status-dot ${allowanceStatus ? 'live' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span className="allowance-status-text">
+                    {allowanceStatus
+                      ? allowanceStatus.rule.requireStreak
+                        ? `本周期已记 ${allowanceStatus.recorded}/${allowanceStatus.total} 天`
+                        : '到期自动到账'
+                      : '保存并开启后，从下一个周期开始自动发放'}
+                  </span>
+                  {allowanceStatus && (
+                    <span className="allowance-status-next">
+                      下次发放 {formatCN(allowanceStatus.nextGrantDate)}
+                    </span>
+                  )}
+                  {allowanceStatus?.rule.requireStreak && (
+                    <span className="allowance-progress" aria-hidden="true">
+                      <span
+                        style={{
+                          width: `${Math.round(
+                            (allowanceStatus.recorded / Math.max(1, allowanceStatus.total)) * 100
+                          )}%`
+                        }}
+                      />
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary allowance-save"
+                  onClick={saveAllowance}
+                >
+                  保存规则
+                </button>
+              </div>
+            </div>
+
             <div className="ledger-parent-summary">
               <div>
                 <span>当前结余</span>
@@ -1844,6 +2011,7 @@ export default function ParentPanel({
                               <span>
                                 {meta.label} · {entry.by === 'parent' ? '家长记录' : '孩子记录'}
                                 {activity && ` · 已自动打卡「${activity.emoji} ${activity.name}」`}
+                                {entry.allowanceId && ' · 零花钱自动发放'}
                               </span>
                             </div>
                             <strong className={`ledger-amount ${entry.direction}`}>

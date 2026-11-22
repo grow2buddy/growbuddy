@@ -39,14 +39,14 @@ renderer store
 
 ## 数据库表
 
-共 22 张表（`src/shared/db/schema.ts`）：
+共 23 张表（`src/shared/db/schema.ts`）：
 
 | 分类 | 表 |
 | --- | --- |
 | 元信息 | `meta`、`settings` |
 | 孩子与打卡 | `children`、`activities`、`checkins` |
 | 目标 | `goals` |
-| 记账 | `ledger` |
+| 记账 | `ledger`、`ledger_allowances` |
 | 勋章 | `rules`、`awards`、`badge_rounds`、`medal_adjustments` |
 | 奖励与兑换 | `rewards`、`redemptions` |
 | 计时器 | `timers`、`timer_presets` |

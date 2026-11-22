@@ -480,6 +480,7 @@ describe('核心功能端到端', () => {
         ['goals', 1],
         ['checkins', 1],
         ['ledger', 1],
+        ['ledger_allowances', 0],
         ['rules', 1],
         ['awards', 1],
         ['rewards', 1],
@@ -502,7 +503,7 @@ describe('核心功能端到端', () => {
         dir,
         `SELECT "value" FROM "meta" WHERE "key" = 'schemaVersion'`
       )
-      expect(meta[0]?.value).toBe('15')
+      expect(meta[0]?.value).toBe('18')
     } finally {
       await cleanup(dir)
     }

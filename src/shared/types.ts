@@ -185,6 +185,29 @@ export interface LedgerEntry {
   activityId?: string
   /** 自动生成的打卡记录 id，用于撤销时同步回退 */
   checkinId?: string
+  /** 由零花钱规则自动发放时，对应规则的 id */
+  allowanceId?: string
+}
+
+export type AllowancePeriod = 'weekly' | 'monthly'
+
+/** 零花钱自动发放规则：每个孩子最多一条 */
+export interface LedgerAllowance {
+  id: string
+  childId: string
+  enabled: boolean
+  period: AllowancePeriod
+  /** 每次发放金额，单位：分 */
+  amount: number
+  /** 要求上一周期每天都记了账才发放（仅每周规则使用） */
+  requireStreak: boolean
+  /** 规则生效日期 YYYY-MM-DD，避免启用后补发历史周期 */
+  startDate: string
+  /** 已结算到的周期：周为周一 YYYY-MM-DD，月为 YYYY-MM */
+  lastSettledPeriod?: string
+  /** 最近一次自动发放生成的账目 id */
+  lastEntryId?: string
+  updatedAt: string
 }
 
 export interface BadgeRule {
@@ -834,6 +857,8 @@ export interface AppData {
   recordings?: Recording[]
   /** 零花钱收支账目 */
   ledger: LedgerEntry[]
+  /** 零花钱自动发放规则 */
+  ledgerAllowances?: LedgerAllowance[]
   rules: BadgeRule[]
   awards: BadgeAward[]
   rewards: Reward[]

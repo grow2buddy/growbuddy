@@ -128,7 +128,7 @@ describe('normalizeData - 记账本', () => {
     expect(expense?.ledgerTrigger).toBe('expense')
     expect(normalized.rules.some((rule) => rule.type === 'ledgerCount')).toBe(true)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerStreak')).toBe(true)
-    expect(normalized.schemaVersion).toBe(17)
+    expect(normalized.schemaVersion).toBe(18)
     expect(normalized.ledger).toEqual([])
   })
 

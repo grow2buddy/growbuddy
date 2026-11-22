@@ -150,6 +150,7 @@ function makeData(): AppData {
     checkins: [makeCheckin('k1', 'c1', 'act_read'), makeCheckin('k2', 'c2', 'act_draw', '2026-01-06')],
     recordings: [makeRecording('rec1', 'c1'), makeRecording('rec2', 'c2')],
     ledger: [makeLedger('l1', 'c1'), makeLedger('l2', 'c2', '买橡皮')],
+    ledgerAllowances: [],
     rules: [
       {
         id: 'r1',

@@ -62,7 +62,31 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'shared',
     'sharedAt'
   ],
-  ledger: ['id', 'childId', 'direction', 'amount', 'note', 'date', 'at', 'by', 'activityId', 'checkinId'],
+  ledger: [
+    'id',
+    'childId',
+    'direction',
+    'amount',
+    'note',
+    'date',
+    'at',
+    'by',
+    'activityId',
+    'checkinId',
+    'allowanceId'
+  ],
+  ledgerAllowances: [
+    'id',
+    'childId',
+    'enabled',
+    'period',
+    'amount',
+    'requireStreak',
+    'startDate',
+    'lastSettledPeriod',
+    'lastEntryId',
+    'updatedAt'
+  ],
   rules: [
     'id',
     'name',
@@ -272,7 +296,20 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     at: '2026-01-05T12:00:00.000Z',
     by: 'parent',
     activityId: 'a1',
-    checkinId: 'k1'
+    checkinId: 'k1',
+    allowanceId: 'allowance1'
+  },
+  ledgerAllowances: {
+    id: 'allowance1',
+    childId: 'c1',
+    enabled: true,
+    period: 'weekly',
+    amount: 1000,
+    requireStreak: true,
+    startDate: '2026-01-05',
+    lastSettledPeriod: '2026-01-05',
+    lastEntryId: 'l1',
+    updatedAt: '2026-01-06T12:00:00.000Z'
   },
   rules: {
     id: 'r1',

@@ -81,7 +81,10 @@ function computeMetrics(data: AppData, childId: string): Metrics {
     cursor = addDays(cursor, -1)
   }
 
-  const ledger = (data.ledger ?? []).filter((entry) => entry.childId === childId)
+  // 自动发放的零花钱不算孩子主动记账，避免虚增连续记账与记账笔数
+  const ledger = (data.ledger ?? []).filter(
+    (entry) => entry.childId === childId && !entry.allowanceId
+  )
   const ledgerDates = new Set(ledger.map((entry) => entry.date))
   let ledgerCursor = ledgerDates.has(today) ? today : addDays(today, -1)
   let ledgerStreak = 0
@@ -210,6 +213,7 @@ function computePeriodStats(
   }
 
   for (const entry of data.ledger ?? []) {
+    if (entry.allowanceId) continue
     if (entry.childId !== childId || entry.date < start || entry.date > end) continue
     ledgerCount += 1
   }

@@ -57,9 +57,9 @@ export function weekCount(entries: LedgerEntry[], today = todayKey()): number {
   return entries.filter((entry) => entry.date >= start && entry.date <= end).length
 }
 
-/** 连续记账天数：今天有记录从今天数，否则从昨天数；中断即为 0 */
+/** 连续记账天数：今天有记录从今天数，否则从昨天数；中断即为 0。自动发放不算孩子记账 */
 export function ledgerStreak(entries: LedgerEntry[], today = todayKey()): number {
-  const dates = new Set(entries.map((entry) => entry.date))
+  const dates = new Set(entries.filter((entry) => !entry.allowanceId).map((entry) => entry.date))
   let cursor = dates.has(today) ? today : addDays(today, -1)
   let streak = 0
   while (dates.has(cursor)) {
