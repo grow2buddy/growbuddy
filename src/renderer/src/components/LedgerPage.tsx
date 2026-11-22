@@ -2,6 +2,11 @@ import { useState } from 'react'
 import type { LedgerDirection } from '@shared/types'
 import { useApp } from '../store'
 import { getBadgeProgress } from '../lib/badges'
+import {
+  ALLOWANCE_PERIOD_LABEL,
+  allowanceStatusOf,
+  isManualLedgerEntry
+} from '../lib/allowance'
 import { LEDGER_DIRECTIONS } from '../lib/constants'
 import { formatCN, monthKey, pad2, todayKey, weekdayCN } from '../lib/date'
 import {
@@ -38,6 +43,8 @@ export default function LedgerPage() {
 
   const today = todayKey()
   const entries = ledgerEntriesOf(data.ledger ?? [], activeChild.id)
+  const manualEntries = entries.filter(isManualLedgerEntry)
+  const allowance = allowanceStatusOf(data, activeChild.id, today)
   const total = ledgerSummary(entries)
   const stats = monthSummary(entries, month)
   const balanceText = `${total.balance < 0 ? '-' : ''}${formatMoneyCN(Math.abs(total.balance))}`
@@ -98,17 +105,46 @@ export default function LedgerPage() {
         </div>
         <div>
           <span>本周记账</span>
-          <strong>{weekCount(entries)} 笔</strong>
+          <strong>{weekCount(manualEntries)} 笔</strong>
         </div>
         <div>
           <span>累计记账</span>
-          <strong>{entries.length} 笔</strong>
+          <strong>{manualEntries.length} 笔</strong>
         </div>
         <div>
           <span>连续记账</span>
-          <strong>{ledgerStreak(entries)} 天</strong>
+          <strong>{ledgerStreak(manualEntries)} 天</strong>
         </div>
       </div>
+
+      {allowance && (
+        <div className="ledger-allowance" data-testid="ledger-allowance">
+          <span className="ledger-allowance-icon" aria-hidden="true">
+            🎁
+          </span>
+          <div className="ledger-allowance-body">
+            <strong>
+              {ALLOWANCE_PERIOD_LABEL[allowance.rule.period]}零花钱{' '}
+              {formatMoneyCN(allowance.rule.amount)}
+            </strong>
+            {allowance.rule.requireStreak ? (
+              <p>
+                本周已记 {allowance.recorded}/{allowance.total} 天，连续记满一整周，
+                {formatCN(allowance.nextGrantDate)} 自动到账
+              </p>
+            ) : (
+              <p>{formatCN(allowance.nextGrantDate)} 自动到账，记不记账都会发放</p>
+            )}
+          </div>
+          {allowance.rule.requireStreak && (
+            <span
+              className={`ledger-allowance-progress ${allowance.recorded >= allowance.total ? 'done' : ''}`}
+            >
+              {allowance.recorded}/{allowance.total}
+            </span>
+          )}
+        </div>
+      )}
 
       {incentives.length > 0 && (
         <div className="ledger-incentives">
@@ -210,6 +246,9 @@ export default function LedgerPage() {
                             ✅ 自动打卡：{activity.emoji} {activity.name}
                           </span>
                         )}
+                        {entry.allowanceId && (
+                          <span className="ledger-tag allowance">🎁 自动发放</span>
+                        )}
                         <span>{entry.by === 'parent' ? '家长记录' : '孩子记录'}</span>
                       </div>
                     </div>
@@ -217,14 +256,16 @@ export default function LedgerPage() {
                       {meta.sign}
                       {formatMoneyCN(entry.amount)}
                     </strong>
-                    <button
-                      type="button"
-                      className="ledger-remove"
-                      aria-label={`撤销账目：${entry.note}`}
-                      onClick={() => removeEntry(entry.id, entry.note)}
-                    >
-                      撤销
-                    </button>
+                    {!entry.allowanceId && (
+                      <button
+                        type="button"
+                        className="ledger-remove"
+                        aria-label={`撤销账目：${entry.note}`}
+                        onClick={() => removeEntry(entry.id, entry.note)}
+                      >
+                        撤销
+                      </button>
+                    )}
                   </div>
                 )
               })}

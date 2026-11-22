@@ -111,9 +111,24 @@ export const COLLECTIONS: CollectionSpec[] = [
     key: 'ledger',
     spec: {
       name: 'ledger',
-      columns: ['id', 'childId', 'direction', 'amount', 'note', 'date', 'at', 'by', 'activityId', 'checkinId'],
+      columns: [
+        'id', 'childId', 'direction', 'amount', 'note', 'date', 'at', 'by', 'activityId',
+        'checkinId', 'allowanceId'
+      ],
       jsonColumns: [],
       boolColumns: []
+    }
+  },
+  {
+    key: 'ledgerAllowances',
+    spec: {
+      name: 'ledger_allowances',
+      columns: [
+        'id', 'childId', 'enabled', 'period', 'amount', 'requireStreak', 'startDate',
+        'lastSettledPeriod', 'lastEntryId', 'updatedAt'
+      ],
+      jsonColumns: [],
+      boolColumns: ['enabled', 'requireStreak']
     }
   },
   {
@@ -380,7 +395,12 @@ export const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS "ledger" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "direction" TEXT, "amount" INTEGER, "note" TEXT,
-    "date" TEXT, "at" TEXT, "by" TEXT, "activityId" TEXT, "checkinId" TEXT
+    "date" TEXT, "at" TEXT, "by" TEXT, "activityId" TEXT, "checkinId" TEXT, "allowanceId" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "ledger_allowances" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "enabled" INTEGER, "period" TEXT, "amount" INTEGER,
+    "requireStreak" INTEGER, "startDate" TEXT, "lastSettledPeriod" TEXT, "lastEntryId" TEXT,
+    "updatedAt" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "rules" (
     "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "description" TEXT, "type" TEXT,
@@ -450,6 +470,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS "idx_checkins_activity" ON "checkins" ("activityId")`,
   `CREATE INDEX IF NOT EXISTS "idx_recordings_child_date" ON "recordings" ("childId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_ledger_child_date" ON "ledger" ("childId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_ledger_allowances_child" ON "ledger_allowances" ("childId")`,
   `CREATE INDEX IF NOT EXISTS "idx_awards_child_rule" ON "awards" ("childId", "ruleId")`,
   `CREATE INDEX IF NOT EXISTS "idx_badge_rounds_child_rule" ON "badge_rounds" ("childId", "ruleId")`,
   `CREATE INDEX IF NOT EXISTS "idx_redemptions_child" ON "redemptions" ("childId")`,
@@ -498,4 +519,6 @@ export async function ensureSchema(driver: SqlDriver): Promise<void> {
   await ensureColumn(driver, 'medal_adjustments', 'date', 'TEXT')
   await ensureColumn(driver, 'medal_adjustments', 'kind', 'TEXT')
   await ensureColumn(driver, 'medal_adjustments', 'refundOf', 'TEXT')
+  // v18：记账本支持零花钱自动发放
+  await ensureColumn(driver, 'ledger', 'allowanceId', 'TEXT')
 }

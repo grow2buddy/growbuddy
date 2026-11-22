@@ -4,6 +4,7 @@ import type {
   BabyAPI,
   BadgeRule,
   Goal,
+  LedgerAllowance,
   LedgerEntry,
   Timer,
   TimerPreset,
@@ -232,10 +233,46 @@ function normalizeLedger(input: unknown): LedgerEntry[] {
       at: typeof raw.at === 'string' ? raw.at : `${raw.date}T00:00:00.000Z`,
       by: raw.by === 'parent' ? 'parent' : 'child',
       activityId: typeof raw.activityId === 'string' ? raw.activityId : undefined,
-      checkinId: typeof raw.checkinId === 'string' ? raw.checkinId : undefined
+      checkinId: typeof raw.checkinId === 'string' ? raw.checkinId : undefined,
+      allowanceId: typeof raw.allowanceId === 'string' ? raw.allowanceId : undefined
     })
   }
   return entries
+}
+
+function normalizeLedgerAllowances(input: unknown): LedgerAllowance[] {
+  if (!Array.isArray(input)) return []
+  const rules: LedgerAllowance[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<LedgerAllowance>
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.childId !== 'string' ||
+      (raw.period !== 'weekly' && raw.period !== 'monthly')
+    ) {
+      continue
+    }
+    const amount = Math.round(Number(raw.amount) || 0)
+    if (amount <= 0) continue
+    rules.push({
+      id: raw.id,
+      childId: raw.childId,
+      enabled: Boolean(raw.enabled),
+      period: raw.period,
+      amount: Math.min(999999, amount),
+      requireStreak: Boolean(raw.requireStreak),
+      startDate:
+        typeof raw.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.startDate)
+          ? raw.startDate
+          : todayKey(),
+      lastSettledPeriod:
+        typeof raw.lastSettledPeriod === 'string' ? raw.lastSettledPeriod : undefined,
+      lastEntryId: typeof raw.lastEntryId === 'string' ? raw.lastEntryId : undefined,
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString()
+    })
+  }
+  return rules
 }
 
 function normalizeReminderFires(input: unknown): Record<string, string> {
@@ -603,7 +640,7 @@ export function normalizeData(input: AppData): AppData {
 
   const data: AppData = {
     ...input,
-    schemaVersion: 17,
+    schemaVersion: 18,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -611,6 +648,7 @@ export function normalizeData(input: AppData): AppData {
     activities,
     goals,
     ledger: normalizeLedger(input.ledger),
+    ledgerAllowances: normalizeLedgerAllowances(input.ledgerAllowances),
     checkins: (input.checkins ?? []).map((checkin) => {
       // 早期作品打卡只有单图字段 image，升级为 images 数组
       const legacy = checkin as typeof checkin & { image?: WorkImage }

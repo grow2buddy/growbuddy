@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type {
   Activity,
   AiSettings,
+  AllowancePeriod,
   AppData,
   AssistantSettings,
   AssistantTask,
@@ -13,6 +14,7 @@ import type {
   DisplaySettings,
   Goal,
   Insight,
+  LedgerAllowance,
   LedgerDirection,
   LedgerEntry,
   MedalAdjustment,
@@ -52,8 +54,15 @@ import { getEpicPack } from './lib/epics'
 import { balanceOf, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './lib/badges'
 import { undoCheckinInData } from './lib/checkins'
 import { deviceEmoji, LEDGER_DIRECTIONS, LEDGER_NOTE_LIMIT } from './lib/constants'
+import {
+  ALLOWANCE_PERIOD_LABEL,
+  allowancePeriodOf,
+  previousAllowancePeriod,
+  settleAllowances,
+  type AllowanceGrant
+} from './lib/allowance'
 import { nowISO, todayKey, uid } from './lib/date'
-import { findLedgerTriggerActivity } from './lib/ledger'
+import { findLedgerTriggerActivity, formatMoneyCN } from './lib/ledger'
 import { goalCoversDate, pushGoalProgress } from './lib/goals'
 import { mergeHabitTemplate } from './lib/habitTemplate'
 import { normalizePenalty, settleRequiredPenalties } from './lib/penalties'
@@ -99,6 +108,14 @@ function uniqueAwardRules(awards: BadgeAward[], rules: BadgeRule[]): BadgeRule[]
   return result
 }
 
+function allowanceGrantMessage(grants: AllowanceGrant[], children: Child[]): string {
+  const parts = grants.map((grant) => {
+    const name = children.find((child) => child.id === grant.childId)?.name ?? '孩子'
+    return `${name} ${formatMoneyCN(grant.amount)}`
+  })
+  return `零花钱已自动到账：${parts.join('、')}`
+}
+
 interface Actions {
   checkin: (activityId: string, date?: string, by?: 'child' | 'parent') => void
   checkinWork: (input: {
@@ -121,6 +138,12 @@ interface Actions {
     by?: 'child' | 'parent'
   }) => boolean
   undoLedgerEntry: (id: string) => void
+  saveLedgerAllowance: (input: {
+    enabled: boolean
+    period: AllowancePeriod
+    amount: number
+    requireStreak: boolean
+  }) => boolean
   shareWork: (id: string) => void
   addChild: (input: { name: string; avatar: string; color: string }) => void
   updateChild: (id: string, patch: Partial<Child>) => void
@@ -327,8 +350,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const stored = await loadData()
       if (!alive) return
       const initial = stored ? normalizeData(stored) : createSeedData()
-      commit(initial)
+      const settled = settleAllowances(initial)
+      commit(settled.data)
       setReady(true)
+      if (settled.grants.length > 0) {
+        setToast(allowanceGrantMessage(settled.grants, initial.children))
+      }
     })()
     return () => {
       alive = false
@@ -344,7 +371,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (today === last) return
       last = today
       const current = dataRef.current
-      if (current) commit(current)
+      if (!current) return
+      const settled = settleAllowances(current, today)
+      commit(settled.data)
+      if (settled.grants.length > 0) {
+        setToast(allowanceGrantMessage(settled.grants, settled.data.children))
+      }
     }
     const handle = window.setInterval(settleIfNewDay, 60000)
     const onVisible = () => {
@@ -1284,6 +1316,54 @@ export function AppProvider({ children }: { children: ReactNode }) {
         parts.push(`已收回勋章：${names.join('、') || `${allRevoked.length} 枚`}`)
       }
       setToast(parts.join('；'))
+    },
+    [commit]
+  )
+
+  const saveLedgerAllowance = useCallback(
+    (input: {
+      enabled: boolean
+      period: AllowancePeriod
+      amount: number
+      requireStreak: boolean
+    }) => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return false
+      const amount = Math.round(Number(input.amount) || 0)
+      if (amount <= 0 || amount > 999999) {
+        setToast('请输入 0.01 ~ 9999.99 之间的零花钱金额')
+        return false
+      }
+
+      const previous = (current.ledgerAllowances ?? []).find((rule) => rule.childId === childId)
+      // 首次启用、重新启用或切换周期时重新起算，避免补发历史周期
+      const reset =
+        !previous || !previous.enabled || previous.period !== input.period
+      const today = todayKey()
+      const rule: LedgerAllowance = {
+        id: previous?.id ?? uid('allowance'),
+        childId,
+        enabled: input.enabled,
+        period: input.period,
+        amount,
+        requireStreak: input.period === 'weekly' ? input.requireStreak : false,
+        startDate: reset ? today : previous.startDate,
+        lastSettledPeriod: reset
+          ? previousAllowancePeriod(input.period, allowancePeriodOf(input.period, today))
+          : previous.lastSettledPeriod,
+        lastEntryId: reset ? undefined : previous.lastEntryId,
+        updatedAt: nowISO()
+      }
+
+      const others = (current.ledgerAllowances ?? []).filter((item) => item.childId !== childId)
+      commit({ ...current, ledgerAllowances: [...others, rule] })
+      setToast(
+        input.enabled
+          ? `已设置${ALLOWANCE_PERIOD_LABEL[input.period]}零花钱 ${formatMoneyCN(amount)}`
+          : '已暂停零花钱自动发放'
+      )
+      return true
     },
     [commit]
   )
@@ -2244,6 +2324,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       undoCheckin,
       addLedgerEntry,
       undoLedgerEntry,
+      saveLedgerAllowance,
       shareWork,
       addChild,
       updateChild,
@@ -2315,6 +2396,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       undoCheckin,
       addLedgerEntry,
       undoLedgerEntry,
+      saveLedgerAllowance,
       shareWork,
       addChild,
       updateChild,
