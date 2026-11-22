@@ -359,7 +359,7 @@ export async function captureFrame(
     // 局域网握手超时最常见的原因是 Windows 防火墙未放行 go2rtc 的入站 UDP
     const firewallHint =
       isMi && /i\/o timeout/i.test(localError)
-        ? '若为首次使用，请到「智能助手 → 摄像头」点「启用摄像头直连」完成一次 Windows 授权。'
+        ? '若为首次使用，请到「小芽助手 → 摄像头」点「启用摄像头直连」完成一次 Windows 授权。'
         : ''
     return {
       ok: false,

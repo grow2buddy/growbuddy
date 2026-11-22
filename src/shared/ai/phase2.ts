@@ -61,3 +61,9 @@ export function parseSchoolReminder(text: string): SchoolReminderResult | null {
     notes: asString(parsed.notes, 60)
   }
 }
+
+export function parseEpicStageHint(text: string): string | null {
+  const parsed = parseJsonLoose<Record<string, unknown>>(text)
+  if (!parsed) return null
+  return asString(parsed.hint, 120) || null
+}
