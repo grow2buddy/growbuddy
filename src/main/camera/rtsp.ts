@@ -139,10 +139,16 @@ function isSameNetwork(ip: string, subnets = localSubnets()): boolean {
 export async function listMiCameras(userDataDir: string): Promise<MiCameraDevice[]> {
   const devices = await listIotDevices()
   const subnets = localSubnets()
-  return devices.filter(isCameraDevice).map((item) => {
+  const seen = new Set<string>()
+  const cameras: MiCameraDevice[] = []
+  for (const item of devices) {
+    if (!isCameraDevice(item)) continue
     const did = item.did === undefined || item.did === null ? '' : String(item.did)
+    // 共享家庭或云端异常时同一 did 可能重复返回
+    if (!did || seen.has(did)) continue
+    seen.add(did)
     const ip = item.localip ?? ''
-    return {
+    cameras.push({
       id: `${MI_PREFIX}${did}`,
       label: item.name || item.model || '米家摄像头',
       model: item.model ?? '',
@@ -152,8 +158,9 @@ export async function listMiCameras(userDataDir: string): Promise<MiCameraDevice
       url: '',
       username: undefined,
       passwordSet: false
-    }
-  })
+    })
+  }
+  return cameras
 }
 
 export function saveDevice(

@@ -51,6 +51,8 @@ export interface Child {
   avatar: string
   color: string
   createdAt: string
+  /** 孩子人脸照片：桌面端为 child-photos 目录下的文件名，网页/平板为 dataURL */
+  photo?: string
   /** 学段：用于推荐史诗关卡；缺省按小学低年级处理 */
   stage?: ChildStage
 }
@@ -554,6 +556,8 @@ export interface MiDevice {
   miotDid?: string
   /** 根据名称/型号判断是否为电视 */
   isTv?: boolean
+  /** 云端上报的在线状态；缺省表示暂未获取到 */
+  online?: boolean
 }
 
 /** 米家「手动控制」场景 */
@@ -562,6 +566,23 @@ export interface MiScene {
   name: string
   homeId: string
   homeName: string
+}
+
+/** 米家家庭下的房间及其设备 */
+export interface MiHomeRoom {
+  id: string
+  name: string
+  deviceIds: string[]
+}
+
+/** 米家家庭：用于按家庭筛选设备 */
+export interface MiHome {
+  id: string
+  name: string
+  /** 家庭下的设备 did（含未分房间与各房间内设备）；为空时不按家庭过滤 */
+  deviceIds: string[]
+  /** 房间列表，用于按房间分组展示 */
+  rooms?: MiHomeRoom[]
 }
 
 /** 主进程回传的米家连接状态，不包含任何登录凭证 */
@@ -816,6 +837,18 @@ export interface AiChatResult {
   error?: string
 }
 
+/** 一次模型调用的 Token 消耗记录 */
+export interface TokenUsageRecord {
+  id: string
+  /** ISO 时间戳 */
+  at: string
+  providerId: string
+  model: string
+  inputTokens: number
+  outputTokens: number
+  totalTokens: number
+}
+
 export type AssistantDigestScope = 'daily' | 'weekly'
 
 export interface AssistantReminderEvent {
@@ -901,6 +934,8 @@ export interface BabyAPI {
   saveWorkImage: (dataUrl: string) => Promise<{ path: string; size: number; mime: string } | null>
   deleteWorkImage: (relativePath: string) => Promise<boolean>
   clearWorkImages: () => Promise<boolean>
+  /** 保存孩子照片，返回 child-photos 目录下的文件名 */
+  saveChildPhoto?: (dataUrl: string) => Promise<{ path: string; size: number } | null>
   recorderListSources: () => Promise<CaptureSource[]>
   recorderSelectSource: (id: string) => Promise<boolean>
   saveRecording: (input: SaveRecordingInput) => Promise<SavedRecording | null>
@@ -918,6 +953,7 @@ export interface BabyAPI {
   miLogout: () => Promise<void>
   miListDevices: () => Promise<MiDevice[]>
   miListAllDevices: () => Promise<MiDevice[]>
+  miListHomes?: () => Promise<MiHome[]>
   miListScenes: () => Promise<MiScene[]>
   miRunScene: (sceneId: string) => Promise<{ ok: boolean; error?: string }>
   miTestSpeak: () => Promise<{ ok: boolean; error?: string }>
@@ -939,6 +975,8 @@ export interface BabyAPI {
   aiDeleteProvider: (id: string) => Promise<boolean>
   aiTestProvider: (id: string) => Promise<{ ok: boolean; error?: string; latencyMs?: number }>
   aiChat: (input: AiChatRequest) => Promise<AiChatResult>
+  /** 查询指定时间之后的 Token 用量记录 */
+  aiTokenUsage?: (since?: string) => Promise<TokenUsageRecord[]>
   assistantNotify: (input: { title: string; body: string }) => void
   onAssistantReminder: (callback: (event: AssistantReminderEvent) => void) => () => void
   onAssistantDigest: (

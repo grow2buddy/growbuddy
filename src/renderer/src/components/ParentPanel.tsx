@@ -81,7 +81,7 @@ import { HABIT_TEMPLATE_GROUPS } from '../lib/habitTemplate'
 import { dailySummaryOf } from '../lib/daily'
 import { EPIC_PACKS } from '../lib/epics'
 import { epicMedalsEarned, getEnrollment, recordsOf } from '../lib/epics/progress'
-import { workImageSrc } from '../lib/image'
+import { workImageSrc, prepareImage, persistChildPhoto, childPhotoSrc } from '../lib/image'
 import { formatRemaining, isTimerEnded, timerRemainingMs } from '../lib/timer'
 import { isDesktop } from '../lib/storage'
 import { isAndroid } from '../lib/native'
@@ -93,12 +93,16 @@ import Modal from './Modal'
 import WorkCheckinModal from './WorkCheckinModal'
 import WorksGallery from './WorksGallery'
 import AssistantPanel from './AssistantPanel'
+import CameraCapture from './CameraCapture'
+import ChildAvatar from './ChildAvatar'
+import DevicesPage from './DevicesPage'
 
 type PanelTab =
   | 'assistant'
   | 'daily'
   | 'checkin'
   | 'timers'
+  | 'devices'
   | 'children'
   | 'activities'
   | 'goals'
@@ -114,6 +118,7 @@ const TABS: { key: PanelTab; label: string; icon: string }[] = [
   { key: 'daily', label: '今日动态', icon: '📰' },
   { key: 'checkin', label: '打卡管理', icon: '✅' },
   { key: 'timers', label: '计时器', icon: '⏱️' },
+  { key: 'devices', label: '设备', icon: '🛰️' },
   { key: 'children', label: '孩子档案', icon: '🧒' },
   { key: 'activities', label: '打卡项目', icon: '🎯' },
   { key: 'goals', label: '目标管理', icon: '🏁' },
@@ -187,6 +192,7 @@ export default function ParentPanel({
   const [allowanceAmount, setAllowanceAmount] = useState('10')
   const [allowanceStreak, setAllowanceStreak] = useState(true)
   const [childDraft, setChildDraft] = useState<Child | null>(null)
+  const [photoCameraOpen, setPhotoCameraOpen] = useState(false)
   const [activityDraft, setActivityDraft] = useState<Activity | null>(null)
   const [habitTemplateOpen, setHabitTemplateOpen] = useState(false)
   const [habitTemplatePicked, setHabitTemplatePicked] = useState<string[]>([])
@@ -768,24 +774,44 @@ export default function ParentPanel({
     actions.showToast(result.ok ? '场景已执行，看看电视有没有反应' : result.error ?? '场景执行失败')
   }
 
-  const saveChildDraft = () => {
+  const handleChildPhotoFile = async (file: File) => {
+    try {
+      const prepared = await prepareImage(file)
+      setChildDraft((draft) => (draft ? { ...draft, photo: prepared.dataUrl } : draft))
+    } catch (error) {
+      actions.showToast(error instanceof Error ? error.message : '图片处理失败，请换一张试试')
+    }
+  }
+
+  const saveChildDraft = async () => {
     if (!childDraft) return
     if (!childDraft.name.trim()) {
       actions.showToast('宝贝的小名不能为空哦')
       return
     }
+    let photo = childDraft.photo
+    if (photo?.startsWith('data:')) {
+      const saved = await persistChildPhoto(photo)
+      if (!saved) {
+        actions.showToast('照片保存失败，请换一张再试')
+        return
+      }
+      photo = saved
+    }
     if (childDraft.id) {
       actions.updateChild(childDraft.id, {
         name: childDraft.name.trim(),
         avatar: childDraft.avatar,
-        color: childDraft.color
+        color: childDraft.color,
+        photo
       })
       actions.showToast('孩子档案已更新')
     } else {
       actions.addChild({
         name: childDraft.name.trim(),
         avatar: childDraft.avatar,
-        color: childDraft.color
+        color: childDraft.color,
+        photo
       })
     }
     setChildDraft(null)
@@ -2053,6 +2079,8 @@ export default function ParentPanel({
           </section>
         )}
 
+        {tab === 'devices' && <DevicesPage />}
+
         {tab === 'children' && (
           <section className="panel-section">
             <div className="panel-section-head">
@@ -2071,7 +2099,7 @@ export default function ParentPanel({
             <div className="child-manage-grid">
               {data.children.map((child) => (
                 <div key={child.id} className={`child-manage-card tone-${child.color}`}>
-                  <span className="child-manage-avatar">{child.avatar}</span>
+                  <ChildAvatar child={child} className="child-manage-avatar" />
                   <strong>{child.name}</strong>
                   <span className="child-manage-meta">
                     累计打卡 {data.checkins.filter((c) => c.childId === child.id).length} 次
@@ -4201,7 +4229,7 @@ export default function ParentPanel({
               <button type="button" className="btn btn-ghost" onClick={() => setChildDraft(null)}>
                 取消
               </button>
-              <button type="button" className="btn btn-primary" onClick={saveChildDraft}>
+              <button type="button" className="btn btn-primary" onClick={() => void saveChildDraft()}>
                 保存
               </button>
             </>
@@ -4216,6 +4244,50 @@ export default function ParentPanel({
               placeholder="例如：小星"
               autoFocus
             />
+          </div>
+          <div className="form-field">
+            <label>照片（可选）</label>
+            <div className="child-photo-edit">
+              <span className={`child-photo-preview tone-${childDraft.color}`}>
+                {childDraft.photo ? (
+                  <img src={childPhotoSrc(childDraft.photo)} alt="孩子照片预览" />
+                ) : (
+                  <span>{childDraft.avatar}</span>
+                )}
+              </span>
+              <div className="child-photo-actions">
+                <label className="btn btn-secondary small">
+                  上传照片
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(event) => {
+                      const file = event.target.files?.[0]
+                      event.target.value = ''
+                      if (file) void handleChildPhotoFile(file)
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-secondary small"
+                  onClick={() => setPhotoCameraOpen(true)}
+                >
+                  📷 摄像头拍照
+                </button>
+                {childDraft.photo && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost small"
+                    onClick={() => setChildDraft({ ...childDraft, photo: undefined })}
+                  >
+                    移除
+                  </button>
+                )}
+              </div>
+            </div>
+            <p className="form-hint">照片只保存在这台设备上，设置后会作为孩子头像</p>
           </div>
           <div className="form-field">
             <label>头像</label>
@@ -4247,6 +4319,18 @@ export default function ParentPanel({
             </div>
           </div>
         </Modal>
+      )}
+
+      {photoCameraOpen && (
+        <CameraCapture
+          title="给孩子拍照"
+          hint="让孩子正对镜头，光线亮一点，拍清楚再保存"
+          onClose={() => setPhotoCameraOpen(false)}
+          onCapture={async (image) => {
+            setChildDraft((draft) => (draft ? { ...draft, photo: image.dataUrl } : draft))
+            setPhotoCameraOpen(false)
+          }}
+        />
       )}
 
       {activityDraft && (

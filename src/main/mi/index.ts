@@ -9,7 +9,7 @@ import {
   saveAuth
 } from './account'
 import { listAllDevices, listDevices, textToSpeech } from './mina'
-import { listMiScenes, runMiScene, turnOffTv } from './tv'
+import { listMiHomes, listMiScenes, runMiScene, turnOffTv } from './tv'
 import log from '../logger'
 
 const logger = log.scope('mi')
@@ -530,6 +530,20 @@ function registerIpc(): void {
       return devices
     } catch (error) {
       lastError = errorText(error, '获取米家设备列表失败')
+      emitState()
+      return []
+    }
+  })
+
+  ipcMain.handle('mi:list-homes', async () => {
+    if (!getAuth()) return []
+    try {
+      const homes = await listMiHomes()
+      lastError = null
+      emitState()
+      return homes
+    } catch (error) {
+      lastError = errorText(error, '获取米家家庭列表失败')
       emitState()
       return []
     }

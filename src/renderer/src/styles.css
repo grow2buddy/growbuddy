@@ -9701,3 +9701,314 @@ body:has(.timer-dock) .toast {
     gap: 12px;
   }
 }
+
+/* 孩子照片 */
+.child-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+
+.child-avatar,
+.child-manage-avatar,
+.board-avatar,
+.board-current-avatar {
+  overflow: hidden;
+}
+
+.hero-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: 50%;
+  overflow: hidden;
+  vertical-align: -0.35em;
+}
+
+.hero-avatar .child-photo,
+.hero-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.child-photo-edit {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.child-photo-preview {
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  font-size: 34px;
+  border-radius: 50%;
+  background: var(--tone-soft);
+  border: 2px solid #fff;
+  box-shadow: 0 6px 14px rgba(59, 51, 85, 0.12);
+  overflow: hidden;
+  flex: none;
+}
+
+.child-photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.child-photo-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.child-photo-actions label {
+  cursor: pointer;
+}
+
+/* 家长中心设备页 */
+.device-search {
+  min-width: 200px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: var(--white);
+  font: inherit;
+  color: var(--ink);
+}
+
+.device-summary {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 6px 0 14px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.device-summary-online {
+  color: #2f9e6f;
+  font-weight: 600;
+}
+
+.device-summary-offline {
+  color: var(--ink-faint);
+}
+
+.device-summary-time {
+  margin-left: auto;
+  color: var(--ink-faint);
+}
+
+.device-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.device-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--white);
+  border: 1.5px solid var(--line);
+}
+
+.device-icon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--cream);
+  font-size: 20px;
+  flex: none;
+}
+
+.device-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.device-info strong {
+  display: block;
+  color: var(--ink);
+}
+
+.device-info p {
+  margin: 3px 0 0;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.device-status {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--cream);
+  color: var(--ink-soft);
+}
+
+.device-status-online {
+  background: #e6f7ee;
+  color: #2f9e6f;
+}
+
+.device-status-offline {
+  background: #f1eee9;
+  color: #9a9184;
+}
+
+.device-status-unavailable {
+  background: #fff3e0;
+  color: #b97718;
+}
+
+.device-status-unknown {
+  background: #eef2f9;
+  color: #63718a;
+}
+
+.device-group {
+  margin-top: 14px;
+}
+
+.device-group-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--line);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.device-group-head em {
+  font-style: normal;
+  font-size: 12px;
+  background: var(--cream);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.device-group .device-list {
+  margin-top: 10px;
+}
+
+/* 模型 Token 用量 */
+.token-usage-ranges {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 14px;
+  flex-wrap: wrap;
+}
+
+.token-usage-range {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: var(--white);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.token-usage-range.active {
+  background: var(--mint-soft);
+  border-color: transparent;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.token-usage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+}
+
+.token-usage-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--cream);
+}
+
+.token-usage-grid span {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.token-usage-grid strong {
+  font-size: 20px;
+  color: var(--ink);
+}
+
+.token-usage-models {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.token-usage-models li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  border-bottom: 1px dashed var(--line);
+  padding-bottom: 8px;
+}
+
+.token-usage-models li:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.token-usage-models em {
+  font-style: normal;
+  color: var(--ink-faint);
+}
+
+.device-room-head {
+  cursor: default;
+  border-style: solid;
+  background: var(--cream);
+}
+
+.device-rooms .device-group {
+  margin-top: 0;
+  margin-bottom: 14px;
+}
+
+.device-rooms .device-group:last-child {
+  margin-bottom: 0;
+}

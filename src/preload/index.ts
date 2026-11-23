@@ -13,6 +13,7 @@ import type {
   CameraFirewallStatus,
   CaptureSource,
   MiCameraListResult,
+  MiHome,
   MiState,
   RendererErrorReport,
   RtspPublic,
@@ -20,6 +21,7 @@ import type {
   SaveRecordingInput,
   SavedRecording,
   TimerEvent,
+  TokenUsageRecord,
   TvCastDevice,
   TvCastFirewallStatus,
   TvCastState,
@@ -33,6 +35,11 @@ const api: BabyAPI = {
   setAutoLaunch: (enabled: boolean) => ipcRenderer.invoke('app:set-auto-launch', enabled),
   getAutoLaunch: () => ipcRenderer.invoke('app:get-auto-launch'),
   saveWorkImage: (dataUrl: string) => ipcRenderer.invoke('work:save-image', dataUrl),
+  saveChildPhoto: (dataUrl: string) =>
+    ipcRenderer.invoke('child:save-photo', dataUrl) as Promise<{
+      path: string
+      size: number
+    } | null>,
   deleteWorkImage: (relativePath: string) => ipcRenderer.invoke('work:delete-image', relativePath),
   clearWorkImages: () => ipcRenderer.invoke('work:clear-images'),
   recorderListSources: () =>
@@ -61,6 +68,7 @@ const api: BabyAPI = {
   miLogout: () => ipcRenderer.invoke('mi:logout'),
   miListDevices: () => ipcRenderer.invoke('mi:list-devices'),
   miListAllDevices: () => ipcRenderer.invoke('mi:list-all-devices'),
+  miListHomes: () => ipcRenderer.invoke('mi:list-homes') as Promise<MiHome[]>,
   miListScenes: () => ipcRenderer.invoke('mi:list-scenes'),
   miRunScene: (sceneId: string) =>
     ipcRenderer.invoke('mi:run-scene', sceneId) as Promise<{ ok: boolean; error?: string }>,
@@ -118,6 +126,8 @@ const api: BabyAPI = {
     }>,
   aiChat: (input: AiChatRequest) =>
     ipcRenderer.invoke('ai:chat', input) as Promise<AiChatResult>,
+  aiTokenUsage: (since?: string) =>
+    ipcRenderer.invoke('ai:token-usage', since) as Promise<TokenUsageRecord[]>,
   assistantNotify: (input) => ipcRenderer.send('assistant:notify', input),
   onAssistantReminder: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, event: AssistantReminderEvent) =>

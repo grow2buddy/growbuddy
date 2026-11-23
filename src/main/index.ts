@@ -23,7 +23,7 @@ import log, {
 } from './logger'
 import { initMi, shutdownMi, speakAssistant } from './mi'
 import { initTvCast, notifyTvCastDataChanged, shutdownTvCast } from './tvcast'
-import { closeDatabase, initDatabase, readData, writeData } from './db'
+import { closeDatabase, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage } from './db'
 import { initRecorder, recordingsDir } from './recorder'
 import { initAi, shutdownAi } from './ai'
 import { initAssistant, shutdownAssistant } from './assistant'
@@ -177,7 +177,9 @@ if (!gotLock) {
       await initAi({
         userDataDir: app.getPath('userData'),
         worksDir,
-        getData: () => latestData
+        getData: () => latestData,
+        recordUsage: appendTokenUsage,
+        listUsage: listTokenUsage
       })
       initAssistant({
         getData: () => latestData,
@@ -213,8 +215,19 @@ function worksDir(): string {
   return join(app.getPath('userData'), 'works')
 }
 
+/** 孩子人脸照片存放目录：<userData>/child-photos */
+function childPhotosDir(): string {
+  return join(app.getPath('userData'), 'child-photos')
+}
+
 function insideWorks(target: string): boolean {
   const base = normalize(worksDir()).toLowerCase()
+  const resolved = normalize(target).toLowerCase()
+  return resolved.startsWith(base + sep)
+}
+
+function insideChildPhotos(target: string): boolean {
+  const base = normalize(childPhotosDir()).toLowerCase()
   const resolved = normalize(target).toLowerCase()
   return resolved.startsWith(base + sep)
 }
@@ -316,6 +329,9 @@ function registerMediaProtocol(): void {
       if (url.hostname === 'works') {
         return await serveMediaFile(worksDir(), insideWorks, name, request)
       }
+      if (url.hostname === 'child-photos') {
+        return await serveMediaFile(childPhotosDir(), insideChildPhotos, name, request)
+      }
       if (url.hostname === 'recordings') {
         return await serveMediaFile(recordingsDir(), insideRecordings, name, request)
       }
@@ -354,6 +370,37 @@ async function saveWorkImageFile(
     return { path: name, size: buffer.byteLength, mime }
   } catch (error) {
     logger.error('保存作品图片失败', error)
+    return null
+  }
+}
+
+async function saveChildPhotoFile(
+  dataUrl: string
+): Promise<{ path: string; size: number } | null> {
+  if (typeof dataUrl !== 'string') return null
+  const comma = dataUrl.indexOf(',')
+  if (comma < 0) return null
+  const header = dataUrl.slice(0, comma)
+  const match = /^data:(image\/(?:png|jpeg|jpg|webp));base64$/i.exec(header.trim())
+  if (!match) return null
+  const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase()
+  let buffer: Buffer
+  try {
+    buffer = Buffer.from(dataUrl.slice(comma + 1), 'base64')
+  } catch {
+    return null
+  }
+  if (buffer.byteLength === 0 || buffer.byteLength > 8 * 1024 * 1024) return null
+
+  const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg'
+  const name = `${Date.now()}-${randomBytes(6).toString('hex')}.${ext}`
+  const dir = childPhotosDir()
+  try {
+    await fs.mkdir(dir, { recursive: true })
+    await fs.writeFile(join(dir, name), buffer)
+    return { path: name, size: buffer.byteLength }
+  } catch (error) {
+    logger.error('保存孩子照片失败', error)
     return null
   }
 }
@@ -752,6 +799,7 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('work:save-image', (_event, dataUrl: string) => saveWorkImageFile(dataUrl))
+  ipcMain.handle('child:save-photo', (_event, dataUrl: string) => saveChildPhotoFile(dataUrl))
   ipcMain.handle('work:delete-image', (_event, relativePath: string) =>
     deleteWorkImageFile(relativePath)
   )

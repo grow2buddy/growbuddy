@@ -137,3 +137,23 @@ export function workImageSrc(image?: WorkImage): string | undefined {
   if (isAndroid()) return androidMediaUrl(`works/${encodeURIComponent(image.path)}`)
   return `app-media://works/${encodeURIComponent(image.path)}`
 }
+
+/** 孩子照片保存到本地文件；没有文件系统（网页/平板）时直接返回 dataURL */
+export async function persistChildPhoto(dataUrl: string): Promise<string | null> {
+  const api = window.babyAPI
+  if (!api?.saveChildPhoto) return dataUrl
+  try {
+    const saved = await api.saveChildPhoto(dataUrl)
+    return saved?.path ?? null
+  } catch {
+    return null
+  }
+}
+
+/** 孩子照片地址：文件名为 child-photos 目录下的相对名，dataURL 直接使用 */
+export function childPhotoSrc(photo?: string): string | undefined {
+  if (!photo) return undefined
+  if (photo.startsWith('data:') || photo.startsWith('app-media://')) return photo
+  if (isAndroid()) return androidMediaUrl(`child-photos/${encodeURIComponent(photo)}`)
+  return `app-media://child-photos/${encodeURIComponent(photo)}`
+}

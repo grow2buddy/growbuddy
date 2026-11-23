@@ -1,5 +1,12 @@
 import { ipcMain, safeStorage } from 'electron'
-import type { AiChatRequest, AiChatResult, AiProviderInput, AiProviderPublic, AppData } from '../../shared/types'
+import type {
+  AiChatRequest,
+  AiChatResult,
+  AiProviderInput,
+  AiProviderPublic,
+  AppData,
+  TokenUsageRecord
+} from '../../shared/types'
 import { findProviderPreset } from '../../shared/ai/providers'
 import {
   deleteProvider,
@@ -20,6 +27,10 @@ interface InitAiOptions {
   userDataDir: string
   worksDir: () => string
   getData: () => AppData | null
+  /** 记录一次成功的模型调用 Token 消耗 */
+  recordUsage?: (record: TokenUsageRecord) => void | Promise<void>
+  /** 读取指定时间之后的 Token 用量记录 */
+  listUsage?: (since: string) => Promise<TokenUsageRecord[]>
 }
 
 const cipher: SecretCipher = {
@@ -144,8 +155,40 @@ export async function initAi(options: InitAiOptions): Promise<void> {
         latencyMs: Date.now() - started,
         error: result.error
       })
+    } else if (result.usage) {
+      const inputTokens = Math.max(0, Math.round(result.usage.inputTokens ?? 0))
+      const outputTokens = Math.max(0, Math.round(result.usage.outputTokens ?? 0))
+      const totalTokens = Math.max(
+        0,
+        Math.round(result.usage.totalTokens ?? inputTokens + outputTokens)
+      )
+      if (totalTokens > 0) {
+        void options.recordUsage?.({
+          id: `usage_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          at: new Date().toISOString(),
+          providerId: provider.id,
+          model: result.model || model,
+          inputTokens,
+          outputTokens,
+          totalTokens
+        })
+      }
     }
     return result
+  })
+
+  ipcMain.handle('ai:token-usage', async (_event, since?: string) => {
+    const from =
+      typeof since === 'string' && Number.isFinite(Date.parse(since))
+        ? since
+        : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
+    if (!options.listUsage) return []
+    try {
+      return await options.listUsage(from)
+    } catch (error) {
+      logger.warn('读取 Token 用量失败', error)
+      return []
+    }
   })
 }
 
@@ -156,5 +199,6 @@ export function shutdownAi(): void {
   ipcMain.removeHandler('ai:delete-provider')
   ipcMain.removeHandler('ai:test-provider')
   ipcMain.removeHandler('ai:chat')
+  ipcMain.removeHandler('ai:token-usage')
   initialized = false
 }

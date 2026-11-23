@@ -4,6 +4,7 @@ import { currentStreak, getBadgeProgress } from '../lib/badges'
 import { clockText } from '../lib/display'
 import { formatFullCN, dateKey, startOfWeek, todayKey, weekDates, weekdayCN } from '../lib/date'
 import { activeGoals, goalPercent } from '../lib/goals'
+import ChildAvatar from './ChildAvatar'
 
 const CHEERS = [
   '你今天认真努力的样子，闪闪发光。',
@@ -195,7 +196,7 @@ export default function DisplayBoard({ onExit }: { onExit: () => void }) {
         <div className="board-top-left">
           <div className="board-brand">🌱 宝贝快长大</div>
           <div className="board-current" key={boardChild.id}>
-            <span className="board-current-avatar">{boardChild.avatar}</span>
+            <ChildAvatar child={boardChild} className="board-current-avatar" />
             <span>{boardChild.name}</span>
             {multiChild && <em>{currentIndex + 1}/{data.children.length}</em>}
           </div>
@@ -210,7 +211,7 @@ export default function DisplayBoard({ onExit }: { onExit: () => void }) {
 
       <main className="board-main" style={fadeStyle}>
         <section className="board-greet">
-          <div className="board-avatar">{boardChild.avatar}</div>
+          <ChildAvatar child={boardChild} className="board-avatar" />
           <h1>
             {boardChild.name}，{CHEERS[new Date(today).getDate() % CHEERS.length]}
           </h1>

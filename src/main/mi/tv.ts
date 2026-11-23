@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes } from 'crypto'
-import type { MiScene } from '../../shared/types'
+import type { MiHome, MiHomeRoom, MiScene } from '../../shared/types'
 import { ensureIotAuth, getAuth, MI_UA, refreshIotToken, type MiIotAuth } from './account'
 
 const IOT_BASE = 'https://api.io.mi.com/app'
@@ -139,9 +139,19 @@ async function tvPowerAction(did: string, aiid: number, missing: string): Promis
   }
 }
 
+interface IotHomeRoom {
+  id?: string | number
+  name?: string
+  dids?: Array<string | number>
+}
+
 interface IotHome {
   id?: string | number
   name?: string
+  /** 家庭下未分房间的设备 did */
+  dids?: Array<string | number>
+  /** 家庭下的房间，房间内的 dids 才是设备归属的主要来源 */
+  roomlist?: IotHomeRoom[]
 }
 
 interface IotScene {
@@ -167,6 +177,64 @@ async function listHomes(): Promise<IotHome[]> {
   })
   const list = (result as { homelist?: IotHome[] } | null)?.homelist
   return Array.isArray(list) ? list : []
+}
+
+/** 云端 did 可能带 .s2 这类子设备后缀，归一到主设备 did */
+function baseDeviceId(value: unknown): string {
+  const text = String(value ?? '').trim()
+  if (!text) return ''
+  return text.split('.')[0]
+}
+
+/** 家庭设备 = 未分房间的 dids + 各房间内的 dids */
+function homeDeviceIdsOf(home: IotHome): string[] {
+  const ids = new Set<string>()
+  const add = (value: unknown): void => {
+    const id = baseDeviceId(value)
+    if (id) ids.add(id)
+  }
+  if (Array.isArray(home.dids)) home.dids.forEach(add)
+  for (const room of Array.isArray(home.roomlist) ? home.roomlist : []) {
+    if (Array.isArray(room.dids)) room.dids.forEach(add)
+  }
+  return Array.from(ids)
+}
+
+/** 汇总家庭下的房间及其设备 did */
+function homeRoomsOf(home: IotHome): MiHomeRoom[] {
+  const rooms: MiHomeRoom[] = []
+  for (const room of Array.isArray(home.roomlist) ? home.roomlist : []) {
+    const ids = Array.from(
+      new Set(
+        (Array.isArray(room.dids) ? room.dids : [])
+          .map((did) => baseDeviceId(did))
+          .filter(Boolean)
+      )
+    )
+    if (ids.length === 0) continue
+    rooms.push({
+      id: room.id === undefined || room.id === null ? `room_${rooms.length}` : String(room.id),
+      name: (room.name ?? '').trim() || `房间 ${rooms.length + 1}`,
+      deviceIds: ids
+    })
+  }
+  return rooms
+}
+
+/** 拉取米家家庭列表及家庭下的设备 did，用于设备页按家庭筛选 */
+export async function listMiHomes(): Promise<MiHome[]> {
+  const homes = await listHomes()
+  const result: MiHome[] = []
+  for (const home of homes) {
+    if (home.id === undefined || home.id === null || home.id === '') continue
+    result.push({
+      id: String(home.id),
+      name: (home.name ?? '').trim() || '未命名家庭',
+      deviceIds: homeDeviceIdsOf(home),
+      rooms: homeRoomsOf(home)
+    })
+  }
+  return result
 }
 
 /** 拉取米家 App「手动控制」里创建的全部手动场景 */

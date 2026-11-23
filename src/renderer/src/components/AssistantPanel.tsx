@@ -11,7 +11,8 @@ import type {
   MiCameraDevice,
   RtspPublic,
   TaskSchedule,
-  TaskScheduleType
+  TaskScheduleType,
+  TokenUsageRecord
 } from '@shared/types'
 import Modal from './Modal'
 import CameraCapture from './CameraCapture'
@@ -22,6 +23,12 @@ import { taskScheduleLabel, taskStepsForDate } from '@shared/ai/task'
 import { addDays } from '@shared/ai/time'
 import { isDesktop } from '../lib/storage'
 import { todayKey, uid } from '../lib/date'
+import {
+  USAGE_RANGES,
+  formatTokens,
+  summarizeTokenUsage,
+  type UsageRange
+} from '../lib/tokenUsage'
 import { runDigestForAll } from '../lib/assistant/engine'
 import {
   requestDeskCheck,
@@ -181,6 +188,105 @@ function Empty({ icon, children }: { icon: string; children: ReactNode }): JSX.E
       <span>{icon}</span>
       {children}
     </div>
+  )
+}
+
+function TokenUsageCard(): JSX.Element {
+  const [range, setRange] = useState<UsageRange>('today')
+  const [records, setRecords] = useState<TokenUsageRecord[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const load = useCallback(async () => {
+    const api = window.babyAPI
+    if (!api?.aiTokenUsage) {
+      setRecords([])
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    setError('')
+    try {
+      const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
+      setRecords(await api.aiTokenUsage(since))
+    } catch {
+      setError('读取 Token 用量失败')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const summary = useMemo(() => summarizeTokenUsage(records, range), [records, range])
+
+  return (
+    <Card
+      icon="📊"
+      tone="mint"
+      title="Token 用量"
+      desc="统计本机模型调用的输入、输出与总消耗"
+      actions={
+        <button
+          type="button"
+          className="btn btn-ghost small"
+          onClick={() => void load()}
+          disabled={loading}
+        >
+          {loading ? '读取中…' : '刷新'}
+        </button>
+      }
+    >
+      <div className="token-usage-ranges">
+        {USAGE_RANGES.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className={`token-usage-range ${range === item.key ? 'active' : ''}`}
+            onClick={() => setRange(item.key)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {error && <p className="assistant-error">{error}</p>}
+      <div className="token-usage-grid">
+        <div>
+          <span>总 Token</span>
+          <strong>{formatTokens(summary.totals.total)}</strong>
+        </div>
+        <div>
+          <span>输入</span>
+          <strong>{formatTokens(summary.totals.input)}</strong>
+        </div>
+        <div>
+          <span>输出</span>
+          <strong>{formatTokens(summary.totals.output)}</strong>
+        </div>
+        <div>
+          <span>调用次数</span>
+          <strong>{summary.totals.calls} 次</strong>
+        </div>
+      </div>
+      {summary.models.length > 0 ? (
+        <ul className="token-usage-models">
+          {summary.models.slice(0, 5).map((item) => (
+            <li key={item.model}>
+              <span>{item.model}</span>
+              <em>
+                {item.calls} 次 · {formatTokens(item.total)}
+              </em>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="assistant-muted">
+          {loading ? '正在读取用量…' : '这个时间段还没有模型调用记录'}
+        </p>
+      )}
+    </Card>
   )
 }
 
@@ -1006,6 +1112,7 @@ export default function AssistantPanel() {
           {!desktop && (
             <div className="assistant-note">模型网关仅桌面端可用；当前可以使用本地记忆、任务与提醒。</div>
           )}
+          <TokenUsageCard />
           <Card
             icon="🧠"
             tone="sky"
