@@ -818,7 +818,7 @@ export default function AssistantPanel() {
     <section className="panel-section assistant-panel">
       <div className="panel-section-head">
         <div>
-          <h3>智能助手</h3>
+          <h3>小芽助手</h3>
           <p>记忆沉淀、模型网关与主动提醒；AI 调用只在桌面端进行</p>
         </div>
         <label className="assistant-toggle">

@@ -19,8 +19,9 @@ async function hasClass(page: Page, testId: string, className: string): Promise<
 }
 
 /** 依次完成拼诗关的四句 */
-async function playAssemble(page: Page): Promise<void> {
+async function playAssemble(page: Page, beforePlay?: () => Promise<void>): Promise<void> {
   await page.getByTestId('start-stage').click()
+  await beforePlay?.()
   const pairs: [string, string][] = [
     ['p1', 's1'],
     ['p2', 's2'],
@@ -106,7 +107,21 @@ describe('史诗 01 · 古诗词', () => {
       expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(viewport.height + 2)
       await page.getByTestId('poem-panel').waitFor({ state: 'visible', timeout: 10_000 })
       expect(await page.getByTestId('poetry-text').first().isVisible()).toBe(true)
-      await playAssemble(page)
+      await playAssemble(page, async () => {
+        const helpButton = page.getByTestId('epic-assistant-help')
+        const assistantHints = page.getByTestId('epic-assistant-hints')
+        await helpButton.click()
+        await assistantHints.waitFor({ state: 'visible', timeout: 10_000 })
+        expect(await assistantHints.locator('li').count()).toBe(1)
+        expect(await assistantHints.innerText()).toContain('先看每块碑上的字')
+
+        await helpButton.click()
+        await assistantHints.locator('li').nth(1).waitFor({ state: 'visible', timeout: 10_000 })
+        expect(await assistantHints.locator('li').count()).toBe(2)
+        expect(await assistantHints.innerText()).toContain('第一句在说鹅的样子')
+        expect(await helpButton.isEnabled()).toBe(true)
+        expect(await helpButton.innerText()).toContain('再问问小芽')
+      })
       await page.getByTestId('finish-stage').click()
       await page.getByTestId('epic-stage-modal').waitFor({ state: 'detached', timeout: 10_000 })
 

@@ -1,12 +1,15 @@
 import type { AppData, Insight } from '@shared/types'
-import { buildChildProfileContext } from '@shared/ai/context'
+import type { ChildStage, EpicPack, EpicStage } from '@shared/epic'
+import { buildChildProfileContext, stageLabel } from '@shared/ai/context'
 import {
   buildDeskCheckMessages,
+  buildEpicStageHintMessages,
   buildHomeworkReviewMessages,
   buildSchoolReminderMessages
 } from '@shared/ai/prompts'
 import {
   parseDeskCheck,
+  parseEpicStageHint,
   parseHomeworkReview,
   parseSchoolReminder,
   type DeskCheckResult,
@@ -80,7 +83,7 @@ export async function requestHomeworkReview(
   const savedPaths: string[] = []
   if ((input.imageDataUrls?.length ?? 0) > 0) {
     if (!data.settings.assistant.allowImageToCloud) {
-      return { ok: false, error: '请先在智能助手 → 模型 → 隐私设置中开启「作品图片上送」' }
+      return { ok: false, error: '请先在小芽助手 → 模型 → 隐私设置中开启「作品图片上送」' }
     }
     for (const dataUrl of (input.imageDataUrls ?? []).slice(0, 2)) {
       const saved = await api.saveWorkImage(dataUrl)
@@ -129,7 +132,7 @@ export async function requestHomeworkReview(
         childId,
         kind: 'encouragement',
         audience: 'child',
-        title: '小助手想对你说',
+        title: '小芽想对你说',
         content: review.encouragement,
         date: insight.date,
         at: insight.at,
@@ -273,5 +276,66 @@ export async function requestSchoolReminder(
     return { ok: true, insight }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'AI 调用失败' }
+  }
+}
+
+export interface EpicStageHintInput {
+  pack: EpicPack
+  stage: EpicStage
+  band: ChildStage
+  progress: { done: number; total: number }
+  previousHints: string[]
+  code?: string
+}
+
+export type EpicStageHintResponse =
+  | { ok: true; hint: string; source: 'ai' | 'local' }
+  | { ok: false; error: string }
+
+/** 史诗闯关：按需给引导，AI 不可用时使用本关尚未展示的内置提示 */
+export async function requestEpicStageHint(
+  data: AppData,
+  input: EpicStageHintInput
+): Promise<EpicStageHintResponse> {
+  const fallback = (error: string): EpicStageHintResponse => {
+    const hint = input.stage.game.hints.find((item) => !input.previousHints.includes(item))
+    return hint ? { ok: true, hint, source: 'local' } : { ok: false, error }
+  }
+  if (!aiAvailable(data)) return fallback('小芽暂时无法连接 AI，现有提示已经看完啦，先试一试吧')
+  const api = window.babyAPI
+  if (!api) return fallback('当前环境暂时不能联系小芽，请稍后再试')
+
+  const childId = currentChildId(data)
+  const profile = buildChildProfileContext(data, childId, input.stage.title)
+  const messages = buildEpicStageHintMessages({
+    childContext: profile.text,
+    bandLabel: stageLabel(input.band),
+    epicTitle: input.pack.title,
+    stageTitle: input.stage.title,
+    stageSummary: input.stage.summary,
+    taskCard: input.stage.game.taskCard,
+    template: input.stage.game.template,
+    progress: input.progress,
+    builtInHints: input.stage.game.hints,
+    previousHints: input.previousHints,
+    code: input.code
+  })
+
+  try {
+    const result = await api.aiChat({
+      messages,
+      maxTokens: Math.min(data.settings.ai.maxTokens, 300)
+    })
+    if (!result.ok || !result.text) {
+      return fallback(result.error || '小芽暂时没有想好，请再试一次')
+    }
+    const hint = parseEpicStageHint(result.text)
+    if (!hint) return fallback('小芽刚才的回答没看懂，请再试一次')
+    if (input.previousHints.includes(hint)) {
+      return fallback('小芽暂时没有新的提示，先试一试已有的方法吧')
+    }
+    return { ok: true, hint, source: 'ai' }
+  } catch (error) {
+    return fallback(error instanceof Error ? error.message : '小芽暂时没连上，请再试一次')
   }
 }

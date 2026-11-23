@@ -188,7 +188,7 @@ if (!gotLock) {
           try {
             tray?.displayBalloon({ icon: windowIcon(), title, content: body })
           } catch (error) {
-            logger.warn('成长助手托盘提示失败', error)
+            logger.warn('小芽助手托盘提示失败', error)
           }
         },
         icon: windowIcon()
@@ -779,7 +779,7 @@ function registerIpc(): void {
   ipcMain.on('app:quit', () => quitApp())
 
   ipcMain.on('assistant:notify', (_event, input: { title?: string; body?: string }) => {
-    const title = input?.title || '成长助手'
+    const title = input?.title || '小芽助手'
     const body = input?.body || ''
     try {
       if (Notification.isSupported()) {
