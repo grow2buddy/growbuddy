@@ -68,7 +68,7 @@ export async function requestWorkReview(
     }
   }
   if (images.length > 0 && !data.settings.assistant.allowImageToCloud) {
-    return { ok: false, error: '请先在智能助手 → 模型 → 隐私设置中开启「作品图片上送」' }
+    return { ok: false, error: '请先在小芽助手 → 模型 → 隐私设置中开启「作品图片上送」' }
   }
 
   const activity = data.activities.find((item) => item.id === checkin.activityId)
@@ -123,7 +123,7 @@ export async function requestWorkReview(
       childId: checkin.childId,
       kind: 'encouragement',
       audience: 'child',
-      title: '小助手想对你说',
+      title: '小芽想对你说',
       content: review.encouragement,
       refId: checkinId,
       date: insight.date,

@@ -5,6 +5,7 @@ import type { WorkImage } from '@shared/types'
 import { useApp } from '../../store'
 import { prepareImage, persistWorkImage, workImageSrc, type PreparedImage } from '../../lib/image'
 import { requestRecording } from '../../lib/recorder'
+import { requestEpicStageHint } from '../../lib/assistant/phase2'
 import CameraCapture from '../CameraCapture'
 import { EpicGame } from './games'
 import { GlossaryText } from './GlossaryText'
@@ -19,7 +20,7 @@ interface EpicStageModalProps {
 
 type Phase = 'intro' | 'play' | 'done'
 
-export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
+export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalProps) {
   const { data, actions } = useApp()
   const { completeEpicStage } = actions
   const [phase, setPhase] = useState<Phase>('intro')
@@ -33,6 +34,11 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
   const [uploadError, setUploadError] = useState('')
   const [cameraOpen, setCameraOpen] = useState(false)
   const [titleNames, setTitleNames] = useState<string[]>([])
+  const [assistantHints, setAssistantHints] = useState<
+    { text: string; source: 'ai' | 'local' }[]
+  >([])
+  const [assistantBusy, setAssistantBusy] = useState(false)
+  const [assistantError, setAssistantError] = useState('')
   const startedAt = useRef(Date.now())
   const finished = useRef(false)
 
@@ -82,6 +88,26 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
     } finally {
       setUploading(false)
     }
+  }
+
+  async function askAssistant() {
+    if (!data || assistantBusy) return
+    setAssistantBusy(true)
+    setAssistantError('')
+    const result = await requestEpicStageHint(data, {
+      pack,
+      stage,
+      band,
+      progress,
+      code: code || undefined,
+      previousHints: [...hints, ...assistantHints.map((item) => item.text)]
+    })
+    if (result.ok) {
+      setAssistantHints((current) => [...current, { text: result.hint, source: result.source }])
+    } else {
+      setAssistantError(result.error)
+    }
+    setAssistantBusy(false)
   }
 
   function finish() {
@@ -184,6 +210,41 @@ export function EpicStageModal({ pack, stage, onClose }: EpicStageModalProps) {
               onWork={handleArtwork}
               onCode={setCode}
             />
+            <section className="epic-assistant" aria-label="小芽闯关提示">
+              <div className="epic-assistant-bar">
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  disabled={!data || assistantBusy}
+                  onClick={() => void askAssistant()}
+                  data-testid="epic-assistant-help"
+                >
+                  {assistantBusy
+                    ? '小芽正在想提示…'
+                    : assistantHints.length > 0
+                      ? '🌱 再问问小芽'
+                      : '🌱 问问小芽'}
+                </button>
+                <span className="epic-assistant-note">只给一点提示，不直接说答案</span>
+              </div>
+              {assistantHints.length > 0 ? (
+                <ol className="epic-assistant-hints" data-testid="epic-assistant-hints">
+                  {assistantHints.map((item, index) => (
+                    <li key={`${item.source}-${index}`}>
+                      <span className="epic-assistant-source">
+                        {item.source === 'ai' ? '小芽' : '关卡提示'}
+                      </span>
+                      <GlossaryText text={item.text} />
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+              {assistantError ? (
+                <p className="epic-assistant-error" role="alert" data-testid="epic-assistant-error">
+                  {assistantError}
+                </p>
+              ) : null}
+            </section>
             {hints.length > 0 ? (
               <ul className="epic-hints">
                 {hints.map((hint) => (

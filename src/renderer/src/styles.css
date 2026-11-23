@@ -7364,6 +7364,59 @@ body:has(.timer-dock) .toast {
   gap: 6px;
 }
 
+.epic-assistant {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid rgba(77, 139, 91, 0.2);
+  border-radius: 16px;
+  background: rgba(239, 249, 239, 0.86);
+}
+
+.epic-assistant-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.epic-assistant-note {
+  flex: 1;
+  min-width: 180px;
+  color: #66806a;
+  font-size: 13px;
+}
+
+.epic-assistant-hints {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.epic-assistant-hints li {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff;
+  color: #415646;
+  line-height: 1.7;
+}
+
+.epic-assistant-source {
+  display: block;
+  margin-bottom: 2px;
+  color: #4d8b5b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.epic-assistant-error {
+  margin: 0;
+  color: #9b4b42;
+  font-size: 14px;
+}
+
 /* 英文术语：点一下或悬浮查看解释 */
 .glossary-term {
   position: relative;

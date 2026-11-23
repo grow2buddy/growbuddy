@@ -110,7 +110,7 @@ type PanelTab =
   | 'settings'
 
 const TABS: { key: PanelTab; label: string; icon: string }[] = [
-  { key: 'assistant', label: '智能助手', icon: '🤖' },
+  { key: 'assistant', label: '小芽助手', icon: '🌱' },
   { key: 'daily', label: '今日动态', icon: '📰' },
   { key: 'checkin', label: '打卡管理', icon: '✅' },
   { key: 'timers', label: '计时器', icon: '⏱️' },

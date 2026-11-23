@@ -80,12 +80,12 @@ async function openParentPanel(page: Page): Promise<void> {
 async function gotoAssistant(page: Page): Promise<void> {
   const panel = page.getByTestId('parent-panel')
   await panel.waitFor({ state: 'visible', timeout: 15_000 })
-  // parent-panel 内 panel-tabs 下的「智能助手」tab
-  await panel.locator('.panel-tabs .panel-tab').filter({ hasText: /智能助手/ }).click()
+  // parent-panel 内 panel-tabs 下的「小芽助手」tab
+  await panel.locator('.panel-tabs .panel-tab').filter({ hasText: /小芽助手/ }).click()
   await panel.locator('.assistant-panel').waitFor({ state: 'visible', timeout: 15_000 })
 }
 
-/** 只在智能助手面板内匹配子标签按钮，避开首页的同名 task 按钮 */
+/** 只在小芽助手面板内匹配子标签按钮，避开首页的同名 task 按钮 */
 async function gotoSubtab(page: Page, label: string): Promise<void> {
   const subtab = page
     .locator('.assistant-panel .assistant-subtabs button')
@@ -95,7 +95,7 @@ async function gotoSubtab(page: Page, label: string): Promise<void> {
   await page.waitForTimeout(300)
 }
 
-describe('智能助手端到端', () => {
+describe('小芽助手端到端', () => {
   it('页面骨架：七个子标签可切换，预置提醒与记忆空态可见', async () => {
     const { dir, launched } = await startWithAssistantFixture('骨架')
     try {
@@ -104,6 +104,9 @@ describe('智能助手端到端', () => {
       await openParentPanel(page)
       await gotoAssistant(page)
 
+      expect(await page.locator('.assistant-panel .panel-section-head h3').innerText()).toBe(
+        '小芽助手'
+      )
       await page.getByText('AI 状态').waitFor({ state: 'visible', timeout: 15_000 })
       await page.getByText('吃维生素 D').waitFor({ state: 'visible', timeout: 15_000 })
       await page.getByText('护眼休息').waitFor({ state: 'visible', timeout: 15_000 })
