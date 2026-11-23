@@ -40,3 +40,4 @@ android/local.properties
 # 内置 ffmpeg 二进制（通过 npm run fetch:ffmpeg 获取）
 resources/ffmpeg/ffmpeg
 resources/ffmpeg/ffmpeg.exe
+公众号/
