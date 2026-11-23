@@ -10,6 +10,7 @@ import { childActivityRestriction } from '../lib/schedule'
 import LedgerEntryModal from './LedgerEntryModal'
 import WorkCheckinModal from './WorkCheckinModal'
 import AssistantKidCard from './AssistantKidCard'
+import ChildAvatar from './ChildAvatar'
 
 const CHEERS = [
   '每一小步，都是长大的证明 🌱',
@@ -113,7 +114,7 @@ export default function KidHome({
         <div className="hero-copy">
           <p className="hero-kicker">
             {greeting()}，{activeChild.name}
-            <span className="hero-avatar">{activeChild.avatar}</span>
+            <ChildAvatar child={activeChild} className="hero-avatar" />
           </p>
           <h2>
             {formatCN(today)} · {weekdayCN(today)}

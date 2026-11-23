@@ -69,13 +69,31 @@ export async function listDevices(): Promise<MiDevice[]> {
 export async function listAllDevices(): Promise<MiDevice[]> {
   const merged = new Map<string, MiDevice>()
   for (const item of await fetchDevices()) merged.set(item.id, item)
+  // 音箱接口用 UUID 作为 id，米家云用 did；用 miotDID 关联，避免同一设备出现两条
+  const byMiotDid = new Map<string, MiDevice>()
+  for (const item of merged.values()) {
+    if (item.miotDid) byMiotDid.set(item.miotDid, item)
+  }
   try {
     for (const item of await listIotDevices()) {
       const did = item.did === undefined || item.did === null ? '' : String(item.did)
-      if (!did || merged.has(did)) continue
+      if (!did) continue
+      const existing = merged.get(did) ?? byMiotDid.get(did)
+      if (existing) {
+        // 音箱接口没有在线状态，用米家云设备列表补齐
+        if (item.isOnline !== undefined) existing.online = item.isOnline
+        continue
+      }
       const model = item.model || ''
       const name = item.name || model || '米家设备'
-      merged.set(did, { id: did, name, model, miotDid: did, isTv: looksLikeTv(name, model) })
+      merged.set(did, {
+        id: did,
+        name,
+        model,
+        miotDid: did,
+        isTv: looksLikeTv(name, model),
+        online: item.isOnline
+      })
     }
   } catch (error) {
     logger.error('拉取米家云设备列表失败', error)

@@ -1,7 +1,8 @@
 import { app, dialog } from 'electron'
+import { randomUUID } from 'crypto'
 import { promises as fs } from 'fs'
 import { join } from 'path'
-import type { AppData } from '../../shared/types'
+import type { AppData, TokenUsageRecord } from '../../shared/types'
 import { reshapeLegacyData, shouldImportLegacy } from '../../shared/db/legacy'
 import { countRows, loadAppData, saveAppData } from '../../shared/db/repository'
 import { ensureSchema } from '../../shared/db/schema'
@@ -122,4 +123,59 @@ export function closeDatabase(): void {
   }
   void driver.close()
   driver = null
+}
+
+/** Token 用量保留天数，避免记录长期累积 */
+const TOKEN_USAGE_RETENTION_DAYS = 90
+
+/** 记录一次模型调用的 Token 消耗 */
+export async function appendTokenUsage(
+  input: Omit<TokenUsageRecord, 'id'> & { id?: string }
+): Promise<void> {
+  if (!driver) return
+  const active = driver
+  const record: TokenUsageRecord = { ...input, id: input.id ?? randomUUID() }
+  const next = writeQueue.then(async () => {
+    await active.run(
+      `INSERT OR REPLACE INTO "token_usage" ("id", "at", "providerId", "model", "inputTokens", "outputTokens", "totalTokens") VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        record.id,
+        record.at,
+        record.providerId,
+        record.model,
+        record.inputTokens,
+        record.outputTokens,
+        record.totalTokens
+      ]
+    )
+    const cutoff = new Date(
+      Date.now() - TOKEN_USAGE_RETENTION_DAYS * 24 * 60 * 60 * 1000
+    ).toISOString()
+    await active.run(`DELETE FROM "token_usage" WHERE "at" < ?`, [cutoff])
+  })
+  writeQueue = next.catch(() => undefined)
+  await next.catch(() => undefined)
+}
+
+/** 读取指定时间之后的 Token 用量记录 */
+export async function listTokenUsage(since: string): Promise<TokenUsageRecord[]> {
+  if (!driver) return []
+  try {
+    const rows = await driver.all<Record<string, unknown>>(
+      `SELECT * FROM "token_usage" WHERE "at" >= ? ORDER BY "at" ASC`,
+      [since]
+    )
+    return rows.map((row) => ({
+      id: String(row.id ?? ''),
+      at: String(row.at ?? ''),
+      providerId: String(row.providerId ?? ''),
+      model: String(row.model ?? ''),
+      inputTokens: Number(row.inputTokens) || 0,
+      outputTokens: Number(row.outputTokens) || 0,
+      totalTokens: Number(row.totalTokens) || 0
+    }))
+  } catch (error) {
+    logger.error('[db] 读取 Token 用量失败', error)
+    return []
+  }
 }

@@ -24,7 +24,7 @@ export const COLLECTIONS: CollectionSpec[] = [
     key: 'children',
     spec: {
       name: 'children',
-      columns: ['id', 'name', 'avatar', 'color', 'createdAt', 'stage'],
+      columns: ['id', 'name', 'avatar', 'photo', 'color', 'createdAt', 'stage'],
       jsonColumns: [],
       boolColumns: []
     }
@@ -369,7 +369,8 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS "meta" ("key" TEXT PRIMARY KEY, "value" TEXT)`,
   `CREATE TABLE IF NOT EXISTS "settings" ("id" INTEGER PRIMARY KEY CHECK ("id" = 1), "data" TEXT)`,
   `CREATE TABLE IF NOT EXISTS "children" (
-    "id" TEXT PRIMARY KEY, "name" TEXT, "avatar" TEXT, "color" TEXT, "createdAt" TEXT, "stage" TEXT
+    "id" TEXT PRIMARY KEY, "name" TEXT, "avatar" TEXT, "photo" TEXT, "color" TEXT,
+    "createdAt" TEXT, "stage" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "activities" (
     "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "category" TEXT, "type" TEXT,
@@ -466,6 +467,10 @@ export const SCHEMA_STATEMENTS: string[] = [
     "content" TEXT, "data" TEXT, "refId" TEXT, "date" TEXT, "at" TEXT,
     "read" INTEGER, "dismissed" INTEGER, "model" TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS "token_usage" (
+    "id" TEXT PRIMARY KEY, "at" TEXT, "providerId" TEXT, "model" TEXT,
+    "inputTokens" INTEGER, "outputTokens" INTEGER, "totalTokens" INTEGER
+  )`,
   `CREATE INDEX IF NOT EXISTS "idx_checkins_child_date" ON "checkins" ("childId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_checkins_activity" ON "checkins" ("activityId")`,
   `CREATE INDEX IF NOT EXISTS "idx_recordings_child_date" ON "recordings" ("childId", "date")`,
@@ -480,7 +485,8 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS "idx_memories_child_status" ON "memories" ("childId", "status")`,
   `CREATE INDEX IF NOT EXISTS "idx_assistant_tasks_child_status" ON "assistant_tasks" ("childId", "status")`,
   `CREATE INDEX IF NOT EXISTS "idx_task_runs_task_date" ON "task_runs" ("taskId", "date")`,
-  `CREATE INDEX IF NOT EXISTS "idx_insights_child_date" ON "insights" ("childId", "date")`
+  `CREATE INDEX IF NOT EXISTS "idx_insights_child_date" ON "insights" ("childId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_token_usage_at" ON "token_usage" ("at")`
 ]
 
 /** 给已存在的表补列：老库升级时 CREATE TABLE IF NOT EXISTS 不会加列，用 PRAGMA 判断后再 ALTER */
@@ -521,4 +527,6 @@ export async function ensureSchema(driver: SqlDriver): Promise<void> {
   await ensureColumn(driver, 'medal_adjustments', 'refundOf', 'TEXT')
   // v18：记账本支持零花钱自动发放
   await ensureColumn(driver, 'ledger', 'allowanceId', 'TEXT')
+  // v19：孩子档案支持人脸照片
+  await ensureColumn(driver, 'children', 'photo', 'TEXT')
 }

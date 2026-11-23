@@ -8,6 +8,7 @@ import GoalsPage from './components/GoalsPage'
 import { EpicsPage } from './components/EpicsPage'
 import LedgerPage from './components/LedgerPage'
 import ParentPanel from './components/ParentPanel'
+import ChildAvatar from './components/ChildAvatar'
 import PinGate from './components/PinGate'
 import Celebration from './components/Celebration'
 import Onboarding from './components/Onboarding'
@@ -246,7 +247,7 @@ export default function App() {
               }}
               aria-pressed={child.id === activeChild.id}
             >
-              <span className="child-avatar">{child.avatar}</span>
+              <ChildAvatar child={child} className="child-avatar" />
               <span className="child-name">{child.name}</span>
             </button>
           ))}
