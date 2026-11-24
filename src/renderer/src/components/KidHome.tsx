@@ -409,7 +409,7 @@ export default function KidHome({
               </div>
             </div>
             <button type="button" className="link-btn" onClick={onGoRewards}>
-              去兑换 →
+              去商店 →
             </button>
           </div>
           <div className="voucher-row">

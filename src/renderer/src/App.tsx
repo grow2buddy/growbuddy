@@ -30,7 +30,7 @@ const TABS: { key: Tab; label: string; icon: string }[] = [
   { key: 'ledger', label: '记账本', icon: '💰' },
   { key: 'works', label: '我的作品', icon: '🖼️' },
   { key: 'badges', label: '勋章墙', icon: '🏅' },
-  { key: 'rewards', label: '勋章兑换', icon: '🎁' }
+  { key: 'rewards', label: '商店', icon: '🛒' }
 ]
 
 export default function App() {
