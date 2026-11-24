@@ -4582,6 +4582,45 @@ ol {
   color: var(--ink-soft);
 }
 
+.camera-guide {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.camera-guide polygon {
+  fill: rgba(52, 211, 153, 0.12);
+  stroke: #34d399;
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.camera-quality-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.camera-quality-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.camera-quality-chip.good {
+  background: #e3f8ee;
+  color: #16794f;
+}
+
+.camera-quality-chip.warn {
+  background: #fff2d6;
+  color: #8a6100;
+}
+
 .work-paste-hint-line {
   margin-top: 10px;
   padding: 9px 12px;

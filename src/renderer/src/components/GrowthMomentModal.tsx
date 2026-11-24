@@ -5,6 +5,7 @@ import {
   GROWTH_MOMENT_KINDS,
   GROWTH_MOMENT_KIND_ORDER
 } from '../lib/growth'
+import { enhanceImage } from '../lib/imaging'
 import {
   prepareImage,
   persistWorkImage,
@@ -68,7 +69,7 @@ export default function GrowthMomentModal({
     try {
       const prepared: PreparedImage[] = []
       for (const file of files.slice(0, remaining)) {
-        prepared.push(await prepareImage(file))
+        prepared.push(await enhanceImage(await prepareImage(file), 'photo'))
       }
       setPreviews((current) => [...current, ...prepared].slice(0, MAX_IMAGES - existing.length))
     } catch (err) {
@@ -384,6 +385,8 @@ export default function GrowthMomentModal({
         <CameraCapture
           title="拍下成长瞬间"
           hint="把奖状、作文或作品放正，光线亮一点再拍"
+          guide="document"
+          enhance="photo"
           onClose={() => setCameraOpen(false)}
           onCapture={(image) => {
             setPreviews((current) => [...current, image].slice(0, MAX_IMAGES - existing.length))

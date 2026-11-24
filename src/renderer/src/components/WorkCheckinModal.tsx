@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Activity, WorkImage } from '@shared/types'
 import { useApp } from '../store'
-import { prepareImage, persistWorkImage, type PreparedImage } from '../lib/image'
+import { enhanceImage, findSimilarWork, hashImage } from '../lib/imaging'
+import { prepareImage, persistWorkImage, workImageSrc, type PreparedImage } from '../lib/image'
 import CameraCapture from './CameraCapture'
 import Modal from './Modal'
 import { requestRecording } from '../lib/recorder'
@@ -20,11 +21,13 @@ export default function WorkCheckinModal({
   by?: 'child' | 'parent'
   onClose: () => void
 }) {
-  const { actions } = useApp()
+  const { data, activeChild, actions } = useApp()
   const [note, setNote] = useState('')
   const [previews, setPreviews] = useState<PreparedImage[]>([])
+  const [rawHashes, setRawHashes] = useState<string[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [phase, setPhase] = useState<'check' | 'save' | ''>('')
   const [cameraOpen, setCameraOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement | null>(null)
 
@@ -40,10 +43,20 @@ export default function WorkCheckinModal({
     setError(files.length > remaining ? '每个作品最多 3 张图片，已保留前 3 张' : '')
     try {
       const prepared: PreparedImage[] = []
+      const hashes: string[] = []
       for (const file of picked) {
-        prepared.push(await prepareImage(file))
+        const source = await prepareImage(file)
+        let rawHash = ''
+        try {
+          rawHash = await hashImage(source)
+        } catch {
+          // 哈希失败时留空，不影响图片保存
+        }
+        hashes.push(rawHash)
+        prepared.push(await enhanceImage(source, 'artwork'))
       }
       setPreviews((current) => [...current, ...prepared].slice(0, MAX_IMAGES))
+      setRawHashes((current) => [...current, ...hashes].slice(0, MAX_IMAGES))
     } catch (err) {
       setError(err instanceof Error ? err.message : '图片处理失败，请换一张试试')
     } finally {
@@ -71,15 +84,49 @@ export default function WorkCheckinModal({
     return () => window.removeEventListener('paste', onPaste)
   })
 
+  const findDuplicate = async (): Promise<{ date: string } | null> => {
+    if (previews.length === 0 || !data || !activeChild) return null
+    const cutoffDate = new Date()
+    cutoffDate.setDate(cutoffDate.getDate() - 14)
+    const cutoff = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, '0')}-${String(cutoffDate.getDate()).padStart(2, '0')}`
+    const workIds = new Set(
+      data.activities.filter((item) => item.type === 'work').map((item) => item.id)
+    )
+    const candidates = [...data.checkins]
+      .filter(
+        (checkin) =>
+          checkin.childId === activeChild.id &&
+          workIds.has(checkin.activityId) &&
+          checkin.date >= cutoff
+      )
+      .sort((a, b) => (a.date < b.date ? 1 : -1))
+      .slice(0, 12)
+      .flatMap((checkin) =>
+        (checkin.images ?? []).slice(0, 1).map((image) => ({
+          url: workImageSrc(image) ?? '',
+          date: checkin.date
+        }))
+      )
+      .filter((item) => item.url)
+    if (candidates.length === 0) return null
+    return findSimilarWork(previews, candidates, rawHashes)
+  }
+
   const submit = async () => {
     if (!note.trim()) {
       setError('先写一句“今天做了什么”吧')
       return
     }
     setBusy(true)
+    setPhase('check')
     setError('')
     const saved: WorkImage[] = []
     try {
+      const duplicate = await findDuplicate()
+      if (duplicate && !window.confirm(`这张作品和 ${duplicate.date} 的作品很像，仍要再提交一次吗？`)) {
+        return
+      }
+      setPhase('save')
       for (const preview of previews) {
         saved.push(await persistWorkImage(preview))
       }
@@ -105,6 +152,7 @@ export default function WorkCheckinModal({
       setError(err instanceof Error ? err.message : '保存失败，请稍后再试')
     } finally {
       setBusy(false)
+      setPhase('')
     }
   }
 
@@ -121,7 +169,15 @@ export default function WorkCheckinModal({
             取消
           </button>
           <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={busy}>
-            {busy ? '保存中…' : previews.length > 0 ? '保存作品' : '完成打卡'}
+            {busy
+              ? phase === 'check'
+                ? '正在检查…'
+                : phase === 'save'
+                  ? '保存中…'
+                  : '处理中…'
+              : previews.length > 0
+                ? '保存作品'
+                : '完成打卡'}
           </button>
         </>
       }
@@ -162,7 +218,10 @@ export default function WorkCheckinModal({
                   type="button"
                   className="work-preview-remove"
                   title="移除这张图片"
-                  onClick={() => setPreviews((current) => current.filter((_, i) => i !== index))}
+                  onClick={() => {
+                    setPreviews((current) => current.filter((_, i) => i !== index))
+                    setRawHashes((current) => current.filter((_, i) => i !== index))
+                  }}
                   disabled={busy}
                 >
                   ×
@@ -245,9 +304,18 @@ export default function WorkCheckinModal({
         <CameraCapture
           title="拍下你的作品"
           hint="把作品放正、光线亮一点，拍清楚再保存"
+          guide="document"
+          enhance="artwork"
           onClose={() => setCameraOpen(false)}
-          onCapture={(image) => {
+          onCapture={async (image) => {
+            let hash = ''
+            try {
+              hash = await hashImage(image)
+            } catch {
+              // 哈希失败时只影响去重提示
+            }
             setPreviews((current) => [...current, image].slice(0, MAX_IMAGES))
+            setRawHashes((current) => [...current, hash].slice(0, MAX_IMAGES))
             setCameraOpen(false)
           }}
         />

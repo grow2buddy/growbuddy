@@ -13,6 +13,9 @@ export default defineConfig({
     }
   },
   plugins: [react()],
+  worker: {
+    format: 'es'
+  },
   build: {
     outDir: resolve(__dirname, 'dist'),
     emptyOutDir: true
