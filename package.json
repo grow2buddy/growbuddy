@@ -20,6 +20,7 @@
     "test:all": "npm test && npm run test:ui",
     "icons": "node scripts/generate-icons.cjs",
     "demo:assets": "node scripts/capture-demo.mjs",
+    "demo:epic": "node scripts/capture-demo.mjs --epic",
     "fetch:ffmpeg": "node scripts/fetch-ffmpeg.mjs",
     "android:assets": "node scripts/generate-android-assets.cjs",
     "build:android": "vite build --config vite.android.config.ts",

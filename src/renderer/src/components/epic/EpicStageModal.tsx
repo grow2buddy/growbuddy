@@ -45,6 +45,9 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
   const showPinyin = data?.settings.epic?.showPinyin ?? true
   const rate = data?.settings.epic?.speakRate ?? 0.9
   const poem = stage.game.data.poem
+  const requiredWorkImages =
+    stage.verify === 'gameWork' && stage.work?.required ? (stage.work.minImages ?? 1) : 0
+  const needWork = requiredWorkImages > 0 && (work.images?.length ?? 0) < requiredWorkImages
   const tellRecord = data?.epicStageRecords?.find(
     (record) =>
       record.childId === data.activeChildId &&
@@ -133,7 +136,7 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
 
   return createPortal(
     <div className="epic-stage-modal" role="dialog" aria-modal="true" data-testid="epic-stage-modal">
-      <div className="epic-stage-panel">
+      <div className={`epic-stage-panel skin-${stage.game.skin}`}>
         <header className="epic-stage-head">
           <div className="epic-stage-title">
             <span className="epic-stage-emoji">{stage.emoji}</span>
@@ -173,7 +176,7 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
           <div className="epic-intro" data-testid="epic-intro">
             <div className="guide-bubble">
               <span className="guide-avatar" aria-hidden="true">
-                🪶
+                {stage.game.skin === 'star' ? '⭐' : '🪶'}
               </span>
               <p>
                 <GlossaryText text={stage.game.taskCard} />
@@ -366,10 +369,20 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
               >
                 再玩一次
               </button>
-              <button type="button" className="btn primary" onClick={finish} data-testid="finish-stage">
+              <button
+                type="button"
+                className="btn primary"
+                onClick={finish}
+                disabled={needWork}
+                title={needWork ? '先贴一张作品照片，才能收下这颗星' : undefined}
+                data-testid="finish-stage"
+              >
                 收下这颗星
               </button>
             </div>
+            {needWork ? (
+              <p className="epic-work-required">先贴一张作品照片，才能收下这颗星。</p>
+            ) : null}
           </div>
         ) : null}
       </div>

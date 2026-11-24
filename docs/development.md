@@ -34,6 +34,7 @@ npm install
 | `npm run test:all` | 单元测试 + 端到端测试 |
 | `npm run icons` | 根据 SVG 重新生成全部图标尺寸与 ico |
 | `npm run demo:assets` | 驱动真实界面截图并生成 `docs/assets/demo/` 演示 GIF / MP4（需先 build、有图形会话） |
+| `npm run demo:epic` | 只生成三部史诗的 18 段关卡演示，写入 `docs/assets/demo/epic-*`；可用 `-- --only=epic-star-moon` 单独重录（需先 build、有图形会话） |
 | `npm run fetch:ffmpeg` | 下载内置 ffmpeg 到 `resources/ffmpeg`（已存在则跳过） |
 | `npm run pack` | 免安装目录版，输出到 `release/win-unpacked` |
 | `npm run dist` | NSIS 安装包，输出到 `release/` |
@@ -80,14 +81,14 @@ src/
       lib/               日期、勋章、打卡、目标、记账、计时器、示例数据、存储、音效、展示规则
       lib/recorder.ts    屏幕录制状态机、封面生成与录屏地址
       lib/assistant/     智能助手引擎、作品点评、作业 / 上学 / 书桌检查
-      lib/epics/         史诗进度、称号、诗人卡与内容包（packs/poetry.ts、packs/python.ts）
+      lib/epics/         史诗进度、称号、诗人卡与内容包（packs/poetry.ts、packs/star.ts、packs/python.ts）
       lib/db/            Android Capacitor SQLite 驱动与数据库初始化
       components/        今日打卡、计时器、目标、记账、勋章墙、兑换、家长中心、成长看板等
       components/epic/   史诗关卡游戏（拼诗、配画、代码积木、连线等）
       styles.css         设计系统与全部界面样式
 e2e/                      Electron 端到端 UI 测试与 fixtures
 docs/                    项目文档
-docs/assets/demo/        README 演示 GIF 与 MP4
+docs/assets/demo/         README 与史诗文档的演示 GIF / MP4（含 epic-* 18 段关卡演示）
 resources/ffmpeg/        内置 ffmpeg
 resources/go2rtc/        内置 go2rtc
 build/                   图标源文件、NSIS 脚本
@@ -97,7 +98,7 @@ scripts/                 图标生成、ffmpeg 下载、打包后处理、本地
 ## 测试
 
 - **单元测试**：与源码同目录的 `*.test.ts`，覆盖勋章、打卡、目标、记账、计时器、史诗进度、AI 解析、数据库映射等；部分用例会真实读写 SQLite。
-- **端到端测试**：`e2e/` 下使用 Playwright 驱动 Electron，覆盖启动、核心功能、史诗、Python 史诗、智能助手、电视投屏、数据迁移、必打卡等场景。
+- **端到端测试**：`e2e/` 下使用 Playwright 驱动 Electron，覆盖启动、核心功能、古诗词史诗、星空史诗逐关 UI、Python 史诗、智能助手、电视投屏、数据迁移、必打卡等场景。
 - 提交改动前至少运行：
 
 ```bash
@@ -109,7 +110,7 @@ npm test
 
 ## 扩展指南
 
-- **新增史诗**：在 `src/renderer/src/lib/epics/packs/` 新建内容包，按 `EpicPack` 类型填写章节、关卡、称号、收集品与勋章，然后在 `src/renderer/src/lib/epics/index.ts` 的 `EPIC_PACKS` 中注册。
+- **新增史诗**：在 `src/renderer/src/lib/epics/packs/` 新建内容包，按 `EpicPack` 类型填写章节、关卡、称号、收集品与勋章，然后在 `src/renderer/src/lib/epics/index.ts` 的 `EPIC_PACKS` 中注册；同时新增独立文档 `docs/epic-<id>.md`，并更新 `docs/epics.md`、`docs/README.md` 与根 `README.md`。
 - **新增数据表**：在 `src/shared/db/schema.ts` 增加建表语句，并同步 `mappers.ts`、`repository.ts` 与 `src/shared/types.ts`。
 - **新增主进程能力**：在 `src/main/` 实现，通过 `src/preload/index.ts` 暴露方法，并在 `src/shared/types.ts` 声明 `babyAPI`。
 - **新增页面**：孩子端页签在 `App.tsx` 的 `TABS` 注册；家长端页签在 `ParentPanel.tsx` 的 `PANEL_TABS` 注册。

@@ -8,7 +8,9 @@ const PORTRAITS: Record<string, string> = {
   比特: '🤖',
   小括号: '🟢',
   调试怪兽: '👾',
-  产品经理: '🧑‍💼'
+  产品经理: '🧑‍💼',
+  星仔: '⭐',
+  小伽: '🔭'
 }
 
 /** 动画分镜：点击推进字幕，看完全部分镜即通过 */
@@ -59,7 +61,13 @@ export function StoryGame({ spec, onWin, onProgress }: EpicGameProps) {
       <div className={`story-scene story-scene-${sceneIndex % 3}`} data-testid="story-scene">
         <span className="story-scene-name">{scene?.scene}</span>
         <span className="story-scene-deco" aria-hidden="true">
-          {sceneIndex % 3 === 0 ? '🌊' : sceneIndex % 3 === 1 ? '🎤' : '🏆'}
+          {spec.skin === 'star'
+            ? ['🌙', '✳️', '🔭'][sceneIndex % 3]
+            : sceneIndex % 3 === 0
+              ? '🌊'
+              : sceneIndex % 3 === 1
+                ? '🎤'
+                : '🏆'}
         </span>
       </div>
       <div className="story-stage">
@@ -87,7 +95,9 @@ export function StoryGame({ spec, onWin, onProgress }: EpicGameProps) {
       >
         {finished ? '看完了' : '继续'}
       </button>
-      <p className="game-footnote">看完彩排分镜，就可以提交作品啦。</p>
+      <p className="game-footnote">
+        {spec.skin === 'star' ? '看完这段星空分镜，就把故事讲给家人听。' : '看完彩排分镜，就可以提交作品啦。'}
+      </p>
     </div>
   )
 }
