@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useApp } from '../store'
 import { balanceOf, screenVoucherSummary } from '../lib/badges'
-import type { GamePlayMode, RewardType } from '@shared/types'
+import type { GamePlayMode, RewardCategory, RewardType } from '@shared/types'
 import {
   deviceEmoji,
   REWARD_CATEGORIES,
@@ -45,6 +45,7 @@ export default function RewardsPage() {
   const [note, setNote] = useState('')
   const [date, setDate] = useState(todayKey())
   const [rewardId, setRewardId] = useState<string | undefined>(undefined)
+  const [activeCat, setActiveCat] = useState<'all' | RewardCategory>('all')
   const [now, setNow] = useState(Date.now())
 
   useEffect(() => {
@@ -68,6 +69,13 @@ export default function RewardsPage() {
     .filter((award) => monthKey(award.date) === currentMonth)
     .reduce((sum, award) => sum + (award.medals ?? 1), 0)
   const library = data.rewards.filter((item) => !item.archived)
+  const catCounts = useMemo(() => {
+    const counts = { small: 0, medium: 0, large: 0 } as Record<RewardCategory, number>
+    for (const item of library) {
+      counts[item.category ?? rewardCategoryOf(item.cost)] += 1
+    }
+    return counts
+  }, [library])
   const vouchers = screenVoucherSummary(data, activeChild.id)
   const redemptionById = new Map(data.redemptions.map((item) => [item.id, item]))
   const activeTimers = data.timers.filter(
@@ -197,281 +205,353 @@ export default function RewardsPage() {
   }
 
   return (
-    <div className="rewards">
-      <section className="balance-card card">
-        <div className="balance-main">
-          <p className="hero-kicker">
-            {activeChild.avatar} {activeChild.name} 的勋章余额
-          </p>
-          <div className="balance-number">
-            <span className="balance-medal">🏅</span>
-            <strong>{stats.balance}</strong>
-            <span>枚</span>
+    <div className="rewards shop">
+      <header className="shop-header card">
+        <div className="shop-title">
+          <span className="shop-title-emoji" aria-hidden="true">
+            🛒
+          </span>
+          <div>
+            <h2>商店</h2>
+            <p>用攒下的勋章，换一个小心愿吧</p>
           </div>
-          <p className="balance-tip">
-            {stats.balance > 0 ? '和爸爸妈妈商量一下，想要兑换什么奖励呢？' : '勋章不够啦，继续打卡就能攒到新的勋章！'}
-          </p>
         </div>
-        <div className="balance-side">
-          <div className="balance-stat">
-            <span>累计获得</span>
-            <strong>{stats.earned}</strong>
-          </div>
-          <div className="balance-stat">
-            <span>本周获得</span>
-            <strong>{earnedThisWeek}</strong>
-          </div>
-          <div className="balance-stat">
-            <span>本月获得</span>
-            <strong>{earnedThisMonth}</strong>
-          </div>
-          {stats.adjusted !== 0 && (
-            <div className="balance-stat">
-              <span>家长调整</span>
-              <strong className={stats.adjusted > 0 ? 'stat-plus' : 'stat-minus'}>
-                {stats.adjusted > 0 ? `+${stats.adjusted}` : stats.adjusted}
-              </strong>
+        <div className="shop-balance-pill">
+          <span className="sbp-medal" aria-hidden="true">
+            🏅
+          </span>
+          <strong>{stats.balance}</strong>
+          <span>枚可用</span>
+        </div>
+      </header>
+
+      <div className="shop-layout">
+        <aside className="shop-sidebar">
+          <section className="wallet-card card">
+            <p className="wallet-kicker">
+              {activeChild.avatar} {activeChild.name} 的钱包
+            </p>
+            <div className="wallet-number">
+              <span className="wallet-medal" aria-hidden="true">
+                🏅
+              </span>
+              <strong>{stats.balance}</strong>
+              <span>枚</span>
             </div>
-          )}
-          <div className="balance-stat">
-            <span>已经兑换</span>
-            <strong>{stats.spent}</strong>
-          </div>
-          <button type="button" className="btn btn-primary" onClick={openForm}>
-            家长登记兑换
-          </button>
-        </div>
-      </section>
-
-      {gameVouchers.length > 0 && (
-        <section className="section">
-          <div className="section-head">
-            <h3>我的游戏</h3>
-            <p>用勋章换来的游戏时间，玩到时间会自动暂停</p>
-          </div>
-          <div className="voucher-row game-voucher-row">
-            {gameVouchers.map((item) => {
-              const meta = getGameMeta(item.gameId)
-              const isRounds = item.playMode === 'rounds'
-              const roundsLeft = Math.max(
-                0,
-                Math.max(1, item.plays ?? 1) - Math.max(0, item.playsUsed ?? 0)
-              )
-              const runningTimer = isRounds
-                ? undefined
-                : data.timers.find(
-                    (timer) => timer.redemptionId === item.id && timer.status === 'running'
-                  )
-              const started = isRounds ? (item.playsUsed ?? 0) > 0 : item.used === true
-              const detail = isRounds
-                ? `还有 ${roundsLeft} 局`
-                : runningTimer
-                  ? `剩余 ${formatRemaining(timerRemainingMs(runningTimer, now))}`
-                  : `${item.minutes ?? 0} 分钟`
-              return (
-                <article key={item.id} className="voucher-card game-voucher-card">
-                  <span className="voucher-emoji" aria-hidden="true">
-                    {gameEmoji(item.gameId)}
-                  </span>
-                  <div className="voucher-body">
-                    <strong>{item.reward}</strong>
-                    <p>{detail}</p>
-                    <span>{meta?.tagline ?? '内置游戏'}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="history-use"
-                    onClick={() => askPlay(item.id, started)}
-                  >
-                    {started ? '继续玩' : '开始游戏'}
-                  </button>
-                </article>
-              )
-            })}
-          </div>
-        </section>
-      )}
-
-      <section className="section">
-        <div className="section-head">
-          <h3>我的屏幕时间</h3>
-          <p>兑换好的小额度，跟爸爸妈妈说一声就能用一次</p>
-        </div>
-        {activeTimers.length > 0 && (
-          <div className="active-timer-row">
-            {activeTimers.map((timer) => (
-              <article key={timer.id} className="active-timer-card">
-                <span className="voucher-emoji" aria-hidden="true">
-                  {timer.emoji || deviceEmoji(timer.device)}
-                </span>
-                <div className="active-timer-main">
-                  <div className="active-timer-head">
-                    <strong>{timer.title}</strong>
-                    <span className="active-timer-count">
-                      {formatRemaining(timerRemainingMs(timer, now))}
-                    </span>
-                  </div>
-                  <div className="timer-track">
-                    <i style={{ width: `${timerProgress(timer, now)}%` }} />
-                  </div>
-                  <p>
-                    共 {timer.minutes} 分钟 · 快到时间会提醒
-                    {timer.warnedAt ? ' · 已提醒' : ''}
-                  </p>
+            <p className="wallet-tip">
+              {stats.balance > 0 ? '和爸爸妈妈商量一下，想要兑换什么奖励呢？' : '勋章不够啦，继续打卡就能攒到新的勋章！'}
+            </p>
+            <div className="wallet-stats">
+              <div className="wallet-stat">
+                <span>累计获得</span>
+                <strong>{stats.earned}</strong>
+              </div>
+              <div className="wallet-stat">
+                <span>本周</span>
+                <strong>{earnedThisWeek}</strong>
+              </div>
+              <div className="wallet-stat">
+                <span>本月</span>
+                <strong>{earnedThisMonth}</strong>
+              </div>
+              {stats.adjusted !== 0 && (
+                <div className="wallet-stat">
+                  <span>家长调整</span>
+                  <strong className={stats.adjusted > 0 ? 'stat-plus' : 'stat-minus'}>
+                    {stats.adjusted > 0 ? `+${stats.adjusted}` : stats.adjusted}
+                  </strong>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => actions.stopTimer(timer.id)}
-                >
-                  结束
-                </button>
-              </article>
-            ))}
-          </div>
-        )}
-        {vouchers.length === 0 ? (
-          <div className="empty-card">
-            还没有屏幕时间券。攒够勋章后，可以换一次看电视或玩平板的时间哦。
-          </div>
-        ) : (
-          <div className="voucher-row">
-            {vouchers.map((voucher) => (
-              <article key={voucher.device} className="voucher-card">
-                <span className="voucher-emoji" aria-hidden="true">
-                  {deviceEmoji(voucher.device)}
-                </span>
-                <div className="voucher-body">
-                  <strong>{voucher.device}</strong>
-                  <p>
-                    还有 <em>{voucher.count}</em> 次
-                  </p>
-                  <span>一共 {voucher.minutes} 分钟还没用</span>
-                </div>
-                <span className="voucher-stamp">待使用</span>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
+              )}
+              <div className="wallet-stat">
+                <span>已经兑换</span>
+                <strong>{stats.spent}</strong>
+              </div>
+            </div>
+            <button type="button" className="btn btn-primary wallet-register" onClick={openForm}>
+              家长登记兑换
+            </button>
+          </section>
 
-      <section className="section">
-        <div className="section-head">
-          <h3>可以换点什么？</h3>
-          <p>每枚勋章 = 一次心愿的小筹码</p>
-        </div>
-        {redeemBlockedMsg && (
-          <div className="restriction-banner">⏰ {redeemBlockedMsg}</div>
-        )}
-        {library.length === 0 ? (
-          <div className="empty-card">奖励库还是空的，请家长在「家长模式 → 奖励库」里添加。</div>
-        ) : (
-          <div className="reward-groups">
-            {REWARD_CATEGORY_ORDER.map((catKey) => {
-              const cat = REWARD_CATEGORIES[catKey]
-              const items = library
-                .filter((idea) => (idea.category ?? rewardCategoryOf(idea.cost)) === catKey)
-                .sort((a, b) => a.cost - b.cost)
-              if (items.length === 0) return null
-              return (
-                <div key={catKey} className="reward-group">
-                  <div className="reward-group-title">
-                    <span className="reward-group-emoji" aria-hidden="true">
-                      {cat.emoji}
-                    </span>
-                    <strong>{cat.label}</strong>
-                    <small>
-                      {cat.min}
-                      {cat.max === Infinity ? '+' : `-${cat.max}`} 枚
-                    </small>
-                  </div>
-                  <div className="idea-row">
-                    {items.map((idea) => {
-                      const soldOut = isRewardSoldOut(idea, today)
-                      const seasonBlocked = isRewardSeasonBlocked(idea, today)
-                      const dayBlocked = isRewardDayBlocked(idea, data.settings, today)
-                      const blocked = seasonBlocked || dayBlocked
-                      const affordable = stats.balance >= idea.cost
-                      const remaining = getRewardStock(idea, today)
-                      const stockLimited = remaining !== null
-                      const periodLabel = idea.stockReset ? STOCK_RESET_LABEL[idea.stockReset] : ''
-                      const seasonHint = idea.allowedMonths?.length
-                        ? `仅 ${idea.allowedMonths.map((m) => `${m}月`).join('、')}`
-                        : ''
-                      const dayHint =
-                        idea.allowedDays === 'rest'
-                          ? '仅节假日'
-                          : idea.allowedDays === 'weekday'
-                            ? '仅工作日'
-                            : ''
-                      const blockedHint = seasonBlocked
-                        ? seasonHint
-                        : dayBlocked
-                          ? dayHint
-                          : ''
-                      const className = [
-                        'idea-chip',
-                        soldOut ? 'sold-out' : '',
-                        blocked ? 'season-blocked' : '',
-                        !soldOut && !blocked && !affordable ? 'locked' : ''
-                      ]
-                        .filter(Boolean)
-                        .join(' ')
-                      return (
+          <section className="shop-pocket card">
+            <div className="pocket-head">
+              <h3>我的券</h3>
+              <p>换好的额度，跟爸爸妈妈说一声就能用</p>
+            </div>
+
+            {gameVouchers.length > 0 && (
+              <div className="pocket-block">
+                <p className="pocket-label">🎮 我的游戏</p>
+                <div className="voucher-row game-voucher-row">
+                  {gameVouchers.map((item) => {
+                    const meta = getGameMeta(item.gameId)
+                    const isRounds = item.playMode === 'rounds'
+                    const roundsLeft = Math.max(
+                      0,
+                      Math.max(1, item.plays ?? 1) - Math.max(0, item.playsUsed ?? 0)
+                    )
+                    const runningTimer = isRounds
+                      ? undefined
+                      : data.timers.find(
+                          (timer) => timer.redemptionId === item.id && timer.status === 'running'
+                        )
+                    const started = isRounds ? (item.playsUsed ?? 0) > 0 : item.used === true
+                    const detail = isRounds
+                      ? `还有 ${roundsLeft} 局`
+                      : runningTimer
+                        ? `剩余 ${formatRemaining(timerRemainingMs(runningTimer, now))}`
+                        : `${item.minutes ?? 0} 分钟`
+                    return (
+                      <article key={item.id} className="voucher-card game-voucher-card">
+                        <span className="voucher-emoji" aria-hidden="true">
+                          {gameEmoji(item.gameId)}
+                        </span>
+                        <div className="voucher-body">
+                          <strong>{item.reward}</strong>
+                          <p>{detail}</p>
+                          <span>{meta?.tagline ?? '内置游戏'}</span>
+                        </div>
                         <button
-                          key={idea.id}
                           type="button"
-                          data-testid={`redeem-${idea.id}`}
-                          className={className}
-                          disabled={soldOut || blocked}
-                          onClick={() => {
-                            if (soldOut || blocked) return
-                            pickReward(idea)
-                          }}
+                          className="history-use"
+                          onClick={() => askPlay(item.id, started)}
                         >
-                          <span className="idea-label">
-                            <span className="idea-emoji" aria-hidden="true">
-                              {idea.emoji}
-                            </span>
-                            {idea.name}
-                            {idea.type === 'screen' && (
-                              <small>
-                                {idea.device} {idea.minutes} 分钟
-                              </small>
-                            )}
-                            {idea.type === 'game' && <small>{gameRewardSummary(idea)}</small>}
-                          </span>
-                          <span className="idea-meta">
-                            {blocked ? (
-                              <em className="idea-state sold-out-tag">{blockedHint}开放</em>
-                            ) : soldOut ? (
-                              <em className="idea-state sold-out-tag">
-                                {periodLabel ? `${periodLabel}已兑完` : '已兑完'}
-                              </em>
-                            ) : !affordable ? (
-                              <em className="idea-state locked-tag">还差 {idea.cost - stats.balance} 枚</em>
-                            ) : (
-                              <em>🏅 {idea.cost}</em>
-                            )}
-                            {stockLimited && !soldOut && !blocked && remaining !== null && (
-                              <span className="stock-badge">
-                                {periodLabel ? `${periodLabel}剩 ` : '剩 '}
-                                {remaining}
-                              </span>
-                            )}
-                          </span>
+                          {started ? '继续玩' : '开始游戏'}
                         </button>
-                      )
-                    })}
-                  </div>
+                      </article>
+                    )
+                  })}
                 </div>
-              )
-            })}
-          </div>
-        )}
-      </section>
+              </div>
+            )}
 
-      <section className="section">
+            {activeTimers.length > 0 && (
+              <div className="pocket-block">
+                <p className="pocket-label">⏳ 计时中</p>
+                <div className="active-timer-row">
+                  {activeTimers.map((timer) => (
+                    <article key={timer.id} className="active-timer-card">
+                      <span className="voucher-emoji" aria-hidden="true">
+                        {timer.emoji || deviceEmoji(timer.device)}
+                      </span>
+                      <div className="active-timer-main">
+                        <div className="active-timer-head">
+                          <strong>{timer.title}</strong>
+                          <span className="active-timer-count">
+                            {formatRemaining(timerRemainingMs(timer, now))}
+                          </span>
+                        </div>
+                        <div className="timer-track">
+                          <i style={{ width: `${timerProgress(timer, now)}%` }} />
+                        </div>
+                        <p>
+                          共 {timer.minutes} 分钟 · 快到时间会提醒
+                          {timer.warnedAt ? ' · 已提醒' : ''}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => actions.stopTimer(timer.id)}
+                      >
+                        结束
+                      </button>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {vouchers.length > 0 && (
+              <div className="pocket-block">
+                <p className="pocket-label">🎟️ 待使用</p>
+                <div className="voucher-row">
+                  {vouchers.map((voucher) => (
+                    <article key={voucher.device} className="voucher-card">
+                      <span className="voucher-emoji" aria-hidden="true">
+                        {deviceEmoji(voucher.device)}
+                      </span>
+                      <div className="voucher-body">
+                        <strong>{voucher.device}</strong>
+                        <p>
+                          还有 <em>{voucher.count}</em> 次
+                        </p>
+                        <span>一共 {voucher.minutes} 分钟还没用</span>
+                      </div>
+                      <span className="voucher-stamp">待使用</span>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {gameVouchers.length === 0 && activeTimers.length === 0 && vouchers.length === 0 && (
+              <div className="pocket-empty">
+                还没有券。去货架挑一个喜欢的，攒够勋章就能换啦。
+              </div>
+            )}
+          </section>
+        </aside>
+
+        <main className="shop-main">
+          <section className="shop-shelf card">
+            <div className="shop-shelf-head">
+              <div>
+                <h3>商店货架</h3>
+                <p>每枚勋章 = 一次心愿的小筹码</p>
+              </div>
+            </div>
+
+            <div className="shop-filters" role="tablist" aria-label="奖励分类">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeCat === 'all'}
+                className={`shop-filter ${activeCat === 'all' ? 'active' : ''}`}
+                onClick={() => setActiveCat('all')}
+              >
+                全部<em>{library.length}</em>
+              </button>
+              {REWARD_CATEGORY_ORDER.map((catKey) => {
+                const cat = REWARD_CATEGORIES[catKey]
+                const count = catCounts[catKey]
+                return (
+                  <button
+                    key={catKey}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeCat === catKey}
+                    className={`shop-filter tone-${cat.color} ${activeCat === catKey ? 'active' : ''}`}
+                    onClick={() => setActiveCat(catKey)}
+                  >
+                    <span aria-hidden="true">{cat.emoji}</span>
+                    {cat.label}
+                    <em>{count}</em>
+                  </button>
+                )
+              })}
+            </div>
+
+            {redeemBlockedMsg && <div className="restriction-banner">⏰ {redeemBlockedMsg}</div>}
+
+            {library.length === 0 ? (
+              <div className="empty-card">奖励库还是空的，请家长在「家长模式 → 奖励库」里添加。</div>
+            ) : (
+              <div className="shop-groups">
+                {REWARD_CATEGORY_ORDER.map((catKey) => {
+                  if (activeCat !== 'all' && activeCat !== catKey) return null
+                  const cat = REWARD_CATEGORIES[catKey]
+                  const items = library
+                    .filter((idea) => (idea.category ?? rewardCategoryOf(idea.cost)) === catKey)
+                    .sort((a, b) => a.cost - b.cost)
+                  if (items.length === 0) return null
+                  return (
+                    <div key={catKey} className="shop-group">
+                      {activeCat === 'all' && (
+                        <div className="shop-group-title">
+                          <span className="shop-group-emoji" aria-hidden="true">
+                            {cat.emoji}
+                          </span>
+                          <strong>{cat.label}</strong>
+                          <small>
+                            {cat.min}
+                            {cat.max === Infinity ? '+' : `-${cat.max}`} 枚
+                          </small>
+                        </div>
+                      )}
+                      <div className="shop-grid">
+                        {items.map((idea) => {
+                          const soldOut = isRewardSoldOut(idea, today)
+                          const seasonBlocked = isRewardSeasonBlocked(idea, today)
+                          const dayBlocked = isRewardDayBlocked(idea, data.settings, today)
+                          const blocked = seasonBlocked || dayBlocked
+                          const affordable = stats.balance >= idea.cost
+                          const remaining = getRewardStock(idea, today)
+                          const stockLimited = remaining !== null
+                          const periodLabel = idea.stockReset ? STOCK_RESET_LABEL[idea.stockReset] : ''
+                          const seasonHint = idea.allowedMonths?.length
+                            ? `仅 ${idea.allowedMonths.map((m) => `${m}月`).join('、')}`
+                            : ''
+                          const dayHint =
+                            idea.allowedDays === 'rest'
+                              ? '仅节假日'
+                              : idea.allowedDays === 'weekday'
+                                ? '仅工作日'
+                                : ''
+                          const blockedHint = seasonBlocked
+                            ? seasonHint
+                            : dayBlocked
+                              ? dayHint
+                              : ''
+                          const itemCat = idea.category ?? rewardCategoryOf(idea.cost)
+                          const className = [
+                            'shop-item',
+                            `tone-${REWARD_CATEGORIES[itemCat].color}`,
+                            soldOut ? 'sold-out' : '',
+                            blocked ? 'season-blocked' : '',
+                            !soldOut && !blocked && !affordable ? 'locked' : ''
+                          ]
+                            .filter(Boolean)
+                            .join(' ')
+                          const subtitle =
+                            idea.type === 'screen'
+                              ? `${idea.device} ${idea.minutes} 分钟`
+                              : idea.type === 'game'
+                                ? gameRewardSummary(idea)
+                                : REWARD_CATEGORIES[itemCat].label
+                          return (
+                            <button
+                              key={idea.id}
+                              type="button"
+                              data-testid={`redeem-${idea.id}`}
+                              className={className}
+                              disabled={soldOut || blocked}
+                              onClick={() => {
+                                if (soldOut || blocked) return
+                                pickReward(idea)
+                              }}
+                            >
+                              <div className="shop-item-top">
+                                <span className="shop-item-emoji" aria-hidden="true">
+                                  {idea.emoji}
+                                </span>
+                                <span className="shop-item-tag">
+                                  {blocked ? (
+                                    <em className="tag-state">{blockedHint}开放</em>
+                                  ) : soldOut ? (
+                                    <em className="tag-state">
+                                      {periodLabel ? `${periodLabel}已兑完` : '已兑完'}
+                                    </em>
+                                  ) : !affordable ? (
+                                    <em className="tag-state">还差 {idea.cost - stats.balance} 枚</em>
+                                  ) : (
+                                    <em className="tag-price">🏅 {idea.cost}</em>
+                                  )}
+                                </span>
+                              </div>
+                              <div className="shop-item-body">
+                                <strong>{idea.name}</strong>
+                                <small>{subtitle}</small>
+                              </div>
+                              {stockLimited && !soldOut && !blocked && remaining !== null && (
+                                <span className="shop-item-stock">
+                                  {periodLabel ? `${periodLabel}剩 ` : '剩 '}
+                                  {remaining}
+                                </span>
+                              )}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+        </main>
+      </div>
+
+      <section className="section shop-history">
         <div className="section-head">
           <h3>兑换记录</h3>
           <p>共 {history.length} 次心愿达成</p>
