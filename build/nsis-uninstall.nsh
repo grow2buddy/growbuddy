@@ -5,10 +5,16 @@
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "GrowBuddy"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "BaobeiKuaiZhangDa"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "BaobeiKuaiZhangDa"
-  ; 清理启用摄像头时添加的 go2rtc 防火墙规则（需要提权）
-  ExecShell "runas" "$SYSDIR\cmd.exe" '/c netsh advfirewall firewall delete rule name="GrowBuddy go2rtc" >nul 2>&1' SW_HIDE
-  ; 清理电视投屏服务的放行规则
-  ExecShell "runas" "$SYSDIR\cmd.exe" '/c netsh advfirewall firewall delete rule name="GrowBuddy TV Cast" >nul 2>&1' SW_HIDE
+  ; 清理摄像头 / 电视投屏的防火墙规则。
+  ; 这里刻意不使用 runas 提权：卸载（以及升级时自动调用旧版卸载器）都会触发 UAC，
+  ; 一旦家长拒绝或没注意到弹窗，卸载流程就会被卡住。
+  ; 卸载器以当前用户权限运行，无管理员权限时 netsh 会静默失败；
+  ; 规则对已卸载的应用没有实际影响（go2rtc 规则绑定程序路径、投屏端口无监听），
+  ; 重装后规则依然可复用。
+  nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="GrowBuddy go2rtc"'
+  Pop $0
+  nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="GrowBuddy TV Cast"'
+  Pop $0
 !macroend
 
 ; 防火墙放行不再放在安装阶段，避免安装时突然弹出 UAC。
