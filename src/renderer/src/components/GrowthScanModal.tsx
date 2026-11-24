@@ -3,7 +3,8 @@ import type { GrowthMeasurement, GrowthMoment, GrowthMomentKind, WorkImage } fro
 import { useApp } from '../store'
 import { allMetrics, GROWTH_MOMENT_KINDS, GROWTH_MOMENT_KIND_ORDER } from '../lib/growth'
 import { recognizeGrowthPhoto, type GrowthRecognition } from '../lib/growthRecognize'
-import { prepareImage, autoCropImage, persistWorkImage, type PreparedImage } from '../lib/image'
+import { autoCropImage, enhanceImage } from '../lib/imaging'
+import { prepareImage, persistWorkImage, type PreparedImage } from '../lib/image'
 import { nowISO, todayKey, uid } from '../lib/date'
 import CameraCapture from './CameraCapture'
 import Modal from './Modal'
@@ -37,7 +38,7 @@ export default function GrowthScanModal({
   const [preview, setPreview] = useState<PreparedImage | null>(null)
   const [rawPreview, setRawPreview] = useState<PreparedImage | null>(null)
   const [autoCrop, setAutoCrop] = useState(true)
-  const [cropping, setCropping] = useState(false)
+  const [processing, setProcessing] = useState<'crop' | 'enhance' | ''>('')
   const [cropApplied, setCropApplied] = useState(false)
   const [image, setImage] = useState<WorkImage | null>(null)
   const [result, setResult] = useState<GrowthRecognition | null>(null)
@@ -105,20 +106,32 @@ export default function GrowthScanModal({
     setRows([{ metricId: 'height', value: '', date: todayKey(), checked: false }])
   }
 
+  const processPhoto = async (
+    raw: PreparedImage,
+    cropEnabled: boolean
+  ): Promise<{ image: PreparedImage; cropped: boolean }> => {
+    let next = raw
+    let cropped = false
+    if (cropEnabled) {
+      setProcessing('crop')
+      const result = await autoCropImage(raw)
+      next = result.image
+      cropped = result.applied
+    }
+    setProcessing('enhance')
+    next = await enhanceImage(next, 'document')
+    setProcessing('')
+    return { image: next, cropped }
+  }
+
   const loadPhoto = async (prepared: PreparedImage) => {
     setRawPreview(prepared)
     setCropApplied(false)
     setPreview(prepared)
     setBusy(true)
-    let next = prepared
-    if (autoCrop) {
-      setCropping(true)
-      const cropped = await autoCropImage(prepared)
-      setCropping(false)
-      next = cropped.image
-      setCropApplied(cropped.applied)
-      setPreview(next)
-    }
+    const { image: next, cropped } = await processPhoto(prepared, autoCrop)
+    setCropApplied(cropped)
+    setPreview(next)
     await recognize(next, hint)
   }
 
@@ -130,17 +143,9 @@ export default function GrowthScanModal({
       if (!image.path.startsWith('data:')) void window.babyAPI?.deleteWorkImage(image.path)
       setImage(null)
     }
-    let target = rawPreview
-    if (next) {
-      setCropping(true)
-      const cropped = await autoCropImage(rawPreview)
-      setCropping(false)
-      target = cropped.image
-      setCropApplied(cropped.applied)
-    } else {
-      setCropApplied(false)
-    }
-    setPreview(target)
+    const processed = await processPhoto(rawPreview, next)
+    setCropApplied(processed.cropped)
+    setPreview(processed.image)
   }
 
   const pickFiles = async (files: File[]) => {
@@ -407,9 +412,13 @@ export default function GrowthScanModal({
               ))}
             </div>
 
-            {(busy || cropping) && (
+            {(busy || processing) && (
               <p className="growth-scan-status">
-                {cropping ? '正在自动裁边…' : '小芽正在看照片…'}
+                {processing === 'crop'
+                  ? '正在自动裁边…'
+                  : processing === 'enhance'
+                    ? '正在优化照片…'
+                    : '小芽正在看照片…'}
               </p>
             )}
             {error && <p className="form-error">{error}</p>}
@@ -600,6 +609,7 @@ export default function GrowthScanModal({
         <CameraCapture
           title="拍下要记录的成长"
           hint="把身高尺、视力单或奖状放正，光线亮一点"
+          guide="document"
           onClose={() => setCameraOpen(false)}
           onCapture={(captured) => {
             setCameraOpen(false)

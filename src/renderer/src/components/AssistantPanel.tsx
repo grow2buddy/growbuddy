@@ -23,6 +23,8 @@ import { taskScheduleLabel, taskStepsForDate } from '@shared/ai/task'
 import { addDays } from '@shared/ai/time'
 import { isDesktop } from '../lib/storage'
 import { todayKey, uid } from '../lib/date'
+import { enhanceImage } from '../lib/imaging'
+import { prepareImage } from '../lib/image'
 import {
   USAGE_RANGES,
   formatTokens,
@@ -567,17 +569,16 @@ export default function AssistantPanel() {
 
   const pickHomeworkImages = async (files: FileList | null): Promise<void> => {
     if (!files || files.length === 0) return
-    const urls: string[] = []
-    for (const file of Array.from(files).slice(0, 2)) {
-      const url = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result ?? ''))
-        reader.onerror = () => reject(reader.error)
-        reader.readAsDataURL(file)
-      })
-      if (url) urls.push(url)
+    try {
+      const images: string[] = []
+      for (const file of Array.from(files).slice(0, 2)) {
+        const prepared = await enhanceImage(await prepareImage(file), 'document')
+        images.push(prepared.dataUrl)
+      }
+      setHomework((draft) => ({ ...draft, images }))
+    } catch (error) {
+      setToolMsg(error instanceof Error ? error.message : '图片处理失败，请换一张试试')
     }
-    setHomework((draft) => ({ ...draft, images: urls }))
   }
 
   const runHomework = async (): Promise<void> => {
@@ -2254,6 +2255,8 @@ export default function AssistantPanel() {
         <CameraCapture
           title="拍下作业照片"
           hint="把作业本放平、光线亮一点，字迹拍清楚再保存"
+          guide="document"
+          enhance="document"
           onClose={() => setHomeworkCameraOpen(false)}
           onCapture={(image) => {
             setHomework((draft) => ({

@@ -82,6 +82,7 @@ import { dailySummaryOf } from '../lib/daily'
 import { EPIC_PACKS } from '../lib/epics'
 import { epicMedalsEarned, getEnrollment, recordsOf } from '../lib/epics/progress'
 import { workImageSrc, prepareImage, persistChildPhoto, childPhotoSrc } from '../lib/image'
+import { enhanceImage, framePortrait } from '../lib/imaging'
 import { formatRemaining, isTimerEnded, timerRemainingMs } from '../lib/timer'
 import { isDesktop } from '../lib/storage'
 import { isAndroid } from '../lib/native'
@@ -780,7 +781,9 @@ export default function ParentPanel({
   const handleChildPhotoFile = async (file: File) => {
     try {
       const prepared = await prepareImage(file)
-      setChildDraft((draft) => (draft ? { ...draft, photo: prepared.dataUrl } : draft))
+      const enhanced = await enhanceImage(prepared, 'photo')
+      const framed = await framePortrait(enhanced)
+      setChildDraft((draft) => (draft ? { ...draft, photo: framed.dataUrl } : draft))
     } catch (error) {
       actions.showToast(error instanceof Error ? error.message : '图片处理失败，请换一张试试')
     }
@@ -4330,9 +4333,11 @@ export default function ParentPanel({
         <CameraCapture
           title="给孩子拍照"
           hint="让孩子正对镜头，光线亮一点，拍清楚再保存"
+          enhance="photo"
           onClose={() => setPhotoCameraOpen(false)}
           onCapture={async (image) => {
-            setChildDraft((draft) => (draft ? { ...draft, photo: image.dataUrl } : draft))
+            const framed = await framePortrait(image)
+            setChildDraft((draft) => (draft ? { ...draft, photo: framed.dataUrl } : draft))
             setPhotoCameraOpen(false)
           }}
         />

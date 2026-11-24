@@ -377,6 +377,8 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
         <CameraCapture
           title="拍下作品照片"
           hint="把作品放正、光线亮一点，拍清楚再保存"
+          guide="document"
+          enhance="artwork"
           onClose={() => setCameraOpen(false)}
           onCapture={async (image) => {
             setCameraOpen(false)

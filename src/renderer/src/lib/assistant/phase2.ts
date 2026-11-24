@@ -18,6 +18,7 @@ import {
 } from '@shared/ai/phase2'
 import { dateKey } from '@shared/ai/time'
 import { nowISO, uid } from '../date'
+import { assessDataUrl, assessImage, enhanceDataUrl } from '../imaging'
 import { aiAvailable } from './engine'
 
 export {
@@ -84,6 +85,15 @@ export async function requestHomeworkReview(
   if ((input.imageDataUrls?.length ?? 0) > 0) {
     if (!data.settings.assistant.allowImageToCloud) {
       return { ok: false, error: '请先在小芽助手 → 模型 → 隐私设置中开启「图片上送」' }
+    }
+    for (const dataUrl of (input.imageDataUrls ?? []).slice(0, 2)) {
+      const quality = await assessDataUrl(dataUrl)
+      if (quality.issues.includes('dark')) {
+        return { ok: false, error: '照片偏暗，换到亮一点的地方重拍再检查' }
+      }
+      if (quality.issues.includes('blurry')) {
+        return { ok: false, error: '照片有点模糊，对焦清楚后再检查' }
+      }
     }
     for (const dataUrl of (input.imageDataUrls ?? []).slice(0, 2)) {
       const saved = await api.saveWorkImage(dataUrl)
@@ -169,6 +179,21 @@ export async function requestDeskCheck(
     return { ok: false, error: capture.error || '摄像头抓帧失败' }
   }
 
+  let imagePath = capture.path
+  let temporaryPath: string | undefined
+  if (capture.preview) {
+    const enhanced = await enhanceDataUrl(capture.preview, 'photo')
+    const quality = await assessImage(enhanced)
+    if (quality.issues.includes('dark') || quality.issues.includes('blurry')) {
+      return { ok: false, error: '书桌画面偏暗或模糊，请调整摄像头或光线后再试' }
+    }
+    const saved = await api.saveWorkImage(enhanced.dataUrl)
+    if (saved?.path) {
+      temporaryPath = saved.path
+      imagePath = saved.path
+    }
+  }
+
   const childId: string | null = currentChildId(data) || null
   const profile = buildChildProfileContext(data, childId ?? '', '书桌检查')
   const messages = buildDeskCheckMessages({
@@ -180,7 +205,7 @@ export async function requestDeskCheck(
   try {
     const result = await api.aiChat({
       messages,
-      imagePaths: [capture.path],
+      imagePaths: [imagePath],
       maxTokens: data.settings.ai.maxTokens
     })
     if (!result.ok || !result.text) {
@@ -206,6 +231,8 @@ export async function requestDeskCheck(
     return { ok: true, insight }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'AI 调用失败' }
+  } finally {
+    if (temporaryPath) void api.deleteWorkImage?.(temporaryPath)
   }
 }
 

@@ -12,6 +12,9 @@ export default defineConfig({
     }
   },
   plugins: [react()],
+  worker: {
+    format: 'es'
+  },
   server: {
     port: 5180,
     strictPort: true
