@@ -349,7 +349,10 @@ export function CodeBlocksGame({ spec, onWin, onProgress, onWork, onCode }: Epic
           move: { scrollbars: true, drag: true, wheel: true }
         })
         workspaceRef.current = workspace
-        for (const name of vars) workspace.createVariable(name)
+        for (const name of vars) {
+          if (typeof workspace.createVariable === 'function') workspace.createVariable(name)
+          else workspace.getVariableMap().createVariable(name)
+        }
         const refresh = () => setCode(python.pythonGenerator.workspaceToCode(workspace).trim())
         workspace.addChangeListener((event: any) => {
           if (event.isUiEvent) return
@@ -358,7 +361,8 @@ export function CodeBlocksGame({ spec, onWin, onProgress, onWork, onCode }: Epic
         refresh()
         setReady(true)
         window.setTimeout(() => Blockly.svgResize(workspace), 60)
-      } catch {
+      } catch (error) {
+        console.error('[epic-code] Blockly 初始化失败', error)
         if (!disposed) setLoadError('代码工具还没通电，退出重进一次就好。')
       }
     }

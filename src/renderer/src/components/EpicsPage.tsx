@@ -107,7 +107,7 @@ export function EpicsPage() {
 
   if (!enrollment) {
     return (
-      <div className="page epics-page">
+      <div className={`page epics-page skin-${PACK.skin}`}>
         {packSwitch}
         <section className="epic-hero" data-testid="epic-hero">
           <div className="epic-hero-emoji">{PACK.emoji}</div>
@@ -146,9 +146,12 @@ export function EpicsPage() {
   }
 
   const finished = epicDone(PACK, displayBand, completed)
+  const collectibles = PACK.collectibles ?? []
+  const ownedCollectibles = new Set(enrollment.collectibles ?? [])
+  const ownedCount = collectibles.filter((item) => ownedCollectibles.has(item.id)).length
 
   return (
-    <div className="page epics-page">
+    <div className={`page epics-page skin-${PACK.skin}`}>
       {packSwitch}
       <header className="epic-head">
         <div className="epic-head-main">
@@ -286,7 +289,9 @@ export function EpicsPage() {
                           ? '支线'
                           : stage.kind === 'fusion'
                             ? '融合章'
-                            : TEMPLATE_LABELS[stage.game.template] ?? '小关卡'}
+                            : stage.game.data.starMap
+                              ? '星座连线'
+                              : TEMPLATE_LABELS[stage.game.template] ?? '小关卡'}
                     </span>
                   </button>
                 )
@@ -295,6 +300,39 @@ export function EpicsPage() {
           </section>
         ))}
       </div>
+
+      {collectibles.length > 0 ? (
+        <section className="epic-collection" data-testid="epic-collection">
+          <header className="epic-collection-head">
+            <div>
+              <strong>{PACK.skin === 'star' ? '星图收集册' : '收集册'}</strong>
+              <span>每完成一关，就会点亮一件收集品</span>
+            </div>
+            <span className="epic-collection-count">
+              {ownedCount} / {collectibles.length}
+            </span>
+          </header>
+          <div className="epic-collection-grid">
+            {collectibles.map((item) => {
+              const owned = ownedCollectibles.has(item.id)
+              return (
+                <article
+                  key={item.id}
+                  className={`epic-collectible${owned ? ' is-owned' : ''}`}
+                  title={item.hint}
+                  data-testid={`collectible-${item.id}`}
+                >
+                  <span className="epic-collectible-emoji" aria-hidden="true">
+                    {owned ? item.emoji : '❔'}
+                  </span>
+                  <strong>{owned ? item.name : '未点亮'}</strong>
+                  {item.hint ? <span className="epic-collectible-hint">{item.hint}</span> : null}
+                </article>
+              )
+            })}
+          </div>
+        </section>
+      ) : null}
 
       {playing ? (
         <EpicStageModal pack={PACK} stage={playing} band={displayBand} onClose={() => setPlaying(null)} />

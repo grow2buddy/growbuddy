@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { EpicGameData, EpicGameSpec, EpicHotspot, EpicPiece, EpicSlot } from '@shared/epic'
+import type {
+  EpicGameData,
+  EpicGameSpec,
+  EpicHotspot,
+  EpicLaunchWindow,
+  EpicPiece,
+  EpicSlot
+} from '@shared/epic'
 import type { WorkImage } from '@shared/types'
 import { prepareImage, persistWorkImage } from '../../lib/image'
 import { playEpicPlaceSound, playEpicRetrySound, playEpicSuccessSound } from '../../lib/sound'
@@ -51,19 +58,25 @@ function useWinOnce(onWin: (stats?: Record<string, number>) => void) {
 export function AssembleGame({ spec, showPinyin, rate, onWin, onProgress }: EpicGameProps) {
   const slots = spec.data.slots ?? []
   const pieces = useMemo(() => seededShuffle(spec.data.pieces ?? [], 11), [spec.data.pieces])
+  const launch = spec.data.launchWindow
   const [placed, setPlaced] = useState<Record<string, string>>({})
   const [selected, setSelected] = useState<string | null>(null)
   const [shake, setShake] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
+  const [windowValue, setWindowValue] = useState(() => launch?.value ?? 0)
   const win = useWinOnce(onWin)
 
   const pieceMap = useMemo(() => new Map(pieces.map((piece) => [piece.id, piece])), [pieces])
+  const allPlaced = slots.length > 0 && Object.keys(placed).length === slots.length
+  const windowReady =
+    !launch || (windowValue >= launch.target[0] && windowValue <= launch.target[1])
 
   useEffect(() => {
-    const done = Object.keys(placed).length
-    onProgress?.(done, slots.length)
-    if (slots.length > 0 && done === slots.length) win({ placed: done })
-  }, [placed, slots.length, onProgress, win])
+    const total = slots.length + (launch ? 1 : 0)
+    const done = Object.keys(placed).length + (launch && windowReady ? 1 : 0)
+    onProgress?.(done, total)
+    if (allPlaced && windowReady) win({ placed: slots.length, window: windowValue })
+  }, [placed, slots.length, launch, allPlaced, windowReady, windowValue, onProgress, win])
 
   function remove(slotId: string) {
     setPlaced((current) => {
@@ -114,12 +127,14 @@ export function AssembleGame({ spec, showPinyin, rate, onWin, onProgress }: Epic
                 setOver(null)
               }}
               data-testid={`slot-${slot.id}`}
-              aria-label={piece ? `${piece.label}，点一下取下` : `第 ${index + 1} 个空位`}
+              aria-label={piece ? `${piece.label}，点一下取下` : slot.label ?? `第 ${index + 1} 个空位`}
             >
               {piece ? (
                 <span className="assemble-piece-text">{piece.label}</span>
               ) : (
-                <span className="assemble-slot-empty">第 {index + 1} 句</span>
+                <span className="assemble-slot-empty">
+                  {spec.data.poem ? `第 ${index + 1} 句` : slot.label ?? `第 ${index + 1} 格`}
+                </span>
               )}
             </button>
           )
@@ -146,12 +161,101 @@ export function AssembleGame({ spec, showPinyin, rate, onWin, onProgress }: Epic
         ))}
       </div>
       <p className="game-footnote">
-        {remaining.length > 0 ? '点一句诗再点空位，也可以直接拖进去。' : '四句都归位了，读一遍再收星。'}
+        {remaining.length > 0
+          ? spec.data.poem
+            ? '点一句诗再点空位，也可以直接拖进去。'
+            : '点一块部件再点空位，也可以直接拖进去。'
+          : spec.data.poem
+            ? '四句都归位了，读一遍再收星。'
+            : '全部归位了，看看它组装好的样子。'}
       </p>
+      {launch && allPlaced ? (
+        <LaunchWindowPanel
+          launch={launch}
+          value={windowValue}
+          ready={windowReady}
+          onChange={setWindowValue}
+        />
+      ) : null}
       {spec.data.poem ? (
         <PoemPanel poem={spec.data.poem} showPinyin={showPinyin} rate={rate} compact />
       ) : null}
     </div>
+  )
+}
+
+function LaunchWindowPanel({
+  launch,
+  value,
+  ready,
+  onChange
+}: {
+  launch: EpicLaunchWindow
+  value: number
+  ready: boolean
+  onChange: (value: number) => void
+}) {
+  const span = Math.max(1, launch.max - launch.min)
+  const marsAngle = ((value - launch.min) / span) * Math.PI * 2
+  const earth = { x: 178, y: 88 }
+  const mars = { x: 130 + Math.cos(marsAngle) * 84, y: 88 + Math.sin(marsAngle) * 50 }
+
+  return (
+    <section className={`launch-panel${ready ? ' is-ready' : ''}`} data-testid="launch-panel">
+      <svg viewBox="0 0 260 176" className="launch-orbit" role="img" aria-label="发射窗口轨道">
+        <defs>
+          <radialGradient id="launch-sun" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#fff3c4" />
+            <stop offset="100%" stopColor="#ffb347" />
+          </radialGradient>
+        </defs>
+        <circle cx="130" cy="88" r="46" fill="none" stroke="rgba(159,196,255,0.28)" strokeDasharray="4 5" />
+        <circle cx="130" cy="88" r="76" fill="none" stroke="rgba(255,179,71,0.28)" strokeDasharray="4 5" />
+        <circle cx="130" cy="88" r="12" fill="url(#launch-sun)" />
+        <circle cx={earth.x} cy={earth.y} r="7" fill="#7fc4ff" />
+        <circle cx={mars.x} cy={mars.y} r="6" fill="#ff8f6b" />
+        {ready ? (
+          <path
+            d={`M ${earth.x} ${earth.y} Q 150 26 ${mars.x} ${mars.y}`}
+            fill="none"
+            stroke="#ffd27a"
+            strokeWidth="2"
+            strokeDasharray="6 5"
+          />
+        ) : null}
+        <text x={earth.x} y={earth.y + 18} className="launch-orbit-label">
+          地球
+        </text>
+        <text x={mars.x} y={mars.y - 12} className="launch-orbit-label">
+          火星
+        </text>
+      </svg>
+      <label className="sim-control">
+        <span>
+          {launch.label}
+          <em>
+            {value}
+            {launch.unit ?? ''}
+          </em>
+        </span>
+        <input
+          type="range"
+          min={launch.min}
+          max={launch.max}
+          step={launch.step}
+          value={value}
+          onChange={(event) => onChange(Number(event.target.value))}
+          data-testid="launch-window"
+        />
+        <small className="sim-target">
+          目标 {launch.target[0]}–{launch.target[1]}
+          {launch.unit ?? ''}
+        </small>
+      </label>
+      <p className="launch-note">
+        {ready ? '转移轨道对齐啦，探测器可以出发了！' : launch.hint ?? '再调一调发射窗口。'}
+      </p>
+    </section>
   )
 }
 
@@ -326,7 +430,13 @@ export function SortLineGame({ spec, onWin, onProgress }: EpicGameProps) {
         ))}
       </div>
       <p className="game-footnote">
-        {remaining.length > 0 ? '按诗句出现的顺序，把卡片拖到对应的位置。' : '顺序排好了，从头读一遍。'}
+        {remaining.length > 0
+          ? spec.data.poem
+            ? '按诗句出现的顺序，把卡片拖到对应的位置。'
+            : '按正确的先后顺序，把卡片拖到对应的位置。'
+          : spec.data.poem
+            ? '顺序排好了，从头读一遍。'
+            : '顺序排好了，检查一遍再收星。'}
       </p>
     </div>
   )
@@ -449,6 +559,7 @@ export function GroupBoardGame({ spec, onWin, onProgress }: EpicGameProps) {
 export function BuildMapGame({ spec, onWin, onProgress }: EpicGameProps) {
   const slots = spec.data.slots ?? []
   const total = typeof spec.data.cells === 'number' ? spec.data.cells : slots.length
+  const noun = String(spec.data.buildNoun ?? '地标')
   const pieces = useMemo(() => seededShuffle(spec.data.pieces ?? [], 41), [spec.data.pieces])
   const [placed, setPlaced] = useState<Record<string, string>>({})
   const [selected, setSelected] = useState<string | null>(null)
@@ -555,7 +666,9 @@ export function BuildMapGame({ spec, onWin, onProgress }: EpicGameProps) {
         ))}
       </div>
       <p className="game-footnote">
-        {remaining.length > 0 ? '把地标拖进虚线框，也可以先点地标再点框。' : '地标都回家了。'}
+        {remaining.length > 0
+          ? `把${noun}拖进虚线框，也可以先点${noun}再点框。`
+          : `${noun}都就位了。`}
       </p>
     </div>
   )
@@ -609,20 +722,27 @@ export function FindHiddenGame({ spec, onWin, onProgress }: EpicGameProps) {
     )
   }
 
+  const isSpace = spec.data.scene === 'space'
   const footnote =
     found.length < hotspots.length
       ? `${
           isCodeHunt
             ? '点出代码里写错的 3 处'
-            : spec.data.scene === 'code'
-              ? '找出藏在代码里的宝箱'
-              : '点亮画面里藏着的诗眼'
+            : isSpace
+              ? '在深空里找出藏着的天体'
+              : spec.data.scene === 'code'
+                ? '找出藏在代码里的宝箱'
+                : '点亮画面里藏着的诗眼'
         } · 已找到 ${found.length} / ${hotspots.length} 处`
       : `已经找到 ${found.length} / ${hotspots.length} 处`
 
   return (
     <div className="game game-find">
-      <div className={`find-scene${spec.data.scene === 'code' ? ' is-code' : ''}`}>
+      <div
+        className={`find-scene${spec.data.scene === 'code' ? ' is-code' : ''}${
+          isSpace ? ' is-space' : ''
+        }`}
+      >
         {spec.data.scene === 'code' ? (
           <div className="find-code-lines">
             {(codeLines ?? FIND_CODE_DEFAULT).map((line, index) => {
@@ -640,6 +760,13 @@ export function FindHiddenGame({ spec, onWin, onProgress }: EpicGameProps) {
               )
             })}
           </div>
+        ) : isSpace ? (
+          <>
+            <span className="find-stars" aria-hidden="true" />
+            <span className="find-milky" aria-hidden="true" />
+            <span className="find-nebula" aria-hidden="true" />
+            <span className="find-galaxy" aria-hidden="true" />
+          </>
         ) : (
           <>
             <span className="find-moon" aria-hidden="true" />
@@ -830,23 +957,18 @@ export function SimulateGame({ spec, showPinyin, rate, onWin, onProgress }: Epic
   }, [inTarget, values, onProgress, win])
 
   const day = values.day ?? 0
-  const phase = (1 - Math.cos((day / 29.5) * Math.PI * 2)) / 2
+  const mass = values.mass ?? 1
+  const sim = spec.data.sim ?? 'moonPhase'
 
   return (
-    <div className="game game-sim">
-      <div className="moon-stage">
-        <svg viewBox="0 0 120 120" className="moon-svg" role="img" aria-label="月相">
-          <defs>
-            <clipPath id="moon-dark-clip">
-              <rect x="0" y="0" width={112 * (1 - phase)} height="120" />
-            </clipPath>
-          </defs>
-          <circle cx="60" cy="60" r="52" fill="#f6f1e4" />
-          <circle cx="60" cy="60" r="52" fill="#1c2430" clipPath="url(#moon-dark-clip)" />
-          <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(246,241,228,0.35)" strokeWidth="2" />
-        </svg>
-        <p className="moon-caption">第 {day} 天</p>
-      </div>
+    <div className={`game game-sim${sim === 'moonPhase' ? '' : ' game-sim-space'}`}>
+      {sim === 'planetMoons' ? (
+        <PlanetMoonsStage day={day} aligned={inTarget} />
+      ) : sim === 'blackHole' ? (
+        <BlackHoleStage mass={mass} aligned={inTarget} />
+      ) : (
+        <MoonStage day={day} aligned={inTarget} />
+      )}
       {controls.map((control) => {
         const target = spec.data.target?.[control.id]
         return (
@@ -885,6 +1007,151 @@ export function SimulateGame({ spec, showPinyin, rate, onWin, onProgress }: Epic
   )
 }
 
+/* ------------------------------ 模拟舞台 ------------------------------ */
+
+function MoonStage({ day, aligned }: { day: number; aligned: boolean }) {
+  const phase = (1 - Math.cos((day / 29.5) * Math.PI * 2)) / 2
+  return (
+    <div className={`moon-stage${aligned ? ' is-aligned' : ''}`} data-testid="sim-moon">
+      <svg viewBox="0 0 120 120" className="moon-svg" role="img" aria-label="月相">
+        <defs>
+          <clipPath id="moon-dark-clip">
+            <rect x="0" y="0" width={112 * (1 - phase)} height="120" />
+          </clipPath>
+        </defs>
+        <circle cx="60" cy="60" r="52" fill="#f6f1e4" />
+        <circle cx="60" cy="60" r="52" fill="#1c2430" clipPath="url(#moon-dark-clip)" />
+        <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(246,241,228,0.35)" strokeWidth="2" />
+      </svg>
+      <p className="moon-caption">农历第 {day} 天</p>
+    </div>
+  )
+}
+
+const JUPITER_MOONS = [
+  { id: 'io', label: '木卫一', color: '#f0c46a', size: 7, radius: 112, phase: 0.15 },
+  { id: 'europa', label: '木卫二', color: '#dce8f5', size: 6, radius: 130, phase: 0.35 },
+  { id: 'ganymede', label: '木卫三', color: '#cbb38d', size: 10, radius: 148, phase: 0 },
+  { id: 'callisto', label: '木卫四', color: '#91857a', size: 8, radius: 166, phase: 0.55 }
+]
+
+function PlanetMoonsStage({ day, aligned }: { day: number; aligned: boolean }) {
+  const cx = 210
+  const cy = 92
+  return (
+    <div className={`moons-stage${aligned ? ' is-aligned' : ''}`} data-testid="sim-planet-moons">
+      <svg viewBox="0 0 420 190" className="moons-svg" role="img" aria-label="木星与伽利略卫星">
+        <defs>
+          <radialGradient id="jupiter-body" cx="38%" cy="32%" r="72%">
+            <stop offset="0%" stopColor="#f3d6a5" />
+            <stop offset="55%" stopColor="#d9a86f" />
+            <stop offset="100%" stopColor="#9c6b44" />
+          </radialGradient>
+        </defs>
+        <circle cx={cx} cy={cy} r="54" fill="url(#jupiter-body)" />
+        <ellipse
+          cx={cx}
+          cy={cy}
+          rx="46"
+          ry="9"
+          fill="rgba(168, 92, 58, 0.6)"
+          transform={`rotate(-8 ${cx} ${cy})`}
+        />
+        {JUPITER_MOONS.map((moon) => {
+          const angle = Math.PI * 2 * (day / 16 + moon.phase)
+          const x = cx + Math.cos(angle) * moon.radius
+          const y = cy + Math.sin(angle) * moon.radius * 0.26
+          return (
+            <circle key={moon.id} cx={x} cy={y} r={moon.size} fill={moon.color}>
+              <title>{moon.label}</title>
+            </circle>
+          )
+        })}
+      </svg>
+      <div className="moons-legend">
+        {JUPITER_MOONS.map((moon) => (
+          <span key={moon.id} className={moon.id === 'ganymede' ? 'is-target' : ''}>
+            <i style={{ background: moon.color }} aria-hidden="true" />
+            {moon.label}
+          </span>
+        ))}
+      </div>
+      <p className="moon-caption">观测时间：第 {day} 格 · 找木卫三</p>
+    </div>
+  )
+}
+
+const BLACKHOLE_STARS = [
+  [18, 34],
+  [54, 18],
+  [92, 62],
+  [186, 30],
+  [212, 78],
+  [36, 108],
+  [204, 128],
+  [70, 168],
+  [168, 174]
+]
+
+function BlackHoleStage({ mass, aligned }: { mass: number; aligned: boolean }) {
+  const bend = Math.min(1, mass / 10)
+  return (
+    <div className={`blackhole-stage${aligned ? ' is-aligned' : ''}`} data-testid="sim-blackhole">
+      <svg viewBox="0 0 240 210" className="blackhole-svg" role="img" aria-label="黑洞与弯曲的光">
+        <defs>
+          <linearGradient id="bh-disk" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#ffd27a" />
+            <stop offset="55%" stopColor="#ff8f6b" />
+            <stop offset="100%" stopColor="#9fc4ff" />
+          </linearGradient>
+        </defs>
+        {BLACKHOLE_STARS.map(([x, y], index) => (
+          <circle key={index} cx={x} cy={y} r={index % 3 === 0 ? 1.8 : 1.2} fill="rgba(255,255,255,0.7)" />
+        ))}
+        <ellipse
+          cx="120"
+          cy="105"
+          rx={66 + mass * 3}
+          ry={17 + mass * 1.2}
+          fill="none"
+          stroke="url(#bh-disk)"
+          strokeWidth="6"
+          transform="rotate(-12 120 105)"
+          opacity={0.35 + bend * 0.6}
+        />
+        {[0, 1, 2].map((ring) => (
+          <circle
+            key={ring}
+            cx="120"
+            cy="105"
+            r={38 + ring * 9 + bend * 16}
+            fill="none"
+            stroke={`rgba(159, 196, 255, ${0.12 + bend * 0.22})`}
+            strokeWidth="1.4"
+            strokeDasharray="10 8"
+          />
+        ))}
+        <circle cx="120" cy="105" r="31" fill="#05060a" />
+        <circle
+          cx="120"
+          cy="105"
+          r={33 + bend * 4}
+          fill="none"
+          stroke={`rgba(255, 210, 122, ${0.2 + bend * 0.55})`}
+          strokeWidth="2"
+        />
+        <path
+          d={`M 120 105 C ${120 + 26 + bend * 26} ${105 - 38}, ${120 + 62 + bend * 30} ${105 - 30}, ${120 + 92} ${105 - 6}`}
+          fill="none"
+          stroke="rgba(255, 240, 210, 0.55)"
+          strokeWidth="1.5"
+        />
+      </svg>
+      <p className="moon-caption">黑洞质量：{mass} 格 · 光线弯曲 {Math.round(bend * 100)}%</p>
+    </div>
+  )
+}
+
 /* ------------------------------ 创作画布 ------------------------------ */
 
 const ART_WIDTH = 640
@@ -894,7 +1161,27 @@ const BACKGROUNDS: Record<string, [string, string]> = {
   pond: ['#dfefe4', '#7fb3a6'],
   mountain: ['#f6ead6', '#c9a06a'],
   scroll: ['#f7f0e1', '#d9c8a4'],
-  paper: ['#fbf6ea', '#e6dcc6']
+  paper: ['#fbf6ea', '#e6dcc6'],
+  night: ['#0b1026', '#1b2b4a'],
+  space: ['#070b1a', '#211a3e']
+}
+
+function paintStars(context: CanvasRenderingContext2D) {
+  let state = 17
+  context.fillStyle = '#ffffff'
+  for (let index = 0; index < 80; index += 1) {
+    state = (state * 9301 + 49297) % 233280
+    const x = (state / 233280) * ART_WIDTH
+    state = (state * 9301 + 49297) % 233280
+    const y = (state / 233280) * ART_HEIGHT
+    state = (state * 9301 + 49297) % 233280
+    const radius = 0.5 + (state / 233280) * 1.8
+    context.globalAlpha = 0.35 + (state / 233280) * 0.6
+    context.beginPath()
+    context.arc(x, y, radius, 0, Math.PI * 2)
+    context.fill()
+  }
+  context.globalAlpha = 1
 }
 
 export function PuzzleArtGame({ spec, onWin, onWork }: EpicGameProps) {
@@ -915,12 +1202,22 @@ export function PuzzleArtGame({ spec, onWin, onWork }: EpicGameProps) {
     if (!canvas) return
     const context = canvas.getContext('2d')
     if (!context) return
-    const [from, to] = BACKGROUNDS[String(spec.data.background ?? 'scroll')] ?? BACKGROUNDS.scroll
+    const name = String(spec.data.background ?? 'scroll')
+    const [from, to] = BACKGROUNDS[name] ?? BACKGROUNDS.scroll
     const gradient = context.createLinearGradient(0, 0, 0, ART_HEIGHT)
     gradient.addColorStop(0, from)
     gradient.addColorStop(1, to)
     context.fillStyle = gradient
     context.fillRect(0, 0, ART_WIDTH, ART_HEIGHT)
+    if (name === 'night' || name === 'space') {
+      paintStars(context)
+      context.fillStyle =
+        name === 'space' ? 'rgba(159, 196, 255, 0.16)' : 'rgba(255, 246, 222, 0.2)'
+      context.beginPath()
+      context.arc(520, 90, 48, 0, Math.PI * 2)
+      context.fill()
+      return
+    }
     context.fillStyle = 'rgba(255,255,255,0.18)'
     context.beginPath()
     context.arc(520, 90, 46, 0, Math.PI * 2)

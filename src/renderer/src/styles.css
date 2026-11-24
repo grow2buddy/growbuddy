@@ -11962,3 +11962,709 @@ body:has(.timer-dock) .toast {
     text-align: center;
   }
 }
+
+/* ============ 星空探索 · 星空皮肤 ============ */
+
+.epics-page.skin-star .epic-hero {
+  position: relative;
+  overflow: hidden;
+  color: #e6edff;
+  background:
+    radial-gradient(120% 90% at 50% -10%, rgba(70, 110, 210, 0.5), rgba(12, 18, 40, 0.97)),
+    #0b1226;
+  border-color: rgba(159, 196, 255, 0.28);
+  box-shadow: 0 22px 46px rgba(9, 14, 32, 0.45);
+}
+
+.epics-page.skin-star .epic-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1.4px 1.4px at 12% 24%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1.2px 1.2px at 28% 68%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.6px 1.6px at 44% 16%, rgba(255, 236, 190, 0.85), transparent),
+    radial-gradient(1.1px 1.1px at 62% 44%, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(1.5px 1.5px at 78% 22%, rgba(180, 210, 255, 0.9), transparent),
+    radial-gradient(1.2px 1.2px at 86% 72%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.3px 1.3px at 18% 82%, rgba(199, 166, 255, 0.8), transparent),
+    radial-gradient(1.1px 1.1px at 54% 88%, rgba(255, 255, 255, 0.65), transparent);
+  opacity: 0.65;
+  animation: star-twinkle 4.5s ease-in-out infinite alternate;
+}
+
+@keyframes star-twinkle {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 0.95;
+  }
+}
+
+.epics-page.skin-star .epic-hero h2 {
+  color: #f4f8ff;
+  position: relative;
+}
+
+.epics-page.skin-star .epic-hero p,
+.epics-page.skin-star .epic-hero .epic-band-picker > span {
+  color: #b9c8e8;
+  position: relative;
+}
+
+.epics-page.skin-star .epic-hero-note {
+  color: #8fa2cc;
+}
+
+.epics-page.skin-star .epic-hero-emoji,
+.epics-page.skin-star .epic-hero button {
+  position: relative;
+}
+
+.epics-page.skin-star .epic-band {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(159, 196, 255, 0.32);
+  color: #c9d6f2;
+}
+
+.epics-page.skin-star .epic-band.is-active {
+  background: #3f6fd8;
+  border-color: #7fa6ff;
+  color: #ffffff;
+}
+
+.epics-page.skin-star .epic-title-chip {
+  background: rgba(23, 34, 66, 0.9);
+  border-color: rgba(159, 196, 255, 0.28);
+  color: #93a6cc;
+}
+
+.epics-page.skin-star .epic-title-chip.is-unlocked {
+  background: rgba(28, 48, 92, 0.95);
+  border-color: rgba(255, 210, 122, 0.45);
+  color: #ffe4a3;
+}
+
+.epics-page.skin-star .epic-chapter {
+  color: #dbe6ff;
+  background: linear-gradient(160deg, rgba(23, 34, 66, 0.96), rgba(11, 17, 36, 0.98));
+  border-color: rgba(159, 196, 255, 0.22);
+  box-shadow: 0 14px 30px rgba(9, 14, 32, 0.28);
+}
+
+.epics-page.skin-star .epic-chapter-head strong {
+  color: #f0f5ff;
+}
+
+.epics-page.skin-star .epic-chapter-summary,
+.epics-page.skin-star .epic-chapter-count {
+  color: #93a6cc;
+}
+
+.epics-page.skin-star .epic-node {
+  color: #dbe6ff;
+  background: linear-gradient(160deg, #1b2748, #111a33);
+  border-color: rgba(159, 196, 255, 0.2);
+}
+
+.epics-page.skin-star .epic-node.is-locked {
+  background: #0e1526;
+  opacity: 0.6;
+}
+
+.epics-page.skin-star .epic-node.is-done {
+  background: linear-gradient(160deg, #1d3b46, #132a33);
+  border-color: rgba(127, 216, 160, 0.45);
+}
+
+.epics-page.skin-star .epic-node.is-pending {
+  background: linear-gradient(160deg, #3a2f14, #241d0c);
+  border-color: rgba(255, 210, 122, 0.5);
+}
+
+.epics-page.skin-star .epic-node.is-fusion {
+  border-color: rgba(199, 166, 255, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(199, 166, 255, 0.24);
+}
+
+.epics-page.skin-star .epic-node-title {
+  color: #eaf1ff;
+}
+
+.epics-page.skin-star .epic-node-meta {
+  color: #8fa2cc;
+}
+
+.epics-page.skin-star .epic-node.is-pending .epic-node-meta {
+  color: #ffd27a;
+}
+
+/* 收集册 */
+
+.epic-collection {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(140, 59, 46, 0.12);
+}
+
+.epic-collection-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.epic-collection-head strong {
+  display: block;
+  color: #3b3227;
+}
+
+.epic-collection-head span {
+  font-size: 12px;
+  color: #8a7a64;
+}
+
+.epic-collection-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: #8a7a64;
+}
+
+.epic-collection-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.epic-collectible {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border-radius: 14px;
+  border: 1px dashed rgba(120, 100, 76, 0.3);
+  background: rgba(255, 255, 255, 0.6);
+  text-align: center;
+  opacity: 0.65;
+}
+
+.epic-collectible.is-owned {
+  opacity: 1;
+  border-style: solid;
+  border-color: rgba(140, 59, 46, 0.3);
+  background: linear-gradient(160deg, #fffdf6, #f4ebd9);
+}
+
+.epic-collectible-emoji {
+  font-size: 21px;
+}
+
+.epic-collectible strong {
+  font-size: 12px;
+  color: #3b3227;
+}
+
+.epic-collectible-hint {
+  font-size: 10px;
+  color: #9a8a76;
+}
+
+.epics-page.skin-star .epic-collection {
+  background: linear-gradient(160deg, rgba(23, 34, 66, 0.96), rgba(11, 17, 36, 0.98));
+  border-color: rgba(159, 196, 255, 0.22);
+}
+
+.epics-page.skin-star .epic-collection-head strong {
+  color: #f0f5ff;
+}
+
+.epics-page.skin-star .epic-collection-head span,
+.epics-page.skin-star .epic-collection-count {
+  color: #93a6cc;
+}
+
+.epics-page.skin-star .epic-collectible {
+  background: rgba(14, 21, 38, 0.9);
+  border-color: rgba(159, 196, 255, 0.2);
+}
+
+.epics-page.skin-star .epic-collectible.is-owned {
+  background: linear-gradient(160deg, #22315a, #141f3c);
+  border-color: rgba(255, 210, 122, 0.45);
+}
+
+.epics-page.skin-star .epic-collectible strong {
+  color: #eaf1ff;
+}
+
+.epics-page.skin-star .epic-collectible-hint {
+  color: #8fa2cc;
+}
+
+/* 勋章墙星空称号 */
+
+.epic-title-group.skin-star {
+  background: linear-gradient(160deg, #1b2748, #0b1226);
+  border-color: rgba(159, 196, 255, 0.24);
+}
+
+.epic-title-group.skin-star .epic-title-group-head strong {
+  color: #f0f5ff;
+}
+
+.epic-title-group.skin-star .epic-title-group-head em {
+  color: #93a6cc;
+}
+
+.epic-title-group.skin-star .title-card {
+  background: rgba(14, 21, 38, 0.9);
+  border-color: rgba(159, 196, 255, 0.2);
+  color: #dbe6ff;
+}
+
+.epic-title-group.skin-star .title-card.is-unlocked {
+  background: linear-gradient(160deg, #22315a, #141f3c);
+  border-color: rgba(255, 210, 122, 0.45);
+}
+
+.epic-title-group.skin-star .title-card strong {
+  color: #eaf1ff;
+}
+
+.epic-title-group.skin-star .title-card p,
+.epic-title-group.skin-star .title-card .title-state {
+  color: #93a6cc;
+}
+
+/* 关卡弹层星空皮肤 */
+
+.epic-stage-panel.skin-star {
+  background: linear-gradient(180deg, #0d1730, #0a1224 60%, #080e1c);
+  color: #dbe6ff;
+}
+
+.epic-stage-panel.skin-star .epic-stage-head {
+  background: linear-gradient(180deg, #16223f, #0d1730);
+  border-bottom-color: rgba(159, 196, 255, 0.2);
+}
+
+.epic-stage-panel.skin-star .epic-stage-title strong {
+  color: #f2f6ff;
+}
+
+.epic-stage-panel.skin-star .epic-stage-chapter,
+.epic-stage-panel.skin-star .epic-stage-progress {
+  color: #93a6cc;
+}
+
+.epic-stage-panel.skin-star .guide-bubble {
+  background: rgba(23, 34, 66, 0.9);
+  border-color: rgba(159, 196, 255, 0.22);
+}
+
+.epic-stage-panel.skin-star .guide-bubble p {
+  color: #dbe6ff;
+}
+
+.epic-stage-panel.skin-star .co-play {
+  background: rgba(255, 210, 122, 0.12);
+  color: #ffe4a3;
+}
+
+.epic-stage-panel.skin-star .epic-task-card {
+  background: rgba(28, 48, 92, 0.55);
+  border-left-color: #ffd27a;
+  color: #eaf1ff;
+}
+
+.epic-stage-panel.skin-star .epic-hints {
+  color: #a9bce0;
+}
+
+.epic-stage-panel.skin-star .game-footnote {
+  color: #93a6cc;
+}
+
+.epic-stage-panel.skin-star .moon-caption {
+  color: #93a6cc;
+}
+
+.epic-stage-panel.skin-star .sim-control {
+  color: #b9c8e8;
+}
+
+.epic-stage-panel.skin-star .sim-control em {
+  color: #ffd27a;
+}
+
+.epic-stage-panel.skin-star .sim-control input[type='range'] {
+  accent-color: #7fa6ff;
+}
+
+.epic-stage-panel.skin-star .sim-target {
+  color: #ffd27a;
+}
+
+.epic-stage-panel.skin-star .epic-done h3 {
+  color: #f2f6ff;
+}
+
+.epic-stage-panel.skin-star .epic-work-empty {
+  color: #ffb3a0;
+}
+
+.epic-stage-panel.skin-star .epic-note {
+  color: #a9bce0;
+}
+
+.epic-stage-panel.skin-star .epic-note input {
+  background: rgba(23, 34, 66, 0.9);
+  border-color: rgba(159, 196, 255, 0.24);
+  color: #eaf1ff;
+}
+
+.epic-stage-panel.skin-star .epic-new-title {
+  color: #ffd27a;
+}
+
+.epic-stage-panel.skin-star .launch-panel {
+  background: rgba(23, 34, 66, 0.9);
+  border-color: rgba(159, 196, 255, 0.28);
+}
+
+.epic-stage-panel.skin-star .launch-panel.is-ready {
+  background: rgba(24, 54, 62, 0.92);
+  border-color: rgba(127, 216, 160, 0.5);
+}
+
+.epic-stage-panel.skin-star .launch-note {
+  color: #a9bce0;
+}
+
+.epic-stage-panel.skin-star .launch-panel.is-ready .launch-note {
+  color: #9ff0b8;
+}
+
+.epic-stage-panel.skin-star .launch-orbit-label {
+  fill: #93a6cc;
+}
+
+/* 行星、黑洞与星座舞台 */
+
+.game-sim-space {
+  gap: 14px;
+}
+
+.moons-stage,
+.blackhole-stage {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px;
+  width: 100%;
+}
+
+.moons-svg {
+  width: min(520px, 100%);
+  height: auto;
+  border-radius: 18px;
+  border: 1px solid rgba(159, 196, 255, 0.2);
+  background: radial-gradient(circle at 50% 45%, #141c38, #080d1c);
+}
+
+.blackhole-svg {
+  width: min(300px, 100%);
+  height: auto;
+  border-radius: 18px;
+  border: 1px solid rgba(159, 196, 255, 0.2);
+  background: radial-gradient(circle at 50% 50%, #101830, #05070f 70%);
+}
+
+.moons-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  font-size: 12px;
+  color: #93a6cc;
+}
+
+.moons-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.moons-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.moons-legend .is-target {
+  color: #ffd27a;
+  font-weight: 700;
+}
+
+.moon-stage.is-aligned .moon-svg {
+  box-shadow: 0 0 34px rgba(255, 210, 122, 0.7);
+}
+
+.moons-stage.is-aligned .moons-svg,
+.blackhole-stage.is-aligned .blackhole-svg {
+  box-shadow: 0 0 26px rgba(255, 210, 122, 0.45);
+}
+
+/* 深空找一找 */
+
+.find-scene.is-space {
+  background: radial-gradient(120% 100% at 20% 10%, #1d2a5a 0%, #0a1025 55%, #05070f 100%);
+}
+
+.find-stars,
+.find-milky,
+.find-nebula,
+.find-galaxy {
+  position: absolute;
+  pointer-events: none;
+}
+
+.find-stars {
+  inset: 0;
+  background-image:
+    radial-gradient(1.3px 1.3px at 8% 18%, #ffffff, transparent),
+    radial-gradient(1.1px 1.1px at 22% 44%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1.5px 1.5px at 36% 12%, rgba(255, 236, 190, 0.9), transparent),
+    radial-gradient(1.1px 1.1px at 52% 62%, rgba(255, 255, 255, 0.8), transparent),
+    radial-gradient(1.4px 1.4px at 68% 24%, rgba(180, 210, 255, 0.9), transparent),
+    radial-gradient(1.2px 1.2px at 82% 48%, rgba(255, 255, 255, 0.75), transparent),
+    radial-gradient(1.3px 1.3px at 14% 80%, rgba(199, 166, 255, 0.85), transparent),
+    radial-gradient(1.1px 1.1px at 58% 86%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.2px 1.2px at 92% 74%, rgba(255, 255, 255, 0.8), transparent);
+  opacity: 0.7;
+  animation: star-twinkle 5s ease-in-out infinite alternate;
+}
+
+.find-milky {
+  left: -10%;
+  top: 26%;
+  width: 130%;
+  height: 28%;
+  border-radius: 50%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(200, 215, 255, 0.22),
+    rgba(159, 196, 255, 0.14),
+    transparent
+  );
+  transform: rotate(-16deg);
+  filter: blur(8px);
+}
+
+.find-nebula {
+  left: 12%;
+  top: 16%;
+  width: 36%;
+  height: 36%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 143, 107, 0.35),
+    rgba(199, 166, 255, 0.18) 45%,
+    transparent 70%
+  );
+  filter: blur(6px);
+}
+
+.find-galaxy {
+  right: 8%;
+  bottom: 10%;
+  width: 30%;
+  height: 26%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(159, 196, 255, 0.4),
+    rgba(159, 196, 255, 0.08) 55%,
+    transparent 72%
+  );
+  filter: blur(2px);
+}
+
+/* 星座连线 */
+
+.game-flow.is-star {
+  gap: 12px;
+}
+
+.star-map-board {
+  width: 100%;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid rgba(159, 196, 255, 0.2);
+  background: radial-gradient(120% 120% at 30% 10%, #1a2750, #080d1c 70%);
+}
+
+.star-map-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.star-point {
+  cursor: pointer;
+  outline: none;
+}
+
+.star-point circle.star-core {
+  fill: #f4f8ff;
+  transition: fill 0.2s ease;
+}
+
+.star-point .star-hit {
+  fill: transparent;
+}
+
+.star-point .star-glow {
+  fill: rgba(159, 196, 255, 0.18);
+}
+
+.star-point.is-linked circle.star-core {
+  fill: #ffd27a;
+}
+
+.star-point.is-linked .star-glow {
+  fill: rgba(255, 210, 122, 0.28);
+}
+
+.star-point:focus-visible .star-glow {
+  fill: rgba(255, 255, 255, 0.32);
+}
+
+.star-point.is-shake {
+  animation: star-shake 0.4s ease;
+}
+
+@keyframes star-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-1px);
+  }
+  75% {
+    transform: translateX(1px);
+  }
+}
+
+.star-point-label {
+  fill: #dbe6ff;
+  font-size: 2.4px;
+  text-anchor: middle;
+}
+
+.star-map-actions {
+  display: flex;
+  justify-content: center;
+}
+
+.star-map-fact {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: #93a6cc;
+}
+
+/* 发射窗口 */
+
+.launch-panel {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding: 14px;
+  border-radius: 18px;
+  border: 1px dashed rgba(140, 59, 46, 0.24);
+  background: rgba(255, 253, 247, 0.7);
+}
+
+.launch-panel.is-ready {
+  border-style: solid;
+  border-color: rgba(63, 111, 99, 0.5);
+  background: rgba(240, 247, 242, 0.9);
+}
+
+.launch-orbit {
+  width: min(300px, 100%);
+  height: auto;
+}
+
+.launch-orbit-label {
+  fill: #8a7a64;
+  font-size: 9px;
+  text-anchor: middle;
+}
+
+.launch-note {
+  margin: 0;
+  font-size: 13px;
+  color: #7a6a56;
+  text-align: center;
+}
+
+.launch-panel.is-ready .launch-note {
+  color: #2f6f5f;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .epics-page.skin-star .epic-hero::before,
+  .find-stars {
+    animation: none;
+  }
+
+  .star-point.is-shake {
+    animation: none;
+  }
+}
+
+/* 星空面板里的浅底槽位改为深底 */
+.epic-stage-panel.skin-star .sort-slot,
+.epic-stage-panel.skin-star .assemble-slot {
+  background: rgba(23, 34, 66, 0.85);
+  border-color: rgba(159, 196, 255, 0.28);
+  color: #93a6cc;
+}
+
+.epic-stage-panel.skin-star .sort-slot.is-filled,
+.epic-stage-panel.skin-star .assemble-slot.is-filled {
+  background: rgba(34, 49, 90, 0.95);
+  color: #eaf1ff;
+}
+
+.epic-stage-panel.skin-star .sort-index {
+  background: rgba(159, 196, 255, 0.16);
+  color: #9fc4ff;
+}
+
+.star-point-label.is-hint {
+  fill: rgba(219, 230, 255, 0.6);
+  font-size: 2.2px;
+}
+
+.epic-work-required {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #b4543f;
+  text-align: right;
+}
+
+.epic-stage-panel.skin-star .epic-work-required {
+  color: #ffb3a0;
+}

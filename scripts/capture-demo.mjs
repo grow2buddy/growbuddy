@@ -40,6 +40,28 @@ const SCENES = [
   'recorder'
 ]
 
+/** 三部史诗各 6 段演示；使用 `npm run demo:epic` 单独生成 */
+const EPIC_SCENES = [
+  'epic-poetry-open',
+  'epic-poetry-assemble',
+  'epic-poetry-match',
+  'epic-poetry-sort',
+  'epic-poetry-find',
+  'epic-poetry-sim',
+  'epic-star-open',
+  'epic-star-solar',
+  'epic-star-bigdipper',
+  'epic-star-moon',
+  'epic-star-saturn',
+  'epic-star-detector',
+  'epic-python-open',
+  'epic-python-print',
+  'epic-python-vars',
+  'epic-python-branch',
+  'epic-python-loop',
+  'epic-python-project'
+]
+
 function resolveFfmpeg() {
   const bundled = join(ROOT, 'resources', 'ffmpeg', 'ffmpeg.exe')
   return existsSync(bundled) ? bundled : 'ffmpeg'
@@ -567,7 +589,469 @@ async function buildSeedData(recordingSize, artSize) {
   return fixture
 }
 
+/** 从内容包源码中按顺序读取关卡 id / 标题 / emoji，避免脚本里再维护一份关卡表 */
+async function readPackStages(file, prefix) {
+  const text = await readFile(join(ROOT, file), 'utf8')
+  const stages = []
+  const pattern =
+    /id: '([^']+)',\n\s*chapterId: '([^']+)',\n\s*title: '([^']+)',\n\s*emoji: '([^']+)'/g
+  let match
+  while ((match = pattern.exec(text))) {
+    if (match[1].startsWith(prefix)) {
+      stages.push({ id: match[1], title: match[3], emoji: match[4] })
+    }
+  }
+  return stages
+}
+
+/** 读取内容包中的称号 id 列表 */
+async function readTitleIds(file, prefix) {
+  const text = await readFile(join(ROOT, file), 'utf8')
+  return [...text.matchAll(new RegExp(`id: '(${prefix}_title_\\d+)'`, 'g'))].map((item) => item[1])
+}
+
+/** 读取星图收集册 id 列表 */
+async function readStarCollectibles() {
+  const text = await readFile(join(ROOT, 'src/renderer/src/lib/epics/packs/star.ts'), 'utf8')
+  const block = text.match(/collectibles: \[([\s\S]*?)\n  \],/)
+  if (!block) return []
+  return [...block[1].matchAll(/id: '([^']+)'/g)].map((item) => item[1])
+}
+
+/** 演示数据：三部史诗全部通关，方便直接打开任意经典关卡 */
+async function buildEpicSeedData(base) {
+  const now = new Date().toISOString()
+  const date = todayKey()
+  const packs = [
+    {
+      epicId: 'poetry',
+      band: 'upper',
+      file: 'src/renderer/src/lib/epics/packs/poetry.ts',
+      prefix: 'poem',
+      titlePrefix: 'poem'
+    },
+    {
+      epicId: 'star',
+      band: 'upper',
+      file: 'src/renderer/src/lib/epics/packs/star.ts',
+      prefix: 'star_',
+      titlePrefix: 'star'
+    },
+    {
+      epicId: 'python',
+      band: 'upper',
+      file: 'src/renderer/src/lib/epics/packs/python.ts',
+      prefix: 'py_',
+      titlePrefix: 'py'
+    }
+  ]
+  const enrollments = []
+  const records = []
+  for (const pack of packs) {
+    const stages = await readPackStages(pack.file, pack.prefix)
+    if (stages.length === 0) throw new Error(`未读取到 ${pack.epicId} 的关卡`)
+    const titles = await readTitleIds(pack.file, pack.titlePrefix)
+    const collectibles =
+      pack.epicId === 'star' ? await readStarCollectibles() : []
+    enrollments.push({
+      id: `epic-demo-${pack.epicId}`,
+      childId: 'c1',
+      epicId: pack.epicId,
+      stageBand: pack.band,
+      startedAt: now,
+      completedAt: now,
+      titles,
+      collectibles
+    })
+    for (const stage of stages) {
+      records.push({
+        id: `epicrec-demo-${stage.id}`,
+        childId: 'c1',
+        epicId: pack.epicId,
+        stageId: stage.id,
+        stageTitle: stage.title,
+        stageEmoji: stage.emoji,
+        date,
+        at: now,
+        by: 'child',
+        play: { template: 'story', attempts: 1, durationMs: 1000, stats: {} }
+      })
+    }
+  }
+  return { ...base, epicEnrollments: enrollments, epicStageRecords: records }
+}
+
+async function openEpicPack(page, packId) {
+  await page.getByTestId('tab-epics').click()
+  await page.getByTestId(`epic-pack-${packId}`).click()
+  await page.waitForTimeout(700)
+}
+
+async function openDemoStage(page, stageId, { start = true } = {}) {
+  const node = page.getByTestId(`stage-${stageId}`)
+  await node.scrollIntoViewIfNeeded()
+  await node.click()
+  await page.getByTestId('epic-intro').waitFor({ state: 'visible', timeout: 10_000 })
+  await page.waitForTimeout(900)
+  if (!start) return
+  await page.getByTestId('start-stage').click()
+  await page.locator('.epic-play .game').first().waitFor({ state: 'visible', timeout: 15_000 })
+  await page.waitForTimeout(700)
+}
+
+async function closeDemoStage(page) {
+  const exit = page.getByRole('button', { name: '退出关卡' })
+  if (await exit.isVisible().catch(() => false)) {
+    await exit.click().catch(() => undefined)
+  } else {
+    await page.keyboard.press('Escape').catch(() => undefined)
+  }
+  await page
+    .getByTestId('epic-stage-modal')
+    .waitFor({ state: 'detached', timeout: 10_000 })
+    .catch(() => undefined)
+  await page.waitForTimeout(500)
+}
+
+/** 设置 range 值，走原生 setter 触发 React 的 onChange */
+async function setDemoRange(page, testId, value) {
+  await page.getByTestId(testId).evaluate((element, next) => {
+    const input = element
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+    setter?.call(input, String(next))
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }, value)
+}
+
+async function dragFirstToolboxBlock(page) {
+  const category = page.locator('.blocklyToolboxCategory').first()
+  if (!(await category.isVisible().catch(() => false))) return false
+  await category.click()
+  await page.waitForTimeout(450)
+  const block = page.locator('.blocklyFlyout .blocklyDraggable').first()
+  if (!(await block.isVisible().catch(() => false))) return false
+  const source = await block.boundingBox()
+  const target = await page.getByTestId('code-workspace').boundingBox()
+  if (!source || !target) return false
+  await dragBox(page, source, target.x + target.width * 0.35, target.y + target.height * 0.3)
+  return true
+}
+
+async function playDemoStage(page, stageId, actions) {
+  await openDemoStage(page, stageId)
+  await actions()
+  await page.waitForTimeout(1600)
+  await closeDemoStage(page)
+}
+
+async function mainEpic() {
+  if (!existsSync(join(ROOT, 'out', 'main', 'index.js'))) {
+    throw new Error('缺少 out/main/index.js，请先执行 npm run build')
+  }
+  await mkdir(OUT_DIR, { recursive: true })
+  const onlyArg = process.argv.find((item) => item.startsWith('--only='))
+  const only = onlyArg ? onlyArg.slice('--only='.length).split(',') : null
+  const recorded = new Set()
+
+  const userDataDir = await mkdtemp(join(tmpdir(), 'gb-epic-demo-'))
+  const framesRoot = join(userDataDir, 'frames')
+  const scenes = {}
+  for (const name of EPIC_SCENES) {
+    scenes[name] = join(framesRoot, name)
+    await mkdir(scenes[name], { recursive: true })
+  }
+
+  const durations = {}
+  let app = null
+  try {
+    const art = await prepareArtworkAssets(userDataDir)
+    const seed = await buildEpicSeedData(await buildSeedData(art.size, art.artSize))
+    await writeFile(join(userDataDir, 'data.json'), JSON.stringify(seed), 'utf8')
+
+    app = await _electron.launch({
+      args: [join(ROOT, 'out', 'main', 'index.js')],
+      env: {
+        ...process.env,
+        BKHZD_USER_DATA: userDataDir,
+        BKHZD_DEMO_CAPTURE: '1',
+        ELECTRON_DISABLE_SECURITY_WARNINGS: '1'
+      }
+    })
+    const page = await app.firstWindow()
+    await page.waitForLoadState('domcontentloaded')
+    await page.bringToFront().catch(() => undefined)
+    page.on('pageerror', (error) => console.log('[demo] 页面错误：', error.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error') console.log('[demo] 控制台错误：', message.text())
+    })
+
+    const recordScene = async (name, actions) => {
+      if (only && !only.includes(name)) return
+      console.log(`[demo] 录制 ${name}`)
+      const capture = startCapture(page, scenes[name])
+      try {
+        await actions()
+      } finally {
+        durations[name] = await capture.stop()
+        recorded.add(name)
+      }
+    }
+
+    const board = page.locator('.board')
+    if (await board.waitFor({ state: 'visible', timeout: 20_000 }).then(() => true).catch(() => false)) {
+      await exitBoard(page)
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await waitForHome(page)
+
+    // 古诗词：地图 → 拼诗 → 配画 → 排序 → 找景物 → 月相
+    await recordScene('epic-poetry-open', async () => {
+      await openEpicPack(page, 'poetry')
+      await page.getByTestId('stage-poem_open_1').waitFor({ state: 'visible', timeout: 15_000 })
+      await page.waitForTimeout(800)
+      await page.getByTestId('stage-poem_open_1').scrollIntoViewIfNeeded()
+      await page.getByTestId('stage-poem_open_1').click()
+      await page.getByTestId('epic-intro').waitFor({ state: 'visible', timeout: 10_000 })
+      await page.waitForTimeout(1600)
+      await closeDemoStage(page)
+    })
+
+    await recordScene('epic-poetry-assemble', async () => {
+      await openEpicPack(page, 'poetry')
+      await playDemoStage(page, 'poem_open_1', async () => {
+        for (const index of [1, 2, 3, 4]) {
+          await page.getByTestId(`piece-p${index}`).click()
+          await page.waitForTimeout(280)
+          await page.getByTestId(`slot-s${index}`).click()
+          await page.waitForTimeout(520)
+        }
+      })
+    })
+
+    await recordScene('epic-poetry-match', async () => {
+      await openEpicPack(page, 'poetry')
+      await playDemoStage(page, 'poem_open_2', async () => {
+        for (const index of [1, 2, 3, 4]) {
+          await page.getByTestId(`left-l${index}`).click()
+          await page.waitForTimeout(280)
+          await page.getByTestId(`right-r${index}`).click()
+          await page.waitForTimeout(520)
+        }
+      })
+    })
+
+    await recordScene('epic-poetry-sort', async () => {
+      await openEpicPack(page, 'poetry')
+      await playDemoStage(page, 'poem_land_3', async () => {
+        for (let index = 0; index < 4; index += 1) {
+          await page.getByTestId(`sort-card-l${index + 1}`).click()
+          await page.waitForTimeout(280)
+          await page.getByTestId(`sort-slot-${index}`).click()
+          await page.waitForTimeout(520)
+        }
+      })
+    })
+
+    await recordScene('epic-poetry-find', async () => {
+      await openEpicPack(page, 'poetry')
+      await playDemoStage(page, 'poem_home_4', async () => {
+        for (const id of ['h1', 'h2', 'h3', 'h4', 'h5']) {
+          await page.getByTestId(`hotspot-${id}`).click()
+          await page.waitForTimeout(650)
+        }
+      })
+    })
+
+    await recordScene('epic-poetry-sim', async () => {
+      await openEpicPack(page, 'poetry')
+      await playDemoStage(page, 'poem_song_2', async () => {
+        await setDemoRange(page, 'sim-day', 15)
+        await page.waitForTimeout(2200)
+      })
+    })
+
+    // 星空探索：地图 → 太阳系 → 北斗 → 月相 → 土星环 → 探测器发射
+    await recordScene('epic-star-open', async () => {
+      await openEpicPack(page, 'star')
+      await page.getByTestId('stage-star_solar_1').waitFor({ state: 'visible', timeout: 15_000 })
+      await page.waitForTimeout(800)
+      const collection = page.getByTestId('epic-collection')
+      if (await collection.isVisible().catch(() => false)) {
+        await collection.scrollIntoViewIfNeeded()
+        await page.waitForTimeout(1400)
+      }
+      await page.getByTestId('stage-star_solar_1').scrollIntoViewIfNeeded()
+      await page.getByTestId('stage-star_solar_1').click()
+      await page.getByTestId('epic-intro').waitFor({ state: 'visible', timeout: 10_000 })
+      await page.waitForTimeout(1300)
+      await closeDemoStage(page)
+    })
+
+    await recordScene('epic-star-solar', async () => {
+      await openEpicPack(page, 'star')
+      await playDemoStage(page, 'star_solar_1', async () => {
+        for (const [card, slot] of [
+          ['mercury', 0],
+          ['venus', 1],
+          ['earth', 2],
+          ['mars', 3]
+        ]) {
+          await page.getByTestId(`sort-card-${card}`).click()
+          await page.waitForTimeout(280)
+          await page.getByTestId(`sort-slot-${slot}`).click()
+          await page.waitForTimeout(520)
+        }
+      })
+    })
+
+    await recordScene('epic-star-bigdipper', async () => {
+      await openEpicPack(page, 'star')
+      await playDemoStage(page, 'star_const_1', async () => {
+        for (const id of [
+          'tianshu',
+          'tianxuan',
+          'tianji',
+          'tianquan',
+          'yuheng',
+          'kaiyang',
+          'yaoguang'
+        ]) {
+          await page.getByTestId(`star-point-${id}`).click()
+          await page.waitForTimeout(520)
+        }
+      })
+    })
+
+    await recordScene('epic-star-moon', async () => {
+      await openEpicPack(page, 'star')
+      await playDemoStage(page, 'star_moon_1', async () => {
+        await setDemoRange(page, 'sim-day', 15)
+        await page.waitForTimeout(2200)
+      })
+    })
+
+    await recordScene('epic-star-saturn', async () => {
+      await openEpicPack(page, 'star')
+      await playDemoStage(page, 'star_planet_2', async () => {
+        for (const index of [1, 2, 3, 4]) {
+          await page.getByTestId(`piece-p${index}`).click()
+          await page.waitForTimeout(280)
+          await page.getByTestId(`slot-s${index}`).click()
+          await page.waitForTimeout(520)
+        }
+      })
+    })
+
+    await recordScene('epic-star-detector', async () => {
+      await openEpicPack(page, 'star')
+      await playDemoStage(page, 'star_fusion_1', async () => {
+        for (const index of [1, 2, 3, 4]) {
+          await page.getByTestId(`piece-p${index}`).click()
+          await page.waitForTimeout(280)
+          await page.getByTestId(`slot-s${index}`).click()
+          await page.waitForTimeout(520)
+        }
+        await page.getByTestId('launch-window').waitFor({ state: 'visible', timeout: 10_000 })
+        await page.waitForTimeout(700)
+        await setDemoRange(page, 'launch-window', 8)
+        await page.waitForTimeout(2200)
+      })
+    })
+
+    // Python：地图 → 打招呼 → 变量 → 判断 → 循环 → 项目港
+    await recordScene('epic-python-open', async () => {
+      await openEpicPack(page, 'python')
+      await page.getByTestId('stage-py_print_1').waitFor({ state: 'visible', timeout: 15_000 })
+      await page.waitForTimeout(900)
+      await page.getByTestId('stage-py_print_1').scrollIntoViewIfNeeded()
+      await page.getByTestId('stage-py_print_1').click()
+      await page.getByTestId('epic-intro').waitFor({ state: 'visible', timeout: 10_000 })
+      await page.waitForTimeout(1500)
+      await closeDemoStage(page)
+    })
+
+    await recordScene('epic-python-print', async () => {
+      await openEpicPack(page, 'python')
+      await playDemoStage(page, 'py_print_1', async () => {
+        await page
+          .locator('[data-testid="code-workspace"] .blocklySvg')
+          .waitFor({ state: 'visible', timeout: 30_000 })
+        await page.waitForTimeout(700)
+        await dragFirstToolboxBlock(page)
+        await injectBlocklyPrint(page, '你好，代码岛')
+        await page.waitForTimeout(700)
+        await page.getByRole('button', { name: /运行/ }).first().click()
+        await page
+          .locator('[data-testid="epic-done"]')
+          .waitFor({ state: 'visible', timeout: 25_000 })
+          .catch(() => undefined)
+        await page.waitForTimeout(2200)
+      })
+    })
+
+    const pythonStageDemo = async (stageId) => {
+      await openEpicPack(page, 'python')
+      await playDemoStage(page, stageId, async () => {
+        await page
+          .locator('[data-testid="code-workspace"] .blocklySvg')
+          .waitFor({ state: 'visible', timeout: 30_000 })
+        await page.waitForTimeout(900)
+        await dragFirstToolboxBlock(page)
+        const help = page.getByTestId('epic-assistant-help')
+        if (await help.isVisible().catch(() => false)) {
+          await help.click().catch(() => undefined)
+          await page.waitForTimeout(1100)
+        }
+      })
+    }
+
+    await recordScene('epic-python-vars', async () => {
+      await pythonStageDemo('py_var_1')
+    })
+    await recordScene('epic-python-branch', async () => {
+      await openEpicPack(page, 'python')
+      await playDemoStage(page, 'py_if_1', async () => {
+        await page.getByTestId('flow-port-cond-yes').waitFor({ state: 'visible', timeout: 15_000 })
+        await page.getByTestId('flow-port-cond-yes').click()
+        await page.waitForTimeout(400)
+        await page.getByTestId('flow-target-yes').click()
+        await page.waitForTimeout(700)
+        await page.getByTestId('flow-port-cond-no').click()
+        await page.waitForTimeout(400)
+        await page.getByTestId('flow-target-no').click()
+        await page.waitForTimeout(1400)
+      })
+    })
+    await recordScene('epic-python-loop', async () => {
+      await pythonStageDemo('py_for_1')
+    })
+    await recordScene('epic-python-project', async () => {
+      await pythonStageDemo('py_project_1')
+    })
+  } finally {
+    if (app) await app.close().catch(() => undefined)
+  }
+
+  for (const name of EPIC_SCENES) {
+    if (!recorded.has(name)) continue
+    const result = await encodeScene(scenes[name], name, durations[name] ?? 1)
+    console.log(
+      `[demo] ${name}.gif ${(result.gifSize / 1024).toFixed(0)} KB · ${name}.mp4 ${(
+        result.mp4Size / 1024
+      ).toFixed(0)} KB（${result.count} 帧 / ${result.fps}fps）`
+    )
+  }
+  await rm(userDataDir, { recursive: true, force: true }).catch(() => undefined)
+  console.log(`[demo] 史诗演示已输出到 ${OUT_DIR}`)
+}
+
 async function main() {
+  if (process.argv.includes('--epic')) return mainEpic()
+  return mainFeatures()
+}
+
+async function mainFeatures() {
   if (!existsSync(join(ROOT, 'out', 'main', 'index.js'))) {
     throw new Error('缺少 out/main/index.js，请先执行 npm run build')
   }

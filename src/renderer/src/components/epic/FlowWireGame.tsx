@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { EpicStarMap } from '@shared/epic'
 import { playEpicPlaceSound, playEpicRetrySound, playEpicSuccessSound } from '../../lib/sound'
 import type { EpicGameProps } from './games'
 
@@ -15,7 +16,7 @@ interface WirePort {
 }
 
 /** 流程连线：把「是 / 不是」接到正确的出口，全部接通即通过 */
-export function FlowWireGame({ spec, onWin, onProgress }: EpicGameProps) {
+function WireFlowGame({ spec, onWin, onProgress }: EpicGameProps) {
   const nodes = useMemo(() => (spec.data.nodes ?? []) as WireNode[], [spec.data.nodes])
   const ports = useMemo(() => (spec.data.ports ?? []) as WirePort[], [spec.data.ports])
   const wires = useMemo(() => (spec.data.wires ?? []) as [string, string][], [spec.data.wires])
@@ -146,4 +147,131 @@ export function FlowWireGame({ spec, onWin, onProgress }: EpicGameProps) {
       </p>
     </div>
   )
+}
+
+/** 星座连线：按顺序点亮星点，把散星连成星座 */
+function StarLineGame({
+  onWin,
+  onProgress,
+  starMap
+}: EpicGameProps & { starMap: EpicStarMap }) {
+  const [connected, setConnected] = useState<string[]>([])
+  const [shake, setShake] = useState<string | null>(null)
+  const [message, setMessage] = useState('')
+  const [won, setWon] = useState(false)
+  const pointMap = useMemo(
+    () => new Map(starMap.points.map((point) => [point.id, point])),
+    [starMap.points]
+  )
+
+  useEffect(() => {
+    onProgress?.(connected.length, starMap.order.length)
+    if (connected.length === starMap.order.length && starMap.order.length > 0 && !won) {
+      setWon(true)
+      playEpicSuccessSound()
+      onWin({ stars: connected.length })
+    }
+  }, [connected.length, starMap.order.length, onProgress, onWin, won])
+
+  function tap(id: string) {
+    if (connected.includes(id)) return
+    const expected = starMap.order[connected.length]
+    if (id === expected) {
+      setConnected((current) => [...current, id])
+      setMessage('')
+      playEpicPlaceSound()
+      return
+    }
+    playEpicRetrySound()
+    setShake(id)
+    window.setTimeout(() => setShake(null), 420)
+    setMessage(
+      connected.length === 0
+        ? '先找到最左边勺口的那颗天枢星。'
+        : '这颗还接不上，找一找下一颗该连的星。'
+    )
+  }
+
+  const linked = connected.map((id) => pointMap.get(id)).filter(Boolean)
+  const polyline = linked.map((point) => `${point!.x},${point!.y}`).join(' ')
+  const startId = starMap.order[0]
+
+  return (
+    <div className="game game-flow is-star" data-testid="star-map">
+      <div className="star-map-board">
+        <svg viewBox="0 0 100 50" className="star-map-svg" role="img" aria-label="星座星图">
+          {polyline ? (
+            <polyline
+              points={polyline}
+              fill="none"
+              stroke="rgba(159, 196, 255, 0.9)"
+              strokeWidth="0.7"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          ) : null}
+          {starMap.points.map((point) => {
+            const isLinked = connected.includes(point.id)
+            return (
+              <g
+                key={point.id}
+                className={`star-point${isLinked ? ' is-linked' : ''}${
+                  shake === point.id ? ' is-shake' : ''
+                }`}
+                onClick={() => tap(point.id)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    tap(point.id)
+                  }
+                }}
+                role="button"
+                tabIndex={0}
+                aria-label={
+                  isLinked ? `${point.label ?? '星星'}，已连上` : `点亮${point.label ?? '这颗星'}`
+                }
+                data-testid={`star-point-${point.id}`}
+              >
+                <circle className="star-hit" cx={point.x} cy={point.y} r={3.6} />
+                <circle className="star-glow" cx={point.x} cy={point.y} r={isLinked ? 4 : 3} />
+                <circle className="star-core" cx={point.x} cy={point.y} r={isLinked ? 2 : 1.5} />
+                {(isLinked || point.id === startId) && point.label ? (
+                  <text
+                    x={point.x}
+                    y={point.y - 3.4}
+                    className={`star-point-label${isLinked ? '' : ' is-hint'}`}
+                  >
+                    {point.label}
+                  </text>
+                ) : null}
+              </g>
+            )
+          })}
+        </svg>
+      </div>
+      <p className="game-footnote">
+        {message || (connected.length === 0 ? '从勺口的天枢星开始，一颗一颗点下去。' : `已经连上 ${connected.length} / ${starMap.order.length} 颗星`)}
+      </p>
+      <div className="star-map-actions">
+        <button
+          type="button"
+          className="btn ghost small"
+          onClick={() => {
+            setConnected([])
+            setMessage('')
+          }}
+          disabled={connected.length === 0}
+        >
+          重新连线
+        </button>
+      </div>
+      {starMap.fact ? <p className="star-map-fact">{starMap.fact}</p> : null}
+    </div>
+  )
+}
+
+export function FlowWireGame(props: EpicGameProps) {
+  const starMap = props.spec.data.starMap
+  if (starMap) return <StarLineGame {...props} starMap={starMap} />
+  return <WireFlowGame {...props} />
 }

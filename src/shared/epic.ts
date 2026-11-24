@@ -131,6 +131,34 @@ export interface EpicControl {
   unit?: string
 }
 
+/** 星图上的一个星点，坐标为 0–100 的百分比 */
+export interface EpicStarPoint {
+  id: string
+  label?: string
+  x: number
+  y: number
+}
+
+/** 星座连线：按 order 顺序把星点连起来 */
+export interface EpicStarMap {
+  points: EpicStarPoint[]
+  order: string[]
+  /** 讲解用的一句话 */
+  fact?: string
+}
+
+/** 拼装关完成后追加的发射窗口小实验 */
+export interface EpicLaunchWindow {
+  label: string
+  min: number
+  max: number
+  step: number
+  value: number
+  unit?: string
+  target: [number, number]
+  hint?: string
+}
+
 export interface EpicGrid {
   cols: number
   rows: number
@@ -174,8 +202,12 @@ export interface EpicGameData {
   codeLines?: string[]
   /** simulate */
   controls?: EpicControl[]
-  sim?: 'moonPhase' | 'waterLevel' | 'balances'
+  sim?: 'moonPhase' | 'waterLevel' | 'balances' | 'planetMoons' | 'blackHole'
   target?: Record<string, [number, number]>
+  /** assemble 完成拼装后追加的发射窗口选择 */
+  launchWindow?: EpicLaunchWindow
+  /** flowWire 星座连线模式 */
+  starMap?: EpicStarMap
   /** pathPlan */
   grid?: EpicGrid
   /** rhythmTap */
@@ -206,6 +238,8 @@ export interface EpicGameSpec {
 }
 
 export interface EpicStageWork {
+  /** 是否必须提交作品才能收下这一关 */
+  required?: boolean
   minImages?: number
   minNote?: number
   /** AI 生成底图必须叠加手绘/贴纸才计入作品 */
@@ -262,6 +296,14 @@ export interface EpicTitle {
   condition: EpicTitleCondition
 }
 
+/** 收集册里的一件收集品 */
+export interface EpicCollectible {
+  id: string
+  name: string
+  emoji: string
+  hint?: string
+}
+
 export interface EpicPack {
   id: string
   /** 内容包格式版本，v1.0 固定为 2 */
@@ -274,6 +316,8 @@ export interface EpicPack {
   chapters: EpicChapter[]
   stages: EpicStage[]
   titles: EpicTitle[]
+  /** 可选的收集册条目；没填则不显示收集册 */
+  collectibles?: EpicCollectible[]
   /** 内容许可，运行时第三方组件也在此登记 */
   license?: string
   /** 参考或移植来源，便于版权审计 */

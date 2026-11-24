@@ -431,7 +431,8 @@ export function completeStageInData(
     by: input.by ?? 'child',
     play,
     work,
-    tell: previous?.tell ?? (input.by === 'parent' ? undefined : { requestedAt: at })
+    // 重玩已确认的关卡时保留原确认状态，不把已点亮的关卡重新变成待确认
+    tell: previous ? previous.tell : input.by === 'parent' ? undefined : { requestedAt: at }
   }
   const allRecords = data.epicStageRecords ?? []
   const nextEpicRecords = previous
