@@ -103,7 +103,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'enabled'
   ],
   awards: ['id', 'childId', 'ruleId', 'date', 'at', 'period', 'level', 'medals'],
-  rewards: ['id', 'name', 'emoji', 'type', 'cost', 'device', 'minutes', 'category', 'stock', 'stockLimit', 'stockReset', 'stockPeriod', 'allowedMonths', 'allowedDays', 'archived'],
+  rewards: ['id', 'name', 'emoji', 'type', 'cost', 'device', 'minutes', 'gameId', 'playMode', 'plays', 'category', 'stock', 'stockLimit', 'stockReset', 'stockPeriod', 'allowedMonths', 'allowedDays', 'archived'],
   redemptions: [
     'id',
     'childId',
@@ -116,6 +116,10 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'type',
     'device',
     'minutes',
+    'gameId',
+    'playMode',
+    'plays',
+    'playsUsed',
     'used',
     'usedAt'
   ],

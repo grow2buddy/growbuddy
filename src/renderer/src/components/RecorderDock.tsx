@@ -18,7 +18,7 @@ function isElectron(): boolean {
 
 /** 全局录屏浮条：空闲时是入口，录制中显示红点、时长与暂停/停止 */
 export default function RecorderDock() {
-  const { actions, activeChild } = useApp()
+  const { actions, activeChild, gameOpen } = useApp()
   const [modalOpen, setModalOpen] = useState(false)
   const [preset, setPreset] = useState<RecorderPreset>({
     kind: 'free',
@@ -65,6 +65,9 @@ export default function RecorderDock() {
   )
 
   if (!isElectron()) return null
+
+  // 内置游戏全屏层打开且当前没在录屏时，隐藏录屏入口浮条避免遮挡游戏；录制中仍保留以便停止
+  if (gameOpen && phase === 'idle') return null
 
   const recording = phase === 'recording' || phase === 'paused'
   const saving = phase === 'saving'

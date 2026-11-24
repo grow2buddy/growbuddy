@@ -7,6 +7,7 @@ import type {
   BadgeTier,
   Category,
   Child,
+  GamePlayMode,
   Goal,
   GoalMilestone,
   MiDevice,
@@ -26,6 +27,13 @@ import type {
 } from '@shared/types'
 import { useApp } from '../store'
 import { balanceOf, getBadgeProgress } from '../lib/badges'
+import {
+  clampGameMinutes,
+  clampGamePlays,
+  GAME_CATALOG,
+  getGameMeta
+} from '../lib/games/catalog'
+import { gameEmoji, gameRewardLabel } from '../lib/games/labels'
 import {
   CATEGORIES,
   ACTIVITY_TYPE_LABEL,
@@ -266,7 +274,9 @@ export default function ParentPanel({
   const [templateOpen, setTemplateOpen] = useState(false)
   const [rewardDraft, setRewardDraft] = useState<Reward | null>(null)
   const [rewardSearch, setRewardSearch] = useState('')
-  const [rewardFilter, setRewardFilter] = useState<'all' | 'item' | 'screen' | RewardCategory>('all')
+  const [rewardFilter, setRewardFilter] = useState<
+    'all' | 'item' | 'screen' | 'game' | RewardCategory
+  >('all')
   const [rewardTemplateOpen, setRewardTemplateOpen] = useState(false)
   const [rewardTemplatePicked, setRewardTemplatePicked] = useState<string[]>([])
   const [goalDraft, setGoalDraft] = useState<Goal | null>(null)
@@ -1082,6 +1092,9 @@ export default function ParentPanel({
     const cost = Math.min(99, Math.max(1, requestedCost))
     let device: string | undefined
     let minutes: number | undefined
+    let gameId: string | undefined
+    let playMode: GamePlayMode | undefined
+    let plays: number | undefined
     if (rewardDraft.type === 'screen') {
       device = rewardDraft.device?.trim()
       if (!device) {
@@ -1092,6 +1105,30 @@ export default function ParentPanel({
       minutes = Math.min(240, Math.max(1, requestedMinutes))
       if (minutes !== requestedMinutes) {
         actions.showToast(`屏幕时间需在 1～240 分钟之间，已调整为 ${minutes} 分钟`)
+      }
+    }
+    if (rewardDraft.type === 'game') {
+      const meta = getGameMeta(rewardDraft.gameId)
+      if (!meta) {
+        actions.showToast('请选择一个内置游戏')
+        return
+      }
+      gameId = meta.id
+      playMode = rewardDraft.playMode === 'rounds' ? 'rounds' : 'time'
+      if (playMode === 'rounds') {
+        const requestedPlays = Math.round(Number(rewardDraft.plays) || 0)
+        plays = clampGamePlays(requestedPlays)
+        minutes = undefined
+        if (plays !== requestedPlays) {
+          actions.showToast(`游戏局数需在 1～20 局之间，已调整为 ${plays} 局`)
+        }
+      } else {
+        const requestedMinutes = Math.round(Number(rewardDraft.minutes) || 0)
+        minutes = clampGameMinutes(requestedMinutes)
+        plays = undefined
+        if (minutes !== requestedMinutes) {
+          actions.showToast(`游戏时长需在 1～60 分钟之间，已调整为 ${minutes} 分钟`)
+        }
       }
     }
     // 分类：家长未显式设置时按成本推导
@@ -1120,6 +1157,9 @@ export default function ParentPanel({
       cost,
       device,
       minutes,
+      gameId,
+      playMode,
+      plays,
       category,
       stock: stockReset ? stock : stock,
       stockLimit,
@@ -1128,7 +1168,7 @@ export default function ParentPanel({
       allowedMonths,
       allowedDays
     })
-    if (cost !== requestedCost && rewardDraft.type !== 'screen') {
+    if (cost !== requestedCost && rewardDraft.type === 'item') {
       actions.showToast(`所需勋章需在 1～99 枚之间，已调整为 ${cost} 枚`)
     }
     setRewardDraft(null)
@@ -1752,7 +1792,11 @@ export default function ParentPanel({
                   {dailyRedemptions.map((record) => (
                     <li key={record.id} className="manage-row">
                       <span className="manage-emoji">
-                        {record.type === 'screen' ? deviceEmoji(record.device) : '🎁'}
+                        {record.type === 'screen'
+                          ? deviceEmoji(record.device)
+                          : record.type === 'game'
+                            ? gameEmoji(record.gameId)
+                            : '🎁'}
                       </span>
                       <div className="manage-body">
                         <strong>
@@ -1764,7 +1808,13 @@ export default function ParentPanel({
                             ? `屏幕时间${record.device ? ` · ${record.device}` : ''}${
                                 record.minutes ? ` · ${record.minutes} 分钟` : ''
                               } · ${record.used === false ? '待使用' : '已核销'}`
-                            : '已兑换'}
+                            : record.type === 'game'
+                              ? `${gameRewardLabel(record)}${
+                                  record.playMode === 'rounds'
+                                    ? ` · 已玩 ${record.playsUsed ?? 0}/${record.plays ?? 1} 局`
+                                    : ` · ${record.used === false ? '待开始' : '已开始'}`
+                                }`
+                              : '已兑换'}
                           {' · '}
                           {timeLabel(record.at)}
                         </span>
@@ -2595,7 +2645,7 @@ export default function ParentPanel({
                 onChange={(e) => setRewardSearch(e.target.value)}
               />
               <div className="filter-chips">
-                {(['all', 'item', 'screen', ...REWARD_CATEGORY_ORDER] as const).map((key) => {
+                {(['all', 'item', 'screen', 'game', ...REWARD_CATEGORY_ORDER] as const).map((key) => {
                   const label =
                     key === 'all'
                       ? '全部'
@@ -2603,7 +2653,9 @@ export default function ParentPanel({
                         ? '实物/活动'
                         : key === 'screen'
                           ? '屏幕时间'
-                          : `${REWARD_CATEGORIES[key].emoji} ${REWARD_CATEGORIES[key].label}`
+                          : key === 'game'
+                            ? '内置游戏'
+                            : `${REWARD_CATEGORIES[key].emoji} ${REWARD_CATEGORIES[key].label}`
                   return (
                     <button
                       key={key}
@@ -2625,7 +2677,8 @@ export default function ParentPanel({
                   if (rewardSearch && !reward.name.toLowerCase().includes(rewardSearch.trim().toLowerCase()))
                     return false
                   if (rewardFilter === 'all') return true
-                  if (rewardFilter === 'item' || rewardFilter === 'screen') return reward.type === rewardFilter
+                  if (rewardFilter === 'item' || rewardFilter === 'screen' || rewardFilter === 'game')
+                    return reward.type === rewardFilter
                   return (reward.category ?? rewardCategoryOf(reward.cost)) === rewardFilter
                 })
                 .sort((a, b) => {
@@ -2671,7 +2724,9 @@ export default function ParentPanel({
                         <span>
                           {reward.type === 'screen'
                             ? `屏幕时间 · ${reward.device ?? '设备'} ${reward.minutes ?? 0} 分钟`
-                            : '实物 / 活动奖励'}{' '}
+                            : reward.type === 'game'
+                              ? gameRewardLabel(reward)
+                              : '实物 / 活动奖励'}{' '}
                           · {reward.cost} 枚勋章 · {stockLabel}
                           {limitTags ? ` · ${limitTags}` : ''}
                         </span>
@@ -4411,6 +4466,13 @@ export default function ParentPanel({
                   查看
                 </button>
               </div>
+
+              <div className="settings-row">
+                <div>
+                  <strong>开源组件</strong>
+                  <p>内置游戏由 Phaser 游戏引擎驱动（MIT 协议），全部离线运行，不含第三方美术与音频素材</p>
+                </div>
+              </div>
                   </div>
                 )}
               </div>
@@ -5418,16 +5480,35 @@ export default function ParentPanel({
                 value={rewardDraft.type}
                 onChange={(e) => {
                   const type = e.target.value as RewardType
+                  if (type === 'game') {
+                    const first = GAME_CATALOG[0]
+                    setRewardDraft({
+                      ...rewardDraft,
+                      type,
+                      device: undefined,
+                      minutes: rewardDraft.minutes || first.defaultMinutes,
+                      gameId: rewardDraft.gameId ?? first.id,
+                      playMode: rewardDraft.playMode ?? 'time',
+                      plays: rewardDraft.plays ?? first.defaultPlays,
+                      name: rewardDraft.name.trim() ? rewardDraft.name : `玩 ${first.name}`,
+                      emoji: rewardDraft.emoji === '🎁' ? first.emoji : rewardDraft.emoji
+                    })
+                    return
+                  }
                   setRewardDraft({
                     ...rewardDraft,
                     type,
                     device: type === 'screen' ? (rewardDraft.device || '电视') : undefined,
-                    minutes: type === 'screen' ? (rewardDraft.minutes || 20) : undefined
+                    minutes: type === 'screen' ? (rewardDraft.minutes || 20) : undefined,
+                    gameId: undefined,
+                    playMode: undefined,
+                    plays: undefined
                   })
                 }}
               >
                 <option value="item">实物 / 活动奖励</option>
                 <option value="screen">屏幕时间</option>
+                <option value="game">内置游戏</option>
               </select>
             </div>
             <div className="form-field">
@@ -5485,6 +5566,82 @@ export default function ParentPanel({
                   value={rewardDraft.minutes ?? 20}
                   onChange={(e) => setRewardDraft({ ...rewardDraft, minutes: Number(e.target.value) })}
                 />
+              </div>
+            </div>
+          )}
+
+          {rewardDraft.type === 'game' && (
+            <div className="form-row">
+              <div className="form-field">
+                <label htmlFor="reward-game">内置游戏</label>
+                <select
+                  id="reward-game"
+                  value={rewardDraft.gameId ?? GAME_CATALOG[0].id}
+                  onChange={(e) => {
+                    const meta = getGameMeta(e.target.value) ?? GAME_CATALOG[0]
+                    setRewardDraft({
+                      ...rewardDraft,
+                      gameId: meta.id,
+                      minutes: meta.defaultMinutes,
+                      plays: meta.defaultPlays,
+                      name: rewardDraft.name.trim() && rewardDraft.name !== '奖励' ? rewardDraft.name : `玩 ${meta.name}`,
+                      emoji: meta.emoji
+                    })
+                  }}
+                >
+                  {GAME_CATALOG.map((game) => (
+                    <option key={game.id} value={game.id}>
+                      {game.emoji} {game.name}（{game.ageHint}）
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-field">
+                <label htmlFor="reward-play-mode">游玩方式</label>
+                <select
+                  id="reward-play-mode"
+                  value={rewardDraft.playMode ?? 'time'}
+                  onChange={(e) =>
+                    setRewardDraft({
+                      ...rewardDraft,
+                      playMode: e.target.value as GamePlayMode
+                    })
+                  }
+                >
+                  <option value="time">按时长</option>
+                  <option value="rounds">按局数</option>
+                </select>
+              </div>
+              <div className="form-field">
+                {rewardDraft.playMode === 'rounds' ? (
+                  <>
+                    <label htmlFor="reward-game-plays">可玩局数</label>
+                    <input
+                      id="reward-game-plays"
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={rewardDraft.plays ?? 1}
+                      onChange={(e) =>
+                        setRewardDraft({ ...rewardDraft, plays: Number(e.target.value) })
+                      }
+                    />
+                  </>
+                ) : (
+                  <>
+                    <label htmlFor="reward-game-minutes">单次时长（分钟）</label>
+                    <input
+                      id="reward-game-minutes"
+                      type="number"
+                      min={1}
+                      max={60}
+                      value={rewardDraft.minutes ?? 10}
+                      onChange={(e) =>
+                        setRewardDraft({ ...rewardDraft, minutes: Number(e.target.value) })
+                      }
+                    />
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -5695,7 +5852,9 @@ export default function ParentPanel({
                     <span>
                       {tpl.type === 'screen'
                         ? `屏幕时间 · ${tpl.device} ${tpl.minutes} 分钟`
-                        : '实物 / 活动奖励'}{' '}
+                        : tpl.type === 'game'
+                          ? gameRewardLabel(tpl)
+                          : '实物 / 活动奖励'}{' '}
                       · {tpl.cost} 枚 · {cat.emoji} {cat.label}
                     </span>
                   </div>

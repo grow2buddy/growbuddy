@@ -450,13 +450,17 @@ function computeTrayState(data: AppData | null): { alert: boolean; text: string 
 
   const today = localToday()
   const checked = data.checkins.some((item) => item.childId === child.id && item.date === today)
-  const pending = data.redemptions.filter(
+  const pendingScreen = data.redemptions.filter(
     (item) => item.childId === child.id && item.type === 'screen' && item.used === false
+  )
+  const pendingGame = data.redemptions.filter(
+    (item) => item.childId === child.id && item.type === 'game' && item.used === false
   )
 
   const parts: string[] = []
   if (!checked) parts.push('今天还没打卡')
-  if (pending.length > 0) parts.push(`${pending.length} 张屏幕时间券待使用`)
+  if (pendingScreen.length > 0) parts.push(`${pendingScreen.length} 张屏幕时间券待使用`)
+  if (pendingGame.length > 0) parts.push(`${pendingGame.length} 张游戏券待玩`)
 
   return {
     alert: parts.length > 0,

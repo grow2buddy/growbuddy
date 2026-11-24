@@ -25,8 +25,21 @@ describe('DEFAULT_REWARDS 数据完整性', () => {
       expect(reward.id).toBeTruthy()
       expect(reward.name).toBeTruthy()
       expect(reward.emoji).toBeTruthy()
-      expect(['item', 'screen']).toContain(reward.type)
+      expect(['item', 'screen', 'game']).toContain(reward.type)
       expect(reward.cost).toBeGreaterThanOrEqual(1)
+    }
+  })
+
+  it('game 类型奖励必须有 gameId 与时长或局数', () => {
+    for (const reward of DEFAULT_REWARDS) {
+      if (reward.type === 'game') {
+        expect(reward.gameId).toBeTruthy()
+        if (reward.playMode === 'rounds') {
+          expect(reward.plays).toBeGreaterThan(0)
+        } else {
+          expect(reward.minutes).toBeGreaterThan(0)
+        }
+      }
     }
   })
 
@@ -158,16 +171,16 @@ describe('种子账目', () => {
     }
   })
 
-  it('种子数据与空数据都标记为 schemaVersion 20', () => {
+  it('种子数据与空数据都标记为 schemaVersion 21', () => {
     const seed = createSeedData()
-    expect(seed.schemaVersion).toBe(20)
+    expect(seed.schemaVersion).toBe(21)
     expect(seed.ledger).toHaveLength(5)
     expect(seed.ledger.every((item) => seed.children.some((child) => child.id === item.childId))).toBe(
       true
     )
 
     const empty = createEmptyData()
-    expect(empty.schemaVersion).toBe(20)
+    expect(empty.schemaVersion).toBe(21)
     expect(empty.ledger).toEqual([])
   })
 })
