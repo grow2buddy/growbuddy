@@ -227,6 +227,7 @@ interface Actions {
     pinned?: boolean
   }) => boolean
   archiveMemory: (id: string) => void
+  deleteMemory: (id: string) => void
   pinMemory: (id: string, pinned: boolean) => void
   saveAssistantTask: (task: AssistantTask) => boolean
   deleteAssistantTask: (id: string) => void
@@ -530,7 +531,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         : [
             ...current.memories,
             {
-              id: uid('mem'),
+              id: input.id ?? uid('mem'),
               childId,
               kind: input.kind,
               content,
@@ -569,8 +570,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
-  const pinMemory = useCallback(
-    (id: string, pinned: boolean) => {
+  const deleteMemory = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        memories: current.memories.filter((memory) => memory.id !== id)
+      })
+      setToast('已撤销这条记忆')
+    },
+    [commit]
+  )
+
+  const pinMemory = useCallback(    (id: string, pinned: boolean) => {
       const current = dataRef.current
       if (!current) return
       commit({
@@ -2517,6 +2530,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dismissCelebration,
       saveMemory,
       archiveMemory,
+      deleteMemory,
       pinMemory,
       saveAssistantTask,
       deleteAssistantTask,
@@ -2595,6 +2609,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dismissCelebration,
       saveMemory,
       archiveMemory,
+      deleteMemory,
       pinMemory,
       saveAssistantTask,
       deleteAssistantTask,

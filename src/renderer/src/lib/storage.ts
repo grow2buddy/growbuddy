@@ -1,6 +1,7 @@
 import type {
   Activity,
   AppData,
+  AssistantChatMessage,
   BabyAPI,
   BadgeRule,
   Goal,
@@ -389,6 +390,53 @@ function normalizeReminders(input: unknown): AppData['settings']['assistant']['r
     })
   }
   return reminders
+}
+
+const CHAT_MESSAGE_LIMIT = 60
+
+/** 对话记录只保留最近 60 条，内容与动作做基础校验 */
+function normalizeChatMessages(input: unknown): AssistantChatMessage[] {
+  if (!Array.isArray(input)) return []
+  const messages: AssistantChatMessage[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<AssistantChatMessage>
+    if (raw.role !== 'user' && raw.role !== 'assistant') continue
+    const content = typeof raw.content === 'string' ? raw.content.trim().slice(0, 2000) : ''
+    if (!content) continue
+    const actions = Array.isArray(raw.actions)
+      ? raw.actions
+          .filter(
+            (action): action is NonNullable<AssistantChatMessage['actions']>[number] =>
+              Boolean(action) &&
+              typeof action === 'object' &&
+              typeof action.id === 'string' &&
+              (action.type === 'createReminder' ||
+                action.type === 'createTask' ||
+                action.type === 'addMemory') &&
+              typeof action.label === 'string' &&
+              typeof action.targetId === 'string'
+          )
+          .map((action) => ({
+            id: action.id,
+            type: action.type,
+            label: action.label.slice(0, 120),
+            targetId: action.targetId,
+            undone: Boolean(action.undone)
+          }))
+          .slice(0, 3)
+      : undefined
+    messages.push({
+      id: typeof raw.id === 'string' && raw.id ? raw.id : `chat_${messages.length}_${Date.now()}`,
+      role: raw.role,
+      content,
+      at: typeof raw.at === 'string' ? raw.at : new Date().toISOString(),
+      ...(actions && actions.length > 0 ? { actions } : {}),
+      ...(typeof raw.error === 'string' && raw.error ? { error: raw.error.slice(0, 300) } : {}),
+      ...(typeof raw.model === 'string' && raw.model ? { model: raw.model.slice(0, 80) } : {})
+    })
+  }
+  return messages.slice(-CHAT_MESSAGE_LIMIT)
 }
 
 function normalizeMemories(input: unknown): AppData['memories'] {
@@ -952,7 +1000,8 @@ export function normalizeData(input: AppData): AppData {  const version = input.
         lastSchoolReminderDate:
           typeof input.settings?.assistant?.lastSchoolReminderDate === 'string'
             ? input.settings.assistant.lastSchoolReminderDate
-            : ''
+            : '',
+        chatMessages: normalizeChatMessages(input.settings?.assistant?.chatMessages)
       },
       ai: {
         ...DEFAULT_SETTINGS.ai,

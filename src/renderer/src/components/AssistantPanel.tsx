@@ -16,8 +16,10 @@ import type {
 } from '@shared/types'
 import Modal from './Modal'
 import CameraCapture from './CameraCapture'
+import AssistantChat from './AssistantChat'
 import { useApp } from '../store'
 import { memoryKindLabel } from '@shared/ai/memory'
+import { buildAssistantNudges } from '@shared/ai/nudge'
 import { AI_PROVIDER_PRESETS, findProviderPreset } from '@shared/ai/providers'
 import { taskScheduleLabel, taskStepsForDate } from '@shared/ai/task'
 import { addDays } from '@shared/ai/time'
@@ -38,9 +40,18 @@ import {
   requestSchoolReminder
 } from '../lib/assistant/phase2'
 
-type SubTab = 'overview' | 'models' | 'reminders' | 'tasks' | 'memories' | 'insights' | 'cameras'
+type SubTab =
+  | 'chat'
+  | 'overview'
+  | 'models'
+  | 'reminders'
+  | 'tasks'
+  | 'memories'
+  | 'insights'
+  | 'cameras'
 
 const SUB_TABS: { key: SubTab; label: string; icon: string }[] = [
+  { key: 'chat', label: '对话', icon: '💬' },
   { key: 'overview', label: '概览', icon: '📊' },
   { key: 'models', label: '模型', icon: '🧠' },
   { key: 'reminders', label: '提醒', icon: '⏰' },
@@ -294,7 +305,8 @@ function TokenUsageCard(): JSX.Element {
 
 export default function AssistantPanel() {
   const { data, actions } = useApp()
-  const [sub, setSub] = useState<SubTab>('overview')
+  const [sub, setSub] = useState<SubTab>('chat')
+  const [chatSeed, setChatSeed] = useState('')
   const [providers, setProviders] = useState<AiProviderPublic[]>([])
   const [providerDraft, setProviderDraft] = useState<ProviderDraft>(emptyProvider)
   const [providerMsg, setProviderMsg] = useState('')
@@ -477,6 +489,17 @@ export default function AssistantPanel() {
     (item) => !item.dismissed && !item.read
   ).length
   const activeMemories = (data?.memories ?? []).filter((item) => item.status === 'active').length
+  const nudges = useMemo(
+    () =>
+      data
+        ? buildAssistantNudges(
+            data,
+            data.activeChildId ?? data.children[0]?.id ?? '',
+            todayKey()
+          )
+        : [],
+    [data]
+  )
 
   if (!data || !assistant || !ai) return null
 
@@ -876,6 +899,49 @@ export default function AssistantPanel() {
     actions.dismissInsight(insight.id)
   }
 
+  const homeworkToTask = (insight: Insight): void => {
+    const review = insight.data as { mistakes?: string[]; tips?: string[] } | undefined
+    if (!review) return
+    const subject = insight.title.replace(/^作业检查：/, '').trim() || '作业'
+    const steps = (review.tips?.length ? review.tips : review.mistakes ?? []).slice(0, 3)
+    actions.adoptTaskIdea({
+      title: `练习：${subject}`,
+      reason: review.mistakes?.length ? review.mistakes.join('；') : '根据作业检查结果安排的练习',
+      steps: steps.length > 0 ? steps : ['完成一次练习'],
+      schedule: { type: 'once', date: todayKey(), time: '19:00' }
+    })
+    actions.dismissInsight(insight.id)
+  }
+
+  const deskToTask = (insight: Insight): void => {
+    const check = insight.data as { missing?: string[] } | undefined
+    const missing = check?.missing ?? []
+    if (missing.length === 0) return
+    actions.adoptTaskIdea({
+      title: '整理书桌',
+      reason: '书桌检查中还有物品没有出现在画面里',
+      steps: missing.map((item) => `把${item}放回原位`).slice(0, 5),
+      schedule: { type: 'once', date: todayKey(), time: '19:00' }
+    })
+    actions.dismissInsight(insight.id)
+  }
+
+  const schoolToReminder = (): void => {
+    const reminder: AssistantReminder = {
+      id: uid('rem'),
+      title: '上学准备',
+      emoji: '🎒',
+      childId: null,
+      times: [assistant.schoolReminder.time || '07:20'],
+      weekdays: assistant.schoolReminder.weekdays,
+      channel: 'system',
+      enabled: true,
+      createdAt: new Date().toISOString()
+    }
+    actions.updateAssistantSettings({ reminders: [...assistant.reminders, reminder] })
+    actions.showToast('已设为每日上学提醒')
+  }
+
   const renderMiCamera = (camera: MiCameraDevice): JSX.Element => (
     <div
       key={camera.id}
@@ -952,8 +1018,76 @@ export default function AssistantPanel() {
         ))}
       </div>
 
+      {sub === 'chat' && (
+        <AssistantChat
+          onOpenModels={() => setSub('models')}
+          seedPrompt={chatSeed}
+          onSeedConsumed={() => setChatSeed('')}
+        />
+      )}
+
       {sub === 'overview' && (
         <div className="assistant-stack">
+          <Card
+            icon="🌤️"
+            tone="sun"
+            title="小芽的今日建议"
+            desc="根据最近记录本地生成，不调用模型；点「问问小芽」可直接带到对话里"
+          >
+            {nudges.length === 0 ? (
+              <Empty icon="🌱">最近状态不错，暂无特别提醒</Empty>
+            ) : (
+              <ul className="assistant-nudge-list">
+                {nudges.map((nudge) => (
+                  <li key={nudge.id} className="assistant-nudge-item">
+                    <span className="assistant-nudge-icon">{nudge.icon}</span>
+                    <div>
+                      <strong>{nudge.title}</strong>
+                      <p>{nudge.detail}</p>
+                    </div>
+                    {nudge.prompt ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        onClick={() => {
+                          setChatSeed(nudge.prompt)
+                          setSub('chat')
+                        }}
+                      >
+                        问问小芽
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        onClick={() => setSub('models')}
+                      >
+                        去设置
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <div className="assistant-quick-actions">
+            <button type="button" className="btn btn-primary small" onClick={() => setSub('chat')}>
+              💬 问问小芽
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost small"
+              disabled={busy}
+              onClick={() => void generateDigest()}
+            >
+              📊 立即生成总结
+            </button>
+            <button type="button" className="btn btn-ghost small" onClick={() => setSub('insights')}>
+              🎒 上学提醒 / 作业检查
+            </button>
+          </div>
+
           <div className="assistant-stat-grid">
             <div className="assistant-stat">
               <span>AI 状态</span>
@@ -2221,6 +2355,35 @@ export default function AssistantPanel() {
                       onClick={() => adoptIdea(insight)}
                     >
                       采纳为任务
+                    </button>
+                  )}
+                  {insight.kind === 'homeworkReview' && (
+                    <button
+                      type="button"
+                      className="btn btn-primary small"
+                      onClick={() => homeworkToTask(insight)}
+                    >
+                      转为练习任务
+                    </button>
+                  )}
+                  {insight.kind === 'deskCheck' &&
+                    ((insight.data as { missing?: string[] } | undefined)?.missing?.length ?? 0) >
+                      0 && (
+                      <button
+                        type="button"
+                        className="btn btn-primary small"
+                        onClick={() => deskToTask(insight)}
+                      >
+                        建立整理任务
+                      </button>
+                    )}
+                  {insight.kind === 'schoolReminder' && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary small"
+                      onClick={schoolToReminder}
+                    >
+                      设为每日提醒
                     </button>
                   )}
                   {!insight.read && (

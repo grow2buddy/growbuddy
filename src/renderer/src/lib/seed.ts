@@ -709,7 +709,8 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
       deviceId: '',
       checklist: ['课本', '作业本', '文具盒', '水杯']
     },
-    lastSchoolReminderDate: ''
+    lastSchoolReminderDate: '',
+    chatMessages: []
   },
   ai: {
     enabled: false,

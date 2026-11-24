@@ -6,7 +6,7 @@
  *   1. npm run build
  *   2. 在带图形会话的 Windows 桌面执行（Electron 需要可见窗口）
  *
- * 输出：docs/assets/demo/*.{gif,mp4}（15 个经典场景）
+ * 输出：docs/assets/demo/*.{gif,mp4}（16 个经典场景）
  */
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -34,6 +34,7 @@ const SCENES = [
   'badges',
   'rewards',
   'assistant',
+  'growth',
   'review',
   'parent',
   'recorder'
@@ -473,6 +474,11 @@ async function buildSeedData(recordingSize, artSize) {
   fixture.settings.assistant = {
     ...(fixture.settings.assistant ?? {}),
     enabled: true,
+    digestTime: '23:59',
+    weeklyDigestDay: 0,
+    lastDigestDate: today,
+    lastWeeklyDigest: today,
+    chatMessages: [],
     reminders: [
       {
         id: 'rem_demo_1',
@@ -498,6 +504,66 @@ async function buildSeedData(recordingSize, artSize) {
       }
     ]
   }
+  // 演示对话页：仅开启 AI 状态展示入口，不配置真实厂商，避免采集时发起网络请求
+  fixture.settings.ai = {
+    ...(fixture.settings.ai ?? {}),
+    enabled: true,
+    activeProviderId: 'demo-provider',
+    model: 'demo-model',
+    visionModel: 'demo-vision',
+    temperature: 0.4,
+    maxTokens: 1200
+  }
+  // 成长档案演示数据：身体数据与成长瞬间
+  fixture.growthMeasurements = [
+    { daysAgo: 180, metricId: 'height', value: 128 },
+    { daysAgo: 90, metricId: 'height', value: 131 },
+    { daysAgo: 7, metricId: 'height', value: 133 },
+    { daysAgo: 180, metricId: 'weight', value: 26 },
+    { daysAgo: 7, metricId: 'weight', value: 28 }
+  ].map((item) => {
+    const date = `${new Date(Date.now() - item.daysAgo * 86_400_000).getFullYear()}-${pad(
+      new Date(Date.now() - item.daysAgo * 86_400_000).getMonth() + 1
+    )}-${pad(new Date(Date.now() - item.daysAgo * 86_400_000).getDate())}`
+    return {
+      id: `grow_demo_${item.metricId}_${item.daysAgo}`,
+      childId: 'c1',
+      metricId: item.metricId,
+      value: item.value,
+      date,
+      at: new Date(`${date}T09:00:00`).toISOString(),
+      by: 'parent'
+    }
+  })
+  fixture.growthMoments = [
+    { daysAgo: 12, kind: 'first', title: '第一次自己系鞋带', note: '出门前自己蹲下来系好啦', emoji: '👟' },
+    { daysAgo: 20, kind: 'award', title: '阅读之星', note: '学校 · 阅读之星', emoji: '🏆' },
+    {
+      daysAgo: 40,
+      kind: 'essay',
+      title: '优秀作文：我的彩虹房子',
+      note: '语文老师评语：想象丰富，句子有画面感',
+      content: '我有一座彩虹房子，屋顶是红色的，窗户是蓝色的。每天放学，我都想快一点回家。',
+      emoji: '✍️'
+    },
+    { daysAgo: 5, kind: 'quote', title: '云朵是天空的棉花糖', note: '睡前看着窗外说的', emoji: '💬' }
+  ].map((item, index) => {
+    const date = `${new Date(Date.now() - item.daysAgo * 86_400_000).getFullYear()}-${pad(
+      new Date(Date.now() - item.daysAgo * 86_400_000).getMonth() + 1
+    )}-${pad(new Date(Date.now() - item.daysAgo * 86_400_000).getDate())}`
+    return {
+      id: `grow_demo_moment_${index}`,
+      childId: 'c1',
+      kind: item.kind,
+      title: item.title,
+      note: item.note,
+      ...(item.content ? { content: item.content } : {}),
+      date,
+      at: new Date(`${date}T20:00:00`).toISOString(),
+      by: 'parent',
+      emoji: item.emoji
+    }
+  })
   return fixture
 }
 
@@ -621,7 +687,7 @@ async function main() {
       await page.waitForTimeout(1800)
     })
 
-    // 进入家长中心：一次长按 + PIN，连续录智能助手、作品 AI 点评与家长中心
+    // 进入家长中心：一次长按 + PIN，连续录小芽助手、成长档案、作品 AI 点评与家长中心
     await clickTab(page, 'home')
     const entry = page.locator('.parent-entry')
     const entryBox = await entry.boundingBox()
@@ -638,18 +704,74 @@ async function main() {
     await page.getByTestId('parent-panel').waitFor({ state: 'visible', timeout: 10_000 })
     await page.waitForTimeout(700)
 
-    // 场景七：智能助手（概览 → 记忆 → 概览）
+    // 场景七：小芽助手（对话 → 今日建议 → 记忆）
     await recordScene('assistant', async () => {
       await page.waitForTimeout(500)
-      await page.locator('.panel-tab').filter({ hasText: '智能助手' }).first().click()
-      await page.waitForTimeout(1500)
-      await page.locator('.assistant-subtab').filter({ hasText: '记忆' }).first().click()
-      await page.waitForTimeout(1800)
+      await page.locator('.panel-tab').filter({ hasText: '小芽助手' }).first().click()
+      await page.waitForTimeout(1300)
+      const chatInput = page.locator('.assistant-chat-input textarea')
+      if (await chatInput.isVisible().catch(() => false)) {
+        await chatInput.fill('帮我建一个每天 19:00 阅读的提醒')
+        await page.waitForTimeout(1600)
+        await chatInput.fill('')
+        await page.waitForTimeout(400)
+      }
       await page.locator('.assistant-subtab').filter({ hasText: '概览' }).first().click()
+      await page.waitForTimeout(1800)
+      await page.locator('.assistant-subtab').filter({ hasText: '记忆' }).first().click()
       await page.waitForTimeout(1400)
+      await page.locator('.assistant-subtab').filter({ hasText: '对话' }).first().click()
+      await page.waitForTimeout(1100)
     })
 
-    // 场景八：作品 AI 点评
+    // 场景八：成长档案（身体数据 → 时间线筛选 → 详情）
+    await recordScene('growth', async () => {
+      await page.waitForTimeout(500)
+      await page.locator('.panel-tab').filter({ hasText: '成长档案' }).first().click()
+      await page.waitForTimeout(1800)
+      const metricPills = page.locator('.growth-metric-switch .filter-pill')
+      if ((await metricPills.count()) > 1) {
+        await metricPills.nth(1).click()
+        await page.waitForTimeout(1200)
+        await metricPills.nth(0).click()
+        await page.waitForTimeout(900)
+      }
+      const firstFilter = page
+        .locator('.growth-filter-row .filter-pill')
+        .filter({ hasText: '第一次' })
+        .first()
+      if (await firstFilter.isVisible().catch(() => false)) {
+        await firstFilter.click()
+        await page.waitForTimeout(1300)
+      }
+      const detailLink = page
+        .locator('.growth-item .growth-link')
+        .filter({ hasText: '查看详情' })
+        .first()
+      if (await detailLink.isVisible().catch(() => false)) {
+        await detailLink.click()
+        await page
+          .locator('.modal-body')
+          .waitFor({ state: 'visible', timeout: 5000 })
+          .catch(() => undefined)
+        await page.waitForTimeout(1500)
+        await page.keyboard.press('Escape')
+        await page
+          .locator('.modal-backdrop')
+          .waitFor({ state: 'detached', timeout: 5000 })
+          .catch(() => undefined)
+        await page.waitForTimeout(400)
+      }
+      await page
+        .locator('.growth-filter-row .filter-pill')
+        .filter({ hasText: '全部' })
+        .first()
+        .click()
+        .catch(() => undefined)
+      await page.waitForTimeout(1200)
+    })
+
+    // 场景九：作品 AI 点评
     await recordScene('review', async () => {
       await page.waitForTimeout(500)
       await page.locator('.panel-tab').filter({ hasText: '作品集' }).first().click()
@@ -666,7 +788,7 @@ async function main() {
       await page.waitForTimeout(500)
     })
 
-    // 场景九：家长中心（打卡管理 + 今日动态）
+    // 场景十：家长中心（打卡管理 + 今日动态）
     await recordScene('parent', async () => {
       await page.waitForTimeout(600)
       await page.locator('.panel-tab').filter({ hasText: '打卡管理' }).first().click()
@@ -677,7 +799,7 @@ async function main() {
     await page.getByRole('button', { name: '返回孩子界面' }).click().catch(() => undefined)
     await page.waitForTimeout(600)
 
-    // 场景十：盖章作品 → 作品集 → 视频回看
+    // 场景十一：盖章作品 → 作品集 → 视频回看
     await clickTab(page, 'home')
     await recordScene('works', async () => {
       await page.waitForTimeout(400)
@@ -697,9 +819,26 @@ async function main() {
         el.scrollTop = 0
       })
       await page.waitForTimeout(400)
-      await page.getByRole('button', { name: '保存作品' }).click()
-      await page.locator('.work-modal').waitFor({ state: 'detached', timeout: 10_000 }).catch(() => undefined)
-      await page.waitForTimeout(900)
+      const saveWork = page.getByRole('button', { name: '保存作品' })
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        // 直接触发 click，避免采集截图期间指针事件偶发丢失
+        await saveWork.evaluate((el) => el.click()).catch(() => undefined)
+        const closed = await page
+          .locator('.work-modal')
+          .waitFor({ state: 'detached', timeout: 10_000 })
+          .then(() => true)
+          .catch(() => false)
+        if (closed) break
+        await page.waitForTimeout(800)
+      }
+      if (await page.locator('.work-modal').isVisible().catch(() => false)) {
+        await page.locator('.modal-head .icon-btn').first().click({ force: true }).catch(() => undefined)
+        await page
+          .locator('.modal-backdrop')
+          .waitFor({ state: 'detached', timeout: 5000 })
+          .catch(() => undefined)
+      }
+      await page.waitForTimeout(700)
       await page.getByTestId('tab-works').click()
       await page.waitForTimeout(900)
       await page.locator('.work-card').first().click()
@@ -718,7 +857,7 @@ async function main() {
       await page.waitForTimeout(500)
     })
 
-    // 场景十一：史诗开营 → 第一关
+    // 场景十二：史诗开营 → 第一关
     await clickTab(page, 'epics')
     await recordScene('epics', async () => {
       await page.waitForTimeout(500)
@@ -758,7 +897,7 @@ async function main() {
     })
     await page.getByRole('button', { name: '退出关卡' }).click().catch(() => undefined)
 
-    // 场景十二：Python 史诗闯关（拼积木 → 生成 Python → 运行）
+    // 场景十三：Python 史诗闯关（拼积木 → 生成 Python → 运行）
     await recordScene('python', async () => {
       await page.waitForTimeout(500)
       await page.getByTestId('epic-pack-python').click()
@@ -828,7 +967,7 @@ async function main() {
     })
     await page.getByRole('button', { name: '退出关卡' }).click().catch(() => undefined)
 
-    // 场景十三：勋章墙筛选
+    // 场景十四：勋章墙筛选
     await clickTab(page, 'badges')
     await recordScene('badges', async () => {
       await page.waitForTimeout(800)
@@ -846,7 +985,7 @@ async function main() {
       await page.waitForTimeout(1300)
     })
 
-    // 场景十四：勋章兑换
+    // 场景十五：勋章兑换
     await clickTab(page, 'rewards')
     await recordScene('rewards', async () => {
       await page.waitForTimeout(800)
@@ -875,7 +1014,7 @@ async function main() {
     if (await endScreenTime.isVisible().catch(() => false)) await endScreenTime.click()
     await page.waitForTimeout(400)
 
-    // 场景十五：录屏 → 保存 → 视频列表
+    // 场景十六：录屏 → 保存 → 视频列表
     await recordScene('recorder', async () => {
       await page.waitForTimeout(400)
       await page.locator('.recorder-trigger').click()

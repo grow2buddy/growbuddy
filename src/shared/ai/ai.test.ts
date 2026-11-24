@@ -4,7 +4,7 @@ import { dateKey, isDigestDue, isReminderDue, pruneFires, weekKey } from './time
 import { isTaskDue, taskDueKey, taskScheduleLabel, taskStepsForDate } from './task'
 import { mergeMemories, selectMemories, trimMemories } from './memory'
 import { parseDigestOutcome } from './digest'
-import { collectDigestMetrics, localDigestSummary, projectHealth } from './stats'
+import { buildDigestComparison, collectDigestMetrics, localDigestSummary, projectHealth } from './stats'
 
 const NOW = new Date('2026-11-16T19:05:00')
 
@@ -276,7 +276,8 @@ describe('统计与项目健康度', () => {
             customItems: []
           },
           deskCheck: { deviceId: '', checklist: ['课本'] },
-          lastSchoolReminderDate: ''
+          lastSchoolReminderDate: '',
+          chatMessages: []
         },
         ai: {
           enabled: false,
@@ -325,5 +326,24 @@ describe('统计与项目健康度', () => {
     const summary = localDigestSummary(metrics)
     expect(summary.title).toBeTruthy()
     expect(summary.content.length).toBeGreaterThan(0)
+  })
+
+  it('趋势对比区分当前周期与上一个周期', () => {
+    const comparison = buildDigestComparison(minimalData(), 'c1', '2026-11-16', 7)
+    expect(comparison.currentCheckins).toBe(1)
+    expect(comparison.previousCheckins).toBe(0)
+    expect(comparison.activities.find((item) => item.activityId === 'a1')).toMatchObject({
+      current: 1,
+      previous: 0,
+      goal: 5
+    })
+  })
+
+  it('本地总结在有对比数据时补充趋势句', () => {
+    const data = minimalData()
+    const metrics = collectDigestMetrics(data, 'c1', '2026-11-16')
+    const comparison = buildDigestComparison(data, 'c1', '2026-11-16', 7)
+    const summary = localDigestSummary(metrics, comparison)
+    expect(summary.content).toContain('多打卡 1 次')
   })
 })

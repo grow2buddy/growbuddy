@@ -30,8 +30,8 @@ function localOutcome(
   date: string,
   error?: string
 ): { outcome: DigestOutcome; error?: string } {
-  const metrics = buildChildDigestInput(data, childId, date).metrics
-  const summary = localDigestSummary(metrics)
+  const input = buildChildDigestInput(data, childId, date)
+  const summary = localDigestSummary(input.metrics, input.comparison)
   return {
     outcome: {
       childId,
