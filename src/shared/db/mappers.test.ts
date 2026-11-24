@@ -211,6 +211,22 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'read',
     'dismissed',
     'model'
+  ],
+  growthMetrics: ['id', 'label', 'unit', 'emoji', 'lowerIsBetter', 'sort'],
+  growthMeasurements: ['id', 'childId', 'metricId', 'value', 'date', 'at', 'by', 'note', 'images'],
+  growthMoments: [
+    'id',
+    'childId',
+    'kind',
+    'title',
+    'note',
+    'content',
+    'date',
+    'at',
+    'by',
+    'emoji',
+    'tags',
+    'images'
   ]
 }
 
@@ -485,6 +501,39 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     read: false,
     dismissed: false,
     model: 'deepseek-chat'
+  },
+  growthMetrics: {
+    id: 'grow_metric_1',
+    label: '头围',
+    unit: 'cm',
+    emoji: '📐',
+    lowerIsBetter: false,
+    sort: 10
+  },
+  growthMeasurements: {
+    id: 'grow_m1',
+    childId: 'c1',
+    metricId: 'height',
+    value: 133.5,
+    date: '2026-01-06',
+    at: '2026-01-06T09:00:00.000Z',
+    by: 'parent',
+    note: '学校体检',
+    images: [{ path: 'works/report.jpg', width: 400, height: 300, size: 2048, mime: 'image/jpeg' }]
+  },
+  growthMoments: {
+    id: 'grow_e1',
+    childId: 'c1',
+    kind: 'essay',
+    title: '我的妈妈',
+    note: '语言生动',
+    content: '妈妈像一棵大树。',
+    date: '2026-01-06',
+    at: '2026-01-06T20:00:00.000Z',
+    by: 'parent',
+    emoji: '✍️',
+    tags: ['作文'],
+    images: [{ path: 'works/essay.jpg', width: 400, height: 300, size: 2048, mime: 'image/jpeg' }]
   }
 }
 

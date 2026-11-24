@@ -177,8 +177,7 @@ export function buildSchoolReminderMessages(input: SchoolReminderPromptInput): A
   ]
 }
 
-export interface EpicStageHintPromptInput {
-  childContext: string
+export interface EpicStageHintPromptInput {  childContext: string
   bandLabel: string
   epicTitle: string
   stageTitle: string
@@ -219,6 +218,57 @@ export function buildEpicStageHintMessages(input: EpicStageHintPromptInput): AiC
     {
       role: 'user',
       content: `<<<DATA>>>\n${input.childContext}\n学段：${input.bandLabel}\n史诗：${input.epicTitle}\n关卡：${input.stageTitle}\n关卡摘要：${input.stageSummary}\n任务说明：${input.taskCard}\n玩法模板：${input.template}\n当前进度：${progress}\n关卡内置提示：\n${builtInHints}\n已经展示的提示：\n${previousHints}${code}\n<<<END_DATA>>>\n\n请按上述结构输出 JSON。`
+    }
+  ]
+}
+
+export interface GrowthRecognizePromptInput {
+  childContext: string
+  /** 家长选择的识别方向 */
+  hint: 'auto' | 'measurement' | 'moment'
+  hasImages: boolean
+}
+
+export function buildGrowthRecognizeMessages(input: GrowthRecognizePromptInput): AiChatMessage[] {
+  const schema = `{
+  "date": "YYYY-MM-DD 或空字符串",
+  "confidence": 0.0,
+  "measurements": [
+    { "metric": "height|weight|vision_left|vision_right", "value": 133.5 }
+  ],
+  "moment": {
+    "kind": "first|essay|award|quote|milestone|health|custom",
+    "title": "30字以内",
+    "note": "120字以内：奖状写颁发单位/奖项，作文写一句点评",
+    "content": "优秀作文正文，最多2000字；其他类型为空字符串",
+    "tags": ["最多3个"]
+  },
+  "reason": "没有可记录内容时说明原因"
+}`
+  const hintText =
+    input.hint === 'measurement'
+      ? '家长希望只提取身体数据，请忽略成长瞬间。'
+      : input.hint === 'moment'
+        ? '家长希望只提取成长瞬间，请忽略身体数据。'
+        : '身体数据与成长瞬间都可以提取。'
+  const rules = [
+    '这是家长上传的一张成长档案照片，请做信息提取，不做健康诊断、不给建议。',
+    hintText,
+    '只依据照片中看得清的内容提取，看不清的数值不要猜；无法识别时 measurements 为空数组、moment 为空对象，并在 reason 说明。',
+    '身高统一用 cm、体重用 kg、视力度数用「度」的正数（近视 200 度填 200）。',
+    '分类规则：奖状/证书/荣誉 → award；作文/日记/习作 → essay（文字可读时尽量转录正文到 content）；第一次类 → first；作品照片 → custom 或 first，禁止编造。',
+    'title 具体、温暖，不评价孩子；奖状的 note 写清颁发单位与奖项级别。',
+    'date 只从照片中明确出现的日期提取，否则留空由界面填今天。',
+    `输出结构：\n${schema}`
+  ].join('\n')
+
+  return [
+    { role: 'system', content: `${SYSTEM_BASE}\n\n${rules}` },
+    {
+      role: 'user',
+      content: `<<<DATA>>>\n${input.childContext}\n是否有照片：${
+        input.hasImages ? '是' : '否'
+      }\n<<<END_DATA>>>\n\n请按上述结构输出 JSON。`
     }
   ]
 }

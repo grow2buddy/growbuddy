@@ -5,6 +5,8 @@ import type {
   Child,
   Checkin,
   Goal,
+  GrowthMeasurement,
+  GrowthMoment,
   LedgerEntry,
   Reward,
   TimerPreset
@@ -854,6 +856,59 @@ export function buildSeedLedger(): LedgerEntry[] {
   ]
 }
 
+/** 示例成长数据：只给示例孩子小星准备少量身高体重与瞬间 */
+export function buildSeedGrowthMeasurements(): GrowthMeasurement[] {
+  const today = todayKey()
+  const plan: { daysAgo: number; metricId: string; value: number }[] = [
+    { daysAgo: 180, metricId: 'height', value: 128 },
+    { daysAgo: 90, metricId: 'height', value: 131 },
+    { daysAgo: 7, metricId: 'height', value: 133 },
+    { daysAgo: 180, metricId: 'weight', value: 26 },
+    { daysAgo: 7, metricId: 'weight', value: 28 }
+  ]
+  return plan.map((item) => {
+    const date = addDays(today, -item.daysAgo)
+    return {
+      id: uid('grow_m'),
+      childId: 'child_xiaoxing',
+      metricId: item.metricId,
+      value: item.value,
+      date,
+      at: new Date(`${date}T09:00:00`).toISOString(),
+      by: 'parent'
+    }
+  })
+}
+
+export function buildSeedGrowthMoments(): GrowthMoment[] {
+  const today = todayKey()
+  const plan: {
+    daysAgo: number
+    kind: GrowthMoment['kind']
+    title: string
+    note?: string
+    emoji: string
+  }[] = [
+    { daysAgo: 12, kind: 'first', title: '第一次自己系鞋带', note: '出门前自己蹲下来系好啦', emoji: '👟' },
+    { daysAgo: 20, kind: 'award', title: '阅读之星', note: '学校 · 阅读之星', emoji: '🏆' },
+    { daysAgo: 5, kind: 'quote', title: '云朵是天空的棉花糖', note: '睡前看着窗外说的', emoji: '💬' }
+  ]
+  return plan.map((item) => {
+    const date = addDays(today, -item.daysAgo)
+    return {
+      id: uid('grow_e'),
+      childId: 'child_xiaoxing',
+      kind: item.kind,
+      title: item.title,
+      note: item.note,
+      date,
+      at: new Date(`${date}T20:00:00`).toISOString(),
+      by: 'parent',
+      emoji: item.emoji
+    }
+  })
+}
+
 export function createSeedData(): AppData {
   const now = new Date().toISOString()
   const children: Child[] = [
@@ -862,7 +917,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 15,
+    schemaVersion: 20,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -887,6 +942,9 @@ export function createSeedData(): AppData {
     assistantTasks: [],
     taskRuns: [],
     insights: [],
+    growthMetrics: [],
+    growthMeasurements: buildSeedGrowthMeasurements(),
+    growthMoments: buildSeedGrowthMoments(),
     settings: { ...DEFAULT_SETTINGS, display: { ...DEFAULT_SETTINGS.display, holidays: [] } },
     activeChildId: 'child_xiaoxing'
   }
@@ -909,7 +967,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 15,
+    schemaVersion: 20,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],
@@ -931,6 +989,9 @@ export function createEmptyData(settings?: AppData['settings']): AppData {
     assistantTasks: [],
     taskRuns: [],
     insights: [],
+    growthMetrics: [],
+    growthMeasurements: [],
+    growthMoments: [],
     settings: settings
       ? { ...settings, display: { ...settings.display, holidays: [...settings.display.holidays] } }
       : { ...DEFAULT_SETTINGS, display: { ...DEFAULT_SETTINGS.display, holidays: [] } },

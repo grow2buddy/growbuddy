@@ -236,7 +236,31 @@ function makeData(): AppData {
     memories: [],
     assistantTasks: [],
     taskRuns: [],
-    insights: []
+    insights: [],
+    growthMetrics: [],
+    growthMeasurements: [
+      {
+        id: 'gm1',
+        childId: 'c1',
+        metricId: 'height',
+        value: 133,
+        date: '2026-01-05',
+        at: '2026-01-05T09:00:00.000Z',
+        by: 'parent'
+      }
+    ],
+    growthMoments: [
+      {
+        id: 'ge1',
+        childId: 'c1',
+        kind: 'first',
+        title: '第一次自己系鞋带',
+        date: '2026-01-05',
+        at: '2026-01-05T20:00:00.000Z',
+        by: 'parent',
+        emoji: '👟'
+      }
+    ]
   }
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "growbuddy",
-  "version": "1.3.11",
+  "version": "1.3.12",
   "description": "GrowBuddy — 儿童课外打卡与勋章奖励桌面应用",
   "main": "./out/main/index.js",
   "author": "GrowBuddy",

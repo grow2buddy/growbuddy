@@ -1151,8 +1151,8 @@ export default function AssistantPanel() {
             </div>
             <div className="settings-row">
               <div>
-                <strong>作品图片上送</strong>
-                <p>开启后作品评价会把作品图发送到所选模型厂商，默认关闭</p>
+                <strong>图片上送</strong>
+                <p>开启后作品点评、作业检查、书桌检查和成长档案拍照识别会把图片发送到所选模型厂商，默认关闭</p>
               </div>
               <label className="assistant-toggle">
                 <input
@@ -1162,7 +1162,7 @@ export default function AssistantPanel() {
                   onChange={(event) => {
                     if (
                       event.target.checked &&
-                      !window.confirm('开启后，作品图片会发送到所选模型厂商，仅用于本次点评。确定开启吗？')
+                      !window.confirm('开启后，作品与成长档案图片会发送到所选模型厂商，仅用于本次识别。确定开启吗？')
                     ) {
                       return
                     }
@@ -1964,7 +1964,7 @@ export default function AssistantPanel() {
             icon="🛠️"
             tone="sky"
             title="AI 工具"
-            desc="作业与书桌画面会上送模型，需先开启「作品图片上送」"
+            desc="作业与书桌画面会上送模型，需先开启「图片上送」"
           >
             {!desktop && (
               <p className="assistant-note">作业检查、书桌检查与天气提醒仅桌面端可用。</p>
@@ -2174,7 +2174,7 @@ export default function AssistantPanel() {
 
             {!assistant.allowImageToCloud && (
               <p className="assistant-hint">
-                提示：作业图片与书桌画面需要先在「模型」页开启「作品图片上送」
+                提示：作业图片与书桌画面需要先在「模型」页开启「图片上送」
               </p>
             )}
             {toolMsg && <p className="assistant-hint">{toolMsg}</p>}

@@ -13,6 +13,9 @@ import type {
   CheckinSettings,
   DisplaySettings,
   Goal,
+  GrowthMeasurement,
+  GrowthMetric,
+  GrowthMoment,
   Insight,
   LedgerAllowance,
   LedgerDirection,
@@ -64,6 +67,7 @@ import {
 import { nowISO, todayKey, uid } from './lib/date'
 import { findLedgerTriggerActivity, formatMoneyCN } from './lib/ledger'
 import { goalCoversDate, pushGoalProgress } from './lib/goals'
+import { BUILTIN_METRIC_IDS } from './lib/growth'
 import { mergeHabitTemplate } from './lib/habitTemplate'
 import { normalizePenalty, settleRequiredPenalties } from './lib/penalties'
 import {
@@ -242,6 +246,12 @@ interface Actions {
   updateAiSettings: (patch: Partial<AiSettings>) => void
   markReminderFired: (key: string) => void
   markDigestRun: (scope: 'daily' | 'weekly', date: string) => void
+  saveGrowthMoment: (moment: GrowthMoment) => boolean
+  deleteGrowthMoment: (id: string) => void
+  saveGrowthMeasurement: (measurement: GrowthMeasurement) => boolean
+  deleteGrowthMeasurement: (id: string) => void
+  saveGrowthMetric: (metric: GrowthMetric) => boolean
+  deleteGrowthMetric: (id: string) => void
 }
 
 interface StoreValue {
@@ -1399,6 +1409,130 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
+  const saveGrowthMoment = useCallback(
+    (moment: GrowthMoment) => {
+      const current = dataRef.current
+      if (!current) return false
+      if (!moment.title.trim()) {
+        setToast('先写一句标题吧')
+        return false
+      }
+      const moments = current.growthMoments ?? []
+      const exists = moments.some((item) => item.id === moment.id)
+      commit({
+        ...current,
+        growthMoments: exists
+          ? moments.map((item) => (item.id === moment.id ? moment : item))
+          : [...moments, moment]
+      })
+      setToast(exists ? '成长记录已更新' : '成长记录已保存')
+      return true
+    },
+    [commit]
+  )
+
+  const deleteGrowthMoment = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const moment = (current.growthMoments ?? []).find((item) => item.id === id)
+      if (moment?.images?.length) removeImageFiles(moment.images.map((image) => image.path))
+      commit({
+        ...current,
+        growthMoments: (current.growthMoments ?? []).filter((item) => item.id !== id)
+      })
+      setToast('记录已删除')
+    },
+    [commit]
+  )
+
+  const saveGrowthMeasurement = useCallback(
+    (measurement: GrowthMeasurement) => {
+      const current = dataRef.current
+      if (!current) return false
+      if (!Number.isFinite(measurement.value)) {
+        setToast('请填写有效的数值')
+        return false
+      }
+      const list = current.growthMeasurements ?? []
+      const exists = list.some((item) => item.id === measurement.id)
+      commit({
+        ...current,
+        growthMeasurements: exists
+          ? list.map((item) => (item.id === measurement.id ? measurement : item))
+          : [...list, measurement]
+      })
+      setToast(exists ? '身体数据已更新' : '身体数据已保存')
+      return true
+    },
+    [commit]
+  )
+
+  const deleteGrowthMeasurement = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const measurement = (current.growthMeasurements ?? []).find((item) => item.id === id)
+      if (measurement?.images?.length) {
+        removeImageFiles(measurement.images.map((image) => image.path))
+      }
+      commit({
+        ...current,
+        growthMeasurements: (current.growthMeasurements ?? []).filter((item) => item.id !== id)
+      })
+      setToast('身体数据已删除')
+    },
+    [commit]
+  )
+
+  const saveGrowthMetric = useCallback(
+    (metric: GrowthMetric) => {
+      const current = dataRef.current
+      if (!current) return false
+      if (BUILTIN_METRIC_IDS.has(metric.id)) {
+        setToast('内置指标不需要重复添加')
+        return false
+      }
+      if (!metric.label.trim() || !metric.unit.trim()) {
+        setToast('请填写指标名称和单位')
+        return false
+      }
+      const metrics = current.growthMetrics ?? []
+      const exists = metrics.some((item) => item.id === metric.id)
+      commit({
+        ...current,
+        growthMetrics: exists
+          ? metrics.map((item) => (item.id === metric.id ? metric : item))
+          : [...metrics, metric]
+      })
+      return true
+    },
+    [commit]
+  )
+
+  const deleteGrowthMetric = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      if (BUILTIN_METRIC_IDS.has(id)) {
+        setToast('内置指标不能删除')
+        return
+      }
+      const removed = (current.growthMeasurements ?? []).filter((item) => item.metricId === id)
+      const imagePaths = removed.flatMap((item) => item.images?.map((image) => image.path) ?? [])
+      if (imagePaths.length > 0) removeImageFiles(imagePaths)
+      commit({
+        ...current,
+        growthMetrics: (current.growthMetrics ?? []).filter((item) => item.id !== id),
+        growthMeasurements: (current.growthMeasurements ?? []).filter(
+          (item) => item.metricId !== id
+        )
+      })
+      setToast('指标与相关数据已删除')
+    },
+    [commit]
+  )
+
   const addChild = useCallback(
     (input: { name: string; avatar: string; color: string; photo?: string }) => {
       const current = dataRef.current
@@ -1438,9 +1572,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const child = current.children.find((c) => c.id === id)
       if (!child) return
       const remaining = current.children.filter((c) => c.id !== id)
-      const imagePaths = current.checkins
-        .filter((c) => c.childId === id)
-        .flatMap((c) => c.images?.map((image) => image.path) ?? [])
+      const imagePaths = [
+        ...current.checkins
+          .filter((c) => c.childId === id)
+          .flatMap((c) => c.images?.map((image) => image.path) ?? []),
+        ...(current.growthMoments ?? [])
+          .filter((item) => item.childId === id)
+          .flatMap((item) => item.images?.map((image) => image.path) ?? []),
+        ...(current.growthMeasurements ?? [])
+          .filter((item) => item.childId === id)
+          .flatMap((item) => item.images?.map((image) => image.path) ?? [])
+      ]
       removeImageFiles(imagePaths)
       const childRecordings = (current.recordings ?? []).filter((item) => item.childId === id)
       removeRecordingFiles(childRecordings)
@@ -1468,6 +1610,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ),
         taskRuns: current.taskRuns.filter((item) => item.childId !== id),
         insights: current.insights.filter((item) => item.childId !== id),
+        growthMeasurements: (current.growthMeasurements ?? []).filter(
+          (item) => item.childId !== id
+        ),
+        growthMoments: (current.growthMoments ?? []).filter((item) => item.childId !== id),
         activeChildId: current.activeChildId === id ? (remaining[0]?.id ?? null) : current.activeChildId
       })
       setToast(
@@ -2384,7 +2530,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateAssistantSettings,
       updateAiSettings,
       markReminderFired,
-      markDigestRun
+      markDigestRun,
+      saveGrowthMoment,
+      deleteGrowthMoment,
+      saveGrowthMeasurement,
+      deleteGrowthMeasurement,
+      saveGrowthMetric,
+      deleteGrowthMetric
     }),
     [
       checkin,
@@ -2456,7 +2608,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateAssistantSettings,
       updateAiSettings,
       markReminderFired,
-      markDigestRun
+      markDigestRun,
+      saveGrowthMoment,
+      deleteGrowthMoment,
+      saveGrowthMeasurement,
+      deleteGrowthMeasurement,
+      saveGrowthMetric,
+      deleteGrowthMetric
     ]
   )
 

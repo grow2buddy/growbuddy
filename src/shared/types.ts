@@ -91,6 +91,58 @@ export interface WorkImage {
   mime: string
 }
 
+/** 成长档案：手工记录的成长瞬间分类 */
+export type GrowthMomentKind = 'first' | 'essay' | 'award' | 'quote' | 'milestone' | 'health' | 'custom'
+
+/** 成长档案：自定义身体指标定义（内置指标见 renderer/lib/growth.ts） */
+export interface GrowthMetric {
+  id: string
+  label: string
+  unit: string
+  emoji: string
+  /** 数值越低越好，如近视度数 */
+  lowerIsBetter?: boolean
+  /** 展示排序，越小越靠前 */
+  sort?: number
+}
+
+/** 成长档案：一次身体数据测量 */
+export interface GrowthMeasurement {
+  id: string
+  childId: string
+  metricId: string
+  value: number
+  /** 本地日期 YYYY-MM-DD */
+  date: string
+  /** ISO 时间戳 */
+  at: string
+  by: 'parent'
+  note?: string
+  /** 来源照片（如视力筛查单），最多 1 张，本体在 works 目录 */
+  images?: WorkImage[]
+}
+
+/** 成长档案：一条手工成长记录 */
+export interface GrowthMoment {
+  id: string
+  childId: string
+  kind: GrowthMomentKind
+  title: string
+  /** 简短说明：奖状的颁发单位/奖项、作文的点评等 */
+  note?: string
+  /** 优秀作文正文全文，最多 5000 字 */
+  content?: string
+  /** 本地日期 YYYY-MM-DD */
+  date: string
+  /** ISO 时间戳 */
+  at: string
+  by: 'parent' | 'child'
+  emoji?: string
+  tags?: string[]
+  /** 图片元信息，最多 3 张，本体在 works 目录 */
+  images?: WorkImage[]
+}
+
 /** 录屏来源类型 */
 export type RecordingKind = 'work' | 'checkin' | 'epic' | 'free'
 
@@ -915,6 +967,12 @@ export interface AppData {
   taskRuns: TaskRun[]
   /** AI 洞察、总结与建议 */
   insights: Insight[]
+  /** 成长档案：自定义指标 */
+  growthMetrics?: GrowthMetric[]
+  /** 成长档案：身体数据 */
+  growthMeasurements?: GrowthMeasurement[]
+  /** 成长档案：手工成长瞬间 */
+  growthMoments?: GrowthMoment[]
   settings: Settings
   activeChildId: string | null
 }
