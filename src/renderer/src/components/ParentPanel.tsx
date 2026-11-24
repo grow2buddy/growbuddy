@@ -134,6 +134,63 @@ const TABS: { key: PanelTab; label: string; icon: string }[] = [
   { key: 'settings', label: '设置', icon: '⚙️' }
 ]
 
+type SettingsGroup = 'basic' | 'checkin' | 'display' | 'smart' | 'epic' | 'about'
+
+const SETTINGS_GROUPS: { key: SettingsGroup; label: string; icon: string; desc: string }[] = [
+  { key: 'basic', label: '常用与安全', icon: '🔐', desc: '家长 PIN 与开机自启' },
+  { key: 'checkin', label: '打卡与兑换', icon: '✅', desc: '孩子端可用时段' },
+  { key: 'display', label: '成长看板', icon: '🖥️', desc: '自动展示与节假日' },
+  { key: 'smart', label: '智能家居', icon: '🏠', desc: '音箱、计时与电视投屏' },
+  { key: 'epic', label: '史诗探险', icon: '🎢', desc: '单独重置史诗进度' },
+  { key: 'about', label: '数据与关于', icon: '💾', desc: '本地数据与版本信息' }
+]
+
+const SETTINGS_SEARCH_INDEX: {
+  group: SettingsGroup
+  key: string
+  label: string
+  keywords: string
+}[] = [
+  { group: 'basic', key: 'pin', label: '家长 PIN', keywords: 'pin 密码 家长中心 进入 1234' },
+  { group: 'basic', key: 'auto-launch', label: '开机自启', keywords: '自启 开机 启动 托盘 静默' },
+  { group: 'basic', key: 'quit', label: '退出程序', keywords: '退出 关闭 程序 结束' },
+  { group: 'checkin', key: 'checkin-enabled', label: '孩子端打卡时段', keywords: '打卡 时段 限制 时间 开放' },
+  { group: 'checkin', key: 'checkin-start', label: '工作日开放时间', keywords: '工作日 打卡 开放 时间' },
+  { group: 'checkin', key: 'redeem-enabled', label: '孩子端兑换时段', keywords: '兑换 时段 限制 奖励' },
+  { group: 'checkin', key: 'redeem-window', label: '工作日兑换时间窗', keywords: '兑换 时间窗 工作日' },
+  { group: 'display', key: 'display-enabled', label: '展示模式 / 成长看板', keywords: '看板 展示 大屏 自动' },
+  { group: 'display', key: 'display-start', label: '工作日显示时间', keywords: '看板 显示 时间 工作日' },
+  { group: 'display', key: 'display-holiday', label: '周末与假期全天显示', keywords: '假期 周末 看板' },
+  { group: 'display', key: 'display-idle', label: '无操作自动进入', keywords: '闲置 无操作 自动 进入' },
+  { group: 'display', key: 'display-carousel', label: '多孩子轮播', keywords: '轮播 多孩子 看板' },
+  { group: 'display', key: 'display-exit', label: '退出长按时间', keywords: '退出 长按 预览 看板' },
+  { group: 'display', key: 'holidays', label: '额外假期日期', keywords: '假期 寒假 暑假 法定 节假日' },
+  { group: 'smart', key: 'mi-speaker', label: '米家小爱音箱', keywords: '小爱 音箱 播报 米家 小米 登录 提醒' },
+  { group: 'smart', key: 'timer-reminder', label: '计时器提醒', keywords: '计时 提醒 提前 播报 自动投屏 关电视' },
+  { group: 'smart', key: 'tvcast', label: '电视投屏', keywords: '投屏 电视 小米 红米 4k 开关机 场景' },
+  { group: 'smart', key: 'tvcast-screen', label: '投屏电视与操作', keywords: '扫描 测试 投屏 停止 预览 防火墙' },
+  { group: 'epic', key: 'epic-reset', label: '史诗探险重置', keywords: '史诗 重置 进度 关卡 勋章' },
+  { group: 'about', key: 'demo', label: '示例数据', keywords: '恢复 示例 清空 重置' },
+  { group: 'about', key: 'storage', label: '数据存储', keywords: '本地 存储 数据 备份' },
+  { group: 'about', key: 'version', label: '版本号与更新日志', keywords: '版本 更新 日志 关于' }
+]
+
+// 部分设置项依赖上级开关（或仅桌面端展示），搜索跳转时回退到始终可见的父级
+const SETTINGS_ANCHOR_FALLBACK: Record<string, string> = {
+  'auto-launch': 'pin',
+  'checkin-start': 'checkin-enabled',
+  'redeem-window': 'redeem-enabled',
+  'display-start': 'display-enabled',
+  'display-holiday': 'display-enabled',
+  'display-idle': 'display-enabled',
+  'display-carousel': 'display-enabled',
+  'display-exit': 'display-enabled',
+  'tvcast-screen': 'tvcast',
+  'mi-speaker': 'tvcast',
+  'timer-reminder': 'tvcast',
+  quit: 'storage'
+}
+
 const ACTIVITY_EMOJIS = ['📚', '⚽', '🪥', '🧹', '🎨', '🎹', '🏊', '🚴', '🧩', '🌱', '🍎', '🐶']
 const HABIT_TEMPLATE_DEFAULT_KEYS = HABIT_TEMPLATE_GROUPS.filter((group) => group.defaultSelected).flatMap(
   (group) => group.items.map((item) => item.key)
@@ -187,6 +244,9 @@ export default function ParentPanel({
 }) {
   const { data, activeChild, actions } = useApp()
   const [tab, setTab] = useState<PanelTab>(initialTab ?? 'daily')
+  const [settingsGroup, setSettingsGroup] = useState<SettingsGroup>('basic')
+  const [settingsQuery, setSettingsQuery] = useState('')
+  const [settingHighlight, setSettingHighlight] = useState<{ key: string; at: number } | null>(null)
   const [date, setDate] = useState(todayKey())
   const [dailyDate, setDailyDate] = useState(todayKey())
   const [ledgerMonth, setLedgerMonth] = useState(() => monthKey(todayKey()))
@@ -380,6 +440,38 @@ export default function ParentPanel({
     }
     return map
   }, [data])
+
+  // 设置页搜索：输入关键词后在分类索引里匹配，点击结果直接跳到对应设置项
+  const settingsMatches = useMemo(() => {
+    const query = settingsQuery.trim().toLowerCase()
+    if (!query) return []
+    return SETTINGS_SEARCH_INDEX.filter((item) =>
+      `${item.label} ${item.keywords}`.toLowerCase().includes(query)
+    )
+      .sort(
+        (a, b) =>
+          Number(b.label.toLowerCase().includes(query)) - Number(a.label.toLowerCase().includes(query))
+      )
+      .slice(0, 8)
+  }, [settingsQuery])
+
+  useEffect(() => {
+    if (!settingHighlight) return
+    const element =
+      document.getElementById(`set-${settingHighlight.key}`) ??
+      document.getElementById(`set-${SETTINGS_ANCHOR_FALLBACK[settingHighlight.key] ?? ''}`)
+    if (!element) return
+    element.classList.add('setting-flash')
+    element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    const timer = window.setTimeout(() => {
+      element.classList.remove('setting-flash')
+      setSettingHighlight(null)
+    }, 1900)
+    return () => {
+      window.clearTimeout(timer)
+      element.classList.remove('setting-flash')
+    }
+  }, [settingHighlight])
 
   if (!data || !activeChild) return null
 
@@ -1280,6 +1372,25 @@ export default function ParentPanel({
       actions.showToast(actual ? '已开启开机自启，开机后静默进入托盘' : '已关闭开机自启')
     }
   }
+
+  const jumpToSetting = (group: SettingsGroup, key: string) => {
+    setSettingsGroup(group)
+    setSettingsQuery('')
+    setSettingHighlight({ key, at: Date.now() })
+  }
+
+  const settingsGroupActive = (key: SettingsGroup): boolean | null => {
+    if (key === 'checkin') return checkin.enabled || redeem.enabled
+    if (key === 'display') return display.enabled
+    if (key === 'smart') return Boolean(miState?.loggedIn || tvCast.enabled)
+    if (key === 'epic') {
+      return EPIC_PACKS.some((pack) => Boolean(getEnrollment(data, activeChild.id, pack.id)))
+    }
+    return null
+  }
+
+  const activeSettingsGroup =
+    SETTINGS_GROUPS.find((group) => group.key === settingsGroup) ?? SETTINGS_GROUPS[0]
 
   return (
     <div className="parent-panel" data-testid="parent-panel">
@@ -2952,16 +3063,103 @@ export default function ParentPanel({
         {tab === 'assistant' && <AssistantPanel />}
 
         {tab === 'settings' && (
-          <section className="panel-section">
+          <section className="panel-section settings-section">
             <div className="panel-section-head">
               <div>
                 <h3>设置</h3>
-                <p>{isAndroid() ? '家长 PIN 与本地数据管理' : '家长 PIN、开机自启与本地数据管理'}</p>
+                <p>按分类浏览，或直接搜索设置项；修改会立即保存在本机</p>
               </div>
             </div>
 
-            <div className="settings-card">
-              <div className="settings-row">
+            <div className="settings-layout">
+              <aside className="settings-nav">
+                <div className="settings-nav-head">
+                  <strong>设置分类</strong>
+                  <span>{SETTINGS_GROUPS.length} 类</span>
+                </div>
+                <label className="settings-search">
+                  <span aria-hidden="true">🔍</span>
+                  <input
+                    type="search"
+                    value={settingsQuery}
+                    placeholder="搜索设置，如 投屏 / PIN"
+                    aria-label="搜索设置项"
+                    onChange={(e) => setSettingsQuery(e.target.value)}
+                  />
+                  {settingsQuery && (
+                    <button type="button" aria-label="清空搜索" onClick={() => setSettingsQuery('')}>
+                      ×
+                    </button>
+                  )}
+                </label>
+
+                {settingsQuery.trim() && (
+                  <div className="settings-search-results">
+                    {settingsMatches.length === 0 ? (
+                      <p className="settings-search-empty">没有找到相关设置，换个关键词试试</p>
+                    ) : (
+                      settingsMatches.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => jumpToSetting(item.group, item.key)}
+                        >
+                          <span>{item.label}</span>
+                          <small>
+                            {SETTINGS_GROUPS.find((group) => group.key === item.group)?.label}
+                          </small>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                <nav className="settings-nav-list" aria-label="设置分类">
+                  {SETTINGS_GROUPS.map((group) => {
+                    const active = settingsGroupActive(group.key)
+                    return (
+                      <button
+                        key={group.key}
+                        type="button"
+                        className={`settings-nav-item ${settingsGroup === group.key ? 'active' : ''}`}
+                        onClick={() => {
+                          setSettingsGroup(group.key)
+                          setSettingHighlight(null)
+                        }}
+                      >
+                        <span className="settings-nav-icon" aria-hidden="true">
+                          {group.icon}
+                        </span>
+                        <span className="settings-nav-text">
+                          <strong>{group.label}</strong>
+                          <small>{group.desc}</small>
+                        </span>
+                        {active !== null && (
+                          <span
+                            className={`settings-nav-dot ${active ? 'on' : ''}`}
+                            aria-label={active ? '已开启' : '未开启'}
+                          />
+                        )}
+                      </button>
+                    )
+                  })}
+                </nav>
+              </aside>
+
+              <div className="settings-content">
+                <div className="settings-group-head">
+                  <span className="settings-group-icon" aria-hidden="true">
+                    {activeSettingsGroup.icon}
+                  </span>
+                  <div>
+                    <h4>{activeSettingsGroup.label}</h4>
+                    <p>{activeSettingsGroup.desc}</p>
+                  </div>
+                </div>
+
+                {settingsGroup === 'basic' && (
+                  <div className="settings-card">
+              <div className="settings-row" id="set-pin">
                 <div>
                   <strong>家长 PIN</strong>
                   <p>用于进入家长中心、登记兑换、核销额度与勋章调整，默认 1234</p>
@@ -2982,7 +3180,7 @@ export default function ParentPanel({
               </div>
 
               {isDesktop() && (
-                <div className="settings-row">
+                <div className="settings-row" id="set-auto-launch">
                   <div>
                     <strong>开机自启</strong>
                     <p>开机后静默进入托盘，不弹窗口；安装版生效</p>
@@ -2998,8 +3196,12 @@ export default function ParentPanel({
                   </button>
                 </div>
               )}
+                  </div>
+                )}
 
-              <div className="settings-row">
+                {settingsGroup === 'checkin' && (
+                  <div className="settings-card">
+              <div className="settings-row" id="set-checkin-enabled">
                 <div>
                   <strong>孩子端打卡时段</strong>
                   <p>限制打卡、提交作品、记账、目标进度和史诗闯关；家长代打卡与补记不受限</p>
@@ -3016,7 +3218,7 @@ export default function ParentPanel({
               </div>
 
               {checkin.enabled && (
-                <div className="settings-row sub">
+                <div className="settings-row sub" id="set-checkin-start">
                   <div>
                     <strong>工作日开放时间</strong>
                     <p>默认晚上 18:00；周末和法定节假日全天开放，调休上班日按工作日处理</p>
@@ -3030,7 +3232,7 @@ export default function ParentPanel({
                 </div>
               )}
 
-              <div className="settings-row">
+              <div className="settings-row" id="set-redeem-enabled">
                 <div>
                   <strong>孩子端兑换时段</strong>
                   <p>限制孩子在合理时间兑换奖励；家长手动登记不受限</p>
@@ -3047,7 +3249,7 @@ export default function ParentPanel({
               </div>
 
               {redeem.enabled && (
-                <div className="settings-row sub">
+                <div className="settings-row sub" id="set-redeem-window">
                   <div>
                     <strong>工作日兑换时间窗</strong>
                     <p>周末和法定节假日全天允许兑换，调休上班日按工作日处理</p>
@@ -3069,8 +3271,12 @@ export default function ParentPanel({
                   </div>
                 </div>
               )}
+                  </div>
+                )}
 
-              <div className="settings-row">
+                {settingsGroup === 'display' && (
+                  <div className="settings-card">
+              <div className="settings-row" id="set-display-enabled">
                 <div>
                   <strong>展示模式 / 成长看板</strong>
                   <p>到点后自动全屏展示今日打卡与勋章进度，可长按退出</p>
@@ -3088,7 +3294,7 @@ export default function ParentPanel({
 
               {display.enabled && (
                 <>
-                  <div className="settings-row sub">
+                  <div className="settings-row sub" id="set-display-start">
                     <div>
                       <strong>工作日显示时间</strong>
                       <p>周一至周五到这个时间后自动进入看板</p>
@@ -3101,7 +3307,7 @@ export default function ParentPanel({
                     />
                   </div>
 
-                  <div className="settings-row sub">
+                  <div className="settings-row sub" id="set-display-holiday">
                     <div>
                       <strong>周末与假期全天显示</strong>
                       <p>周末和法定假日的任何时间都进入看板</p>
@@ -3117,7 +3323,7 @@ export default function ParentPanel({
                     </button>
                   </div>
 
-                  <div className="settings-row sub">
+                  <div className="settings-row sub" id="set-display-idle">
                     <div>
                       <strong>无操作自动进入</strong>
                       <p>电脑闲置这么多分钟后自动展示看板，0 表示关闭</p>
@@ -3132,7 +3338,7 @@ export default function ParentPanel({
                     />
                   </div>
 
-                  <div className="settings-row sub">
+                  <div className="settings-row sub" id="set-display-carousel">
                     <div>
                       <strong>多孩子轮播</strong>
                       <p>看板轮流展示每个孩子的数据，只有一个孩子时不轮播</p>
@@ -3150,7 +3356,7 @@ export default function ParentPanel({
                     </select>
                   </div>
 
-                  <div className="settings-row sub">
+                  <div className="settings-row sub" id="set-display-exit">
                     <div>
                       <strong>退出长按时间</strong>
                       <p>看板上按住退出按钮多少秒可以退出，防止误触</p>
@@ -3176,7 +3382,7 @@ export default function ParentPanel({
                 </>
               )}
 
-              <div className="settings-row">
+              <div className="settings-row" id="set-holidays">
                 <div>
                   <strong>额外假期日期</strong>
                   <p>已内置 2026 年 33 天法定节假日和 6 个调休上班日；可添加寒假等日期，打卡与看板共用</p>
@@ -3204,9 +3410,13 @@ export default function ParentPanel({
                   ))}
                 </div>
               )}
+                  </div>
+                )}
 
+                {settingsGroup === 'smart' && (
+                  <div className="settings-card">
               {isDesktop() && (
-                <div className="settings-row">
+                <div className="settings-row" id="set-mi-speaker">
                   <div>
                     <strong>米家小爱音箱</strong>
                     <p>登录小米账号后，让家里的小爱音箱播报打卡提醒和打卡成功</p>
@@ -3464,7 +3674,7 @@ export default function ParentPanel({
                 </>
               )}
 
-              <div className="settings-row">
+              <div className="settings-row" id="set-timer-reminder">
                 <div>
                   <strong>计时器提醒</strong>
                   <p>所有计时的提前提醒与播报设置；兑换屏幕时间会自动创建计时</p>
@@ -3613,8 +3823,12 @@ export default function ParentPanel({
                   </div>
                 </div>
               )}
+                  </div>
+                )}
 
-              <div className="settings-row">
+                {settingsGroup === 'about' && (
+                  <div className="settings-card">
+              <div className="settings-row" id="set-demo">
                 <div>
                   <strong>示例数据</strong>
                   <p>恢复示例孩子与打卡记录，或清空全部数据重新开始</p>
@@ -3641,7 +3855,7 @@ export default function ParentPanel({
                 </div>
               </div>
 
-              <div className="settings-row">
+              <div className="settings-row" id="set-storage">
                 <div>
                   <strong>数据存储</strong>
                   <p>所有数据保存在本机，不依赖网络</p>
@@ -3650,7 +3864,7 @@ export default function ParentPanel({
               </div>
 
               {isDesktop() && (
-                <div className="settings-row">
+                <div className="settings-row" id="set-quit">
                   <div>
                     <strong>退出程序</strong>
                     <p>关闭宝贝快长大（数据会自动保存）</p>
@@ -3660,9 +3874,11 @@ export default function ParentPanel({
                   </button>
                 </div>
               )}
-            </div>
+                  </div>
+                )}
 
-            <div className="settings-card" data-testid="tvcast-card">
+                {settingsGroup === 'smart' && (
+                  <div className="settings-card" data-testid="tvcast-card" id="set-tvcast">
               <div className="settings-row">
                 <div>
                   <strong>电视投屏</strong>
@@ -3999,7 +4215,7 @@ export default function ParentPanel({
                     </>
                   )}
 
-                  <div className="settings-row sub">
+                  <div className="settings-row sub" id="set-tvcast-screen">
                     <div>
                       <strong>投屏电视</strong>
                       <p>扫描同一 Wi-Fi 下支持 DLNA 的小米 / 红米电视</p>
@@ -4119,9 +4335,11 @@ export default function ParentPanel({
                   </div>
                 </>
               )}
-            </div>
+                  </div>
+                )}
 
-            <div className="settings-card" data-testid="epic-reset-card">
+                {settingsGroup === 'epic' && (
+                  <div className="settings-card" data-testid="epic-reset-card" id="set-epic-reset">
               <div className="settings-row">
                 <div>
                   <strong>史诗探险</strong>
@@ -4167,10 +4385,12 @@ export default function ParentPanel({
                   </div>
                 )
               })}
-            </div>
+                  </div>
+                )}
 
-            <div className="settings-card">
-              <div className="settings-row">
+                {settingsGroup === 'about' && (
+                  <div className="settings-card">
+              <div className="settings-row" id="set-version">
                 <div>
                   <strong>版本号</strong>
                   <p>宝贝快长大 v{packageInfo.version}</p>
@@ -4190,6 +4410,9 @@ export default function ParentPanel({
                 >
                   查看
                 </button>
+              </div>
+                  </div>
+                )}
               </div>
             </div>
           </section>
