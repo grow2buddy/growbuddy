@@ -72,7 +72,9 @@ export default function GamePlayModal({ redemptionId, onClose }: Props) {
   }
 
   const paused = !!result || timeUp
-  const isDirectionGame = record.gameId === '2048' || record.gameId === 'snake'
+  const showDpad = meta.controls !== 'pointer'
+  const canRotate = typeof controller?.rotate === 'function'
+  const canDrop = typeof controller?.drop === 'function'
 
   const handleRoundEnd = (roundResult: GameRoundResult) => {
     if (roundResult.win === false) playEpicRetrySound()
@@ -131,7 +133,7 @@ export default function GamePlayModal({ redemptionId, onClose }: Props) {
             onRoundEnd={handleRoundEnd}
             onController={setController}
           />
-          {isDirectionGame && (
+          {showDpad && (
             <div className="game-dpad" aria-label="方向控制">
               <button type="button" onClick={() => controller?.direction('up')} aria-label="上">
                 ↑
@@ -145,6 +147,26 @@ export default function GamePlayModal({ redemptionId, onClose }: Props) {
               <button type="button" onClick={() => controller?.direction('right')} aria-label="右">
                 →
               </button>
+              {canRotate && (
+                <button
+                  type="button"
+                  className="game-dpad-action"
+                  onClick={() => controller?.rotate?.()}
+                  aria-label="旋转"
+                >
+                  ↻
+                </button>
+              )}
+              {canDrop && (
+                <button
+                  type="button"
+                  className="game-dpad-action"
+                  onClick={() => controller?.drop?.()}
+                  aria-label="速降"
+                >
+                  ⤓
+                </button>
+              )}
             </div>
           )}
         </div>

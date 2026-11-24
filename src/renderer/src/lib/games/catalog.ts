@@ -11,6 +11,8 @@ export interface GameMeta {
   defaultMinutes: number
   defaultPlays: number
   supports: GamePlayMode[]
+  /** 游玩界面需要呈现的操作方式 */
+  controls: 'direction' | 'pointer' | 'mixed'
 }
 
 export const GAME_MINUTES_MIN = 1
@@ -29,7 +31,8 @@ export const GAME_CATALOG: GameMeta[] = [
     defaultCost: 3,
     defaultMinutes: 10,
     defaultPlays: 1,
-    supports: ['time', 'rounds']
+    supports: ['time', 'rounds'],
+    controls: 'direction'
   },
   {
     id: 'snake',
@@ -41,7 +44,8 @@ export const GAME_CATALOG: GameMeta[] = [
     defaultCost: 2,
     defaultMinutes: 10,
     defaultPlays: 2,
-    supports: ['time', 'rounds']
+    supports: ['time', 'rounds'],
+    controls: 'direction'
   },
   {
     id: 'gomoku',
@@ -53,7 +57,60 @@ export const GAME_CATALOG: GameMeta[] = [
     defaultCost: 4,
     defaultMinutes: 10,
     defaultPlays: 1,
-    supports: ['time', 'rounds']
+    supports: ['time', 'rounds'],
+    controls: 'pointer'
+  },
+  {
+    id: 'tetris',
+    name: '俄罗斯方块',
+    emoji: '🧱',
+    tagline: '旋转下落，消掉整行',
+    description: '旋转和移动下落的方块，把整行填满就能消除，小心方块堆到顶。',
+    ageHint: '小学中高年级',
+    defaultCost: 3,
+    defaultMinutes: 10,
+    defaultPlays: 1,
+    supports: ['time', 'rounds'],
+    controls: 'direction'
+  },
+  {
+    id: 'sliding',
+    name: '数字华容道',
+    emoji: '🔀',
+    tagline: '滑动数字，还原顺序',
+    description: '点击空格旁边的数字方块，把打乱的数字重新排回 1、2、3……的顺序。',
+    ageHint: '小学',
+    defaultCost: 2,
+    defaultMinutes: 10,
+    defaultPlays: 2,
+    supports: ['time', 'rounds'],
+    controls: 'mixed'
+  },
+  {
+    id: 'minesweeper',
+    name: '扫雷',
+    emoji: '💣',
+    tagline: '推理排雷，小心脚下',
+    description: '根据数字提示找出所有地雷，翻开安全格子又稳又准。',
+    ageHint: '小学中高年级',
+    defaultCost: 2,
+    defaultMinutes: 10,
+    defaultPlays: 1,
+    supports: ['time', 'rounds'],
+    controls: 'pointer'
+  },
+  {
+    id: 'memory',
+    name: '记忆翻牌',
+    emoji: '🃏',
+    tagline: '翻牌配对，考验记忆',
+    description: '翻开卡片记住图案，找出所有相同的配对，步数越少越棒。',
+    ageHint: '幼儿到小学',
+    defaultCost: 1,
+    defaultMinutes: 10,
+    defaultPlays: 2,
+    supports: ['time', 'rounds'],
+    controls: 'pointer'
   }
 ]
 
