@@ -820,7 +820,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
 
   const data: AppData = {
     ...input,
-    schemaVersion: 20,
+    schemaVersion: 21,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -855,6 +855,17 @@ export function normalizeData(input: AppData): AppData {  const version = input.
         ...reward,
         cost,
         category: reward.category ?? rewardCategoryOf(cost),
+        gameId: reward.type === 'game' ? reward.gameId : undefined,
+        playMode:
+          reward.type === 'game'
+            ? reward.playMode === 'rounds'
+              ? 'rounds'
+              : 'time'
+            : undefined,
+        plays:
+          reward.type === 'game' && reward.playMode === 'rounds'
+            ? Math.max(1, Math.floor(reward.plays ?? 1))
+            : undefined,
         stock: reward.stock === undefined ? null : reward.stock,
         stockLimit:
           reward.stockLimit ?? (reward.stockReset ? reward.stock : null),
@@ -871,6 +882,21 @@ export function normalizeData(input: AppData): AppData {  const version = input.
     redemptions: (input.redemptions ?? []).map((record) => ({
       ...record,
       type: record.type ?? 'item',
+      gameId: record.type === 'game' ? record.gameId : undefined,
+      playMode:
+        record.type === 'game'
+          ? record.playMode === 'rounds'
+            ? 'rounds'
+            : 'time'
+          : undefined,
+      plays:
+        record.type === 'game' && record.playMode === 'rounds'
+          ? Math.max(1, Math.floor(record.plays ?? 1))
+          : undefined,
+      playsUsed:
+        record.type === 'game' && record.playMode === 'rounds'
+          ? Math.max(0, Math.floor(record.playsUsed ?? 0))
+          : undefined,
       used: record.used ?? true
     })),
     timers: normalizeTimers(

@@ -12,6 +12,7 @@ import type {
   Child,
   CheckinSettings,
   DisplaySettings,
+  GamePlayMode,
   Goal,
   GrowthMeasurement,
   GrowthMetric,
@@ -67,6 +68,8 @@ import {
 import { nowISO, todayKey, uid } from './lib/date'
 import { findLedgerTriggerActivity, formatMoneyCN } from './lib/ledger'
 import { goalCoversDate, pushGoalProgress } from './lib/goals'
+import { clampGameMinutes, clampGamePlays, getGameMeta } from './lib/games/catalog'
+import { gameEmoji } from './lib/games/labels'
 import { BUILTIN_METRIC_IDS } from './lib/growth'
 import { mergeHabitTemplate } from './lib/habitTemplate'
 import { normalizePenalty, settleRequiredPenalties } from './lib/penalties'
@@ -178,12 +181,24 @@ interface Actions {
     type?: RewardType
     device?: string
     minutes?: number
-    /** 屏幕时间：兑换后是否立即开始计时（默认是） */
+    /** 内置游戏：游戏 id */
+    gameId?: string
+    /** 内置游戏：游玩规则 */
+    playMode?: GamePlayMode
+    /** 内置游戏：按局数时的总局数 */
+    plays?: number
+    /** 屏幕时间/游戏时间：兑换后是否立即开始（默认是） */
     startNow?: boolean
     /** 关联的奖励库条目 id，用于扣减库存 */
     rewardId?: string
-  }) => boolean
+  }) => string | null
   useVoucher: (id: string) => void
+  /** 开始或继续一次内置游戏；无法开始时返回 false */
+  startGame: (id: string) => boolean
+  /** 局数模式完成一局后记录进度 */
+  recordGameRound: (id: string) => void
+  /** 标记内置游戏全屏层打开/关闭，用于隐藏全局计时浮条等 */
+  setGameOpen: (open: boolean) => void
   addTimer: (input: NewTimerInput) => boolean
   stopTimer: (id: string) => void
   ackTimer: (id: string) => void
@@ -261,6 +276,8 @@ interface StoreValue {
   activeChild: Child | null
   celebration: Celebration | null
   toast: string | null
+  /** 内置游戏全屏层是否打开；打开时隐藏全局浮条，避免遮挡游戏界面 */
+  gameOpen: boolean
   actions: Actions
 }
 
@@ -310,6 +327,33 @@ function hasRunningRewardTimer(data: AppData, childId: string, device: string): 
   )
 }
 
+/** 用一份游戏时间券创建计时；不绑定设备，到点只提醒 */
+function buildGameTimer(record: Redemption): Timer {
+  return buildTimer({
+    title: record.reward,
+    emoji: gameEmoji(record.gameId),
+    minutes: Number(record.minutes) || 1,
+    childId: record.childId,
+    source: 'reward',
+    createdBy: 'parent',
+    action: 'none',
+    redemptionId: record.id
+  })
+}
+
+function hasRunningGameTimer(data: AppData, childId: string): boolean {
+  return (data.timers ?? []).some(
+    (timer) =>
+      timer.status === 'running' &&
+      timer.source === 'reward' &&
+      timer.childId === childId &&
+      !!timer.redemptionId &&
+      data.redemptions.some(
+        (record) => record.id === timer.redemptionId && record.type === 'game'
+      )
+  )
+}
+
 /** 打卡后自动推进绑定了该项目的进行中目标，封顶不自动完成 */
 function advanceBoundGoals(
   data: AppData,
@@ -339,6 +383,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [celebration, setCelebration] = useState<Celebration | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [gameOpen, setGameOpen] = useState(false)
   const dataRef = useRef<AppData | null>(null)
 
   // 所有写入都先结算必打卡漏打，保证扣减/退回只发生一次
@@ -1952,33 +1997,50 @@ export function AppProvider({ children }: { children: ReactNode }) {
       type?: RewardType
       device?: string
       minutes?: number
+      gameId?: string
+      playMode?: GamePlayMode
+      plays?: number
       startNow?: boolean
       rewardId?: string
     }) => {
       const current = dataRef.current
       const childId = current?.activeChildId
-      if (!current || !childId) return false
+      if (!current || !childId) return null
       const { balance } = balanceOf(current, childId)
       const cost = Math.round(Number(input.cost) || 0)
       if (cost <= 0) {
         setToast('兑换所需勋章要大于 0 哦')
-        return false
+        return null
       }
       if (cost > balance) {
         setToast(`勋章不够啦，还差 ${cost - balance} 枚`)
-        return false
+        return null
       }
       const type: RewardType = input.type ?? 'item'
       const device = input.device?.trim()
       const minutes = Math.round(Number(input.minutes) || 0)
       if (type === 'screen' && (!device || minutes <= 0)) {
         setToast('请填写屏幕时间的设备和分钟数')
-        return false
+        return null
       }
-      const startNow = type === 'screen' && input.startNow !== false
-      if (startNow && device && hasRunningRewardTimer(current, childId, device)) {
+      const gameMeta = type === 'game' ? getGameMeta(input.gameId) : undefined
+      if (type === 'game' && !gameMeta) {
+        setToast('请选择要兑换的内置游戏')
+        return null
+      }
+      const playMode: GamePlayMode = input.playMode === 'rounds' ? 'rounds' : 'time'
+      const gameMinutes =
+        type === 'game' && playMode === 'time' ? clampGameMinutes(input.minutes) : 0
+      const gamePlays =
+        type === 'game' && playMode === 'rounds' ? clampGamePlays(input.plays) : 0
+      const startNow = (type === 'screen' || type === 'game') && input.startNow !== false
+      if (startNow && type === 'screen' && device && hasRunningRewardTimer(current, childId, device)) {
         setToast(`${device}还在计时中，先结束这次再兑换吧`)
-        return false
+        return null
+      }
+      if (startNow && type === 'game' && playMode === 'time' && hasRunningGameTimer(current, childId)) {
+        setToast('还有游戏正在计时，先结束这次再兑换吧')
+        return null
       }
       // 库存校验与扣减：仅当关联了奖励库条目且库存为有限数时生效
       const rewardId = input.rewardId
@@ -1989,18 +2051,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
           .map((m) => `${m}月`)
           .join('、')
         setToast(`「${linkedReward.name}」仅 ${months} 可兑换`)
-        return false
+        return null
       }
       if (linkedReward && isRewardDayBlocked(linkedReward, current.settings, today)) {
         setToast(
           `「${linkedReward.name}」仅${linkedReward.allowedDays === 'rest' ? '节假日' : '工作日'}可兑换`
         )
-        return false
+        return null
       }
       if (linkedReward && isRewardSoldOut(linkedReward, today)) {
         setToast('这个奖励已经兑完啦')
-        return false
+        return null
       }
+      const consumed =
+        type === 'screen'
+          ? startNow
+          : type === 'game'
+            ? playMode === 'time' && startNow
+            : true
       const record: Redemption = {
         id: uid('redeem'),
         childId,
@@ -2012,14 +2080,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
         rewardId,
         type,
         device: type === 'screen' ? device : undefined,
-        minutes: type === 'screen' ? minutes : undefined,
-        used: type !== 'screen' || startNow,
-        usedAt: type !== 'screen' ? nowISO() : startNow ? nowISO() : undefined
+        minutes:
+          type === 'screen'
+            ? minutes
+            : type === 'game' && playMode === 'time'
+              ? gameMinutes
+              : undefined,
+        gameId: type === 'game' ? gameMeta?.id : undefined,
+        playMode: type === 'game' ? playMode : undefined,
+        plays: type === 'game' && playMode === 'rounds' ? gamePlays : undefined,
+        playsUsed: type === 'game' && playMode === 'rounds' ? 0 : undefined,
+        used: consumed,
+        usedAt: consumed ? nowISO() : undefined
       }
-      const timers =
-        type === 'screen' && startNow
-          ? [...current.timers, buildRewardTimer(record, current.settings)]
-          : current.timers
+      let timers = current.timers
+      if (type === 'screen' && startNow) {
+        timers = [...timers, buildRewardTimer(record, current.settings)]
+      }
+      if (type === 'game' && playMode === 'time' && startNow) {
+        timers = [...timers, buildGameTimer(record)]
+      }
       const rewards = rewardId ? redeemStock(current.rewards, rewardId, today) : current.rewards
       commit({ ...current, redemptions: [...current.redemptions, record], timers, rewards })
       setToast(
@@ -2027,7 +2107,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ? startNow
             ? `已兑换「${input.reward}」：${device} ${minutes} 分钟，计时开始！`
             : `已兑换「${input.reward}」：${device} ${minutes} 分钟，可稍后开始`
-          : `兑换成功：${input.reward}`
+          : type === 'game'
+            ? playMode === 'rounds'
+              ? `已兑换「${input.reward}」：${gamePlays} 局，去玩吧`
+              : startNow
+                ? `已兑换「${input.reward}」：${gameMinutes} 分钟，开始游戏！`
+                : `已兑换「${input.reward}」：${gameMinutes} 分钟，可稍后开始`
+            : `兑换成功：${input.reward}`
       )
       window.babyAPI?.miAnnounce({
         kind: 'redeem',
@@ -2035,7 +2121,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         rewardName: input.reward,
         cost
       })
-      return true
+      return record.id
     },
     [commit]
   )
@@ -2060,6 +2146,76 @@ export function AppProvider({ children }: { children: ReactNode }) {
         timers: [...current.timers, timer]
       })
       setToast(`${device} ${timer.minutes} 分钟开始计时啦，到点会提醒你`)
+    },
+    [commit]
+  )
+
+  const startGame = useCallback(
+    (id: string): boolean => {
+      const current = dataRef.current
+      if (!current) return false
+      const record = current.redemptions.find((item) => item.id === id)
+      if (!record || record.type !== 'game') return false
+      if (record.playMode === 'rounds') {
+        const total = Math.max(1, record.plays ?? 1)
+        const played = Math.max(0, record.playsUsed ?? 0)
+        if (played >= total) {
+          setToast('这次游戏局数已经用完了')
+          return false
+        }
+        return true
+      }
+      const running = current.timers.some(
+        (timer) => timer.redemptionId === id && timer.status === 'running'
+      )
+      if (running) return true
+      if (record.used) {
+        setToast('这次游戏时间已经用完了')
+        return false
+      }
+      if (hasRunningGameTimer(current, record.childId)) {
+        setToast('还有游戏正在计时，先结束这次再开始吧')
+        return false
+      }
+      const timer = buildGameTimer(record)
+      commit({
+        ...current,
+        redemptions: current.redemptions.map((item) =>
+          item.id === id ? { ...item, used: true, usedAt: nowISO() } : item
+        ),
+        timers: [...current.timers, timer]
+      })
+      setToast(`游戏时间 ${timer.minutes} 分钟开始啦，到点会提醒你`)
+      return true
+    },
+    [commit]
+  )
+
+  const recordGameRound = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const record = current.redemptions.find((item) => item.id === id)
+      if (!record || record.type !== 'game' || record.playMode !== 'rounds') return
+      const total = Math.max(1, record.plays ?? 1)
+      const played = Math.max(0, record.playsUsed ?? 0)
+      if (played >= total) return
+      const next = played + 1
+      const finished = next >= total
+      commit({
+        ...current,
+        redemptions: current.redemptions.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                playsUsed: next,
+                used: finished ? true : item.used,
+                usedAt: finished ? nowISO() : item.usedAt
+              }
+            : item
+        )
+      })
+      setToast(finished ? '这次游戏局数用完了' : `还剩 ${total - next} 局`)
     },
     [commit]
   )
@@ -2182,6 +2338,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (record.type === 'screen' && record.used) {
         setToast('这张屏幕时间券已经用过了，不能撤销')
         return
+      }
+      if (record.type === 'game') {
+        if ((record.playMode ?? 'time') === 'time' && record.used) {
+          setToast('这次游戏已经开始了，不能撤销')
+          return
+        }
+        const played = record.playsUsed ?? 0
+        if (record.playMode === 'rounds' && played > 0) {
+          setToast(`已经玩过 ${played} 局，不能撤销`)
+          return
+        }
       }
       // 若兑换关联了奖励库条目且库存为有限数，撤销时回补一次库存
       const rewards = record.rewardId
@@ -2505,6 +2672,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       archiveReward,
       redeem,
       useVoucher,
+      startGame,
+      recordGameRound,
+      setGameOpen,
       addTimer,
       stopTimer,
       ackTimer,
@@ -2584,6 +2754,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       archiveReward,
       redeem,
       useVoucher,
+      startGame,
+      recordGameRound,
+      setGameOpen,
       addTimer,
       stopTimer,
       ackTimer,
@@ -2641,6 +2814,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     activeChild,
     celebration,
     toast,
+    gameOpen,
     actions
   }
 

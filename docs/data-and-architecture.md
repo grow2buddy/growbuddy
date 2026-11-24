@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 主进程 | `src/main/` | 窗口、托盘、单实例、IPC、开机自启、展示模式、数据读写、米家、AI 网关、摄像头、电视投屏 |
 | 预加载 | `src/preload/index.ts` | 通过 contextBridge 暴露 `window.babyAPI` |
-| 渲染进程 | `src/renderer/` | React 界面、全局 store、打卡/勋章/兑换/记账/史诗/计时器逻辑 |
+| 渲染进程 | `src/renderer/` | React 界面、全局 store、打卡/勋章/兑换/记账/史诗/计时器逻辑、内置游戏（Phaser） |
 | 共享层 | `src/shared/` | 类型定义、史诗类型、SQLite schema / 行映射 / 仓储、AI 上下文与提示词 |
 
 主进程内的模块：
@@ -56,6 +56,8 @@ renderer store
 | 智能助手 | `memories`、`assistant_tasks`、`task_runs`、`insights` |
 
 `recordings` 保存录屏元信息：`id`、`childId`、来源 `kind`（`work` / `checkin` / `epic` / `free`）与可选的 `activityId` / `epicId` / `stageId`、`title`、`path`（文件名）、`thumb`、`durationSec`、`size`、`mime`、`date`、`at`、`by`、`shared` / `sharedAt`；视频与封面本体存放在 `recordings/` 目录，数据库只记录文件名。
+
+游戏奖励复用 `rewards` 与 `redemptions`：`rewards` 增加 `gameId`、`playMode`（`time` / `rounds`）、`plays`；`redemptions` 增加 `gameId`、`playMode`、`plays`、`playsUsed`。时间模式复用 `timers`（`source = 'reward'`），局数模式通过 `playsUsed` 记录进度。
 
 常用索引：打卡按孩子+日期、记账按孩子+日期、勋章按孩子+规则、史诗记录按孩子+史诗、任务执行按任务+日期等。
 

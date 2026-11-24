@@ -4,7 +4,7 @@ import { formatRemaining, isTimerEnded, timerProgress, timerRemainingMs, visible
 
 /** 全局倒计时浮条：进行中的计时与刚结束的提醒，任何页面都能看到 */
 export default function TimerDock() {
-  const { data, actions } = useApp()
+  const { data, actions, gameOpen } = useApp()
   const [now, setNow] = useState(Date.now())
 
   useEffect(() => {
@@ -13,7 +13,8 @@ export default function TimerDock() {
   }, [])
 
   const timers = visibleTimers(data, now)
-  if (timers.length === 0) return null
+  // 内置游戏全屏层打开时，游戏内已有自己的倒计时与操作入口，隐藏全局浮条避免遮挡
+  if (gameOpen || timers.length === 0) return null
 
   return (
     <div className="timer-dock" role="status" aria-live="polite">

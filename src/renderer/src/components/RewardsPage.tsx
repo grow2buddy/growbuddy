@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '../store'
 import { balanceOf, screenVoucherSummary } from '../lib/badges'
+import type { GamePlayMode, RewardType } from '@shared/types'
 import {
   deviceEmoji,
   REWARD_CATEGORIES,
@@ -17,22 +18,29 @@ import {
 } from '../lib/rewards'
 import { redeemRestriction } from '../lib/redeem'
 import { formatRemaining, timerProgress, timerRemainingMs } from '../lib/timer'
+import { getGameMeta } from '../lib/games/catalog'
+import { gameEmoji, gameRewardSummary } from '../lib/games/labels'
 import Modal from './Modal'
 import PinGate from './PinGate'
+import GamePlayModal from './game/GamePlayModal'
 
 export default function RewardsPage() {
   const { data, activeChild, actions } = useApp()
   const [pinOpen, setPinOpen] = useState(false)
-  const [pinPurpose, setPinPurpose] = useState<'redeem' | 'undo' | 'use'>('redeem')
+  const [pinPurpose, setPinPurpose] = useState<'redeem' | 'undo' | 'use' | 'play'>('redeem')
   const [undoTarget, setUndoTarget] = useState<{ id: string; reward: string } | null>(null)
   const [useTarget, setUseTarget] = useState<{ id: string; label: string } | null>(null)
+  const [playingId, setPlayingId] = useState<string | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [unlocked, setUnlocked] = useState(false)
   const [reward, setReward] = useState('')
   const [cost, setCost] = useState(3)
-  const [type, setType] = useState<'item' | 'screen'>('item')
+  const [type, setType] = useState<RewardType>('item')
   const [device, setDevice] = useState('')
   const [minutes, setMinutes] = useState(20)
+  const [gameId, setGameId] = useState<string | undefined>(undefined)
+  const [playMode, setPlayMode] = useState<GamePlayMode>('time')
+  const [plays, setPlays] = useState(1)
   const [startNow, setStartNow] = useState(true)
   const [note, setNote] = useState('')
   const [date, setDate] = useState(todayKey())
@@ -61,15 +69,33 @@ export default function RewardsPage() {
     .reduce((sum, award) => sum + (award.medals ?? 1), 0)
   const library = data.rewards.filter((item) => !item.archived)
   const vouchers = screenVoucherSummary(data, activeChild.id)
+  const redemptionById = new Map(data.redemptions.map((item) => [item.id, item]))
   const activeTimers = data.timers.filter(
     (timer) =>
       timer.status === 'running' &&
       timer.source === 'reward' &&
-      timer.childId === activeChild.id
+      timer.childId === activeChild.id &&
+      !!timer.redemptionId &&
+      redemptionById.get(timer.redemptionId)?.type === 'screen'
   )
+  const gameVouchers = data.redemptions
+    .filter((item) => {
+      if (item.childId !== activeChild.id || item.type !== 'game') return false
+      if (item.playMode === 'rounds') {
+        return (item.playsUsed ?? 0) < Math.max(1, item.plays ?? 1)
+      }
+      return (
+        item.used === false ||
+        data.timers.some(
+          (timer) => timer.redemptionId === item.id && timer.status === 'running'
+        )
+      )
+    })
+    .sort((a, b) => (a.at < b.at ? 1 : -1))
   const history = data.redemptions
     .filter((r) => r.childId === activeChild.id)
     .sort((a, b) => (a.at < b.at ? 1 : -1))
+  const gameMeta = getGameMeta(gameId)
 
   const resetForm = () => {
     setReward('')
@@ -78,6 +104,9 @@ export default function RewardsPage() {
     setType('item')
     setDevice('')
     setMinutes(20)
+    setGameId(undefined)
+    setPlayMode('time')
+    setPlays(1)
     setStartNow(true)
     setDate(todayKey())
     setRewardId(undefined)
@@ -102,6 +131,9 @@ export default function RewardsPage() {
     setType(item.type)
     setDevice(item.device ?? '')
     setMinutes(item.minutes ?? 20)
+    setGameId(item.gameId)
+    setPlayMode(item.playMode === 'rounds' ? 'rounds' : 'time')
+    setPlays(item.plays ?? 1)
     setStartNow(true)
     setRewardId(item.id)
     openForm()
@@ -119,6 +151,16 @@ export default function RewardsPage() {
     setPinOpen(true)
   }
 
+  const askPlay = (id: string, started: boolean) => {
+    if (started) {
+      if (actions.startGame(id)) setPlayingId(id)
+      return
+    }
+    setUseTarget({ id, label: '内置游戏' })
+    setPinPurpose('play')
+    setPinOpen(true)
+  }
+
   const submit = () => {
     if (!reward.trim()) {
       actions.showToast('先写下想兑换的奖励吧')
@@ -128,20 +170,29 @@ export default function RewardsPage() {
       actions.showToast('屏幕时间需要填写设备和分钟数')
       return
     }
-    const ok = actions.redeem({
+    if (type === 'game' && !gameId) {
+      actions.showToast('请选择一个内置游戏')
+      return
+    }
+    const id = actions.redeem({
       reward: reward.trim(),
       cost: Number(cost),
       note: note.trim() || undefined,
       date,
       type,
       device: type === 'screen' ? device.trim() : undefined,
-      minutes: type === 'screen' ? Number(minutes) : undefined,
-      startNow: type === 'screen' ? startNow : undefined,
+      minutes: type === 'screen' || (type === 'game' && playMode === 'time') ? Number(minutes) : undefined,
+      gameId: type === 'game' ? gameId : undefined,
+      playMode: type === 'game' ? playMode : undefined,
+      plays: type === 'game' && playMode === 'rounds' ? Number(plays) : undefined,
+      startNow: type === 'screen' || type === 'game' ? startNow : undefined,
       rewardId
     })
-    if (ok) {
+    if (id) {
+      const shouldPlay = type === 'game' && startNow
       setFormOpen(false)
       resetForm()
+      if (shouldPlay) setPlayingId(id)
     }
   }
 
@@ -191,6 +242,55 @@ export default function RewardsPage() {
           </button>
         </div>
       </section>
+
+      {gameVouchers.length > 0 && (
+        <section className="section">
+          <div className="section-head">
+            <h3>我的游戏</h3>
+            <p>用勋章换来的游戏时间，玩到时间会自动暂停</p>
+          </div>
+          <div className="voucher-row game-voucher-row">
+            {gameVouchers.map((item) => {
+              const meta = getGameMeta(item.gameId)
+              const isRounds = item.playMode === 'rounds'
+              const roundsLeft = Math.max(
+                0,
+                Math.max(1, item.plays ?? 1) - Math.max(0, item.playsUsed ?? 0)
+              )
+              const runningTimer = isRounds
+                ? undefined
+                : data.timers.find(
+                    (timer) => timer.redemptionId === item.id && timer.status === 'running'
+                  )
+              const started = isRounds ? (item.playsUsed ?? 0) > 0 : item.used === true
+              const detail = isRounds
+                ? `还有 ${roundsLeft} 局`
+                : runningTimer
+                  ? `剩余 ${formatRemaining(timerRemainingMs(runningTimer, now))}`
+                  : `${item.minutes ?? 0} 分钟`
+              return (
+                <article key={item.id} className="voucher-card game-voucher-card">
+                  <span className="voucher-emoji" aria-hidden="true">
+                    {gameEmoji(item.gameId)}
+                  </span>
+                  <div className="voucher-body">
+                    <strong>{item.reward}</strong>
+                    <p>{detail}</p>
+                    <span>{meta?.tagline ?? '内置游戏'}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="history-use"
+                    onClick={() => askPlay(item.id, started)}
+                  >
+                    {started ? '继续玩' : '开始游戏'}
+                  </button>
+                </article>
+              )
+            })}
+          </div>
+        </section>
+      )}
 
       <section className="section">
         <div className="section-head">
@@ -339,6 +439,7 @@ export default function RewardsPage() {
                                 {idea.device} {idea.minutes} 分钟
                               </small>
                             )}
+                            {idea.type === 'game' && <small>{gameRewardSummary(idea)}</small>}
                           </span>
                           <span className="idea-meta">
                             {blocked ? (
@@ -381,34 +482,70 @@ export default function RewardsPage() {
           <ul className="history-list" data-testid="redemption-list">
             {history.map((item) => {
               const isScreen = item.type === 'screen'
+              const isGame = item.type === 'game'
               const pending = isScreen && item.used === false
               const running = isScreen
                 ? data.timers.find(
                     (timer) => timer.redemptionId === item.id && timer.status === 'running'
                   )
                 : undefined
+              const gameTotal = Math.max(1, item.plays ?? 1)
+              const gamePlayed = Math.max(0, item.playsUsed ?? 0)
+              const gameRemaining =
+                item.playMode === 'rounds' ? Math.max(0, gameTotal - gamePlayed) : item.used ? 0 : 1
+              const gameRunning = isGame
+                ? data.timers.find(
+                    (timer) => timer.redemptionId === item.id && timer.status === 'running'
+                  )
+                : undefined
+              const gameStarted = isGame
+                ? item.playMode === 'rounds'
+                  ? gamePlayed > 0
+                  : item.used === true
+                : false
+              let statusText = ''
+              let statusKind = 'done'
+              if (isScreen) {
+                statusText = running ? '计时中' : pending ? '待使用' : '已使用'
+                statusKind = running ? 'running' : pending ? 'pending' : 'done'
+              } else if (isGame) {
+                if (item.playMode === 'rounds') {
+                  statusText = gameRemaining > 0 ? (gamePlayed > 0 ? '继续玩' : '待玩') : '已玩完'
+                  statusKind = gameRemaining > 0 ? 'pending' : 'done'
+                } else {
+                  statusText = gameRunning ? '计时中' : item.used ? '已玩完' : '待开始'
+                  statusKind = gameRunning ? 'running' : item.used ? 'done' : 'pending'
+                }
+              }
               const label = isScreen
                 ? `${item.reward} · ${item.device ?? '屏幕时间'} ${item.minutes ?? 0} 分钟`
                 : item.reward
               // 优先用奖励库条目的图标，找不到再按类型兜底
               const linkedReward = item.rewardId ? data.rewards.find((r) => r.id === item.rewardId) : undefined
-              const historyIcon = linkedReward?.emoji ?? (isScreen ? deviceEmoji(item.device) : '🎁')
+              const historyIcon =
+                linkedReward?.emoji ?? (isScreen ? deviceEmoji(item.device) : isGame ? gameEmoji(item.gameId) : '🎁')
+              const canUndo = isScreen
+                ? pending
+                : isGame
+                  ? item.playMode === 'rounds'
+                    ? gamePlayed === 0
+                    : item.used === false
+                  : true
               return (
                 <li key={item.id} className="history-item">
                   <span className="history-icon">{historyIcon}</span>
                   <div className="history-body">
                     <strong>
                       {label}
-                      {isScreen && (
-                        <span
-                          className={`history-status ${running ? 'running' : pending ? 'pending' : 'done'}`}
-                        >
-                          {running ? '计时中' : pending ? '待使用' : '已使用'}
-                        </span>
+                      {(isScreen || isGame) && (
+                        <span className={`history-status ${statusKind}`}>{statusText}</span>
                       )}
                     </strong>
                     <span>
                       {formatCN(item.date)}
+                      {isGame && item.playMode === 'rounds'
+                        ? ` · 已玩 ${gamePlayed}/${gameTotal} 局`
+                        : ''}
                       {isScreen && !pending && item.usedAt
                         ? ` · ${formatCN(item.usedAt.slice(0, 10))} 使用`
                         : ''}
@@ -424,7 +561,16 @@ export default function RewardsPage() {
                       开始计时
                     </button>
                   )}
-                  {(!isScreen || pending) && (
+                  {isGame && gameRemaining > 0 && (
+                    <button
+                      type="button"
+                      className="history-use"
+                      onClick={() => askPlay(item.id, gameStarted)}
+                    >
+                      {gameStarted ? '继续玩' : '开始游戏'}
+                    </button>
+                  )}
+                  {canUndo && (
                     <button
                       type="button"
                       className="history-undo"
@@ -444,7 +590,13 @@ export default function RewardsPage() {
       {pinOpen && (
         <PinGate
           title={
-            pinPurpose === 'undo' ? '撤销这次兑换' : pinPurpose === 'use' ? '开始屏幕时间计时' : '家长验证'
+            pinPurpose === 'undo'
+              ? '撤销这次兑换'
+              : pinPurpose === 'use'
+                ? '开始屏幕时间计时'
+                : pinPurpose === 'play'
+                  ? '开始游戏'
+                  : '家长验证'
           }
           onClose={() => {
             setPinOpen(false)
@@ -460,6 +612,11 @@ export default function RewardsPage() {
             }
             if (pinPurpose === 'use' && useTarget) {
               actions.useVoucher(useTarget.id)
+              setUseTarget(null)
+              return
+            }
+            if (pinPurpose === 'play' && useTarget) {
+              if (actions.startGame(useTarget.id)) setPlayingId(useTarget.id)
               setUseTarget(null)
               return
             }
@@ -503,18 +660,24 @@ export default function RewardsPage() {
           <div className="form-row">
             <div className="form-field">
               <label htmlFor="redeem-type">奖励类型</label>
-              <select
-                id="redeem-type"
-                value={type}
-                onChange={(e) => {
-                  const next = e.target.value as 'item' | 'screen'
-                  setType(next)
-                  if (next === 'screen' && !device) setDevice('电视')
-                }}
-              >
-                <option value="item">实物 / 活动奖励</option>
-                <option value="screen">屏幕时间</option>
-              </select>
+              {type === 'game' ? (
+                <div id="redeem-type" className="game-type-readonly">
+                  {gameMeta?.emoji ?? '🎮'} 内置游戏
+                </div>
+              ) : (
+                <select
+                  id="redeem-type"
+                  value={type}
+                  onChange={(e) => {
+                    const next = e.target.value as 'item' | 'screen'
+                    setType(next)
+                    if (next === 'screen' && !device) setDevice('电视')
+                  }}
+                >
+                  <option value="item">实物 / 活动奖励</option>
+                  <option value="screen">屏幕时间</option>
+                </select>
+              )}
             </div>
             <div className="form-field">
               <label htmlFor="redeem-cost">需要勋章</label>
@@ -533,43 +696,65 @@ export default function RewardsPage() {
             </div>
           </div>
 
-          {type === 'screen' && (
-            <>
-              <div className="form-row">
-                <div className="form-field">
-                  <label htmlFor="redeem-device">设备</label>
-                  <input
-                    id="redeem-device"
-                    value={device}
-                    maxLength={8}
-                    onChange={(e) => setDevice(e.target.value)}
-                    placeholder="例如：电视 / 平板 / 手机"
-                  />
-                </div>
-                <div className="form-field">
-                  <label htmlFor="redeem-minutes">单次时长（分钟）</label>
-                  <input
-                    id="redeem-minutes"
-                    type="number"
-                    min={1}
-                    max={240}
-                    value={minutes}
-                    onChange={(e) => setMinutes(Number(e.target.value))}
-                  />
-                </div>
+          {type === 'game' && (
+            <div className="game-redeem-card">
+              <span className="game-redeem-emoji" aria-hidden="true">
+                {gameMeta?.emoji ?? '🎮'}
+              </span>
+              <div className="game-redeem-body">
+                <strong>{gameMeta?.name ?? '内置游戏'}</strong>
+                <p>{gameMeta?.description ?? '这个游戏暂不可用'}</p>
               </div>
-              <label className="timer-start-toggle">
+              <em>{playMode === 'rounds' ? `${plays} 局` : `${minutes} 分钟`}</em>
+            </div>
+          )}
+
+          {type === 'screen' && (
+            <div className="form-row">
+              <div className="form-field">
+                <label htmlFor="redeem-device">设备</label>
                 <input
-                  type="checkbox"
-                  checked={startNow}
-                  onChange={(e) => setStartNow(e.target.checked)}
+                  id="redeem-device"
+                  value={device}
+                  maxLength={8}
+                  onChange={(e) => setDevice(e.target.value)}
+                  placeholder="例如：电视 / 平板 / 手机"
                 />
-                <span>
-                  <strong>兑换后立即开始计时</strong>
-                  <em>取消勾选会先生成一张待使用的屏幕时间券</em>
-                </span>
-              </label>
-            </>
+              </div>
+              <div className="form-field">
+                <label htmlFor="redeem-minutes">单次时长（分钟）</label>
+                <input
+                  id="redeem-minutes"
+                  type="number"
+                  min={1}
+                  max={240}
+                  value={minutes}
+                  onChange={(e) => setMinutes(Number(e.target.value))}
+                />
+              </div>
+            </div>
+          )}
+
+          {(type === 'screen' || type === 'game') && (
+            <label className="timer-start-toggle">
+              <input
+                type="checkbox"
+                checked={startNow}
+                onChange={(e) => setStartNow(e.target.checked)}
+              />
+              <span>
+                <strong>
+                  {type === 'game' ? '兑换后立即开始游戏' : '兑换后立即开始计时'}
+                </strong>
+                <em>
+                  {type === 'game'
+                    ? playMode === 'rounds'
+                      ? '取消勾选会先生成一张待玩的游戏券'
+                      : '取消勾选会先生成一张游戏时间券'
+                    : '取消勾选会先生成一张待使用的屏幕时间券'}
+                </em>
+              </span>
+            </label>
           )}
 
           <div className="form-field">
@@ -587,8 +772,16 @@ export default function RewardsPage() {
               (startNow
                 ? ' 确认后会立即开始倒计时，快到时间和到点都会提醒。'
                 : ' 屏幕时间会先生成待使用额度券，开始计时后才算用掉。')}
+            {type === 'game' &&
+              (startNow
+                ? ' 确认后会立即打开游戏；时间模式会马上开始倒计时。'
+                : ' 游戏券会先放进「我的游戏」，开始后才计时或扣局数。')}
           </p>
         </Modal>
+      )}
+
+      {playingId && (
+        <GamePlayModal redemptionId={playingId} onClose={() => setPlayingId(null)} />
       )}
     </div>
   )

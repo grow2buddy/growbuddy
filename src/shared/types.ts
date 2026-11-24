@@ -34,7 +34,10 @@ export type RuleType =
 /** 目标状态：进行中 / 已完成 / 已放弃 */
 export type GoalStatus = 'active' | 'done' | 'abandoned'
 
-export type RewardType = 'item' | 'screen'
+export type RewardType = 'item' | 'screen' | 'game'
+
+/** 内置游戏游玩规则：按时长或按局数 */
+export type GamePlayMode = 'time' | 'rounds'
 
 /** 奖励分类：按勋章成本分档，小确幸 / 小惊喜 / 大心愿 */
 export type RewardCategory = 'small' | 'medium' | 'large'
@@ -320,6 +323,12 @@ export interface Reward {
   device?: string
   /** 屏幕时间奖励：单次时长（分钟） */
   minutes?: number
+  /** 内置游戏奖励：游戏 id，如 2048 / snake / gomoku */
+  gameId?: string
+  /** 内置游戏奖励：游玩规则，缺省按 time */
+  playMode?: GamePlayMode
+  /** 内置游戏奖励：按局数时的总可玩局数 */
+  plays?: number
   /** 分类：小确幸 / 小惊喜 / 大心愿，缺省时按成本推导 */
   category?: RewardCategory
   /** 剩余可兑换次数；null/缺省 = 不限量，0 = 已兑完，>0 = 剩余次数 */
@@ -353,6 +362,14 @@ export interface Redemption {
   device?: string
   /** 屏幕时间：单次时长（分钟） */
   minutes?: number
+  /** 内置游戏：游戏 id */
+  gameId?: string
+  /** 内置游戏：游玩规则 */
+  playMode?: GamePlayMode
+  /** 内置游戏：按局数时的总可玩局数 */
+  plays?: number
+  /** 内置游戏：已完成的局数 */
+  playsUsed?: number
   /** 屏幕时间券是否已核销；普通奖励与旧记录缺省视为已完成 */
   used?: boolean
   usedAt?: string

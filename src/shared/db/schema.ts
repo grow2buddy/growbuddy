@@ -177,8 +177,9 @@ export const COLLECTIONS: CollectionSpec[] = [
     spec: {
       name: 'rewards',
       columns: [
-        'id', 'name', 'emoji', 'type', 'cost', 'device', 'minutes', 'category',
-        'stock', 'stockLimit', 'stockReset', 'stockPeriod', 'allowedMonths', 'allowedDays', 'archived'
+        'id', 'name', 'emoji', 'type', 'cost', 'device', 'minutes', 'gameId', 'playMode',
+        'plays', 'category', 'stock', 'stockLimit', 'stockReset', 'stockPeriod',
+        'allowedMonths', 'allowedDays', 'archived'
       ],
       jsonColumns: ['allowedMonths'],
       boolColumns: ['archived']
@@ -200,6 +201,10 @@ export const COLLECTIONS: CollectionSpec[] = [
         'type',
         'device',
         'minutes',
+        'gameId',
+        'playMode',
+        'plays',
+        'playsUsed',
         'used',
         'usedAt'
       ],
@@ -458,12 +463,14 @@ export const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS "rewards" (
     "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "type" TEXT, "cost" INTEGER,
-    "device" TEXT, "minutes" INTEGER, "category" TEXT, "stock" INTEGER, "stockLimit" INTEGER,
-    "stockReset" TEXT, "stockPeriod" TEXT, "allowedMonths" TEXT, "allowedDays" TEXT, "archived" INTEGER
+    "device" TEXT, "minutes" INTEGER, "gameId" TEXT, "playMode" TEXT, "plays" INTEGER,
+    "category" TEXT, "stock" INTEGER, "stockLimit" INTEGER, "stockReset" TEXT,
+    "stockPeriod" TEXT, "allowedMonths" TEXT, "allowedDays" TEXT, "archived" INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS "redemptions" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "reward" TEXT, "cost" INTEGER, "note" TEXT,
     "date" TEXT, "at" TEXT, "rewardId" TEXT, "type" TEXT, "device" TEXT, "minutes" INTEGER,
+    "gameId" TEXT, "playMode" TEXT, "plays" INTEGER, "playsUsed" INTEGER,
     "used" INTEGER, "usedAt" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "timers" (
@@ -584,4 +591,12 @@ export async function ensureSchema(driver: SqlDriver): Promise<void> {
   await ensureColumn(driver, 'ledger', 'allowanceId', 'TEXT')
   // v19：孩子档案支持人脸照片
   await ensureColumn(driver, 'children', 'photo', 'TEXT')
+  // v21：奖励支持内置游戏，兑换记录记录游戏与局数进度
+  await ensureColumn(driver, 'rewards', 'gameId', 'TEXT')
+  await ensureColumn(driver, 'rewards', 'playMode', 'TEXT')
+  await ensureColumn(driver, 'rewards', 'plays', 'INTEGER')
+  await ensureColumn(driver, 'redemptions', 'gameId', 'TEXT')
+  await ensureColumn(driver, 'redemptions', 'playMode', 'TEXT')
+  await ensureColumn(driver, 'redemptions', 'plays', 'INTEGER')
+  await ensureColumn(driver, 'redemptions', 'playsUsed', 'INTEGER')
 }

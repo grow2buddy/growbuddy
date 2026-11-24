@@ -556,10 +556,13 @@ export const DEFAULT_REWARDS: Reward[] = [
   { id: 'reward_tablet', name: '玩平板', emoji: '📱', type: 'screen', device: '平板', minutes: 15, cost: 2, category: 'small', stock: null },
   { id: 'reward_cartoon', name: '选一部动画片', emoji: '🍿', type: 'item', cost: 2, category: 'small', stock: null },
   { id: 'reward_tv', name: '看电视', emoji: '📺', type: 'screen', device: '电视', minutes: 20, cost: 3, category: 'small', stock: null },
+  { id: 'reward_game_2048', name: '玩 10 分钟 2048', emoji: '🔢', type: 'game', gameId: '2048', playMode: 'time', minutes: 10, cost: 3, category: 'small', stock: null },
+  { id: 'reward_game_snake', name: '贪吃蛇 2 局', emoji: '🐍', type: 'game', gameId: 'snake', playMode: 'rounds', plays: 2, cost: 2, category: 'small', stock: null },
   // 小惊喜（4–8 枚）
   { id: 'reward_toy', name: '选个小玩具', emoji: '🧸', type: 'item', cost: 5, category: 'medium', stock: null },
   { id: 'reward_book', name: '买一本新书', emoji: '📚', type: 'item', cost: 6, category: 'medium', stock: null },
   { id: 'reward_screen_extra', name: '周末多玩 30 分钟屏幕', emoji: '🎮', type: 'screen', device: '屏幕', minutes: 30, cost: 6, category: 'medium', stock: null },
+  { id: 'reward_game_gomoku', name: '五子棋 1 局', emoji: '⚫', type: 'game', gameId: 'gomoku', playMode: 'rounds', plays: 1, cost: 4, category: 'medium', stock: null },
   { id: 'reward_picnic', name: '去公园野餐', emoji: '🧺', type: 'item', cost: 8, category: 'medium', stock: null },
   // 大心愿（9 枚及以上）
   { id: 'reward_movie', name: '看一场电影', emoji: '🎬', type: 'item', cost: 10, category: 'large', stock: 1 },
@@ -918,7 +921,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 20,
+    schemaVersion: 21,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -968,7 +971,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 20,
+    schemaVersion: 21,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],

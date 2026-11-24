@@ -82,9 +82,11 @@ src/
       lib/recorder.ts    屏幕录制状态机、封面生成与录屏地址
       lib/assistant/     智能助手引擎、作品点评、作业 / 上学 / 书桌检查
       lib/epics/         史诗进度、称号、诗人卡与内容包（packs/poetry.ts、packs/star.ts、packs/python.ts）
+      lib/games/         内置游戏目录、纯逻辑（2048 / 贪吃蛇 / 五子棋）、Phaser 场景与加载器
       lib/db/            Android Capacitor SQLite 驱动与数据库初始化
       components/        今日打卡、计时器、目标、记账、勋章墙、兑换、家长中心、成长看板等
       components/epic/   史诗关卡游戏（拼诗、配画、代码积木、连线等）
+      components/game/   游戏全屏层与 Phaser 画布
       styles.css         设计系统与全部界面样式
 e2e/                      Electron 端到端 UI 测试与 fixtures
 docs/                    项目文档
@@ -97,7 +99,7 @@ scripts/                 图标生成、ffmpeg 下载、打包后处理、本地
 
 ## 测试
 
-- **单元测试**：与源码同目录的 `*.test.ts`，覆盖勋章、打卡、目标、记账、计时器、史诗进度、AI 解析、数据库映射等；部分用例会真实读写 SQLite。
+- **单元测试**：与源码同目录的 `*.test.ts`，覆盖勋章、打卡、目标、记账、计时器、史诗进度、游戏逻辑（2048 / 贪吃蛇 / 五子棋）、AI 解析、数据库映射等；部分用例会真实读写 SQLite。
 - **端到端测试**：`e2e/` 下使用 Playwright 驱动 Electron，覆盖启动、核心功能、古诗词史诗、星空史诗逐关 UI、Python 史诗、智能助手、电视投屏、数据迁移、必打卡等场景。
 - 提交改动前至少运行：
 
