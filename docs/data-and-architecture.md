@@ -39,7 +39,7 @@ renderer store
 
 ## 数据库表
 
-共 23 张表（`src/shared/db/schema.ts`）：
+共 27 张表（`src/shared/db/schema.ts`）：
 
 | 分类 | 表 |
 | --- | --- |
@@ -52,6 +52,7 @@ renderer store
 | 计时器 | `timers`、`timer_presets` |
 | 史诗 | `epic_enrollments`、`epic_stage_records` |
 | 录屏 | `recordings` |
+| 成长档案 | `growth_metrics`、`growth_measurements`、`growth_moments` |
 | 智能助手 | `memories`、`assistant_tasks`、`task_runs`、`insights` |
 
 `recordings` 保存录屏元信息：`id`、`childId`、来源 `kind`（`work` / `checkin` / `epic` / `free`）与可选的 `activityId` / `epicId` / `stageId`、`title`、`path`（文件名）、`thumb`、`durationSec`、`size`、`mime`、`date`、`at`、`by`、`shared` / `sharedAt`；视频与封面本体存放在 `recordings/` 目录，数据库只记录文件名。
@@ -64,7 +65,7 @@ renderer store
 | --- | --- |
 | 主数据库 | `%APPDATA%\GrowBuddy\growup.db` |
 | 旧版数据 | `%APPDATA%\GrowBuddy\data.json`（首次启动导入后备份） |
-| 作品图片 | `%APPDATA%\GrowBuddy\works\` |
+| 作品图片 | `%APPDATA%\GrowBuddy\works\`（含成长档案照片） |
 | 录屏视频与封面 | `%APPDATA%\GrowBuddy\recordings\` |
 | 米家登录凭证 | `%APPDATA%\GrowBuddy\mi-auth.json`（仅本机） |
 | 模型配置与加密 API Key | `%APPDATA%\GrowBuddy\ai-providers.json`（仅本机） |
@@ -73,7 +74,7 @@ renderer store
 
 作品图片与录屏视频在数据库中只保存相对路径与元信息，本体分别在 `works/`、`recordings/` 目录，通过主进程注册的 `app-media://` 协议读取：
 
-- `app-media://works/<name>`：作品图片；
+- `app-media://works/<name>`：作品图片与成长档案照片；
 - `app-media://recordings/<name>`：录屏视频与封面，支持 HTTP Range（返回 `206 Partial Content`），保证视频可拖动进度。
 
 ## 迁移与损坏恢复
@@ -85,12 +86,13 @@ renderer store
 ## 数据边界与隐私
 
 - API Key 使用系统安全存储加密，数据库只保存密文。
-- 作品、作业照片与书桌画面默认不上送模型；需要开启「作品图片上送」。
+- 作品、成长档案、作业照片与书桌画面默认不上送模型；需要开启「图片上送」。
 - 米家登录凭证与模型配置只保存在本机，不上传。
-- 家长中心「设置」可一键清空数据或恢复示例数据；清空会同时移除 `works/` 下的作品图片与 `recordings/` 下的录屏文件。
+- 家长中心「设置」可一键清空数据或恢复示例数据；清空会同时移除 `works/` 下的作品与成长照片、`recordings/` 下的录屏文件。
 
 ## 相关文档
 
 - [开发与构建](development.md)
 - [打包与发布](packaging.md)
 - [智能助手](assistant.md)
+- [成长档案](growth.md)

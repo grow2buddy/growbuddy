@@ -1118,14 +1118,14 @@ function syncTimerCast(data: AppData | null): void {
   const settings = data?.settings
   if (session) {
     const ended = shouldStopTimerCast({ timerTriggered: session.timerTriggered, runningTimerIds: ids })
-    const disabled = session.timerTriggered && !settings?.timer.autoCast
+    const disabled = session.timerTriggered && !settings?.timer?.autoCast
     if (ended || disabled) void stopSession(true, true)
     return
   }
   if (starting) return
   const start = shouldStartTimerCast({
-    autoCast: Boolean(settings?.timer.autoCast),
-    hasRenderer: Boolean(settings?.tvCast.rendererControlUrl),
+    autoCast: Boolean(settings?.timer?.autoCast),
+    hasRenderer: Boolean(settings?.tvCast?.rendererControlUrl),
     casting: false,
     runningTimerIds: ids,
     dismissed: dismissedTimerCastIds
@@ -1143,7 +1143,7 @@ function syncTimerCast(data: AppData | null): void {
     }
     // 投屏准备期间计时可能已经结束，启动后补一次检查
     const latest = options?.getData() ?? null
-    if (!latest?.settings.timer.autoCast || runningTimerIds(latest).length === 0) {
+    if (!latest?.settings.timer?.autoCast || runningTimerIds(latest).length === 0) {
       void stopSession(true, true)
     }
   })

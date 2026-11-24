@@ -124,8 +124,8 @@ export async function initAi(options: InitAiOptions): Promise<void> {
     if (!apiKey) return { ok: false, error: '该模型配置缺少 API Key，请重新填写' }
     const settings = data?.settings?.ai
     const hasImages = (input.imagePaths?.length ?? 0) > 0
-    if (hasImages && !data?.settings.assistant.allowImageToCloud) {
-      return { ok: false, error: '作品图片上送未开启，请先在隐私设置中确认' }
+    if (hasImages && !data?.settings?.assistant?.allowImageToCloud) {
+      return { ok: false, error: '图片上送未开启，请先在隐私设置中确认' }
     }
     const model = input.model ||
       (hasImages

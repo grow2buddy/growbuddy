@@ -96,6 +96,7 @@ import AssistantPanel from './AssistantPanel'
 import CameraCapture from './CameraCapture'
 import ChildAvatar from './ChildAvatar'
 import DevicesPage from './DevicesPage'
+import GrowthPage from './GrowthPage'
 
 type PanelTab =
   | 'assistant'
@@ -104,6 +105,7 @@ type PanelTab =
   | 'timers'
   | 'devices'
   | 'children'
+  | 'growth'
   | 'activities'
   | 'goals'
   | 'ledger'
@@ -120,6 +122,7 @@ const TABS: { key: PanelTab; label: string; icon: string }[] = [
   { key: 'timers', label: '计时器', icon: '⏱️' },
   { key: 'devices', label: '设备', icon: '🛰️' },
   { key: 'children', label: '孩子档案', icon: '🧒' },
+  { key: 'growth', label: '成长档案', icon: '📖' },
   { key: 'activities', label: '打卡项目', icon: '🎯' },
   { key: 'goals', label: '目标管理', icon: '🏁' },
   { key: 'ledger', label: '记账本', icon: '💰' },
@@ -2115,6 +2118,8 @@ export default function ParentPanel({
             </div>
           </section>
         )}
+
+        {tab === 'growth' && <GrowthPage />}
 
         {tab === 'activities' && (
           <section className="panel-section">

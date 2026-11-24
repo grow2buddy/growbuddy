@@ -361,6 +361,46 @@ export const COLLECTIONS: CollectionSpec[] = [
       jsonColumns: ['data'],
       boolColumns: ['read', 'dismissed']
     }
+  },
+  {
+    key: 'growthMetrics',
+    spec: {
+      name: 'growth_metrics',
+      columns: ['id', 'label', 'unit', 'emoji', 'lowerIsBetter', 'sort'],
+      jsonColumns: [],
+      boolColumns: ['lowerIsBetter']
+    }
+  },
+  {
+    key: 'growthMeasurements',
+    spec: {
+      name: 'growth_measurements',
+      columns: ['id', 'childId', 'metricId', 'value', 'date', 'at', 'by', 'note', 'images'],
+      jsonColumns: ['images'],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'growthMoments',
+    spec: {
+      name: 'growth_moments',
+      columns: [
+        'id',
+        'childId',
+        'kind',
+        'title',
+        'note',
+        'content',
+        'date',
+        'at',
+        'by',
+        'emoji',
+        'tags',
+        'images'
+      ],
+      jsonColumns: ['tags', 'images'],
+      boolColumns: []
+    }
   }
 ]
 
@@ -467,6 +507,19 @@ export const SCHEMA_STATEMENTS: string[] = [
     "content" TEXT, "data" TEXT, "refId" TEXT, "date" TEXT, "at" TEXT,
     "read" INTEGER, "dismissed" INTEGER, "model" TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS "growth_metrics" (
+    "id" TEXT PRIMARY KEY, "label" TEXT, "unit" TEXT, "emoji" TEXT,
+    "lowerIsBetter" INTEGER, "sort" INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS "growth_measurements" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "metricId" TEXT, "value" REAL, "date" TEXT,
+    "at" TEXT, "by" TEXT, "note" TEXT, "images" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "growth_moments" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "kind" TEXT, "title" TEXT, "note" TEXT,
+    "content" TEXT, "date" TEXT, "at" TEXT, "by" TEXT, "emoji" TEXT, "tags" TEXT,
+    "images" TEXT
+  )`,
   `CREATE TABLE IF NOT EXISTS "token_usage" (
     "id" TEXT PRIMARY KEY, "at" TEXT, "providerId" TEXT, "model" TEXT,
     "inputTokens" INTEGER, "outputTokens" INTEGER, "totalTokens" INTEGER
@@ -486,6 +539,8 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS "idx_assistant_tasks_child_status" ON "assistant_tasks" ("childId", "status")`,
   `CREATE INDEX IF NOT EXISTS "idx_task_runs_task_date" ON "task_runs" ("taskId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_insights_child_date" ON "insights" ("childId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_growth_measurements_child_metric_date" ON "growth_measurements" ("childId", "metricId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_growth_moments_child_date" ON "growth_moments" ("childId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_token_usage_at" ON "token_usage" ("at")`
 ]
 

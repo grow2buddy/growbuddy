@@ -83,7 +83,7 @@ export async function requestHomeworkReview(
   const savedPaths: string[] = []
   if ((input.imageDataUrls?.length ?? 0) > 0) {
     if (!data.settings.assistant.allowImageToCloud) {
-      return { ok: false, error: '请先在小芽助手 → 模型 → 隐私设置中开启「作品图片上送」' }
+      return { ok: false, error: '请先在小芽助手 → 模型 → 隐私设置中开启「图片上送」' }
     }
     for (const dataUrl of (input.imageDataUrls ?? []).slice(0, 2)) {
       const saved = await api.saveWorkImage(dataUrl)
@@ -161,7 +161,7 @@ export async function requestDeskCheck(
   if (!api) return { ok: false, error: '当前环境不支持摄像头检查' }
   if (!deviceId) return { ok: false, error: '请先选择摄像头设备' }
   if (!data.settings.assistant.allowImageToCloud) {
-    return { ok: false, error: '书桌画面会上送到模型厂商，请先开启「作品图片上送」' }
+    return { ok: false, error: '书桌画面会上送到模型厂商，请先开启「图片上送」' }
   }
 
   const capture = await api.cameraCapture(deviceId)

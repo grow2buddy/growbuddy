@@ -4,6 +4,10 @@ import type {
   BabyAPI,
   BadgeRule,
   Goal,
+  GrowthMeasurement,
+  GrowthMetric,
+  GrowthMoment,
+  GrowthMomentKind,
   LedgerAllowance,
   LedgerEntry,
   Timer,
@@ -538,8 +542,136 @@ function normalizeInsights(input: unknown): AppData['insights'] {
   return insights
 }
 
-export function normalizeData(input: AppData): AppData {
-  const version = input.schemaVersion ?? 0
+const GROWTH_KINDS = new Set<GrowthMomentKind>([
+  'first',
+  'essay',
+  'award',
+  'quote',
+  'milestone',
+  'health',
+  'custom'
+])
+
+const BUILTIN_GROWTH_METRIC_IDS = new Set(['height', 'weight', 'vision_left', 'vision_right'])
+
+function normalizeWorkImages(input: unknown, max: number): WorkImage[] | undefined {
+  if (!Array.isArray(input)) return undefined
+  const images: WorkImage[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<WorkImage>
+    if (typeof raw.path !== 'string' || !raw.path.trim()) continue
+    images.push({
+      path: raw.path,
+      width: Math.max(1, Math.round(Number(raw.width) || 1)),
+      height: Math.max(1, Math.round(Number(raw.height) || 1)),
+      size: Math.max(0, Math.round(Number(raw.size) || 0)),
+      mime: typeof raw.mime === 'string' && raw.mime ? raw.mime : 'image/webp'
+    })
+    if (images.length >= max) break
+  }
+  return images.length > 0 ? images : undefined
+}
+
+function normalizeGrowthMetrics(input: unknown): GrowthMetric[] {
+  if (!Array.isArray(input)) return []
+  const metrics: GrowthMetric[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<GrowthMetric>
+    if (typeof raw.id !== 'string' || !raw.id.trim()) continue
+    const id = raw.id.trim()
+    if (BUILTIN_GROWTH_METRIC_IDS.has(id)) continue
+    if (metrics.some((metric) => metric.id === id)) continue
+    const label = typeof raw.label === 'string' ? raw.label.trim() : ''
+    const unit = typeof raw.unit === 'string' ? raw.unit.trim() : ''
+    if (!label || !unit) continue
+    metrics.push({
+      id,
+      label: label.slice(0, 20),
+      unit: unit.slice(0, 8),
+      emoji: typeof raw.emoji === 'string' && raw.emoji ? raw.emoji.slice(0, 4) : '📐',
+      lowerIsBetter: Boolean(raw.lowerIsBetter),
+      sort: Number.isFinite(Number(raw.sort)) ? Number(raw.sort) : metrics.length + 10
+    })
+  }
+  return metrics
+}
+
+function normalizeGrowthMeasurements(input: unknown): GrowthMeasurement[] {
+  if (!Array.isArray(input)) return []
+  const measurements: GrowthMeasurement[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<GrowthMeasurement>
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.childId !== 'string' ||
+      typeof raw.metricId !== 'string' ||
+      !raw.metricId.trim() ||
+      typeof raw.date !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(raw.date)
+    ) {
+      continue
+    }
+    const value = Number(raw.value)
+    if (!Number.isFinite(value) || Math.abs(value) > 100000) continue
+    measurements.push({
+      id: raw.id,
+      childId: raw.childId,
+      metricId: raw.metricId.trim(),
+      value,
+      date: raw.date,
+      at: typeof raw.at === 'string' ? raw.at : `${raw.date}T00:00:00.000Z`,
+      by: 'parent',
+      note: typeof raw.note === 'string' ? raw.note.trim().slice(0, 100) : undefined,
+      images: normalizeWorkImages(raw.images, 1)
+    })
+  }
+  return measurements
+}
+
+function normalizeGrowthMoments(input: unknown): GrowthMoment[] {
+  if (!Array.isArray(input)) return []
+  const moments: GrowthMoment[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<GrowthMoment>
+    if (typeof raw.id !== 'string' || typeof raw.childId !== 'string') continue
+    const kind = GROWTH_KINDS.has(raw.kind as GrowthMomentKind) ? (raw.kind as GrowthMomentKind) : 'custom'
+    const title = typeof raw.title === 'string' ? raw.title.trim() : ''
+    if (!title) continue
+    if (typeof raw.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date)) continue
+    const tags = Array.isArray(raw.tags)
+      ? raw.tags
+          .filter((tag): tag is string => typeof tag === 'string')
+          .map((tag) => tag.trim())
+          .filter(Boolean)
+          .slice(0, 6)
+          .map((tag) => tag.slice(0, 12))
+      : []
+    moments.push({
+      id: raw.id,
+      childId: raw.childId,
+      kind,
+      title: title.slice(0, 40),
+      note: typeof raw.note === 'string' ? raw.note.trim().slice(0, 500) : undefined,
+      content:
+        kind === 'essay' && typeof raw.content === 'string'
+          ? raw.content.slice(0, 5000)
+          : undefined,
+      date: raw.date,
+      at: typeof raw.at === 'string' ? raw.at : `${raw.date}T00:00:00.000Z`,
+      by: raw.by === 'child' ? 'child' : 'parent',
+      emoji: typeof raw.emoji === 'string' && raw.emoji ? raw.emoji.slice(0, 4) : undefined,
+      tags,
+      images: normalizeWorkImages(raw.images, 3)
+    })
+  }
+  return moments
+}
+
+export function normalizeData(input: AppData): AppData {  const version = input.schemaVersion ?? 0
   // 旧数据（schemaVersion < 3）只有行为型项目，补上作品型默认模板，历史记录原样保留
   const legacyWork = version < 3
   // schemaVersion < 4 还没有目标类条目，补空数组与目标勋章规则
@@ -640,7 +772,7 @@ export function normalizeData(input: AppData): AppData {
 
   const data: AppData = {
     ...input,
-    schemaVersion: 18,
+    schemaVersion: 20,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -739,6 +871,9 @@ export function normalizeData(input: AppData): AppData {
     assistantTasks: normalizeAssistantTasks(input.assistantTasks),
     taskRuns: normalizeTaskRuns(input.taskRuns),
     insights: normalizeInsights(input.insights),
+    growthMetrics: normalizeGrowthMetrics(input.growthMetrics),
+    growthMeasurements: normalizeGrowthMeasurements(input.growthMeasurements),
+    growthMoments: normalizeGrowthMoments(input.growthMoments),
     settings: {
       parentPin: input.settings?.parentPin ?? DEFAULT_SETTINGS.parentPin,
       autoLaunch: input.settings?.autoLaunch ?? DEFAULT_SETTINGS.autoLaunch,
