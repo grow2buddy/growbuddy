@@ -13,6 +13,14 @@ export async function createGameScene(
       return (await import('./scenes/snake')).createScene(callbacks)
     case 'gomoku':
       return (await import('./scenes/gomoku')).createScene(callbacks)
+    case 'tetris':
+      return (await import('./scenes/tetris')).createScene(callbacks)
+    case 'sliding':
+      return (await import('./scenes/sliding')).createScene(callbacks)
+    case 'minesweeper':
+      return (await import('./scenes/minesweeper')).createScene(callbacks)
+    case 'memory':
+      return (await import('./scenes/memory')).createScene(callbacks)
     default:
       return null
   }

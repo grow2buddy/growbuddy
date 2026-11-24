@@ -12,8 +12,16 @@ import {
 } from './catalog'
 
 describe('GAME_CATALOG 数据完整性', () => {
-  it('包含首批三款游戏', () => {
-    expect(GAME_CATALOG.map((game) => game.id)).toEqual(['2048', 'snake', 'gomoku'])
+  it('包含全部内置游戏的 id 列表', () => {
+    expect(GAME_CATALOG.map((game) => game.id)).toEqual([
+      '2048',
+      'snake',
+      'gomoku',
+      'tetris',
+      'sliding',
+      'minesweeper',
+      'memory'
+    ])
   })
 
   it('每款游戏字段完整', () => {
@@ -28,6 +36,7 @@ describe('GAME_CATALOG 数据完整性', () => {
       expect(game.defaultMinutes).toBeGreaterThan(0)
       expect(game.defaultPlays).toBeGreaterThan(0)
       expect(game.supports.length).toBeGreaterThan(0)
+      expect(['direction', 'pointer', 'mixed']).toContain(game.controls)
     }
   })
 

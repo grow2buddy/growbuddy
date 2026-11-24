@@ -82,7 +82,7 @@ src/
       lib/recorder.ts    屏幕录制状态机、封面生成与录屏地址
       lib/assistant/     智能助手引擎、作品点评、作业 / 上学 / 书桌检查
       lib/epics/         史诗进度、称号、诗人卡与内容包（packs/poetry.ts、packs/star.ts、packs/python.ts）
-      lib/games/         内置游戏目录、纯逻辑（2048 / 贪吃蛇 / 五子棋）、Phaser 场景与加载器
+      lib/games/         内置游戏目录、纯逻辑（2048 / 贪吃蛇 / 五子棋 / 俄罗斯方块 / 数字华容道 / 扫雷 / 记忆翻牌）、Phaser 场景与加载器
       lib/db/            Android Capacitor SQLite 驱动与数据库初始化
       components/        今日打卡、计时器、目标、记账、勋章墙、兑换、家长中心、成长看板等
       components/epic/   史诗关卡游戏（拼诗、配画、代码积木、连线等）

@@ -5,6 +5,10 @@ export interface GameController {
   restart(): void
   pause(): void
   resume(): void
+  /** 可选：旋转（俄罗斯方块等） */
+  rotate?(): void
+  /** 可选：速降（俄罗斯方块等） */
+  drop?(): void
 }
 
 export interface GameRoundResult {
