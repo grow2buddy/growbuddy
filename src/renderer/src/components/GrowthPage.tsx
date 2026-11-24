@@ -41,6 +41,7 @@ export default function GrowthPage() {
   const [metricManagerOpen, setMetricManagerOpen] = useState(false)
   const [detail, setDetail] = useState<GrowthTimelineItem | null>(null)
   const [zoomSrc, setZoomSrc] = useState<string | null>(null)
+  const [recordsOpen, setRecordsOpen] = useState(false)
 
   const customMetrics = data?.growthMetrics ?? []
   const metrics = allMetrics(customMetrics)
@@ -95,6 +96,9 @@ export default function GrowthPage() {
   const worksCount = timeline.filter(
     (item) => item.source === 'checkin' || item.source === 'recording'
   ).length
+  const manualRecords = timeline.filter(
+    (item) => item.source === 'moment' || item.source === 'measurement'
+  )
 
   const detailMoment =
     detail?.source === 'moment' ? moments.find((item) => item.id === detail.refId) : undefined
@@ -102,6 +106,13 @@ export default function GrowthPage() {
     detail?.source === 'measurement'
       ? measurements.find((item) => item.id === detail.refId)
       : undefined
+  const detailTitle = detailMoment?.title ?? detail?.title ?? ''
+  const detailNote = detail
+    ? detailMoment
+      ? detailMoment.note || (detailMoment.content ? '' : detail.note) || ''
+      : detail.note || ''
+    : ''
+  const detailNoteVisible = detailNote && detailNote !== detailTitle ? detailNote : ''
 
   const deleteItem = (item: GrowthTimelineItem) => {
     if (item.source === 'moment' && item.refId) {
@@ -161,11 +172,15 @@ export default function GrowthPage() {
           </strong>
           <em className="growth-delta">度数越低越好</em>
         </article>
-        <article className="growth-summary-card">
+        <button
+          type="button"
+          className="growth-summary-card growth-summary-action"
+          onClick={() => setRecordsOpen(true)}
+        >
           <span>🌱 成长记录</span>
-          <strong>{moments.length + measurements.length} 条</strong>
-          <em className="growth-delta">另有 {worksCount} 条作品在时间线</em>
-        </article>
+          <strong>{manualRecords.length} 条</strong>
+          <em className="growth-delta">点击查看全部 · 另有 {worksCount} 条作品在时间线</em>
+        </button>
       </div>
 
       <section className="growth-body">
@@ -309,7 +324,7 @@ export default function GrowthPage() {
                           </span>
                         )}
                       </div>
-                      {item.note && <p>{item.note}</p>}
+                      {item.note && item.note !== item.title && <p>{item.note}</p>}
                       {images.length > 0 && (
                         <div className="growth-item-images">
                           {images.map((image, index) => (
@@ -332,7 +347,7 @@ export default function GrowthPage() {
                             {item.unit}
                           </span>
                         )}
-                        {item.source === 'moment' && (
+                        {(item.source === 'moment' || item.source === 'measurement') && (
                           <button
                             type="button"
                             className="growth-link"
@@ -458,10 +473,64 @@ export default function GrowthPage() {
         </Modal>
       )}
 
+      {recordsOpen && (
+        <Modal
+          title="全部成长记录"
+          wide
+          onClose={() => setRecordsOpen(false)}
+          footer={
+            <button type="button" className="btn btn-ghost" onClick={() => setRecordsOpen(false)}>
+              关闭
+            </button>
+          }
+        >
+          <div className="growth-record-list">
+            <p className="form-hint">
+              共 {manualRecords.length} 条手工记录，按时间倒序排列，点一条可查看详情。
+            </p>
+            {manualRecords.length === 0 && (
+              <div className="growth-empty">
+                <span>🌱</span>
+                <p>还没有手工记录，点「＋ 记一笔」或拍一张照片吧</p>
+              </div>
+            )}
+            {manualRecords.map((item) => {
+              const moment =
+                item.source === 'moment'
+                  ? moments.find((entry) => entry.id === item.refId)
+                  : undefined
+              const label = moment
+                ? GROWTH_MOMENT_KINDS[moment.kind].label
+                : GROWTH_CATEGORIES[item.category].label
+              const thumb = item.images?.[0]
+              const note = item.note && item.note !== item.title ? item.note : ''
+              return (
+                <button
+                  type="button"
+                  className="growth-record-row"
+                  key={item.id}
+                  onClick={() => setDetail(item)}
+                >
+                  <span className="growth-item-emoji">{item.emoji}</span>
+                  <span className="growth-record-main">
+                    <strong>{item.title}</strong>
+                    {note && <em>{note}</em>}
+                    <span>
+                      {formatCN(item.date)} · {label}
+                    </span>
+                  </span>
+                  {thumb && <img className="growth-record-thumb" src={workImageSrc(thumb)} alt="" />}
+                </button>
+              )
+            })}
+          </div>
+        </Modal>
+      )}
+
       {detail && (
         <Modal
-          title={detailMoment?.title ?? detailMeasurement?.note ?? detail.title}
-          wide
+          title={detailTitle}
+          large
           onClose={() => setDetail(null)}
           footer={
             <button type="button" className="btn btn-ghost" onClick={() => setDetail(null)}>
@@ -476,26 +545,18 @@ export default function GrowthPage() {
               {detailMoment && (
                 <span className="growth-kind-tag">{GROWTH_MOMENT_KINDS[detailMoment.kind].label}</span>
               )}
+              {detailMeasurement && <span className="growth-kind-tag">身体数据</span>}
             </div>
-            {detailMoment?.note && <p className="growth-detail-note">{detailMoment.note}</p>}
+            {detailNoteVisible && <p className="growth-detail-note">{detailNoteVisible}</p>}
             {detailMoment?.content && (
               <div className="growth-essay-full">{detailMoment.content}</div>
             )}
-            {!detailMoment?.content && detail.note && (
-              <p className="growth-detail-note">{detail.note}</p>
-            )}
-            {detailMeasurement && (
-              <p className="growth-detail-note">
-                {detailMeasurement.value}
-                {metricById(customMetrics, detailMeasurement.metricId)?.unit}
-              </p>
-            )}
             {(detail.images ?? []).length > 0 && (
-              <div className="growth-detail-images">
+              <div className="growth-detail-gallery">
                 {(detail.images ?? []).map((image, index) => (
                   <button
                     type="button"
-                    className="growth-item-thumb"
+                    className="growth-detail-photo"
                     key={`${image.path}-${index}`}
                     onClick={() => setZoomSrc(workImageSrc(image) ?? null)}
                   >

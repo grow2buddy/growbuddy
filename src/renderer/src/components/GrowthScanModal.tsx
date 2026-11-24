@@ -3,7 +3,7 @@ import type { GrowthMeasurement, GrowthMoment, GrowthMomentKind, WorkImage } fro
 import { useApp } from '../store'
 import { allMetrics, GROWTH_MOMENT_KINDS, GROWTH_MOMENT_KIND_ORDER } from '../lib/growth'
 import { recognizeGrowthPhoto, type GrowthRecognition } from '../lib/growthRecognize'
-import { prepareImage, persistWorkImage, type PreparedImage } from '../lib/image'
+import { prepareImage, autoCropImage, persistWorkImage, type PreparedImage } from '../lib/image'
 import { nowISO, todayKey, uid } from '../lib/date'
 import CameraCapture from './CameraCapture'
 import Modal from './Modal'
@@ -35,6 +35,10 @@ export default function GrowthScanModal({
 }) {
   const { data, actions } = useApp()
   const [preview, setPreview] = useState<PreparedImage | null>(null)
+  const [rawPreview, setRawPreview] = useState<PreparedImage | null>(null)
+  const [autoCrop, setAutoCrop] = useState(true)
+  const [cropping, setCropping] = useState(false)
+  const [cropApplied, setCropApplied] = useState(false)
   const [image, setImage] = useState<WorkImage | null>(null)
   const [result, setResult] = useState<GrowthRecognition | null>(null)
   const [rows, setRows] = useState<MeasurementRow[]>([])
@@ -101,6 +105,44 @@ export default function GrowthScanModal({
     setRows([{ metricId: 'height', value: '', date: todayKey(), checked: false }])
   }
 
+  const loadPhoto = async (prepared: PreparedImage) => {
+    setRawPreview(prepared)
+    setCropApplied(false)
+    setPreview(prepared)
+    setBusy(true)
+    let next = prepared
+    if (autoCrop) {
+      setCropping(true)
+      const cropped = await autoCropImage(prepared)
+      setCropping(false)
+      next = cropped.image
+      setCropApplied(cropped.applied)
+      setPreview(next)
+    }
+    await recognize(next, hint)
+  }
+
+  const toggleCrop = async (next: boolean) => {
+    setAutoCrop(next)
+    if (!rawPreview || busy) return
+    // 切换裁边只换保存用的照片，不重新识别；先释放上一张已落盘的图片
+    if (image) {
+      if (!image.path.startsWith('data:')) void window.babyAPI?.deleteWorkImage(image.path)
+      setImage(null)
+    }
+    let target = rawPreview
+    if (next) {
+      setCropping(true)
+      const cropped = await autoCropImage(rawPreview)
+      setCropping(false)
+      target = cropped.image
+      setCropApplied(cropped.applied)
+    } else {
+      setCropApplied(false)
+    }
+    setPreview(target)
+  }
+
   const pickFiles = async (files: File[]) => {
     const file = files[0]
     if (!file) return
@@ -108,8 +150,7 @@ export default function GrowthScanModal({
     setError('')
     try {
       const prepared = await prepareImage(file)
-      setPreview(prepared)
-      await recognize(prepared, hint)
+      await loadPhoto(prepared)
     } catch (err) {
       setBusy(false)
       setError(err instanceof Error ? err.message : '图片处理失败，请换一张试试')
@@ -326,6 +367,23 @@ export default function GrowthScanModal({
               </div>
             </div>
 
+            <div className="growth-crop-row">
+              <label className="growth-scan-switch">
+                <input
+                  type="checkbox"
+                  checked={autoCrop}
+                  onChange={(e) => void toggleCrop(e.target.checked)}
+                  disabled={busy}
+                />
+                自动裁边
+              </label>
+              {autoCrop && (
+                <span className="growth-crop-note">
+                  {cropApplied ? '已裁掉多余背景' : '未检测到明显边缘，保持原图'}
+                </span>
+              )}
+            </div>
+
             <div className="growth-hint-row">
               {(
                 [
@@ -349,7 +407,11 @@ export default function GrowthScanModal({
               ))}
             </div>
 
-            {busy && <p className="growth-scan-status">小芽正在看照片…</p>}
+            {(busy || cropping) && (
+              <p className="growth-scan-status">
+                {cropping ? '正在自动裁边…' : '小芽正在看照片…'}
+              </p>
+            )}
             {error && <p className="form-error">{error}</p>}
 
             {result && result.confidence < 0.5 && (
@@ -540,9 +602,8 @@ export default function GrowthScanModal({
           hint="把身高尺、视力单或奖状放正，光线亮一点"
           onClose={() => setCameraOpen(false)}
           onCapture={(captured) => {
-            setPreview(captured)
             setCameraOpen(false)
-            void recognize(captured, hint)
+            void loadPhoto(captured)
           }}
         />
       )}
