@@ -503,7 +503,7 @@ describe('核心功能端到端', () => {
         dir,
         `SELECT "value" FROM "meta" WHERE "key" = 'schemaVersion'`
       )
-      expect(meta[0]?.value).toBe('18')
+      expect(meta[0]?.value).toBe('20')
     } finally {
       await cleanup(dir)
     }

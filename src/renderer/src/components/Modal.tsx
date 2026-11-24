@@ -7,9 +7,11 @@ interface ModalProps {
   onClose: () => void
   footer?: ReactNode
   wide?: boolean
+  /** 更大的弹窗，用于详情或图片查看 */
+  large?: boolean
 }
 
-export default function Modal({ title, children, onClose, footer, wide }: ModalProps) {
+export default function Modal({ title, children, onClose, footer, wide, large }: ModalProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
@@ -21,7 +23,7 @@ export default function Modal({ title, children, onClose, footer, wide }: ModalP
   return createPortal(
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div
-        className={`modal ${wide ? 'modal-wide' : ''}`}
+        className={`modal${wide ? ' modal-wide' : ''}${large ? ' modal-large' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
