@@ -21,22 +21,31 @@ const CHEERS = [
 ]
 
 function ProgressRing({ done, total }: { done: number; total: number }) {
-  const radius = 54
+  const radius = 58
   const circumference = 2 * Math.PI * radius
   const ratio = total === 0 ? 0 : Math.min(1, done / total)
 
   return (
     <div className="ring-wrap">
-      <svg viewBox="0 0 140 140" className="ring" aria-hidden="true">
-        <circle cx="70" cy="70" r={radius} className="ring-track" />
+      <svg viewBox="0 0 156 156" className="ring" aria-hidden="true">
+        <defs>
+          <linearGradient id="homeRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#ffd166" />
+            <stop offset="55%" stopColor="#ff9f45" />
+            <stop offset="100%" stopColor="#ff7a59" />
+          </linearGradient>
+        </defs>
+        <circle cx="78" cy="78" r="72" className="ring-ticks" />
+        <circle cx="78" cy="78" r={radius} className="ring-track" />
         <circle
-          cx="70"
-          cy="70"
+          cx="78"
+          cy="78"
           r={radius}
           className="ring-value"
+          style={{ stroke: 'url(#homeRingGrad)' }}
           strokeDasharray={circumference}
           strokeDashoffset={circumference * (1 - ratio)}
-          transform="rotate(-90 70 70)"
+          transform="rotate(-90 78 78)"
         />
       </svg>
       <div className="ring-center">
@@ -99,37 +108,99 @@ export default function KidHome({
   const dayIndex = Math.floor(new Date(today).getTime() / 86400000)
   const cheer = CHEERS[dayIndex % CHEERS.length]
 
+  const allDone = totalCount > 0 && doneCount >= totalCount
+  const remaining = Math.max(0, totalCount - doneCount)
   const heroText =
     totalCount === 0
       ? '先去家长中心添加几个打卡项目吧～'
       : doneCount === 0
         ? '今天的第一件小事，从这里开始！'
-        : doneCount >= totalCount
+        : allDone
           ? '今天的任务全部完成，太厉害啦！'
-          : `已经完成 ${doneCount} 项，还有 ${totalCount - doneCount} 项，加油！`
+          : `已经完成 ${doneCount} 项，还有 ${remaining} 项，加油！`
+
+  // 完成的卡片排到后面，让孩子先看到今天还没做的事
+  const orderedActivities = [...activities].sort(
+    (a, b) => Number(doneIds.has(a.id)) - Number(doneIds.has(b.id))
+  )
 
   return (
     <div className="home">
-      <section className="hero card">
+      <section className={`hero card ${allDone ? 'hero-done' : ''}`}>
+        <div className="hero-deco" aria-hidden="true">
+          <span className="hero-glow" />
+          <span className="hero-spark spark-a">✦</span>
+          <span className="hero-spark spark-b">✦</span>
+          <span className="hero-spark spark-c">✧</span>
+        </div>
+
         <div className="hero-copy">
           <p className="hero-kicker">
             {greeting()}，{activeChild.name}
             <ChildAvatar child={activeChild} className="hero-avatar" />
           </p>
-          <h2>
-            {formatCN(today)} · {weekdayCN(today)}
+          <h2 className="hero-date">
+            {formatCN(today)}
+            <i>{weekdayCN(today)}</i>
           </h2>
           <p className="hero-text">{heroText}</p>
           <div className="hero-stats">
-            <span className="stat-pill streak">🔥 连续 {streak} 天</span>
-            <span className="stat-pill">
-              🎯 本周目标 {weekGoalMet}/{activities.length}
+            <span className="stat-pill streak">
+              <span className="stat-ico" aria-hidden="true">
+                🔥
+              </span>
+              <span className="stat-body">
+                <em>连续打卡</em>
+                <b>{streak} 天</b>
+              </span>
             </span>
-            <span className="stat-pill">🏅 勋章余额 {medalBalance} 枚</span>
-            {voucherCount > 0 && <span className="stat-pill screen-pill">📺 屏幕时间 {voucherCount} 次</span>}
+            <span className="stat-pill weekly">
+              <span className="stat-ico" aria-hidden="true">
+                🎯
+              </span>
+              <span className="stat-body">
+                <em>本周目标</em>
+                <b>
+                  {weekGoalMet}
+                  <small>/{activities.length}</small>
+                </b>
+              </span>
+            </span>
+            <span className="stat-pill medal">
+              <span className="stat-ico" aria-hidden="true">
+                🏅
+              </span>
+              <span className="stat-body">
+                <em>勋章余额</em>
+                <b>
+                  {medalBalance}
+                  <small> 枚</small>
+                </b>
+              </span>
+            </span>
+            {voucherCount > 0 && (
+              <span className="stat-pill screen">
+                <span className="stat-ico" aria-hidden="true">
+                  📺
+                </span>
+                <span className="stat-body">
+                  <em>屏幕时间</em>
+                  <b>
+                    {voucherCount}
+                    <small> 次</small>
+                  </b>
+                </span>
+              </span>
+            )}
           </div>
         </div>
-        <ProgressRing done={doneCount} total={totalCount} />
+
+        <div className="hero-side">
+          <ProgressRing done={doneCount} total={totalCount} />
+          <p className="hero-ring-note">
+            {allDone ? '今天全部完成啦 🎉' : totalCount === 0 ? '等待添加打卡项目' : `还差 ${remaining} 项就完成啦`}
+          </p>
+        </div>
       </section>
 
       <AssistantKidCard />
@@ -137,9 +208,14 @@ export default function KidHome({
       {homeGoals.length > 0 && (
         <section className="section">
           <div className="section-head row">
-            <div>
-              <h3>我的目标</h3>
-              <p>慢慢来，一格一格往前走</p>
+            <div className="sec-title">
+              <span className="sec-icon tone-mint" aria-hidden="true">
+                🎯
+              </span>
+              <div>
+                <h3>我的目标</h3>
+                <p>慢慢来，一格一格往前走</p>
+              </div>
             </div>
             <button type="button" className="link-btn" onClick={onGoGoals}>
               全部目标 →
@@ -151,10 +227,20 @@ export default function KidHome({
               const percent = goalPercent(goal)
               const milestone = nextMilestone(goal)
               return (
-                <button key={goal.id} type="button" className="home-goal-card" onClick={onGoGoals}>
-                  <span className="home-goal-emoji">{category.emoji}</span>
+                <button
+                  key={goal.id}
+                  type="button"
+                  className={`home-goal-card tone-${category.color}`}
+                  onClick={onGoGoals}
+                >
+                  <span className="home-goal-emoji" aria-hidden="true">
+                    {category.emoji}
+                  </span>
                   <div className="home-goal-body">
-                    <strong>{goal.name}</strong>
+                    <div className="home-goal-top">
+                      <strong>{goal.name}</strong>
+                      <em>{percent}%</em>
+                    </div>
                     <div className="goal-bar small">
                       <i style={{ width: `${percent}%` }} />
                     </div>
@@ -171,16 +257,28 @@ export default function KidHome({
       )}
 
       <section className="section">
-        <div className="section-head">
-          <h3>今天想做什么？</h3>
-          <p>点一下卡片，就算完成啦</p>
+        <div className="section-head row">
+          <div className="sec-title">
+            <span className="sec-icon tone-coral" aria-hidden="true">
+              🧩
+            </span>
+            <div>
+              <h3>今天想做什么？</h3>
+              <p>点一下卡片，就算完成啦</p>
+            </div>
+          </div>
+          {totalCount > 0 && (
+            <span className="task-summary">
+              <b>{doneCount}</b>/{totalCount} 已完成
+            </span>
+          )}
         </div>
 
         {activities.length === 0 ? (
           <div className="empty-card">还没有打卡项目，请家长在「家长模式 → 打卡项目」里添加。</div>
         ) : (
           <div className="task-grid">
-            {activities.map((activity) => {
+            {orderedActivities.map((activity) => {
               const done = doneIds.has(activity.id)
               const weekCount = weekCounts.get(activity.id) ?? 0
               const goalPercent = Math.min(100, Math.round((weekCount / Math.max(1, activity.weeklyGoal)) * 100))
@@ -215,22 +313,34 @@ export default function KidHome({
                   }}
                 >
                   <div className="task-top">
-                    <span className="task-emoji">{activity.emoji}</span>
+                    <span className="task-emoji-wrap">
+                      <span className="task-emoji" aria-hidden="true">
+                        {activity.emoji}
+                      </span>
+                    </span>
                     <span className="task-cat">{category.label}</span>
                   </div>
                   <h4>{activity.name}</h4>
-                  <p className="task-meta">
-                    本周 {weekCount}/{activity.weeklyGoal} 次
-                  </p>
+                  <div className="task-week">
+                    <span>本周进度</span>
+                    <b>
+                      {weekCount}
+                      <i>/{activity.weeklyGoal} 次</i>
+                    </b>
+                  </div>
                   <div className="mini-bar">
                     <i style={{ width: `${goalPercent}%` }} />
                   </div>
-                  {isWork && <span className="task-work-tag">作品任务 · 不计屏幕时间</span>}
-                  {isLedger && <span className="task-work-tag ledger-task-tag">记账项目</span>}
-                  {activity.required && (
-                    <span className="task-work-tag required-task-tag">
-                      必打卡 · 漏打扣 {activity.penalty ?? 1} 枚
-                    </span>
+                  {(isWork || isLedger || activity.required) && (
+                    <div className="task-tags">
+                      {isWork && <span className="task-work-tag">作品任务 · 不计屏幕时间</span>}
+                      {isLedger && <span className="task-work-tag ledger-task-tag">记账项目</span>}
+                      {activity.required && (
+                        <span className="task-work-tag required-task-tag">
+                          必打卡 · 漏打扣 {activity.penalty ?? 1} 枚
+                        </span>
+                      )}
+                    </div>
                   )}
                   <span className="task-action">
                     {done ? '✓ 今天完成啦' : isLedger ? '记一笔 · 自动打卡' : isWork ? '记录作品 +1' : '打卡 +1'}
@@ -250,9 +360,14 @@ export default function KidHome({
       {recentWorks.length > 0 && (
         <section className="section">
           <div className="section-head row">
-            <div>
-              <h3>我的作品</h3>
-              <p>最近做出来的小东西</p>
+            <div className="sec-title">
+              <span className="sec-icon tone-pink" aria-hidden="true">
+                🖼️
+              </span>
+              <div>
+                <h3>我的作品</h3>
+                <p>最近做出来的小东西</p>
+              </div>
             </div>
             <button type="button" className="link-btn" onClick={onGoWorks}>
               全部作品 →
@@ -270,9 +385,10 @@ export default function KidHome({
                     ) : (
                       <span>{activity?.emoji ?? '🛠️'}</span>
                     )}
+                    <span className="home-work-date">{formatCN(work.date)}</span>
                   </div>
                   <strong>{work.note}</strong>
-                  <span>{formatCN(work.date)} · {activity?.name ?? '作品'}</span>
+                  <span className="home-work-meta">{activity?.name ?? '作品'}</span>
                 </button>
               )
             })}
@@ -283,9 +399,14 @@ export default function KidHome({
       {vouchers.length > 0 && (
         <section className="section">
           <div className="section-head row">
-            <div>
-              <h3>我的屏幕时间</h3>
-              <p>还有这些看电视、玩平板的机会</p>
+            <div className="sec-title">
+              <span className="sec-icon tone-sky" aria-hidden="true">
+                📺
+              </span>
+              <div>
+                <h3>我的屏幕时间</h3>
+                <p>还有这些看电视、玩平板的机会</p>
+              </div>
             </div>
             <button type="button" className="link-btn" onClick={onGoRewards}>
               去兑换 →
@@ -312,9 +433,14 @@ export default function KidHome({
 
       <section className="section">
         <div className="section-head row">
-          <div>
-            <h3>下一枚勋章</h3>
-            <p>离你最近的小目标</p>
+          <div className="sec-title">
+            <span className="sec-icon tone-sun" aria-hidden="true">
+              🏅
+            </span>
+            <div>
+              <h3>下一枚勋章</h3>
+              <p>离你最近的小目标</p>
+            </div>
           </div>
           <button type="button" className="link-btn" onClick={onGoBadges}>
             勋章墙 →
@@ -331,7 +457,10 @@ export default function KidHome({
               <button key={rule.id} type="button" className="badge-preview" onClick={onGoBadges}>
                 <span className={`badge-mini tier-${tier}`}>{rule.emoji}</span>
                 <div className="badge-preview-body">
-                  <strong>{rule.name}</strong>
+                  <div className="badge-preview-top">
+                    <strong>{rule.name}</strong>
+                    <em>{percent}%</em>
+                  </div>
                   <div className="mini-bar">
                     <i style={{ width: `${percent}%` }} />
                   </div>
@@ -343,7 +472,11 @@ export default function KidHome({
         )}
       </section>
 
-      <p className="cheer">{cheer}</p>
+      <p className="cheer">
+        <span aria-hidden="true">🌈</span>
+        {cheer}
+        <span aria-hidden="true">🌈</span>
+      </p>
 
       {workActivity && (
         <WorkCheckinModal activity={workActivity} onClose={() => setWorkActivity(null)} />
