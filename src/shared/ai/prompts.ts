@@ -30,9 +30,10 @@ export function buildDigestMessages(input: DigestPromptInput): AiChatMessage[] {
   const rules = [
     `本次为${input.scope === 'weekly' ? '每周' : '每日'}总结。`,
     'memories 只提炼稳定、可复用、对未来决策有帮助的习惯/偏好/兴趣/性格/重要事件/限制，最多 5 条；不要把单次打卡当成习惯。',
-    'suggestions 最多 3 条，只针对健康检查候选中真实存在的问题；没有问题就给空数组。',
+    '优先描述与上一个 7 天相比的具体变化（进步、回落、波动），不要只罗列绝对值。',
+    'suggestions 最多 3 条，只针对健康检查候选中真实存在的问题或真实的趋势变化；没有问题就给空数组。',
     'taskIdeas 最多 2 条，仅在确有帮助时给出；孩子能独立完成，步骤不超过 5 个。',
-    'summary 必须基于数据，不得编造未出现的事实。',
+    'summary 120-200 字，必须基于数据，至少包含一个具体变化和一个下一步行动，不得编造未出现的事实。',
     `输出结构：\n${schema}`
   ].join('\n')
 
@@ -45,14 +46,52 @@ export function buildDigestMessages(input: DigestPromptInput): AiChatMessage[] {
   ]
 }
 
+export interface AssistantChatPromptInput {
+  contextText: string
+  history: AiChatMessage[]
+  question: string
+}
+
+export function buildAssistantChatMessages(input: AssistantChatPromptInput): AiChatMessage[] {
+  const schema = `{
+  "reply": "给家长的回答，最多150字",
+  "actions": [
+    { "type": "createReminder", "title": "阅读", "emoji": "📚", "times": ["19:00"], "weekdays": null, "childId": null, "channel": "system" },
+    { "type": "createTask", "title": "睡前整理书包", "reason": "减少早晨匆忙", "steps": ["把课本放回书包", "检查水杯"], "schedule": { "type": "daily", "time": "19:30" }, "childId": null },
+    { "type": "addMemory", "kind": "habit", "content": "喜欢在睡前读绘本", "tags": ["阅读"] }
+  ]
+}`
+  const rules = [
+    '你在和家长对话，先给结论和可执行建议，不要复述整段数据，回答最多 150 字。',
+    '只有家长明确要求新建提醒、任务或让你记住某事时，才返回 actions；普通提问 actions 必须为空数组。',
+    'actions 最多 3 条，只允许新建，不能修改或删除已有提醒、任务和记忆。',
+    'createReminder：times 用 24 小时制 HH:mm，最多 3 个；weekdays 为 0-6（0=周日）或 null 表示每天。',
+    'createTask：steps 最多 5 条；schedule.type 为 daily/weekly/once，once 需要 date（YYYY-MM-DD），weekly 需要 weekdays。',
+    'addMemory：kind 只能是 habit/preference/interest/trait/event/limit，content 一句话不超过 80 字。',
+    '绑定孩子时使用家庭成员中的 id；不确定或面向全家时填 null。',
+    '相对时间按上下文里的今天、明天换算；信息不足时在 reply 中简短反问，不要编造数据或凭空生成动作。',
+    '不要输出 Markdown、代码块或额外解释，只输出 JSON。',
+    `输出结构：\n${schema}`
+  ].join('\n')
+
+  return [
+    { role: 'system', content: `${SYSTEM_BASE}\n\n${rules}` },
+    ...input.history,
+    {
+      role: 'user',
+      content: `<<<DATA>>>\n${input.contextText}\n<<<END_DATA>>>\n\n家长的问题：${
+        input.question
+      }\n\n请按上述结构输出 JSON。`
+    }
+  ]
+}
+
 export interface WorkReviewPromptInput {
   childContext: string
   activityName: string
   note: string
   hasImages: boolean
-}
-
-export function buildWorkReviewMessages(input: WorkReviewPromptInput): AiChatMessage[] {
+}export function buildWorkReviewMessages(input: WorkReviewPromptInput): AiChatMessage[] {
   const schema = `{
   "score": 1到5的整数,
   "highlights": ["具体亮点，最多3条"],

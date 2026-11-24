@@ -43,6 +43,60 @@ export interface HealthCandidate {
   refId?: string
 }
 
+export interface ActivityComparison {
+  activityId: string
+  name: string
+  current: number
+  previous: number
+  goal: number
+}
+
+export interface DigestComparison {
+  days: number
+  currentCheckins: number
+  previousCheckins: number
+  currentActiveDays: number
+  previousActiveDays: number
+  activities: ActivityComparison[]
+}
+
+/** 当前周期与上一个等长周期的打卡对比，供总结与对话使用 */
+export function buildDigestComparison(
+  data: AppData,
+  childId: string,
+  today: string,
+  days = 7
+): DigestComparison {
+  const currentStart = addDays(today, -(days - 1))
+  const previousEnd = addDays(currentStart, -1)
+  const previousStart = addDays(previousEnd, -(days - 1))
+  const childCheckins = data.checkins.filter((checkin) => checkin.childId === childId)
+  const current = childCheckins.filter(
+    (checkin) => checkin.date >= currentStart && checkin.date <= today
+  )
+  const previous = childCheckins.filter(
+    (checkin) => checkin.date >= previousStart && checkin.date <= previousEnd
+  )
+  const countActiveDays = (list: Checkin[]): number =>
+    new Set(list.map((checkin) => checkin.date)).size
+  return {
+    days,
+    currentCheckins: current.length,
+    previousCheckins: previous.length,
+    currentActiveDays: countActiveDays(current),
+    previousActiveDays: countActiveDays(previous),
+    activities: data.activities
+      .filter((activity) => !activity.archived)
+      .map((activity) => ({
+        activityId: activity.id,
+        name: activity.name,
+        current: current.filter((checkin) => checkin.activityId === activity.id).length,
+        previous: previous.filter((checkin) => checkin.activityId === activity.id).length,
+        goal: Math.max(1, activity.weeklyGoal)
+      }))
+  }
+}
+
 function activityStreak(checkins: Checkin[], activityId: string, today: string): number {
   const dates = new Set(
     checkins.filter((checkin) => checkin.activityId === activityId).map((checkin) => checkin.date)
@@ -248,7 +302,10 @@ export function projectHealth(
 }
 
 /** 无 AI 时的本地总结，保证关闭模型也能产出洞察 */
-export function localDigestSummary(metrics: ChildDigestMetrics): {
+export function localDigestSummary(
+  metrics: ChildDigestMetrics,
+  comparison?: DigestComparison
+): {
   title: string
   content: string
 } {
@@ -273,6 +330,18 @@ export function localDigestSummary(metrics: ChildDigestMetrics): {
   }
   if (metrics.taskRuns.length > 0) {
     parts.push(`完成家庭任务 ${metrics.taskRuns.filter((run) => run.status === 'done').length} 次。`)
+  }
+  if (comparison) {
+    const diff = comparison.currentCheckins - comparison.previousCheckins
+    if (diff > 0) {
+      parts.push(`比上一个 ${comparison.days} 天多打卡 ${diff} 次。`)
+    } else if (diff < 0) {
+      parts.push(
+        `比上一个 ${comparison.days} 天少 ${Math.abs(diff)} 次，可以先从最容易的一项目重新开始。`
+      )
+    } else {
+      parts.push(`打卡次数与上一个 ${comparison.days} 天基本持平。`)
+    }
   }
   return { title: '近期成长小结', content: parts.join('') }
 }

@@ -55,7 +55,8 @@ async function startWithAssistantFixture(label: string) {
     allowImageToCloud: false,
     reminderFires: {},
     lastDigestDate: '',
-    lastWeeklyDigest: ''
+    lastWeeklyDigest: '',
+    chatMessages: []
   }
   data.settings.ai = {
     enabled: false,
@@ -96,7 +97,7 @@ async function gotoSubtab(page: Page, label: string): Promise<void> {
 }
 
 describe('小芽助手端到端', () => {
-  it('页面骨架：七个子标签可切换，预置提醒与记忆空态可见', async () => {
+  it('页面骨架：八个子标签可切换，预置提醒与记忆空态可见', async () => {
     const { dir, launched } = await startWithAssistantFixture('骨架')
     try {
       const { app, page } = launched
@@ -107,11 +108,16 @@ describe('小芽助手端到端', () => {
       expect(await page.locator('.assistant-panel .panel-section-head h3').innerText()).toBe(
         '小芽助手'
       )
+      // 默认进入对话页；AI 未配置时给出引导
+      await page.getByText('和小芽聊聊').waitFor({ state: 'visible', timeout: 15_000 })
+      await page.getByText('小芽还没启用或还没配置模型。').waitFor({ state: 'visible', timeout: 15_000 })
+
+      await gotoSubtab(page, '概览')
       await page.getByText('AI 状态').waitFor({ state: 'visible', timeout: 15_000 })
       await page.getByText('吃维生素 D').waitFor({ state: 'visible', timeout: 15_000 })
       await page.getByText('护眼休息').waitFor({ state: 'visible', timeout: 15_000 })
 
-      const subtabs = ['概览', '模型', '提醒', '任务', '记忆', '洞察', '摄像头']
+      const subtabs = ['对话', '概览', '模型', '提醒', '任务', '记忆', '洞察', '摄像头']
       for (const label of subtabs) {
         await gotoSubtab(page, label)
         await page.locator('.assistant-panel').waitFor({ state: 'visible', timeout: 10_000 })

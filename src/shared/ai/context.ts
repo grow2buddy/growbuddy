@@ -1,9 +1,10 @@
 import type { AppData, Child, MemoryItem } from '../types'
 import type { ChildStage } from '../epic'
-import type { HealthCandidate, ChildDigestMetrics } from './stats'
-import { collectDigestMetrics, projectHealth } from './stats'
+import type { HealthCandidate, ChildDigestMetrics, DigestComparison } from './stats'
+import { buildDigestComparison, collectDigestMetrics, projectHealth } from './stats'
 import { memoryKindLabel, selectMemories } from './memory'
-import { dateKey, weekdayCN } from './time'
+import { buildAssistantNudges } from './nudge'
+import { addDays, dateKey, weekdayCN } from './time'
 
 export function stageLabel(stage?: ChildStage): string {
   switch (stage) {
@@ -29,6 +30,7 @@ export interface ChildDigestInput {
   metrics: ChildDigestMetrics
   health: HealthCandidate[]
   memories: MemoryItem[]
+  comparison: DigestComparison
   contextText: string
 }
 
@@ -41,6 +43,7 @@ export function buildChildDigestInput(
   const metrics = collectDigestMetrics(data, childId, today, days)
   const health = projectHealth(data, childId, today)
   const memories = selectMemories(data.memories, childId, {}, { limit: 20, maxChars: 1200 })
+  const comparison = buildDigestComparison(data, childId, today, days)
   const activityLines = metrics.activityStats
     .filter((stat) => stat.count > 0 || stat.weeklyGoal > 0)
     .map((stat) => {
@@ -74,14 +77,22 @@ export function buildChildDigestInput(
   const healthLines = health.map(
     (item) => `- ${item.title}：${item.detail}${item.refId ? `（refId=${item.refId}）` : ''}`
   )
+  const comparisonLines = comparison.activities
+    .filter((item) => item.current > 0 || item.previous > 0)
+    .map(
+      (item) =>
+        `- ${item.name}：本周 ${item.current} 次，上一个 ${comparison.days} 天 ${item.previous} 次（目标每周 ${item.goal} 次）`
+    )
 
   const contextText = [
     `孩子：${metrics.child.name}（${stageLabel(metrics.child.stage)}）`,
     `时间范围：${metrics.startDate} ~ ${metrics.today}（共 ${metrics.days} 天，今天是 ${weekdayCN(metrics.today)}）`,
     `打卡：共 ${metrics.totalCheckins} 次，覆盖 ${metrics.activeDays} 天`,
+    `与上一个 ${comparison.days} 天对比：打卡 ${comparison.previousCheckins} → ${comparison.currentCheckins} 次，活跃天数 ${comparison.previousActiveDays} → ${comparison.currentActiveDays} 天`,
     '',
-    '各项目：',
+    '各项目（含与上一周期对比）：',
     activityLines.length > 0 ? activityLines.join('\n') : '（暂无）',
+    comparisonLines.length > 0 ? comparisonLines.join('\n') : '（暂无对比数据）',
     '',
     '作品说明：',
     workLines.length > 0 ? workLines.join('\n') : '（暂无）',
@@ -103,7 +114,7 @@ export function buildChildDigestInput(
     healthLines.length > 0 ? healthLines.join('\n') : '（暂无）'
   ].join('\n')
 
-  return { metrics, health, memories, contextText }
+  return { metrics, health, memories, comparison, contextText }
 }
 
 export interface ChildProfileContext {
@@ -137,4 +148,84 @@ export function buildChildProfileContext(
     memoryLines(memories)
   ].join('\n')
   return { child: metrics.child, memories, text }
+}
+
+const WEEKDAY_CHARS = '日一二三四五六'
+
+function reminderLines(data: AppData): string {
+  const reminders = data.settings.assistant.reminders ?? []
+  if (reminders.length === 0) return '（暂无）'
+  return reminders
+    .map((reminder) => {
+      const weekdays =
+        reminder.weekdays && reminder.weekdays.length > 0
+          ? `周${reminder.weekdays.map((day) => WEEKDAY_CHARS[day]).join('、')}`
+          : '每天'
+      const owner = reminder.childId
+        ? data.children.find((child) => child.id === reminder.childId)?.name ?? '孩子'
+        : '全家'
+      return `- ${reminder.title}：${reminder.times.join('、')}，${weekdays}，${
+        reminder.enabled ? '启用' : '已关闭'
+      }，${owner}`
+    })
+    .join('\n')
+}
+
+function taskLines(data: AppData): string {
+  const tasks = data.assistantTasks.filter((task) => task.status === 'active')
+  if (tasks.length === 0) return '（暂无）'
+  return tasks
+    .map((task) => {
+      const owner = task.childId
+        ? data.children.find((child) => child.id === task.childId)?.name ?? '孩子'
+        : '全家'
+      const steps =
+        task.steps.length > 0
+          ? `${task.steps.filter((step) => step.done).length}/${task.steps.length} 步完成`
+          : '无步骤'
+      return `- ${task.title}（${owner}，${steps}）`
+    })
+    .join('\n')
+}
+
+/** 对话上下文：在总结上下文中补充提醒、任务、本地建议与相对日期 */
+export function buildAssistantContext(
+  data: AppData,
+  childId: string,
+  question: string
+): string {
+  const today = dateKey(new Date())
+  const digest = buildChildDigestInput(data, childId, today, 7)
+  const memories = selectMemories(
+    data.memories,
+    childId,
+    { text: question },
+    { limit: 12, maxChars: 800 }
+  )
+  const children = data.children.map((child) => `${child.name}（id=${child.id}）`).join('、')
+  const nudges = buildAssistantNudges(data, childId, today)
+  return [
+    digest.contextText,
+    '',
+    '与本次问题相关的记忆：',
+    memoryLines(memories),
+    '',
+    '家庭成员：',
+    children || '（暂无）',
+    '',
+    '当前提醒：',
+    reminderLines(data),
+    '',
+    '进行中的家庭任务：',
+    taskLines(data),
+    '',
+    '今日建议（本地规则，仅供参考）：',
+    nudges.length > 0
+      ? nudges.map((nudge) => `- ${nudge.title}：${nudge.detail}`).join('\n')
+      : '（暂无）',
+    '',
+    `今天：${today}（${weekdayCN(today)}）；明天：${addDays(today, 1)}（${weekdayCN(
+      addDays(today, 1)
+    )}）`
+  ].join('\n')
 }

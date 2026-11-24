@@ -793,6 +793,30 @@ export interface AssistantReminder {
   createdAt: string
 }
 
+export type AssistantChatActionType = 'createReminder' | 'createTask' | 'addMemory'
+
+/** 对话中由小芽自动执行、且可单独撤销的一次数据变更 */
+export interface AssistantChatAction {
+  id: string
+  type: AssistantChatActionType
+  /** 展示文案，如「已创建提醒：阅读 19:00」 */
+  label: string
+  /** 新建实体的 id，用于撤销 */
+  targetId: string
+  undone: boolean
+}
+
+/** 家长与小芽的一轮对话消息，仅保存在本机 */
+export interface AssistantChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  at: string
+  actions?: AssistantChatAction[]
+  error?: string
+  model?: string
+}
+
 export interface AssistantSettings {
   enabled: boolean
   reminders: AssistantReminder[]
@@ -814,6 +838,8 @@ export interface AssistantSettings {
   deskCheck: DeskCheckSettings
   /** 上次上学提醒触发日期 YYYY-MM-DD，避免同日重复 */
   lastSchoolReminderDate: string
+  /** 小芽对话记录，仅本机保存，最多 60 条 */
+  chatMessages: AssistantChatMessage[]
 }
 
 export interface SchoolReminderSettings {
