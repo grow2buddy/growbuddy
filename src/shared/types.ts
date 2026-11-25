@@ -572,6 +572,82 @@ export interface TvCastSettings {
   powerOffSceneName: string
 }
 
+/** 已安装的电视端（WebView 壳 + 电视 Web）连接信息 */
+export interface TvClientSettings {
+  /** adb 序列号，通常为 host:5555 */
+  deviceId: string
+  deviceName: string
+  /** 电视 IP */
+  host: string
+  /** ADB 端口，默认 5555 */
+  port: number
+  /** 电视端访问电脑服务用的局域网令牌 */
+  token: string
+  /** 已安装的电视端版本 */
+  appVersion: string
+  installedAt: string | null
+  lastSeenAt: string | null
+  /** 电视上点亮史诗前是否要求输入家长 PIN */
+  epicRequirePin: boolean
+}
+
+export type TvSetupPhase =
+  | 'idle'
+  | 'scanning'
+  | 'connecting'
+  | 'unauthorized'
+  | 'connected'
+  | 'installing'
+  | 'launching'
+  | 'verifying'
+  | 'done'
+  | 'error'
+
+export interface TvSetupCandidate {
+  host: string
+  port: number
+  name: string
+  source: 'dlna' | 'adb' | 'miotv' | 'scan'
+  adbState?: 'device' | 'unauthorized' | 'offline' | 'unknown'
+}
+
+export interface TvSetupState {
+  phase: TvSetupPhase
+  host: string
+  port: number
+  deviceId: string
+  deviceName: string
+  model: string
+  androidVersion: string
+  installedVersion: string
+  apkVersion: string
+  token: string
+  error: string
+  hint: string
+  logs: string[]
+  updatedAt: string
+}
+
+export interface TvSetupStartInput {
+  host: string
+  port?: number
+  /** 默认 true；为 false 时只连接与启动，不安装 */
+  install?: boolean
+  /** 可复用设置里的 token；为空时主进程生成 */
+  token?: string
+}
+
+export interface TvEpicConfirmRequest {
+  requestId: string
+  recordId: string
+}
+
+export interface TvEpicConfirmResult {
+  ok: boolean
+  error?: string
+  message?: string
+}
+
 /** 局域网内发现的 DLNA 投屏设备 */
 export interface TvCastDevice {
   id: string
@@ -963,6 +1039,8 @@ export interface Settings {
   display: DisplaySettings
   /** 到点把打卡情况投屏到电视 */
   tvCast: TvCastSettings
+  /** 已安装的电视端连接信息 */
+  tvClient: TvClientSettings
   mi: MiSettings
   timer: TimerSettings
   redeem: RedeemSettings
@@ -1070,6 +1148,26 @@ export interface BabyAPI {
   tvCastFirewallStatus: () => Promise<TvCastFirewallStatus>
   tvCastAuthorizeFirewall: () => Promise<{ ok: boolean; canceled?: boolean; error?: string }>
   onTvCastState: (callback: (state: TvCastState) => void) => () => void
+  tvSetupScan: () => Promise<TvSetupCandidate[]>
+  tvSetupStart: (
+    input: TvSetupStartInput
+  ) => Promise<{ ok: boolean; error?: string; state: TvSetupState }>
+  tvSetupCancel: () => Promise<void>
+  tvSetupGetState: () => Promise<TvSetupState>
+  tvSetupApkInfo: () => Promise<{
+    available: boolean
+    versionName?: string
+    path?: string
+    error?: string
+  }>
+  tvSetupDiagnose: (input?: {
+    host?: string
+    port?: number
+  }) => Promise<{ items: { label: string; ok: boolean; detail: string }[] }>
+  onTvSetupState: (callback: (state: TvSetupState) => void) => () => void
+  onTvSetupCandidates: (callback: (list: TvSetupCandidate[]) => void) => () => void
+  onTvEpicConfirm: (callback: (request: TvEpicConfirmRequest) => void) => () => void
+  replyTvEpicConfirm: (requestId: string, result: TvEpicConfirmResult) => void
   onTimer: (callback: (event: TimerEvent) => void) => () => void
   aiListProviders: () => Promise<AiProviderPublic[]>
   aiSaveProvider: (input: AiProviderInput) => Promise<{ ok: boolean; error?: string; id?: string }>

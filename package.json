@@ -12,6 +12,9 @@
   "scripts": {
     "dev": "electron-vite dev",
     "dev:web": "vite --config vite.web.config.ts",
+    "dev:tvweb": "vite --config vite.tv.config.ts",
+    "build:tvweb": "vite build --config vite.tv.config.ts",
+    "demo:tvweb": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/demo-tvweb.ps1",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
@@ -27,8 +30,10 @@
     "android:sync": "npm run build:android && cap sync android",
     "android:open": "cap open android",
     "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug",
-    "dist": "electron-vite build && electron-builder --win",
-    "pack": "electron-vite build && electron-builder --win --dir",
+    "android:tv": "node scripts/build-tv-apk.mjs",
+    "fetch:adb": "node scripts/fetch-adb.mjs",
+    "dist": "npm run build:tvweb && electron-vite build && electron-builder --win",
+    "pack": "npm run build:tvweb && electron-vite build && electron-builder --win --dir",
     "update:local": "node scripts/update-local.cjs --install-dir D:\\GrowBuddy"
   },
   "dependencies": {
@@ -105,6 +110,18 @@
       {
         "from": "resources/go2rtc",
         "to": "go2rtc"
+      },
+      {
+        "from": "resources/tv-web",
+        "to": "tv-web"
+      },
+      {
+        "from": "resources/tv",
+        "to": "tv"
+      },
+      {
+        "from": "resources/adb",
+        "to": "adb"
       }
     ],
     "win": {

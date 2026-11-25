@@ -36,6 +36,8 @@ import type {
   TimerPreset,
   TimerSettings,
   TvCastSettings,
+  TvClientSettings,
+  TvEpicConfirmResult,
   WorkImage
 } from '@shared/types'
 import type {
@@ -217,6 +219,7 @@ interface Actions {
   updateRedeemSettings: (patch: Partial<RedeemSettings>) => void
   updateDisplay: (patch: Partial<DisplaySettings>) => void
   updateTvCast: (patch: Partial<TvCastSettings>) => void
+  updateTvClient: (patch: Partial<TvClientSettings>) => void
   updateMi: (patch: Partial<MiSettings>) => void
   updateTimerSettings: (patch: Partial<TimerSettings>) => void
   updateEpicSettings: (patch: Partial<EpicSettings>) => void
@@ -227,7 +230,7 @@ interface Actions {
     play: EpicPlayResult
     work?: EpicWork
   }) => { newTitles: EpicTitle[]; epicJustDone: boolean; medals: number; pendingTell: boolean; blocked?: boolean }
-  confirmEpicTelling: (recordId: string) => void
+  confirmEpicTelling: (recordId: string) => TvEpicConfirmResult
   resetEpic: (epicId: string, childId?: string) => void
   resetDemo: () => void
   clearAll: () => void
@@ -2456,6 +2459,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
+  const updateTvClient = useCallback(
+    (patch: Partial<TvClientSettings>) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        settings: {
+          ...current.settings,
+          tvClient: { ...current.settings.tvClient, ...patch }
+        }
+      })
+    },
+    [commit]
+  )
+
   const updateMi = useCallback(
     (patch: Partial<MiSettings>) => {
       const current = dataRef.current
@@ -2566,14 +2584,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   const confirmEpicTelling = useCallback(
-    (recordId: string) => {
+    (recordId: string): TvEpicConfirmResult => {
       const current = dataRef.current
-      if (!current) return
+      if (!current) return { ok: false, error: '电脑端数据还没有准备好' }
       const record = current.epicStageRecords?.find((item) => item.id === recordId)
       const pack = record ? getEpicPack(record.epicId) : undefined
-      if (!record || !pack) return
+      if (!record || !pack) return { ok: false, error: '这一关不存在或已经点亮' }
       const result = confirmTellInData(current, recordId, pack)
-      if (!result) return
+      if (!result) return { ok: false, error: '这一关已经点亮或不存在' }
       commit(result.data)
       const medalText = result.medals > 0 ? `获得 ${result.medals} 枚勋章` : ''
       if (result.epicJustDone) {
@@ -2596,9 +2614,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
             : '家人点亮啦！这一关计入完成'
         )
       }
+      const childName =
+        current.children.find((child) => child.id === record.childId)?.name ?? '孩子'
+      return {
+        ok: true,
+        message: `${childName}点亮了《${record.stageTitle}》${medalText ? `，${medalText}` : ''}`
+      }
     },
     [commit]
   )
+
+  useEffect(() => {
+    const api = window.babyAPI
+    if (!api?.onTvEpicConfirm || !api.replyTvEpicConfirm) return
+    return api.onTvEpicConfirm(({ requestId, recordId }) => {
+      api.replyTvEpicConfirm(requestId, confirmEpicTelling(recordId))
+    })
+  }, [confirmEpicTelling])
 
   const resetEpic = useCallback(
     (epicId: string, childId?: string) => {
@@ -2687,6 +2719,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateRedeemSettings,
       updateDisplay,
       updateTvCast,
+      updateTvClient,
       updateMi,
       updateTimerSettings,
       updateEpicSettings,
@@ -2769,6 +2802,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateRedeemSettings,
       updateDisplay,
       updateTvCast,
+      updateTvClient,
       updateMi,
       updateTimerSettings,
       updateEpicSettings,

@@ -75,6 +75,7 @@ function makeData(overrides: Partial<AppData> = {}): AppData {
         exitHoldSeconds: 3
       },
       tvCast: DEFAULT_SETTINGS.tvCast,
+      tvClient: DEFAULT_SETTINGS.tvClient,
       mi: {
         enabled: false,
         deviceId: '',

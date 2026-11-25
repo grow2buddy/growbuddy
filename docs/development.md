@@ -36,6 +36,10 @@ npm install
 | `npm run demo:assets` | 驱动真实界面截图并生成 `docs/assets/demo/` 演示 GIF / MP4（需先 build、有图形会话） |
 | `npm run demo:epic` | 只生成三部史诗的 18 段关卡演示，写入 `docs/assets/demo/epic-*`；可用 `-- --only=epic-star-moon` 单独重录（需先 build、有图形会话） |
 | `npm run fetch:ffmpeg` | 下载内置 ffmpeg 到 `resources/ffmpeg`（已存在则跳过） |
+| `npm run build:tvweb` | 构建电视端 Web 界面到 `resources/tv-web` |
+| `npm run dev:tvweb` | 单独调试电视端 Web：<http://localhost:5181>（数据代理到 18760） |
+| `npm run fetch:adb` | 下载内置 adb 到 `resources/adb`（已存在则跳过） |
+| `npm run android:tv` | 构建电视端 WebView 壳 APK 到 `resources/tv` |
 | `npm run pack` | 免安装目录版，输出到 `release/win-unpacked` |
 | `npm run dist` | NSIS 安装包，输出到 `release/` |
 | `npm run update:local` | 类型检查 → 单测 → 构建 → 打包 → 静默安装到本机 |
@@ -70,8 +74,12 @@ src/
   main/assistant/        主动提醒、总结与上学提醒调度
   main/camera/           go2rtc / RTSP 设备配置与 ffmpeg 抓帧
   main/tvcast/           DLNA 电视投屏、4K 视频编码、时间调度与防火墙
+  main/tvlink/           电视端数据接口、媒体流与点亮请求桥
+  main/tvsetup/          adb 扫描、无线连接、APK 安装与连接诊断
   main/recorder/         屏幕/窗口采集源、录屏落盘、转码与封面写入
   main/media/            内置 ffmpeg 路径解析与转码命令封装
+  tv/                    电视端 Web（React，哈希路由四页，vite.tv.config.ts 构建）
+  android/tvapp/         电视端 WebView 壳 APK 工程（`npm run android:tv`）
   preload/index.ts       contextBridge 暴露 babyAPI
   renderer/
     index.html
@@ -93,6 +101,9 @@ docs/                    项目文档
 docs/assets/demo/         README 与史诗文档的演示 GIF / MP4（含 epic-* 18 段关卡演示）
 resources/ffmpeg/        内置 ffmpeg
 resources/go2rtc/        内置 go2rtc
+resources/adb/           内置 adb（`npm run fetch:adb`）
+resources/tv/            内置电视端 APK（`npm run android:tv`）
+resources/tv-web/        电视端 Web 构建产物（`npm run build:tvweb`）
 build/                   图标源文件、NSIS 脚本
 scripts/                 图标生成、ffmpeg 下载、打包后处理、本地更新、Android 资源、演示素材生成（capture-demo.mjs）
 ```
@@ -132,3 +143,5 @@ npm test
 - [数据与架构](data-and-architecture.md)
 - [打包与发布](packaging.md)
 - [智能助手](assistant.md)
+- [家庭电视大屏](tv.md)（用户视角的电视端完整说明）
+- [设备联动](devices.md)（米家、电视投屏、摄像头要点）

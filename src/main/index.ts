@@ -23,6 +23,8 @@ import log, {
 } from './logger'
 import { initMi, shutdownMi, speakAssistant } from './mi'
 import { initTvCast, notifyTvCastDataChanged, shutdownTvCast } from './tvcast'
+import { initTvLink, shutdownTvLink } from './tvlink'
+import { initTvSetup, shutdownTvSetup } from './tvsetup'
 import { closeDatabase, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage } from './db'
 import { initRecorder, recordingsDir } from './recorder'
 import { initAi, shutdownAi } from './ai'
@@ -138,6 +140,8 @@ if (!gotLock) {
     shutdownAssistant()
     shutdownAi()
     shutdownMi()
+    shutdownTvSetup()
+    shutdownTvLink()
     shutdownTvCast()
     stopGo2rtc()
     closeDatabase()
@@ -171,6 +175,22 @@ if (!gotLock) {
         notify: (channel, payload) => sendToRenderer(channel, payload)
       })
       initTvCast({
+        getData: () => latestData,
+        notify: (channel, payload) => sendToRenderer(channel, payload)
+      })
+      initTvLink({
+        getData: () => latestData,
+        worksDir,
+        recordingsDir,
+        sendToRenderer: (channel, payload) => {
+          if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) {
+            return false
+          }
+          mainWindow.webContents.send(channel, payload)
+          return true
+        }
+      })
+      initTvSetup({
         getData: () => latestData,
         notify: (channel, payload) => sendToRenderer(channel, payload)
       })

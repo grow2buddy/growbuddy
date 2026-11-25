@@ -99,6 +99,7 @@ import { CHANGELOG } from '../lib/changelog'
 import packageInfo from '../../../../package.json'
 import LedgerEntryModal from './LedgerEntryModal'
 import Modal from './Modal'
+import { TvSetupWizard } from './TvSetupWizard'
 import WorkCheckinModal from './WorkCheckinModal'
 import WorksGallery from './WorksGallery'
 import AssistantPanel from './AssistantPanel'
@@ -177,6 +178,7 @@ const SETTINGS_SEARCH_INDEX: {
   { group: 'smart', key: 'timer-reminder', label: '计时器提醒', keywords: '计时 提醒 提前 播报 自动投屏 关电视' },
   { group: 'smart', key: 'tvcast', label: '电视投屏', keywords: '投屏 电视 小米 红米 4k 开关机 场景' },
   { group: 'smart', key: 'tvcast-screen', label: '投屏电视与操作', keywords: '扫描 测试 投屏 停止 预览 防火墙' },
+  { group: 'smart', key: 'tvclient', label: '家庭电视大屏', keywords: '电视 大屏 连接 安装 adb 电视端 打卡 看板 点亮 作品展厅 遥控器' },
   { group: 'epic', key: 'epic-reset', label: '史诗探险重置', keywords: '史诗 重置 进度 关卡 勋章' },
   { group: 'about', key: 'demo', label: '示例数据', keywords: '恢复 示例 清空 重置' },
   { group: 'about', key: 'storage', label: '数据存储', keywords: '本地 存储 数据 备份' },
@@ -305,6 +307,7 @@ export default function ParentPanel({
   const [tvCastPreviewOpen, setTvCastPreviewOpen] = useState(false)
   const [tvCastPreviewImage, setTvCastPreviewImage] = useState('')
   const [tvCastPreviewBusy, setTvCastPreviewBusy] = useState(false)
+  const [tvSetupOpen, setTvSetupOpen] = useState(false)
   const [tvTimeDraft, setTvTimeDraft] = useState('19:00')
   const [reminderDraft, setReminderDraft] = useState('19:30')
   const [timerChildId, setTimerChildId] = useState('')
@@ -3933,6 +3936,7 @@ export default function ParentPanel({
                 )}
 
                 {settingsGroup === 'smart' && (
+                  <>
                   <div className="settings-card" data-testid="tvcast-card" id="set-tvcast">
               <div className="settings-row">
                 <div>
@@ -4391,6 +4395,122 @@ export default function ParentPanel({
                 </>
               )}
                   </div>
+
+                  <div className="settings-card" data-testid="tvclient-card" id="set-tvclient">
+                    <div className="settings-row">
+                      <div>
+                        <strong>家庭电视大屏</strong>
+                        <p>
+                          按指引连接小米 / 红米电视并安装电视端，孩子可以在电视上看打卡、成长看板、点亮史诗和作品展厅
+                        </p>
+                      </div>
+                      <span
+                        className={`mi-status ${data.settings.tvClient.host ? 'ok' : 'off'}`}
+                      >
+                        <i />
+                        {data.settings.tvClient.host
+                          ? `已连接 · ${data.settings.tvClient.deviceName || data.settings.tvClient.host}`
+                          : '未连接'}
+                      </span>
+                    </div>
+
+                    {!isDesktop() ? (
+                      <div className="settings-row sub">
+                        <div>
+                          <p>
+                            {isAndroid()
+                              ? 'Android 平板端暂不支持电视安装向导，请在电脑上操作'
+                              : '浏览器预览无法安装电视端，请在桌面应用里操作'}
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="settings-row sub">
+                          <div>
+                            <strong>{data.settings.tvClient.host ? '电视端已就绪' : '一键连接电视'}</strong>
+                            <p>
+                              {data.settings.tvClient.host
+                                ? data.settings.tvClient.lastSeenAt
+                                  ? `最近连接：${new Date(data.settings.tvClient.lastSeenAt).toLocaleString()}`
+                                  : '打开电视端后会自动连接电脑'
+                                : '自动扫描电视、开启无线调试、安装电视端并完成画面自检'}
+                            </p>
+                          </div>
+                          <div className="settings-inline">
+                            {data.settings.tvClient.host && (
+                              <button
+                                type="button"
+                                className="btn btn-ghost small"
+                                onClick={() => {
+                                  if (!window.confirm('断开后电视端需要重新连接才能使用，确定断开吗？')) {
+                                    return
+                                  }
+                                  actions.updateTvClient({
+                                    deviceId: '',
+                                    deviceName: '',
+                                    host: '',
+                                    token: '',
+                                    appVersion: '',
+                                    installedAt: null,
+                                    lastSeenAt: null
+                                  })
+                                }}
+                              >
+                                断开
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-primary small"
+                              onClick={() => setTvSetupOpen(true)}
+                            >
+                              连接电视
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="settings-row sub">
+                          <div>
+                            <strong>点亮需要家长密码</strong>
+                            <p>孩子在电视上点亮史诗前，需要输入电脑设置里的 4 位家长密码</p>
+                          </div>
+                          <button
+                            type="button"
+                            className={`switch ${data.settings.tvClient.epicRequirePin ? 'on' : ''}`}
+                            role="switch"
+                            aria-checked={data.settings.tvClient.epicRequirePin}
+                            onClick={() =>
+                              actions.updateTvClient({
+                                epicRequirePin: !data.settings.tvClient.epicRequirePin
+                              })
+                            }
+                          >
+                            <span />
+                          </button>
+                        </div>
+
+                        {data.settings.tvClient.epicRequirePin && !data.settings.parentPin && (
+                          <div className="settings-row sub">
+                            <div>
+                              <p className="mi-error">
+                                还没有设置家长密码，电视上点亮史诗会无法确认；请先在「家长密码」里设置。
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="settings-row sub">
+                          <div>
+                            <p>
+                              提示：电视需与电脑连接同一 Wi-Fi；首次连接时电视会弹出调试授权，请用遥控器选择「一律允许」。
+                            </p>
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  </>
                 )}
 
                 {settingsGroup === 'epic' && (
@@ -4489,6 +4609,8 @@ export default function ParentPanel({
           onClose={() => setWorkDraft(null)}
         />
       )}
+
+      {tvSetupOpen && <TvSetupWizard onClose={() => setTvSetupOpen(false)} />}
 
       {changelogOpen && (
         <Modal title="更新日志" onClose={() => setChangelogOpen(false)}>

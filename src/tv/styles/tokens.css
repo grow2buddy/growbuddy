@@ -1,0 +1,27 @@
+:root {
+  --bg: #fff8ef;
+  --bg-2: #ffeedd;
+  --bg-3: #fff2f5;
+  --ink: #33261c;
+  --ink-soft: #6b5747;
+  --muted: #9b8775;
+  --card: #ffffff;
+  --card-soft: #fff4e8;
+  --line: #f0e1d1;
+  --coral: #f97316;
+  --coral-soft: #ffedd5;
+  --gold: #f5b942;
+  --gold-soft: #fff3d6;
+  --green: #34a853;
+  --green-soft: #e3f6e8;
+  --blue: #3b82f6;
+  --blue-soft: #e7efff;
+  --pink: #ec4899;
+  --pink-soft: #ffe4f1;
+  --shadow: 0 2.2vmin 5.4vmin rgba(120, 80, 40, 0.12);
+  --shadow-strong: 0 3vmin 8vmin rgba(120, 80, 40, 0.24);
+  --radius: 3vmin;
+  --radius-sm: 2vmin;
+  --font: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", "Source Han Sans SC",
+    "Hiragino Sans GB", sans-serif;
+}

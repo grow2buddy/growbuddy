@@ -989,6 +989,31 @@ export function normalizeData(input: AppData): AppData {  const version = input.
         powerOffSceneId: input.settings?.tvCast?.powerOffSceneId ?? '',
         powerOffSceneName: input.settings?.tvCast?.powerOffSceneName ?? ''
       },
+      tvClient: {
+        ...DEFAULT_SETTINGS.tvClient,
+        deviceId: input.settings?.tvClient?.deviceId ?? '',
+        deviceName: input.settings?.tvClient?.deviceName ?? '',
+        host: input.settings?.tvClient?.host ?? '',
+        port: clampNumber(
+          input.settings?.tvClient?.port,
+          1,
+          65535,
+          DEFAULT_SETTINGS.tvClient.port
+        ),
+        token: input.settings?.tvClient?.token ?? '',
+        appVersion: input.settings?.tvClient?.appVersion ?? '',
+        installedAt:
+          typeof input.settings?.tvClient?.installedAt === 'string'
+            ? input.settings.tvClient.installedAt
+            : null,
+        lastSeenAt:
+          typeof input.settings?.tvClient?.lastSeenAt === 'string'
+            ? input.settings.tvClient.lastSeenAt
+            : null,
+        epicRequirePin:
+          input.settings?.tvClient?.epicRequirePin ??
+          DEFAULT_SETTINGS.tvClient.epicRequirePin
+      },
       mi: {
         ...DEFAULT_SETTINGS.mi,
         ...(input.settings?.mi ?? {}),
