@@ -218,6 +218,20 @@ npm run demo:tvweb
 | 亲子点亮 | http://localhost:5181/?token=demo#/epic |
 | 作品展厅 | http://localhost:5181/?token=demo#/gallery |
 
+### 演示视频
+
+| 今日打卡看板 | 成长看板 |
+| --- | --- |
+| [![今日打卡看板演示](assets/demo/tv-today.gif)](assets/demo/tv-today.mp4) | [![成长看板演示](assets/demo/tv-growth.gif)](assets/demo/tv-growth.mp4) |
+| 双孩子今日进度、任务与阅读倒计时 | 身高/体重曲线切换与多孩子切换 |
+
+| 亲子点亮 | 作品展厅 |
+| --- | --- |
+| [![亲子点亮演示](assets/demo/tv-epic.gif)](assets/demo/tv-epic.mp4) | [![作品展厅演示](assets/demo/tv-gallery.gif)](assets/demo/tv-gallery.mp4) |
+| 确认关卡、输入家长 PIN 与点亮庆祝 | 作品网格、全屏浏览与方向键翻页 |
+
+> GIF 为静音预览，点击任意画面可播放完整 MP4。
+
 ### 演示里有什么
 
 - **今日看板**：小满（大班）7 个任务已完成 5 个、连续 12 天；小禾（中班）5 个任务已完成 3 个；一个正在进行的 20 分钟阅读计时器。
