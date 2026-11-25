@@ -1,0 +1,212 @@
+import { useState } from 'react'
+import type { TvGalleryRecording, TvGalleryWork } from '@shared/tv'
+import { fetchGallery } from '../api'
+import { Lightbox, type LightboxSlide } from '../components/Lightbox'
+import { VideoPlayer } from '../components/VideoPlayer'
+import { focusDefault } from '../spatialNav'
+import { usePolling } from '../usePolling'
+
+function durationLabel(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
+function workSlides(works: TvGalleryWork[]): LightboxSlide[] {
+  const slides: LightboxSlide[] = []
+  for (const work of works) {
+    work.images.forEach((url) => {
+      slides.push({
+        url,
+        title: work.title,
+        date: work.date,
+        note: work.note
+      })
+    })
+  }
+  return slides
+}
+
+function startIndexOf(works: TvGalleryWork[], workIndex: number): number {
+  let offset = 0
+  for (let index = 0; index < workIndex; index += 1) {
+    offset += works[index].images.length
+  }
+  return offset
+}
+
+export function GalleryScreen() {
+  const [childId, setChildId] = useState<string | null>(null)
+  const [tab, setTab] = useState<'photos' | 'recordings'>('photos')
+  const [lightbox, setLightbox] = useState<number | null>(null)
+  const [video, setVideo] = useState<number | null>(null)
+  const { data, error } = usePolling(fetchGallery.bind(null, childId), 0, [childId])
+
+  if (!data) {
+    return (
+      <div className="screen">
+        <div className={error ? 'error-hint' : 'loading-hint'}>
+          {error || '正在布置作品展厅…'}
+        </div>
+      </div>
+    )
+  }
+
+  const works = data.works
+  const recordings = data.recordings
+  const slides = workSlides(works)
+
+  const closeLightbox = (): void => {
+    setLightbox(null)
+    focusDefault()
+  }
+  const closeVideo = (): void => {
+    setVideo(null)
+    focusDefault()
+  }
+
+  return (
+    <div className="screen">
+      <div className="screen-head">
+        <div>
+          <div className="screen-title">作品展厅</div>
+          <div className="screen-sub">
+            {works.length} 件作品 · {recordings.length} 段录屏，按 OK 放大或播放
+          </div>
+        </div>
+        <div className="child-tabs">
+          {data.children.map((child) => (
+            <button
+              key={child.id}
+              type="button"
+              data-focusable
+              className={`child-tab${child.id === (childId ?? data.children[0]?.id) ? ' is-active' : ''}`}
+              onClick={() => {
+                setChildId(child.id)
+                setTab('photos')
+              }}
+            >
+              <span className="child-tab-emoji">{child.avatar}</span>
+              {child.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="gallery-head">
+        <div className="gallery-tabs">
+          <button
+            type="button"
+            data-focusable
+            className={`child-tab${tab === 'photos' ? ' is-active' : ''}`}
+            onClick={() => setTab('photos')}
+          >
+            🖼️ 作品照片
+          </button>
+          <button
+            type="button"
+            data-focusable
+            className={`child-tab${tab === 'recordings' ? ' is-active' : ''}`}
+            onClick={() => setTab('recordings')}
+          >
+            🎬 录屏视频
+          </button>
+        </div>
+        <div className="screen-sub">
+          {tab === 'photos' ? '照片会自动轮播，OK 暂停或继续' : '录屏播放完会自动播下一段'}
+        </div>
+      </div>
+
+      {tab === 'photos' ? (
+        works.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-emoji">🖼️</div>
+            <div className="empty-title">还没有作品照片</div>
+            <div className="empty-text">在电脑上给打卡添加照片后，电视就会变成家庭展厅。</div>
+          </div>
+        ) : (
+          <div className="gallery-grid">
+            {works.slice(0, 9).map((work, index) => (
+              <button
+                key={work.id}
+                type="button"
+                data-focusable
+                className="work-card"
+                onClick={() => setLightbox(startIndexOf(works, index))}
+              >
+                <span className="work-thumb">
+                  <img src={work.images[0]} alt={work.title} />
+                  {work.images.length > 1 ? (
+                    <span className="work-count">{work.images.length} 张</span>
+                  ) : null}
+                </span>
+                <span className="work-meta">
+                  <span className="work-title">{work.title}</span>
+                  <span className="work-date">
+                    {work.date}
+                    {work.shared ? ' · 已分享' : ''}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )
+      ) : recordings.length === 0 ? (
+        <div className="empty-state">
+          <div className="empty-emoji">🎬</div>
+          <div className="empty-title">还没有录屏</div>
+          <div className="empty-text">在电脑上录一段孩子的表演，就能在大屏上回看。</div>
+        </div>
+      ) : (
+        <div className="rec-grid">
+          {recordings.map((recording, index) => (
+            <RecordingCard
+              key={recording.id}
+              recording={recording}
+              onOpen={() => setVideo(index)}
+            />
+          ))}
+        </div>
+      )}
+
+      {lightbox !== null && slides.length > 0 ? (
+        <Lightbox slides={slides} startIndex={lightbox} onClose={closeLightbox} />
+      ) : null}
+
+      {video !== null && recordings.length > 0 ? (
+        <VideoPlayer
+          recordings={recordings}
+          startIndex={video}
+          onClose={closeVideo}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function RecordingCard({
+  recording,
+  onOpen
+}: {
+  recording: TvGalleryRecording
+  onOpen: () => void
+}) {
+  return (
+    <button type="button" data-focusable className="rec-card" onClick={onOpen}>
+      <span className="rec-thumb">
+        {recording.thumb ? (
+          <img src={recording.thumb} alt={recording.title} />
+        ) : (
+          <span className="rec-thumb-empty">🎬</span>
+        )}
+        <span className="rec-play">▶</span>
+      </span>
+      <span className="rec-body">
+        <span className="rec-title">{recording.title}</span>
+        <span className="rec-meta">
+          {recording.date} · {durationLabel(recording.durationSec)}
+        </span>
+        <span className="rec-meta">按 OK 播放</span>
+      </span>
+    </button>
+  )
+}

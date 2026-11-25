@@ -629,6 +629,17 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
     powerOffSceneId: '',
     powerOffSceneName: ''
   },
+  tvClient: {
+    deviceId: '',
+    deviceName: '',
+    host: '',
+    port: 5555,
+    token: '',
+    appVersion: '',
+    installedAt: null,
+    lastSeenAt: null,
+    epicRequirePin: true
+  },
   mi: {
     enabled: false,
     deviceId: '',

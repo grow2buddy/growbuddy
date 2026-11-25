@@ -25,6 +25,11 @@ import type {
   TvCastDevice,
   TvCastFirewallStatus,
   TvCastState,
+  TvEpicConfirmRequest,
+  TvEpicConfirmResult,
+  TvSetupCandidate,
+  TvSetupStartInput,
+  TvSetupState,
   WeatherResult
 } from '../shared/types'
 
@@ -110,6 +115,44 @@ const api: BabyAPI = {
     ipcRenderer.on('tvcast:state', listener)
     return () => ipcRenderer.removeListener('tvcast:state', listener)
   },
+  tvSetupScan: () => ipcRenderer.invoke('tvsetup:scan') as Promise<TvSetupCandidate[]>,
+  tvSetupStart: (input: TvSetupStartInput) =>
+    ipcRenderer.invoke('tvsetup:start', input) as Promise<{
+      ok: boolean
+      error?: string
+      state: TvSetupState
+    }>,
+  tvSetupCancel: () => ipcRenderer.invoke('tvsetup:cancel') as Promise<void>,
+  tvSetupGetState: () => ipcRenderer.invoke('tvsetup:get-state') as Promise<TvSetupState>,
+  tvSetupApkInfo: () =>
+    ipcRenderer.invoke('tvsetup:apk-info') as Promise<{
+      available: boolean
+      versionName?: string
+      path?: string
+      error?: string
+    }>,
+  tvSetupDiagnose: (input) =>
+    ipcRenderer.invoke('tvsetup:diagnose', input) as Promise<{
+      items: { label: string; ok: boolean; detail: string }[]
+    }>,
+  onTvSetupState: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: TvSetupState) => callback(state)
+    ipcRenderer.on('tvsetup:state', listener)
+    return () => ipcRenderer.removeListener('tvsetup:state', listener)
+  },
+  onTvSetupCandidates: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, list: TvSetupCandidate[]) => callback(list)
+    ipcRenderer.on('tvsetup:candidates', listener)
+    return () => ipcRenderer.removeListener('tvsetup:candidates', listener)
+  },
+  onTvEpicConfirm: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: TvEpicConfirmRequest) =>
+      callback(request)
+    ipcRenderer.on('tvlink:epic-confirm', listener)
+    return () => ipcRenderer.removeListener('tvlink:epic-confirm', listener)
+  },
+  replyTvEpicConfirm: (requestId: string, result: TvEpicConfirmResult) =>
+    ipcRenderer.send('tvlink:epic-confirm-result', { requestId, result }),
   aiListProviders: () => ipcRenderer.invoke('ai:list-providers') as Promise<AiProviderPublic[]>,
   aiSaveProvider: (input: AiProviderInput) =>
     ipcRenderer.invoke('ai:save-provider', input) as Promise<{

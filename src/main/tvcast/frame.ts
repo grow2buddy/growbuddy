@@ -19,6 +19,8 @@ export interface TvFrameGoal {
 }
 
 export interface TvFrameChild {
+  /** 孩子 id，电视端切换成长/展厅时使用 */
+  id?: string
   name: string
   avatar: string
   color: string
@@ -43,6 +45,8 @@ export interface TvFrameTimer {
   childName: string
   minutes: number
   endsAtLabel: string
+  /** 精确结束时间（ISO），电视端用于本地倒计时 */
+  endsAt?: string
 }
 
 export interface TvFrameData {

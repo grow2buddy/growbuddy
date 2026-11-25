@@ -3,7 +3,7 @@ import { App as CapApp } from '@capacitor/app'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { KeepAwake } from '@capacitor-community/keep-awake'
 import { StatusBar } from '@capacitor/status-bar'
-import type { BabyAPI, MiState } from '@shared/types'
+import type { BabyAPI, MiState, TvSetupState } from '@shared/types'
 import { androidLoadData, androidSaveData, initAndroidDatabase } from './db'
 
 /** Android 应用私有数据目录（files）的 URI，启动时解析一次 */
@@ -129,6 +129,23 @@ const miState: MiState = {
   lastSpokenAt: null
 }
 
+const idleTvSetupState: TvSetupState = {
+  phase: 'idle',
+  host: '',
+  port: 5555,
+  deviceId: '',
+  deviceName: '',
+  model: '',
+  androidVersion: '',
+  installedVersion: '',
+  apkVersion: '',
+  token: '',
+  error: '',
+  hint: '',
+  logs: [],
+  updatedAt: ''
+}
+
 function createBridge(): BabyAPI {
   return {
     loadData: androidLoadData,
@@ -194,6 +211,23 @@ function createBridge(): BabyAPI {
       error: 'Android 平板端暂不支持电视投屏'
     }),
     onTvCastState: emptyUnsubscribe,
+    tvSetupScan: async () => [],
+    tvSetupStart: async () => ({
+      ok: false,
+      error: 'Android 平板端暂不支持电视安装向导，请在桌面端使用',
+      state: idleTvSetupState
+    }),
+    tvSetupCancel: async () => undefined,
+    tvSetupGetState: async () => idleTvSetupState,
+    tvSetupApkInfo: async () => ({
+      available: false,
+      error: 'Android 平板端暂不支持电视安装向导，请在桌面端使用'
+    }),
+    tvSetupDiagnose: async () => ({ items: [] }),
+    onTvSetupState: emptyUnsubscribe,
+    onTvSetupCandidates: emptyUnsubscribe,
+    onTvEpicConfirm: emptyUnsubscribe,
+    replyTvEpicConfirm: () => undefined,
     aiListProviders: async () => [],
     aiSaveProvider: async () => ({
       ok: false,

@@ -40,5 +40,22 @@ android/local.properties
 # 内置 ffmpeg 二进制（通过 npm run fetch:ffmpeg 获取）
 resources/ffmpeg/ffmpeg
 resources/ffmpeg/ffmpeg.exe
+
+# 内置 adb（npm run fetch:adb）
+resources/adb/adb.exe
+resources/adb/AdbWinApi.dll
+resources/adb/AdbWinUsbApi.dll
+resources/adb/adb
+resources/adb/adb.exe
+resources/adb/libwinapi-x86_64.dll
+resources/adb/*.so
+!resources/adb/.gitkeep
+
+# 电视端打包资源
+resources/tv/GrowBuddyTV.apk
+resources/tv/manifest.json
+!resources/tv/.gitkeep
+resources/tv-web/
+
 公众号/
 tools/
