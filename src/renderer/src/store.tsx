@@ -38,6 +38,8 @@ import type {
   TvCastSettings,
   TvClientSettings,
   TvEpicConfirmResult,
+  MobileOp,
+  MobileOpResult,
   WorkImage
 } from '@shared/types'
 import type {
@@ -86,6 +88,7 @@ import { childActivityRestriction } from './lib/schedule'
 import { playTimerEndSound, playTimerWarningSound } from './lib/sound'
 import { createEmptyData, createSeedData } from './lib/seed'
 import { isDesktop, loadData, normalizeData, saveData } from './lib/storage'
+import { bindMobileSync, enqueueMobileOp, startMobileSync } from './lib/mobilelink/sync'
 import { buildTimer, isTimerEnded, type NewTimerInput } from './lib/timer'
 import { mergeMemories } from '@shared/ai/memory'
 import { pruneFires, weekKey } from '@shared/ai/time'
@@ -115,6 +118,127 @@ function uniqueAwardRules(awards: BadgeAward[], rules: BadgeRule[]): BadgeRule[]
     result.push(rule)
   }
   return result
+}
+
+function incomingCheckin(data: AppData, payload: unknown): Checkin {
+  const record = payload as Partial<Checkin> | null
+  if (!record || typeof record.id !== 'string' || !record.id) {
+    throw new Error('打卡记录缺少编号')
+  }
+  if (!record.childId || !data.children.some((child) => child.id === record.childId)) {
+    throw new Error('找不到对应的孩子')
+  }
+  if (typeof record.activityId !== 'string' || !record.activityId) {
+    throw new Error('打卡项目不存在')
+  }
+  if (!record.date || !/^\d{4}-\d{2}-\d{2}$/.test(record.date)) {
+    throw new Error('打卡日期不正确')
+  }
+  const images = Array.isArray(record.images)
+    ? record.images
+        .filter((image): image is WorkImage => Boolean(image) && typeof image.path === 'string')
+        .slice(0, 3)
+        .map((image) => ({
+          path: image.path,
+          width: Math.max(0, Math.round(Number(image.width) || 0)),
+          height: Math.max(0, Math.round(Number(image.height) || 0)),
+          size: Math.max(0, Math.round(Number(image.size) || 0)),
+          mime: typeof image.mime === 'string' && image.mime ? image.mime : 'image/jpeg'
+        }))
+    : undefined
+  return {
+    id: record.id,
+    childId: record.childId,
+    activityId: record.activityId,
+    date: record.date,
+    at: typeof record.at === 'string' ? record.at : nowISO(),
+    by: record.by === 'parent' ? 'parent' : 'child',
+    note: typeof record.note === 'string' ? record.note.slice(0, 100) : undefined,
+    images: images && images.length > 0 ? images : undefined,
+    shared: false
+  }
+}
+
+function incomingLedger(data: AppData, payload: unknown): LedgerEntry {
+  const record = payload as Partial<LedgerEntry> | null
+  if (!record || typeof record.id !== 'string' || !record.id) {
+    throw new Error('账目记录缺少编号')
+  }
+  if (!record.childId || !data.children.some((child) => child.id === record.childId)) {
+    throw new Error('找不到对应的孩子')
+  }
+  if (record.direction !== 'income' && record.direction !== 'expense') {
+    throw new Error('收支方向不正确')
+  }
+  const amount = Math.round(Number(record.amount) || 0)
+  if (amount <= 0) throw new Error('金额要大于 0 元')
+  const date = typeof record.date === 'string' ? record.date : todayKey()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('记账日期不正确')
+  const note = (typeof record.note === 'string' ? record.note.trim() : '').slice(0, LEDGER_NOTE_LIMIT)
+  return {
+    id: record.id,
+    childId: record.childId,
+    direction: record.direction,
+    amount,
+    note: note || '手机记账',
+    date,
+    at: typeof record.at === 'string' ? record.at : nowISO(),
+    by: record.by === 'parent' ? 'parent' : 'child',
+    activityId: typeof record.activityId === 'string' ? record.activityId : undefined,
+    checkinId: typeof record.checkinId === 'string' ? record.checkinId : undefined
+  }
+}
+
+/** 电脑端接收手机推送：按 id 幂等合并打卡与账目 */
+function applyIncomingOp(
+  data: AppData,
+  op: MobileOp
+): { data: AppData; changed: boolean; duplicate: boolean } {
+  if (op.kind === 'checkin.create') {
+    const record = incomingCheckin(data, op.payload)
+    if (data.checkins.some((item) => item.id === record.id)) {
+      return { data, changed: false, duplicate: true }
+    }
+    return { data: { ...data, checkins: [...data.checkins, record] }, changed: true, duplicate: false }
+  }
+  if (op.kind === 'ledger.create') {
+    const record = incomingLedger(data, op.payload)
+    if (data.ledger.some((item) => item.id === record.id)) {
+      return { data, changed: false, duplicate: true }
+    }
+    return { data: { ...data, ledger: [...data.ledger, record] }, changed: true, duplicate: false }
+  }
+  if (op.kind === 'checkin.delete') {
+    const id = (op.payload as { id?: string })?.id
+    if (!id) throw new Error('缺少打卡编号')
+    if (!data.checkins.some((item) => item.id === id)) {
+      return { data, changed: false, duplicate: true }
+    }
+    return {
+      data: { ...data, checkins: data.checkins.filter((item) => item.id !== id) },
+      changed: true,
+      duplicate: false
+    }
+  }
+  if (op.kind === 'ledger.delete') {
+    const id = (op.payload as { id?: string })?.id
+    if (!id) throw new Error('缺少账目编号')
+    const exists = data.ledger.some((item) => item.id === id)
+    const linkedCheckinId = data.ledger.find((item) => item.id === id)?.checkinId
+    if (!exists) return { data, changed: false, duplicate: true }
+    return {
+      data: {
+        ...data,
+        ledger: data.ledger.filter((item) => item.id !== id),
+        checkins: linkedCheckinId
+          ? data.checkins.filter((item) => item.id !== linkedCheckinId)
+          : data.checkins
+      },
+      changed: true,
+      duplicate: false
+    }
+  }
+  throw new Error('不支持的操作类型')
 }
 
 function allowanceGrantMessage(grants: AllowanceGrant[], children: Child[]): string {
@@ -1007,6 +1131,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const advanced = advanceBoundGoals(withCheckin, childId, activityId, date)
       const synced = syncAwards({ ...withCheckin, goals: advanced.goals })
       commit(synced.data)
+      void enqueueMobileOp('checkin.create', record)
 
       const badgeRules = uniqueAwardRules(
         synced.newAwards.filter((award) => award.childId === childId),
@@ -1085,6 +1210,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const advanced = advanceBoundGoals(withCheckin, childId, input.activityId, date)
       const synced = syncAwards({ ...withCheckin, goals: advanced.goals })
       commit(synced.data)
+      void enqueueMobileOp('checkin.create', record)
 
       const badgeRules = uniqueAwardRules(
         synced.newAwards.filter((award) => award.childId === childId),
@@ -1130,6 +1256,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         removeImageFiles(result.removed.images.map((image) => image.path))
       }
       commit(result.data)
+      void enqueueMobileOp('checkin.delete', { id: result.removed.id })
       const revoked = result.revoked.length > 0
       setToast(
         `作品已删除，图片文件也一起清理了${revoked ? `，同步收回 ${result.revoked.length} 枚勋章` : ''}`
@@ -1187,6 +1314,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const { removed, rollbackGoals, revoked } = result
       if (removed.images?.length) removeImageFiles(removed.images.map((image) => image.path))
       commit(result.data)
+      void enqueueMobileOp('checkin.delete', { id: removed.id })
 
       const activity = current.activities.find((a) => a.id === removed.activityId)
       const parts = [`已撤销打卡：${activity?.name ?? '项目'}`]
@@ -1277,6 +1405,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       const synced = syncAwards(next)
       commit(synced.data)
+      void enqueueMobileOp('ledger.create', record)
+      if (newCheckin) void enqueueMobileOp('checkin.create', newCheckin)
 
       const badgeRules = uniqueAwardRules(
         synced.newAwards.filter((award) => award.childId === childId),
@@ -1364,6 +1494,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const checked = revokeUnsupportedAwards(withoutLedger)
       commit(checked.data)
+      void enqueueMobileOp('ledger.delete', { id })
+      if (checkinUndone && record.checkinId) {
+        void enqueueMobileOp('checkin.delete', { id: record.checkinId })
+      }
 
       const seen = new Set<string>()
       const allRevoked = [...revoked, ...checked.revoked].filter((award) => {
@@ -2631,6 +2765,73 @@ export function AppProvider({ children }: { children: ReactNode }) {
       api.replyTvEpicConfirm(requestId, confirmEpicTelling(recordId))
     })
   }, [confirmEpicTelling])
+
+  // 手机联动：绑定当前数据读写，并在就绪后启动自动同步
+  useEffect(() => {
+    bindMobileSync({
+      getData: () => (dataRef.current ?? data) as AppData,
+      applyData: (next) => commit(next)
+    })
+  }, [commit, data])
+
+  useEffect(() => {
+    if (ready) startMobileSync()
+  }, [ready])
+
+  // 电脑端接收手机推送的打卡与账目，合并后落盘再回执
+  useEffect(() => {
+    const api = window.babyAPI
+    if (!api?.onMobileOps || !api.replyMobileOps) return
+    const reply = api.replyMobileOps
+    const applyBatch = async (requestId: string, ops: MobileOp[]): Promise<void> => {
+      const current = dataRef.current
+      if (!current) {
+        reply(
+          requestId,
+          ops.map((op) => ({ id: op.id, ok: false, error: '电脑端数据还没准备好' }))
+        )
+        return
+      }
+      let next = current
+      let changed = false
+      const results: MobileOpResult[] = []
+      for (const op of ops) {
+        try {
+          const outcome = applyIncomingOp(next, op)
+          next = outcome.data
+          changed = changed || outcome.changed
+          results.push({ id: op.id, ok: true, duplicate: outcome.duplicate || undefined })
+        } catch (error) {
+          results.push({
+            id: op.id,
+            ok: false,
+            error: error instanceof Error ? error.message : '同步失败'
+          })
+        }
+      }
+      if (changed) {
+        commit(syncAwards(next).data)
+        await saveData(dataRef.current ?? next)
+      }
+      reply(requestId, results)
+    }
+    // 多台手机可能同时同步：串行处理每批操作，避免后一批读到旧状态而丢改动
+    let chain: Promise<void> = Promise.resolve()
+    return api.onMobileOps(({ requestId, ops }) => {
+      chain = chain
+        .then(() => applyBatch(requestId, ops))
+        .catch((error) => {
+          reply(
+            requestId,
+            ops.map((op) => ({
+              id: op.id,
+              ok: false,
+              error: error instanceof Error ? error.message : '电脑端处理失败'
+            }))
+          )
+        })
+    })
+  }, [commit])
 
   const resetEpic = useCallback(
     (epicId: string, childId?: string) => {

@@ -24,7 +24,9 @@ import log, {
 import { initMi, shutdownMi, speakAssistant } from './mi'
 import { initTvCast, notifyTvCastDataChanged, shutdownTvCast } from './tvcast'
 import { initTvLink, shutdownTvLink } from './tvlink'
+import { initMobileLink, shutdownMobileLink } from './mobilelink'
 import { initTvSetup, shutdownTvSetup } from './tvsetup'
+import { registerMobileAdbIpc } from './android'
 import { closeDatabase, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage } from './db'
 import { initRecorder, recordingsDir } from './recorder'
 import { initAi, shutdownAi } from './ai'
@@ -141,6 +143,7 @@ if (!gotLock) {
     shutdownAi()
     shutdownMi()
     shutdownTvSetup()
+    shutdownMobileLink()
     shutdownTvLink()
     shutdownTvCast()
     stopGo2rtc()
@@ -193,6 +196,19 @@ if (!gotLock) {
       initTvSetup({
         getData: () => latestData,
         notify: (channel, payload) => sendToRenderer(channel, payload)
+      })
+      registerMobileAdbIpc()
+      initMobileLink({
+        getData: () => latestData,
+        worksDir,
+        version: app.getVersion(),
+        sendToRenderer: (channel, payload) => {
+          if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) {
+            return false
+          }
+          mainWindow.webContents.send(channel, payload)
+          return true
+        }
       })
       await initAi({
         userDataDir: app.getPath('userData'),

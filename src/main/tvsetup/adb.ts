@@ -146,8 +146,8 @@ export async function deviceProps(
   return { model, androidVersion, manufacturer }
 }
 
-export async function installedVersion(serial: string): Promise<string> {
-  const result = await run(['-s', serial, 'shell', 'dumpsys', 'package', TV_PACKAGE], 20_000)
+export async function installedVersion(serial: string, packageName = TV_PACKAGE): Promise<string> {
+  const result = await run(['-s', serial, 'shell', 'dumpsys', 'package', packageName], 20_000)
   return parsePackageVersion(result.stdout)
 }
 
@@ -155,15 +155,15 @@ export async function installApk(serial: string, apkPath: string): Promise<AdbIn
   const result = await run(['-s', serial, 'install', '-r', '-d', apkPath], 120_000)
   const combined = `${result.stdout}\n${result.stderr}`
   if (result.timedOut) {
-    return { ok: false, hint: '安装超时；请检查电视是否弹出安装确认' }
+    return { ok: false, hint: '安装超时；请检查手机是否弹出安装确认' }
   }
   const parsed = parseInstallOutput(combined)
   if (!parsed.ok) log.warn('tv install failed', combined.trim())
   return parsed
 }
 
-export async function uninstallApk(serial: string): Promise<void> {
-  await run(['-s', serial, 'uninstall', TV_PACKAGE], 30_000)
+export async function uninstallApk(serial: string, packageName = TV_PACKAGE): Promise<void> {
+  await run(['-s', serial, 'uninstall', packageName], 30_000)
 }
 
 export async function launchTvApp(serial: string, server: string, token: string): Promise<void> {

@@ -5,7 +5,8 @@ const config: CapacitorConfig = {
   appName: '宝贝快长大',
   webDir: 'dist',
   server: {
-    androidScheme: 'https'
+    androidScheme: 'http',
+    cleartext: true
   },
   android: {
     backgroundColor: '#fff7ec'

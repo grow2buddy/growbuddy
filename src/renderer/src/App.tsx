@@ -16,8 +16,10 @@ import DisplayBoard from './components/DisplayBoard'
 import TimerDock from './components/TimerDock'
 import RecorderDock from './components/RecorderDock'
 import TimerPage from './components/TimerPage'
+import MobileSyncModal from './components/MobileSyncModal'
 import { shouldShowBoard } from './lib/display'
-import { onAndroidBack } from './lib/native'
+import { isAndroid, onAndroidBack } from './lib/native'
+import { useMobileLink } from './lib/mobilelink/useMobileLink'
 import { useAssistantEngine } from './lib/assistant/useAssistantEngine'
 
 type Tab = 'home' | 'timers' | 'goals' | 'epics' | 'ledger' | 'works' | 'badges' | 'rewards'
@@ -43,10 +45,12 @@ export default function App() {
   const [holding, setHolding] = useState(false)
   const holdTimer = useRef<number | null>(null)
   const [displayMode, setDisplayMode] = useState(false)
+  const [syncOpen, setSyncOpen] = useState(false)
   const [snoozeUntil, setSnoozeUntil] = useState(0)
   const lastActivity = useRef(Date.now())
   const [bootGuardUntil, setBootGuardUntil] = useState(0)
   const activeChildRef = useRef(activeChild)
+  const link = useMobileLink()
 
   useEffect(() => {
     activeChildRef.current = activeChild
@@ -169,9 +173,13 @@ export default function App() {
         setParentOpen(false)
         return true
       }
+      if (syncOpen) {
+        setSyncOpen(false)
+        return true
+      }
       return false
     })
-  }, [displayMode, pinOpen, parentOpen])
+  }, [displayMode, pinOpen, parentOpen, syncOpen])
 
   const startHold = () => {
     setHolding(true)
@@ -253,19 +261,44 @@ export default function App() {
           ))}
         </div>
 
-        <button
-          type="button"
-          className={`parent-entry ${holding ? 'holding' : ''}`}
-          onPointerDown={startHold}
-          onPointerUp={cancelHold}
-          onPointerLeave={cancelHold}
-          onContextMenu={(e) => e.preventDefault()}
-          title="长按 1 秒进入家长模式（Ctrl+Shift+P）"
-        >
-          <span className="parent-lock">🔒</span>
-          <span>{holding ? '继续按住…' : '家长模式'}</span>
-          <span className="hold-fill" />
-        </button>
+        <div className="topbar-actions">
+          {isAndroid() && (
+            <button
+              type="button"
+              className={`mobile-sync-chip ${!link.paired ? 'unpaired' : link.status}`}
+              onClick={() => setSyncOpen(true)}
+              aria-label="手机与电脑同步"
+            >
+              <span className="mobile-sync-icon" aria-hidden="true">
+                {!link.paired ? '🔗' : link.status === 'syncing' ? <i className="sync-spinner" /> : link.status === 'offline' ? '📴' : '✓'}
+              </span>
+              <span className="mobile-sync-text">
+                {!link.paired
+                  ? '连接电脑'
+                  : link.status === 'syncing'
+                    ? '同步中'
+                    : link.status === 'offline'
+                      ? '离线'
+                      : '已连接'}
+              </span>
+              {link.pending > 0 && <span className="mobile-sync-badge">{link.pending > 99 ? '99+' : link.pending}</span>}
+            </button>
+          )}
+
+          <button
+            type="button"
+            className={`parent-entry ${holding ? 'holding' : ''}`}
+            onPointerDown={startHold}
+            onPointerUp={cancelHold}
+            onPointerLeave={cancelHold}
+            onContextMenu={(e) => e.preventDefault()}
+            title="长按 1 秒进入家长模式（Ctrl+Shift+P）"
+          >
+            <span className="parent-lock">🔒</span>
+            <span>{holding ? '继续按住…' : '家长模式'}</span>
+            <span className="hold-fill" />
+          </button>
+        </div>
       </header>
 
       <main className="page" key={tab}>
@@ -333,6 +366,7 @@ export default function App() {
           }}
         />
       )}
+      {syncOpen && <MobileSyncModal onClose={() => setSyncOpen(false)} />}
     </div>
   )
 }

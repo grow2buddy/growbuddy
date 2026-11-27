@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Activity, Checkin, WorkGroup } from '@shared/types'
 import { useApp } from '../store'
 import { formatCN, timeLabel } from '../lib/date'
@@ -15,6 +15,31 @@ function groupOf(activity?: Activity): WorkGroup {
   return activity?.group ?? 'code'
 }
 
+/** 手机端同步后本地文件会被删除，加载失败时显示「已同步到电脑」 */
+function WorkThumb({
+  src,
+  alt,
+  fallback,
+  synced
+}: {
+  src?: string
+  alt: string
+  fallback: string
+  synced: boolean
+}) {
+  const [broken, setBroken] = useState(false)
+  useEffect(() => setBroken(false), [src])
+  if (!src || broken) {
+    return (
+      <span className={`work-thumb-fallback ${synced ? 'synced' : ''}`}>
+        {synced ? '☁️' : fallback}
+        {synced && <em className="work-synced-label">已同步到电脑</em>}
+      </span>
+    )
+  }
+  return <img src={src} alt={alt} loading="lazy" onError={() => setBroken(true)} />
+}
+
 export default function WorksGallery({
   mode,
   embedded = false
@@ -25,6 +50,7 @@ export default function WorksGallery({
   const { data, activeChild, actions } = useApp()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [zoomIndex, setZoomIndex] = useState<number | null>(null)
+  const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({})
   const [filter, setFilter] = useState<Filter>('all')
   const [view, setView] = useState<'works' | 'videos'>('works')
   const [reviewing, setReviewing] = useState(false)
@@ -60,7 +86,11 @@ export default function WorksGallery({
   const closeDetail = () => {
     setSelectedId(null)
     setZoomIndex(null)
+    setBrokenImages({})
   }
+
+  const markBroken = (index: number) =>
+    setBrokenImages((prev) => (prev[index] ? prev : { ...prev, [index]: true }))
 
   const review = selected
     ? data.insights.find(
@@ -174,11 +204,12 @@ export default function WorksGallery({
             return (
               <button key={work.id} type="button" className="work-card" onClick={() => setSelectedId(work.id)}>
                 <div className="work-thumb">
-                  {src ? (
-                    <img src={src} alt={work.note ?? activity?.name ?? '作品图片'} loading="lazy" />
-                  ) : (
-                    <span className="work-thumb-fallback">{activity?.emoji ?? '🛠️'}</span>
-                  )}
+                  <WorkThumb
+                    src={src}
+                    alt={work.note ?? activity?.name ?? '作品图片'}
+                    fallback={activity?.emoji ?? '🛠️'}
+                    synced={Boolean(work.images?.[0]?.syncedAt)}
+                  />
                   {!work.images?.length && <span className="work-noimg">文字作品</span>}
                   {work.images && work.images.length > 1 && (
                     <span className="work-img-count">🖼 {work.images.length}</span>
@@ -239,11 +270,24 @@ export default function WorksGallery({
                   <button
                     key={`${image.path}-${index}`}
                     type="button"
-                    className="work-detail-image"
-                    onClick={() => setZoomIndex(index)}
-                    title="点击放大"
+                    className={`work-detail-image ${brokenImages[index] ? 'synced-away' : ''}`}
+                    onClick={() => {
+                      if (!brokenImages[index]) setZoomIndex(index)
+                    }}
+                    title={brokenImages[index] ? '图片已同步到电脑' : '点击放大'}
                   >
-                    <img src={workImageSrc(image)} alt={`${selected.note ?? '作品'} 图片 ${index + 1}`} />
+                    {brokenImages[index] ? (
+                      <span className="work-detail-fallback">
+                        <span aria-hidden="true">☁️</span>
+                        <em>已同步到电脑</em>
+                      </span>
+                    ) : (
+                      <img
+                        src={workImageSrc(image)}
+                        alt={`${selected.note ?? '作品'} 图片 ${index + 1}`}
+                        onError={() => markBroken(index)}
+                      />
+                    )}
                   </button>
                 ))}
               </div>
@@ -291,9 +335,16 @@ export default function WorksGallery({
             )}
           </div>
 
-          {zoomIndex !== null && selectedImages[zoomIndex] && (
+          {zoomIndex !== null && selectedImages[zoomIndex] && !brokenImages[zoomIndex] && (
             <div className="work-zoom-overlay" onClick={() => setZoomIndex(null)}>
-              <img src={workImageSrc(selectedImages[zoomIndex])} alt="放大查看作品" />
+              <img
+                src={workImageSrc(selectedImages[zoomIndex])}
+                alt="放大查看作品"
+                onError={() => {
+                  markBroken(zoomIndex)
+                  setZoomIndex(null)
+                }}
+              />
             </div>
           )}
         </Modal>

@@ -29,7 +29,9 @@
     "build:android": "vite build --config vite.android.config.ts",
     "android:sync": "npm run build:android && cap sync android",
     "android:open": "cap open android",
-    "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug",
+    "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug && cd .. && node -e \"const fs=require('fs');fs.mkdirSync('resources/mobile',{recursive:true});fs.copyFileSync('android/app/build/outputs/apk/debug/app-debug.apk','resources/mobile/GrowBuddyMobile.apk')\"",
+    "android:install": "npm run android:apk && resources\\adb\\adb.exe install -r android\\app\\build\\outputs\\apk\\debug\\app-debug.apk",
+    "android:install:wireless": "node scripts/install-mobile-apk.mjs",
     "android:tv": "node scripts/build-tv-apk.mjs",
     "fetch:adb": "node scripts/fetch-adb.mjs",
     "dist": "npm run build:tvweb && electron-vite build && electron-builder --win",
@@ -122,6 +124,13 @@
       {
         "from": "resources/adb",
         "to": "adb"
+      },
+      {
+        "from": "resources",
+        "to": ".",
+        "filter": [
+          "mobile/**/*"
+        ]
       }
     ],
     "win": {

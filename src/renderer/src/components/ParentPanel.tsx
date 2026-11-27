@@ -58,6 +58,8 @@ import {
   WORK_GROUP_ORDER,
   rewardCategoryOf
 } from '../lib/constants'
+import MobileLinkSettingsCard from './MobileLinkSettingsCard'
+import MobileUiPreview from './MobileUiPreview'
 import { addDays, dateKey, formatCN, monthKey, pad2, timeLabel, todayKey, uid, weekdayCN } from '../lib/date'
 import { normalizePenalty } from '../lib/penalties'
 import {
@@ -143,13 +145,14 @@ const TABS: { key: PanelTab; label: string; icon: string }[] = [
   { key: 'settings', label: '设置', icon: '⚙️' }
 ]
 
-type SettingsGroup = 'basic' | 'checkin' | 'display' | 'smart' | 'epic' | 'about'
+type SettingsGroup = 'basic' | 'checkin' | 'display' | 'smart' | 'mobile' | 'epic' | 'about'
 
 const SETTINGS_GROUPS: { key: SettingsGroup; label: string; icon: string; desc: string }[] = [
   { key: 'basic', label: '常用与安全', icon: '🔐', desc: '家长 PIN 与开机自启' },
   { key: 'checkin', label: '打卡与兑换', icon: '✅', desc: '孩子端可用时段' },
   { key: 'display', label: '成长看板', icon: '🖥️', desc: '自动展示与节假日' },
-  { key: 'smart', label: '智能家居', icon: '🏠', desc: '音箱、计时与电视投屏' },
+  { key: 'smart', label: '智能家居', icon: '🏠', desc: '音箱、摄像头与电视投屏' },
+  { key: 'mobile', label: '手机与平板', icon: '📱', desc: '同步配对、调试安装与界面预览' },
   { key: 'epic', label: '史诗探险', icon: '🎢', desc: '单独重置史诗进度' },
   { key: 'about', label: '数据与关于', icon: '💾', desc: '本地数据与版本信息' }
 ]
@@ -179,6 +182,7 @@ const SETTINGS_SEARCH_INDEX: {
   { group: 'smart', key: 'tvcast', label: '电视投屏', keywords: '投屏 电视 小米 红米 4k 开关机 场景' },
   { group: 'smart', key: 'tvcast-screen', label: '投屏电视与操作', keywords: '扫描 测试 投屏 停止 预览 防火墙' },
   { group: 'smart', key: 'tvclient', label: '家庭电视大屏', keywords: '电视 大屏 连接 安装 adb 电视端 打卡 看板 点亮 作品展厅 遥控器' },
+  { group: 'mobile', key: 'mobile-link', label: '手机与平板同步', keywords: '手机 平板 配对 配对码 同步 无线调试 调试安装 apk usb 安装 ip 端口 预览' },
   { group: 'epic', key: 'epic-reset', label: '史诗探险重置', keywords: '史诗 重置 进度 关卡 勋章' },
   { group: 'about', key: 'demo', label: '示例数据', keywords: '恢复 示例 清空 重置' },
   { group: 'about', key: 'storage', label: '数据存储', keywords: '本地 存储 数据 备份' },
@@ -4510,6 +4514,13 @@ export default function ParentPanel({
                       </>
                     )}
                   </div>
+                  </>
+                )}
+
+                {settingsGroup === 'mobile' && (
+                  <>
+                    <MobileLinkSettingsCard />
+                    <MobileUiPreview />
                   </>
                 )}
 

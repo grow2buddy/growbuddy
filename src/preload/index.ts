@@ -15,6 +15,9 @@ import type {
   MiCameraListResult,
   MiHome,
   MiState,
+  MobileLinkState,
+  MobileOpsRequest,
+  MobileOpResult,
   RendererErrorReport,
   RtspPublic,
   RtspSaveInput,
@@ -135,6 +138,45 @@ const api: BabyAPI = {
     ipcRenderer.invoke('tvsetup:diagnose', input) as Promise<{
       items: { label: string; ok: boolean; detail: string }[]
     }>,
+  androidListDevices: () =>
+    ipcRenderer.invoke('android:list-devices') as Promise<{
+      adb: boolean
+      devices: {
+        serial: string
+        host: string | null
+        state: string
+        model: string
+        androidVersion: string
+        isUsb: boolean
+        installedVersion: string | null
+        hasApp: boolean
+      }[]
+    }>,
+  androidConnectWireless: (serial: string) =>
+    ipcRenderer.invoke('android:connect-wireless', serial) as Promise<{
+      ok: boolean
+      serial?: string
+      error?: string
+    }>,
+  androidConnectAddress: (address: string) =>
+    ipcRenderer.invoke('android:connect-address', address) as Promise<{
+      ok: boolean
+      serial?: string
+      error?: string
+    }>,
+  androidPairAddress: (address: string, code: string) =>
+    ipcRenderer.invoke('android:pair-address', address, code) as Promise<{
+      ok: boolean
+      serial?: string
+      error?: string
+    }>,
+  androidInstallApk: (serial: string) =>
+    ipcRenderer.invoke('android:install-apk', serial) as Promise<{
+      ok: boolean
+      installedVersion?: string
+      error?: string
+      hint?: string
+    }>,
   onTvSetupState: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, state: TvSetupState) => callback(state)
     ipcRenderer.on('tvsetup:state', listener)
@@ -153,6 +195,33 @@ const api: BabyAPI = {
   },
   replyTvEpicConfirm: (requestId: string, result: TvEpicConfirmResult) =>
     ipcRenderer.send('tvlink:epic-confirm-result', { requestId, result }),
+  mobileLinkGetState: () =>
+    ipcRenderer.invoke('mobilelink:get-state') as Promise<MobileLinkState>,
+  mobileLinkNewCode: () =>
+    ipcRenderer.invoke('mobilelink:new-code') as Promise<MobileLinkState>,
+  mobileLinkRevoke: (deviceId: string) =>
+    ipcRenderer.invoke('mobilelink:revoke', deviceId) as Promise<MobileLinkState>,
+  mobileLinkFirewallStatus: () =>
+    ipcRenderer.invoke('mobilelink:firewall-status') as Promise<TvCastFirewallStatus>,
+  mobileLinkAuthorizeFirewall: () =>
+    ipcRenderer.invoke('mobilelink:firewall-authorize') as Promise<{
+      ok: boolean
+      canceled?: boolean
+      error?: string
+    }>,
+  onMobileLinkState: (callback: (state: MobileLinkState) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: MobileLinkState) => callback(state)
+    ipcRenderer.on('mobilelink:state', listener)
+    return () => ipcRenderer.removeListener('mobilelink:state', listener)
+  },
+  onMobileOps: (callback: (request: MobileOpsRequest) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: MobileOpsRequest) =>
+      callback(request)
+    ipcRenderer.on('mobilelink:apply-ops', listener)
+    return () => ipcRenderer.removeListener('mobilelink:apply-ops', listener)
+  },
+  replyMobileOps: (requestId: string, results: MobileOpResult[]) =>
+    ipcRenderer.send('mobilelink:ops-result', { requestId, results }),
   aiListProviders: () => ipcRenderer.invoke('ai:list-providers') as Promise<AiProviderPublic[]>,
   aiSaveProvider: (input: AiProviderInput) =>
     ipcRenderer.invoke('ai:save-provider', input) as Promise<{
