@@ -92,6 +92,8 @@ export interface WorkImage {
   /** 字节数 */
   size: number
   mime: string
+  /** 已同步到电脑的时间；手机端在照片上传并删除本地文件后写入 */
+  syncedAt?: string
 }
 
 /** 成长档案：手工记录的成长瞬间分类 */
@@ -1104,6 +1106,70 @@ export interface RendererErrorReport {
   stack?: string
 }
 
+/** 已与电脑主机配对的手机 / 平板 */
+export interface MobileLinkDevice {
+  id: string
+  name: string
+  pairedAt: string
+  lastSeenAt: string | null
+  lastSyncAt: string | null
+}
+
+/** 电脑端手机联动服务状态 */
+export interface MobileLinkState {
+  running: boolean
+  port: number
+  error: string | null
+  /** 当前 6 位配对码，未生成时为 null */
+  code: string | null
+  codeExpiresAt: string | null
+  devices: MobileLinkDevice[]
+  firewall: TvCastFirewallStatus
+}
+
+/** 手机端待同步到电脑的操作 */
+export type MobileOpKind = 'checkin.create' | 'checkin.delete' | 'ledger.create' | 'ledger.delete'
+
+export interface MobileOp {
+  id: string
+  kind: MobileOpKind
+  /** 记录本身（create）或 { id }（delete） */
+  payload: unknown
+}
+
+export interface MobileOpResult {
+  id: string
+  ok: boolean
+  error?: string
+  /** 电脑端已存在同 id 记录 */
+  duplicate?: boolean
+}
+
+export interface MobileOpsRequest {
+  requestId: string
+  ops: MobileOp[]
+}
+
+/** 电脑端下发给手机的共享数据快照 */
+export interface MobileSnapshot {
+  rev: string
+  serverTime: string
+  children: Child[]
+  activities: Activity[]
+  goals: Goal[]
+  checkins: Checkin[]
+  ledger: LedgerEntry[]
+  ledgerAllowances: LedgerAllowance[]
+  rules: BadgeRule[]
+  awards: BadgeAward[]
+  rewards: Reward[]
+  redemptions: Redemption[]
+  medalAdjustments: MedalAdjustment[]
+  settings: Omit<Settings, 'parentPin'>
+  hasParentPin: boolean
+  activeChildId: string | null
+}
+
 export interface BabyAPI {
   reportError?: (report: RendererErrorReport) => void
   loadData: () => Promise<AppData | null>
@@ -1168,6 +1234,55 @@ export interface BabyAPI {
   onTvSetupCandidates: (callback: (list: TvSetupCandidate[]) => void) => () => void
   onTvEpicConfirm: (callback: (request: TvEpicConfirmRequest) => void) => () => void
   replyTvEpicConfirm: (requestId: string, result: TvEpicConfirmResult) => void
+  /** 手机 / 平板联动（仅桌面端提供） */
+  mobileLinkGetState?: () => Promise<MobileLinkState>
+  mobileLinkNewCode?: () => Promise<MobileLinkState>
+  mobileLinkRevoke?: (deviceId: string) => Promise<MobileLinkState>
+  mobileLinkFirewallStatus?: () => Promise<TvCastFirewallStatus>
+  mobileLinkAuthorizeFirewall?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string }>
+  onMobileLinkState?: (callback: (state: MobileLinkState) => void) => () => void
+  onMobileOps?: (callback: (request: MobileOpsRequest) => void) => () => void
+  replyMobileOps?: (requestId: string, results: MobileOpResult[]) => void
+  /** 手机 / 平板 adb 网络安装调试（仅桌面端提供） */
+  androidListDevices?: () => Promise<{
+    adb: boolean
+    devices: {
+      serial: string
+      host: string | null
+      state: string
+      model: string
+      androidVersion: string
+      isUsb: boolean
+      installedVersion: string | null
+      hasApp: boolean
+    }[]
+  }>
+  androidConnectWireless?: (serial: string) => Promise<{
+    ok: boolean
+    serial?: string
+    error?: string
+  }>
+  /** 按「手机IP:端口」直连无线调试 */
+  androidConnectAddress?: (address: string) => Promise<{
+    ok: boolean
+    serial?: string
+    error?: string
+  }>
+  /** 用配对弹窗里的「IP:端口 + 6 位码」配对一台新手机 */
+  androidPairAddress?: (
+    address: string,
+    code: string
+  ) => Promise<{
+    ok: boolean
+    serial?: string
+    error?: string
+  }>
+  androidInstallApk?: (serial: string) => Promise<{
+    ok: boolean
+    installedVersion?: string
+    error?: string
+    hint?: string
+  }>
   onTimer: (callback: (event: TimerEvent) => void) => () => void
   aiListProviders: () => Promise<AiProviderPublic[]>
   aiSaveProvider: (input: AiProviderInput) => Promise<{ ok: boolean; error?: string; id?: string }>

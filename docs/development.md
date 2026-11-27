@@ -47,6 +47,7 @@ npm install
 | `npm run android:sync` | 构建并同步到 Capacitor Android 工程 |
 | `npm run android:open` | 用 Android Studio 打开工程 |
 | `npm run android:apk` | 同步并执行 `gradlew assembleDebug` 生成调试 APK |
+| `npm run android:install` | 构建调试 APK 并通过内置 adb 覆盖安装到已连接的手机 / 平板 |
 | `npm run android:assets` | 生成 Android 图标等资源 |
 
 ## 浏览器预览
@@ -76,10 +77,12 @@ src/
   main/tvcast/           DLNA 电视投屏、4K 视频编码、时间调度与防火墙
   main/tvlink/           电视端数据接口、媒体流与点亮请求桥
   main/tvsetup/          adb 扫描、无线连接、APK 安装与连接诊断
+  main/mobilelink/       手机同步服务（HTTP 18770、UDP 发现 18771、配对与设备表、防火墙）
   main/recorder/         屏幕/窗口采集源、录屏落盘、转码与封面写入
   main/media/            内置 ffmpeg 路径解析与转码命令封装
   tv/                    电视端 Web（React，哈希路由四页，vite.tv.config.ts 构建）
   android/tvapp/         电视端 WebView 壳 APK 工程（`npm run android:tv`）
+  android/app/           手机 / 平板 Capacitor 壳（含局域网发现插件 MobileDiscovery）
   preload/index.ts       contextBridge 暴露 babyAPI
   renderer/
     index.html
@@ -92,6 +95,7 @@ src/
       lib/epics/         史诗进度、称号、诗人卡与内容包（packs/poetry.ts、packs/star.ts、packs/python.ts）
       lib/games/         内置游戏目录、纯逻辑（2048 / 贪吃蛇 / 五子棋 / 俄罗斯方块 / 数字华容道 / 扫雷 / 记忆翻牌）、Phaser 场景与加载器
       lib/db/            Android Capacitor SQLite 驱动与数据库初始化
+      lib/mobilelink/    手机同步客户端（配对、待同步队列、照片上传、快照合并、同步状态机）
       components/        今日打卡、计时器、目标、记账、勋章墙、兑换、家长中心、成长看板等
       components/epic/   史诗关卡游戏（拼诗、配画、代码积木、连线等）
       components/game/   游戏全屏层与 Phaser 画布
