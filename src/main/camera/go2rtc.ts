@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { ensureGo2rtc } from '../artifacts'
 import { loadAuth } from '../mi/account'
 
 const API_PORT = 18984
@@ -12,9 +13,16 @@ let processRef: ChildProcess | null = null
 let starting: Promise<void> | null = null
 let lastError = ''
 
+function binaryName(): string {
+  return process.platform === 'win32' ? 'go2rtc.exe' : 'go2rtc'
+}
+
 function binaryPath(): string {
+  const cached = join(app.getPath('userData'), 'artifacts', 'go2rtc', binaryName())
+  if (existsSync(cached)) return cached
   const base = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources')
-  return join(base, 'go2rtc', 'go2rtc.exe')
+  const bundled = join(base, 'go2rtc', binaryName())
+  return existsSync(bundled) ? bundled : cached
 }
 
 export function go2rtcBinaryPath(): string {
@@ -56,7 +64,10 @@ async function ping(): Promise<boolean> {
 
 async function start(): Promise<void> {
   if (!isGo2rtcAvailable()) {
-    throw new Error('内置 go2rtc 缺失，请重新安装应用')
+    const ensured = await ensureGo2rtc()
+    if (!ensured.ok || !isGo2rtcAvailable()) {
+      throw new Error(ensured.error ?? 'go2rtc 下载失败，请检查网络后重试')
+    }
   }
   if (processRef && !processRef.killed && (await ping())) return
 

@@ -35,6 +35,7 @@
     "android:install:wireless": "node scripts/install-mobile-apk.mjs",
     "android:tv": "node scripts/build-tv-apk.mjs",
     "fetch:adb": "node scripts/fetch-adb.mjs",
+    "release:gitee": "node scripts/gitee-release.mjs",
     "dist": "npm run build:tvweb && electron-vite build && electron-builder --win",
     "pack": "npm run build:tvweb && electron-vite build && electron-builder --win --dir",
     "update:local": "node scripts/update-local.cjs --install-dir D:\\GrowBuddy"
@@ -91,6 +92,7 @@
     ],
     "files": [
       "out/**/*",
+      "!out/renderer/pets/**",
       "package.json"
     ],
     "extraResources": [
@@ -111,27 +113,12 @@
         "to": "ffmpeg"
       },
       {
-        "from": "resources/go2rtc",
-        "to": "go2rtc"
-      },
-      {
         "from": "resources/tv-web",
         "to": "tv-web"
       },
       {
         "from": "resources/tv",
         "to": "tv"
-      },
-      {
-        "from": "resources/adb",
-        "to": "adb"
-      },
-      {
-        "from": "resources",
-        "to": ".",
-        "filter": [
-          "mobile/**/*"
-        ]
       }
     ],
     "win": {

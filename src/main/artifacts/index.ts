@@ -1,0 +1,619 @@
+import { app, BrowserWindow, ipcMain, protocol, shell } from 'electron'
+import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { extname } from 'node:path'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import type { ArtifactEnsureResult, ArtifactProgress, ArtifactStatus } from '../../shared/types'
+import log from '../logger'
+import { invalidateAdbPathCache, resolveAdbPath } from '../tvsetup/adb'
+import { downloadToFile } from './download'
+import { getLatestRelease, RELEASES_PAGE, type LatestRelease } from './gitee'
+import { pickAsset } from './manifest'
+
+const APK_ASSET = 'GrowBuddyMobile.apk'
+const ADB_ASSET = 'adb-win-x64.zip'
+const GO2RTC_ASSET = 'go2rtc-win-x64.exe'
+const PETS_ASSET = 'pets-models.zip'
+
+const GOOGLE_PLATFORM_TOOLS: Partial<Record<NodeJS.Platform, string>> = {
+  win32: 'https://dl.google.com/android/repository/platform-tools-latest-windows.zip',
+  darwin: 'https://dl.google.com/android/repository/platform-tools-latest-darwin.zip',
+  linux: 'https://dl.google.com/android/repository/platform-tools-latest-linux.zip'
+}
+
+const execFileAsync = promisify(execFile)
+
+type ProgressFn = (progress: ArtifactProgress) => void
+
+interface LocalMeta {
+  versionName?: string
+  versionCode?: number
+  sha256?: string
+  tag?: string
+  downloadedAt?: string
+}
+
+function adbBinaryName(): string {
+  return process.platform === 'win32' ? 'adb.exe' : 'adb'
+}
+
+function adbExtraFiles(): string[] {
+  return process.platform === 'win32' ? ['AdbWinApi.dll', 'AdbWinUsbApi.dll'] : []
+}
+
+function artifactsRoot(): string {
+  return join(app.getPath('userData'), 'artifacts')
+}
+
+function adbDir(): string {
+  return join(artifactsRoot(), 'adb')
+}
+
+function mobileDir(): string {
+  return join(artifactsRoot(), 'mobile')
+}
+
+function mobileApkPath(): string {
+  return join(mobileDir(), APK_ASSET)
+}
+
+function go2rtcDir(): string {
+  return join(artifactsRoot(), 'go2rtc')
+}
+
+function go2rtcBinaryPath(): string {
+  return join(go2rtcDir(), process.platform === 'win32' ? 'go2rtc.exe' : 'go2rtc')
+}
+
+function petsDir(): string {
+  return join(artifactsRoot(), 'pets')
+}
+
+function petsReady(): boolean {
+  return existsSync(join(petsDir(), 'pets', 'cat', 'animal-cat.glb'))
+}
+
+function emitProgress(progress: ArtifactProgress): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send('artifacts:progress', progress)
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function readMeta(dir: string): LocalMeta | null {
+  try {
+    const raw = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')) as LocalMeta
+    return typeof raw === 'object' && raw ? raw : null
+  } catch {
+    return null
+  }
+}
+
+function writeMeta(dir: string, meta: LocalMeta): void {
+  try {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'meta.json'), JSON.stringify(meta, null, 2), 'utf8')
+  } catch (error) {
+    log.warn('写入附加资源元数据失败', error)
+  }
+}
+
+async function sha256File(file: string): Promise<string> {
+  const hash = createHash('sha256')
+  const stream = createReadStream(file)
+  for await (const chunk of stream) hash.update(chunk as Buffer)
+  return hash.digest('hex')
+}
+
+async function fileMatches(file: string, meta: { size: number; sha256: string }): Promise<boolean> {
+  try {
+    const info = await stat(file)
+    if (info.size !== meta.size) return false
+    return (await sha256File(file)) === meta.sha256.toLowerCase()
+  } catch {
+    return false
+  }
+}
+
+function findFile(dir: string, name: string): string | null {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      const found = findFile(full, name)
+      if (found) return found
+    } else if (entry.name.toLowerCase() === name.toLowerCase()) {
+      return full
+    }
+  }
+  return null
+}
+
+/** 解压 zip（Windows 自带 tar 支持 zip），把 adb 三件套复制到缓存目录。 */
+async function extractAdbZip(zipPath: string, targetDir: string): Promise<void> {
+  const work = await mkdtemp(join(tmpdir(), 'growbuddy-adb-'))
+  try {
+    await execFileAsync('tar', ['-xf', zipPath, '-C', work], {
+      timeout: 120_000,
+      windowsHide: true
+    })
+    const binary = findFile(work, adbBinaryName())
+    if (!binary) throw new Error('压缩包里没有找到 adb')
+    await mkdir(targetDir, { recursive: true })
+    await copyFile(binary, join(targetDir, adbBinaryName()))
+    for (const lib of adbExtraFiles()) {
+      const found = findFile(work, lib)
+      if (found) await copyFile(found, join(targetDir, lib))
+    }
+  } finally {
+    await rm(work, { recursive: true, force: true })
+  }
+}
+
+function report(
+  emit: ProgressFn,
+  onProgress: ProgressFn | undefined,
+  progress: ArtifactProgress
+): void {
+  emitProgress(progress)
+  onProgress?.(progress)
+}
+
+async function extractZipTo(zipPath: string, targetDir: string): Promise<void> {
+  await mkdir(targetDir, { recursive: true })
+  await execFileAsync('tar', ['-xf', zipPath, '-C', targetDir], {
+    timeout: 120_000,
+    windowsHide: true
+  })
+}
+
+function bundledGo2rtcPath(): string | null {
+  const base = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources')
+  const candidate = join(base, 'go2rtc', process.platform === 'win32' ? 'go2rtc.exe' : 'go2rtc')
+  return existsSync(candidate) ? candidate : null
+}
+
+function devPetsReady(): boolean {
+  return existsSync(
+    join(app.getAppPath(), 'src', 'renderer', 'public', 'pets', 'pets', 'cat', 'animal-cat.glb')
+  )
+}
+
+let adbTask: Promise<ArtifactEnsureResult> | null = null
+let mobileTask: Promise<ArtifactEnsureResult> | null = null
+let go2rtcTask: Promise<ArtifactEnsureResult> | null = null
+let petsTask: Promise<ArtifactEnsureResult> | null = null
+
+async function runEnsureAdb(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
+  const existing = resolveAdbPath()
+  if (existing) {
+    return {
+      ok: true,
+      path: existing,
+      source: existing.startsWith(adbDir()) ? 'cache' : 'local'
+    }
+  }
+  const emit: ProgressFn = (progress) => report(emit, onProgress, progress)
+
+  try {
+    const release = await getLatestRelease()
+    const asset = pickAsset(release.assets, ADB_ASSET)
+    if (!asset) throw new Error(`最新发行版里没有找到 ${ADB_ASSET}`)
+    const meta = release.manifest?.artifacts.adb
+    const zipPath = join(tmpdir(), `growbuddy-adb-${Date.now()}.zip`)
+    emit({
+      kind: 'adb',
+      phase: 'resolving',
+      received: 0,
+      total: asset.size,
+      source: 'gitee',
+      message: '正在准备 adb 下载'
+    })
+    try {
+      await downloadToFile(asset.url, zipPath, {
+        expectedSha256: meta?.sha256,
+        expectedSize: meta?.size ?? asset.size,
+        onProgress: (p) =>
+          emit({
+            kind: 'adb',
+            phase: 'downloading',
+            received: p.received,
+            total: p.total,
+            source: 'gitee'
+          })
+      })
+      emit({
+        kind: 'adb',
+        phase: 'extracting',
+        received: 0,
+        total: null,
+        source: 'gitee',
+        message: '正在解压 adb'
+      })
+      await extractAdbZip(zipPath, adbDir())
+    } finally {
+      await rm(zipPath, { force: true })
+    }
+    const path = join(adbDir(), adbBinaryName())
+    if (!existsSync(path)) throw new Error('adb 解压后不可用')
+    writeMeta(adbDir(), {
+      sha256: meta?.sha256,
+      tag: release.tag,
+      downloadedAt: new Date().toISOString()
+    })
+    invalidateAdbPathCache()
+    emit({ kind: 'adb', phase: 'done', received: 0, total: null, source: 'gitee' })
+    return { ok: true, path, source: 'gitee' }
+  } catch (error) {
+    log.warn('从 Gitee 下载 adb 失败，尝试 Google 官方 platform-tools', error)
+  }
+
+  const googleUrl = GOOGLE_PLATFORM_TOOLS[process.platform]
+  if (!googleUrl) {
+    return {
+      ok: false,
+      error: `adb 下载失败。可打开 ${RELEASES_PAGE} 手动下载，或运行 npm run fetch:adb。`
+    }
+  }
+  const zipPath = join(tmpdir(), `platform-tools-${Date.now()}.zip`)
+  try {
+    emit({
+      kind: 'adb',
+      phase: 'downloading',
+      received: 0,
+      total: null,
+      source: 'google',
+      message: '正在从 Google 下载 adb'
+    })
+    await downloadToFile(googleUrl, zipPath, {
+      onProgress: (p) =>
+        emit({
+          kind: 'adb',
+          phase: 'downloading',
+          received: p.received,
+          total: p.total,
+          source: 'google'
+        })
+    })
+    emit({
+      kind: 'adb',
+      phase: 'extracting',
+      received: 0,
+      total: null,
+      source: 'google',
+      message: '正在解压 adb'
+    })
+    await extractAdbZip(zipPath, adbDir())
+    const path = join(adbDir(), adbBinaryName())
+    if (!existsSync(path)) throw new Error('adb 解压后不可用')
+    writeMeta(adbDir(), { downloadedAt: new Date().toISOString() })
+    invalidateAdbPathCache()
+    emit({ kind: 'adb', phase: 'done', received: 0, total: null, source: 'google' })
+    return { ok: true, path, source: 'google' }
+  } catch (error) {
+    log.error('adb 下载失败', error)
+    return {
+      ok: false,
+      error: `adb 下载失败：${errorMessage(error)}。可打开 ${RELEASES_PAGE} 手动下载，或运行 npm run fetch:adb。`
+    }
+  } finally {
+    await rm(zipPath, { force: true })
+  }
+}
+
+function devApkPath(): string | null {
+  if (app.isPackaged) return null
+  const candidates = [
+    join(process.cwd(), 'resources', 'mobile', APK_ASSET),
+    join(process.cwd(), 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk')
+  ]
+  return candidates.find((candidate) => existsSync(candidate)) ?? null
+}
+
+async function runEnsureMobileApk(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
+  const emit: ProgressFn = (progress) => report(emit, onProgress, progress)
+  const cached = mobileApkPath()
+  const localMeta = readMeta(mobileDir())
+
+  let release: LatestRelease | null = null
+  try {
+    release = await getLatestRelease()
+  } catch (error) {
+    log.warn('获取 Gitee 最新发行版失败', error)
+  }
+  const meta = release?.manifest?.artifacts.mobileApk
+
+  if (existsSync(cached) && (!meta || (await fileMatches(cached, meta)))) {
+    return {
+      ok: true,
+      path: cached,
+      source: 'cache',
+      versionName: meta?.versionName ?? localMeta?.versionName
+    }
+  }
+
+  if (release) {
+    const asset = pickAsset(release.assets, APK_ASSET)
+    if (asset) {
+      try {
+        emit({
+          kind: 'mobile-apk',
+          phase: 'resolving',
+          received: 0,
+          total: asset.size,
+          source: 'gitee',
+          message: '正在准备手机安装包'
+        })
+        await downloadToFile(asset.url, cached, {
+          expectedSha256: meta?.sha256,
+          expectedSize: meta?.size ?? asset.size,
+          onProgress: (p) =>
+            emit({
+              kind: 'mobile-apk',
+              phase: 'downloading',
+              received: p.received,
+              total: p.total,
+              source: 'gitee'
+            })
+        })
+        writeMeta(mobileDir(), {
+          versionName: meta?.versionName,
+          versionCode: meta?.versionCode,
+          sha256: meta?.sha256,
+          tag: release.tag,
+          downloadedAt: new Date().toISOString()
+        })
+        emit({ kind: 'mobile-apk', phase: 'done', received: 0, total: null, source: 'gitee' })
+        return {
+          ok: true,
+          path: cached,
+          source: 'gitee',
+          versionName: meta?.versionName
+        }
+      } catch (error) {
+        log.warn('从 Gitee 下载手机安装包失败', error)
+      }
+    } else {
+      log.warn(`最新发行版里没有找到 ${APK_ASSET}`)
+    }
+  }
+
+  const local = devApkPath()
+  if (local) return { ok: true, path: local, source: 'local' }
+  if (existsSync(cached)) {
+    return { ok: true, path: cached, source: 'cache', versionName: localMeta?.versionName }
+  }
+  return {
+    ok: false,
+    error: `没有找到手机安装包，且从 Gitee 下载失败。可打开 ${RELEASES_PAGE} 手动下载 ${APK_ASSET}，或运行 npm run android:apk。`
+  }
+}
+
+/** 确保 adb 可用：已有内置/SDK 版本直接复用，否则从 Gitee 下载，失败回退 Google。 */
+export function ensureAdb(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
+  if (!adbTask) {
+    adbTask = runEnsureAdb(onProgress).finally(() => {
+      adbTask = null
+    })
+  }
+  return adbTask
+}
+
+/** 确保手机安装包可用：缓存优先，缺失时从 Gitee 下载并校验。 */
+export function ensureMobileApk(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
+  if (!mobileTask) {
+    mobileTask = runEnsureMobileApk(onProgress).finally(() => {
+      mobileTask = null
+    })
+  }
+  return mobileTask
+}
+
+async function runEnsureGo2rtc(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
+  const emit: ProgressFn = (progress) => report(emit, onProgress, progress)
+  const existing = existsSync(go2rtcBinaryPath()) ? go2rtcBinaryPath() : bundledGo2rtcPath()
+  if (existing) return { ok: true, path: existing, source: 'local' }
+
+  try {
+    const release = await getLatestRelease()
+    const asset = pickAsset(release.assets, GO2RTC_ASSET)
+    if (!asset) throw new Error(`最新发行版里没有找到 ${GO2RTC_ASSET}`)
+    const meta = release.manifest?.artifacts.go2rtc
+    emit({
+      kind: 'go2rtc',
+      phase: 'resolving',
+      received: 0,
+      total: asset.size,
+      source: 'gitee',
+      message: '正在准备 go2rtc'
+    })
+    await downloadToFile(asset.url, go2rtcBinaryPath(), {
+      expectedSha256: meta?.sha256,
+      expectedSize: meta?.size ?? asset.size,
+      onProgress: (p) =>
+        emit({
+          kind: 'go2rtc',
+          phase: 'downloading',
+          received: p.received,
+          total: p.total,
+          source: 'gitee'
+        })
+    })
+    writeMeta(go2rtcDir(), {
+      sha256: meta?.sha256,
+      tag: release.tag,
+      downloadedAt: new Date().toISOString()
+    })
+    emit({ kind: 'go2rtc', phase: 'done', received: 0, total: null, source: 'gitee' })
+    return { ok: true, path: go2rtcBinaryPath(), source: 'gitee' }
+  } catch (error) {
+    log.error('go2rtc 下载失败', error)
+    return {
+      ok: false,
+      error: `go2rtc 下载失败：${errorMessage(error)}。可打开 ${RELEASES_PAGE} 手动下载 ${GO2RTC_ASSET}。`
+    }
+  }
+}
+
+async function runEnsurePets(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
+  const emit: ProgressFn = (progress) => report(emit, onProgress, progress)
+  if (petsReady()) return { ok: true, path: petsDir(), source: 'cache' }
+  if (!app.isPackaged && devPetsReady()) return { ok: true, path: petsDir(), source: 'local' }
+
+  try {
+    const release = await getLatestRelease()
+    const asset = pickAsset(release.assets, PETS_ASSET)
+    if (!asset) throw new Error(`最新发行版里没有找到 ${PETS_ASSET}`)
+    const meta = release.manifest?.artifacts.pets
+    const zipPath = join(tmpdir(), `growbuddy-pets-${Date.now()}.zip`)
+    emit({
+      kind: 'pets',
+      phase: 'resolving',
+      received: 0,
+      total: asset.size,
+      source: 'gitee',
+      message: '正在准备养成物模型'
+    })
+    try {
+      await downloadToFile(asset.url, zipPath, {
+        expectedSha256: meta?.sha256,
+        expectedSize: meta?.size ?? asset.size,
+        onProgress: (p) =>
+          emit({
+            kind: 'pets',
+            phase: 'downloading',
+            received: p.received,
+            total: p.total,
+            source: 'gitee'
+          })
+      })
+      emit({
+        kind: 'pets',
+        phase: 'extracting',
+        received: 0,
+        total: null,
+        source: 'gitee',
+        message: '正在解压养成物模型'
+      })
+      await extractZipTo(zipPath, petsDir())
+    } finally {
+      await rm(zipPath, { force: true })
+    }
+    if (!petsReady()) throw new Error('养成物模型解压后不完整')
+    writeMeta(petsDir(), {
+      sha256: meta?.sha256,
+      tag: release.tag,
+      downloadedAt: new Date().toISOString()
+    })
+    emit({ kind: 'pets', phase: 'done', received: 0, total: null, source: 'gitee' })
+    return { ok: true, path: petsDir(), source: 'gitee' }
+  } catch (error) {
+    log.warn('养成物模型下载失败', error)
+    return {
+      ok: false,
+      error: `养成物模型下载失败：${errorMessage(error)}。可打开 ${RELEASES_PAGE} 手动下载 ${PETS_ASSET}。`
+    }
+  }
+}
+
+/** 确保 go2rtc 可用：本地已存在直接复用，否则从 Gitee 发行版下载。 */
+export function ensureGo2rtc(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
+  if (!go2rtcTask) {
+    go2rtcTask = runEnsureGo2rtc(onProgress).finally(() => {
+      go2rtcTask = null
+    })
+  }
+  return go2rtcTask
+}
+
+/** 确保养成物 3D 模型可用：本地已存在直接复用，否则从 Gitee 发行版下载并解压。 */
+export function ensurePets(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
+  if (!petsTask) {
+    petsTask = runEnsurePets(onProgress).finally(() => {
+      petsTask = null
+    })
+  }
+  return petsTask
+}
+
+export function artifactsStatus(): ArtifactStatus {
+  const adbPath = resolveAdbPath()
+  const cached = mobileApkPath()
+  const local = devApkPath()
+  const apkPath = existsSync(cached) ? cached : local
+  const go2rtcPath = existsSync(go2rtcBinaryPath()) ? go2rtcBinaryPath() : bundledGo2rtcPath()
+  return {
+    adb: { ready: Boolean(adbPath), path: adbPath ?? undefined },
+    mobileApk: {
+      ready: Boolean(apkPath),
+      path: apkPath ?? undefined,
+      versionName: readMeta(mobileDir())?.versionName
+    },
+    go2rtc: { ready: Boolean(go2rtcPath), path: go2rtcPath ?? undefined },
+    pets: {
+      ready: petsReady() || (!app.isPackaged && devPetsReady()),
+      path: petsReady() ? petsDir() : undefined
+    },
+    releaseUrl: RELEASES_PAGE
+  }
+}
+
+const PETS_MIME: Record<string, string> = {
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp'
+}
+
+/** 养成物模型独立协议：读取用户数据目录，开发态回退到 public/pets。 */
+function registerPetsProtocol(): void {
+  protocol.handle('app-pets', async (request) => {
+    try {
+      const url = new URL(request.url)
+      const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '')
+      if (!relative || relative.includes('..')) {
+        return new Response('Not found', { status: 404 })
+      }
+      let target = join(petsDir(), relative)
+      if (!existsSync(target) && !app.isPackaged) {
+        target = join(app.getAppPath(), 'src', 'renderer', 'public', 'pets', relative)
+      }
+      if (!existsSync(target)) return new Response('Not found', { status: 404 })
+      const data = await readFile(target)
+      return new Response(data, {
+        status: 200,
+        headers: {
+          'Content-Type': PETS_MIME[extname(target).toLowerCase()] ?? 'application/octet-stream',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'public, max-age=31536000'
+        }
+      })
+    } catch (error) {
+      log.warn('读取养成物模型失败', error)
+      return new Response('Not found', { status: 404 })
+    }
+  })
+}
+
+let registered = false
+
+export function registerArtifactsIpc(): void {
+  if (registered) return
+  registered = true
+  registerPetsProtocol()
+  ipcMain.handle('artifacts:status', () => artifactsStatus())
+  ipcMain.handle('artifacts:ensure-adb', () => ensureAdb())
+  ipcMain.handle('artifacts:ensure-mobile-apk', () => ensureMobileApk())
+  ipcMain.handle('artifacts:ensure-pets', () => ensurePets())
+  ipcMain.handle('artifacts:open-release-page', async () => {
+    await shell.openExternal(RELEASES_PAGE)
+  })
+}

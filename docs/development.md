@@ -39,10 +39,11 @@ npm install
 | `npm run fetch:ffmpeg` | 下载内置 ffmpeg 到 `resources/ffmpeg`（已存在则跳过） |
 | `npm run build:tvweb` | 构建电视端 Web 界面到 `resources/tv-web` |
 | `npm run dev:tvweb` | 单独调试电视端 Web：<http://localhost:5181>（数据代理到 18760） |
-| `npm run fetch:adb` | 下载内置 adb 到 `resources/adb`（已存在则跳过） |
+| `npm run fetch:adb` | 下载 adb 到 `resources/adb`（开发用；打包版首次连接时自动下载） |
 | `npm run android:tv` | 构建电视端 WebView 壳 APK 到 `resources/tv` |
 | `npm run pack` | 免安装目录版，输出到 `release/win-unpacked` |
 | `npm run dist` | NSIS 安装包，输出到 `release/` |
+| `npm run release:gitee` | 创建 Gitee 发行版并上传安装包、手机 APK、adb 与校验清单 |
 | `npm run update:local` | 类型检查 → 单测 → 构建 → 打包 → 静默安装到本机 |
 | `npm run build:android` | 构建 Android Web 资源到 `dist/` |
 | `npm run android:sync` | 构建并同步到 Capacitor Android 工程 |
@@ -106,8 +107,9 @@ e2e/                      Electron 端到端 UI 测试与 fixtures
 docs/                    项目文档
 docs/assets/demo/         README 与史诗文档的演示 GIF / MP4（含 epic-* 18 段关卡演示、pets-* 4 段养成演示）
 resources/ffmpeg/        内置 ffmpeg
-resources/go2rtc/        内置 go2rtc
-resources/adb/           内置 adb（`npm run fetch:adb`）
+resources/go2rtc/        开发用 go2rtc（打包版改为摄像头首次使用时下载）
+resources/adb/           开发用 adb（`npm run fetch:adb`；打包版改为首次连接时下载）
+resources/mobile/        手机 / 平板 APK（`npm run android:apk`；打包版不内置）
 resources/tv/            内置电视端 APK（`npm run android:tv`）
 resources/tv-web/        电视端 Web 构建产物（`npm run build:tvweb`）
 build/                   图标源文件、NSIS 脚本

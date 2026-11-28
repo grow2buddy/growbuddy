@@ -275,7 +275,7 @@ adb shell am start -n com.growbuddy.tv/.MainActivity \
 |------|------|
 | `npm run build:tvweb` | 构建电视端 Web 界面 → `resources/tv-web/` |
 | `npm run dev:tvweb` | 单独调试电视端 Web → http://localhost:5181（代理到 18760） |
-| `npm run fetch:adb` | 下载内置 adb → `resources/adb/` |
+| `npm run fetch:adb` | 下载 adb 到 `resources/adb/`（打包版不内置，首次连接时自动下载到用户数据目录） |
 | `npm run android:tv` | 构建电视端 WebView 壳 APK → `resources/tv/GrowBuddyTV.apk` |
 | `npm run dist` | 构建打包版（含电视端全部资源）并生成 NSIS 安装包 |
 

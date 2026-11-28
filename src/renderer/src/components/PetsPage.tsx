@@ -15,7 +15,21 @@ const PetViewer = lazy(() => import('./pets/PetViewer'))
 export default function PetsPage() {
   const { data, activeChild, actions } = useApp()
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [modelVersion, setModelVersion] = useState(0)
   const today = todayKey()
+
+  // 桌面端首次进入时按需下载 3D 模型；下载完成后重挂载查看器
+  useEffect(() => {
+    const api = window.babyAPI
+    if (!api?.artifactsEnsurePets) return
+    let alive = true
+    void api.artifactsEnsurePets().then((result) => {
+      if (alive && result.ok) setModelVersion((value) => value + 1)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
 
   const pets =
     data && activeChild ? (data.pets ?? []).filter((p) => p.childId === activeChild.id) : []
@@ -80,7 +94,11 @@ export default function PetsPage() {
                 </div>
               }
             >
-              <PetViewer speciesId={selected.speciesId} exp={selected.exp} />
+              <PetViewer
+                key={modelVersion}
+                speciesId={selected.speciesId}
+                exp={selected.exp}
+              />
             </Suspense>
           </div>
 

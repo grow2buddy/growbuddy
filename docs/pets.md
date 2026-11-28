@@ -85,7 +85,7 @@
 
 ## 模型资源与许可
 
-模型放在 `src/renderer/public/pets/`，均为 CC0 许可：
+模型放在 `src/renderer/public/pets/`，均为 CC0 许可。桌面端安装包不再内置这些模型，首次进入养成小屋时从 Gitee 发行版下载到 `%APPDATA%\GrowBuddy\artifacts\pets\`，通过 `app-pets://` 协议加载；Android / Web 构建仍直接打包在应用内。
 
 | 资源 | 来源 | 说明 |
 | --- | --- | --- |

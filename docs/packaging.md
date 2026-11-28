@@ -43,7 +43,8 @@ npm run icons
   - `build/icon.ico` → `resources/icon.ico`
   - `build/icon-alert.ico` → `resources/icon-alert.ico`
   - `resources/ffmpeg` → `resources/ffmpeg`
-  - `resources/go2rtc` → `resources/go2rtc`
+  - `resources/tv` → `tv`、`resources/tv-web` → `tv-web`
+- **不内置** `resources/adb`、`resources/mobile`、`resources/go2rtc` 与 `out/renderer/pets`：它们改由首次使用时从 Gitee 发行版下载，详见下一节。
 - `win.target`：NSIS x64；`win.icon`：`build/icon.ico`；`signAndEditExecutable: false`。
 - `nsis`：非一键安装、创建桌面快捷方式（`宝贝快长大`）、安装/卸载图标、引入 `build/nsis-uninstall.nsh`。
 
@@ -76,6 +77,41 @@ npm run icons
 - 防火墙规则 `GrowBuddy go2rtc` 与 `GrowBuddy TV Cast`
 
 用户数据目录 `%APPDATA%\GrowBuddy\` 不会被卸载程序删除，需要时手动清理。
+
+## 按需下载的附加资源
+
+安装包只保留离线必需的大件（ffmpeg、电视端 APK 与 Web）。以下资源改为首次使用时下载：
+
+- 缓存目录：`%APPDATA%\GrowBuddy\artifacts\`
+  - `adb/adb.exe` + 两个 DLL
+  - `mobile/GrowBuddyMobile.apk`
+  - `go2rtc/go2rtc.exe`
+  - `pets/`：养成物 3D 模型（桌面端通过 `app-pets://` 协议读取）
+  - `release.json`：最近一次成功读取的发行版信息
+- 下载来源：
+  - adb：优先 Gitee 发行版附件 `adb-win-x64.zip`，失败回退 Google 官方 platform-tools。
+  - 其余：Gitee 发行版附件 `GrowBuddyMobile.apk`、`go2rtc-win-x64.exe`、`pets-models.zip`。
+- 完整性：读取同发行版的 `artifacts.json`，下载后校验大小与 sha256。
+- 命中缓存后不再联网；删除缓存目录即可强制重新下载。
+- 客户端代码：`src/main/artifacts/`（Gitee API、下载校验、缓存、app-pets 协议）与 `src/main/tvsetup/adb.ts`（解析顺序）。
+
+## Gitee 发行版发布
+
+```bash
+npm run release:gitee -- --dry-run   # 只校验产物与说明
+$env:GITEE_TOKEN = "xxx"             # 令牌需 projects 权限
+npm run release:gitee                # 创建发行版并上传
+```
+
+脚本会：
+
+1. 从 `package.json` 取版本，用 `v<version>` 作为标签；
+2. 从 `src/renderer/src/lib/changelog.ts` 生成发行说明；
+3. 打包 `resources/adb` 为 `release/adb-win-x64.zip`；
+4. 生成 `release/artifacts.json`（版本、大小、sha256）；
+5. 上传安装包、`GrowBuddyMobile.apk`、`adb-win-x64.zip`、`go2rtc-win-x64.exe`、`pets-models.zip`、`artifacts.json`。
+
+注意：Gitee 单个附件上限 100MB，仓库附件总量 1GB；超限时脚本会中止。只更新手机端时可用 `--skip-installer`，重复上传同名附件用 `--force`。完整用法见 `.trae/skills/gitee-release/SKILL.md`。
 
 ## 本地更新安装
 

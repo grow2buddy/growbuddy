@@ -26,6 +26,8 @@ export default function MobileLinkSettingsCard() {
   const [adbOk, setAdbOk] = useState(true)
   const [adbBusy, setAdbBusy] = useState<string | null>(null)
   const [adbNote, setAdbNote] = useState<string | null>(null)
+  const [adbPercent, setAdbPercent] = useState<number | null>(null)
+  const [apkPercent, setApkPercent] = useState<number | null>(null)
   const [manualAddress, setManualAddress] = useState('')
   const [pairOpen, setPairOpen] = useState(false)
   const [pairPort, setPairPort] = useState('')
@@ -79,6 +81,44 @@ export default function MobileLinkSettingsCard() {
     }
   }, [api])
 
+  useEffect(() => {
+    if (!api?.onArtifactsProgress) return
+    return api.onArtifactsProgress((progress) => {
+      const percent = progress.total
+        ? Math.min(100, Math.round((progress.received / progress.total) * 100))
+        : null
+      if (progress.kind === 'adb') {
+        if (progress.phase === 'downloading') setAdbPercent(percent)
+        if (progress.phase === 'done') setAdbPercent(null)
+        return
+      }
+      if (progress.phase === 'downloading') setApkPercent(percent)
+      if (progress.phase === 'done') setApkPercent(null)
+    })
+  }, [api])
+
+  const downloadAdb = async () => {
+    if (!api?.artifactsEnsureAdb) return
+    setAdbBusy('adb-download')
+    setAdbNote(null)
+    const result = await api.artifactsEnsureAdb()
+    setAdbBusy(null)
+    setAdbPercent(null)
+    if (result.ok) {
+      setAdbNote('✓ adb 已就绪')
+      const fresh = await api.androidListDevices?.()
+      if (fresh) {
+        setAdbOk(fresh.adb)
+        setAdbDevices(fresh.devices)
+      }
+    } else {
+      setAdbNote(result.error ?? 'adb 下载失败，请稍后重试')
+    }
+  }
+
+  const installLabel = (fallback: string): string =>
+    apkPercent !== null ? `下载安装包 ${apkPercent}%` : fallback
+
   const connectWireless = async (usbSerial: string) => {
     setAdbBusy(usbSerial)
     setAdbNote(null)
@@ -103,6 +143,7 @@ export default function MobileLinkSettingsCard() {
     setAdbNote(null)
     const result = await api?.androidInstallApk?.(serial)
     setAdbBusy(null)
+    setApkPercent(null)
     if (!result) return
     if (result.ok) {
       setAdbNote(`✓ 安装成功，当前版本 ${result.installedVersion ?? '?'}`)
@@ -133,6 +174,7 @@ export default function MobileLinkSettingsCard() {
     const serial = connected.serial ?? address
     const result = await api?.androidInstallApk?.(serial)
     setAdbBusy(null)
+    setApkPercent(null)
     if (result?.ok) {
       setAdbNote(`✓ 已连接 ${serial} 并安装成功，当前版本 ${result.installedVersion ?? '?'}`)
     } else {
@@ -168,6 +210,7 @@ export default function MobileLinkSettingsCard() {
     }
     const result = await api?.androidInstallApk?.(paired.serial)
     setAdbBusy(null)
+    setApkPercent(null)
     setPairOpen(false)
     setAdbNote(
       result?.ok
@@ -329,9 +372,35 @@ export default function MobileLinkSettingsCard() {
             {adbBusy && <span className="mobile-link-adb-busy">操作中…</span>}
           </div>
           {!adbOk && (
-            <p className="hint">
-              没有找到 adb；请运行 <code>npm run fetch:adb</code>，或安装 Android Studio。
-            </p>
+            <div className="hint">
+              <p>
+                还没有 adb（Android 调试工具，约 8 MB）。首次连接手机或电视时下载一次，之后离线可用。
+              </p>
+              <div className="mobile-link-manual">
+                <button
+                  type="button"
+                  className="btn btn-primary small"
+                  onClick={() => void downloadAdb()}
+                  disabled={Boolean(adbBusy)}
+                >
+                  {adbBusy === 'adb-download'
+                    ? adbPercent !== null
+                      ? `下载中 ${adbPercent}%`
+                      : '下载中…'
+                    : '下载 adb'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost small"
+                  onClick={() => void api?.artifactsOpenReleasePage?.()}
+                >
+                  打开发行版页
+                </button>
+              </div>
+              <p className="hint">
+                开发环境也可运行 <code>npm run fetch:adb</code> 或安装 Android SDK。
+              </p>
+            </div>
           )}
 
           <div className="mobile-link-tip" role="note">
@@ -376,7 +445,7 @@ export default function MobileLinkSettingsCard() {
               onClick={() => void connectAndInstall()}
               disabled={Boolean(adbBusy)}
             >
-              {adbBusy === 'manual' ? '安装中…' : '连接并安装'}
+              {adbBusy === 'manual' ? installLabel('安装中…') : '连接并安装'}
             </button>
           </div>
 
@@ -419,7 +488,7 @@ export default function MobileLinkSettingsCard() {
                 onClick={() => void pairAndInstall()}
                 disabled={Boolean(adbBusy)}
               >
-                {adbBusy === 'pair' ? '配对中…' : '配对并安装'}
+                {adbBusy === 'pair' ? installLabel('配对中…') : '配对并安装'}
               </button>
               <p className="hint">
                 在手机「无线调试 → 使用配对码配对设备」弹窗里查看，配对期间不要关闭弹窗；配对成功后一般会自动连上。
@@ -464,7 +533,7 @@ export default function MobileLinkSettingsCard() {
                       onClick={() => void installApk(device.serial)}
                       disabled={Boolean(adbBusy)}
                     >
-                      {adbBusy === device.serial ? '安装中…' : '安装调试版'}
+                      {adbBusy === device.serial ? installLabel('安装中…') : '安装调试版'}
                     </button>
                   )}
                 </div>

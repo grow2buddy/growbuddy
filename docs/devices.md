@@ -99,7 +99,7 @@
 - 电脑端 `/tv-link` 提供数据与媒体流，电视每 5 秒轮询一次，打卡后约 10 秒更新。
 - 电视端点亮走电脑端正式「确认讲述」业务逻辑，勋章和称号与电脑端完全一致。
 - 电脑应用退出时电视显示「电脑端未就绪」，重新打开后自动恢复。
-- 打包版已内置电视端 APK + adb + 电视端 Web；开发环境用 `npm run fetch:adb` / `npm run android:tv` / `npm run build:tvweb` 各一次。
+- 打包版已内置电视端 APK + adb 下载器 + 电视端 Web；adb 首次连接时自动从 Gitee 发行版下载到 `%APPDATA%\GrowBuddy\artifacts\adb`，之后离线可用。开发环境用 `npm run fetch:adb` / `npm run android:tv` / `npm run build:tvweb` 各一次。
 - 连接失败在向导里点「运行诊断」检查 adb、APK、端口、电脑服务、防火墙与心跳。
 
 ## 手机与平板同步
@@ -135,13 +135,13 @@ Android 手机 / 平板用同一套界面记录打卡、记账和作品照片，
 
 - 手机开启无线调试后，可在电脑「家长中心 → 设置 → 手机与平板 → 调试安装」里，把手机「开发者选项 → 无线调试」页面显示的 **IP:端口** 填进去，一键「连接并安装」。
 - 也可以走命令行：`npm run android:install`（USB）或 `npm run android:install:wireless`（无线）。
-- 桌面安装包会携带一份手机调试 APK（`resources/mobile/GrowBuddyMobile.apk`）；改过手机端代码后先运行 `npm run android:apk` 再更新桌面安装，确保安装的是最新调试版。
+- 桌面端不再内置手机 APK：首次「连接并安装」时会从 Gitee 发行版下载 `GrowBuddyMobile.apk` 并校验 sha256，缓存到 `%APPDATA%\GrowBuddy\artifacts\mobile`；之后离线可重复安装。改过手机端代码后先运行 `npm run android:apk`，再由 `npm run release:gitee` 上传新 APK。
 - 手机找不到电脑时，先在设置卡片点「放行防火墙」，确认两台设备在同一网段，并避免使用开启了 AP 隔离的公共 Wi-Fi。
 - 局域网内为明文 HTTP，仅依赖家庭内网 + 配对 token；不要在公共 Wi-Fi 上配对。
 
 ## 摄像头与书桌检查
 
-- **米家摄像头**：在「智能助手 → 摄像头」页自动获取米家摄像头，通过内置 go2rtc 走小米本地直连协议，无需开启 RTSP。
+- **米家摄像头**：在「智能助手 → 摄像头」页自动获取米家摄像头，通过本地 go2rtc（首次使用时自动下载）走小米本地直连协议，无需开启 RTSP。
 - **RTSP 设备**：也可手动添加 RTSP 摄像头，密码加密保存。
 - **抓拍测试**：摄像头页可直接测试抓拍画面，确认设备可用。
 - **书桌检查**：到「洞察」页选择设备检查；画面会上送模型，需要开启「图片上送」。

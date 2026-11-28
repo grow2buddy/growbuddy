@@ -27,6 +27,7 @@ import { initTvLink, shutdownTvLink } from './tvlink'
 import { initMobileLink, shutdownMobileLink } from './mobilelink'
 import { initTvSetup, shutdownTvSetup } from './tvsetup'
 import { registerMobileAdbIpc } from './android'
+import { registerArtifactsIpc } from './artifacts'
 import { closeDatabase, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage } from './db'
 import { initRecorder, recordingsDir } from './recorder'
 import { initAi, shutdownAi } from './ai'
@@ -115,6 +116,10 @@ protocol.registerSchemesAsPrivileged([
   {
     scheme: 'app-media',
     privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
+  },
+  {
+    scheme: 'app-pets',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
   }
 ])
 
@@ -198,6 +203,7 @@ if (!gotLock) {
         notify: (channel, payload) => sendToRenderer(channel, payload)
       })
       registerMobileAdbIpc()
+      registerArtifactsIpc()
       initMobileLink({
         getData: () => latestData,
         worksDir,
