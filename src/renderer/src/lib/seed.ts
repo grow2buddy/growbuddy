@@ -932,7 +932,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 21,
+    schemaVersion: 22,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -949,6 +949,7 @@ export function createSeedData(): AppData {
     awards: [],
     rewards: DEFAULT_REWARDS.map((r) => ({ ...r })),
     redemptions: [],
+    pets: [],
     timers: [],
     timerPresets: DEFAULT_TIMER_PRESETS.map((preset) => ({ ...preset })),
     medalAdjustments: [],
@@ -982,7 +983,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 21,
+    schemaVersion: 22,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],
@@ -994,6 +995,7 @@ export function createEmptyData(settings?: AppData['settings']): AppData {
     awards: [],
     rewards: DEFAULT_REWARDS.map((r) => ({ ...r })),
     redemptions: [],
+    pets: [],
     timers: [],
     timerPresets: DEFAULT_TIMER_PRESETS.map((preset) => ({ ...preset })),
     medalAdjustments: [],

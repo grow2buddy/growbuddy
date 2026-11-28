@@ -206,10 +206,32 @@ export const COLLECTIONS: CollectionSpec[] = [
         'plays',
         'playsUsed',
         'used',
-        'usedAt'
+        'usedAt',
+        'speciesId'
       ],
       jsonColumns: [],
       boolColumns: ['used']
+    }
+  },
+  {
+    key: 'pets',
+    spec: {
+      name: 'pets',
+      columns: [
+        'id',
+        'childId',
+        'speciesId',
+        'name',
+        'stageIndex',
+        'exp',
+        'mood',
+        'lastCareDate',
+        'careToday',
+        'createdAt',
+        'redemptionId'
+      ],
+      jsonColumns: [],
+      boolColumns: []
     }
   },
   {
@@ -471,7 +493,12 @@ export const SCHEMA_STATEMENTS: string[] = [
     "id" TEXT PRIMARY KEY, "childId" TEXT, "reward" TEXT, "cost" INTEGER, "note" TEXT,
     "date" TEXT, "at" TEXT, "rewardId" TEXT, "type" TEXT, "device" TEXT, "minutes" INTEGER,
     "gameId" TEXT, "playMode" TEXT, "plays" INTEGER, "playsUsed" INTEGER,
-    "used" INTEGER, "usedAt" TEXT
+    "used" INTEGER, "usedAt" TEXT, "speciesId" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "pets" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "speciesId" TEXT, "name" TEXT,
+    "stageIndex" INTEGER, "exp" INTEGER, "mood" INTEGER, "lastCareDate" TEXT,
+    "careToday" INTEGER, "createdAt" TEXT, "redemptionId" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "timers" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "title" TEXT, "emoji" TEXT, "minutes" INTEGER,
@@ -599,4 +626,6 @@ export async function ensureSchema(driver: SqlDriver): Promise<void> {
   await ensureColumn(driver, 'redemptions', 'playMode', 'TEXT')
   await ensureColumn(driver, 'redemptions', 'plays', 'INTEGER')
   await ensureColumn(driver, 'redemptions', 'playsUsed', 'INTEGER')
+  // v22：养成物兑换记录关联种类 id；pets 为新表，由 CREATE TABLE IF NOT EXISTS 自动建立
+  await ensureColumn(driver, 'redemptions', 'speciesId', 'TEXT')
 }

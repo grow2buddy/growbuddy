@@ -39,7 +39,7 @@ renderer store
 
 ## 数据库表
 
-共 27 张表（`src/shared/db/schema.ts`）：
+共 28 张表（`src/shared/db/schema.ts`）：
 
 | 分类 | 表 |
 | --- | --- |
@@ -49,6 +49,7 @@ renderer store
 | 记账 | `ledger`、`ledger_allowances` |
 | 勋章 | `rules`、`awards`、`badge_rounds`、`medal_adjustments` |
 | 奖励与兑换 | `rewards`、`redemptions` |
+| 养成 | `pets` |
 | 计时器 | `timers`、`timer_presets` |
 | 史诗 | `epic_enrollments`、`epic_stage_records` |
 | 录屏 | `recordings` |
@@ -58,6 +59,8 @@ renderer store
 `recordings` 保存录屏元信息：`id`、`childId`、来源 `kind`（`work` / `checkin` / `epic` / `free`）与可选的 `activityId` / `epicId` / `stageId`、`title`、`path`（文件名）、`thumb`、`durationSec`、`size`、`mime`、`date`、`at`、`by`、`shared` / `sharedAt`；视频与封面本体存放在 `recordings/` 目录，数据库只记录文件名。
 
 游戏奖励复用 `rewards` 与 `redemptions`：`rewards` 增加 `gameId`、`playMode`（`time` / `rounds`）、`plays`；`redemptions` 增加 `gameId`、`playMode`、`plays`、`playsUsed`。时间模式复用 `timers`（`source = 'reward'`），局数模式通过 `playsUsed` 记录进度。
+
+养成数据见 [养成小屋](pets.md)：`pets` 保存每只养成物的 `id`、`childId`、`speciesId`、`name`、`stageIndex`、`exp`、`mood`、`lastCareDate`、`careToday`、`createdAt`、`redemptionId`；领养记为 `redemptions` 中 `type = 'companion'` 的兑换（`redemptions` 增加 `speciesId`），撤销该兑换时级联删除对应养成物。物种定义是代码常量（`src/renderer/src/lib/pets/catalog.ts`），不入库。
 
 常用索引：打卡按孩子+日期、记账按孩子+日期、勋章按孩子+规则、史诗记录按孩子+史诗、任务执行按任务+日期等。
 

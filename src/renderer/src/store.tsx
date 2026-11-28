@@ -40,7 +40,9 @@ import type {
   TvEpicConfirmResult,
   MobileOp,
   MobileOpResult,
-  WorkImage
+  WorkImage,
+  CareAction,
+  Pet
 } from '@shared/types'
 import type {
   ChildStage,
@@ -75,6 +77,8 @@ import { goalCoversDate, pushGoalProgress } from './lib/goals'
 import { clampGameMinutes, clampGamePlays, getGameMeta } from './lib/games/catalog'
 import { gameEmoji } from './lib/games/labels'
 import { BUILTIN_METRIC_IDS } from './lib/growth'
+import { getSpecies, INITIAL_MOOD } from './lib/pets/catalog'
+import { applyCare, applyCheckinGrowth, settlePetMood } from './lib/pets/growth'
 import { mergeHabitTemplate } from './lib/habitTemplate'
 import { normalizePenalty, settleRequiredPenalties } from './lib/penalties'
 import {
@@ -337,6 +341,10 @@ interface Actions {
   }) => boolean
   deleteTimerPreset: (id: string) => void
   undoRedeem: (id: string) => void
+  /** 用勋章领养一只养成物（宠物/植物），返回新宠物 id；失败返回 null */
+  adoptCompanion: (speciesId: string) => string | null
+  /** 照顾一只养成物（喂食/浇水/玩耍），每日限次、免费 */
+  carePet: (petId: string, action: CareAction) => void
   adjustMedals: (input: { amount: number; reason: string }) => boolean
   updateSettings: (patch: Partial<Settings>) => void
   updateCheckin: (patch: Partial<CheckinSettings>) => void
@@ -1130,7 +1138,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const withCheckin: AppData = { ...current, checkins: [...current.checkins, record] }
       const advanced = advanceBoundGoals(withCheckin, childId, activityId, date)
       const synced = syncAwards({ ...withCheckin, goals: advanced.goals })
-      commit(synced.data)
+      // 打卡驱动养成物成长（失败不阻断打卡主流程）
+      let grownData = synced.data
+      try {
+        const growth = applyCheckinGrowth(synced.data, childId)
+        grownData = growth.data
+        if (growth.leveledUp.length > 0) {
+          setToast(`${growth.leveledUp.map((p) => p.name).join('、')} 升级啦！`)
+        }
+      } catch (err) {
+        console.error('养成物成长结算失败', err)
+      }
+      commit(grownData)
       void enqueueMobileOp('checkin.create', record)
 
       const badgeRules = uniqueAwardRules(
@@ -1209,7 +1228,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const withCheckin: AppData = { ...current, checkins: [...current.checkins, record] }
       const advanced = advanceBoundGoals(withCheckin, childId, input.activityId, date)
       const synced = syncAwards({ ...withCheckin, goals: advanced.goals })
-      commit(synced.data)
+      // 打卡驱动养成物成长（失败不阻断打卡主流程）
+      let grownData = synced.data
+      try {
+        const growth = applyCheckinGrowth(synced.data, childId)
+        grownData = growth.data
+        if (growth.leveledUp.length > 0) {
+          setToast(`${growth.leveledUp.map((p) => p.name).join('、')} 升级啦！`)
+        }
+      } catch (err) {
+        console.error('养成物成长结算失败', err)
+      }
+      commit(grownData)
       void enqueueMobileOp('checkin.create', record)
 
       const badgeRules = uniqueAwardRules(
@@ -2491,8 +2521,88 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const rewards = record.rewardId
         ? restoreStock(current.rewards, record.rewardId, todayKey())
         : current.rewards
-      commit({ ...current, redemptions: current.redemptions.filter((r) => r.id !== id), rewards })
+      // 撤销养成物领养时，级联移除对应宠物
+      const pets =
+        record.type === 'companion'
+          ? (current.pets ?? []).filter((p) => p.redemptionId !== id)
+          : current.pets
+      commit({ ...current, redemptions: current.redemptions.filter((r) => r.id !== id), rewards, pets })
       setToast(`已撤销兑换「${record.reward}」，${record.cost} 枚勋章已退回`)
+    },
+    [commit]
+  )
+
+  const adoptCompanion = useCallback(
+    (speciesId: string) => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return null
+      const species = getSpecies(speciesId)
+      if (!species) {
+        setToast('这个养成物不存在啦')
+        return null
+      }
+      const { balance } = balanceOf(current, childId)
+      if (species.cost > balance) {
+        setToast(`勋章不够啦，还差 ${species.cost - balance} 枚`)
+        return null
+      }
+      const today = todayKey()
+      const redemptionId = uid('redeem')
+      const redemption: Redemption = {
+        id: redemptionId,
+        childId,
+        reward: `领养${species.name}`,
+        cost: species.cost,
+        date: today,
+        at: nowISO(),
+        type: 'companion',
+        speciesId: species.id,
+        used: true,
+        usedAt: nowISO()
+      }
+      const pet: Pet = {
+        id: uid('pet'),
+        childId,
+        speciesId: species.id,
+        name: species.name,
+        stageIndex: 0,
+        exp: 0,
+        mood: INITIAL_MOOD,
+        careToday: 0,
+        createdAt: nowISO(),
+        redemptionId
+      }
+      commit({
+        ...current,
+        redemptions: [...current.redemptions, redemption],
+        pets: [...(current.pets ?? []), pet]
+      })
+      setToast(`领养了${species.name}，到「养成」页看看它吧！`)
+      return pet.id
+    },
+    [commit]
+  )
+
+  const carePet = useCallback(
+    (petId: string, action: CareAction) => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return
+      const pets = current.pets ?? []
+      const idx = pets.findIndex((p) => p.id === petId && p.childId === childId)
+      if (idx < 0) return
+      const today = todayKey()
+      // 照顾前先结算跨天心情回落，保证显示与落库一致
+      const settled = settlePetMood(pets[idx], today)
+      const { pet: next, leveledUp } = applyCare(settled, action, today)
+      const nextPets = pets.map((p, i) => (i === idx ? next : p))
+      commit({ ...current, pets: nextPets })
+      if (leveledUp) {
+        const species = getSpecies(next.speciesId)
+        const stageName = species?.stages[next.stageIndex]?.name ?? ''
+        setToast(`${next.name} 升级到${stageName}啦！`)
+      }
     },
     [commit]
   )
@@ -2914,6 +3024,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveTimerPreset,
       deleteTimerPreset,
       undoRedeem,
+      adoptCompanion,
+      carePet,
       adjustMedals,
       updateSettings,
       updateCheckin,
@@ -2997,6 +3109,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveTimerPreset,
       deleteTimerPreset,
       undoRedeem,
+      adoptCompanion,
+      carePet,
       adjustMedals,
       updateSettings,
       updateCheckin,

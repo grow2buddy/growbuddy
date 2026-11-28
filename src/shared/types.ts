@@ -34,7 +34,7 @@ export type RuleType =
 /** 目标状态：进行中 / 已完成 / 已放弃 */
 export type GoalStatus = 'active' | 'done' | 'abandoned'
 
-export type RewardType = 'item' | 'screen' | 'game'
+export type RewardType = 'item' | 'screen' | 'game' | 'companion'
 
 /** 内置游戏游玩规则：按时长或按局数 */
 export type GamePlayMode = 'time' | 'rounds'
@@ -375,6 +375,63 @@ export interface Redemption {
   /** 屏幕时间券是否已核销；普通奖励与旧记录缺省视为已完成 */
   used?: boolean
   usedAt?: string
+  /** 养成物兑换：关联的养成物种类 id（见 pets catalog） */
+  speciesId?: string
+}
+
+/** 养成物种类：宠物或植物（catalog 常量，不入库） */
+export type CompanionKind = 'pet' | 'plant'
+
+/** 养成物的一个成长阶段 */
+export interface CompanionStage {
+  name: string
+  /** 进入该阶段所需的累计经验；首阶段为 0 */
+  expRequired: number
+  /** GLB 模型相对 public/pets 的路径 */
+  model: string
+  /** 若 model 是单文件含多对象，这里列出当前阶段应显示的子网格名；缺省显示整个模型 */
+  meshNames?: string[]
+  /** 模型加载失败时的兜底 emoji */
+  emoji: string
+  /** 宠物在该阶段解锁的动画名；植物忽略 */
+  animation?: 'idle' | 'walk' | 'dance'
+  /** 该阶段的模型缩放（宠物成长用）；缺省 1 */
+  scale?: number
+}
+
+/** 养成物种类定义（catalog 常量，不入库） */
+export interface CompanionSpecies {
+  id: string
+  name: string
+  kind: CompanionKind
+  /** 兑换所需勋章 */
+  cost: number
+  stages: CompanionStage[]
+}
+
+/** 照顾动作 */
+export type CareAction = 'feed' | 'water' | 'play'
+
+/** 一只被孩子领养的养成物实例（入库） */
+export interface Pet {
+  id: string
+  childId: string
+  speciesId: string
+  /** 孩子可自定义的昵称，缺省用种类名 */
+  name: string
+  /** 当前阶段下标，由 exp 推导 */
+  stageIndex: number
+  /** 累计经验 */
+  exp: number
+  /** 心情 0-100 */
+  mood: number
+  /** 最近一次照顾日期 YYYY-MM-DD，用于跨天重置每日次数 */
+  lastCareDate?: string
+  /** 当天已照顾次数 */
+  careToday: number
+  createdAt: string
+  /** 关联的兑换记录 id，撤销兑换时级联清理 */
+  redemptionId?: string
 }
 
 export type TimerStatus = 'running' | 'finished' | 'stopped'
@@ -1096,6 +1153,8 @@ export interface AppData {
   growthMeasurements?: GrowthMeasurement[]
   /** 成长档案：手工成长瞬间 */
   growthMoments?: GrowthMoment[]
+  /** 养成物：孩子领养的宠物与植物 */
+  pets?: Pet[]
   settings: Settings
   activeChildId: string | null
 }

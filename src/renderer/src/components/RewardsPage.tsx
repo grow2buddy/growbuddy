@@ -23,6 +23,7 @@ import { gameEmoji, gameRewardSummary } from '../lib/games/labels'
 import Modal from './Modal'
 import PinGate from './PinGate'
 import GamePlayModal from './game/GamePlayModal'
+import { COMPANION_SPECIES, getSpecies } from '../lib/pets/catalog'
 
 export default function RewardsPage() {
   const { data, activeChild, actions } = useApp()
@@ -548,6 +549,77 @@ export default function RewardsPage() {
               </div>
             )}
           </section>
+
+          <section className="shop-shelf card companion-shelf">
+            <div className="shop-shelf-head">
+              <div>
+                <h3>养成小屋</h3>
+                <p>领养一只小宠物或种一棵植物，每天打卡陪它一起长大</p>
+              </div>
+            </div>
+            <div className="shop-groups">
+              {(['pet', 'plant'] as const).map((kind) => {
+                const species = COMPANION_SPECIES.filter((s) => s.kind === kind)
+                if (species.length === 0) return null
+                return (
+                  <div key={kind} className="shop-group">
+                    <div className="shop-group-title">
+                      <span className="shop-group-emoji" aria-hidden="true">
+                        {kind === 'pet' ? '🐾' : '🌱'}
+                      </span>
+                      <strong>{kind === 'pet' ? '宠物' : '植物'}</strong>
+                    </div>
+                    <div className="shop-grid">
+                      {species.map((sp) => {
+                        const affordable = stats.balance >= sp.cost
+                        const owned = (data.pets ?? []).filter(
+                          (p) => p.childId === activeChild.id && p.speciesId === sp.id
+                        ).length
+                        return (
+                          <button
+                            key={sp.id}
+                            type="button"
+                            data-testid={`adopt-${sp.id}`}
+                            className={`shop-item ${affordable ? '' : 'locked'}`}
+                            onClick={() => {
+                              if (redeemBlockedMsg) {
+                                actions.showToast(redeemBlockedMsg)
+                                return
+                              }
+                              actions.adoptCompanion(sp.id)
+                            }}
+                          >
+                            <div className="shop-item-top">
+                              <span className="shop-item-emoji" aria-hidden="true">
+                                {sp.stages[sp.stages.length - 1].emoji}
+                              </span>
+                              <span className="shop-item-tag">
+                                {!affordable ? (
+                                  <em className="tag-state">还差 {sp.cost - stats.balance} 枚</em>
+                                ) : (
+                                  <em className="tag-price">🏅 {sp.cost}</em>
+                                )}
+                              </span>
+                            </div>
+                            <div className="shop-item-body">
+                              <strong>{sp.name}</strong>
+                              <small>
+                                {sp.stages.length} 个成长阶段
+                                {owned > 0 ? ` · 已养 ${owned}` : ''}
+                              </small>
+                            </div>
+                            <span className="shop-item-stock">
+                              {affordable ? '点击领养' : '攒够勋章来领养'}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
         </main>
       </div>
 
@@ -563,6 +635,7 @@ export default function RewardsPage() {
             {history.map((item) => {
               const isScreen = item.type === 'screen'
               const isGame = item.type === 'game'
+              const isCompanion = item.type === 'companion'
               const pending = isScreen && item.used === false
               const running = isScreen
                 ? data.timers.find(
@@ -585,7 +658,10 @@ export default function RewardsPage() {
                 : false
               let statusText = ''
               let statusKind = 'done'
-              if (isScreen) {
+              if (isCompanion) {
+                statusText = '已领养'
+                statusKind = 'done'
+              } else if (isScreen) {
                 statusText = running ? '计时中' : pending ? '待使用' : '已使用'
                 statusKind = running ? 'running' : pending ? 'pending' : 'done'
               } else if (isGame) {
@@ -602,8 +678,16 @@ export default function RewardsPage() {
                 : item.reward
               // 优先用奖励库条目的图标，找不到再按类型兜底
               const linkedReward = item.rewardId ? data.rewards.find((r) => r.id === item.rewardId) : undefined
+              const companionSpecies = isCompanion && item.speciesId ? getSpecies(item.speciesId) : undefined
               const historyIcon =
-                linkedReward?.emoji ?? (isScreen ? deviceEmoji(item.device) : isGame ? gameEmoji(item.gameId) : '🎁')
+                linkedReward?.emoji ??
+                (isCompanion
+                  ? companionSpecies?.stages[companionSpecies.stages.length - 1]?.emoji ?? '🐾'
+                  : isScreen
+                    ? deviceEmoji(item.device)
+                    : isGame
+                      ? gameEmoji(item.gameId)
+                      : '🎁')
               const canUndo = isScreen
                 ? pending
                 : isGame
@@ -617,7 +701,7 @@ export default function RewardsPage() {
                   <div className="history-body">
                     <strong>
                       {label}
-                      {(isScreen || isGame) && (
+                      {(isScreen || isGame || isCompanion) && (
                         <span className={`history-status ${statusKind}`}>{statusText}</span>
                       )}
                     </strong>

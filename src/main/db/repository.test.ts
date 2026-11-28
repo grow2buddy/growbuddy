@@ -260,7 +260,8 @@ function makeData(): AppData {
         by: 'parent',
         emoji: '👟'
       }
-    ]
+    ],
+    pets: []
   }
 }
 

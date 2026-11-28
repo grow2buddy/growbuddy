@@ -11,6 +11,62 @@ const ROOT = path.resolve(__dirname, '..')
 const PKG = require(path.join(ROOT, 'package.json'))
 const EXE_NAME = 'GrowBuddy.exe'
 
+// 裁剪安装包体积：删除 Windows 运行时不需要的文件。
+// 失败不阻塞打包（仅打印告警），保证主流程稳定。
+function trimBetterSqlite3(appOutDir) {
+  try {
+    const base = path.join(
+      appOutDir,
+      'resources',
+      'app.asar.unpacked',
+      'node_modules',
+      'better-sqlite3'
+    )
+    if (!fs.existsSync(base)) return
+
+    const keep = `win32-${process.arch}`
+    const prebuilds = path.join(base, 'prebuilds')
+    if (fs.existsSync(prebuilds)) {
+      for (const entry of fs.readdirSync(prebuilds, { withFileTypes: true })) {
+        // 新版 better-sqlite3 用扁平文件（win32-x64.node），旧版可能用子目录
+        // （win32-x64/）；两种都兼容：仅保留当前平台，删除其余文件与子目录。
+        if (entry.name === `${keep}.node` || entry.name === keep) continue
+        fs.rmSync(path.join(prebuilds, entry.name), { recursive: true, force: true })
+      }
+    }
+
+    // sqlite 源码（deps）与 C++ 源码（src）仅源码编译时需要；prebuild 模式下无用
+    for (const dir of ['deps', 'src']) {
+      const target = path.join(base, dir)
+      if (fs.existsSync(target)) {
+        fs.rmSync(target, { recursive: true, force: true })
+      }
+    }
+    console.log(`  • 已裁剪 better-sqlite3 非目标平台产物（保留 ${keep}）`)
+  } catch (error) {
+    console.log(`  • 裁剪 better-sqlite3 失败（已忽略）：${error.message}`)
+  }
+}
+
+function trimLocales(appOutDir) {
+  try {
+    const localesDir = path.join(appOutDir, 'locales')
+    if (!fs.existsSync(localesDir)) return
+    const keep = new Set(['zh-CN.pak', 'en-US.pak'])
+    let removed = 0
+    for (const entry of fs.readdirSync(localesDir, { withFileTypes: true })) {
+      if (!entry.isFile()) continue
+      if (!entry.name.endsWith('.pak')) continue
+      if (keep.has(entry.name)) continue
+      fs.unlinkSync(path.join(localesDir, entry.name))
+      removed += 1
+    }
+    console.log(`  • 已裁剪 locales（删除 ${removed} 个，保留 zh-CN / en-US）`)
+  } catch (error) {
+    console.log(`  • 裁剪 locales 失败（已忽略）：${error.message}`)
+  }
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function findRcedit() {
@@ -45,6 +101,9 @@ function findRcedit() {
 
 module.exports = async function afterPack(context) {
   if (context.electronPlatformName !== 'win32') return
+
+  trimBetterSqlite3(context.appOutDir)
+  trimLocales(context.appOutDir)
 
   const exe = path.join(context.appOutDir, EXE_NAME)
   const icon = path.join(ROOT, 'build', 'icon.ico')
