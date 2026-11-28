@@ -11,6 +11,7 @@ import type {
   GrowthMomentKind,
   LedgerAllowance,
   LedgerEntry,
+  Pet,
   Timer,
   TimerPreset,
   WorkImage
@@ -719,6 +720,42 @@ function normalizeGrowthMoments(input: unknown): GrowthMoment[] {
   return moments
 }
 
+function normalizePets(input: unknown): Pet[] {
+  if (!Array.isArray(input)) return []
+  const pets: Pet[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<Pet>
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.childId !== 'string' ||
+      typeof raw.speciesId !== 'string'
+    ) {
+      continue
+    }
+    pets.push({
+      id: raw.id,
+      childId: raw.childId,
+      speciesId: raw.speciesId,
+      name:
+        typeof raw.name === 'string' && raw.name.trim()
+          ? raw.name.trim().slice(0, 12)
+          : raw.speciesId,
+      stageIndex: Math.max(0, Math.floor(Number(raw.stageIndex) || 0)),
+      exp: Math.max(0, Math.floor(Number(raw.exp) || 0)),
+      mood: Math.max(0, Math.min(100, Math.floor(Number(raw.mood) || 80))),
+      lastCareDate:
+        typeof raw.lastCareDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastCareDate)
+          ? raw.lastCareDate
+          : undefined,
+      careToday: Math.max(0, Math.floor(Number(raw.careToday) || 0)),
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
+      redemptionId: typeof raw.redemptionId === 'string' ? raw.redemptionId : undefined
+    })
+  }
+  return pets
+}
+
 export function normalizeData(input: AppData): AppData {  const version = input.schemaVersion ?? 0
   // 旧数据（schemaVersion < 3）只有行为型项目，补上作品型默认模板，历史记录原样保留
   const legacyWork = version < 3
@@ -820,7 +857,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
 
   const data: AppData = {
     ...input,
-    schemaVersion: 21,
+    schemaVersion: 22,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -948,6 +985,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
     growthMetrics: normalizeGrowthMetrics(input.growthMetrics),
     growthMeasurements: normalizeGrowthMeasurements(input.growthMeasurements),
     growthMoments: normalizeGrowthMoments(input.growthMoments),
+    pets: normalizePets(input.pets),
     settings: {
       parentPin: input.settings?.parentPin ?? DEFAULT_SETTINGS.parentPin,
       autoLaunch: input.settings?.autoLaunch ?? DEFAULT_SETTINGS.autoLaunch,

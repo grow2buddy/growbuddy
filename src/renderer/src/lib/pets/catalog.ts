@@ -1,0 +1,144 @@
+import type { CareAction, CompanionSpecies } from '@shared/types'
+
+/** 每次打卡给养成物的经验 */
+export const EXP_PER_CHECKIN = 1
+/** 每只养成物每天可照顾的次数上限 */
+export const DAILY_CARE_LIMIT = 3
+/** 每次照顾增加的心情 */
+export const CARE_MOOD_GAIN = 15
+/** 每次照顾增加的经验 */
+export const CARE_EXP_GAIN = 1
+/** 跨天未照顾时心情自然回落（轻量：每次进入只扣一次） */
+export const MOOD_DECAY_PER_DAY = 10
+/** 心情上限 */
+export const MAX_MOOD = 100
+/** 领养初始心情 */
+export const INITIAL_MOOD = 80
+
+/** 照顾动作定义 */
+export const CARE_ACTIONS: { action: CareAction; label: string; emoji: string }[] = [
+  { action: 'feed', label: '喂食', emoji: '🍖' },
+  { action: 'water', label: '浇水', emoji: '💧' },
+  { action: 'play', label: '玩耍', emoji: '🎾' }
+]
+
+/**
+ * 养成物种类 catalog（代码常量，不入库）。
+ * 种类的增删改在此维护；模型资源放在 src/renderer/public/pets/ 下。
+ * 植物模型为 Grab3D CC0 作物成长阶段模型（单文件含 stage1..stage4 子对象）；
+ * 宠物模型为 Kenney CC0 Cube Pets（单模型，成长阶段靠缩放 + 解锁动画表现）。
+ */
+export const COMPANION_SPECIES: CompanionSpecies[] = [
+  // ---------- 植物 ----------
+  {
+    id: 'cabbage',
+    name: '卷心菜',
+    kind: 'plant',
+    cost: 3,
+    stages: [
+      { name: '幼苗', expRequired: 0, model: '/pets/plants/cabbage/cabbage-crop-stages.glb', meshNames: ['cabbage-crop-stages_stage1'], emoji: '🥬' },
+      { name: '莲座期', expRequired: 5, model: '/pets/plants/cabbage/cabbage-crop-stages.glb', meshNames: ['cabbage-crop-stages_stage2'], emoji: '🥬' },
+      { name: '结球期', expRequired: 15, model: '/pets/plants/cabbage/cabbage-crop-stages.glb', meshNames: ['cabbage-crop-stages_stage3'], emoji: '🥬' },
+      { name: '成熟', expRequired: 30, model: '/pets/plants/cabbage/cabbage-crop-stages.glb', meshNames: ['cabbage-crop-stages_stage4'], emoji: '🥬' }
+    ]
+  },
+  {
+    id: 'carrot',
+    name: '胡萝卜',
+    kind: 'plant',
+    cost: 3,
+    stages: [
+      { name: '幼苗', expRequired: 0, model: '/pets/plants/carrot/carrot-crop-stages.glb', meshNames: ['carrot-crop-stages_stage1'], emoji: '🥕' },
+      { name: '发根期', expRequired: 5, model: '/pets/plants/carrot/carrot-crop-stages.glb', meshNames: ['carrot-crop-stages_stage2'], emoji: '🥕' },
+      { name: '膨大期', expRequired: 15, model: '/pets/plants/carrot/carrot-crop-stages.glb', meshNames: ['carrot-crop-stages_stage3'], emoji: '🥕' },
+      { name: '成熟', expRequired: 30, model: '/pets/plants/carrot/carrot-crop-stages.glb', meshNames: ['carrot-crop-stages_stage4'], emoji: '🥕' }
+    ]
+  },
+  {
+    id: 'wheat',
+    name: '小麦',
+    kind: 'plant',
+    cost: 3,
+    stages: [
+      { name: '幼苗', expRequired: 0, model: '/pets/plants/wheat/wheat-crop-stages.glb', meshNames: ['wheat-crop-stages_stage1'], emoji: '🌾' },
+      { name: '分蘖期', expRequired: 5, model: '/pets/plants/wheat/wheat-crop-stages.glb', meshNames: ['wheat-crop-stages_stage2'], emoji: '🌾' },
+      { name: '抽穗期', expRequired: 15, model: '/pets/plants/wheat/wheat-crop-stages.glb', meshNames: ['wheat-crop-stages_stage3'], emoji: '🌾' },
+      { name: '成熟', expRequired: 30, model: '/pets/plants/wheat/wheat-crop-stages.glb', meshNames: ['wheat-crop-stages_stage4'], emoji: '🌾' }
+    ]
+  },
+  // ---------- 宠物 ----------
+  {
+    id: 'cat',
+    name: '小猫',
+    kind: 'pet',
+    cost: 5,
+    stages: [
+      { name: '幼年', expRequired: 0, model: '/pets/pets/cat/animal-cat.glb', emoji: '🐱', animation: 'idle', scale: 0.6 },
+      { name: '少年', expRequired: 8, model: '/pets/pets/cat/animal-cat.glb', emoji: '🐱', animation: 'walk', scale: 0.8 },
+      { name: '成年', expRequired: 20, model: '/pets/pets/cat/animal-cat.glb', emoji: '🐱', animation: 'dance', scale: 1.0 }
+    ]
+  },
+  {
+    id: 'dog',
+    name: '小狗',
+    kind: 'pet',
+    cost: 5,
+    stages: [
+      { name: '幼年', expRequired: 0, model: '/pets/pets/dog/animal-dog.glb', emoji: '🐶', animation: 'idle', scale: 0.6 },
+      { name: '少年', expRequired: 8, model: '/pets/pets/dog/animal-dog.glb', emoji: '🐶', animation: 'walk', scale: 0.8 },
+      { name: '成年', expRequired: 20, model: '/pets/pets/dog/animal-dog.glb', emoji: '🐶', animation: 'dance', scale: 1.0 }
+    ]
+  },
+  {
+    id: 'bunny',
+    name: '兔子',
+    kind: 'pet',
+    cost: 5,
+    stages: [
+      { name: '幼年', expRequired: 0, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'idle', scale: 0.6 },
+      { name: '少年', expRequired: 8, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'walk', scale: 0.8 },
+      { name: '成年', expRequired: 20, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'dance', scale: 1.0 }
+    ]
+  },
+  {
+    id: 'fox',
+    name: '小狐狸',
+    kind: 'pet',
+    cost: 5,
+    stages: [
+      { name: '幼年', expRequired: 0, model: '/pets/pets/fox/animal-fox.glb', emoji: '🦊', animation: 'idle', scale: 0.6 },
+      { name: '少年', expRequired: 8, model: '/pets/pets/fox/animal-fox.glb', emoji: '🦊', animation: 'walk', scale: 0.8 },
+      { name: '成年', expRequired: 20, model: '/pets/pets/fox/animal-fox.glb', emoji: '🦊', animation: 'dance', scale: 1.0 }
+    ]
+  }
+]
+
+export function getSpecies(id: string): CompanionSpecies | undefined {
+  return COMPANION_SPECIES.find((s) => s.id === id)
+}
+
+/** 当前累计经验对应的阶段下标（不超过最后一阶） */
+export function stageIndexOf(species: CompanionSpecies, exp: number): number {
+  let index = 0
+  for (let i = 0; i < species.stages.length; i++) {
+    if (exp >= species.stages[i].expRequired) index = i
+    else break
+  }
+  return index
+}
+
+export function isMaxStage(species: CompanionSpecies, stageIndex: number): boolean {
+  return stageIndex >= species.stages.length - 1
+}
+
+/** 当前阶段到下一阶段所需经验（满级返回 0） */
+export function expToNextStage(species: CompanionSpecies, exp: number): { current: number; needed: number } {
+  const idx = stageIndexOf(species, exp)
+  if (isMaxStage(species, idx)) {
+    const max = species.stages[idx].expRequired
+    return { current: exp - max, needed: 0 }
+  }
+  const cur = species.stages[idx].expRequired
+  const next = species.stages[idx + 1].expRequired
+  return { current: exp - cur, needed: next - cur }
+}

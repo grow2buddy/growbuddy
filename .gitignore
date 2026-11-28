@@ -5,6 +5,7 @@ node_modules/
 out/
 release/
 dist/
+temp_app.asar
 *.tsbuildinfo
 
 # 本地数据与缓存（应用数据默认存放在系统用户目录，这里再兜底一层）

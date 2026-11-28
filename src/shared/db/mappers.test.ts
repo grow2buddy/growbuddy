@@ -121,7 +121,8 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'plays',
     'playsUsed',
     'used',
-    'usedAt'
+    'usedAt',
+    'speciesId'
   ],
   timers: [
     'id',
@@ -231,7 +232,8 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'emoji',
     'tags',
     'images'
-  ]
+  ],
+  pets: ['id', 'childId', 'speciesId', 'name', 'stageIndex', 'exp', 'mood', 'lastCareDate', 'careToday', 'createdAt', 'redemptionId']
 }
 
 const fullEntities: Record<string, Record<string, unknown>> = {
@@ -386,7 +388,8 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     device: '电视',
     minutes: 30,
     used: true,
-    usedAt: '2026-01-05T13:00:00.000Z'
+    usedAt: '2026-01-05T13:00:00.000Z',
+    speciesId: 'cat'
   },
   timers: {
     id: 't1',
@@ -538,6 +541,19 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     emoji: '✍️',
     tags: ['作文'],
     images: [{ path: 'works/essay.jpg', width: 400, height: 300, size: 2048, mime: 'image/jpeg' }]
+  },
+  pets: {
+    id: 'pet1',
+    childId: 'c1',
+    speciesId: 'cat',
+    name: '咪咪',
+    stageIndex: 1,
+    exp: 3,
+    mood: 85,
+    lastCareDate: '2026-01-06',
+    careToday: 1,
+    createdAt: '2026-01-05T00:00:00.000Z',
+    redemptionId: 'd1'
   }
 }
 

@@ -3,6 +3,7 @@ import { useApp } from './store'
 import KidHome from './components/KidHome'
 import BadgeWall from './components/BadgeWall'
 import RewardsPage from './components/RewardsPage'
+import PetsPage from './components/PetsPage'
 import WorksGallery from './components/WorksGallery'
 import GoalsPage from './components/GoalsPage'
 import { EpicsPage } from './components/EpicsPage'
@@ -22,16 +23,17 @@ import { isAndroid, onAndroidBack } from './lib/native'
 import { useMobileLink } from './lib/mobilelink/useMobileLink'
 import { useAssistantEngine } from './lib/assistant/useAssistantEngine'
 
-type Tab = 'home' | 'timers' | 'goals' | 'epics' | 'ledger' | 'works' | 'badges' | 'rewards'
+type Tab = 'home' | 'timers' | 'goals' | 'epics' | 'ledger' | 'works' | 'badges' | 'pets' | 'rewards'
 
 const TABS: { key: Tab; label: string; icon: string }[] = [
-  { key: 'home', label: '今日打卡', icon: '🏡' },
-  { key: 'timers', label: '计时器', icon: '⏱️' },
-  { key: 'goals', label: '我的目标', icon: '🎯' },
+  { key: 'home', label: '打卡', icon: '🏡' },
+  { key: 'timers', label: '计时', icon: '⏱️' },
+  { key: 'goals', label: '目标', icon: '🎯' },
   { key: 'epics', label: '史诗', icon: '🗺️' },
-  { key: 'ledger', label: '记账本', icon: '💰' },
-  { key: 'works', label: '我的作品', icon: '🖼️' },
-  { key: 'badges', label: '勋章墙', icon: '🏅' },
+  { key: 'ledger', label: '记账', icon: '💰' },
+  { key: 'works', label: '作品', icon: '🖼️' },
+  { key: 'badges', label: '勋章', icon: '🏅' },
+  { key: 'pets', label: '养成', icon: '🐾' },
   { key: 'rewards', label: '商店', icon: '🛒' }
 ]
 
@@ -316,6 +318,7 @@ export default function App() {
         {tab === 'ledger' && <LedgerPage />}
         {tab === 'works' && <WorksGallery mode="child" />}
         {tab === 'badges' && <BadgeWall />}
+        {tab === 'pets' && <PetsPage />}
         {tab === 'rewards' && <RewardsPage />}
       </main>
 
