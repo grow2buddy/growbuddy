@@ -11,6 +11,7 @@ import LedgerEntryModal from './LedgerEntryModal'
 import WorkCheckinModal from './WorkCheckinModal'
 import AssistantKidCard from './AssistantKidCard'
 import ChildAvatar from './ChildAvatar'
+import { Icon } from './Icon'
 
 const CHEERS = [
   '每一小步，都是长大的证明 🌱',
@@ -210,7 +211,7 @@ export default function KidHome({
           <div className="section-head row">
             <div className="sec-title">
               <span className="sec-icon tone-mint" aria-hidden="true">
-                🎯
+                <Icon name="target" size={22} />
               </span>
               <div>
                 <h3>我的目标</h3>
@@ -260,7 +261,7 @@ export default function KidHome({
         <div className="section-head row">
           <div className="sec-title">
             <span className="sec-icon tone-coral" aria-hidden="true">
-              🧩
+              <Icon name="puzzle" size={22} />
             </span>
             <div>
               <h3>今天想做什么？</h3>
@@ -362,7 +363,7 @@ export default function KidHome({
           <div className="section-head row">
             <div className="sec-title">
               <span className="sec-icon tone-pink" aria-hidden="true">
-                🖼️
+                <Icon name="image" size={22} />
               </span>
               <div>
                 <h3>我的作品</h3>
@@ -401,7 +402,7 @@ export default function KidHome({
           <div className="section-head row">
             <div className="sec-title">
               <span className="sec-icon tone-sky" aria-hidden="true">
-                📺
+                <Icon name="tv" size={22} />
               </span>
               <div>
                 <h3>我的屏幕时间</h3>
@@ -435,7 +436,7 @@ export default function KidHome({
         <div className="section-head row">
           <div className="sec-title">
             <span className="sec-icon tone-sun" aria-hidden="true">
-              🏅
+              <Icon name="medal" size={22} />
             </span>
             <div>
               <h3>下一枚勋章</h3>

@@ -22,19 +22,20 @@ import { shouldShowBoard } from './lib/display'
 import { isAndroid, onAndroidBack } from './lib/native'
 import { useMobileLink } from './lib/mobilelink/useMobileLink'
 import { useAssistantEngine } from './lib/assistant/useAssistantEngine'
+import { Icon, type IconName } from './components/Icon'
 
 type Tab = 'home' | 'timers' | 'goals' | 'epics' | 'ledger' | 'works' | 'badges' | 'pets' | 'rewards'
 
-const TABS: { key: Tab; label: string; icon: string }[] = [
-  { key: 'home', label: '打卡', icon: '🏡' },
-  { key: 'timers', label: '计时', icon: '⏱️' },
-  { key: 'goals', label: '目标', icon: '🎯' },
-  { key: 'epics', label: '史诗', icon: '🗺️' },
-  { key: 'ledger', label: '记账', icon: '💰' },
-  { key: 'works', label: '作品', icon: '🖼️' },
-  { key: 'badges', label: '勋章', icon: '🏅' },
-  { key: 'pets', label: '养成', icon: '🐾' },
-  { key: 'rewards', label: '商店', icon: '🛒' }
+const TABS: { key: Tab; label: string; icon: IconName }[] = [
+  { key: 'home', label: '打卡', icon: 'home' },
+  { key: 'timers', label: '计时', icon: 'timer' },
+  { key: 'goals', label: '目标', icon: 'target' },
+  { key: 'epics', label: '史诗', icon: 'map' },
+  { key: 'ledger', label: '记账', icon: 'wallet' },
+  { key: 'works', label: '作品', icon: 'image' },
+  { key: 'badges', label: '勋章', icon: 'medal' },
+  { key: 'pets', label: '养成', icon: 'paw' },
+  { key: 'rewards', label: '商店', icon: 'cart' }
 ]
 
 export default function App() {
@@ -203,9 +204,21 @@ export default function App() {
 
   if (!ready || !data) {
     return (
-      <div className="loading-screen">
-        <div className="loading-emoji">🌱</div>
-        <p>正在给宝贝准备小花园…</p>
+      <div className="loading-screen" role="status" aria-live="polite">
+        <div className="loading-brand">
+          <div className="brand-logo big">🌱</div>
+          <p>正在给宝贝准备小花园…</p>
+        </div>
+        <div className="loading-card card">
+          <span className="skeleton skeleton-title" />
+          <span className="skeleton skeleton-line" />
+          <span className="skeleton skeleton-line short" />
+          <div className="skeleton-grid">
+            {[0, 1, 2].map((index) => (
+              <span key={index} className="skeleton skeleton-tile" />
+            ))}
+          </div>
+        </div>
       </div>
     )
   }
@@ -332,7 +345,9 @@ export default function App() {
             onClick={() => setTab(item.key)}
             aria-current={tab === item.key}
           >
-            <span className="tab-icon">{item.icon}</span>
+            <span className="tab-icon" aria-hidden="true">
+              <Icon name={item.icon} size={19} />
+            </span>
             <span className="tab-label">{item.label}</span>
           </button>
         ))}

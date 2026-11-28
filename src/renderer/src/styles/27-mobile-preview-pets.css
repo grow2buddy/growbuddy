@@ -1,0 +1,338 @@
+/* ---------- 手机端界面预览 ---------- */
+.phone-shell {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 4px;
+}
+
+.phone-frame {
+  position: relative;
+  width: 288px;
+  height: 576px;
+  padding: 9px;
+  border-radius: 38px;
+  background: linear-gradient(160deg, #2b2620, #171310);
+  box-shadow:
+    0 20px 40px rgba(64, 44, 20, 0.28),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.06);
+}
+
+.phone-notch {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 78px;
+  height: 15px;
+  border-radius: 0 0 12px 12px;
+  background: #171310;
+  z-index: 3;
+}
+
+.phone-screen {
+  height: 100%;
+  border-radius: 30px;
+  overflow: hidden;
+  background: #fffaf1;
+  display: flex;
+  flex-direction: column;
+}
+
+.phone-status {
+  display: flex;
+  justify-content: space-between;
+  padding: 9px 16px 2px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #6d5a44;
+}
+
+.phone-status-right {
+  letter-spacing: 2px;
+}
+
+.phone-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px 6px;
+}
+
+.phone-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.phone-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #ffe9c2;
+  font-size: 16px;
+  flex: none;
+}
+
+.phone-child strong {
+  display: block;
+  font-size: 12px;
+  color: #4a3928;
+}
+
+.phone-child small {
+  font-size: 9px;
+  color: #a18a6d;
+}
+
+.phone-chip {
+  transform: scale(0.78);
+  transform-origin: center;
+}
+
+.phone-body {
+  flex: 1;
+  padding: 6px 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.phone-hero {
+  background: linear-gradient(150deg, #ffe6bd, #ffd08a);
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5);
+}
+
+.phone-hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.phone-hero-head strong {
+  font-size: 13px;
+  color: #7a4b00;
+}
+
+.phone-hero-head span {
+  font-size: 11px;
+  font-weight: 800;
+  color: #8a5a00;
+  background: rgba(255, 255, 255, 0.55);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.phone-hero small {
+  display: block;
+  margin-top: 2px;
+  font-size: 9px;
+  color: #96692a;
+}
+
+.phone-progress {
+  margin-top: 8px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  overflow: hidden;
+}
+
+.phone-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff9f45, #ff7a45);
+}
+
+.phone-activities {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.phone-activity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #fff;
+  border: 2px solid #f6ecd9;
+}
+
+.phone-act-emoji {
+  font-size: 16px;
+}
+
+.phone-act-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.phone-act-text strong {
+  display: block;
+  font-size: 11px;
+  color: #4a3928;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phone-act-text small {
+  font-size: 9px;
+  color: #a18a6d;
+}
+
+.phone-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  color: #c3a883;
+  border: 2px solid #ecdec4;
+  flex: none;
+}
+
+.phone-activity.done {
+  background: #fff5e3;
+  border-color: #ffd08a;
+}
+
+.phone-activity.done .phone-check {
+  background: #7bc47f;
+  border-color: #7bc47f;
+  color: #fff;
+}
+
+.phone-empty {
+  font-size: 10px;
+  color: #a18a6d;
+  text-align: center;
+  padding: 10px 0;
+}
+
+.phone-tabbar {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 6px 10px;
+  border-top: 2px solid #f6ecd9;
+  background: #fffdf8;
+}
+
+.phone-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  flex: 1;
+  opacity: 0.5;
+}
+
+.phone-tab i {
+  font-style: normal;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.phone-tab em {
+  font-style: normal;
+  font-size: 8px;
+  color: #7d6a53;
+}
+
+.phone-tab.active {
+  opacity: 1;
+}
+
+.phone-tab.active em {
+  color: #c2691a;
+  font-weight: 800;
+}
+
+.mobile-preview-note {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .phone-frame {
+    transform: scale(0.92);
+    transform-origin: top center;
+  }
+}
+
+
+/* ============ 养成系统 ============ */
+.pets-page { display: flex; flex-direction: column; gap: 16px; }
+.pets-header { display: flex; align-items: center; gap: 14px; padding: 18px 20px; }
+.pets-header-emoji { font-size: 34px; line-height: 1; }
+.pets-header h2 { margin: 0; font-size: 22px; }
+.pets-header p { margin: 2px 0 0; color: var(--muted, #6b7280); font-size: 13px; }
+
+.pets-empty { padding: 48px 24px; text-align: center; }
+.pets-empty-emoji { font-size: 56px; display: block; margin-bottom: 12px; }
+.pets-empty h2 { margin: 0 0 8px; }
+.pets-empty p { margin: 0 auto; max-width: 420px; color: var(--muted, #6b7280); line-height: 1.6; }
+
+.pets-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 900px) { .pets-layout { grid-template-columns: 1fr; } }
+
+.pet-detail { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+.pet-stage {
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 40%, #eef5ff 0%, #f7faff 60%, #ffffff 100%);
+  border-radius: 16px; min-height: 300px; overflow: hidden;
+}
+.pet-viewer { width: 100%; height: 300px; position: relative; }
+.pet-viewer canvas { display: block; width: 100% !important; height: 100% !important; }
+.pet-viewer-fallback { display: flex; align-items: center; justify-content: center; }
+.pet-fallback-emoji {
+  font-size: 110px; line-height: 1;
+  filter: drop-shadow(0 8px 18px rgba(0,0,0,0.12));
+  animation: pet-bob 2.6s ease-in-out infinite;
+}
+@keyframes pet-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+
+.pet-info { display: flex; flex-direction: column; gap: 12px; }
+.pet-name-row { display: flex; align-items: center; gap: 10px; }
+.pet-name-row h3 { margin: 0; font-size: 22px; }
+.pet-kind-tag { font-size: 12px; padding: 2px 10px; border-radius: 999px; background: #eef2ff; color: #6366f1; }
+.pet-stage-name { margin: 0; color: var(--muted, #6b7280); font-size: 14px; }
+
+.pet-bar { display: flex; flex-direction: column; gap: 6px; }
+.pet-bar-label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted, #6b7280); }
+.pet-bar-track { height: 10px; border-radius: 999px; background: #eef0f4; overflow: hidden; }
+.pet-bar-track i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #7dd3fc, #60a5fa); transition: width 0.4s ease; }
+.pet-bar-track.mood i { background: linear-gradient(90deg, #fca5a5, #f87171); }
+
+.pet-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 4px; }
+.pet-care-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 12px; }
+.pet-care-btn span { font-size: 18px; }
+.pet-care-tip { margin: 0; font-size: 12px; color: var(--muted, #6b7280); width: 100%; }
+
+.pet-list { padding: 20px; }
+.pet-list h3 { margin: 0 0 14px; font-size: 16px; }
+.pet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.pet-card {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 14px 8px; border-radius: 14px; border: 2px solid transparent;
+  background: #f7f8fb; cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.pet-card:hover { transform: translateY(-2px); }
+.pet-card.active { border-color: #60a5fa; background: #eef5ff; }
+.pet-card-emoji { font-size: 34px; line-height: 1; }
+.pet-card strong { font-size: 14px; }
+.pet-card small { font-size: 11px; color: var(--muted, #6b7280); }
+
+.companion-shelf .shop-shelf-head p { color: var(--muted, #6b7280); }

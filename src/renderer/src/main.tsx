@@ -5,6 +5,7 @@ import App from './App'
 import { AppProvider } from './store'
 import { initNativeBridge } from './lib/native'
 import './styles.css'
+import './styles/theme.css'
 
 function reportError(source: RendererErrorReport['source'], error: unknown): void {
   const report: RendererErrorReport =
