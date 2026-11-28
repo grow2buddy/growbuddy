@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { getSpecies, stageIndexOf } from '../../lib/pets/catalog'
+import { petModelUrl } from '../../lib/pets/modelUrl'
 
 interface PetViewerProps {
   speciesId: string
@@ -76,8 +77,7 @@ export default function PetViewer({ speciesId, exp, className }: PetViewerProps)
       fillLight.position.set(-4, 2, -3)
       scene.add(fillLight)
 
-      const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '')
-      const url = `${base}/${stage.model.replace(/^\//, '')}`
+      const url = petModelUrl(stage.model)
       const loader = new GLTFLoader()
 
       loader.load(

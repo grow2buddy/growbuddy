@@ -2484,7 +2484,7 @@ export default function AssistantPanel() {
             {miCameraError && <p className="assistant-note">{miCameraError}</p>}
             {!go2rtcReady && (
               <p className="assistant-note">
-                内置 go2rtc 缺失，米家摄像头无法直连，请重新安装应用。
+                go2rtc 未就绪，米家摄像头无法直连。请检查网络后重试，或到发行版页手动下载。
               </p>
             )}
             {miCameras.length === 0 ? (

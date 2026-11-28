@@ -1229,6 +1229,39 @@ export interface MobileSnapshot {
   activeChildId: string | null
 }
 
+/** 需要按需下载的附加资源：手机安装包、adb、go2rtc 与养成物 3D 模型 */
+export type ArtifactKind = 'adb' | 'mobile-apk' | 'go2rtc' | 'pets'
+
+export type ArtifactPhase = 'resolving' | 'downloading' | 'extracting' | 'verifying' | 'done'
+
+export type ArtifactSource = 'gitee' | 'google' | 'cache' | 'local'
+
+export interface ArtifactProgress {
+  kind: ArtifactKind
+  phase: ArtifactPhase
+  received: number
+  /** 未知总大小时为 null */
+  total: number | null
+  source: ArtifactSource
+  message?: string
+}
+
+export interface ArtifactStatus {
+  adb: { ready: boolean; path?: string }
+  mobileApk: { ready: boolean; path?: string; versionName?: string }
+  go2rtc: { ready: boolean; path?: string }
+  pets: { ready: boolean; path?: string }
+  releaseUrl: string
+}
+
+export interface ArtifactEnsureResult {
+  ok: boolean
+  path?: string
+  source?: ArtifactSource
+  versionName?: string
+  error?: string
+}
+
 export interface BabyAPI {
   reportError?: (report: RendererErrorReport) => void
   loadData: () => Promise<AppData | null>
@@ -1342,6 +1375,13 @@ export interface BabyAPI {
     error?: string
     hint?: string
   }>
+  /** 按需下载的附加资源：adb 与手机安装包（仅桌面端提供） */
+  artifactsStatus?: () => Promise<ArtifactStatus>
+  artifactsEnsureAdb?: () => Promise<ArtifactEnsureResult>
+  artifactsEnsureMobileApk?: () => Promise<ArtifactEnsureResult>
+  artifactsEnsurePets?: () => Promise<ArtifactEnsureResult>
+  artifactsOpenReleasePage?: () => Promise<void>
+  onArtifactsProgress?: (callback: (progress: ArtifactProgress) => void) => () => void
   onTimer: (callback: (event: TimerEvent) => void) => () => void
   aiListProviders: () => Promise<AiProviderPublic[]>
   aiSaveProvider: (input: AiProviderInput) => Promise<{ ok: boolean; error?: string; id?: string }>
@@ -1388,7 +1428,7 @@ export interface MiCameraDevice {
 export interface MiCameraListResult {
   ok: boolean
   devices: MiCameraDevice[]
-  /** 内置 go2rtc 是否可用；缺失时米家摄像头无法直连 */
+  /** 本地 go2rtc 是否可用；缺失时米家摄像头无法直连（首次使用时按需下载） */
   go2rtc?: boolean
   error?: string
 }

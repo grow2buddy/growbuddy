@@ -7,6 +7,7 @@ import type {
   TvSetupState
 } from '../../shared/types'
 import log from '../logger'
+import { ensureAdb } from '../artifacts'
 import { castServerPort, ensureCastServer, localAddressForHost } from '../tvcast'
 import { getTvCastFirewallStatus } from '../tvcast/firewall'
 import { configureTvLink, tvLinkSnapshot } from '../tvlink'
@@ -238,7 +239,15 @@ async function runStart(
   })
 
   try {
-    if (!hasAdb()) throw new Error('没有找到 adb，请运行 npm run fetch:adb，或安装 Android SDK')
+    const ensuredAdb = await ensureAdb((progress) => {
+      if (progress.kind !== 'adb' || progress.phase !== 'downloading') return
+      addLog(
+        progress.total
+          ? `正在下载 adb ${Math.round((progress.received / progress.total) * 100)}%`
+          : `正在下载 adb ${Math.round(progress.received / 1024 / 1024)} MB`
+      )
+    })
+    if (!ensuredAdb.ok) throw new Error(ensuredAdb.error ?? 'adb 不可用')
     addLog(`adb：${resolveAdbPath() ?? ''} ${await adbVersion()}`)
 
     const serverPort = await ensureCastServer()
@@ -331,7 +340,7 @@ async function diagnose(input?: {
   items.push(
     hasAdb()
       ? { label: 'ADB 工具', ok: true, detail: `${resolveAdbPath() ?? ''} ${await adbVersion()}` }
-      : { label: 'ADB 工具', ok: false, detail: '未找到 adb；运行 npm run fetch:adb 或安装 Android SDK' }
+      : { label: 'ADB 工具', ok: false, detail: '未就绪；连接电视时会自动下载，或运行 npm run fetch:adb' }
   )
 
   items.push(

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { app } from 'electron'
 import log from '../logger'
 import {
   adbErrorHint,
@@ -49,11 +50,25 @@ function pathAdb(): string | null {
 
 let cachedAdbPath: string | null | undefined
 
+/** 下载完成后需要让缓存失效，重新按新目录查找。 */
+export function invalidateAdbPathCache(): void {
+  cachedAdbPath = undefined
+}
+
+function downloadedAdbPath(): string | null {
+  try {
+    return join(app.getPath('userData'), 'artifacts', 'adb', binaryName())
+  } catch {
+    return null
+  }
+}
+
 export function resolveAdbPath(): string | null {
   if (cachedAdbPath !== undefined) return cachedAdbPath
   const resourcesPath = (process as unknown as { resourcesPath?: string }).resourcesPath
   const candidates = [
     ...(resourcesPath ? [join(resourcesPath, 'adb', binaryName())] : []),
+    downloadedAdbPath(),
     join(process.cwd(), 'resources', 'adb', binaryName()),
     join(__dirname, '../../../resources/adb', binaryName()),
     ...sdkAdbPath(),
@@ -73,7 +88,7 @@ function run(args: string[], timeoutMs = 20_000): Promise<AdbResult> {
     return Promise.resolve({
       code: -1,
       stdout: '',
-      stderr: '没有找到 adb，请运行 npm run fetch:adb，或安装 Android SDK'
+      stderr: '没有找到 adb，请在设置页点击「下载 adb」，或运行 npm run fetch:adb'
     })
   }
   return new Promise((resolve) => {
@@ -106,6 +121,8 @@ export async function ensureAdbServer(): Promise<void> {
     startServerPromise = run(['start-server'], 20_000).then((result) => {
       if (result.code !== 0) {
         log.warn('adb start-server failed', result.stderr.trim())
+        // adb 还没下载下来时启动会失败，允许下载完成后重试
+        startServerPromise = null
       }
     })
   }

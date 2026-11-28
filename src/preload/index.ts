@@ -5,6 +5,9 @@ import type {
   AiProviderInput,
   AiProviderPublic,
   AppData,
+  ArtifactEnsureResult,
+  ArtifactProgress,
+  ArtifactStatus,
   AssistantDigestScope,
   AssistantReminderEvent,
   BabyAPI,
@@ -177,6 +180,20 @@ const api: BabyAPI = {
       error?: string
       hint?: string
     }>,
+  artifactsStatus: () => ipcRenderer.invoke('artifacts:status') as Promise<ArtifactStatus>,
+  artifactsEnsureAdb: () =>
+    ipcRenderer.invoke('artifacts:ensure-adb') as Promise<ArtifactEnsureResult>,
+  artifactsEnsureMobileApk: () =>
+    ipcRenderer.invoke('artifacts:ensure-mobile-apk') as Promise<ArtifactEnsureResult>,
+  artifactsEnsurePets: () =>
+    ipcRenderer.invoke('artifacts:ensure-pets') as Promise<ArtifactEnsureResult>,
+  artifactsOpenReleasePage: () => ipcRenderer.invoke('artifacts:open-release-page') as Promise<void>,
+  onArtifactsProgress: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: ArtifactProgress) =>
+      callback(progress)
+    ipcRenderer.on('artifacts:progress', listener)
+    return () => ipcRenderer.removeListener('artifacts:progress', listener)
+  },
   onTvSetupState: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, state: TvSetupState) => callback(state)
     ipcRenderer.on('tvsetup:state', listener)

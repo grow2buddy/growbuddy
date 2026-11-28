@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { ipcMain } from 'electron'
+import { ensureAdb, ensureMobileApk } from '../artifacts'
 import {
   connect,
   deviceProps,
@@ -63,6 +62,7 @@ function runShell(
 }
 
 async function list(): Promise<{ adb: boolean; devices: AdbMobileDevice[] }> {
+  if (!resolveAdbPath()) return { adb: false, devices: [] }
   await ensureAdbServer()
   const adb = resolveAdbPath()
   if (!adb) return { adb: false, devices: [] }
@@ -97,9 +97,12 @@ async function list(): Promise<{ adb: boolean; devices: AdbMobileDevice[] }> {
 async function connectWireless(
   usbSerial: string
 ): Promise<{ ok: boolean; serial?: string; error?: string }> {
-  await ensureAdbServer()
+  await ensureAdb()
   const adb = resolveAdbPath()
-  if (!adb) return { ok: false, error: '没有找到 adb，请运行 npm run fetch:adb 或安装 Android SDK' }
+  if (!adb) {
+    return { ok: false, error: 'adb 下载失败，请检查网络后重试，或运行 npm run fetch:adb' }
+  }
+  await ensureAdbServer()
 
   await runShell(adb, ['-s', usbSerial, 'tcpip', String(ADB_PORT)], 10_000)
 
@@ -144,9 +147,11 @@ async function connectAddress(
   if (!Number.isFinite(port) || port <= 0 || port > 65535) {
     return { ok: false, error: '端口不正确，应为 1~65535' }
   }
-  await ensureAdbServer()
+  await ensureAdb()
   const adb = resolveAdbPath()
-  if (!adb) return { ok: false, error: '没有找到 adb，请运行 npm run fetch:adb 或安装 Android SDK' }
+  if (!adb) {
+    return { ok: false, error: 'adb 下载失败，请检查网络后重试，或运行 npm run fetch:adb' }
+  }
 
   const serial = `${match[1]}:${port}`
   const result = await connect(match[1], port)
@@ -201,9 +206,11 @@ async function pairAddress(
   if (!/^\d{6}$/.test(pairCode)) {
     return { ok: false, error: '配对码是手机弹窗里的 6 位数字' }
   }
-  await ensureAdbServer()
+  await ensureAdb()
   const adb = resolveAdbPath()
-  if (!adb) return { ok: false, error: '没有找到 adb，请运行 npm run fetch:adb 或安装 Android SDK' }
+  if (!adb) {
+    return { ok: false, error: 'adb 下载失败，请检查网络后重试，或运行 npm run fetch:adb' }
+  }
 
   const before = new Set((await listDevices().catch(() => [])).map((device) => device.serial))
   const result = await runShell(adb, ['pair', `${match[1]}:${port}`, pairCode], 30_000)
@@ -229,27 +236,15 @@ async function pairAddress(
   return { ok: true }
 }
 
-function findApkPath(): string | null {
-  const resourcesRoot = (process as unknown as { resourcesPath?: string }).resourcesPath
-  const candidates = [
-    ...(resourcesRoot ? [join(resourcesRoot, 'mobile', 'GrowBuddyMobile.apk')] : []),
-    join(process.cwd(), 'resources', 'mobile', 'GrowBuddyMobile.apk'),
-    join(process.cwd(), 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk')
-  ]
-  return candidates.find((path) => existsSync(path)) ?? null
-}
-
 async function install(
   serial: string
 ): Promise<{ ok: boolean; installedVersion?: string; error?: string; hint?: string }> {
-  const apkPath = findApkPath()
-  if (!apkPath) {
-    return {
-      ok: false,
-      error: '没有找到手机安装包；请先运行 npm run android:apk 或 npm run android:install:wireless'
-    }
+  await ensureAdb()
+  const ensured = await ensureMobileApk()
+  if (!ensured.ok || !ensured.path) {
+    return { ok: false, error: ensured.error ?? '手机安装包不可用，请稍后重试' }
   }
-  const result = await installApk(serial, apkPath)
+  const result = await installApk(serial, ensured.path)
   if (!result.ok) {
     const code = result.code ?? ''
     const phoneHint =
@@ -289,4 +284,3 @@ export function registerMobileAdbIpc(): void {
 }
 
 export const MOBILE_PACKAGE_NAME = MOBILE_PACKAGE
-export const MOBILE_APK_CANDIDATES = findApkPath()
