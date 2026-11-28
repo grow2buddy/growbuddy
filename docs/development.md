@@ -35,6 +35,7 @@ npm install
 | `npm run icons` | 根据 SVG 重新生成全部图标尺寸与 ico |
 | `npm run demo:assets` | 驱动真实界面截图并生成 `docs/assets/demo/` 演示 GIF / MP4（需先 build、有图形会话） |
 | `npm run demo:epic` | 只生成三部史诗的 18 段关卡演示，写入 `docs/assets/demo/epic-*`；可用 `-- --only=epic-star-moon` 单独重录（需先 build、有图形会话） |
+| `npm run demo:pets` | 只生成养成小屋的 4 段演示，写入 `docs/assets/demo/pets-*`；可用 `-- --only=pets-care` 单独重录（需先 build、有图形会话） |
 | `npm run fetch:ffmpeg` | 下载内置 ffmpeg 到 `resources/ffmpeg`（已存在则跳过） |
 | `npm run build:tvweb` | 构建电视端 Web 界面到 `resources/tv-web` |
 | `npm run dev:tvweb` | 单独调试电视端 Web：<http://localhost:5181>（数据代理到 18760） |
@@ -103,7 +104,7 @@ src/
       styles.css         设计系统与全部界面样式
 e2e/                      Electron 端到端 UI 测试与 fixtures
 docs/                    项目文档
-docs/assets/demo/         README 与史诗文档的演示 GIF / MP4（含 epic-* 18 段关卡演示）
+docs/assets/demo/         README 与史诗文档的演示 GIF / MP4（含 epic-* 18 段关卡演示、pets-* 4 段养成演示）
 resources/ffmpeg/        内置 ffmpeg
 resources/go2rtc/        内置 go2rtc
 resources/adb/           内置 adb（`npm run fetch:adb`）
