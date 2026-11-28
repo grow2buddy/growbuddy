@@ -62,6 +62,9 @@ const EPIC_SCENES = [
   'epic-python-project'
 ]
 
+/** 养成小屋 4 段演示；使用 `npm run demo:pets` 单独生成 */
+const PETS_SCENES = ['pets-adopt', 'pets-levelup', 'pets-care', 'pets-showcase']
+
 function resolveFfmpeg() {
   const bundled = join(ROOT, 'resources', 'ffmpeg', 'ffmpeg.exe')
   return existsSync(bundled) ? bundled : 'ffmpeg'
@@ -589,6 +592,103 @@ async function buildSeedData(recordingSize, artSize) {
   return fixture
 }
 
+/**
+ * 养成小屋演示种子：两只已有植物（卷心菜结球期、小麦成熟）与一只即将升级的小猫，
+ * 并补足勋章，方便现场在「商店 → 养成小屋」领养小狗。
+ */
+function buildPetsSeedData(base) {
+  const today = todayKey()
+  const now = new Date().toISOString()
+  const companion = (id, speciesId, name, cost) => ({
+    id,
+    childId: 'c1',
+    reward: `领养${name}`,
+    cost,
+    date: today,
+    at: now,
+    type: 'companion',
+    speciesId,
+    used: true,
+    usedAt: now
+  })
+  base.redemptions = [
+    ...base.redemptions,
+    companion('redeem_demo_cabbage', 'cabbage', '卷心菜', 3),
+    companion('redeem_demo_wheat', 'wheat', '小麦', 3),
+    companion('redeem_demo_cat', 'cat', '小猫', 5)
+  ]
+  // 补录一次勋章调整，保证领养后仍有余额
+  base.medalAdjustments = [
+    ...base.medalAdjustments,
+    {
+      id: 'ma_demo_pets',
+      childId: 'c1',
+      amount: 20,
+      reason: '补录打卡勋章',
+      at: now,
+      by: 'parent'
+    }
+  ]
+  // 预置今天的「阅读达人」，避免打卡时弹出新勋章盖住养成物升级提示
+  base.awards = [
+    ...base.awards,
+    {
+      id: 'w_demo_pets_today',
+      childId: 'c1',
+      ruleId: 'rule_read',
+      date: today,
+      at: now,
+      level: 1,
+      medals: 0
+    }
+  ]
+  base.pets = [
+    {
+      id: 'pet_demo_cabbage',
+      childId: 'c1',
+      speciesId: 'cabbage',
+      name: '小卷',
+      stageIndex: 2,
+      exp: 16,
+      mood: 72,
+      lastCareDate: today,
+      careToday: 0,
+      createdAt: now,
+      redemptionId: 'redeem_demo_cabbage'
+    },
+    {
+      id: 'pet_demo_wheat',
+      childId: 'c1',
+      speciesId: 'wheat',
+      name: '麦穗',
+      stageIndex: 3,
+      exp: 30,
+      mood: 88,
+      lastCareDate: today,
+      careToday: 2,
+      createdAt: now,
+      redemptionId: 'redeem_demo_wheat'
+    },
+    {
+      id: 'pet_demo_cat',
+      childId: 'c1',
+      speciesId: 'cat',
+      name: '黑豆',
+      stageIndex: 1,
+      exp: 19,
+      mood: 65,
+      lastCareDate: today,
+      careToday: 1,
+      createdAt: now,
+      redemptionId: 'redeem_demo_cat'
+    }
+  ]
+  // 直接进入孩子端首页，不放大屏轮播
+  base.settings = { ...base.settings, display: { ...base.settings.display, enabled: false } }
+  base.activeChildId = 'c1'
+  return base
+}
+
 /** 从内容包源码中按顺序读取关卡 id / 标题 / emoji，避免脚本里再维护一份关卡表 */
 async function readPackStages(file, prefix) {
   const text = await readFile(join(ROOT, file), 'utf8')
@@ -1046,8 +1146,139 @@ async function mainEpic() {
   console.log(`[demo] 史诗演示已输出到 ${OUT_DIR}`)
 }
 
+async function mainPets() {
+  if (!existsSync(join(ROOT, 'out', 'main', 'index.js'))) {
+    throw new Error('缺少 out/main/index.js，请先执行 npm run build')
+  }
+  await mkdir(OUT_DIR, { recursive: true })
+  const onlyArg = process.argv.find((item) => item.startsWith('--only='))
+  const only = onlyArg ? onlyArg.slice('--only='.length).split(',') : null
+  const recorded = new Set()
+
+  const userDataDir = await mkdtemp(join(tmpdir(), 'gb-pets-demo-'))
+  const framesRoot = join(userDataDir, 'frames')
+  const scenes = {}
+  for (const name of PETS_SCENES) {
+    scenes[name] = join(framesRoot, name)
+    await mkdir(scenes[name], { recursive: true })
+  }
+
+  const durations = {}
+  let app = null
+  try {
+    const seed = buildPetsSeedData(await buildSeedData(0, 0))
+    await writeFile(join(userDataDir, 'data.json'), JSON.stringify(seed), 'utf8')
+
+    app = await _electron.launch({
+      args: [join(ROOT, 'out', 'main', 'index.js')],
+      env: {
+        ...process.env,
+        BKHZD_USER_DATA: userDataDir,
+        BKHZD_DEMO_CAPTURE: '1',
+        ELECTRON_DISABLE_SECURITY_WARNINGS: '1'
+      }
+    })
+    const page = await app.firstWindow()
+    await page.waitForLoadState('domcontentloaded')
+    await page.bringToFront().catch(() => undefined)
+    page.on('pageerror', (error) => console.log('[demo] 页面错误：', error.message))
+
+    const recordScene = async (name, actions) => {
+      if (only && !only.includes(name)) return
+      console.log(`[demo] 录制 ${name}`)
+      const capture = startCapture(page, scenes[name])
+      try {
+        await actions()
+      } finally {
+        durations[name] = await capture.stop()
+        recorded.add(name)
+      }
+    }
+
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await waitForHome(page)
+    await page.waitForTimeout(800)
+
+    // 场景一：商店 → 养成小屋 → 用勋章领养小狗
+    await clickTab(page, 'rewards')
+    await recordScene('pets-adopt', async () => {
+      await page.waitForTimeout(600)
+      await page.locator('.companion-shelf').scrollIntoViewIfNeeded().catch(() => undefined)
+      await page.waitForTimeout(1100)
+      const adopt = page.getByTestId('adopt-dog')
+      await adopt.scrollIntoViewIfNeeded().catch(() => undefined)
+      await page.waitForTimeout(700)
+      await adopt.click()
+      await page.waitForTimeout(1500)
+      await page.locator('.shop-history').scrollIntoViewIfNeeded().catch(() => undefined)
+      await page.waitForTimeout(1600)
+    })
+
+    // 场景二：打卡 → 升级提示 → 养成页看到小猫从少年长成成年
+    await clickTab(page, 'home')
+    await recordScene('pets-levelup', async () => {
+      await page.waitForTimeout(600)
+      await page.getByTestId('task-act_read').click()
+      await page.waitForTimeout(1500)
+      await dismissCelebration(page)
+      await page.waitForTimeout(500)
+      await page.getByTestId('tab-pets').click()
+      await page.waitForTimeout(900)
+      const catCard = page.locator('.pet-card').filter({ hasText: '黑豆' }).first()
+      if (await catCard.isVisible().catch(() => false)) {
+        await catCard.click()
+        await page.waitForTimeout(2200)
+      } else {
+        await page.waitForTimeout(1200)
+      }
+    })
+
+    // 场景三：照顾小猫（满级只加心情），用满每日 3 次后按钮置灰
+    await recordScene('pets-care', async () => {
+      await page.waitForTimeout(900)
+      const feed = page.getByRole('button', { name: '喂食' }).first()
+      if (await feed.isVisible().catch(() => false)) {
+        await feed.click()
+        await page.waitForTimeout(1200)
+      }
+      const water = page.getByRole('button', { name: '浇水' }).first()
+      if (await water.isVisible().catch(() => false)) {
+        await water.click()
+        await page.waitForTimeout(1400)
+      }
+      await page.waitForTimeout(1200)
+    })
+
+    // 场景四：逐个切换养成物，看不同模型、阶段与动画
+    await recordScene('pets-showcase', async () => {
+      for (const label of ['小卷', '麦穗', '黑豆', '小狗']) {
+        const card = page.locator('.pet-card').filter({ hasText: label }).first()
+        if (!(await card.isVisible().catch(() => false))) continue
+        await card.click()
+        await page.waitForTimeout(2400)
+      }
+      await page.waitForTimeout(700)
+    })
+  } finally {
+    if (app) await app.close().catch(() => undefined)
+  }
+
+  for (const name of PETS_SCENES) {
+    if (!recorded.has(name)) continue
+    const result = await encodeScene(scenes[name], name, durations[name] ?? 1)
+    console.log(
+      `[demo] ${name}.gif ${(result.gifSize / 1024).toFixed(0)} KB · ${name}.mp4 ${(
+        result.mp4Size / 1024
+      ).toFixed(0)} KB（${result.count} 帧 / ${result.fps}fps）`
+    )
+  }
+  await rm(userDataDir, { recursive: true, force: true }).catch(() => undefined)
+  console.log(`[demo] 养成小屋演示已输出到 ${OUT_DIR}`)
+}
+
 async function main() {
   if (process.argv.includes('--epic')) return mainEpic()
+  if (process.argv.includes('--pets')) return mainPets()
   return mainFeatures()
 }
 
@@ -1534,3 +1765,5 @@ main().catch((error) => {
   console.error('[demo] 请确认已 npm run build，并在有图形会话的 Windows 桌面运行 npm run demo:assets。')
   process.exitCode = 1
 })
+
+
