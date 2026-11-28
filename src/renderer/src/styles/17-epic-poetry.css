@@ -1,0 +1,376 @@
+/* ---------- groupBoard 分组 ---------- */
+
+.group-board {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.group-board-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.group-board-group {
+  background: rgba(255, 255, 255, 0.7);
+  border: 2px dashed rgba(120, 100, 76, 0.25);
+  border-radius: 18px;
+  padding: 14px;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.group-board-group.is-shaking {
+  animation: shakeError 0.4s ease;
+  border-color: var(--coral);
+  background: var(--coral-soft);
+}
+
+.group-board-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--ink);
+  padding-bottom: 6px;
+  border-bottom: 1px dashed rgba(120, 100, 76, 0.2);
+}
+
+.group-board-group-emoji {
+  font-size: 20px;
+}
+
+.group-board-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.group-board-tray {
+  background: rgba(255, 255, 255, 0.6);
+  border: 2px solid rgba(120, 100, 76, 0.15);
+  border-radius: 18px;
+  padding: 14px;
+}
+
+.group-board-tray-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  margin-bottom: 10px;
+}
+
+.group-board-tray-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.group-board-card {
+  background: #fff;
+  border: 2px solid rgba(120, 100, 76, 0.2);
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  user-select: none;
+}
+
+.group-board-card:hover {
+  border-color: var(--sky);
+  transform: translateY(-1px);
+}
+
+.group-board-card.is-selected {
+  border-color: var(--sky);
+  background: var(--sky-soft);
+  box-shadow: 0 4px 12px rgba(90, 169, 255, 0.25);
+}
+
+.group-board-card.is-placed {
+  background: var(--mint-soft);
+  border-color: var(--mint);
+  font-size: 13px;
+  padding: 6px 10px;
+}
+
+.group-board-hint {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+@keyframes shakeError {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+/* ============ 诗人卡册 ============ */
+
+.poet-album {
+  padding: 16px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(140, 59, 46, 0.12);
+  box-shadow: 0 10px 24px rgba(84, 62, 40, 0.08);
+}
+
+.poet-album-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.poet-album-head strong {
+  display: block;
+  color: #3b3227;
+  font-size: 15px;
+}
+
+.poet-album-head span {
+  font-size: 12px;
+  color: #8a7a64;
+}
+
+.poet-album-count {
+  white-space: nowrap;
+}
+
+.poet-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.poet-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px dashed rgba(120, 100, 76, 0.28);
+  background: #f2efe7;
+  color: #9a8a76;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.poet-card.is-unlocked {
+  border-style: solid;
+  border-color: rgba(140, 59, 46, 0.24);
+  background: linear-gradient(160deg, #fffdf6, #f3ead8);
+  color: #3b3227;
+}
+
+.poet-card.is-unlocked:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 20px rgba(84, 62, 40, 0.12);
+}
+
+.poet-card.is-complete {
+  border-color: rgba(63, 111, 99, 0.55);
+  background: linear-gradient(160deg, #f0f7f2, #dcebe2);
+}
+
+.poet-card-avatar {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(140, 59, 46, 0.14);
+  filter: grayscale(0.2);
+}
+
+.poet-card:not(.is-unlocked) .poet-card-avatar {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.poet-card-body {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.poet-card-body strong {
+  font-size: 14px;
+}
+
+.poet-card-body > span {
+  font-size: 11px;
+  color: #8a7a64;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.poet-card-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(120, 100, 76, 0.16);
+  overflow: hidden;
+}
+
+.poet-card-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #d9a441, #8c3b2e);
+  transition: width 0.3s ease;
+}
+
+.poet-card-body em {
+  font-style: normal;
+  font-size: 11px;
+  color: #8a7a64;
+}
+
+.poet-set-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  color: #8a7a64;
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px dashed rgba(120, 100, 76, 0.3);
+}
+
+.poet-set-badge.is-complete {
+  color: #3f6f63;
+  border-style: solid;
+  border-color: rgba(63, 111, 99, 0.45);
+  background: rgba(240, 247, 242, 0.95);
+}
+
+/* ============ 亲子任务 · 讲给家人听 ============ */
+
+.epic-tell-note {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: #8a7a64;
+}
+
+.epic-tell-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.epic-tell-task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #fffdf7;
+  border: 1px solid rgba(140, 59, 46, 0.16);
+}
+
+.epic-tell-emoji {
+  font-size: 22px;
+}
+
+.epic-tell-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.epic-tell-body strong {
+  color: #3b3227;
+  font-size: 14px;
+}
+
+.epic-tell-body span {
+  font-size: 11px;
+  color: #8a7a64;
+}
+
+.epic-tell-hint {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: #6c3a2c;
+  background: rgba(255, 246, 222, 0.9);
+  border: 1px dashed rgba(140, 59, 46, 0.28);
+}
+
+.epic-tell-hint.is-confirmed {
+  color: #3f6f63;
+  background: rgba(240, 247, 242, 0.95);
+  border-style: solid;
+  border-color: rgba(63, 111, 99, 0.4);
+}
+
+/* ============ 关卡操作手感 ============ */
+
+.assemble-slot.is-over,
+.sort-slot.is-over,
+.build-cell.is-over {
+  border-color: rgba(217, 164, 65, 0.9);
+  background: rgba(217, 164, 65, 0.16);
+  box-shadow: 0 0 0 3px rgba(217, 164, 65, 0.18);
+}
+
+.piece-chip[draggable='true'],
+.group-board-card[draggable='true'] {
+  cursor: grab;
+}
+
+.piece-chip[draggable='true']:active,
+.group-board-card[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.match-card.is-done,
+.match-card[aria-disabled='true'] {
+  cursor: default;
+}
+
+.sim-control small {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #8a7a64;
+}
+
+.rhythm-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.art-canvas {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.art-canvas:active {
+  cursor: crosshair;
+}
+

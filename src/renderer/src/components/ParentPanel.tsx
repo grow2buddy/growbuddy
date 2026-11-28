@@ -109,6 +109,7 @@ import CameraCapture from './CameraCapture'
 import ChildAvatar from './ChildAvatar'
 import DevicesPage from './DevicesPage'
 import GrowthPage from './GrowthPage'
+import { Icon, type IconName } from './Icon'
 
 type PanelTab =
   | 'assistant'
@@ -127,34 +128,34 @@ type PanelTab =
   | 'medals'
   | 'settings'
 
-const TABS: { key: PanelTab; label: string; icon: string }[] = [
-  { key: 'assistant', label: '小芽助手', icon: '🌱' },
-  { key: 'daily', label: '今日动态', icon: '📰' },
-  { key: 'checkin', label: '打卡管理', icon: '✅' },
-  { key: 'timers', label: '计时器', icon: '⏱️' },
-  { key: 'devices', label: '设备', icon: '🛰️' },
-  { key: 'children', label: '孩子档案', icon: '🧒' },
-  { key: 'growth', label: '成长档案', icon: '📖' },
-  { key: 'activities', label: '打卡项目', icon: '🎯' },
-  { key: 'goals', label: '目标管理', icon: '🏁' },
-  { key: 'ledger', label: '记账本', icon: '💰' },
-  { key: 'works', label: '作品集', icon: '🖼️' },
-  { key: 'badges', label: '勋章规则', icon: '🏅' },
-  { key: 'rewards', label: '奖励库', icon: '🎁' },
-  { key: 'medals', label: '勋章调整', icon: '🪙' },
-  { key: 'settings', label: '设置', icon: '⚙️' }
+const TABS: { key: PanelTab; label: string; icon: IconName }[] = [
+  { key: 'assistant', label: '小芽助手', icon: 'sprout' },
+  { key: 'daily', label: '今日动态', icon: 'news' },
+  { key: 'checkin', label: '打卡管理', icon: 'checkCircle' },
+  { key: 'timers', label: '计时器', icon: 'timer' },
+  { key: 'devices', label: '设备', icon: 'router' },
+  { key: 'children', label: '孩子档案', icon: 'child' },
+  { key: 'growth', label: '成长档案', icon: 'book' },
+  { key: 'activities', label: '打卡项目', icon: 'target' },
+  { key: 'goals', label: '目标管理', icon: 'flag' },
+  { key: 'ledger', label: '记账本', icon: 'wallet' },
+  { key: 'works', label: '作品集', icon: 'image' },
+  { key: 'badges', label: '勋章规则', icon: 'medal' },
+  { key: 'rewards', label: '奖励库', icon: 'gift' },
+  { key: 'medals', label: '勋章调整', icon: 'coin' },
+  { key: 'settings', label: '设置', icon: 'settings' }
 ]
 
 type SettingsGroup = 'basic' | 'checkin' | 'display' | 'smart' | 'mobile' | 'epic' | 'about'
 
-const SETTINGS_GROUPS: { key: SettingsGroup; label: string; icon: string; desc: string }[] = [
-  { key: 'basic', label: '常用与安全', icon: '🔐', desc: '家长 PIN 与开机自启' },
-  { key: 'checkin', label: '打卡与兑换', icon: '✅', desc: '孩子端可用时段' },
-  { key: 'display', label: '成长看板', icon: '🖥️', desc: '自动展示与节假日' },
-  { key: 'smart', label: '智能家居', icon: '🏠', desc: '音箱、摄像头与电视投屏' },
-  { key: 'mobile', label: '手机与平板', icon: '📱', desc: '同步配对、调试安装与界面预览' },
-  { key: 'epic', label: '史诗探险', icon: '🎢', desc: '单独重置史诗进度' },
-  { key: 'about', label: '数据与关于', icon: '💾', desc: '本地数据与版本信息' }
+const SETTINGS_GROUPS: { key: SettingsGroup; label: string; icon: IconName; desc: string }[] = [
+  { key: 'basic', label: '常用与安全', icon: 'lock', desc: '家长 PIN 与开机自启' },
+  { key: 'checkin', label: '打卡与兑换', icon: 'checkCircle', desc: '孩子端可用时段' },
+  { key: 'display', label: '成长看板', icon: 'monitor', desc: '自动展示与节假日' },
+  { key: 'smart', label: '智能家居', icon: 'home', desc: '音箱、摄像头与电视投屏' },
+  { key: 'mobile', label: '手机与平板', icon: 'phone', desc: '同步配对、调试安装与界面预览' },
+  { key: 'epic', label: '史诗探险', icon: 'compass', desc: '单独重置史诗进度' },
+  { key: 'about', label: '数据与关于', icon: 'database', desc: '本地数据与版本信息' }
 ]
 
 const SETTINGS_SEARCH_INDEX: {
@@ -1474,7 +1475,7 @@ export default function ParentPanel({
             className={`panel-tab ${tab === item.key ? 'active' : ''}`}
             onClick={() => setTab(item.key)}
           >
-            <span>{item.icon}</span>
+            <Icon name={item.icon} size={16} />
             {item.label}
           </button>
         ))}
@@ -3190,7 +3191,7 @@ export default function ParentPanel({
                         }}
                       >
                         <span className="settings-nav-icon" aria-hidden="true">
-                          {group.icon}
+                          <Icon name={group.icon} size={18} />
                         </span>
                         <span className="settings-nav-text">
                           <strong>{group.label}</strong>

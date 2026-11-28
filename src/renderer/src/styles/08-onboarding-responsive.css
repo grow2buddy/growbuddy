@@ -1,0 +1,206 @@
+/* ---------- onboarding / loading ---------- */
+.onboarding {
+  position: relative;
+  z-index: 1;
+  min-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 30px 20px 60px;
+}
+
+.onboarding-brand {
+  text-align: center;
+}
+
+.onboarding-brand h1 {
+  font-size: 32px;
+  margin-top: 10px;
+}
+
+.onboarding-brand p {
+  font-size: 13px;
+  color: var(--ink-soft);
+  letter-spacing: 1.5px;
+  margin-top: 4px;
+}
+
+.onboarding-card {
+  width: min(520px, 92vw);
+  padding: 30px 32px;
+}
+
+.onboarding-card h2 {
+  font-size: 23px;
+}
+
+.onboarding-sub {
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin: 4px 0 20px;
+}
+
+.onboarding-hint {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+
+.loading-screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--ink-soft);
+}
+
+.loading-emoji {
+  font-size: 46px;
+  animation: floaty 2s ease-in-out infinite;
+}
+
+/* ---------- responsive ---------- */
+@media (max-width: 1100px) {
+  .tabbar {
+    gap: 3px;
+    padding: 6px;
+  }
+
+  .tab-item {
+    padding: 10px 14px;
+    font-size: 12.5px;
+  }
+}
+
+@media (max-width: 900px) {
+  .app-shell {
+    padding:
+      calc(18px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right))
+      calc(110px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));
+  }
+
+  .tab-item {
+    padding: 9px 11px;
+    font-size: 12px;
+    gap: 5px;
+  }
+
+  .tab-icon {
+    font-size: 16px;
+  }
+
+  .hero {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 24px;
+  }
+
+  .ring-wrap {
+    align-self: center;
+  }
+
+  .balance-card {
+    flex-direction: column;
+  }
+
+  .balance-side {
+    padding-left: 0;
+    padding-top: 16px;
+    border-left: none;
+    border-top: 2px dashed rgba(22, 138, 114, 0.2);
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .panel-head,
+  .panel-tabs,
+  .panel-body {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .tab-item {
+    padding: 9px 15px;
+    font-size: 12.5px;
+  }
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    gap: 10px;
+  }
+
+  .tabbar {
+    gap: 4px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+
+  .tab-item {
+    padding: 10px 14px;
+  }
+
+  .tab-label {
+    display: none;
+  }
+
+  .tab-icon {
+    font-size: 20px;
+  }
+
+  .app-shell {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+
+  .child-switch {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .parent-entry {
+    margin-left: auto;
+  }
+
+  .badge-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+
+  .badge-medal {
+    width: 70px;
+    height: 70px;
+  }
+
+  .badge-emoji {
+    font-size: 34px;
+  }
+
+  .balance-side {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px 10px;
+  }
+
+  .balance-side .btn {
+    width: 100%;
+  }
+
+  .celebration-card h2 {
+    font-size: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+

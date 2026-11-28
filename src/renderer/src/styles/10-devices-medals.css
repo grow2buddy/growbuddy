@@ -1,0 +1,376 @@
+/* ---------- mi speaker ---------- */
+.mi-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #8a7a66;
+  white-space: nowrap;
+}
+
+.mi-status i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c9bda9;
+}
+
+.mi-status.ok {
+  color: #2f8f5b;
+}
+
+.mi-status.ok i {
+  background: #35b16f;
+}
+
+.mi-status.pending {
+  color: #b07a18;
+}
+
+.mi-status.pending i {
+  background: #e0a83a;
+}
+
+.mi-time-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 0 16px 17px;
+}
+
+.mi-error {
+  color: #c2503f;
+  font-weight: 600;
+}
+
+/* ---------- screen time vouchers ---------- */
+.idea-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.idea-emoji {
+  font-size: 17px;
+}
+
+.idea-label small {
+  font-size: 11px;
+  color: #2f6fb0;
+  font-weight: 700;
+  background: #e6f1ff;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.screen-pill {
+  background: #e6f1ff;
+  color: #2f6fb0;
+}
+
+.voucher-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.voucher-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 20px;
+  background: linear-gradient(130deg, #eef7ff, #e3f1ff);
+  border: 2px dashed #b9d8f7;
+}
+
+.voucher-emoji {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 27px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 5px 12px rgba(59, 51, 85, 0.08);
+}
+
+.voucher-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.voucher-body strong {
+  font-size: 16px;
+}
+
+.voucher-body p {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.voucher-body p em {
+  font-style: normal;
+  font-size: 24px;
+  font-family: var(--font-display);
+  color: #2f6fb0;
+}
+
+.voucher-body span {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+
+.voucher-stamp {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #2f6fb0;
+  background: #fff;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.history-status {
+  font-size: 10.5px;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 2px 8px;
+  margin-left: 8px;
+  vertical-align: 2px;
+}
+
+.history-status.pending {
+  color: #9b6f00;
+  background: #fff1c9;
+}
+
+.history-status.done {
+  color: #168a72;
+  background: #e2f8f0;
+}
+
+.history-use {
+  border: none;
+  background: #e2f8f0;
+  color: #168a72;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.history-use:hover {
+  background: #cdf2e5;
+}
+
+.stat-plus {
+  color: #168a72 !important;
+}
+
+.stat-minus {
+  color: #c96a5e !important;
+}
+
+/* ---------- medal adjustments ---------- */
+.balance-pill {
+  font-size: 12px;
+  font-weight: 800;
+  color: #168a72;
+  background: #e2f8f0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+
+.medal-adjust-card {
+  border: 2px solid #f4ead9;
+  border-radius: 18px;
+  padding: 16px 18px;
+  background: #fffcf6;
+  margin-bottom: 20px;
+}
+
+.adjust-mode {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #f3ece0;
+  margin-bottom: 14px;
+}
+
+.adjust-mode-btn {
+  border: none;
+  background: transparent;
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.adjust-mode-btn.active.minus {
+  background: #ffe3d9;
+  color: #b4543f;
+}
+
+.adjust-mode-btn.active.plus {
+  background: #d8f7ef;
+  color: #168a72;
+}
+
+.adjust-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.adjust-form .form-field {
+  margin-bottom: 0;
+}
+
+.adjust-form .form-field:not(.small-field) {
+  flex: 1;
+  min-width: 220px;
+}
+
+.adjust-form .small-field {
+  width: 110px;
+}
+
+.adjust-log-title {
+  font-size: 15px;
+  margin: 4px 0 10px;
+}
+
+.adjust-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adjust-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 2px solid #f4ead9;
+  background: #fff;
+}
+
+.adjust-amount {
+  min-width: 52px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.adjust-amount.plus {
+  background: #d8f7ef;
+  color: #168a72;
+}
+
+.adjust-amount.minus {
+  background: #ffe3d9;
+  color: #b4543f;
+}
+
+.adjust-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.adjust-body strong {
+  font-size: 13.5px;
+}
+
+.adjust-body span {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+
+.adjust-child {
+  font-size: 20px;
+}
+
+/* ---------- child-facing medal log ---------- */
+.medal-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.medal-log-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 2px solid #f4ead9;
+  background: #fff;
+}
+
+.medal-log-item.minus {
+  background: #fbfaf7;
+}
+
+.medal-log-icon {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  border-radius: 12px;
+  background: #fff7e9;
+}
+
+.medal-log-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.medal-log-body strong {
+  font-size: 13.5px;
+}
+
+.medal-log-body span {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.medal-log-body em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.medal-log-tip {
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  background: #eef9f5;
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
