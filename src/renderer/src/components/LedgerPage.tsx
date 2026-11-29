@@ -47,6 +47,7 @@ export default function LedgerPage() {
   const allowance = allowanceStatusOf(data, activeChild.id, today)
   const total = ledgerSummary(entries)
   const stats = monthSummary(entries, month)
+  const maxFlow = Math.max(stats.income, stats.expense, 1)
   const balanceText = `${total.balance < 0 ? '-' : ''}${formatMoneyCN(Math.abs(total.balance))}`
   const activityMap = new Map(data.activities.map((activity) => [activity.id, activity]))
 
@@ -81,6 +82,26 @@ export default function LedgerPage() {
           <p className={`ledger-balance ${total.balance < 0 ? 'negative' : ''}`}>{balanceText}</p>
           <p className="ledger-tip">每一笔小小的收支，都是长大的脚印。</p>
         </div>
+        <div className="ledger-hero-chart" aria-label="本月收支概览">
+          <span className="ledger-hero-chart-title">本月收支</span>
+          <div className="ledger-hero-chart-row">
+            <span>收入</span>
+            <i>
+              <b style={{ width: `${Math.round((stats.income / maxFlow) * 100)}%` }} />
+            </i>
+            <em className="income">+{formatMoneyCN(stats.income)}</em>
+          </div>
+          <div className="ledger-hero-chart-row">
+            <span>支出</span>
+            <i>
+              <b className="expense" style={{ width: `${Math.round((stats.expense / maxFlow) * 100)}%` }} />
+            </i>
+            <em className="expense">
+              {stats.expense > 0 ? '-' : ''}
+              {formatMoneyCN(stats.expense)}
+            </em>
+          </div>
+        </div>
         <button
           type="button"
           data-testid="ledger-add"
@@ -91,33 +112,35 @@ export default function LedgerPage() {
         </button>
       </section>
 
-      <div className="ledger-stats">
-        <div>
-          <span>本月收入</span>
-          <strong className="income">+{formatMoneyCN(stats.income)}</strong>
-        </div>
-        <div>
-          <span>本月支出</span>
-          <strong className="expense">
-            {stats.expense > 0 ? '-' : ''}
-            {formatMoneyCN(stats.expense)}
-          </strong>
-        </div>
-        <div>
-          <span>本周记账</span>
-          <strong>{weekCount(manualEntries)} 笔</strong>
-        </div>
-        <div>
-          <span>累计记账</span>
-          <strong>{manualEntries.length} 笔</strong>
-        </div>
-        <div>
-          <span>连续记账</span>
-          <strong>{ledgerStreak(manualEntries)} 天</strong>
-        </div>
-      </div>
+      <div className="ledger-body">
+        <aside className="ledger-side">
+          <div className="ledger-stats">
+            <div>
+              <span>本月收入</span>
+              <strong className="income">+{formatMoneyCN(stats.income)}</strong>
+            </div>
+            <div>
+              <span>本月支出</span>
+              <strong className="expense">
+                {stats.expense > 0 ? '-' : ''}
+                {formatMoneyCN(stats.expense)}
+              </strong>
+            </div>
+            <div>
+              <span>本周记账</span>
+              <strong>{weekCount(manualEntries)} 笔</strong>
+            </div>
+            <div>
+              <span>累计记账</span>
+              <strong>{manualEntries.length} 笔</strong>
+            </div>
+            <div>
+              <span>连续记账</span>
+              <strong>{ledgerStreak(manualEntries)} 天</strong>
+            </div>
+          </div>
 
-      {allowance && (
+          {allowance && (
         <div className="ledger-allowance" data-testid="ledger-allowance">
           <span className="ledger-allowance-icon" aria-hidden="true">
             🎁
@@ -162,7 +185,10 @@ export default function LedgerPage() {
         </div>
       )}
 
-      <div className="ledger-toolbar">
+        </aside>
+
+        <div className="ledger-main">
+          <div className="ledger-toolbar">
         <div className="ledger-month-nav">
           <button
             type="button"
@@ -273,6 +299,9 @@ export default function LedgerPage() {
           ))}
         </div>
       )}
+
+        </div>
+      </div>
 
       {open && <LedgerEntryModal by="child" onClose={() => setOpen(false)} />}
     </div>

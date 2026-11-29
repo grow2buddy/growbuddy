@@ -3,7 +3,7 @@ import ConnectionBadge from '../components/ConnectionBadge'
 import ChildSwitch from '../components/ChildSwitch'
 import EmptyState from '../components/EmptyState'
 import { syncEngine, useMobileStore } from '../lib/store'
-import { dayLabel, formatMoney, formatTime } from '../lib/format'
+import { dayLabel, formatMoney, formatTime, todayKey } from '../lib/format'
 
 type Filter = 'all' | 'checkin' | 'work' | 'ledger' | 'award'
 
@@ -123,6 +123,21 @@ export default function FeedScreen() {
     return groups
   }, [parts, childId, filter])
 
+  const summary = useMemo(() => {
+    const all = items.flatMap((group) => group.items)
+    const today = todayKey()
+    return {
+      total: all.length,
+      today: all.filter((item) => item.date === today).length,
+      checkin: all.filter((item) => item.kind === 'checkin').length,
+      work: all.filter((item) => item.kind === 'work').length,
+      ledger: all.filter((item) => item.kind === 'ledger').length,
+      honor: all.filter(
+        (item) => item.kind === 'award' || item.kind === 'redemption' || item.kind === 'adjust'
+      ).length
+    }
+  }, [items])
+
   if (!parts || !childId) {
     return (
       <div className="screen">
@@ -176,29 +191,72 @@ export default function FeedScreen() {
         </button>
       </div>
 
-      {items.length ? (
-        items.map((group) => (
-          <section key={group.date} className="feed-group">
-            <h2 className="feed-date">{dayLabel(group.date)}</h2>
-            <ul className="timeline">
-              {group.items.map((item) => (
-                <li key={item.id} className={`timeline-item kind-${item.kind}`}>
-                  <span className="timeline-dot" aria-hidden="true">
-                    {item.emoji}
-                  </span>
-                  <div className="timeline-text">
-                    <strong>{item.title}</strong>
-                    {item.detail && <p>{item.detail}</p>}
-                    <small>{formatTime(item.at)}</small>
-                  </div>
-                </li>
-              ))}
+      <div className="feed-layout">
+        <div className="feed-main">
+          {items.length ? (
+            items.map((group) => (
+              <section key={group.date} className="feed-group">
+                <h2 className="feed-date">{dayLabel(group.date)}</h2>
+                <ul className="timeline">
+                  {group.items.map((item) => (
+                    <li key={item.id} className={`timeline-item kind-${item.kind}`}>
+                      <span className="timeline-dot" aria-hidden="true">
+                        {item.emoji}
+                      </span>
+                      <div className="timeline-text">
+                        <strong>{item.title}</strong>
+                        {item.detail && <p>{item.detail}</p>}
+                        <small>{formatTime(item.at)}</small>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))
+          ) : (
+            <EmptyState emoji="🌤️" title="暂时没有动态" hint="打卡、记账或得到勋章后会出现在这里" />
+          )}
+        </div>
+
+        <aside className="feed-aside" aria-label="动态概览">
+          <section className="card feed-side-card">
+            <p className="feed-side-kicker">本期概览</p>
+            <div className="feed-side-total">
+              <strong>{summary.total}</strong>
+              <span>条成长记录</span>
+            </div>
+            <p className="feed-side-today">
+              今天 <b>{summary.today}</b> 条动态
+            </p>
+            <ul className="feed-side-stats">
+              <li>
+                <span className="feed-stat-dot checkin" aria-hidden="true" />
+                <span>打卡</span>
+                <strong>{summary.checkin}</strong>
+              </li>
+              <li>
+                <span className="feed-stat-dot work" aria-hidden="true" />
+                <span>作品</span>
+                <strong>{summary.work}</strong>
+              </li>
+              <li>
+                <span className="feed-stat-dot ledger" aria-hidden="true" />
+                <span>记账</span>
+                <strong>{summary.ledger}</strong>
+              </li>
+              <li>
+                <span className="feed-stat-dot honor" aria-hidden="true" />
+                <span>勋章与兑换</span>
+                <strong>{summary.honor}</strong>
+              </li>
             </ul>
           </section>
-        ))
-      ) : (
-        <EmptyState emoji="🌤️" title="暂时没有动态" hint="打卡、记账或得到勋章后会出现在这里" />
-      )}
+          <section className="card feed-side-note">
+            <strong>每一条都是真实记录</strong>
+            <p>动态来自孩子的打卡、作品、记账和勋章，电脑端会一起保存。</p>
+          </section>
+        </aside>
+      </div>
     </div>
   )
 }

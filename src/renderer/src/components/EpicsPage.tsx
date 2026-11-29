@@ -59,6 +59,7 @@ export function EpicsPage() {
   )
   const displayBand: ChildStage = supportedBands.includes(band) ? band : supportedBands[0] ?? band
   const views = useMemo(() => chapterViews(PACK, displayBand, completed), [PACK, displayBand, completed])
+  const previewViews = chapterViews(PACK, pickedBand, completed)
   const pending = useMemo(
     () => (data && child ? pendingStageIds(data, child.id, PACK.id) : new Set<string>()),
     [data, child, PACK]
@@ -110,36 +111,93 @@ export function EpicsPage() {
       <div className={`page epics-page skin-${PACK.skin}`}>
         {packSwitch}
         <section className="epic-hero" data-testid="epic-hero">
-          <div className="epic-hero-emoji">{PACK.emoji}</div>
-          <h2>{PACK.title}</h2>
-          <p>{PACK.subtitle}</p>
-          <p className="epic-hero-note">
-            一共 {required.length} 关主线，含一个跨学科融合章。每关都是小游戏或创作，没有填空与选择。
-          </p>
-          <div className="epic-band-picker">
-            <span>选择适合 {child.name} 的学段：</span>
-            <div className="epic-band-options">
-              {supportedBands.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  className={`epic-band${item === pickedBand ? ' is-active' : ''}`}
-                  onClick={() => setPickedBand(item)}
-                  data-testid={`band-${item}`}
-                >
-                  {STAGE_LABELS[item]}
-                </button>
-              ))}
+          <div className="epic-hero-main">
+            <span className="epic-hero-kicker">史诗之旅 · {STAGE_LABELS[pickedBand]}适用</span>
+            <div className="epic-hero-title">
+              <span className="epic-hero-emoji" aria-hidden="true">
+                {PACK.emoji}
+              </span>
+              <div>
+                <h2>{PACK.title}</h2>
+                <p>{PACK.subtitle}</p>
+              </div>
             </div>
+            <p className="epic-hero-note">
+              一共 {required.length} 关主线，含一个跨学科融合章。每关都是小游戏或创作，没有填空与选择。
+            </p>
+            <div className="epic-band-picker">
+              <span>选择适合 {child.name} 的学段：</span>
+              <div className="epic-band-options">
+                {supportedBands.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={`epic-band${item === pickedBand ? ' is-active' : ''}`}
+                    onClick={() => setPickedBand(item)}
+                    data-testid={`band-${item}`}
+                  >
+                    {STAGE_LABELS[item]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn primary large"
+              onClick={() => startEpic(PACK.id, pickedBand)}
+              data-testid="start-epic"
+            >
+              开启{PACK.title.split('·')[0].trim()}之旅
+            </button>
           </div>
-          <button
-            type="button"
-            className="btn primary large"
-            onClick={() => startEpic(PACK.id, pickedBand)}
-            data-testid="start-epic"
-          >
-            开启{PACK.title.split('·')[0].trim()}之旅
-          </button>
+
+          <aside className="epic-preview" aria-label="旅程预览">
+            <header className="epic-preview-head">
+              <strong>旅程预览</strong>
+              <span>{required.length} 关主线</span>
+            </header>
+            <ul className="epic-preview-chapters">
+              {previewViews.map((view) => (
+                <li key={view.chapter.id} className="epic-preview-chapter">
+                  <span className="epic-preview-emoji" aria-hidden="true">
+                    {view.chapter.emoji}
+                  </span>
+                  <div className="epic-preview-body">
+                    <strong>{view.chapter.title}</strong>
+                    <span>
+                      {view.total} 关 · {view.chapter.summary}
+                    </span>
+                  </div>
+                  <div className="epic-preview-nodes" aria-hidden="true">
+                    {view.stages.slice(0, 4).map((stage) => (
+                      <i key={stage.id} title={stage.title}>
+                        {stage.emoji}
+                      </i>
+                    ))}
+                    {view.stages.length > 4 && <b>+{view.stages.length - 4}</b>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="epic-preview-foot">开启后从第一章第一关出发，一关点亮一颗小星星。</p>
+          </aside>
+        </section>
+        <section className="epic-steps">
+          <div className="epic-step">
+            <span className="epic-step-num">1</span>
+            <strong>选个学段</strong>
+            <p>按年级挑难度，之后按这个学段闯关</p>
+          </div>
+          <div className="epic-step">
+            <span className="epic-step-num">2</span>
+            <strong>每天一关</strong>
+            <p>拼图、配音、连线都可以，一关十分钟左右</p>
+          </div>
+          <div className="epic-step">
+            <span className="epic-step-num">3</span>
+            <strong>点亮收集册</strong>
+            <p>每过一关都有星星，还能拿到称号和勋章</p>
+          </div>
         </section>
       </div>
     )

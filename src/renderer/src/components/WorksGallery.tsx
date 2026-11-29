@@ -123,7 +123,7 @@ export default function WorksGallery({
   return (
     <div className={embedded ? 'works-embedded' : 'works-page'}>
       {!embedded && (
-        <section className="section-head row">
+        <section className="section-head row works-head card">
           <div>
             <h3>我的作品</h3>
             <p>动手做出来的每一件小东西，都值得被收藏 · 作品任务不计入屏幕时间</p>

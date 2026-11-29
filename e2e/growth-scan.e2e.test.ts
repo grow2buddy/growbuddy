@@ -36,7 +36,7 @@ async function toggleSettingRow(page: Page, text: RegExp, confirm = false): Prom
 
 /** 在家长中心打开「启用 AI」与「图片上送」，让拍照识别具备前置条件 */
 async function enableVision(page: Page): Promise<void> {
-  await page.locator('.panel-tab', { hasText: '小芽助手' }).click()
+  await page.locator('.sidebar-tab', { hasText: '小芽助手' }).click()
   await page.locator('.assistant-subtab', { hasText: '模型' }).click()
   await toggleSettingRow(page, /启用\s*AI/)
   await toggleSettingRow(page, /图片上送/, true)
@@ -44,7 +44,7 @@ async function enableVision(page: Page): Promise<void> {
 }
 
 async function openGrowth(page: Page): Promise<void> {
-  await page.locator('.panel-tab', { hasText: '成长档案' }).click()
+  await page.locator('.sidebar-tab', { hasText: '成长档案' }).click()
   await page.locator('.growth-head').waitFor({ state: 'visible', timeout: 10_000 })
 }
 

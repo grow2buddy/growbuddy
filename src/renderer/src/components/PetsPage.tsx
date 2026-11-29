@@ -3,6 +3,7 @@ import { useApp } from '../store'
 import { todayKey } from '../lib/date'
 import {
   CARE_ACTIONS,
+  COMPANION_SPECIES,
   DAILY_CARE_LIMIT,
   expToNextStage,
   getSpecies,
@@ -12,7 +13,7 @@ import { canCareToday, settlePetMood } from '../lib/pets/growth'
 
 const PetViewer = lazy(() => import('./pets/PetViewer'))
 
-export default function PetsPage() {
+export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
   const { data, activeChild, actions } = useApp()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [modelVersion, setModelVersion] = useState(0)
@@ -52,7 +53,37 @@ export default function PetsPage() {
           </span>
           <h2>还没有养成物</h2>
           <p>去「商店」的养成小屋，用勋章领养一只小宠物或种一棵植物吧。每天打卡会陪它一起长大哦。</p>
+          {onGoShop && (
+            <button type="button" className="btn btn-primary pets-empty-cta" onClick={onGoShop}>
+              去养成小屋看看
+            </button>
+          )}
         </div>
+        <section className="pets-teaser">
+          <div className="pets-teaser-head">
+            <strong>养成小屋里可以领养</strong>
+            <span>用勋章换，每天打卡陪它长大</span>
+          </div>
+          <div className="pets-teaser-grid">
+            {COMPANION_SPECIES.map((species) => (
+              <button
+                key={species.id}
+                type="button"
+                className={`pets-teaser-card ${species.kind === 'plant' ? 'is-plant' : ''}`}
+                onClick={onGoShop}
+                disabled={!onGoShop}
+              >
+                <span className="pets-teaser-emoji" aria-hidden="true">
+                  {species.stages[0]?.emoji ?? '🐾'}
+                </span>
+                <strong>{species.name}</strong>
+                <small>
+                  {species.stages.length} 个成长阶段 · {species.cost} 枚
+                </small>
+              </button>
+            ))}
+          </div>
+        </section>
       </div>
     )
   }

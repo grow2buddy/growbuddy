@@ -31,15 +31,19 @@ function StatCard({
   emoji,
   label,
   value,
-  unit
+  unit,
+  tone = 'sun',
+  hint
 }: {
   emoji: string
   label: string
   value: string | number
   unit?: string
+  tone?: 'sun' | 'mint' | 'sky' | 'rose' | 'gold'
+  hint?: string
 }) {
   return (
-    <div className="stat-card">
+    <div className={`stat-card tone-${tone}`}>
       <div className="stat-card-head">
         <span className="stat-emoji">{emoji}</span>
         {label}
@@ -48,6 +52,7 @@ function StatCard({
         {value}
         {unit ? <span className="stat-unit">{unit}</span> : null}
       </div>
+      {hint ? <div className="stat-hint">{hint}</div> : null}
     </div>
   )
 }
@@ -81,9 +86,10 @@ export function GrowthScreen() {
   const visionRight = metrics.find((metric) => metric.id === 'vision_right')
 
   return (
-    <div className="screen">
+    <div className="screen growth-screen">
       <div className="screen-head">
-        <div>
+        <div className="screen-head-copy">
+          <span className="screen-kicker">成长频道 · 一点一点变厉害</span>
           <div className="screen-title">{data.child.name}的成长看板</div>
           <div className="screen-sub">
             {data.child.stageLabel} · 已经收获 {data.stats.badgeCount} 枚勋章
@@ -111,16 +117,20 @@ export function GrowthScreen() {
           label="身高"
           value={data.stats.height ? displayValue(data.stats.height.value) : '--'}
           unit="cm"
+          tone="sun"
+          hint={data.stats.height?.date ? `最近测量 ${data.stats.height.date}` : '还没有测量记录'}
         />
         <StatCard
           emoji="⚖️"
           label="体重"
           value={data.stats.weight ? displayValue(data.stats.weight.value) : '--'}
           unit="kg"
+          tone="mint"
+          hint={data.stats.weight?.date ? `最近测量 ${data.stats.weight.date}` : '还没有测量记录'}
         />
-        <StatCard emoji="🏅" label="勋章" value={data.stats.badgeCount} unit="枚" />
-        <StatCard emoji="🎨" label="作品" value={data.stats.workCount} unit="件" />
-        <StatCard emoji="🔥" label="连续打卡" value={data.stats.streak} unit="天" />
+        <StatCard emoji="🏅" label="勋章" value={data.stats.badgeCount} unit="枚" tone="gold" hint="每一次坚持的纪念" />
+        <StatCard emoji="🎨" label="作品" value={data.stats.workCount} unit="件" tone="rose" hint="都收在作品展厅" />
+        <StatCard emoji="🔥" label="连续打卡" value={data.stats.streak} unit="天" tone="sky" hint="保持住自己的节奏" />
       </div>
 
       <div className="growth-grid">

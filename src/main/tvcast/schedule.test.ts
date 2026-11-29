@@ -4,9 +4,11 @@ import {
   clampRefreshSeconds,
   dueCastSlot,
   localDateKey,
+  MAX_CAST_FAILURE_STREAK,
   minutesOfTime,
   sessionEndsAt,
   shouldStartTimerCast,
+  shouldStopCastAfterFailures,
   shouldStopTimerCast,
   videoRefreshSeconds,
   videoSegmentSeconds,
@@ -139,5 +141,10 @@ describe('视频通道周期', () => {
   it('视频时长比刷新周期多出缓冲时间', () => {
     expect(videoSegmentSeconds(30)).toBe(30 + VIDEO_EXTRA_SECONDS)
     expect(videoSegmentSeconds(60)).toBe(60 + VIDEO_EXTRA_SECONDS)
+  })
+
+  it('连续失败达到阈值后停止投屏', () => {
+    expect(shouldStopCastAfterFailures(MAX_CAST_FAILURE_STREAK - 1)).toBe(false)
+    expect(shouldStopCastAfterFailures(MAX_CAST_FAILURE_STREAK)).toBe(true)
   })
 })

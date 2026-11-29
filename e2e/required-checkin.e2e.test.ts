@@ -40,7 +40,7 @@ async function openParentPanel(page: Page): Promise<void> {
 }
 
 async function openPanelTab(page: Page, label: string): Promise<void> {
-  await page.locator('.panel-tab').filter({ hasText: label }).click()
+  await page.locator('.sidebar-tab').filter({ hasText: label }).click()
 }
 
 function requiredActivity(requiredSince: string) {

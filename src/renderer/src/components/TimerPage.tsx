@@ -62,7 +62,7 @@ export default function TimerPage() {
   return (
     <div className="timer-page">
       {presets.length > 0 && (
-        <section className="section">
+        <section className="section timer-presets">
           <div className="section-head">
             <div>
               <h3>常用场景</h3>
@@ -90,7 +90,7 @@ export default function TimerPage() {
         </section>
       )}
 
-      <section className="section">
+      <section className="section timer-create">
         <div className="section-head">
           <div>
             <h3>自己设一个</h3>
@@ -143,7 +143,7 @@ export default function TimerPage() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section timer-active">
         <div className="section-head">
           <div>
             <h3>正在计时</h3>
@@ -152,7 +152,10 @@ export default function TimerPage() {
         </div>
 
         {running.length === 0 ? (
-          <div className="empty-card">现在没有正在计时，选一个场景开始吧。</div>
+          <div className="empty-card timer-empty">
+            <strong>现在没有正在计时</strong>
+            <p>点上面的常用场景，或用下面的小表单开一个计时器吧。</p>
+          </div>
         ) : (
           <div className="active-timer-row">
             {running.map((timer) => {

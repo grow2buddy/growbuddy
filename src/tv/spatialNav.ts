@@ -67,7 +67,9 @@ export function moveFocus(direction: Direction): boolean {
 export function focusDefault(): void {
   window.setTimeout(() => {
     const preferred =
-      activeScope().querySelector<HTMLElement>('[data-autofocus]') ?? focusables()[0]
+      activeScope().querySelector<HTMLElement>('[data-focus-default]') ??
+      activeScope().querySelector<HTMLElement>('[data-autofocus]') ??
+      focusables()[0]
     preferred?.focus()
   }, 80)
 }

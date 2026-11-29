@@ -79,48 +79,99 @@ export function EpicScreen() {
   }
 
   return (
-    <div className="screen">
+    <div className="screen epic-screen">
       <div className="screen-head">
-        <div>
+        <div className="screen-head-copy">
+          <span className="screen-kicker">亲子频道 · 把成就亮给全家看</span>
           <div className="screen-title">亲子点亮上大屏</div>
           <div className="screen-sub">
-            孩子讲完史诗后，家长按遥控器确认，让成就亮在全家人的屏幕上
+            孩子讲完史诗后，家长按遥控器确认，让这一刻留在全家的记忆里
           </div>
         </div>
-        <div className="screen-sub">
-          {data.items.length > 0 ? `有 ${data.items.length} 个关卡等你点亮` : ''}
+        <div className={`epic-count${data.items.length > 0 ? ' has-items' : ''}`}>
+          <strong>{data.items.length}</strong>
+          <span>个关卡等你点亮</span>
         </div>
       </div>
 
-      {data.items.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-emoji">🌙</div>
-          <div className="empty-title">暂时没有等待点亮的关卡</div>
-          <div className="empty-text">
-            孩子在电脑上点「讲给家人听」之后，这里会出现关卡，按下 OK 就能点亮。
+      <div className="epic-layout">
+        <main className="epic-stage">
+          <div className="epic-stage-head">
+            <div>
+              <span>今晚待点亮</span>
+              <strong>{data.items.length > 0 ? '孩子已经准备好啦' : '安静地等待下一段故事'}</strong>
+            </div>
+            <em>按 OK 确认，按返回键退出</em>
           </div>
-        </div>
-      ) : (
-        <div className="epic-grid">
-          {data.items.map((item) => (
-            <button
-              key={item.recordId}
-              type="button"
-              data-focusable
-              className="epic-card"
-              onClick={() => setSelected(item)}
-            >
-              <span className="epic-emoji">{item.stageEmoji || '📜'}</span>
-              <span className="epic-body">
-                <span className="epic-child">{item.childName} 想讲给你听</span>
-                <span className="epic-title">{item.stageTitle}</span>
-                <span className="epic-date">{item.date}</span>
-              </span>
-              <span className="epic-go">OK 点亮</span>
-            </button>
-          ))}
-        </div>
-      )}
+          {data.items.length === 0 ? (
+            <div className="empty-state epic-empty">
+              <div className="empty-emoji">🌙</div>
+              <div className="empty-title">暂时没有等待点亮的关卡</div>
+              <div className="empty-text">
+                孩子在电脑上点「讲给家人听」之后，这里会出现关卡，按下 OK 就能点亮。
+              </div>
+              <div className="epic-empty-note">点亮记录会同步到电脑上的成长档案</div>
+            </div>
+          ) : (
+            <div className="epic-grid">
+              {data.items.map((item, index) => (
+                <button
+                  key={item.recordId}
+                  type="button"
+                  data-focusable
+                  className="epic-card"
+                  onClick={() => setSelected(item)}
+                >
+                  <span className="epic-index">{String(index + 1).padStart(2, '0')}</span>
+                  <span className="epic-emoji">{item.stageEmoji || '📜'}</span>
+                  <span className="epic-body">
+                    <span className="epic-child">{item.childName} 想讲给你听</span>
+                    <span className="epic-title">{item.stageTitle}</span>
+                    <span className="epic-date">{item.date} · 已讲完，等待家人确认</span>
+                  </span>
+                  <span className="epic-action">
+                    <span className="epic-go">OK 点亮</span>
+                    <em>点亮后写入成长档案</em>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </main>
+
+        <aside className="epic-guide">
+          <span className="epic-guide-mark">✨</span>
+          <div className="epic-guide-title">怎么点亮？</div>
+          <ol>
+            <li>
+              <b>1</b>
+              <span>孩子在电脑上完成一关史诗，点「讲给家人听」</span>
+            </li>
+            <li>
+              <b>2</b>
+              <span>电视上会跳出这一关，全家人一起听完</span>
+            </li>
+            <li>
+              <b>3</b>
+              <span>家长按遥控器 OK，确认点亮</span>
+            </li>
+            <li>
+              <b>4</b>
+              <span>勋章和称号会同步回电脑的成长档案</span>
+            </li>
+          </ol>
+          <div className="epic-guide-foot">
+            <span className={`epic-pin${data.requirePin ? ' is-locked' : ''}`}>
+              {data.requirePin ? '🔒 点亮需要家长密码' : '✓ 已关闭家长密码'}
+            </span>
+            <p>
+              {data.requirePin
+                ? '确认时会弹出 4 位密码键盘，避免孩子自己点亮。'
+                : '可以在电脑的「家庭电视大屏」设置里开启家长密码。'}
+            </p>
+          </div>
+        </aside>
+      </div>
 
       {selected ? (
         <div className="overlay" data-focus-scope>
