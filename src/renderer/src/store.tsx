@@ -92,7 +92,6 @@ import { childActivityRestriction } from './lib/schedule'
 import { playTimerEndSound, playTimerWarningSound } from './lib/sound'
 import { createEmptyData, createSeedData } from './lib/seed'
 import { isDesktop, loadData, normalizeData, saveData } from './lib/storage'
-import { bindMobileSync, enqueueMobileOp, startMobileSync } from './lib/mobilelink/sync'
 import { buildTimer, isTimerEnded, type NewTimerInput } from './lib/timer'
 import { mergeMemories } from '@shared/ai/memory'
 import { pruneFires, weekKey } from '@shared/ai/time'
@@ -1150,7 +1149,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         console.error('养成物成长结算失败', err)
       }
       commit(grownData)
-      void enqueueMobileOp('checkin.create', record)
 
       const badgeRules = uniqueAwardRules(
         synced.newAwards.filter((award) => award.childId === childId),
@@ -1240,7 +1238,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         console.error('养成物成长结算失败', err)
       }
       commit(grownData)
-      void enqueueMobileOp('checkin.create', record)
 
       const badgeRules = uniqueAwardRules(
         synced.newAwards.filter((award) => award.childId === childId),
@@ -1286,7 +1283,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         removeImageFiles(result.removed.images.map((image) => image.path))
       }
       commit(result.data)
-      void enqueueMobileOp('checkin.delete', { id: result.removed.id })
       const revoked = result.revoked.length > 0
       setToast(
         `作品已删除，图片文件也一起清理了${revoked ? `，同步收回 ${result.revoked.length} 枚勋章` : ''}`
@@ -1344,7 +1340,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const { removed, rollbackGoals, revoked } = result
       if (removed.images?.length) removeImageFiles(removed.images.map((image) => image.path))
       commit(result.data)
-      void enqueueMobileOp('checkin.delete', { id: removed.id })
 
       const activity = current.activities.find((a) => a.id === removed.activityId)
       const parts = [`已撤销打卡：${activity?.name ?? '项目'}`]
@@ -1435,8 +1430,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       const synced = syncAwards(next)
       commit(synced.data)
-      void enqueueMobileOp('ledger.create', record)
-      if (newCheckin) void enqueueMobileOp('checkin.create', newCheckin)
 
       const badgeRules = uniqueAwardRules(
         synced.newAwards.filter((award) => award.childId === childId),
@@ -1524,10 +1517,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const checked = revokeUnsupportedAwards(withoutLedger)
       commit(checked.data)
-      void enqueueMobileOp('ledger.delete', { id })
-      if (checkinUndone && record.checkinId) {
-        void enqueueMobileOp('checkin.delete', { id: record.checkinId })
-      }
 
       const seen = new Set<string>()
       const allRevoked = [...revoked, ...checked.revoked].filter((award) => {
@@ -2876,23 +2865,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })
   }, [confirmEpicTelling])
 
-  // 手机联动：绑定当前数据读写，并在就绪后启动自动同步
-  useEffect(() => {
-    bindMobileSync({
-      getData: () => (dataRef.current ?? data) as AppData,
-      applyData: (next) => commit(next)
-    })
-  }, [commit, data])
-
-  useEffect(() => {
-    if (ready) startMobileSync()
-  }, [ready])
-
   // 电脑端接收手机推送的打卡与账目，合并后落盘再回执
   useEffect(() => {
     const api = window.babyAPI
-    if (!api?.onMobileOps || !api.replyMobileOps) return
-    const reply = api.replyMobileOps
+    if (!api?.onCloudSyncOps || !api.replyCloudSyncOps) return
+    const reply = api.replyCloudSyncOps
     const applyBatch = async (requestId: string, ops: MobileOp[]): Promise<void> => {
       const current = dataRef.current
       if (!current) {
@@ -2927,7 +2904,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     // 多台手机可能同时同步：串行处理每批操作，避免后一批读到旧状态而丢改动
     let chain: Promise<void> = Promise.resolve()
-    return api.onMobileOps(({ requestId, ops }) => {
+    return api.onCloudSyncOps(({ requestId, ops }) => {
       chain = chain
         .then(() => applyBatch(requestId, ops))
         .catch((error) => {

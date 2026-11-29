@@ -24,7 +24,7 @@ import log, {
 import { initMi, shutdownMi, speakAssistant } from './mi'
 import { initTvCast, notifyTvCastDataChanged, shutdownTvCast } from './tvcast'
 import { initTvLink, shutdownTvLink } from './tvlink'
-import { initMobileLink, shutdownMobileLink } from './mobilelink'
+import { initCloudSync, shutdownCloudSync } from './cloudsync'
 import { initTvSetup, shutdownTvSetup } from './tvsetup'
 import { registerMobileAdbIpc } from './android'
 import { registerArtifactsIpc } from './artifacts'
@@ -148,7 +148,7 @@ if (!gotLock) {
     shutdownAi()
     shutdownMi()
     shutdownTvSetup()
-    shutdownMobileLink()
+    shutdownCloudSync()
     shutdownTvLink()
     shutdownTvCast()
     stopGo2rtc()
@@ -204,7 +204,7 @@ if (!gotLock) {
       })
       registerMobileAdbIpc()
       registerArtifactsIpc()
-      initMobileLink({
+      await initCloudSync({
         getData: () => latestData,
         worksDir,
         version: app.getVersion(),

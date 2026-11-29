@@ -1,4 +1,5 @@
 import type { ChildStage, EpicEnrollment, EpicSettings, EpicStageRecord } from './epic'
+import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from './sync/types'
 
 export type Category = 'reading' | 'sport' | 'habit' | 'chores' | 'talent' | 'create'
 
@@ -1165,27 +1166,6 @@ export interface RendererErrorReport {
   stack?: string
 }
 
-/** 已与电脑主机配对的手机 / 平板 */
-export interface MobileLinkDevice {
-  id: string
-  name: string
-  pairedAt: string
-  lastSeenAt: string | null
-  lastSyncAt: string | null
-}
-
-/** 电脑端手机联动服务状态 */
-export interface MobileLinkState {
-  running: boolean
-  port: number
-  error: string | null
-  /** 当前 6 位配对码，未生成时为 null */
-  code: string | null
-  codeExpiresAt: string | null
-  devices: MobileLinkDevice[]
-  firewall: TvCastFirewallStatus
-}
-
 /** 手机端待同步到电脑的操作 */
 export type MobileOpKind = 'checkin.create' | 'checkin.delete' | 'ledger.create' | 'ledger.delete'
 
@@ -1207,26 +1187,6 @@ export interface MobileOpResult {
 export interface MobileOpsRequest {
   requestId: string
   ops: MobileOp[]
-}
-
-/** 电脑端下发给手机的共享数据快照 */
-export interface MobileSnapshot {
-  rev: string
-  serverTime: string
-  children: Child[]
-  activities: Activity[]
-  goals: Goal[]
-  checkins: Checkin[]
-  ledger: LedgerEntry[]
-  ledgerAllowances: LedgerAllowance[]
-  rules: BadgeRule[]
-  awards: BadgeAward[]
-  rewards: Reward[]
-  redemptions: Redemption[]
-  medalAdjustments: MedalAdjustment[]
-  settings: Omit<Settings, 'parentPin'>
-  hasParentPin: boolean
-  activeChildId: string | null
 }
 
 /** 需要按需下载的附加资源：手机安装包、adb、go2rtc 与养成物 3D 模型 */
@@ -1326,15 +1286,40 @@ export interface BabyAPI {
   onTvSetupCandidates: (callback: (list: TvSetupCandidate[]) => void) => () => void
   onTvEpicConfirm: (callback: (request: TvEpicConfirmRequest) => void) => () => void
   replyTvEpicConfirm: (requestId: string, result: TvEpicConfirmResult) => void
-  /** 手机 / 平板联动（仅桌面端提供） */
-  mobileLinkGetState?: () => Promise<MobileLinkState>
-  mobileLinkNewCode?: () => Promise<MobileLinkState>
-  mobileLinkRevoke?: (deviceId: string) => Promise<MobileLinkState>
-  mobileLinkFirewallStatus?: () => Promise<TvCastFirewallStatus>
-  mobileLinkAuthorizeFirewall?: () => Promise<{ ok: boolean; canceled?: boolean; error?: string }>
-  onMobileLinkState?: (callback: (state: MobileLinkState) => void) => () => void
-  onMobileOps?: (callback: (request: MobileOpsRequest) => void) => () => void
-  replyMobileOps?: (requestId: string, results: MobileOpResult[]) => void
+  /** 手机 / 平板云同步（仅桌面端提供） */
+  cloudSyncGetState?: () => Promise<CloudSyncState>
+  cloudSyncRegister?: (input: {
+    serverUrl: string
+    email: string
+    password: string
+    familyName: string
+    inviteCode?: string
+  }) => Promise<CloudAuthResult>
+  cloudSyncLogin?: (input: {
+    serverUrl: string
+    email: string
+    password: string
+    takeover?: boolean
+  }) => Promise<CloudAuthResult>
+  cloudSyncLogout?: () => Promise<{ ok: boolean }>
+  cloudSyncNewPairCode?: () => Promise<{
+    ok: boolean
+    code?: string
+    expiresAt?: string
+    error?: string
+  }>
+  cloudSyncRefreshDevices?: () => Promise<{ ok: boolean; devices: CloudSyncDevice[] }>
+  cloudSyncRevokeDevice?: (deviceId: string) => Promise<{ ok: boolean; error?: string }>
+  cloudSyncSetLanEnabled?: (enabled: boolean) => Promise<{ ok: boolean }>
+  cloudSyncAuthorizeFirewall?: () => Promise<{
+    ok: boolean
+    canceled?: boolean
+    error?: string
+  }>
+  cloudSyncSyncNow?: () => Promise<{ ok: boolean }>
+  onCloudSyncState?: (callback: (state: CloudSyncState) => void) => () => void
+  onCloudSyncOps?: (callback: (request: MobileOpsRequest) => void) => () => void
+  replyCloudSyncOps?: (requestId: string, results: MobileOpResult[]) => void
   /** 手机 / 平板 adb 网络安装调试（仅桌面端提供） */
   androidListDevices?: () => Promise<{
     adb: boolean

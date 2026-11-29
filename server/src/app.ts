@@ -1,0 +1,70 @@
+import Fastify from 'fastify'
+import cors from '@fastify/cors'
+import helmet from '@fastify/helmet'
+import rateLimit from '@fastify/rate-limit'
+import websocket from '@fastify/websocket'
+import { loadConfig, type ServerConfig } from './config.js'
+import { openDatabase } from './db/index.js'
+import { Repository } from './db/repository.js'
+import { RelayHub } from './relay/hub.js'
+import { registerHealth } from './routes/health.js'
+import { registerAuth } from './routes/auth.js'
+import { registerFamily } from './routes/family.js'
+import { registerSync } from './routes/sync.js'
+import { registerMedia } from './routes/media.js'
+import { registerDesktop } from './routes/desktop.js'
+
+export async function buildApp(config?: ServerConfig) {
+  const cfg = config ?? loadConfig()
+  const app = Fastify({
+    logger: true,
+    trustProxy: true,
+    bodyLimit: 512 * 1024
+  })
+
+  const db = openDatabase(cfg.dbPath)
+  const repo = new Repository(db)
+  const hub = new RelayHub()
+
+  await app.register(helmet)
+  await app.register(cors, {
+    origin: cfg.allowedOrigins.length ? cfg.allowedOrigins : true,
+    exposedHeaders: ['etag']
+  })
+  await app.register(rateLimit, {
+    max: 300,
+    timeWindow: '1 minute'
+  })
+  await app.register(websocket)
+
+  // 媒体上传直接把原始流交给中继，避免 Fastify 缓冲整个文件
+  app.addContentTypeParser('application/octet-stream', (_request, payload, done) => {
+    done(null, payload as unknown as object)
+  })
+  app.addContentTypeParser(/^image\//, (_request, payload, done) => {
+    done(null, payload as unknown as object)
+  })
+
+  registerHealth(app)
+  registerAuth(app, repo, cfg, hub)
+  registerFamily(app, repo, hub)
+  registerSync(app, repo, hub)
+  registerMedia(app, repo, hub)
+  registerDesktop(app, repo, hub)
+
+  const cleanup = setInterval(() => {
+    try {
+      repo.cleanup()
+    } catch (error) {
+      app.log.warn(error)
+    }
+  }, 60 * 60 * 1000)
+
+  app.addHook('onClose', async () => {
+    clearInterval(cleanup)
+    hub.closeAll()
+    db.close()
+  })
+
+  return app
+}

@@ -1,0 +1,594 @@
+import type { Checkin, LedgerDirection, LedgerEntry, WorkImage } from '@shared/types'
+import type { SyncManifest, SyncOp, SyncPartName, SyncParts } from '@shared/sync/types'
+import { SYNC_PART_NAMES } from '@shared/sync/types'
+import { applyParts, emptyParts } from '@shared/sync/merge'
+import {
+  createCloudTransport,
+  createLanTransport,
+  pingLan,
+  Transport,
+  TransportError,
+  type ChannelKind
+} from './transport'
+import { findLanHost } from './discovery'
+import {
+  clearConfig,
+  loadConfig,
+  loadPartCache,
+  loadQueue,
+  readBase64,
+  saveConfig,
+  savePartCache,
+  saveQueue,
+  type MobileConfig,
+  type PartCache
+} from './storage'
+import { deleteLocalImage, loadMedia } from './image'
+import { nowISO, todayKey, uid } from './format'
+import { isNative } from './native'
+
+export type ChannelState = 'lan' | 'cloud' | 'offline' | 'none'
+
+export interface MobileState {
+  ready: boolean
+  config: MobileConfig | null
+  parts: SyncParts | null
+  activeChildId: string | null
+  channel: ChannelState
+  channelLabel: string
+  syncing: boolean
+  pending: number
+  lastSyncAt: string | null
+  error: string | null
+  desktopOnline: boolean
+}
+
+interface Resolved {
+  transport: Transport
+  channel: ChannelKind
+}
+
+function defaultDeviceName(): string {
+  if (typeof navigator === 'undefined') return '宝贝的手机'
+  const tablet = /iPad|Tablet/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) >= 600
+  return tablet ? '宝贝的平板' : '宝贝的手机'
+}
+
+export function normalizeServerUrl(value: string): string {
+  const text = value.trim().replace(/\/+$/, '')
+  if (!text) return ''
+  if (/^https?:\/\//i.test(text)) return text
+  return `https://${text}`
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(url, { ...init, signal: controller.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const initialState: MobileState = {
+  ready: false,
+  config: null,
+  parts: null,
+  activeChildId: null,
+  channel: 'none',
+  channelLabel: '未连接',
+  syncing: false,
+  pending: 0,
+  lastSyncAt: null,
+  error: null,
+  desktopOnline: false
+}
+
+export class SyncEngine {
+  private config: MobileConfig | null = null
+  private cache: PartCache = { parts: null, etags: {}, savedAt: null }
+  private queue: SyncOp[] = []
+  private state: MobileState = initialState
+  private readonly listeners = new Set<() => void>()
+  private transport: Transport | null = null
+  private syncing = false
+  private started = false
+  private syncTimer: ReturnType<typeof setTimeout> | null = null
+  private retryTimer: ReturnType<typeof setTimeout> | null = null
+  private retryDelay = 5000
+  private lanBlockedUntil = 0
+  private interval: ReturnType<typeof setInterval> | null = null
+
+  getSnapshot = (): MobileState => this.state
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  private setState(patch: Partial<MobileState>): void {
+    this.state = { ...this.state, ...patch }
+    for (const listener of this.listeners) listener()
+  }
+
+  async start(): Promise<void> {
+    if (this.started) return
+    this.started = true
+    this.config = await loadConfig()
+    this.cache = await loadPartCache()
+    this.queue = await loadQueue()
+    const activeChildId =
+      this.config?.activeChildId ??
+      this.cache.parts?.meta.activeChildId ??
+      this.cache.parts?.meta.children[0]?.id ??
+      null
+    this.setState({
+      ready: true,
+      config: this.config,
+      parts: this.cache.parts,
+      activeChildId,
+      pending: this.queue.length,
+      lastSyncAt: this.config?.lastSyncAt ?? null,
+      channel: this.config?.deviceToken ? 'cloud' : 'none',
+      channelLabel: this.config?.deviceToken ? '等待同步' : '未连接'
+    })
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', this.handleWake)
+      document.addEventListener('visibilitychange', this.handleVisibility)
+      this.interval = setInterval(() => {
+        if (document.visibilityState === 'visible') void this.sync()
+      }, 60_000)
+    }
+
+    if (this.config?.deviceToken) void this.sync()
+  }
+
+  stop(): void {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', this.handleWake)
+      document.removeEventListener('visibilitychange', this.handleVisibility)
+    }
+    if (this.interval) clearInterval(this.interval)
+    if (this.syncTimer) clearTimeout(this.syncTimer)
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.interval = null
+    this.syncTimer = null
+    this.retryTimer = null
+    this.started = false
+  }
+
+  private handleWake = (): void => {
+    void this.sync()
+  }
+
+  private handleVisibility = (): void => {
+    if (document.visibilityState === 'visible') void this.sync()
+  }
+
+  async pair(input: {
+    serverUrl: string
+    code: string
+    deviceName?: string
+  }): Promise<{ ok: boolean; error?: string }> {
+    const base = normalizeServerUrl(input.serverUrl)
+    if (!base) return { ok: false, error: '请填写服务器地址' }
+    const code = input.code.trim()
+    if (!/^\d{6}$/.test(code)) return { ok: false, error: '配对码是 6 位数字' }
+    try {
+      const response = await fetchWithTimeout(
+        `${base}/v1/pair`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ code, deviceName: input.deviceName?.trim() || defaultDeviceName() })
+        },
+        20_000
+      )
+      const data = (await response.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+        token?: string
+        familyId?: string
+        familyName?: string
+        deviceId?: string
+        deviceName?: string
+      }
+      if (!response.ok || !data.ok || !data.token || !data.familyId) {
+        return { ok: false, error: data.error || `配对失败（HTTP ${response.status}）` }
+      }
+      const config: MobileConfig = {
+        serverUrl: base,
+        familyId: data.familyId,
+        familyName: data.familyName ?? '我的家',
+        deviceId: data.deviceId ?? '',
+        deviceName: data.deviceName ?? defaultDeviceName(),
+        deviceToken: data.token,
+        lanEnabled: true,
+        lanHost: null,
+        lanPort: null,
+        lastSyncAt: null,
+        activeChildId: null
+      }
+      this.config = config
+      await saveConfig(config)
+      this.setState({ config, channel: 'cloud', channelLabel: '云端同步', error: null })
+      await this.pullInitial()
+      void this.sync()
+      return { ok: true }
+    } catch (error) {
+      const message =
+        (error as Error)?.name === 'AbortError'
+          ? '连接服务器超时，请检查网络或地址'
+          : '连接不上服务器，请检查地址与网络'
+      return { ok: false, error: message }
+    }
+  }
+
+  async unpair(): Promise<void> {
+    this.config = null
+    this.cache = { parts: null, etags: {}, savedAt: null }
+    this.queue = []
+    this.transport = null
+    await clearConfig()
+    await savePartCache(this.cache)
+    await saveQueue([])
+    this.setState({
+      ...initialState,
+      ready: true,
+      channel: 'none',
+      channelLabel: '未连接'
+    })
+  }
+
+  async setLanEnabled(enabled: boolean): Promise<void> {
+    if (!this.config) return
+    this.config.lanEnabled = enabled
+    await saveConfig(this.config)
+    this.setState({ config: { ...this.config } })
+  }
+
+  async setActiveChild(childId: string): Promise<void> {
+    if (!this.config) return
+    this.config.activeChildId = childId
+    await saveConfig(this.config)
+    this.setState({ activeChildId: childId, config: { ...this.config } })
+  }
+
+  /* -------------------------------- 同步核心 ------------------------------- */
+
+  private async pullInitial(): Promise<void> {
+    try {
+      const transport = createCloudTransport(this.config!.serverUrl, this.config!.deviceToken)
+      await this.pull(transport)
+    } catch {
+      // 首屏拉取失败时保留配对结果，后续自动重试
+    }
+  }
+
+  private async pickTransport(): Promise<Resolved> {
+    const config = this.config!
+    if (config.lanEnabled && Date.now() >= this.lanBlockedUntil) {
+      let host = config.lanHost && config.lanPort ? { ip: config.lanHost, port: config.lanPort } : null
+      if (host && !(await pingLan(host.ip, host.port)).ok) host = null
+      if (!host) {
+        const found = await findLanHost()
+        if (found) host = { ip: found.ip, port: found.port }
+      }
+      if (host) {
+        if (config.lanHost !== host.ip || config.lanPort !== host.port) {
+          config.lanHost = host.ip
+          config.lanPort = host.port
+          await saveConfig(config)
+          this.setState({ config: { ...config } })
+        }
+        return {
+          transport: createLanTransport(host.ip, host.port, config.deviceToken),
+          channel: 'lan'
+        }
+      }
+      this.lanBlockedUntil = Date.now() + 60_000
+    }
+    return {
+      transport: createCloudTransport(config.serverUrl, config.deviceToken),
+      channel: 'cloud'
+    }
+  }
+
+  private async pull(transport: Transport): Promise<SyncManifest> {
+    const manifest = await transport.manifest()
+    const next: Partial<SyncParts> = {}
+    const etags = { ...this.cache.etags }
+    for (const name of SYNC_PART_NAMES as SyncPartName[]) {
+      const result = await transport.part(name, etags[name])
+      if (!result.notModified && result.part != null) {
+        ;(next as Record<string, unknown>)[name] = result.part
+        etags[name] = result.etag ?? manifest.parts[name]
+      } else if (!etags[name] && manifest.parts[name]) {
+        etags[name] = manifest.parts[name]
+      }
+    }
+    const parts = applyParts(this.cache.parts ?? emptyParts(), next, this.queue)
+    this.cache = { parts, etags, savedAt: nowISO() }
+    await savePartCache(this.cache)
+    this.applyActiveChild(parts)
+    return manifest
+  }
+
+  private applyActiveChild(parts: SyncParts): void {
+    const children = parts.meta.children
+    const current = this.state.activeChildId
+    const valid = current && children.some((child) => child.id === current)
+    const fallback = parts.meta.activeChildId ?? children[0]?.id ?? null
+    const activeChildId = valid ? current : fallback
+    this.setState({ parts, activeChildId })
+  }
+
+  private async flush(transport: Transport): Promise<boolean> {
+    if (!this.queue.length) return false
+    const batch = this.queue.slice(0, 200)
+    const localFiles = new Map<string, string[]>()
+
+    for (const op of batch) {
+      if (op.kind !== 'checkin.create') continue
+      const payload = op.payload as Checkin
+      if (!payload?.images?.length) continue
+      const locals: string[] = []
+      const images: WorkImage[] = []
+      for (const image of payload.images) {
+        if (image.path.startsWith('local:')) {
+          const remote = await transport.upload({
+            name: `mobile-${uid('m')}.jpg`,
+            mime: image.mime || 'image/jpeg',
+            blob: await localBlob(image.path)
+          })
+          locals.push(image.path)
+          images.push({ ...image, path: remote.name, syncedAt: nowISO() })
+        } else {
+          images.push(image)
+        }
+      }
+      localFiles.set(op.id, locals)
+      op.payload = { ...payload, images }
+    }
+
+    await saveQueue(this.queue)
+    const results = await transport.ops(batch)
+    const okIds = new Set(results.filter((result) => result.ok).map((result) => result.id))
+    const failed = results.find((result) => !result.ok)
+
+    for (const op of batch) {
+      if (!okIds.has(op.id)) continue
+      const locals = localFiles.get(op.id) ?? []
+      for (const local of locals) await deleteLocalImage(local)
+    }
+
+    this.queue = this.queue.filter((op) => !okIds.has(op.id))
+    if (!okIds.size) {
+      // 全部失败：保留队列并给出原因
+      this.setState({ error: failed?.error ?? '同步暂时失败，稍后会再试' })
+      return false
+    }
+    await saveQueue(this.queue)
+    await savePartCache(this.cache)
+    this.setState({
+      pending: this.queue.length,
+      error: failed ? failed.error ?? '部分记录未同步' : null
+    })
+    return true
+  }
+
+  async sync(): Promise<void> {
+    if (!this.config?.deviceToken || this.syncing) return
+    this.syncing = true
+    this.setState({ syncing: true, error: null })
+    try {
+      let resolved = await this.pickTransport()
+      if (resolved.channel === 'lan') {
+        try {
+          await this.run(resolved)
+        } catch (error) {
+          if (error instanceof TransportError && error.offline) {
+            this.lanBlockedUntil = Date.now() + 60_000
+            resolved = {
+              transport: createCloudTransport(this.config.serverUrl, this.config.deviceToken),
+              channel: 'cloud'
+            }
+            await this.run(resolved)
+          } else {
+            throw error
+          }
+        }
+      } else {
+        await this.run(resolved)
+      }
+      this.retryDelay = 5000
+      if (this.retryTimer) clearTimeout(this.retryTimer)
+      this.retryTimer = null
+    } catch (error) {
+      const transportError =
+        error instanceof TransportError
+          ? error
+          : new TransportError(error instanceof Error ? error.message : '同步失败')
+      if (transportError.offline) {
+        this.setState({
+          channel: 'offline',
+          channelLabel: '电脑未连接',
+          desktopOnline: false,
+          error: '电脑未连接，记录已保存在手机，电脑上线后会自动同步'
+        })
+        this.scheduleRetry()
+      } else {
+        this.setState({
+          channel: 'cloud',
+          channelLabel: '云端同步',
+          error: transportError.message
+        })
+        if (transportError.status === 401) {
+          this.setState({ error: '配对已失效，请在设置中重新配对' })
+        } else {
+          this.scheduleRetry()
+        }
+      }
+    } finally {
+      this.syncing = false
+      this.setState({ syncing: false })
+    }
+  }
+
+  private async run(resolved: Resolved): Promise<void> {
+    const { transport, channel } = resolved
+    this.transport = transport
+    await this.pull(transport)
+    if (this.queue.length) {
+      const changed = await this.flush(transport)
+      if (changed) await this.pull(transport)
+    }
+    const lastSyncAt = nowISO()
+    if (this.config) {
+      this.config.lastSyncAt = lastSyncAt
+      await saveConfig(this.config)
+    }
+    this.setState({
+      channel,
+      channelLabel: transport.label,
+      desktopOnline: true,
+      lastSyncAt,
+      pending: this.queue.length,
+      config: this.config ? { ...this.config } : null
+    })
+  }
+
+  private scheduleRetry(): void {
+    if (this.retryTimer) return
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null
+      this.retryDelay = Math.min(this.retryDelay * 2, 60_000)
+      void this.sync()
+    }, this.retryDelay)
+  }
+
+  private scheduleSync(): void {
+    if (this.syncTimer) clearTimeout(this.syncTimer)
+    this.syncTimer = setTimeout(() => {
+      this.syncTimer = null
+      void this.sync()
+    }, 600)
+  }
+
+  /* -------------------------------- 本地写操作 ------------------------------ */
+
+  private async enqueue(op: SyncOp): Promise<void> {
+    this.queue.push(op)
+    await saveQueue(this.queue)
+    const parts = applyParts(this.cache.parts ?? emptyParts(), {}, this.queue)
+    this.cache.parts = parts
+    await savePartCache(this.cache)
+    this.setState({ parts, pending: this.queue.length, error: null })
+    this.scheduleSync()
+  }
+
+  async toggleCheckin(activityId: string): Promise<void> {
+    const parts = this.cache.parts
+    const childId = this.state.activeChildId
+    if (!parts || !childId) return
+    const date = todayKey()
+    const existing = parts.checkins.find(
+      (item) => item.childId === childId && item.activityId === activityId && item.date === date
+    )
+    if (existing) {
+      await this.enqueue({ id: uid('op'), kind: 'checkin.delete', payload: { id: existing.id } })
+      return
+    }
+    const checkin: Checkin = {
+      id: uid('chk'),
+      childId,
+      activityId,
+      date,
+      at: nowISO(),
+      by: 'child',
+      shared: false
+    }
+    await this.enqueue({ id: uid('op'), kind: 'checkin.create', payload: checkin })
+  }
+
+  async addWorkCheckin(input: {
+    activityId: string
+    note: string
+    images?: WorkImage[]
+  }): Promise<boolean> {
+    const childId = this.state.activeChildId
+    if (!childId) return false
+    const checkin: Checkin = {
+      id: uid('chk'),
+      childId,
+      activityId: input.activityId,
+      date: todayKey(),
+      at: nowISO(),
+      by: 'child',
+      note: input.note.slice(0, 100),
+      images: input.images,
+      shared: false
+    }
+    await this.enqueue({ id: uid('op'), kind: 'checkin.create', payload: checkin })
+    return true
+  }
+
+  async deleteCheckin(id: string): Promise<void> {
+    await this.enqueue({ id: uid('op'), kind: 'checkin.delete', payload: { id } })
+  }
+
+  async addLedger(input: {
+    direction: LedgerDirection
+    amount: number
+    note: string
+  }): Promise<boolean> {
+    const childId = this.state.activeChildId
+    if (!childId) return false
+    const amount = Math.round(input.amount)
+    if (amount <= 0) return false
+    const entry: LedgerEntry = {
+      id: uid('led'),
+      childId,
+      direction: input.direction,
+      amount,
+      note: input.note.trim().slice(0, 40) || (input.direction === 'income' ? '收入' : '支出'),
+      date: todayKey(),
+      at: nowISO(),
+      by: 'child'
+    }
+    await this.enqueue({ id: uid('op'), kind: 'ledger.create', payload: entry })
+    return true
+  }
+
+  async deleteLedger(id: string): Promise<void> {
+    await this.enqueue({ id: uid('op'), kind: 'ledger.delete', payload: { id } })
+  }
+
+  async mediaUrl(name: string, variant: 'thumb' | 'full'): Promise<string | null> {
+    const transport =
+      this.transport ??
+      (this.config?.deviceToken
+        ? createCloudTransport(this.config.serverUrl, this.config.deviceToken)
+        : null)
+    if (!transport) return null
+    return loadMedia(transport, name, variant)
+  }
+
+  hasNativeStorage(): boolean {
+    return isNative()
+  }
+}
+
+async function localBlob(localPath: string): Promise<Blob> {
+  const name = localPath.replace(/^local:/, '')
+  const base64 = await readBase64(name)
+  if (!base64) throw new Error('本地图片已丢失，请重新拍摄')
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+  return new Blob([bytes], { type: 'image/jpeg' })
+}
+
+export const syncEngine = new SyncEngine()
