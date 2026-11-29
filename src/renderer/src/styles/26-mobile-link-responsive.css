@@ -1112,3 +1112,122 @@
   }
 }
 
+/* 云端同步设置卡片 */
+.cloud-sync-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--cream-deep, #f3ece2);
+}
+
+.cloud-sync-tab {
+  flex: 1;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.cloud-sync-tab.active {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgba(74, 56, 30, 0.1);
+}
+
+.cloud-sync-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cloud-sync-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.cloud-sync-field input {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(122, 104, 80, 0.22);
+  background: #fff;
+  font-size: 14px;
+  color: var(--ink);
+  outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.cloud-sync-field input:focus {
+  border-color: var(--leaf, #5fae7a);
+  box-shadow: 0 0 0 3px rgba(95, 174, 122, 0.16);
+}
+
+.cloud-sync-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--cream-deep, #f7f1e8);
+}
+
+.cloud-sync-info > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cloud-sync-info span {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.cloud-sync-info strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cloud-sync-device-kind {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(122, 104, 80, 0.12);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.cloud-sync-device-self {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.cloud-sync-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 560px) {
+  .cloud-sync-info {
+    grid-template-columns: 1fr;
+  }
+}
+

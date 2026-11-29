@@ -1,0 +1,449 @@
+import { app, ipcMain } from 'electron'
+import { randomUUID } from 'node:crypto'
+import type { AppData, MobileOp } from '../../shared/types'
+import type {
+  CloudAuthResult,
+  CloudSyncDevice,
+  CloudSyncState,
+  PairResult
+} from '../../shared/sync/types'
+import log from '../logger'
+import { createSyncCore } from '../sync/core'
+import type { SyncResult } from '../sync/handlers'
+import { resolveMediaPath, saveUploadedMedia } from '../sync/media'
+import { LanLink } from '../lanlink'
+import { LanAuthStore } from '../lanlink/auth'
+import {
+  defaultCloudConfig,
+  loadCloudConfig,
+  normalizeServerUrl,
+  saveCloudConfig,
+  type CloudSyncConfig
+} from './config'
+import { CloudTunnel } from './tunnel'
+
+const logger = log.scope('cloudsync')
+
+export interface CloudSyncOptions {
+  getData: () => AppData | null
+  worksDir: () => string
+  sendToRenderer: (channel: string, payload: unknown) => boolean
+  version: string
+}
+
+interface ApiError {
+  ok?: boolean
+  error?: string
+  code?: string
+}
+
+function mapDevice(item: Record<string, unknown>): CloudSyncDevice {
+  return {
+    id: String(item.id ?? ''),
+    name: String(item.name ?? ''),
+    kind: item.kind === 'desktop' ? 'desktop' : 'mobile',
+    pairedAt: String(item.pairedAt ?? ''),
+    lastSeenAt: item.lastSeenAt ? String(item.lastSeenAt) : null,
+    revoked: Boolean(item.revoked)
+  }
+}
+
+function sanitizeOps(value: unknown): MobileOp[] {
+  const allowed = new Set(['checkin.create', 'checkin.delete', 'ledger.create', 'ledger.delete'])
+  if (!Array.isArray(value)) return []
+  const ops: MobileOp[] = []
+  for (const item of value.slice(0, 200)) {
+    if (!item || typeof item !== 'object') continue
+    const candidate = item as Partial<MobileOp>
+    if (typeof candidate.id !== 'string' || !candidate.id) continue
+    if (!candidate.kind || !allowed.has(candidate.kind)) continue
+    if (!candidate.payload || typeof candidate.payload !== 'object') continue
+    ops.push({ id: candidate.id.slice(0, 80), kind: candidate.kind, payload: candidate.payload })
+  }
+  return ops
+}
+
+export class CloudSync {
+  private readonly options: CloudSyncOptions
+  private config: CloudSyncConfig = defaultCloudConfig()
+  private status: CloudSyncState['status'] = 'disabled'
+  private error: string | null = null
+  private lastConnectedAt: string | null = null
+  private devices: CloudSyncDevice[] = []
+  private pairingCode: string | null = null
+  private pairingCodeExpiresAt: string | null = null
+  private readonly lanAuth = new LanAuthStore()
+  private readonly core = createSyncCore({
+    getData: () => this.options.getData(),
+    sendToRenderer: (channel, payload) => this.options.sendToRenderer(channel, payload)
+  })
+  private readonly lan: LanLink
+  private tunnel: CloudTunnel | null = null
+  private disposed = false
+
+  constructor(options: CloudSyncOptions) {
+    this.options = options
+    this.lan = new LanLink({
+      handlers: this.core.handlers,
+      auth: this.lanAuth,
+      worksDir: options.worksDir,
+      version: options.version,
+      enabled: false
+    })
+  }
+
+  async init(): Promise<void> {
+    this.config = await loadCloudConfig()
+    if (!this.config.deviceId) {
+      this.config.deviceId = `dev_${randomUUID()}`
+      await saveCloudConfig(this.config)
+    }
+    await this.lanAuth.load()
+    await this.lan.setEnabled(this.config.enabled && this.config.lanEnabled)
+    if (this.config.enabled && this.config.deviceToken) {
+      this.startTunnel()
+    } else {
+      this.status = this.config.enabled ? 'disconnected' : 'disabled'
+    }
+    this.registerIpc()
+    this.broadcast()
+  }
+
+  getState(): CloudSyncState {
+    const lanState = this.lan.getState()
+    return {
+      enabled: this.config.enabled,
+      serverUrl: this.config.serverUrl,
+      familyId: this.config.familyId,
+      email: this.config.email,
+      deviceId: this.config.deviceId,
+      deviceName: this.config.deviceName,
+      status: this.status,
+      error: this.error,
+      lastConnectedAt: this.lastConnectedAt,
+      lanEnabled: this.config.lanEnabled,
+      lanRunning: lanState.running,
+      lanPort: lanState.port,
+      lanError: lanState.error,
+      lanFirewall: lanState.firewall,
+      devices: this.devices,
+      pairingCode: this.pairingCode,
+      pairingCodeExpiresAt: this.pairingCodeExpiresAt
+    }
+  }
+
+  private broadcast(): void {
+    this.options.sendToRenderer('cloudsync:state', this.getState())
+  }
+
+  private async api<T>(
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    body?: unknown
+  ): Promise<T> {
+    const base = normalizeServerUrl(this.config.serverUrl)
+    if (!base) throw new Error('请先填写服务器地址')
+    const headers: Record<string, string> = {}
+    if (body !== undefined) headers['content-type'] = 'application/json'
+    if (this.config.deviceToken) headers.authorization = `Bearer ${this.config.deviceToken}`
+    const response = await fetch(`${base}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body)
+    })
+    const data = (await response.json().catch(() => ({}))) as T & ApiError
+    if (!response.ok || data.ok === false) {
+      throw new Error(data.error || `请求失败（HTTP ${response.status}）`)
+    }
+    return data
+  }
+
+  private startTunnel(): void {
+    this.tunnel?.stop()
+    this.tunnel = new CloudTunnel({
+      serverUrl: normalizeServerUrl(this.config.serverUrl),
+      token: this.config.deviceToken,
+      deviceId: this.config.deviceId,
+      onStatus: (status, error) => {
+        this.status = status
+        this.error = error ?? null
+        if (status === 'connected') {
+          this.lastConnectedAt = new Date().toISOString()
+          void this.refreshDevices()
+        }
+        this.broadcast()
+      },
+      onRequest: (method, message) => this.handleRequest(method, message),
+      onUpload: (stream, meta) =>
+        saveUploadedMedia(stream, {
+          worksDir: this.options.worksDir(),
+          requestedName: meta.name
+        }),
+      onResolveMedia: (name, variant) => resolveMediaPath(this.options.worksDir(), name, variant),
+      onDevices: (devices) => {
+        const hashes = devices
+          .filter((item) => item.kind === 'mobile' && item.tokenHash)
+          .map((item) => item.tokenHash)
+        void this.lanAuth.setHashes(hashes)
+        const merged = new Map(this.devices.map((item) => [item.id, item]))
+        for (const item of devices) {
+          if (!item.id) continue
+          const existing = merged.get(item.id)
+          merged.set(item.id, {
+            id: item.id,
+            name: item.name || existing?.name || '手机',
+            kind: item.kind === 'desktop' ? 'desktop' : 'mobile',
+            pairedAt: existing?.pairedAt ?? '',
+            lastSeenAt: existing?.lastSeenAt ?? null,
+            revoked: false
+          })
+        }
+        this.devices = [...merged.values()]
+        this.broadcast()
+      }
+    })
+    this.tunnel.start()
+  }
+
+  private async handleRequest(
+    method: string,
+    message: Record<string, unknown>
+  ): Promise<SyncResult> {
+    if (method === 'manifest') return this.core.handlers.manifest()
+    if (method === 'part') {
+      const headers = (message.headers ?? {}) as Record<string, unknown>
+      const ifNoneMatch =
+        typeof headers['if-none-match'] === 'string' ? headers['if-none-match'] : undefined
+      return this.core.handlers.part(message.name, ifNoneMatch)
+    }
+    if (method === 'ops') {
+      const payload = (message.payload ?? {}) as { ops?: unknown }
+      return this.core.handlers.ops(sanitizeOps(payload.ops))
+    }
+    return { status: 400, code: 'unknown_method', message: '未知的同步请求' }
+  }
+
+  async register(input: {
+    serverUrl: string
+    email: string
+    password: string
+    familyName: string
+    inviteCode?: string
+  }): Promise<CloudAuthResult> {
+    try {
+      this.config.serverUrl = normalizeServerUrl(input.serverUrl)
+      this.config.email = input.email.trim()
+      const result = await this.api<{
+        token: string
+        familyId: string
+        familyName: string
+        deviceId: string
+        deviceName: string
+      }>('POST', '/v1/auth/register', {
+        email: input.email.trim(),
+        password: input.password,
+        familyName: input.familyName.trim() || '我的家',
+        deviceName: this.config.deviceName,
+        deviceId: this.config.deviceId,
+        inviteCode: input.inviteCode?.trim()
+      })
+      await this.applyAuthResult(result)
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : '注册失败' }
+    }
+  }
+
+  async login(input: {
+    serverUrl: string
+    email: string
+    password: string
+    takeover?: boolean
+  }): Promise<CloudAuthResult> {
+    try {
+      this.config.serverUrl = normalizeServerUrl(input.serverUrl)
+      this.config.email = input.email.trim()
+      const result = await this.api<{
+        token: string
+        familyId: string
+        familyName: string
+        deviceId: string
+        deviceName: string
+      }>('POST', '/v1/auth/login', {
+        email: input.email.trim(),
+        password: input.password,
+        deviceName: this.config.deviceName,
+        deviceId: this.config.deviceId,
+        takeover: Boolean(input.takeover)
+      })
+      await this.applyAuthResult(result)
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : '登录失败' }
+    }
+  }
+
+  private async applyAuthResult(result: {
+    token: string
+    familyId: string
+    familyName: string
+    deviceId: string
+    deviceName: string
+  }): Promise<void> {
+    this.config.enabled = true
+    this.config.deviceToken = result.token
+    this.config.familyId = result.familyId
+    this.config.deviceId = result.deviceId
+    this.config.deviceName = result.deviceName
+    await saveCloudConfig(this.config)
+    await this.lan.setEnabled(this.config.lanEnabled)
+    this.startTunnel()
+    this.broadcast()
+  }
+
+  async logout(): Promise<void> {
+    this.tunnel?.stop()
+    this.tunnel = null
+    this.config.enabled = false
+    this.config.deviceToken = ''
+    this.config.familyId = ''
+    await saveCloudConfig(this.config)
+    await this.lan.setEnabled(false)
+    this.status = 'disabled'
+    this.devices = []
+    await this.lanAuth.setHashes([])
+    this.broadcast()
+  }
+
+  async newPairingCode(): Promise<{ ok: boolean; code?: string; expiresAt?: string; error?: string }> {
+    try {
+      const result = await this.api<{ code: string; expiresAt: string }>(
+        'POST',
+        '/v1/family/pairing-code'
+      )
+      this.pairingCode = result.code
+      this.pairingCodeExpiresAt = result.expiresAt
+      this.broadcast()
+      return { ok: true, code: result.code, expiresAt: result.expiresAt }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : '生成配对码失败' }
+    }
+  }
+
+  async refreshDevices(): Promise<void> {
+    try {
+      const result = await this.api<{ devices: Record<string, unknown>[] }>(
+        'GET',
+        '/v1/family/devices'
+      )
+      this.devices = result.devices.map(mapDevice)
+      const hashes = result.devices
+        .filter((item) => item.kind === 'mobile' && !item.revoked && item.tokenHash)
+        .map((item) => String(item.tokenHash))
+      await this.lanAuth.setHashes(hashes)
+      this.broadcast()
+    } catch (error) {
+      logger.warn('刷新设备列表失败', error)
+    }
+  }
+
+  async revokeDevice(id: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      await this.api('DELETE', `/v1/family/devices/${encodeURIComponent(id)}`)
+      await this.refreshDevices()
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : '撤销设备失败' }
+    }
+  }
+
+  async setLanEnabled(enabled: boolean): Promise<void> {
+    this.config.lanEnabled = enabled
+    await saveCloudConfig(this.config)
+    await this.lan.setEnabled(this.config.enabled && enabled)
+    this.broadcast()
+  }
+
+  async authorizeFirewall(): Promise<{ ok: boolean; canceled?: boolean; error?: string }> {
+    const result = await this.lan.authorizeFirewall()
+    this.broadcast()
+    return result
+  }
+
+  async syncNow(): Promise<void> {
+    if (this.config.enabled && this.config.deviceToken) {
+      this.startTunnel()
+    }
+    this.broadcast()
+  }
+
+  private registerIpc(): void {
+    ipcMain.handle('cloudsync:get-state', () => this.getState())
+    ipcMain.handle('cloudsync:register', async (_event, input: Parameters<CloudSync['register']>[0]) =>
+      this.register(input)
+    )
+    ipcMain.handle('cloudsync:login', async (_event, input: Parameters<CloudSync['login']>[0]) =>
+      this.login(input)
+    )
+    ipcMain.handle('cloudsync:logout', async () => {
+      await this.logout()
+      return { ok: true }
+    })
+    ipcMain.handle('cloudsync:new-pair-code', () => this.newPairingCode())
+    ipcMain.handle('cloudsync:devices', async () => {
+      await this.refreshDevices()
+      return { ok: true, devices: this.devices }
+    })
+    ipcMain.handle('cloudsync:revoke-device', (_event, id: string) => this.revokeDevice(id))
+    ipcMain.handle('cloudsync:set-lan-enabled', async (_event, enabled: boolean) => {
+      await this.setLanEnabled(Boolean(enabled))
+      return { ok: true }
+    })
+    ipcMain.handle('cloudsync:authorize-firewall', () => this.authorizeFirewall())
+    ipcMain.handle('cloudsync:sync-now', async () => {
+      await this.syncNow()
+      return { ok: true }
+    })
+  }
+
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    for (const channel of [
+      'cloudsync:get-state',
+      'cloudsync:register',
+      'cloudsync:login',
+      'cloudsync:logout',
+      'cloudsync:new-pair-code',
+      'cloudsync:devices',
+      'cloudsync:revoke-device',
+      'cloudsync:set-lan-enabled',
+      'cloudsync:authorize-firewall',
+      'cloudsync:sync-now'
+    ]) {
+      ipcMain.removeHandler(channel)
+    }
+    this.tunnel?.stop()
+    this.tunnel = null
+    this.lan.dispose()
+    this.core.dispose()
+  }
+}
+
+let instance: CloudSync | null = null
+
+export async function initCloudSync(options: CloudSyncOptions): Promise<CloudSync> {
+  instance?.dispose()
+  instance = new CloudSync(options)
+  await instance.init()
+  return instance
+}
+
+export function shutdownCloudSync(): void {
+  instance?.dispose()
+  instance = null
+}
+
+export function getCloudSync(): CloudSync | null {
+  return instance
+}

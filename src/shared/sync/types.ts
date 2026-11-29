@@ -1,0 +1,168 @@
+import type {
+  Activity,
+  BadgeAward,
+  BadgeRule,
+  Checkin,
+  CheckinSettings,
+  Child,
+  Goal,
+  LedgerAllowance,
+  LedgerEntry,
+  MedalAdjustment,
+  MobileOp,
+  MobileOpResult,
+  RedeemSettings,
+  Redemption,
+  Reward
+} from '../types'
+import type { EpicSettings } from '../epic'
+
+export type SyncPartName =
+  | 'meta'
+  | 'checkins'
+  | 'ledger'
+  | 'awards'
+  | 'redemptions'
+  | 'medalAdjustments'
+
+export const SYNC_PART_NAMES: SyncPartName[] = [
+  'meta',
+  'checkins',
+  'ledger',
+  'awards',
+  'redemptions',
+  'medalAdjustments'
+]
+
+export interface SyncSettings {
+  checkin: CheckinSettings
+  redeem: RedeemSettings
+  epic: EpicSettings
+}
+
+export interface SyncMeta {
+  children: Child[]
+  activities: Activity[]
+  goals: Goal[]
+  rules: BadgeRule[]
+  rewards: Reward[]
+  settings: SyncSettings
+  hasParentPin: boolean
+  activeChildId: string | null
+}
+
+export interface SyncLedgerPart {
+  entries: LedgerEntry[]
+  allowances: LedgerAllowance[]
+}
+
+export interface SyncParts {
+  meta: SyncMeta
+  checkins: Checkin[]
+  ledger: SyncLedgerPart
+  awards: BadgeAward[]
+  redemptions: Redemption[]
+  medalAdjustments: MedalAdjustment[]
+}
+
+export type SyncPartPayload = SyncParts[SyncPartName]
+
+export interface SyncManifest {
+  /** 内容总版本：所有分区哈希的组合，手机只用于展示与日志 */
+  rev: string
+  generatedAt: string
+  parts: Record<SyncPartName, string>
+}
+
+export type SyncOpKind = MobileOp['kind']
+export type SyncOp = MobileOp
+export type SyncOpResult = MobileOpResult
+
+export interface SyncOpsResponse {
+  ok: boolean
+  results: SyncOpResult[]
+  error?: string
+}
+
+export type CloudSyncStatus =
+  | 'disabled'
+  | 'disconnected'
+  | 'connecting'
+  | 'connected'
+  | 'error'
+
+export interface CloudSyncDevice {
+  id: string
+  name: string
+  kind: 'desktop' | 'mobile'
+  pairedAt: string
+  lastSeenAt: string | null
+  revoked: boolean
+}
+
+export interface CloudSyncState {
+  enabled: boolean
+  serverUrl: string
+  familyId: string
+  email: string
+  deviceId: string
+  deviceName: string
+  status: CloudSyncStatus
+  error: string | null
+  lastConnectedAt: string | null
+  lanEnabled: boolean
+  lanRunning: boolean
+  lanPort: number
+  lanError: string | null
+  lanFirewall: 'granted' | 'missing' | 'unsupported'
+  devices: CloudSyncDevice[]
+  pairingCode: string | null
+  pairingCodeExpiresAt: string | null
+}
+
+export interface CloudAuthResult {
+  ok: boolean
+  error?: string
+  token?: string
+  familyId?: string
+  familyName?: string
+  email?: string
+  deviceId?: string
+  deviceName?: string
+}
+
+export interface PairResult {
+  ok: boolean
+  error?: string
+  token?: string
+  familyId?: string
+  familyName?: string
+  deviceId?: string
+  deviceName?: string
+}
+
+export interface DesktopStatus {
+  online: boolean
+  lastSeenAt: string | null
+}
+
+export interface LanDiscoveryInfo {
+  host: string
+  port: number
+  name: string
+  version: string
+}
+
+export type LanFirewallStatus = 'granted' | 'missing' | 'unsupported'
+
+export interface SyncOpsRequest {
+  requestId: string
+  ops: SyncOp[]
+}
+
+export const SYNC_LIMITS = {
+  maxOps: 200,
+  maxOpsBytes: 256 * 1024,
+  maxMediaBytes: 10 * 1024 * 1024,
+  chunkBytes: 256 * 1024
+} as const

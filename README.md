@@ -79,7 +79,7 @@ Electron 下载较慢时可先设置 `$env:ELECTRON_MIRROR="https://npmmirror.co
 
 首次启动自带示例孩子、打卡记录与勋章规则；家长 PIN 默认 `1234`，进入家长中心后可在「设置」中修改。完整命令、测试、目录结构与 Android 构建见 [开发与构建](docs/development.md)。
 
-> 技术栈：Electron + React + TypeScript，数据保存在本机 SQLite（`growup.db`），可打包 Windows 安装包，也可构建 Android 平板版。
+> 技术栈：Electron + React + TypeScript，数据保存在本机 SQLite（`growup.db`），可打包 Windows 安装包。手机 / 平板使用独立的轻量应用（打卡、作品、记账、动态），通过局域网直连或自建云端中继和电脑同步。
 
 ## 文档
 
@@ -92,6 +92,9 @@ Electron 下载较慢时可先设置 `$env:ELECTRON_MIRROR="https://npmmirror.co
 | [成长档案](docs/growth.md) | 记录分类（第一次/优秀作文/奖状）、身体数据与曲线、拍照识别、自动时间线 |
 | [小芽助手](docs/assistant.md) | 模型与隐私、对话、总结、提醒、记忆、洞察、AI 工具 |
 | [设备联动](docs/devices.md) | 小爱音箱、自动关电视、电视投屏、摄像头与书桌检查 |
+| [家庭电视大屏](docs/tv.md) | 电视端连接、四个页面、遥控器操作与排错 |
+| [手机与平板端](docs/mobile.md) | 独立轻量应用、配对、双通道同步、离线与打包 |
+| [云端同步服务器](docs/server.md) | 纯中继架构、Docker 部署、接口与安全运维 |
 | [开发与构建](docs/development.md) | 环境要求、命令表、目录结构、测试与扩展 |
 | [数据与架构](docs/data-and-architecture.md) | 进程架构、数据流、SQLite 表与存储位置 |
 | [打包与发布](docs/packaging.md) | 图标、安装包、开机自启、卸载与本地更新 |

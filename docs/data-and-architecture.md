@@ -37,6 +37,24 @@ renderer store
 - 桌面端写操作都在事务内完成，避免中途失败留下半套数据。
 - 浏览器预览降级为 localStorage（`growbuddy:data:v1`）；Android 使用 Capacitor SQLite 驱动（`src/renderer/src/lib/db/`）。
 
+## 手机 / 平板同步
+
+手机端是独立应用（`src/mobile/`），不直接打开 SQLite，而是通过桌面端的同步接口读写数据：
+
+```
+手机（打卡 / 记账 / 作品）
+  ├─ 局域网直连 http://电脑IP:18770  ─┐
+  └─ 云端中继 https://服务器 ─────────┴─▶ 电脑 main/sync
+                                        → 家长中心业务逻辑（幂等应用）
+                                        → SQLite（唯一权威数据源）
+```
+
+- 数据按 6 个分区传输：`meta`（孩子/项目/目标/勋章规则/奖励/设置）、`checkins`、`ledger`、`awards`、`redemptions`、`medalAdjustments`。每区带 ETag，未变化返回 304。
+- 手机本地修改先立即生效，同时进入 `ops-queue`；桌面按记录 id 幂等写入，删除也会同步到其他设备。
+- 云端服务器只保存账号、家庭、设备令牌哈希与配对码，转发请求与图片二进制，不落盘任何业务数据。
+- 作品照片先压缩上传，成功后再提交带远程文件名的打卡记录；上传成功后删除手机本地原图。
+- 电脑离线时手机保留缓存与队列，恢复后自动补传。详见 [手机与平板端](mobile.md) 与 [云端同步服务器](server.md)。
+
 ## 数据库表
 
 共 28 张表（`src/shared/db/schema.ts`）：

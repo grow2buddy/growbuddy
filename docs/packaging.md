@@ -138,18 +138,18 @@ npm run release:gitee                # 创建发行版并上传
 
 安装更新不会清除 `%APPDATA%\GrowBuddy\growup.db`。
 
-## Android 平板打包
+## 手机 / 平板打包
 
-项目同时提供 Capacitor Android 工程：
+手机与平板使用独立的轻量应用（`src/mobile/`），Capacitor 工程在 `android/`：
 
 ```bash
 npm run android:assets   # 生成 Android 图标等资源
-npm run android:sync     # 构建 Web 资源并同步到 android/
+npm run android:sync     # 构建 dist-mobile/ 并同步到 android/
 npm run android:open     # 用 Android Studio 打开
-npm run android:apk      # 生成调试 APK
+npm run android:apk      # 生成调试 APK，并复制到 resources/mobile/
 ```
 
-Capacitor 配置见 `capacitor.config.ts`（`appId`、`appName`、`webDir: dist`）。Android 端不支持米家播报、自动关电视、电视投屏、go2rtc/RTSP 摄像头等桌面能力。
+Capacitor 配置见 `capacitor.config.ts`（`appId`、`appName`、`webDir: dist-mobile`、`cleartext: true`）。手机端只包含打卡、作品、记账、动态与同步设置；勋章、目标、兑换、计时、养成、史诗等能力仍在电脑端。详细说明见 [手机与平板端](mobile.md)。
 
 ## 发布前检查
 

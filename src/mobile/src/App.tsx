@@ -1,0 +1,104 @@
+import { useEffect, useState } from 'react'
+import TabBar, { type TabKey } from './components/TabBar'
+import EmptyState from './components/EmptyState'
+import HomeScreen from './screens/HomeScreen'
+import WorksScreen from './screens/WorksScreen'
+import LedgerScreen from './screens/LedgerScreen'
+import FeedScreen from './screens/FeedScreen'
+import SettingsScreen from './screens/SettingsScreen'
+import PairScreen from './screens/PairScreen'
+import { syncEngine, useMobileStore } from './lib/store'
+import { onAppResume, onSystemBack, setupNative } from './lib/native'
+
+function Splash({ text }: { text: string }) {
+  return (
+    <div className="splash" role="status" aria-live="polite">
+      <span className="splash-logo" aria-hidden="true">
+        🌱
+      </span>
+      <p>{text}</p>
+    </div>
+  )
+}
+
+export default function App() {
+  const state = useMobileStore()
+  const [tab, setTab] = useState<TabKey>('home')
+  const [workPrefill, setWorkPrefill] = useState<string | null>(null)
+
+  useEffect(() => {
+    void setupNative()
+    void syncEngine.start()
+    return () => syncEngine.stop()
+  }, [])
+
+  useEffect(() => onAppResume(() => void syncEngine.sync()), [])
+
+  useEffect(
+    () =>
+      onSystemBack(() => {
+        if (tab !== 'home') {
+          setTab('home')
+          return true
+        }
+        return false
+      }),
+    [tab]
+  )
+
+  if (!state.ready) return <Splash text="正在打开小花园…" />
+  if (!state.config?.deviceToken) return <PairScreen />
+
+  if (!state.parts) {
+    return (
+      <div className="screen">
+        <EmptyState
+          emoji="📡"
+          title="还没有同步到数据"
+          hint="请确认电脑已开机并联网，然后点击下方重新同步"
+        />
+        <div className="center">
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => void syncEngine.sync()}
+            disabled={state.syncing}
+          >
+            {state.syncing ? '正在连接…' : '重新同步'}
+          </button>
+        </div>
+        {state.error && <p className="banner warn">{state.error}</p>}
+      </div>
+    )
+  }
+
+  return (
+    <div className="app-shell">
+      <div className="bg-deco" aria-hidden="true">
+        <span className="blob blob-a" />
+        <span className="blob blob-b" />
+      </div>
+      <main className="app-main" key={tab}>
+        {tab === 'home' && (
+          <HomeScreen
+            onOpenWorks={(activityId) => {
+              setWorkPrefill(activityId)
+              setTab('works')
+            }}
+            onOpenFeed={() => setTab('feed')}
+          />
+        )}
+        {tab === 'works' && (
+          <WorksScreen
+            initialActivityId={workPrefill}
+            onConsumedInitial={() => setWorkPrefill(null)}
+          />
+        )}
+        {tab === 'ledger' && <LedgerScreen />}
+        {tab === 'feed' && <FeedScreen />}
+        {tab === 'settings' && <SettingsScreen />}
+      </main>
+      <TabBar tab={tab} onChange={setTab} />
+    </div>
+  )
+}

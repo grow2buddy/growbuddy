@@ -5,6 +5,7 @@ node_modules/
 out/
 release/
 dist/
+dist-mobile/
 temp_app.asar
 *.tsbuildinfo
 
@@ -19,6 +20,10 @@ works/
 .env
 .env.*
 !.env.example
+
+# 云端同步服务端本地数据
+server/data/
+server/dist/
 
 # 编辑器 / 系统
 .vscode/

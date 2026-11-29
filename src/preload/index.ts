@@ -18,7 +18,6 @@ import type {
   MiCameraListResult,
   MiHome,
   MiState,
-  MobileLinkState,
   MobileOpsRequest,
   MobileOpResult,
   RendererErrorReport,
@@ -38,6 +37,7 @@ import type {
   TvSetupState,
   WeatherResult
 } from '../shared/types'
+import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from '../shared/sync/types'
 
 const api: BabyAPI = {
   reportError: (report: RendererErrorReport) => ipcRenderer.send('app:report-error', report),
@@ -212,33 +212,52 @@ const api: BabyAPI = {
   },
   replyTvEpicConfirm: (requestId: string, result: TvEpicConfirmResult) =>
     ipcRenderer.send('tvlink:epic-confirm-result', { requestId, result }),
-  mobileLinkGetState: () =>
-    ipcRenderer.invoke('mobilelink:get-state') as Promise<MobileLinkState>,
-  mobileLinkNewCode: () =>
-    ipcRenderer.invoke('mobilelink:new-code') as Promise<MobileLinkState>,
-  mobileLinkRevoke: (deviceId: string) =>
-    ipcRenderer.invoke('mobilelink:revoke', deviceId) as Promise<MobileLinkState>,
-  mobileLinkFirewallStatus: () =>
-    ipcRenderer.invoke('mobilelink:firewall-status') as Promise<TvCastFirewallStatus>,
-  mobileLinkAuthorizeFirewall: () =>
-    ipcRenderer.invoke('mobilelink:firewall-authorize') as Promise<{
+  cloudSyncGetState: () =>
+    ipcRenderer.invoke('cloudsync:get-state') as Promise<CloudSyncState>,
+  cloudSyncRegister: (input) =>
+    ipcRenderer.invoke('cloudsync:register', input) as Promise<CloudAuthResult>,
+  cloudSyncLogin: (input) =>
+    ipcRenderer.invoke('cloudsync:login', input) as Promise<CloudAuthResult>,
+  cloudSyncLogout: () => ipcRenderer.invoke('cloudsync:logout') as Promise<{ ok: boolean }>,
+  cloudSyncNewPairCode: () =>
+    ipcRenderer.invoke('cloudsync:new-pair-code') as Promise<{
+      ok: boolean
+      code?: string
+      expiresAt?: string
+      error?: string
+    }>,
+  cloudSyncRefreshDevices: () =>
+    ipcRenderer.invoke('cloudsync:devices') as Promise<{
+      ok: boolean
+      devices: CloudSyncDevice[]
+    }>,
+  cloudSyncRevokeDevice: (deviceId: string) =>
+    ipcRenderer.invoke('cloudsync:revoke-device', deviceId) as Promise<{
+      ok: boolean
+      error?: string
+    }>,
+  cloudSyncSetLanEnabled: (enabled: boolean) =>
+    ipcRenderer.invoke('cloudsync:set-lan-enabled', enabled) as Promise<{ ok: boolean }>,
+  cloudSyncAuthorizeFirewall: () =>
+    ipcRenderer.invoke('cloudsync:authorize-firewall') as Promise<{
       ok: boolean
       canceled?: boolean
       error?: string
     }>,
-  onMobileLinkState: (callback: (state: MobileLinkState) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, state: MobileLinkState) => callback(state)
-    ipcRenderer.on('mobilelink:state', listener)
-    return () => ipcRenderer.removeListener('mobilelink:state', listener)
+  cloudSyncSyncNow: () => ipcRenderer.invoke('cloudsync:sync-now') as Promise<{ ok: boolean }>,
+  onCloudSyncState: (callback: (state: CloudSyncState) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: CloudSyncState) => callback(state)
+    ipcRenderer.on('cloudsync:state', listener)
+    return () => ipcRenderer.removeListener('cloudsync:state', listener)
   },
-  onMobileOps: (callback: (request: MobileOpsRequest) => void) => {
+  onCloudSyncOps: (callback: (request: MobileOpsRequest) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, request: MobileOpsRequest) =>
       callback(request)
-    ipcRenderer.on('mobilelink:apply-ops', listener)
-    return () => ipcRenderer.removeListener('mobilelink:apply-ops', listener)
+    ipcRenderer.on('cloudsync:apply-ops', listener)
+    return () => ipcRenderer.removeListener('cloudsync:apply-ops', listener)
   },
-  replyMobileOps: (requestId: string, results: MobileOpResult[]) =>
-    ipcRenderer.send('mobilelink:ops-result', { requestId, results }),
+  replyCloudSyncOps: (requestId: string, results: MobileOpResult[]) =>
+    ipcRenderer.send('cloudsync:ops-result', { requestId, results }),
   aiListProviders: () => ipcRenderer.invoke('ai:list-providers') as Promise<AiProviderPublic[]>,
   aiSaveProvider: (input: AiProviderInput) =>
     ipcRenderer.invoke('ai:save-provider', input) as Promise<{
