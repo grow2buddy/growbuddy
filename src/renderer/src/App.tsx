@@ -234,7 +234,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${tab === 'home' ? 'home-mode' : ''}`}>
       <div className="bg-deco" aria-hidden="true">
         <span className="blob blob-a" />
         <span className="blob blob-b" />
@@ -285,7 +285,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="page" key={tab}>
+      <main className={`page page-${tab}`} key={tab}>
         {tab === 'home' && (
           <KidHome
             onGoBadges={() => setTab('badges')}

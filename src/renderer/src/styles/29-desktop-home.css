@@ -1,0 +1,541 @@
+/* ============================================================
+   电脑端首页布局升级
+   1. 顶部「本周节奏」条，填满 hero 中部留白
+   2. 主栏（打卡 + 作品） / 侧栏（目标 · 勋章 · 屏幕时间）两栏
+   3. 打卡筛选 chips 与更清晰的任务卡操作区
+   仅作用于首页，不动其它页面结构
+   ============================================================ */
+
+/* ---------- 桌面端容器加宽 ---------- */
+@media (min-width: 1280px) {
+  .app-shell.home-mode .topbar,
+  .app-shell.home-mode .page {
+    max-width: 1340px;
+  }
+}
+
+/* ---------- 两栏骨架 ---------- */
+.home-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  margin-top: 30px;
+}
+
+.home-main,
+.home-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  min-width: 0;
+}
+
+/* 两栏内的区块不再各自加外边距，由栅格 gap 统一控制 */
+.home-layout .section {
+  margin-top: 0;
+}
+
+.home .home-rail .cheer {
+  width: 100%;
+  margin: 4px 0 0;
+}
+
+@media (min-width: 1180px) {
+  .home-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(318px, 27.5vw, 374px);
+    align-items: start;
+    column-gap: 26px;
+  }
+
+  .home-rail {
+    padding-top: 2px;
+  }
+}
+
+/* ---------- hero 三段式 ---------- */
+.hero-week {
+  display: none;
+}
+
+@media (min-width: 1200px) {
+  .home .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 288px 200px;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .home .hero-copy {
+    max-width: 640px;
+  }
+
+  .home .hero-side {
+    width: auto;
+  }
+
+  .hero-week {
+    position: relative;
+    z-index: 1;
+    display: block;
+    padding: 12px 14px 11px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.92);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+
+  .hero-week-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    color: var(--ink-soft);
+  }
+
+  .hero-week-head em {
+    font-style: normal;
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: var(--coral-ink);
+    white-space: nowrap;
+  }
+
+  .hero-week-bars {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+    margin-top: 9px;
+  }
+
+  .week-day {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .week-num {
+    min-height: 13px;
+    font-family: var(--font-display);
+    font-size: 10.5px;
+    font-weight: 900;
+    line-height: 1.15;
+    color: var(--coral-ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .week-track {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    width: 100%;
+    height: 64px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.62);
+    box-shadow: inset 0 1px 3px rgba(59, 51, 85, 0.08);
+    overflow: hidden;
+  }
+
+  .week-track i {
+    display: block;
+    width: 100%;
+    border-radius: 9px;
+    background: linear-gradient(180deg, #ffd166 0%, #ff9f45 100%);
+    box-shadow: 0 2px 6px rgba(255, 159, 69, 0.3);
+    transition: height 0.55s var(--ease-out);
+  }
+
+  .week-day.zero .week-track i {
+    height: 4px !important;
+    background: rgba(255, 159, 69, 0.28);
+    box-shadow: none;
+  }
+
+  .week-day.today .week-track {
+    background: #fffdf6;
+    box-shadow: inset 0 0 0 2px #ffcf8a, 0 4px 10px rgba(255, 159, 69, 0.16);
+  }
+
+  .week-day.future .week-track {
+    opacity: 0.4;
+  }
+
+  .week-label {
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 1.2;
+    color: var(--ink-faint);
+  }
+
+  .week-day.today .week-label {
+    color: var(--coral-ink);
+  }
+
+  .home .hero.hero-done .week-track i {
+    background: linear-gradient(180deg, #9fecda 0%, #3fc9ae 100%);
+    box-shadow: 0 2px 6px rgba(63, 201, 174, 0.28);
+  }
+
+  .home .hero.hero-done .week-day.zero .week-track i {
+    background: rgba(63, 201, 174, 0.26);
+  }
+
+  .home .hero.hero-done .hero-week-head em,
+  .home .hero.hero-done .week-num,
+  .home .hero.hero-done .week-day.today .week-label {
+    color: #168a72;
+  }
+}
+
+/* ---------- 筛选 chips ---------- */
+.task-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.filter-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 2px solid #fff;
+  box-shadow: 0 3px 0 rgba(59, 51, 85, 0.04), 0 8px 18px rgba(59, 51, 85, 0.06);
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease;
+}
+
+.filter-chip b {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fff;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--ink-faint);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.filter-chip:hover {
+  color: var(--ink);
+  background: #fff7ea;
+}
+
+.filter-chip.active {
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.16);
+  transform: translateY(-1px);
+}
+
+.filter-chip.active b {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.task-all-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: #e7f9f1;
+  border: 1px solid #d5f1e5;
+  color: #16876d;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+}
+
+/* ---------- 任务卡：桌面端更稳的排布与操作区 ---------- */
+@media (min-width: 1180px) {
+  .home .task-grid {
+    grid-template-columns: repeat(auto-fill, minmax(208px, 1fr));
+    gap: 15px;
+  }
+
+  .home .task-card {
+    min-height: 206px;
+  }
+}
+
+.home .task-action {
+  color: var(--ink);
+  transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease;
+}
+
+.home .task-card:not(.done) .task-action {
+  background: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    color-mix(in srgb, var(--tone, var(--mint)) 13%, #ffffff) 100%
+  );
+  border-color: color-mix(in srgb, var(--tone, var(--mint)) 24%, #ffffff);
+  color: color-mix(in srgb, var(--tone, var(--mint)) 52%, var(--ink));
+}
+
+.home .task-card:hover .task-action {
+  transform: translateY(-1px);
+}
+
+/* ---------- 侧栏紧凑化 ---------- */
+@media (min-width: 1180px) {
+  .home .home-rail .section-head {
+    margin-bottom: 13px;
+  }
+
+  .home .home-rail .sec-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 13px;
+  }
+
+  .home .home-rail .sec-icon svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .home .home-rail .section-head h3 {
+    font-size: 18px;
+  }
+
+  .home .home-rail .section-head p {
+    margin-top: 1px;
+    font-size: 11.5px;
+    letter-spacing: 0.2px;
+  }
+
+  .home .home-rail .link-btn {
+    padding: 6px 11px;
+    font-size: 12px;
+  }
+
+  .home .home-rail .home-goal-row,
+  .home .home-rail .voucher-row,
+  .home .home-rail .badge-preview-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .home .home-rail .home-goal-card {
+    padding: 12px 14px;
+    gap: 11px;
+    border-radius: 19px;
+  }
+
+  .home .home-rail .home-goal-emoji {
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    font-size: 20px;
+  }
+
+  .home .home-rail .home-goal-body > span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .home .home-rail .voucher-card {
+    padding: 12px 14px;
+    gap: 12px;
+    border-radius: 19px;
+  }
+
+  .home .home-rail .voucher-emoji {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    font-size: 23px;
+  }
+
+  .home .home-rail .voucher-body strong {
+    font-size: 14.5px;
+  }
+
+  .home .home-rail .badge-preview {
+    padding: 11px 13px;
+    gap: 12px;
+    border-radius: 19px;
+  }
+
+  .home .home-rail .badge-mini {
+    width: 44px;
+    height: 44px;
+    font-size: 23px;
+  }
+
+  .home .home-rail .badge-preview-body .mini-bar {
+    margin: 5px 0 3px;
+  }
+
+  .home .home-rail .badge-preview-body > span {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 11.5px;
+  }
+
+  .home .home-rail .assistant-kid-card {
+    margin-top: 0;
+  }
+
+  .home .home-rail .cheer {
+    padding: 8px 16px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+}
+
+@media (max-width: 1179px) {
+  .home-rail {
+    order: 2;
+  }
+}
+
+/* ---------- 作品区在桌面端更舒展 ---------- */
+@media (min-width: 1180px) {
+  .home .home-works-row {
+    grid-template-columns: repeat(auto-fill, minmax(214px, 1fr));
+  }
+}
+
+/* ---------- 作品缩略条（侧栏） ---------- */
+.rail-work-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.rail-work-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px;
+  border: 2px solid #fff;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 0 rgba(59, 51, 85, 0.04), 0 10px 20px rgba(59, 51, 85, 0.06);
+  text-align: left;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.rail-work-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 7px 0 rgba(59, 51, 85, 0.04), 0 16px 26px rgba(59, 51, 85, 0.1);
+}
+
+.rail-work-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  border-radius: 11px;
+  overflow: hidden;
+  background: linear-gradient(145deg, #f6efff, #e9dfff);
+  font-style: normal;
+  font-size: 26px;
+}
+
+.rail-work-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.35s ease;
+}
+
+.rail-work-card:hover .rail-work-thumb img {
+  transform: scale(1.06);
+}
+
+.rail-work-thumb em {
+  font-style: normal;
+  line-height: 1;
+}
+
+.rail-work-thumb i {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(59, 51, 85, 0.72);
+  color: #fff;
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  backdrop-filter: blur(3px);
+}
+
+.rail-work-card strong {
+  padding: 0 2px 2px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--ink-soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------- 小屏微调 ---------- */
+@media (max-width: 640px) {
+  .home-layout {
+    margin-top: 24px;
+    gap: 24px;
+  }
+
+  .home-main,
+  .home-rail {
+    gap: 24px;
+  }
+
+  .task-tools {
+    margin-bottom: 12px;
+  }
+
+  .filter-chip {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .filter-chip b {
+    min-width: 16px;
+    padding: 1px 5px;
+    font-size: 10.5px;
+  }
+
+  .task-all-badge {
+    display: none;
+  }
+}

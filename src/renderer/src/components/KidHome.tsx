@@ -3,7 +3,15 @@ import type { Activity, LedgerDirection } from '@shared/types'
 import { useApp } from '../store'
 import { balanceOf, currentStreak, getBadgeProgress, screenVoucherSummary } from '../lib/badges'
 import { CATEGORIES, deviceEmoji } from '../lib/constants'
-import { formatCN, greeting, startOfWeek, todayKey, weekDates, weekdayCN } from '../lib/date'
+import {
+  formatCN,
+  greeting,
+  startOfWeek,
+  todayKey,
+  weekDates,
+  weekdayCN,
+  weekdayShort
+} from '../lib/date'
 import { activeGoals, goalPercent, nextMilestone } from '../lib/goals'
 import { workImageSrc } from '../lib/image'
 import { childActivityRestriction } from '../lib/schedule'
@@ -19,6 +27,14 @@ const CHEERS = [
   '今天也要开开心心地打卡哦 🎈',
   '小小的坚持，会变成大大的本领 💪',
   '慢慢来，你已经在变厉害了 🌈'
+]
+
+type TaskFilter = 'all' | 'todo' | 'done'
+
+const FILTERS: { key: TaskFilter; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'todo', label: '待完成' },
+  { key: 'done', label: '已完成' }
 ]
 
 function ProgressRing({ done, total }: { done: number; total: number }) {
@@ -72,6 +88,7 @@ export default function KidHome({
   const { data, activeChild, actions } = useApp()
   const [workActivity, setWorkActivity] = useState<Activity | null>(null)
   const [ledgerDirection, setLedgerDirection] = useState<LedgerDirection | null>(null)
+  const [taskFilter, setTaskFilter] = useState<TaskFilter>('all')
   if (!data || !activeChild) return null
 
   const today = todayKey()
@@ -89,6 +106,21 @@ export default function KidHome({
     weekCounts.set(c.activityId, (weekCounts.get(c.activityId) ?? 0) + 1)
   }
   const weekGoalMet = activities.filter((a) => (weekCounts.get(a.id) ?? 0) >= a.weeklyGoal).length
+
+  // 本周每一天的打卡数，用来画首页顶部的小节奏条
+  const weekStrip = weekDates(startOfWeek(today)).map((day) => {
+    const count = data.checkins.filter(
+      (c) => c.childId === activeChild.id && c.date === day
+    ).length
+    return {
+      day,
+      count,
+      label: weekdayShort(day),
+      isToday: day === today,
+      isFuture: day > today
+    }
+  })
+  const weekTotal = weekStrip.reduce((sum, item) => sum + item.count, 0)
 
   const states = getBadgeProgress(data, activeChild.id)
   const { balance: medalBalance } = balanceOf(data, activeChild.id)
@@ -124,6 +156,13 @@ export default function KidHome({
   const orderedActivities = [...activities].sort(
     (a, b) => Number(doneIds.has(a.id)) - Number(doneIds.has(b.id))
   )
+  const visibleActivities = orderedActivities.filter((activity) => {
+    if (taskFilter === 'all') return true
+    if (taskFilter === 'done') return doneIds.has(activity.id)
+    return !doneIds.has(activity.id)
+  })
+  const filterCount = (key: TaskFilter) =>
+    key === 'all' ? totalCount : key === 'done' ? doneCount : remaining
 
   return (
     <div className="home">
@@ -196,6 +235,37 @@ export default function KidHome({
           </div>
         </div>
 
+        <div className="hero-week" aria-label="本周打卡节奏">
+          <div className="hero-week-head">
+            <span>本周节奏</span>
+            <em>{weekTotal} 次打卡</em>
+          </div>
+          <ol className="hero-week-bars">
+            {weekStrip.map((item) => (
+              <li
+                key={item.day}
+                className={`week-day ${item.isToday ? 'today' : ''} ${
+                  item.isFuture ? 'future' : ''
+                } ${item.count === 0 ? 'zero' : ''}`}
+                aria-label={`${weekdayCN(item.day)} ${item.count} 次`}
+              >
+                <span className="week-num">{item.count > 0 ? item.count : '·'}</span>
+                <span className="week-track">
+                  <i
+                    style={{
+                      height: `${Math.min(
+                        100,
+                        (item.count / Math.max(1, totalCount)) * 100
+                      )}%`
+                    }}
+                  />
+                </span>
+                <span className="week-label">{item.label}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+
         <div className="hero-side">
           <ProgressRing done={doneCount} total={totalCount} />
           <p className="hero-ring-note">
@@ -204,280 +274,314 @@ export default function KidHome({
         </div>
       </section>
 
-      <AssistantKidCard />
-
-      {homeGoals.length > 0 && (
-        <section className="section">
-          <div className="section-head row">
-            <div className="sec-title">
-              <span className="sec-icon tone-mint" aria-hidden="true">
-                <Icon name="target" size={22} />
-              </span>
-              <div>
-                <h3>我的目标</h3>
-                <p>慢慢来，一格一格往前走</p>
+      <div className="home-layout">
+        <div className="home-main">
+          <section className="section task-section">
+            <div className="section-head row">
+              <div className="sec-title">
+                <span className="sec-icon tone-coral" aria-hidden="true">
+                  <Icon name="puzzle" size={22} />
+                </span>
+                <div>
+                  <h3>今天想做什么？</h3>
+                  <p>点一下卡片，就算完成啦</p>
+                </div>
               </div>
-            </div>
-            <button type="button" className="link-btn" onClick={onGoGoals}>
-              全部目标 →
-            </button>
-          </div>
-          <div className="home-goal-row">
-            {homeGoals.map((goal) => {
-              const category = CATEGORIES[goal.category]
-              const percent = goalPercent(goal)
-              const milestone = nextMilestone(goal)
-              return (
-                <button
-                  key={goal.id}
-                  type="button"
-                  className={`home-goal-card tone-${category.color}`}
-                  onClick={onGoGoals}
-                >
-                  <span className="home-goal-emoji" aria-hidden="true">
-                    {category.emoji}
-                  </span>
-                  <div className="home-goal-body">
-                    <div className="home-goal-top">
-                      <strong>{goal.name}</strong>
-                      <em>{percent}%</em>
-                    </div>
-                    <div className="goal-bar small">
-                      <i style={{ width: `${percent}%` }} />
-                    </div>
-                    <span>
-                      {goal.progress}/{goal.target} {goal.unit}
-                      {milestone ? ` · 下一站：${milestone.title}` : ' · 快到终点啦'}
-                    </span>
+              {activities.length > 0 && (
+                <div className="task-tools">
+                  <div className="filter-chips" role="group" aria-label="筛选打卡项目">
+                    {FILTERS.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        className={`filter-chip ${taskFilter === item.key ? 'active' : ''}`}
+                        onClick={() => setTaskFilter(item.key)}
+                        aria-pressed={taskFilter === item.key}
+                      >
+                        {item.label}
+                        <b>{filterCount(item.key)}</b>
+                      </button>
+                    ))}
                   </div>
-                </button>
-              )
-            })}
-          </div>
-        </section>
-      )}
-
-      <section className="section">
-        <div className="section-head row">
-          <div className="sec-title">
-            <span className="sec-icon tone-coral" aria-hidden="true">
-              <Icon name="puzzle" size={22} />
-            </span>
-            <div>
-              <h3>今天想做什么？</h3>
-              <p>点一下卡片，就算完成啦</p>
+                  {allDone && <span className="task-all-badge">🎉 今天全勤</span>}
+                </div>
+              )}
             </div>
-          </div>
-          {totalCount > 0 && (
-            <span className="task-summary">
-              <b>{doneCount}</b>/{totalCount} 已完成
-            </span>
-          )}
-        </div>
 
-        {activities.length === 0 ? (
-          <div className="empty-card">还没有打卡项目，请家长在「家长模式 → 打卡项目」里添加。</div>
-        ) : (
-          <div className="task-grid">
-            {orderedActivities.map((activity) => {
-              const done = doneIds.has(activity.id)
-              const weekCount = weekCounts.get(activity.id) ?? 0
-              const goalPercent = Math.min(100, Math.round((weekCount / Math.max(1, activity.weeklyGoal)) * 100))
-              const category = CATEGORIES[activity.category]
-              const isWork = activity.type === 'work'
-              const isLedger = Boolean(activity.ledgerTrigger)
-              return (
-                <button
-                  key={activity.id}
-                  type="button"
-                  data-testid={`task-${activity.id}`}
-                  className={`task-card tone-${category.color} ${done ? 'done' : ''}`}
-                  onClick={() => {
-                    const restriction = childActivityRestriction(data.settings)
-                    if (restriction) {
-                      actions.showToast(restriction)
-                      return
-                    }
-                    if (isLedger && activity.ledgerTrigger) {
-                      setLedgerDirection(activity.ledgerTrigger)
-                      return
-                    }
-                    if (isWork) {
-                      if (done) {
-                        actions.showToast('这项今天已经打过卡啦～')
-                        return
-                      }
-                      setWorkActivity(activity)
-                      return
-                    }
-                    actions.checkin(activity.id)
-                  }}
-                >
-                  <div className="task-top">
-                    <span className="task-emoji-wrap">
-                      <span className="task-emoji" aria-hidden="true">
-                        {activity.emoji}
+            {activities.length === 0 ? (
+              <div className="empty-card">还没有打卡项目，请家长在「家长模式 → 打卡项目」里添加。</div>
+            ) : visibleActivities.length === 0 ? (
+              <div className="empty-card celebrate">
+                {taskFilter === 'done'
+                  ? '还没有完成的项目，点一下卡片就开始啦～'
+                  : '今天的事项都完成啦，去目标或作品里逛逛吧！'}
+              </div>
+            ) : (
+              <div className="task-grid">
+                {visibleActivities.map((activity) => {
+                  const done = doneIds.has(activity.id)
+                  const weekCount = weekCounts.get(activity.id) ?? 0
+                  const goalPercent = Math.min(
+                    100,
+                    Math.round((weekCount / Math.max(1, activity.weeklyGoal)) * 100)
+                  )
+                  const category = CATEGORIES[activity.category]
+                  const isWork = activity.type === 'work'
+                  const isLedger = Boolean(activity.ledgerTrigger)
+                  return (
+                    <button
+                      key={activity.id}
+                      type="button"
+                      data-testid={`task-${activity.id}`}
+                      className={`task-card tone-${category.color} ${done ? 'done' : ''}`}
+                      onClick={() => {
+                        const restriction = childActivityRestriction(data.settings)
+                        if (restriction) {
+                          actions.showToast(restriction)
+                          return
+                        }
+                        if (isLedger && activity.ledgerTrigger) {
+                          setLedgerDirection(activity.ledgerTrigger)
+                          return
+                        }
+                        if (isWork) {
+                          if (done) {
+                            actions.showToast('这项今天已经打过卡啦～')
+                            return
+                          }
+                          setWorkActivity(activity)
+                          return
+                        }
+                        actions.checkin(activity.id)
+                      }}
+                    >
+                      <div className="task-top">
+                        <span className="task-emoji-wrap">
+                          <span className="task-emoji" aria-hidden="true">
+                            {activity.emoji}
+                          </span>
+                        </span>
+                        <span className="task-cat">{category.label}</span>
+                      </div>
+                      <h4>{activity.name}</h4>
+                      <div className="task-week">
+                        <span>本周进度</span>
+                        <b>
+                          {weekCount}
+                          <i>/{activity.weeklyGoal} 次</i>
+                        </b>
+                      </div>
+                      <div className="mini-bar">
+                        <i style={{ width: `${goalPercent}%` }} />
+                      </div>
+                      {(isWork || isLedger || activity.required) && (
+                        <div className="task-tags">
+                          {isWork && <span className="task-work-tag">作品任务 · 不计屏幕时间</span>}
+                          {isLedger && <span className="task-work-tag ledger-task-tag">记账项目</span>}
+                          {activity.required && (
+                            <span className="task-work-tag required-task-tag">
+                              必打卡 · 漏打扣 {activity.penalty ?? 1} 枚
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <span className="task-action">
+                        {done ? '✓ 今天完成啦' : isLedger ? '记一笔 · 自动打卡' : isWork ? '记录作品 +1' : '打卡 +1'}
                       </span>
-                    </span>
-                    <span className="task-cat">{category.label}</span>
-                  </div>
-                  <h4>{activity.name}</h4>
-                  <div className="task-week">
-                    <span>本周进度</span>
-                    <b>
-                      {weekCount}
-                      <i>/{activity.weeklyGoal} 次</i>
-                    </b>
-                  </div>
-                  <div className="mini-bar">
-                    <i style={{ width: `${goalPercent}%` }} />
-                  </div>
-                  {(isWork || isLedger || activity.required) && (
-                    <div className="task-tags">
-                      {isWork && <span className="task-work-tag">作品任务 · 不计屏幕时间</span>}
-                      {isLedger && <span className="task-work-tag ledger-task-tag">记账项目</span>}
-                      {activity.required && (
-                        <span className="task-work-tag required-task-tag">
-                          必打卡 · 漏打扣 {activity.penalty ?? 1} 枚
+                      {done && (
+                        <span className="task-stamp" aria-hidden="true">
+                          ✓
                         </span>
                       )}
-                    </div>
-                  )}
-                  <span className="task-action">
-                    {done ? '✓ 今天完成啦' : isLedger ? '记一笔 · 自动打卡' : isWork ? '记录作品 +1' : '打卡 +1'}
-                  </span>
-                  {done && (
-                    <span className="task-stamp" aria-hidden="true">
-                      ✓
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </section>
-
-      {recentWorks.length > 0 && (
-        <section className="section">
-          <div className="section-head row">
-            <div className="sec-title">
-              <span className="sec-icon tone-pink" aria-hidden="true">
-                <Icon name="image" size={22} />
-              </span>
-              <div>
-                <h3>我的作品</h3>
-                <p>最近做出来的小东西</p>
+                    </button>
+                  )
+                })}
               </div>
-            </div>
-            <button type="button" className="link-btn" onClick={onGoWorks}>
-              全部作品 →
-            </button>
-          </div>
-          <div className="home-works-row">
-            {recentWorks.map((work) => {
-              const activity = activityMap.get(work.activityId)
-              const src = workImageSrc(work.images?.[0])
-              return (
-                <button key={work.id} type="button" className="home-work-card" onClick={onGoWorks}>
-                  <div className="home-work-thumb">
-                    {src ? (
-                      <img src={src} alt={work.note ?? '作品截图'} loading="lazy" />
-                    ) : (
-                      <span>{activity?.emoji ?? '🛠️'}</span>
-                    )}
-                    <span className="home-work-date">{formatCN(work.date)}</span>
-                  </div>
-                  <strong>{work.note}</strong>
-                  <span className="home-work-meta">{activity?.name ?? '作品'}</span>
-                </button>
-              )
-            })}
-          </div>
-        </section>
-      )}
-
-      {vouchers.length > 0 && (
-        <section className="section">
-          <div className="section-head row">
-            <div className="sec-title">
-              <span className="sec-icon tone-sky" aria-hidden="true">
-                <Icon name="tv" size={22} />
-              </span>
-              <div>
-                <h3>我的屏幕时间</h3>
-                <p>还有这些看电视、玩平板的机会</p>
-              </div>
-            </div>
-            <button type="button" className="link-btn" onClick={onGoRewards}>
-              去商店 →
-            </button>
-          </div>
-          <div className="voucher-row">
-            {vouchers.map((voucher) => (
-              <article key={voucher.device} className="voucher-card">
-                <span className="voucher-emoji" aria-hidden="true">
-                  {deviceEmoji(voucher.device)}
-                </span>
-                <div className="voucher-body">
-                  <strong>{voucher.device}</strong>
-                  <p>
-                    还有 <em>{voucher.count}</em> 次
-                  </p>
-                  <span>一共 {voucher.minutes} 分钟</span>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section className="section">
-        <div className="section-head row">
-          <div className="sec-title">
-            <span className="sec-icon tone-sun" aria-hidden="true">
-              <Icon name="medal" size={22} />
-            </span>
-            <div>
-              <h3>下一枚勋章</h3>
-              <p>离你最近的小目标</p>
-            </div>
-          </div>
-          <button type="button" className="link-btn" onClick={onGoBadges}>
-            勋章墙 →
-          </button>
+            )}
+          </section>
         </div>
 
-        {nextBadges.length === 0 ? (
-          <div className="empty-card celebrate">
-            🎉 所有勋章都已经拿到啦，你太棒了！可以请爸爸妈妈添加新的勋章规则。
-          </div>
-        ) : (
-          <div className="badge-preview-row">
-            {nextBadges.map(({ rule, tier, percent, hint }) => (
-              <button key={rule.id} type="button" className="badge-preview" onClick={onGoBadges}>
-                <span className={`badge-mini tier-${tier}`}>{rule.emoji}</span>
-                <div className="badge-preview-body">
-                  <div className="badge-preview-top">
-                    <strong>{rule.name}</strong>
-                    <em>{percent}%</em>
-                  </div>
-                  <div className="mini-bar">
-                    <i style={{ width: `${percent}%` }} />
-                  </div>
-                  <span>{hint}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
+        <aside className="home-rail">
+          <AssistantKidCard />
 
-      <p className="cheer">
-        <span aria-hidden="true">🌈</span>
-        {cheer}
-        <span aria-hidden="true">🌈</span>
-      </p>
+          {homeGoals.length > 0 && (
+            <section className="section">
+              <div className="section-head row">
+                <div className="sec-title">
+                  <span className="sec-icon tone-mint" aria-hidden="true">
+                    <Icon name="target" size={22} />
+                  </span>
+                  <div>
+                    <h3>我的目标</h3>
+                    <p>一格一格往前走</p>
+                  </div>
+                </div>
+                <button type="button" className="link-btn" onClick={onGoGoals}>
+                  全部 →
+                </button>
+              </div>
+              <div className="home-goal-row">
+                {homeGoals.map((goal) => {
+                  const category = CATEGORIES[goal.category]
+                  const percent = goalPercent(goal)
+                  const milestone = nextMilestone(goal)
+                  return (
+                    <button
+                      key={goal.id}
+                      type="button"
+                      className={`home-goal-card tone-${category.color}`}
+                      onClick={onGoGoals}
+                    >
+                      <span className="home-goal-emoji" aria-hidden="true">
+                        {category.emoji}
+                      </span>
+                      <div className="home-goal-body">
+                        <div className="home-goal-top">
+                          <strong>{goal.name}</strong>
+                          <em>{percent}%</em>
+                        </div>
+                        <div className="goal-bar small">
+                          <i style={{ width: `${percent}%` }} />
+                        </div>
+                        <span>
+                          {goal.progress}/{goal.target} {goal.unit}
+                          {milestone ? ` · 下一站：${milestone.title}` : ' · 快到终点啦'}
+                        </span>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+
+          {vouchers.length > 0 && (
+            <section className="section">
+              <div className="section-head row">
+                <div className="sec-title">
+                  <span className="sec-icon tone-sky" aria-hidden="true">
+                    <Icon name="tv" size={22} />
+                  </span>
+                  <div>
+                    <h3>我的屏幕时间</h3>
+                    <p>看电视、玩平板的机会</p>
+                  </div>
+                </div>
+                <button type="button" className="link-btn" onClick={onGoRewards}>
+                  去商店 →
+                </button>
+              </div>
+              <div className="voucher-row">
+                {vouchers.map((voucher) => (
+                  <article key={voucher.device} className="voucher-card">
+                    <span className="voucher-emoji" aria-hidden="true">
+                      {deviceEmoji(voucher.device)}
+                    </span>
+                    <div className="voucher-body">
+                      <strong>{voucher.device}</strong>
+                      <p>
+                        还有 <em>{voucher.count}</em> 次
+                      </p>
+                      <span>一共 {voucher.minutes} 分钟</span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className="section">
+            <div className="section-head row">
+              <div className="sec-title">
+                <span className="sec-icon tone-sun" aria-hidden="true">
+                  <Icon name="medal" size={22} />
+                </span>
+                <div>
+                  <h3>下一枚勋章</h3>
+                  <p>离你最近的小目标</p>
+                </div>
+              </div>
+              <button type="button" className="link-btn" onClick={onGoBadges}>
+                勋章墙 →
+              </button>
+            </div>
+
+            {nextBadges.length === 0 ? (
+              <div className="empty-card celebrate">
+                🎉 所有勋章都已经拿到啦，你太棒了！可以请爸爸妈妈添加新的勋章规则。
+              </div>
+            ) : (
+              <div className="badge-preview-row">
+                {nextBadges.map(({ rule, tier, percent, hint }) => (
+                  <button key={rule.id} type="button" className="badge-preview" onClick={onGoBadges}>
+                    <span className={`badge-mini tier-${tier}`}>{rule.emoji}</span>
+                    <div className="badge-preview-body">
+                      <div className="badge-preview-top">
+                        <strong>{rule.name}</strong>
+                        <em>{percent}%</em>
+                      </div>
+                      <div className="mini-bar">
+                        <i style={{ width: `${percent}%` }} />
+                      </div>
+                      <span>{hint}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {recentWorks.length > 0 && (
+            <section className="section rail-works">
+              <div className="section-head row">
+                <div className="sec-title">
+                  <span className="sec-icon tone-pink" aria-hidden="true">
+                    <Icon name="image" size={22} />
+                  </span>
+                  <div>
+                    <h3>我的作品</h3>
+                    <p>最近做出来的小东西</p>
+                  </div>
+                </div>
+                <button type="button" className="link-btn" onClick={onGoWorks}>
+                  全部 →
+                </button>
+              </div>
+              <div className="rail-work-strip">
+                {recentWorks.map((work) => {
+                  const activity = activityMap.get(work.activityId)
+                  const src = workImageSrc(work.images?.[0])
+                  return (
+                    <button
+                      key={work.id}
+                      type="button"
+                      className="rail-work-card"
+                      onClick={onGoWorks}
+                      title={work.note ?? '作品'}
+                    >
+                      <span className="rail-work-thumb">
+                        {src ? (
+                          <img src={src} alt={work.note ?? '作品截图'} loading="lazy" />
+                        ) : (
+                          <em aria-hidden="true">{activity?.emoji ?? '🛠️'}</em>
+                        )}
+                        <i>{formatCN(work.date)}</i>
+                      </span>
+                      <strong>{work.note ?? activity?.name ?? '作品'}</strong>
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+
+          <p className="cheer">
+            <span aria-hidden="true">🌈</span>
+            {cheer}
+            <span aria-hidden="true">🌈</span>
+          </p>
+        </aside>
+      </div>
 
       {workActivity && (
         <WorkCheckinModal activity={workActivity} onClose={() => setWorkActivity(null)} />
