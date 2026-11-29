@@ -300,7 +300,7 @@ export default function App() {
         {tab === 'ledger' && <LedgerPage />}
         {tab === 'works' && <WorksGallery mode="child" />}
         {tab === 'badges' && <BadgeWall />}
-        {tab === 'pets' && <PetsPage />}
+        {tab === 'pets' && <PetsPage onGoShop={() => setTab('rewards')} />}
         {tab === 'rewards' && <RewardsPage />}
       </main>
 

@@ -1,7 +1,25 @@
 import { createServer } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { TvSetupCandidate } from '../../shared/types'
+import { isPrivateIPv4 } from '../../shared/tv'
 import { localSubnetHosts, mergeCandidates, probePort } from './scan'
+
+describe('isPrivateIPv4', () => {
+  it('只接受常见局域网私有地址', () => {
+    expect(isPrivateIPv4('192.168.31.105')).toBe(true)
+    expect(isPrivateIPv4('10.0.0.5')).toBe(true)
+    expect(isPrivateIPv4('172.16.8.2')).toBe(true)
+    expect(isPrivateIPv4('172.31.255.254')).toBe(true)
+  })
+
+  it('排除 VPN、APIPA 与公网地址，避免扫出大量假电视', () => {
+    expect(isPrivateIPv4('28.0.0.1')).toBe(false)
+    expect(isPrivateIPv4('169.254.60.61')).toBe(false)
+    expect(isPrivateIPv4('172.32.0.1')).toBe(false)
+    expect(isPrivateIPv4('8.8.8.8')).toBe(false)
+    expect(isPrivateIPv4('not-an-ip')).toBe(false)
+  })
+})
 
 describe('localSubnetHosts', () => {
   it('展开 /24 并跳过本机地址', () => {

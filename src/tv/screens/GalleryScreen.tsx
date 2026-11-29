@@ -34,6 +34,42 @@ function startIndexOf(works: TvGalleryWork[], workIndex: number): number {
   return offset
 }
 
+function WorkCard({
+  work,
+  onOpen
+}: {
+  work: TvGalleryWork
+  onOpen: () => void
+}) {
+  const [broken, setBroken] = useState(false)
+  return (
+    <button type="button" data-focusable className="work-card" onClick={onOpen}>
+      <span className="work-thumb">
+        {work.images[0] && !broken ? (
+          <img src={work.images[0]} alt={work.title} onError={() => setBroken(true)} />
+        ) : (
+          <span className="work-fallback">
+            <span>🖼️</span>
+            <em>{work.title}</em>
+          </span>
+        )}
+        <span className="work-shade" />
+        {work.images.length > 1 ? (
+          <span className="work-count">{work.images.length} 张</span>
+        ) : null}
+        <span className="work-open">OK 查看</span>
+      </span>
+      <span className="work-meta">
+        <span className="work-title">{work.title}</span>
+        <span className="work-date">
+          {work.date}
+          {work.shared ? ' · 已分享' : ''}
+        </span>
+      </span>
+    </button>
+  )
+}
+
 export function GalleryScreen() {
   const [childId, setChildId] = useState<string | null>(null)
   const [tab, setTab] = useState<'photos' | 'recordings'>('photos')
@@ -65,9 +101,10 @@ export function GalleryScreen() {
   }
 
   return (
-    <div className="screen">
+    <div className="screen gallery-screen">
       <div className="screen-head">
-        <div>
+        <div className="screen-head-copy">
+          <span className="screen-kicker">作品频道 · 孩子眼里的世界</span>
           <div className="screen-title">作品展厅</div>
           <div className="screen-sub">
             {works.length} 件作品 · {recordings.length} 段录屏，按 OK 放大或播放
@@ -111,8 +148,14 @@ export function GalleryScreen() {
             🎬 录屏视频
           </button>
         </div>
-        <div className="screen-sub">
-          {tab === 'photos' ? '照片会自动轮播，OK 暂停或继续' : '录屏播放完会自动播下一段'}
+        <div className="gallery-summary">
+          <span>
+            <b>{works.length}</b> 件作品
+          </span>
+          <span>
+            <b>{recordings.length}</b> 段录屏
+          </span>
+          <em>{tab === 'photos' ? '照片会自动轮播，OK 暂停或继续' : '录屏播完会自动播下一段'}</em>
         </div>
       </div>
 
@@ -126,27 +169,11 @@ export function GalleryScreen() {
         ) : (
           <div className="gallery-grid">
             {works.slice(0, 9).map((work, index) => (
-              <button
+              <WorkCard
                 key={work.id}
-                type="button"
-                data-focusable
-                className="work-card"
-                onClick={() => setLightbox(startIndexOf(works, index))}
-              >
-                <span className="work-thumb">
-                  <img src={work.images[0]} alt={work.title} />
-                  {work.images.length > 1 ? (
-                    <span className="work-count">{work.images.length} 张</span>
-                  ) : null}
-                </span>
-                <span className="work-meta">
-                  <span className="work-title">{work.title}</span>
-                  <span className="work-date">
-                    {work.date}
-                    {work.shared ? ' · 已分享' : ''}
-                  </span>
-                </span>
-              </button>
+                work={work}
+                onOpen={() => setLightbox(startIndexOf(works, index))}
+              />
             ))}
           </div>
         )
@@ -162,6 +189,7 @@ export function GalleryScreen() {
             <RecordingCard
               key={recording.id}
               recording={recording}
+              index={index}
               onOpen={() => setVideo(index)}
             />
           ))}
@@ -185,9 +213,11 @@ export function GalleryScreen() {
 
 function RecordingCard({
   recording,
+  index,
   onOpen
 }: {
   recording: TvGalleryRecording
+  index: number
   onOpen: () => void
 }) {
   return (
@@ -198,14 +228,15 @@ function RecordingCard({
         ) : (
           <span className="rec-thumb-empty">🎬</span>
         )}
+        <span className="rec-thumb-shade" />
         <span className="rec-play">▶</span>
+        <span className="rec-duration">{durationLabel(recording.durationSec)}</span>
       </span>
       <span className="rec-body">
+        <span className="rec-kicker">家庭录屏 · {String(index + 1).padStart(2, '0')}</span>
         <span className="rec-title">{recording.title}</span>
-        <span className="rec-meta">
-          {recording.date} · {durationLabel(recording.durationSec)}
-        </span>
-        <span className="rec-meta">按 OK 播放</span>
+        <span className="rec-meta">{recording.date}</span>
+        <span className="rec-open">OK 播放</span>
       </span>
     </button>
   )

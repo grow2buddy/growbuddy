@@ -5,6 +5,7 @@ import { createServer, type Server } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import type { AppData, TvCastDevice, TvCastState } from '../../shared/types'
+import { isPrivateIPv4 } from '../../shared/tv'
 import {
   castImage,
   castVideo,
@@ -24,6 +25,7 @@ import {
   localDateKey,
   sessionEndsAt,
   shouldStartTimerCast,
+  shouldStopCastAfterFailures,
   shouldStopTimerCast,
   videoRefreshSeconds,
   videoSegmentSeconds
@@ -72,6 +74,8 @@ interface CastSession {
   repeatSupported: boolean
   /** 不支持循环时的补推间隔（毫秒） */
   safetyMs: number
+  /** 连续推流失败次数，达到阈值后自动停止，避免电视离线时反复渲染/编码 */
+  failStreak: number
 }
 
 interface ServedMedia {
@@ -434,6 +438,8 @@ function localAddressFor(host: string): string {
   for (const list of Object.values(networkInterfaces())) {
     for (const info of list ?? []) {
       if (info.family !== 'IPv4' || info.internal) continue
+      // 跳过 VPN / APIPA 等非局域网地址，否则电视拿到 28.0.0.1 这类地址会直接播不了
+      if (!isPrivateIPv4(info.address)) continue
       if (!fallback) fallback = info.address
       if (prefix && info.address.startsWith(prefix)) return info.address
     }
@@ -735,6 +741,7 @@ async function pushFrame(force = false): Promise<void> {
     )
     current.lastSignature = signature
     current.lastCastAt = Date.now()
+    current.failStreak = 0
     current.repeatSupported = published.repeat
     // 电视不支持单段循环时，在视频结束前补推一次，避免播完变黑
     current.safetyMs =
@@ -756,9 +763,17 @@ async function pushFrame(force = false): Promise<void> {
     )
   } catch (error) {
     const message = errorText(error, '投屏刷新失败')
+    current.failStreak += 1
     state = { ...state, lastError: message }
     emitState()
     logger.warn('电视投屏刷新失败', error)
+    // 电视长时间离线（如被关机）时停止本轮投屏，避免每 30 秒重复渲染并编码 4K 视频
+    if (shouldStopCastAfterFailures(current.failStreak)) {
+      logger.warn(`电视连续 ${current.failStreak} 次无响应，已停止投屏`)
+      await stopSession(false)
+      state = { ...state, phase: 'error', lastError: message }
+      emitState()
+    }
   } finally {
     current.pushing = false
     if (current.pending) {
@@ -850,7 +865,8 @@ export async function startTvCast(
       lastSignature: '',
       lastCastAt: 0,
       repeatSupported: false,
-      safetyMs: Number.POSITIVE_INFINITY
+      safetyMs: Number.POSITIVE_INFINITY,
+      failStreak: 0
     }
     state = {
       phase: 'casting',

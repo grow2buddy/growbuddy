@@ -35,9 +35,10 @@ function ChildCard({ child }: { child: TvBoardChild }) {
   } as CSSProperties
   const visibleTasks = child.items.slice(0, 6)
   const hiddenCount = Math.max(0, child.items.length - visibleTasks.length)
+  const allDone = child.total > 0 && child.done >= child.total
 
   return (
-    <article className="child-card" style={style}>
+    <article className={`child-card${allDone ? ' is-all-done' : ''}`} style={style}>
       <div className="card-top">
         <div className="avatar-bubble">{child.avatar || '🙂'}</div>
         <div className="child-info">
@@ -49,27 +50,55 @@ function ChildCard({ child }: { child: TvBoardChild }) {
             ) : null}
           </div>
         </div>
+        <div className="card-top-state">
+          <span>{allDone ? '今日全勤' : '今日完成'}</span>
+          <strong>{child.done}/{child.total}</strong>
+        </div>
       </div>
       <div className="card-body">
-        <ProgressRing percent={child.percent} done={child.done} total={child.total} />
-        <div className="task-list">
-          {visibleTasks.length === 0 ? (
-            <div className="task-item">还没有打卡任务</div>
-          ) : (
-            visibleTasks.map((item) => (
-              <div
-                key={`${item.name}-${item.emoji}`}
-                className={`task-item${item.done ? ' is-done' : ''}`}
-              >
-                <span className="task-emoji">{item.emoji}</span>
-                <span className="task-name">{item.name}</span>
-                <span className="task-check">{item.done ? '✓' : '·'}</span>
-              </div>
-            ))
-          )}
-          {hiddenCount > 0 ? (
-            <div className="extra-note">还有 {hiddenCount} 项任务</div>
-          ) : null}
+        <div className="ring-column">
+          <ProgressRing percent={child.percent} done={child.done} total={child.total} />
+          <div className="ring-stats">
+            <div>
+              <b>{child.weekCount}</b>
+              <span>本周打卡</span>
+            </div>
+            <div>
+              <b>{child.streak}</b>
+              <span>连续天数</span>
+            </div>
+            <div>
+              <b>{child.awards.length}</b>
+              <span>今日勋章</span>
+            </div>
+          </div>
+        </div>
+        <div className="task-column">
+          <div className="task-head">
+            <span>今天的成长清单</span>
+            <em>
+              {child.done} 项完成 · {Math.max(0, child.total - child.done)} 项待完成
+            </em>
+          </div>
+          <div className="task-list">
+            {visibleTasks.length === 0 ? (
+              <div className="task-item">还没有打卡任务</div>
+            ) : (
+              visibleTasks.map((item) => (
+                <div
+                  key={`${item.name}-${item.emoji}`}
+                  className={`task-item${item.done ? ' is-done' : ''}`}
+                >
+                  <span className="task-emoji">{item.emoji}</span>
+                  <span className="task-name">{item.name}</span>
+                  <span className="task-check">{item.done ? '✓' : '·'}</span>
+                </div>
+              ))
+            )}
+            {hiddenCount > 0 ? (
+              <div className="extra-note">还有 {hiddenCount} 项任务</div>
+            ) : null}
+          </div>
         </div>
       </div>
       <div className="card-foot">
@@ -78,7 +107,7 @@ function ChildCard({ child }: { child: TvBoardChild }) {
           {child.lastCheckinLabel ? (
             <>
               <span className="stat-dot" />
-              <span>最近 {child.lastCheckinLabel}</span>
+              <span>最近打卡 {child.lastCheckinLabel}</span>
             </>
           ) : (
             <>
@@ -141,21 +170,46 @@ export function TodayScreen() {
     const endsAt = Date.parse(timer.endsAt)
     return !Number.isFinite(endsAt) || endsAt > tick
   })
+  const familyDone = data.children.reduce((sum, child) => sum + child.done, 0)
+  const familyTotal = data.children.reduce((sum, child) => sum + child.total, 0)
+  const familyPercent = familyTotal > 0 ? Math.round((familyDone / familyTotal) * 100) : 0
+  const familyAllDone = familyTotal > 0 && familyDone >= familyTotal
+  const extraChildren = Math.max(0, data.totalChildren - data.children.length)
 
   return (
-    <div className="screen">
-      <div className="screen-head">
-        <div>
+    <div className="screen today-screen">
+      <div className="screen-head today-head">
+        <div className="today-hero">
+          <span className="screen-kicker">家庭频道 · 今日现场</span>
           <div className="screen-title">{greeting()}，今天也在长大</div>
           <div className="screen-sub">
             {data.dateLabel} · {data.weekdayLabel}
-            {data.totalChildren > data.children.length
-              ? ` · 还有 ${data.totalChildren - data.children.length} 位孩子`
-              : ''}
+            {extraChildren > 0 ? ` · 另有 ${extraChildren} 位宝贝` : ''}
           </div>
         </div>
-        {error ? <div className="screen-sub">{error}</div> : null}
+        {data.children.length > 0 ? (
+          <div className="today-overview">
+            <div className="today-overview-head">
+              <span>全家完成度</span>
+              <strong>
+                {familyDone}
+                <em>/{familyTotal}</em>
+              </strong>
+            </div>
+            <div className="today-overview-bar">
+              <i style={{ width: `${familyPercent}%` }} />
+            </div>
+            <div className="today-overview-foot">
+              <span>{data.children.length} 位宝贝</span>
+              <span>{timers.length > 0 ? `${timers.length} 个计时进行中` : '没有进行中的计时'}</span>
+              <em className={familyAllDone ? 'is-done' : ''}>
+                {familyAllDone ? '今天全部完成' : `还剩 ${familyTotal - familyDone} 项`}
+              </em>
+            </div>
+          </div>
+        ) : null}
       </div>
+      {error ? <div className="screen-sub today-error">{error}</div> : null}
       {data.children.length === 0 ? (
         <div className="empty-state">
           <div className="empty-emoji">🌤️</div>
@@ -171,6 +225,13 @@ export function TodayScreen() {
       )}
       {timers.length > 0 ? (
         <div className="timer-bar">
+          <div className="timer-bar-head">
+            <span className="timer-bar-pulse" />
+            <div>
+              <strong>正在计时</strong>
+              <em>到点会提醒全家</em>
+            </div>
+          </div>
           {timers.map((timer) => {
             const imminent =
               timer.endsAt && Date.parse(timer.endsAt) - tick < 60_000

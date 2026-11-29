@@ -70,7 +70,7 @@ export function App() {
 
   return (
     <div className="tv-app">
-      <NavRail route={route} pending={epic.data?.items.length ?? 0} />
+      <NavRail route={route} pending={epic.data?.items.length ?? 0} online={online} />
       <main className="tv-main">
         {!online ? <div className="offline-strip">连接中断，正在自动重试…</div> : null}
         {route === 'today' ? <TodayScreen /> : null}

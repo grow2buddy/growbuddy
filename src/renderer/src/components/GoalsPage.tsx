@@ -26,6 +26,18 @@ export default function GoalsPage() {
     (goal) => goal.childId === activeChild.id && goal.status === 'abandoned'
   )
   const activityMap = new Map(data.activities.map((activity) => [activity.id, activity]))
+  const recentProgress = active
+    .flatMap((goal) => (goal.history ?? []).map((item) => ({ ...item, goal })))
+    .sort((a, b) => (a.date === b.date ? b.at - a.at : a.date < b.date ? 1 : -1))
+    .slice(0, 4)
+  const totalMilestones = active.reduce((sum, goal) => sum + (goal.milestones ?? []).length, 0)
+  const litMilestones = active.reduce(
+    (sum, goal) => sum + (goal.milestones ?? []).filter((item) => goal.progress >= item.at).length,
+    0
+  )
+  const avgPercent = active.length
+    ? Math.round(active.reduce((sum, goal) => sum + goalPercent(goal), 0) / active.length)
+    : 0
 
   const submitAdvance = () => {
     if (!advanceTarget) return
@@ -59,7 +71,8 @@ export default function GoalsPage() {
         </div>
       </section>
 
-      {active.length === 0 ? (
+      <div className="goals-main">
+        {active.length === 0 ? (
         <div className="empty-card">还没有进行中的目标，请爸爸妈妈在家长中心 →「目标管理」里添加一个吧。</div>
       ) : (
         <div className="goal-list">
@@ -83,49 +96,68 @@ export default function GoalsPage() {
                   </span>
                 </div>
 
-                <div className="goal-meta">
-                  <span>{category.label}</span>
-                  <span>
-                    {formatCN(goal.startDate)} – {formatCN(goal.endDate)}
-                  </span>
-                </div>
-
-                <div className="goal-progress-row">
-                  <div className="goal-bar">
-                    <i style={{ width: `${percent}%` }} />
-                    {(goal.milestones ?? []).map((item) => (
-                      <span
-                        key={item.id}
-                        className={`goal-node ${goal.progress >= item.at ? 'lit' : ''}`}
-                        style={{ left: `${Math.min(100, Math.round((item.at / Math.max(1, goal.target)) * 100))}%` }}
-                        title={`${item.title}（${item.at} ${goal.unit}）`}
-                      />
-                    ))}
+                <div className="goal-card-body">
+                  <div className="goal-meta">
+                    <span>{category.label}</span>
+                    <span>
+                      {formatCN(goal.startDate)} – {formatCN(goal.endDate)}
+                    </span>
                   </div>
-                  <strong className={full ? 'full' : ''}>
-                    {goal.progress}/{goal.target} {goal.unit}
-                  </strong>
+
+                  <div className="goal-progress-row">
+                    <div className="goal-bar">
+                      <i style={{ width: `${percent}%` }} />
+                      {(goal.milestones ?? []).map((item) => (
+                        <span
+                          key={item.id}
+                          className={`goal-node ${goal.progress >= item.at ? 'lit' : ''}`}
+                          style={{ left: `${Math.min(100, Math.round((item.at / Math.max(1, goal.target)) * 100))}%` }}
+                          title={`${item.title}（${item.at} ${goal.unit}）`}
+                        />
+                      ))}
+                    </div>
+                    <strong className={full ? 'full' : ''}>
+                      {goal.progress}/{goal.target} {goal.unit}
+                    </strong>
+                  </div>
+
+                  {(goal.milestones ?? []).length > 0 && (
+                    <ul className="goal-ms-list">
+                      {[...(goal.milestones ?? [])]
+                        .sort((a, b) => a.at - b.at)
+                        .map((item) => (
+                          <li key={item.id} className={goal.progress >= item.at ? 'lit' : ''}>
+                            <i aria-hidden="true" />
+                            {item.title}
+                          </li>
+                        ))}
+                    </ul>
+                  )}
+
+                  {bound && (
+                    <p className="goal-bound">
+                      🔗 绑定「{bound.emoji} {bound.name}」：每次打卡自动 +{goal.stepPerCheckin ?? 1} {goal.unit}
+                    </p>
+                  )}
+                  {!bound && milestone && <p className="goal-bound">🌟 下一站：{milestone.title}</p>}
                 </div>
 
-                {(goal.milestones ?? []).length > 0 && (
-                  <ul className="goal-ms-list">
-                    {[...(goal.milestones ?? [])]
-                      .sort((a, b) => a.at - b.at)
-                      .map((item) => (
-                        <li key={item.id} className={goal.progress >= item.at ? 'lit' : ''}>
-                          <i aria-hidden="true" />
-                          {item.title}
-                        </li>
-                      ))}
-                  </ul>
-                )}
-
-                {bound && (
-                  <p className="goal-bound">
-                    🔗 绑定「{bound.emoji} {bound.name}」：每次打卡自动 +{goal.stepPerCheckin ?? 1} {goal.unit}
+                <div className="goal-card-side" aria-hidden="true">
+                  <div
+                    className="goal-ring"
+                    style={{
+                      background: `conic-gradient(var(--tone, #a78bfa) ${percent}%, rgba(255, 255, 255, 0.92) 0)`
+                    }}
+                  >
+                    <div className="goal-ring-inner">
+                      <strong>{percent}%</strong>
+                      <span>完成度</span>
+                    </div>
+                  </div>
+                  <p>
+                    还差 {Math.max(0, goal.target - goal.progress)} {goal.unit}
                   </p>
-                )}
-                {!bound && milestone && <p className="goal-bound">🌟 下一站：{milestone.title}</p>}
+                </div>
 
                 <div className="goal-actions">
                   {!full && (
@@ -207,6 +239,79 @@ export default function GoalsPage() {
           </div>
         </section>
       )}
+      </div>
+
+      <aside className="goals-rail">
+        <div className="goals-panel card">
+          <div className="goals-panel-head">
+            <strong>目标小档案</strong>
+            <span>一步一格</span>
+          </div>
+          <div className="goals-rail-stats">
+            <div>
+              <strong>{active.length}</strong>
+              <span>进行中</span>
+            </div>
+            <div>
+              <strong>{done.length}</strong>
+              <span>已达成</span>
+            </div>
+            <div>
+              <strong>
+                {avgPercent}
+                <em>%</em>
+              </strong>
+              <span>平均进度</span>
+            </div>
+          </div>
+          <div className="goals-rail-mile">
+            <div className="goals-rail-mile-head">
+              <span>里程碑</span>
+              <span>
+                已点亮 {litMilestones}/{totalMilestones}
+              </span>
+            </div>
+            <div className="goals-rail-bar">
+              <i
+                style={{
+                  width: `${totalMilestones ? Math.round((litMilestones / totalMilestones) * 100) : 0}%`
+                }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="goals-panel card">
+          <div className="goals-panel-head">
+            <strong>最近的进步</strong>
+            <span>{recentProgress.length > 0 ? `最近 ${recentProgress.length} 条` : '等一次推进'}</span>
+          </div>
+          {recentProgress.length === 0 ? (
+            <p className="goals-rail-empty">
+              推进一格，或完成一次绑定的打卡，这里就会留下一个小小的脚印。
+            </p>
+          ) : (
+            <ul className="goals-timeline">
+              {recentProgress.map((item) => (
+                <li key={item.id}>
+                  <span className="goals-timeline-emoji" aria-hidden="true">
+                    {CATEGORIES[item.goal.category].emoji}
+                  </span>
+                  <div>
+                    <strong>{item.note ?? `${item.goal.name}前进了一步`}</strong>
+                    <span>
+                      {formatCN(item.date)} · {item.goal.name} {item.at}/{item.goal.target} {item.goal.unit}
+                    </span>
+                  </div>
+                  <em>+{item.amount}</em>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <p className="goals-rail-tip">💡 小目标更容易坚持：把大目标拆成 3–5 个里程碑试试。</p>
+      </aside>
 
       {advanceTarget && (
         <Modal

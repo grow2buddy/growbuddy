@@ -1,6 +1,7 @@
 import { connect } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import type { TvSetupCandidate } from '../../shared/types'
+import { isPrivateIPv4 } from '../../shared/tv'
 import { discoverTvCastDevices } from '../tvcast/dlna'
 import { listDevices } from './adb'
 
@@ -221,6 +222,9 @@ export async function discoverCandidates(options?: {
   const knownHosts = new Set(merged.map((candidate) => candidate.host))
   const targets: string[] = []
   for (const address of localIPv4Addresses()) {
+    // 只扫私有局域网：VPN、APIPA（169.254）等网段要么扫不到电视，
+    // 要么会把大量无关主机当成候选，导致「找到 100 多台电视」。
+    if (!isPrivateIPv4(address)) continue
     for (const host of localSubnetHosts(address)) {
       if (knownHosts.has(host) || targets.includes(host)) continue
       targets.push(host)

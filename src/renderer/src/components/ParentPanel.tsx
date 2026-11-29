@@ -61,7 +61,7 @@ import {
 import CloudSyncCard from './CloudSyncCard'
 import MobileInstallCard from './MobileInstallCard'
 import MobileDevicePreview from './MobileDevicePreview'
-import { addDays, dateKey, formatCN, monthKey, pad2, timeLabel, todayKey, uid, weekdayCN } from '../lib/date'
+import { addDays, dateKey, formatCN, monthKey, pad2, timeLabel, todayKey, uid, weekdayCN, weekdayShort } from '../lib/date'
 import { normalizePenalty } from '../lib/penalties'
 import {
   ALLOWANCE_PERIOD_LABEL,
@@ -147,7 +147,53 @@ const TABS: { key: PanelTab; label: string; icon: IconName }[] = [
   { key: 'settings', label: '设置', icon: 'settings' }
 ]
 
+// 侧栏分组：把 15 个入口按使用场景收拢，避免平铺成一排胶囊
+const TAB_GROUPS: {
+  key: string
+  label: string
+  hint: string
+  blurb: string
+  tabs: PanelTab[]
+}[] = [
+  {
+    key: 'overview',
+    label: '概览',
+    hint: '今天先看这里',
+    blurb: '今天的状态、记录和随手提问，都从这里开始',
+    tabs: ['assistant', 'daily']
+  },
+  {
+    key: 'grow',
+    label: '孩子与成长',
+    hint: '档案 · 项目 · 目标',
+    blurb: '把档案、打卡项目、目标和作品放在同一条成长线上',
+    tabs: ['children', 'growth', 'activities', 'goals', 'works']
+  },
+  {
+    key: 'daily',
+    label: '日常与设备',
+    hint: '打卡 · 计时 · 账本',
+    blurb: '打卡、屏幕时间和零花钱，一处管好每天的节奏',
+    tabs: ['checkin', 'timers', 'ledger', 'devices']
+  },
+  {
+    key: 'reward',
+    label: '激励体系',
+    hint: '勋章 · 奖励 · 调整',
+    blurb: '让勋章有来源、奖励有库存、每一次调整都有记录',
+    tabs: ['badges', 'rewards', 'medals']
+  },
+  {
+    key: 'system',
+    label: '系统设置',
+    hint: '安全与数据',
+    blurb: '安全、看板、智能家居与数据，都在这一层设置',
+    tabs: ['settings']
+  }
+]
+
 type SettingsGroup = 'basic' | 'checkin' | 'display' | 'smart' | 'mobile' | 'epic' | 'about'
+
 
 const SETTINGS_GROUPS: { key: SettingsGroup; label: string; icon: IconName; desc: string }[] = [
   { key: 'basic', label: '常用与安全', icon: 'lock', desc: '家长 PIN 与开机自启' },
@@ -382,6 +428,7 @@ export default function ParentPanel({
       .then((devices) => {
         if (!alive) return
         setTvCastDevices(devices)
+        setTvCastScanning(false)
       })
       .catch(() => undefined)
       .finally(() => {
@@ -389,6 +436,7 @@ export default function ParentPanel({
       })
     return () => {
       alive = false
+      setTvCastScanning(false)
     }
   }, [tab, tvCastDevices.length])
 
@@ -567,6 +615,13 @@ export default function ParentPanel({
     timers: dailyTimers,
     epicStages: dailyEpicStages
   } = dailySummaryOf(data, activeChild.id, dailyDate)
+  const todayOverview = useMemo(
+    () => dailySummaryOf(data, activeChild.id, isoToday),
+    [data, activeChild.id, isoToday]
+  )
+  const activeGoalCount = childGoals.filter((goal) => goal.status === 'active').length
+  const currentTab = TABS.find((item) => item.key === tab) ?? TABS[1]
+  const currentGroup = TAB_GROUPS.find((group) => group.tabs.includes(tab)) ?? TAB_GROUPS[0]
 
   // 亲子任务：孩子通关后把这一关讲给家人听，家人在家长空间点亮
   const tellTasks = (data.epicStageRecords ?? [])
@@ -578,6 +633,80 @@ export default function ParentPanel({
   const tellDoneCount = (data.epicStageRecords ?? []).filter(
     (record) => record.childId === activeChild.id && record.tell?.confirmedAt
   ).length
+
+  // 今日动态总览：把完成度、分类进度、近 7 天节奏和家庭记录放在首屏
+  const dailyDoneIds = new Set(dailyCheckins.map((checkin) => checkin.activityId))
+  const dailyRemaining = dailyTotalCount - dailyDoneCount
+  const dailyCategoryStats = Object.entries(CATEGORIES)
+    .map(([key, meta]) => {
+      const items = activities.filter((activity) => activity.category === key)
+      const done = items.filter((activity) => dailyDoneIds.has(activity.id)).length
+      return { key, label: meta.label, emoji: meta.emoji, color: meta.color, total: items.length, done }
+    })
+    .filter((row) => row.total > 0)
+  const dailyRequiredTotal = activities.filter((activity) => activity.required).length
+  const dailyRequiredDone = activities.filter(
+    (activity) => activity.required && dailyDoneIds.has(activity.id)
+  ).length
+  const dailyRequiredPending = dailyPending.filter((activity) => activity.required).length
+  let dailyStreak = 0
+  for (let offset = 0; offset < 60; offset += 1) {
+    const day = addDays(dailyDate, -offset)
+    const hasRecord = data.checkins.some(
+      (checkin) => checkin.childId === activeChild.id && checkin.date === day
+    )
+    if (!hasRecord) break
+    dailyStreak += 1
+  }
+  const dailyTrend = Array.from({ length: 7 }, (_, index) => addDays(dailyDate, index - 6)).map(
+    (day) => {
+      const doneSet = new Set(
+        data.checkins
+          .filter((checkin) => checkin.childId === activeChild.id && checkin.date === day)
+          .map((checkin) => checkin.activityId)
+      )
+      const done = activities.filter((activity) => doneSet.has(activity.id)).length
+      const percent = activities.length === 0 ? 0 : Math.round((done / activities.length) * 100)
+      return { date: day, done, total: activities.length, percent }
+    }
+  )
+  const dailyTrendAverage = Math.round(
+    dailyTrend.reduce((sum, item) => sum + item.percent, 0) / dailyTrend.length
+  )
+  const dailyLedgerIncome = dailyLedger
+    .filter((entry) => entry.direction === 'income')
+    .reduce((sum, entry) => sum + entry.amount, 0)
+  const dailyLedgerExpense = dailyLedger
+    .filter((entry) => entry.direction === 'expense')
+    .reduce((sum, entry) => sum + entry.amount, 0)
+  const dailyLedgerNet = dailyLedgerIncome - dailyLedgerExpense
+  const dailyRedeemSpent = dailyRedemptions.reduce((sum, record) => sum + record.cost, 0)
+  const dailyTimerMinutes = dailyTimers.reduce((sum, timer) => sum + timer.minutes, 0)
+  const dailyMedalNet =
+    dailyMedals + dailyAdjustments.reduce((sum, adjustment) => sum + adjustment.amount, 0)
+  const dailyGoalAdvances = dailyGoalEvents.reduce((sum, event) => sum + event.entry.amount, 0)
+  const dailyHeroTitle =
+    dailyTotalCount === 0
+      ? '还没有可打卡项目'
+      : dailyRemaining === 0
+        ? dailyDate === isoToday
+          ? '今天全部完成'
+          : '这一天全部完成'
+        : dailyDoneCount === 0
+          ? dailyDate === isoToday
+            ? '今天还没有开始'
+            : '这一天还没有开始'
+          : `已完成 ${dailyDoneCount} 项，还差 ${dailyRemaining} 项`
+  const dailyHeroNote =
+    dailyTotalCount === 0
+      ? '先在「打卡项目」里添加今天想培养的习惯。'
+      : dailyRemaining === 0
+        ? `各项都完成了，可以看看${dailyDate === isoToday ? '今天' : '当天'}的勋章和作品。`
+        : dailyRequiredPending > 0
+          ? `还有 ${dailyRequiredPending} 项必打卡没完成，优先补上更稳妥。`
+          : tellTasks.length > 0
+            ? `还有 ${tellTasks.length} 个亲子任务等家人点亮。`
+            : '从剩余项目里挑一项最容易的先做，节奏就起来了。'
 
   const effectiveTimerChildId = timerChildId || activeChild.id
   const allTimers = [...data.timers].sort((a, b) => Date.parse(a.endsAt) - Date.parse(b.endsAt))
@@ -1444,19 +1573,34 @@ export default function ParentPanel({
     SETTINGS_GROUPS.find((group) => group.key === settingsGroup) ?? SETTINGS_GROUPS[0]
 
   return (
-    <div className="parent-panel" data-testid="parent-panel">
-      <header className="panel-head">
-        <div className="panel-title">
-          <span className="panel-icon">🧑‍🚀</span>
-          <div>
-            <h2>家长中心</h2>
-            <p>管理打卡、项目、勋章与数据</p>
+    <div className="parent-panel parent-workspace" data-testid="parent-panel">
+      <aside className="panel-sidebar">
+        <div className="sidebar-brand">
+          <span className="sidebar-logo" aria-hidden="true">
+            🧑‍🚀
+          </span>
+          <div className="sidebar-brand-text">
+            <strong>家长中心</strong>
+            <span>GrowBuddy 家长工作台</span>
           </div>
         </div>
-        <div className="panel-head-right">
-          <label className="child-select">
-            <span>当前孩子</span>
-            <select value={activeChild.id} onChange={(e) => actions.switchChild(e.target.value)}>
+
+        <div className="sidebar-child">
+          <span className="sidebar-label">当前孩子</span>
+          <label className="sidebar-child-picker">
+            <ChildAvatar child={activeChild} className="sidebar-avatar" />
+            <span className="sidebar-child-name">
+              {activeChild.name}
+              <small>切换孩子</small>
+            </span>
+            <span className="sidebar-child-caret" aria-hidden="true">
+              ▾
+            </span>
+            <select
+              value={activeChild.id}
+              aria-label="切换当前孩子"
+              onChange={(e) => actions.switchChild(e.target.value)}
+            >
               {data.children.map((child) => (
                 <option key={child.id} value={child.id}>
                   {child.avatar} {child.name}
@@ -1464,29 +1608,87 @@ export default function ParentPanel({
               ))}
             </select>
           </label>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            返回孩子界面
-          </button>
         </div>
-      </header>
 
-      <nav className="panel-tabs">
-        {TABS.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            className={`panel-tab ${tab === item.key ? 'active' : ''}`}
-            onClick={() => setTab(item.key)}
-          >
-            <Icon name={item.icon} size={16} />
-            {item.label}
-          </button>
-        ))}
-      </nav>
+        <nav className="sidebar-nav" aria-label="家长中心导航">
+          {TAB_GROUPS.map((group) => (
+            <div className="sidebar-group" key={group.key}>
+              <div className="sidebar-group-label">
+                <span>{group.label}</span>
+                <small>{group.hint}</small>
+              </div>
+              {group.tabs.map((tabKey) => {
+                const item = TABS.find((entry) => entry.key === tabKey)
+                if (!item) return null
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={`sidebar-tab ${tab === item.key ? 'active' : ''}`}
+                    aria-current={tab === item.key ? 'page' : undefined}
+                    onClick={() => setTab(item.key)}
+                  >
+                    <span className="sidebar-tab-icon">
+                      <Icon name={item.icon} size={17} />
+                    </span>
+                    <span>{item.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ))}
+        </nav>
 
-      <div className="panel-body">
+        <div className="sidebar-foot">
+          <div className="sidebar-tip">长按孩子端右上角「家长模式」可再次进入</div>
+          <span className="sidebar-version">v{packageInfo.version}</span>
+        </div>
+      </aside>
+
+      <main className="panel-main">
+        <header className="panel-topbar">
+          <div className="topbar-heading">
+            <span className="topbar-crumb">
+              家长中心 <b>/</b> {currentGroup.label}
+            </span>
+            <h2>{currentTab.label}</h2>
+            <p>{currentGroup.blurb}</p>
+          </div>
+          <div className="topbar-side">
+            <div className="topbar-stats">
+              <div>
+                <span>今日打卡</span>
+                <strong>
+                  {todayOverview.doneCount}
+                  <i>/{todayOverview.totalCount}</i>
+                </strong>
+              </div>
+              <div>
+                <span>勋章余额</span>
+                <strong>
+                  {medalStats.balance}
+                  <i>枚</i>
+                </strong>
+              </div>
+              <div>
+                <span>进行中目标</span>
+                <strong>
+                  {activeGoalCount}
+                  <i>个</i>
+                </strong>
+              </div>
+            </div>
+            <button type="button" className="btn btn-ghost topbar-exit" onClick={onClose}>
+              <span aria-hidden="true">←</span>
+              返回孩子界面
+            </button>
+          </div>
+        </header>
+
+        <div className="panel-scroll">
+          <div className="panel-body">
         {tab === 'daily' && (
-          <section className="panel-section">
+          <section className="panel-section daily-section">
             <div className="panel-section-head">
               <div>
                 <h3>
@@ -1527,6 +1729,184 @@ export default function ParentPanel({
               {formatCN(dailyDate)} · {weekdayCN(dailyDate)}
               {dailyDate === isoToday ? ' · 今天' : ' · 历史记录'}
             </p>
+
+            <div className="daily-hero">
+              <div
+                className="daily-ring"
+                style={{
+                  background: `conic-gradient(#6f9c82 ${dailyPercent * 3.6}deg, #f1e5d4 0deg)`
+                }}
+              >
+                <div className="daily-ring-inner">
+                  <strong>
+                    {dailyPercent}
+                    <i>%</i>
+                  </strong>
+                  <span>
+                    {dailyDoneCount}/{dailyTotalCount} 项
+                  </span>
+                </div>
+              </div>
+
+              <div className="daily-hero-main">
+                <span className="daily-kicker">
+                  {dailyDate === isoToday ? '今天' : formatCN(dailyDate)} · 每日简报
+                </span>
+                <h3>{dailyHeroTitle}</h3>
+                <p>{dailyHeroNote}</p>
+                <div className="daily-hero-chips">
+                  <span className="daily-chip">
+                    {dailyStreak > 0 ? `🔥 连续 ${dailyStreak} 天` : '🌱 暂无连续'}
+                  </span>
+                  <span className="daily-chip">
+                    🏅 勋章 {dailyMedalNet >= 0 ? '+' : ''}
+                    {dailyMedalNet}
+                  </span>
+                  <span className="daily-chip">
+                    🎯 目标 {dailyGoalAdvances > 0 ? `+${dailyGoalAdvances}` : '暂无推进'}
+                  </span>
+                  {tellTasks.length > 0 && (
+                    <span className="daily-chip attention">🗣 {tellTasks.length} 个亲子任务待点亮</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="daily-trend">
+                <div className="daily-trend-head">
+                  <span>近 7 天完成度</span>
+                  <b>平均 {dailyTrendAverage}%</b>
+                </div>
+                <div className="daily-trend-bars">
+                  {dailyTrend.map((day) => (
+                    <button
+                      key={day.date}
+                      type="button"
+                      className={`daily-trend-day ${day.date === dailyDate ? 'active' : ''} ${
+                        day.percent === 0 ? 'empty' : ''
+                      }`}
+                      onClick={() => setDailyDate(day.date)}
+                      aria-label={`切换到 ${formatCN(day.date)} ${weekdayCN(day.date)}`}
+                      aria-pressed={day.date === dailyDate}
+                      title={`${formatCN(day.date)} ${weekdayCN(day.date)} · ${day.done}/${day.total}`}
+                    >
+                      <em>{day.percent}%</em>
+                      <i style={{ height: `${Math.max(8, Math.round(day.percent * 0.62))}px` }} />
+                      <span>{weekdayShort(day.date)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="daily-insight-grid">
+              <div className="daily-insight-card">
+                <div className="daily-insight-head">
+                  <span>🧩 打卡分布</span>
+                  <strong>
+                    {dailyDoneCount}/{dailyTotalCount}
+                  </strong>
+                </div>
+                {dailyCategoryStats.length === 0 ? (
+                  <p className="daily-insight-empty">还没有打卡项目</p>
+                ) : (
+                  <div className="daily-cat-grid">
+                    {dailyCategoryStats.map((row) => (
+                      <div key={row.key} className="daily-cat">
+                        <div className="daily-cat-label">
+                          <span>
+                            {row.emoji} {row.label}
+                          </span>
+                          <b>
+                            {row.done}/{row.total}
+                          </b>
+                        </div>
+                        <div className="daily-cat-track">
+                          <i
+                            className={`daily-cat-fill ${row.color}`}
+                            style={{
+                              width: `${row.total === 0 ? 0 : Math.round((row.done / row.total) * 100)}%`
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="daily-insight-foot">
+                  <span className={dailyRequiredPending > 0 ? 'attention' : ''}>
+                    {dailyRequiredTotal > 0
+                      ? `必打卡 ${dailyRequiredDone}/${dailyRequiredTotal}`
+                      : '必打卡 未设置'}
+                  </span>
+                  <span>待完成 {dailyRemaining}</span>
+                </div>
+              </div>
+
+              <div className="daily-insight-card">
+                <div className="daily-insight-head">
+                  <span>🌱 今日收获</span>
+                  <strong>
+                    {dailyMedalNet >= 0 ? '+' : ''}
+                    {dailyMedalNet} 枚
+                  </strong>
+                </div>
+                <div className="daily-gain-grid">
+                  <div>
+                    <span>🏅 勋章变动</span>
+                    <b>
+                      {dailyMedalNet >= 0 ? '+' : ''}
+                      {dailyMedalNet}
+                    </b>
+                    <small>{dailyAwards.length + dailyAdjustments.length} 条记录</small>
+                  </div>
+                  <div>
+                    <span>🎨 作品</span>
+                    <b>{dailyWorks.length}</b>
+                    <small>件新作品</small>
+                  </div>
+                  <div>
+                    <span>🏆 史诗通关</span>
+                    <b>{dailyEpicStages.length}</b>
+                    <small>关已确认</small>
+                  </div>
+                  <div>
+                    <span>🎯 目标推进</span>
+                    <b>{dailyGoalEvents.length}</b>
+                    <small>
+                      进度 +{dailyGoalAdvances}
+                      {dailyCompletedGoals.length > 0 ? ` · 完成 ${dailyCompletedGoals.length}` : ''}
+                    </small>
+                  </div>
+                </div>
+              </div>
+
+              <div className="daily-insight-card">
+                <div className="daily-insight-head">
+                  <span>👛 家庭记录</span>
+                  <strong>{dailyLedger.length} 笔账</strong>
+                </div>
+                <div className={`daily-money ${dailyLedgerNet >= 0 ? 'income' : 'expense'}`}>
+                  <strong>
+                    {dailyLedgerNet >= 0 ? '+' : '-'}
+                    {formatMoneyCN(Math.abs(dailyLedgerNet))}
+                  </strong>
+                  <span>当日净额</span>
+                </div>
+                <div className="daily-money-split">
+                  <span>收入 {formatMoneyCN(dailyLedgerIncome)}</span>
+                  <span>支出 {formatMoneyCN(dailyLedgerExpense)}</span>
+                </div>
+                <div className="daily-money-balance">
+                  <span>账本余额</span>
+                  <b>{ledgerBalanceText}</b>
+                </div>
+                <div className="daily-money-meta">
+                  <span>🎁 兑换 {dailyRedemptions.length} 次</span>
+                  <span>花费 {dailyRedeemSpent} 枚</span>
+                  <span>⏱ 计时 {dailyTimerMinutes} 分钟</span>
+                </div>
+              </div>
+            </div>
 
             {tellTasks.length > 0 && (
               <div className="daily-block epic-tell" data-testid="epic-tell">
@@ -1570,40 +1950,19 @@ export default function ParentPanel({
               </div>
             )}
 
-            <div className="daily-stats">
+            <div className="daily-detail-head">
               <div>
-                <span>打卡完成</span>
-                <strong>
-                  {dailyDoneCount}/{dailyTotalCount}
-                </strong>
+                <h4>当天明细</h4>
+                <span>按类型查看原始记录</span>
               </div>
-              <div>
-                <span>完成度</span>
-                <strong>{dailyPercent}%</strong>
-              </div>
-              <div>
-                <span>新获得勋章</span>
-                <strong>{dailyMedals} 枚</strong>
-              </div>
-              <div>
-                <span>作品</span>
-                <strong>{dailyWorks.length} 件</strong>
-              </div>
-              <div>
-                <span>史诗关卡</span>
-                <strong>{dailyEpicStages.length} 关</strong>
-              </div>
-              <div>
-                <span>奖励兑换</span>
-                <strong>{dailyRedemptions.length} 次</strong>
-              </div>
-              <div>
-                <span>记账</span>
-                <strong>{dailyLedger.length} 笔</strong>
-              </div>
+              <em>
+                打卡 {dailyCheckins.length} · 勋章 {dailyAwards.length + dailyAdjustments.length} · 记账{' '}
+                {dailyLedger.length}
+              </em>
             </div>
 
-            <div className="daily-block">
+            <div className="daily-detail-grid">
+            <div className="daily-block daily-block-wide">
               <div className="daily-block-head">
                 <h4>打卡记录</h4>
                 <span>
@@ -1751,45 +2110,43 @@ export default function ParentPanel({
                   <h4>勋章</h4>
                   <span>{dailyAwards.length + dailyAdjustments.length} 条</span>
                 </div>
-                <ul className="manage-list">
+                <div className="daily-badge-chips">
                   {dailyAwards.map((award) => {
                     const rule = data.rules.find((item) => item.id === award.ruleId)
                     return (
-                      <li key={award.id} className="manage-row">
-                        <span className={`manage-emoji ${rule ? `tier-${rule.tier}` : ''}`}>
-                          {rule?.emoji ?? '🏅'}
-                        </span>
+                      <span
+                        key={award.id}
+                        className={`daily-badge-chip ${rule ? `tier-${rule.tier}` : ''}`}
+                        title={`${rule?.repeat ? REPEAT_LABEL[rule.repeat] : '新获得'} · ${timeLabel(award.at)}`}
+                      >
+                        <em>{rule?.emoji ?? '🏅'}</em>
+                        <span>{rule?.name ?? '勋章'}</span>
+                        <b>+{award.medals ?? 1}</b>
+                      </span>
+                    )
+                  })}
+                </div>
+                {dailyAdjustments.length > 0 && (
+                  <ul className="manage-list daily-adjust-list">
+                    {dailyAdjustments.map((item) => (
+                      <li key={item.id} className="manage-row">
+                        <span className="manage-emoji">{item.amount >= 0 ? '🪙' : '🔻'}</span>
                         <div className="manage-body">
                           <strong>
-                            {rule?.name ?? '勋章'}
-                            <span className="status-done">+{award.medals ?? 1} 枚</span>
+                            {item.reason}
+                            <span className={item.amount >= 0 ? 'status-done' : 'status-minus'}>
+                              {item.amount >= 0 ? '+' : '-'}
+                              {Math.abs(item.amount)} 枚
+                            </span>
                           </strong>
                           <span>
-                            {rule?.repeat ? `${REPEAT_LABEL[rule.repeat]} · ` : '新获得 · '}
-                            {timeLabel(award.at)}
+                            家长{item.amount >= 0 ? '奖励' : '扣减'} · {timeLabel(item.at)}
                           </span>
                         </div>
                       </li>
-                    )
-                  })}
-                  {dailyAdjustments.map((item) => (
-                    <li key={item.id} className="manage-row">
-                      <span className="manage-emoji">{item.amount >= 0 ? '🪙' : '🔻'}</span>
-                      <div className="manage-body">
-                        <strong>
-                          {item.reason}
-                          <span className={item.amount >= 0 ? 'status-done' : 'status-minus'}>
-                            {item.amount >= 0 ? '+' : '-'}
-                            {Math.abs(item.amount)} 枚
-                          </span>
-                        </strong>
-                        <span>
-                          家长{item.amount >= 0 ? '奖励' : '扣减'} · {timeLabel(item.at)}
-                        </span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
 
@@ -1888,6 +2245,7 @@ export default function ParentPanel({
                 </ul>
               </div>
             )}
+            </div>
           </section>
         )}
 
@@ -2266,30 +2624,77 @@ export default function ParentPanel({
                 <h3>孩子档案</h3>
                 <p>每个孩子拥有独立的打卡、勋章和兑换记录</p>
               </div>
-              <button
-                type="button"
-                className="btn btn-primary small"
-                onClick={() => setChildDraft({ id: '', name: '', avatar: '🐻', color: 'sky', createdAt: '' })}
-              >
-                + 添加孩子
-              </button>
             </div>
             <div className="child-manage-grid">
-              {data.children.map((child) => (
-                <div key={child.id} className={`child-manage-card tone-${child.color}`}>
-                  <ChildAvatar child={child} className="child-manage-avatar" />
-                  <strong>{child.name}</strong>
-                  <span className="child-manage-meta">
-                    累计打卡 {data.checkins.filter((c) => c.childId === child.id).length} 次
-                  </span>
-                  <button type="button" className="btn btn-ghost small" onClick={() => setChildDraft(child)}>
-                    编辑
-                  </button>
-                  <button type="button" className="btn btn-ghost small child-delete" onClick={() => tryDeleteChild(child)}>
-                    删除
-                  </button>
-                </div>
-              ))}
+              {data.children.map((child) => {
+                const childBalance = balanceOf(data, child.id)
+                const childCheckins = data.checkins.filter((c) => c.childId === child.id).length
+                const childActiveGoals = goalsOf(data, child.id).filter(
+                  (goal) => goal.status === 'active'
+                ).length
+                const isCurrent = child.id === activeChild.id
+                return (
+                  <div key={child.id} className={`child-manage-card tone-${child.color}`}>
+                    <div className="child-manage-top">
+                      <ChildAvatar child={child} className="child-manage-avatar" />
+                      <div className="child-manage-id">
+                        <div className="child-manage-name">
+                          <strong>{child.name}</strong>
+                          {isCurrent && <span className="child-manage-current">当前</span>}
+                        </div>
+                        <span className="child-manage-meta">
+                          {child.createdAt
+                            ? `加入于 ${String(child.createdAt).slice(0, 4)} 年`
+                            : '孩子档案'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="child-manage-stats">
+                      <div>
+                        <b>{childCheckins}</b>
+                        <span>累计打卡</span>
+                      </div>
+                      <div>
+                        <b>{childBalance.balance}</b>
+                        <span>勋章余额</span>
+                      </div>
+                      <div>
+                        <b>{childActiveGoals}</b>
+                        <span>进行中目标</span>
+                      </div>
+                    </div>
+                    <div className="child-manage-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        onClick={() => setChildDraft(child)}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost small child-delete"
+                        onClick={() => tryDeleteChild(child)}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+              <button
+                type="button"
+                className="child-manage-add"
+                onClick={() =>
+                  setChildDraft({ id: '', name: '', avatar: '🐻', color: 'sky', createdAt: '' })
+                }
+              >
+                <span className="child-manage-add-plus" aria-hidden="true">
+                  +
+                </span>
+                <strong>添加孩子</strong>
+                <span>为另一个孩子建立独立档案</span>
+              </button>
             </div>
           </section>
         )}
@@ -3945,45 +4350,218 @@ export default function ParentPanel({
 
                 {settingsGroup === 'smart' && (
                   <>
-                  <div className="settings-card" data-testid="tvcast-card" id="set-tvcast">
-              <div className="settings-row">
-                <div>
-                  <strong>电视投屏</strong>
-                  <p>到点把今日打卡情况以 4K 视频推到小米电视，画面会随打卡自动刷新</p>
+                  <div className="settings-card tvcast-studio" data-testid="tvcast-card" id="set-tvcast">
+              <div className="tvcast-hero">
+                <div className="tvcast-hero-copy">
+                  <span className="tvcast-eyebrow">LIVING ROOM · 4K FAMILY BOARD</span>
+                  <div className="tvcast-hero-title">
+                    <h3>电视投屏</h3>
+                    <span
+                      className={`mi-status ${
+                        tvCastState?.phase === 'casting'
+                          ? 'ok'
+                          : tvCastState?.lastError
+                            ? 'off'
+                            : 'off'
+                      }`}
+                    >
+                      <i />
+                      {tvCastState?.phase === 'casting'
+                        ? tvCastState.mode === 'video'
+                          ? '投屏中 · 4K'
+                          : '投屏中'
+                        : tvCastState?.lastError
+                          ? '投屏异常'
+                          : '未投屏'}
+                    </span>
+                  </div>
+                  <p>
+                    到点把今日打卡、成长看板以 4K 画面推到小米电视；孩子打个卡，电视上的进度也会跟着亮起来。
+                  </p>
+                  <div className="tvcast-hero-meta">
+                    <span>电视与电脑需在同一 Wi-Fi</span>
+                    <span>投屏期间电脑保持开机</span>
+                  </div>
                 </div>
-                <span
-                  className={`mi-status ${
-                    tvCastState?.phase === 'casting'
-                      ? 'ok'
+                <div className={`tvcast-tv${tvCastState?.phase === 'casting' ? ' is-live' : ''}`}>
+                  <div className="tvcast-screen">
+                    <div className="tvcast-screen-bar">
+                      <i />
+                      <span>GrowBuddy TV</span>
+                      <em>4K</em>
+                    </div>
+                    <div className="tvcast-screen-content">
+                      <span className="tvcast-screen-kicker">
+                        {tvCastState?.phase === 'casting' ? '正在投屏' : '等待投屏'}
+                      </span>
+                      <strong>
+                        {tvCastState?.phase === 'casting'
+                          ? tvCastState.deviceName || '客厅电视'
+                          : '今日成长看板'}
+                      </strong>
+                      <span>
+                        {tvCastState?.phase === 'casting'
+                          ? `已刷新 ${tvCastState.frameCount} 次`
+                          : '选好电视后可以预览画面'}
+                      </span>
+                    </div>
+                    <div className="tvcast-screen-foot">
+                      <span>今日打卡 · 成长看板</span>
+                      <em>{new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</em>
+                    </div>
+                  </div>
+                  <span className="tvcast-tv-stand" />
+                </div>
+              </div>
+
+              <div className="tvcast-status-strip">
+                <div>
+                  <span>投屏状态</span>
+                  <strong>
+                    {tvCastState?.phase === 'casting'
+                      ? '正在投屏'
                       : tvCastState?.lastError
-                        ? 'off'
-                        : 'off'
-                  }`}
-                >
-                  <i />
-                  {tvCastState?.phase === 'casting'
-                    ? tvCastState.mode === 'video'
-                      ? '投屏中 · 4K'
-                      : '投屏中'
-                    : tvCastState?.lastError
-                      ? '投屏异常'
-                      : '未投屏'}
-                </span>
+                        ? '需要检查'
+                        : '待机中'}
+                  </strong>
+                </div>
+                <div>
+                  <span>投屏电视</span>
+                  <strong>{tvCast.rendererName || tvCastState?.deviceName || '还没有选择'}</strong>
+                </div>
+                <div>
+                  <span>最近刷新</span>
+                  <strong>
+                    {tvCastState?.lastPushAt
+                      ? new Date(tvCastState.lastPushAt).toLocaleTimeString('zh-CN', {
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })
+                      : '还没有投过'}
+                  </strong>
+                </div>
               </div>
 
               {!isDesktop() ? (
-                <div className="settings-row sub">
+                <div className="tvcast-empty">
+                  <span className="tvcast-empty-icon">📺</span>
                   <div>
+                    <strong>请在桌面应用里配置投屏</strong>
                     <p>
                       {isAndroid()
-                        ? 'Android 平板端暂不支持电视投屏'
-                        : '浏览器预览无法投屏，请在桌面应用里配置'}
+                        ? 'Android 平板端暂不支持电视投屏。'
+                        : '浏览器预览无法连接电视，安装桌面端后即可扫描和投屏。'}
                     </p>
                   </div>
                 </div>
               ) : (
                 <>
-                  <div className="settings-row sub">
+                  <div className="tvcast-section-head">
+                    <div>
+                      <span>01 · 投屏对象</span>
+                      <strong>找到客厅里的那块屏</strong>
+                    </div>
+                    <em>扫描同一 Wi-Fi 下支持 DLNA 的小米 / 红米电视</em>
+                  </div>
+
+                  <div className="settings-row tvcast-device-row" id="set-tvcast-screen">
+                    <div>
+                      <strong>投屏电视</strong>
+                      <p>扫描后选择电视；换电视或网络变化时重新扫描一次</p>
+                    </div>
+                    <div className="settings-inline">
+                      <select
+                        className="num-input"
+                        value={tvCast.rendererId}
+                        onChange={(e) => selectTvCastDevice(e.target.value)}
+                      >
+                        <option value="">请选择电视</option>
+                        {tvCastDevices.map((device) => (
+                          <option key={device.id} value={device.id}>
+                            {device.name}
+                            {device.model ? `（${device.model}）` : ''}
+                          </option>
+                        ))}
+                        {tvCast.rendererId &&
+                          !tvCastDevices.some((device) => device.id === tvCast.rendererId) && (
+                            <option value={tvCast.rendererId}>
+                              {tvCast.rendererName || '已选电视'}
+                            </option>
+                          )}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        disabled={tvCastScanning}
+                        onClick={() => void scanTvCast()}
+                      >
+                        {tvCastScanning ? '扫描中…' : '扫描电视'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="tvcast-actions">
+                    <div className="tvcast-actions-copy">
+                      <strong>投屏操作</strong>
+                      <p>
+                        {tvCastState?.phase === 'casting'
+                          ? `正在投给 ${tvCastState.deviceName}，已刷新 ${tvCastState.frameCount} 次`
+                          : tvCastState?.lastPushAt
+                            ? `最近一次刷新：${new Date(tvCastState.lastPushAt).toLocaleTimeString()}`
+                            : '先预览一张画面，确认电视能收到'}
+                      </p>
+                    </div>
+                    <div className="tvcast-action-buttons">
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        disabled={tvCastPreviewBusy}
+                        onClick={() => void openTvCastPreview()}
+                      >
+                        {tvCastPreviewBusy ? '生成中…' : '预览画面'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary small"
+                        disabled={tvCastBusy || !tvCast.rendererControlUrl}
+                        onClick={() => void testTvCast()}
+                      >
+                        测试投屏
+                      </button>
+                      {tvCastState?.phase === 'casting' ? (
+                        <button
+                          type="button"
+                          className="btn btn-danger small"
+                          disabled={tvCastBusy}
+                          onClick={() => void stopTvCast()}
+                        >
+                          停止投屏
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-primary small"
+                          disabled={tvCastBusy || !tvCast.rendererControlUrl}
+                          onClick={() => void startTvCast()}
+                        >
+                          立即投屏
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="tvcast-section-head auto">
+                    <div>
+                      <span>02 · 自动化</span>
+                      <strong>让它每天自己亮起来</strong>
+                    </div>
+                    <span className="tvcast-auto-state">
+                      {tvCast.enabled ? '到点自动投屏已开启' : '当前不会自动投屏'}
+                    </span>
+                  </div>
+
+                  <div className="tvcast-config">
+                  <div className="settings-row sub tvcast-enable-row">
                     <div>
                       <strong>启用到点投屏</strong>
                       <p>电脑和电视都开机时生效；周末与假期也会按时间投屏</p>
@@ -4003,7 +4581,7 @@ export default function ParentPanel({
                   {!tvCast.rendererControlUrl && (
                     <div className="settings-row sub">
                       <div>
-                        <p>先扫描并选择电视，才能启用到点投屏。</p>
+                        <p className="mi-error">先扫描并选择电视，才能启用到点投屏。</p>
                       </div>
                     </div>
                   )}
@@ -4030,46 +4608,66 @@ export default function ParentPanel({
                             添加
                           </button>
                         </div>
+                        {tvCast.times.length > 0 && (
+                          <div className="mi-time-list">
+                            {tvCast.times.map((time) => (
+                              <button
+                                key={time}
+                                type="button"
+                                className="holiday-chip"
+                                onClick={() => removeTvTime(time)}
+                              >
+                                {time}
+                                <span aria-hidden="true">×</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
-
-                      {tvCast.times.length > 0 && (
-                        <div className="mi-time-list">
-                          {tvCast.times.map((time) => (
-                            <button
-                              key={time}
-                              type="button"
-                              className="holiday-chip"
-                              onClick={() => removeTvTime(time)}
-                            >
-                              {time}
-                              <span aria-hidden="true">×</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
 
                       <div className="settings-row sub">
                         <div>
                           <strong>每次投屏时长</strong>
                           <p>到时间后自动停止；0 表示一直投到手动停止</p>
                         </div>
-                        <div className="settings-inline">
-                          <input
-                            type="number"
-                            className="num-input"
-                            min={0}
-                            max={240}
-                            value={tvCast.durationMinutes}
-                            onChange={(e) =>
-                              actions.updateTvCast({
-                                durationMinutes: Math.min(
-                                  240,
-                                  Math.max(0, Math.round(Number(e.target.value) || 0))
-                                )
-                              })
-                            }
-                          />
-                          <span>分钟</span>
+                        <div className="tvcast-duration-control">
+                          <div className="settings-inline">
+                            <input
+                              type="number"
+                              className="num-input"
+                              min={0}
+                              max={240}
+                              value={tvCast.durationMinutes}
+                              onChange={(e) =>
+                                actions.updateTvCast({
+                                  durationMinutes: Math.min(
+                                    240,
+                                    Math.max(0, Math.round(Number(e.target.value) || 0))
+                                  )
+                                })
+                              }
+                            />
+                            <span>分钟</span>
+                          </div>
+                          <div className="tvcast-presets" role="group" aria-label="快捷设置投屏时长">
+                            {[15, 30, 60].map((minutes) => (
+                              <button
+                                key={minutes}
+                                type="button"
+                                className={tvCast.durationMinutes === minutes ? 'active' : ''}
+                                onClick={() => actions.updateTvCast({ durationMinutes: minutes })}
+                              >
+                                {minutes} 分钟
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              className={tvCast.durationMinutes === 0 ? 'active' : ''}
+                              onClick={() => actions.updateTvCast({ durationMinutes: 0 })}
+                            >
+                              一直投
+                            </button>
+                          </div>
                         </div>
                       </div>
 
@@ -4281,94 +4879,18 @@ export default function ParentPanel({
                         )}
                     </>
                   )}
-
-                  <div className="settings-row sub" id="set-tvcast-screen">
-                    <div>
-                      <strong>投屏电视</strong>
-                      <p>扫描同一 Wi-Fi 下支持 DLNA 的小米 / 红米电视</p>
-                    </div>
-                    <div className="settings-inline">
-                      <select
-                        className="num-input"
-                        value={tvCast.rendererId}
-                        onChange={(e) => selectTvCastDevice(e.target.value)}
-                      >
-                        <option value="">请选择电视</option>
-                        {tvCastDevices.map((device) => (
-                          <option key={device.id} value={device.id}>
-                            {device.name}
-                            {device.model ? `（${device.model}）` : ''}
-                          </option>
-                        ))}
-                        {tvCast.rendererId &&
-                          !tvCastDevices.some((device) => device.id === tvCast.rendererId) && (
-                            <option value={tvCast.rendererId}>
-                              {tvCast.rendererName || '已选电视'}
-                            </option>
-                          )}
-                      </select>
-                      <button
-                        type="button"
-                        className="btn btn-ghost small"
-                        disabled={tvCastScanning}
-                        onClick={() => void scanTvCast()}
-                      >
-                        {tvCastScanning ? '扫描中…' : '扫描'}
-                      </button>
-                    </div>
                   </div>
 
-                  <div className="settings-row sub">
+                  <div className="tvcast-section-head">
                     <div>
-                      <strong>投屏操作</strong>
-                      <p>
-                        {tvCastState?.phase === 'casting'
-                          ? `正在投给 ${tvCastState.deviceName}，已刷新 ${tvCastState.frameCount} 次`
-                          : tvCastState?.lastPushAt
-                            ? `最近一次刷新：${new Date(tvCastState.lastPushAt).toLocaleTimeString()}`
-                            : '可先测试一张画面，确认电视能收到'}
-                      </p>
+                      <span>03 · 状态与提示</span>
+                      <strong>让投屏更稳定</strong>
                     </div>
-                    <div className="settings-inline">
-                      <button
-                        type="button"
-                        className="btn btn-ghost small"
-                        disabled={tvCastPreviewBusy}
-                        onClick={() => void openTvCastPreview()}
-                      >
-                        {tvCastPreviewBusy ? '生成中…' : '预览画面'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary small"
-                        disabled={tvCastBusy || !tvCast.rendererControlUrl}
-                        onClick={() => void testTvCast()}
-                      >
-                        测试投屏
-                      </button>
-                      {tvCastState?.phase === 'casting' ? (
-                        <button
-                          type="button"
-                          className="btn btn-danger small"
-                          disabled={tvCastBusy}
-                          onClick={() => void stopTvCast()}
-                        >
-                          停止投屏
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn btn-primary small"
-                          disabled={tvCastBusy || !tvCast.rendererControlUrl}
-                          onClick={() => void startTvCast()}
-                        >
-                          立即投屏
-                        </button>
-                      )}
-                    </div>
+                    <em>遇到问题先看这里的提醒</em>
                   </div>
 
-                  {tvCastState?.lastError && (
+                  <div className="tvcast-notes">
+                    {tvCastState?.lastError && (
                     <div className="settings-row sub">
                       <div>
                         <p className="mi-error">{tvCastState.lastError}</p>
@@ -4400,16 +4922,19 @@ export default function ParentPanel({
                       </p>
                     </div>
                   </div>
+                  </div>
                 </>
               )}
                   </div>
 
-                  <div className="settings-card" data-testid="tvclient-card" id="set-tvclient">
-                    <div className="settings-row">
-                      <div>
-                        <strong>家庭电视大屏</strong>
+                  <div className="settings-card tvclient-card" data-testid="tvclient-card" id="set-tvclient">
+                    <div className="tvclient-head">
+                      <span className="tvclient-icon">📺</span>
+                      <div className="tvclient-copy">
+                        <span className="tvclient-kicker">TV CLIENT · 家庭大屏</span>
+                        <h3>家庭电视大屏</h3>
                         <p>
-                          按指引连接小米 / 红米电视并安装电视端，孩子可以在电视上看打卡、成长看板、点亮史诗和作品展厅
+                          连接小米 / 红米电视并安装电视端，孩子可以在电视上看打卡、成长看板、点亮史诗和作品展厅
                         </p>
                       </div>
                       <span
@@ -4615,7 +5140,9 @@ export default function ParentPanel({
             </div>
           </section>
         )}
-      </div>
+          </div>
+        </div>
+      </main>
 
       {workDraft && (
         <WorkCheckinModal

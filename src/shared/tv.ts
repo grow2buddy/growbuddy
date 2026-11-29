@@ -154,3 +154,15 @@ export interface TvMediaFileInfo {
   kind: 'image' | 'video'
   url: string
 }
+
+/** 是否为家庭局域网常用的私有 IPv4（10/8、172.16/12、192.168/16） */
+export function isPrivateIPv4(value: string): boolean {
+  const parts = value.split('.')
+  if (parts.length !== 4 || !parts.every((part) => /^\d{1,3}$/.test(part))) return false
+  const octets = parts.map(Number)
+  if (octets.some((octet) => octet < 0 || octet > 255)) return false
+  const [first, second] = octets
+  if (first === 10) return true
+  if (first === 172 && second >= 16 && second <= 31) return true
+  return first === 192 && second === 168
+}

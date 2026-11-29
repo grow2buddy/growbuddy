@@ -59,6 +59,17 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
   const total = activities.length
   const doneCount = activities.filter((item) => doneToday.has(item.id)).length
   const ratio = total ? doneCount / total : 0
+  const weekTotal = childCheckins.filter((item) => item.date >= weekStart).length
+  const streakDays = (() => {
+    const dates = new Set(childCheckins.map((item) => item.date))
+    const cursor = new Date()
+    let days = 0
+    while (dates.has(todayKey(cursor)) && days < 366) {
+      days += 1
+      cursor.setDate(cursor.getDate() - 1)
+    }
+    return days
+  })()
 
   useEffect(() => {
     const previous = prevDone.current
@@ -148,6 +159,18 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
                 ? '给自己一个大大的拥抱，明天继续。'
                 : `还有 ${total - doneCount} 项没完成，点一下卡片就能打卡。`}
           </p>
+        </div>
+        <div className="today-side" aria-label="本周成长概览">
+          <p>本周成长</p>
+          <div className="today-side-row">
+            <strong>{weekTotal}</strong>
+            <span>次打卡</span>
+          </div>
+          <div className="today-side-row">
+            <strong>{streakDays}</strong>
+            <span>天连续</span>
+          </div>
+          <small>每一次小坚持，都在这里留下痕迹</small>
         </div>
         <span className="today-deco" aria-hidden="true">
           🌿

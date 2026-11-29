@@ -1,0 +1,908 @@
+/* ==========================================================================
+   家长端 · 电视投屏工作台
+   把原来一串“设置行”改成：状态舞台 + 设备连接 + 自动化配置 + 稳定提示
+   ========================================================================== */
+
+.tvcast-studio {
+  position: relative;
+  padding: 0;
+  border: 1.5px solid #efdcc8;
+  border-radius: 26px;
+  background: #fffdf9;
+  box-shadow: 0 18px 44px rgba(120, 82, 48, .11);
+  overflow: hidden;
+}
+
+.tvcast-studio::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 250px;
+  background:
+    radial-gradient(70% 90% at 8% 0%, rgba(255, 226, 176, .52), transparent 68%),
+    radial-gradient(55% 80% at 94% 10%, rgba(255, 199, 215, .35), transparent 70%);
+  pointer-events: none;
+}
+
+.tvcast-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 40px;
+  align-items: center;
+  padding: 30px 34px 28px;
+}
+
+.tvcast-hero-copy {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.tvcast-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #b45309;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 1.8px;
+}
+
+.tvcast-hero-title {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-top: 9px;
+}
+
+.tvcast-hero-title h3 {
+  margin: 0;
+  color: #3f2a1d;
+  font-size: 30px;
+  line-height: 1.15;
+  letter-spacing: -.3px;
+}
+
+.tvcast-hero-title .mi-status {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+
+.tvcast-hero-copy > p {
+  max-width: 650px;
+  margin: 12px 0 0;
+  color: #8b6d57;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.tvcast-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.tvcast-hero-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid rgba(235, 210, 184, .8);
+  border-radius: 10px;
+  background: rgba(255, 253, 248, .72);
+  color: #9b7b62;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.tvcast-hero-meta span::before {
+  content: '•';
+  color: #f59e0b;
+}
+
+/* 右侧小电视：像放在电视柜上的预览机 */
+.tvcast-tv {
+  position: relative;
+  z-index: 1;
+  width: 340px;
+  filter: drop-shadow(0 20px 28px rgba(73, 47, 29, .18));
+}
+
+.tvcast-screen {
+  position: relative;
+  height: 192px;
+  padding: 11px;
+  border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 18px;
+  background: linear-gradient(155deg, #35251a, #1f1712);
+  overflow: hidden;
+}
+
+.tvcast-screen::after {
+  content: '';
+  position: absolute;
+  top: 11px;
+  right: 11px;
+  bottom: 11px;
+  left: 11px;
+  border-radius: 11px;
+  background:
+    radial-gradient(70% 55% at 20% 0%, rgba(255, 220, 165, .38), transparent 66%),
+    linear-gradient(145deg, #fffaf1, #ffeed7);
+  pointer-events: none;
+}
+
+.tvcast-screen-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 7px 0;
+  height: 15px;
+  color: rgba(255, 248, 239, .72);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .5px;
+}
+
+.tvcast-screen-bar i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fb923c;
+  box-shadow: 0 0 0 3px rgba(251, 146, 60, .12);
+}
+
+.tvcast-screen-bar em {
+  margin-left: auto;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, .1);
+  color: rgba(255, 248, 239, .55);
+  font-size: 8px;
+  font-style: normal;
+}
+
+.tvcast-screen-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  height: 126px;
+  padding: 10px 12px;
+  color: #3c281a;
+}
+
+.tvcast-screen-kicker {
+  color: #b45309;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .8px;
+}
+
+.tvcast-screen-content strong {
+  margin-top: 7px;
+  max-width: 230px;
+  font-size: 20px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tvcast-screen-content > span:last-child {
+  margin-top: 5px;
+  color: #9b7b62;
+  font-size: 9.5px;
+}
+
+.tvcast-screen-content::after {
+  content: '●';
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  color: #f97316;
+  font-size: 8px;
+}
+
+.tvcast-screen-foot {
+  position: absolute;
+  z-index: 2;
+  left: 23px;
+  right: 23px;
+  bottom: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #9b7b62;
+  font-size: 8.5px;
+}
+
+.tvcast-screen-foot em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.tvcast-tv.is-live .tvcast-screen-bar i {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, .14);
+}
+
+.tvcast-tv.is-live .tvcast-screen-content::after {
+  color: #22c55e;
+}
+
+.tvcast-tv-stand {
+  display: block;
+  width: 210px;
+  height: 10px;
+  margin: 0 auto;
+  border-radius: 0 0 18px 18px;
+  background: linear-gradient(180deg, #2d2119, #17110d);
+  box-shadow: 0 8px 2px rgba(73, 47, 29, .16);
+}
+
+.tvcast-tv-stand::after {
+  content: '';
+  display: block;
+  width: 90px;
+  height: 6px;
+  margin: 8px auto 0;
+  border-radius: 99px;
+  background: rgba(61, 42, 28, .32);
+  filter: blur(2px);
+}
+
+/* 状态三格 */
+.tvcast-status-strip {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid #f2e4d5;
+  border-bottom: 1px solid #f2e4d5;
+  background: rgba(255, 251, 245, .82);
+}
+
+.tvcast-status-strip > div {
+  min-width: 0;
+  padding: 14px 26px;
+}
+
+.tvcast-status-strip > div + div {
+  border-left: 1px solid #f2e4d5;
+}
+
+.tvcast-status-strip span {
+  display: block;
+  color: #a1846d;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .4px;
+}
+
+.tvcast-status-strip strong {
+  display: block;
+  margin-top: 4px;
+  color: #553620;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 分区标题 */
+.tvcast-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 24px 28px 11px;
+}
+
+.tvcast-section-head div {
+  display: flex;
+  flex-direction: column;
+}
+
+.tvcast-section-head span {
+  color: #b45309;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.tvcast-section-head strong {
+  margin-top: 4px;
+  color: #4a2f1f;
+  font-size: 18px;
+}
+
+.tvcast-section-head em,
+.tvcast-auto-state {
+  color: #a1846d;
+  font-size: 11.5px;
+  font-style: normal;
+}
+
+.tvcast-section-head.auto {
+  padding-top: 28px;
+}
+
+.tvcast-auto-state {
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: #fff7ed;
+  color: #b45309;
+  font-weight: 700;
+}
+
+/* 设备卡 */
+.tvcast-device-row {
+  margin: 0 24px;
+  padding: 18px 20px;
+  border: 1px solid #efdfcd;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #fff, #fffaf4);
+}
+
+.tvcast-device-row strong {
+  display: block;
+  color: #4f3422;
+  font-size: 14px;
+}
+
+.tvcast-device-row p {
+  margin-top: 4px;
+  color: #9a7a62;
+  font-size: 11.5px;
+}
+
+.tvcast-device-row .settings-inline {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.tvcast-device-row select {
+  min-width: 300px;
+  max-width: 380px;
+}
+
+/* 操作卡 */
+.tvcast-actions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 12px 24px 0;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background:
+    radial-gradient(60% 130% at 100% 0%, rgba(251, 146, 60, .19), transparent 68%),
+    linear-gradient(135deg, #3e2a1d, #2a1d15);
+  color: #fff8ef;
+  box-shadow: 0 12px 28px rgba(69, 43, 26, .14);
+}
+
+.tvcast-actions-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.tvcast-actions-copy strong {
+  display: block;
+  font-size: 14px;
+  color: #ffedd5;
+}
+
+.tvcast-actions-copy p {
+  margin-top: 4px;
+  color: rgba(255, 237, 213, .58);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.tvcast-action-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tvcast-actions .btn-ghost {
+  border-color: rgba(255, 237, 213, .28);
+  background: rgba(255, 255, 255, .08);
+  color: #ffedd5;
+}
+
+.tvcast-actions .btn-ghost:hover {
+  background: rgba(255, 255, 255, .14);
+}
+
+.tvcast-actions .btn-primary {
+  box-shadow: 0 8px 18px rgba(249, 115, 22, .28);
+}
+
+.tvcast-actions .btn-danger {
+  background: #b91c1c;
+  border-color: #dc2626;
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(185, 28, 28, .24);
+}
+
+.tvcast-actions .btn-danger:hover {
+  background: #dc2626;
+}
+
+.tvcast-duration-control {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+}
+
+.tvcast-presets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.tvcast-presets button {
+  border: 1px solid rgba(180, 83, 9, .18);
+  border-radius: 999px;
+  background: rgba(255, 247, 237, .8);
+  color: #9a5b25;
+  padding: 4px 9px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .16s ease, color .16s ease, border-color .16s ease;
+}
+
+.tvcast-presets button:hover {
+  border-color: rgba(234, 88, 12, .4);
+  color: #9a3412;
+}
+
+.tvcast-presets button.active {
+  background: linear-gradient(135deg, #fb923c, #f97316);
+  border-color: #f97316;
+  color: #fff;
+  box-shadow: 0 4px 10px rgba(249, 115, 22, .22);
+}
+
+/* 自动化配置：两列卡片，避免一长串设置行 */
+.tvcast-config {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 4px 24px 22px;
+}
+
+.tvcast-config .settings-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 11px;
+  min-height: 116px;
+  padding: 15px 16px;
+  border: 1px solid #f0e1d0;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.tvcast-config .settings-row:not(.tvcast-enable-row) > div:first-child {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.tvcast-config .settings-row strong {
+  display: block;
+  color: #553620;
+  font-size: 12.5px;
+}
+
+.tvcast-config .settings-row p {
+  margin-top: 3px;
+  color: #a1846d;
+  font-size: 10.8px;
+  line-height: 1.55;
+}
+
+.tvcast-config .settings-inline {
+  width: 100%;
+  margin-top: auto;
+  justify-content: flex-start;
+}
+
+.tvcast-config .mi-time-list {
+  margin-top: 2px;
+}
+
+.tvcast-config .settings-inline select,
+.tvcast-config .settings-inline .num-input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  max-width: none;
+}
+
+.tvcast-config .settings-row > select {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+
+.tvcast-enable-row {
+  flex-direction: row !important;
+  align-items: center !important;
+  min-height: 78px;
+  grid-column: 1 / -1;
+  background: linear-gradient(145deg, #fffaf2, #fff4e7) !important;
+  border-color: #edd7bd !important;
+}
+
+.tvcast-enable-row strong {
+  font-size: 14px !important;
+}
+
+/* 稳定性提示 */
+.tvcast-notes {
+  display: grid;
+  gap: 9px;
+  padding: 0 24px 24px;
+}
+
+.tvcast-notes .settings-row {
+  padding: 14px 16px;
+  border: 1px solid #f0e1d0;
+  border-radius: 13px;
+  background: #fff;
+}
+
+.tvcast-notes .settings-row:last-child {
+  background: #fffbf4;
+}
+
+.tvcast-notes .mi-error {
+  margin: 0;
+}
+
+.tvcast-empty {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 18px 24px 24px;
+  padding: 20px;
+  border: 1px dashed #e9d5be;
+  border-radius: 16px;
+  background: #fffaf3;
+}
+
+.tvcast-empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #ffedd5;
+  font-size: 23px;
+  flex: 0 0 auto;
+}
+
+.tvcast-empty strong {
+  display: block;
+  color: #553620;
+  font-size: 14px;
+}
+
+.tvcast-empty p {
+  margin-top: 4px;
+  color: #9a7a62;
+  font-size: 12px;
+}
+
+/* 电视端连接卡 */
+.tvclient-card {
+  padding: 0;
+  border: 1.5px solid #efdcc8;
+  border-radius: 22px;
+  background: #fffdf9;
+  overflow: hidden;
+}
+
+.tvclient-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 24px 26px;
+  background:
+    radial-gradient(62% 120% at 100% 0%, rgba(219, 234, 254, .64), transparent 68%),
+    linear-gradient(145deg, #fffaf2, #fff);
+  border-bottom: 1px solid #f2e4d5;
+}
+
+.tvclient-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #e0f2fe, #dbeafe);
+  box-shadow: 0 10px 22px rgba(37, 99, 235, .12);
+  font-size: 26px;
+  flex: 0 0 auto;
+}
+
+.tvclient-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.tvclient-kicker {
+  color: #2563eb;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.tvclient-copy h3 {
+  margin: 4px 0 0;
+  color: #3f2a1d;
+  font-size: 25px;
+  line-height: 1.2;
+}
+
+.tvclient-copy p {
+  max-width: 720px;
+  margin-top: 5px;
+  color: #8b6d57;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.tvclient-head .mi-status {
+  flex: 0 0 auto;
+}
+
+.tvclient-card > .settings-row {
+  padding-left: 26px;
+  padding-right: 26px;
+}
+
+.tvclient-card > .settings-row:last-child {
+  border-bottom: 0;
+}
+
+/* ---------- 响应式 ---------- */
+
+@media (max-width: 1420px) {
+  .tvcast-config {
+    grid-template-columns: 1fr;
+  }
+
+  .tvcast-enable-row {
+    grid-column: auto;
+  }
+
+  .tvcast-tv {
+    display: none;
+  }
+
+  .tvcast-hero {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1180px) {
+  .tvcast-hero {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 24px;
+    padding: 26px 24px 24px;
+  }
+
+  .tvcast-tv {
+    width: 300px;
+  }
+
+  .tvcast-section-head {
+    padding-left: 22px;
+    padding-right: 22px;
+  }
+
+  .tvcast-actions,
+  .tvcast-device-row {
+    margin-left: 18px;
+    margin-right: 18px;
+  }
+
+  .tvcast-config {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+}
+
+@media (max-width: 980px) {
+  .tvcast-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .tvcast-tv {
+    display: none;
+  }
+
+  .tvcast-config {
+    grid-template-columns: 1fr;
+  }
+
+  .tvcast-enable-row {
+    grid-column: auto;
+  }
+
+  .tvcast-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tvcast-action-buttons {
+    justify-content: flex-start;
+  }
+
+  .tvcast-duration-control {
+    justify-items: start;
+  }
+
+  .tvcast-presets {
+    justify-content: flex-start;
+  }
+
+  .tvcast-status-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .tvcast-status-strip > div + div {
+    border-left: 0;
+    border-top: 1px solid #f2e4d5;
+  }
+}
+
+@media (max-width: 760px) {
+  .tvcast-studio,
+  .tvclient-card {
+    border-radius: 18px;
+  }
+  .tvcast-hero {
+    padding: 22px 18px 20px;
+  }
+
+  .tvcast-hero-title h3 {
+    font-size: 25px;
+  }
+
+  .tvcast-hero-copy > p {
+    font-size: 12px;
+  }
+
+  .tvcast-hero-meta span:nth-child(2) {
+    display: none;
+  }
+
+  .tvcast-status-strip > div {
+    padding: 11px 18px;
+  }
+
+  .tvcast-section-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+    padding: 18px 18px 9px;
+  }
+
+  .tvcast-section-head em {
+    display: none;
+  }
+
+  .tvcast-device-row {
+    flex-direction: column;
+    align-items: stretch;
+    margin: 0 14px;
+  }
+
+  .tvcast-device-row .settings-inline {
+    justify-content: flex-start;
+  }
+
+  .tvcast-device-row select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .tvcast-actions {
+    margin: 10px 14px 0;
+    padding: 14px;
+  }
+
+  .tvcast-action-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tvcast-action-buttons .btn {
+    justify-content: center;
+  }
+
+  .tvcast-config,
+  .tvcast-notes {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .tvcast-config .settings-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tvcast-config .settings-inline {
+    justify-content: flex-start;
+  }
+
+  .tvcast-config select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .tvcast-empty {
+    margin: 14px;
+  }
+
+  .tvclient-head {
+    flex-wrap: wrap;
+    padding: 18px;
+  }
+
+  .tvclient-copy h3 {
+    font-size: 20px;
+  }
+
+  .tvclient-head .mi-status {
+    margin-left: 70px;
+  }
+
+  .tvclient-card > .settings-row {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+}
+
+@media (max-width: 520px) {
+  .tvcast-device-row .settings-inline {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .tvcast-device-row select {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .tvcast-device-row .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .tvcast-action-buttons .btn-primary,
+  .tvcast-action-buttons .btn-danger {
+    grid-column: 1 / -1;
+  }
+
+  .tvcast-actions-copy p {
+    font-size: 11px;
+  }
+}

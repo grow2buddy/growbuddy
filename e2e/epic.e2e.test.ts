@@ -138,7 +138,7 @@ describe('史诗 01 · 古诗词', () => {
       expect(await dailyAfterFirst.locator('.daily-work').count()).toBe(1)
       expect(await dailyAfterFirst.innerText()).toContain('咏鹅')
 
-      await page.locator('.panel-tab').filter({ hasText: '设置' }).click()
+      await page.locator('.sidebar-tab').filter({ hasText: '设置' }).click()
       await page.locator('.settings-nav-item', { hasText: '史诗探险' }).click()
       const firstResetRow = page.getByTestId('epic-reset-poetry')
       await firstResetRow.waitFor({ state: 'visible', timeout: 15_000 })
@@ -192,7 +192,7 @@ describe('史诗 01 · 古诗词', () => {
       expect(await page.getByTestId('epic-tell').count()).toBe(0)
 
       // 家长重置入口：显示确认后的进度与史诗勋章
-      await page.locator('.panel-tab').filter({ hasText: '设置' }).click()
+      await page.locator('.sidebar-tab').filter({ hasText: '设置' }).click()
       await page.locator('.settings-nav-item', { hasText: '史诗探险' }).click()
       const resetRow = page.getByTestId('epic-reset-poetry')
       await resetRow.waitFor({ state: 'visible', timeout: 15_000 })
@@ -246,7 +246,7 @@ describe('史诗 01 · 古诗词', () => {
           await restarted.page.getByTestId(`pin-key-${digit}`).click()
         }
         await restarted.page.getByTestId('parent-panel').waitFor({ state: 'visible', timeout: 15_000 })
-        await restarted.page.locator('.panel-tab').filter({ hasText: '设置' }).click()
+        await restarted.page.locator('.sidebar-tab').filter({ hasText: '设置' }).click()
         await restarted.page.locator('.settings-nav-item', { hasText: '史诗探险' }).click()
         const resetButton = restarted.page.getByTestId('reset-epic-poetry')
         await resetButton.waitFor({ state: 'visible', timeout: 15_000 })

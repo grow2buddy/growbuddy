@@ -79,6 +79,7 @@ export class LanLink {
   }
 
   async stop(): Promise<void> {
+    const wasRunning = this.running
     if (this.stopDiscovery) {
       this.stopDiscovery()
       this.stopDiscovery = null
@@ -89,7 +90,8 @@ export class LanLink {
       await new Promise<void>((resolve) => server.close(() => resolve()))
     }
     this.running = false
-    logger.info('局域网直连已停止')
+    // 启动时若本来就是关闭状态，不必打印“已停止”，否则日志会误导排查
+    if (wasRunning) logger.info('局域网直连已停止')
   }
 
   async setEnabled(enabled: boolean): Promise<void> {

@@ -7,6 +7,12 @@ export const TV_CAST_MAX_REFRESH_SECONDS = 300
 export const VIDEO_MIN_REFRESH_SECONDS = 30
 /** 视频比刷新周期多出的缓冲时长，防止新视频还没接上旧视频就播完 */
 export const VIDEO_EXTRA_SECONDS = 90
+/** 电视连续无响应多少次后自动停止投屏（约 3 分钟），避免离线时反复渲染和编码 4K 视频 */
+export const MAX_CAST_FAILURE_STREAK = 6
+
+export function shouldStopCastAfterFailures(streak: number): boolean {
+  return streak >= MAX_CAST_FAILURE_STREAK
+}
 
 export function pad2(value: number): string {
   return String(value).padStart(2, '0')

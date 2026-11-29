@@ -121,6 +121,7 @@ export default function KidHome({
     }
   })
   const weekTotal = weekStrip.reduce((sum, item) => sum + item.count, 0)
+  const weekPeak = Math.max(1, ...weekStrip.map((item) => item.count))
 
   const states = getBadgeProgress(data, activeChild.id)
   const { balance: medalBalance } = balanceOf(data, activeChild.id)
@@ -235,42 +236,41 @@ export default function KidHome({
           </div>
         </div>
 
-        <div className="hero-week" aria-label="本周打卡节奏">
-          <div className="hero-week-head">
-            <span>本周节奏</span>
-            <em>{weekTotal} 次打卡</em>
+        <div className="hero-progress">
+          <div className="hero-side">
+            <ProgressRing done={doneCount} total={totalCount} />
+            <p className="hero-ring-note">
+              {allDone ? '今天全部完成啦 🎉' : totalCount === 0 ? '等待添加打卡项目' : `还差 ${remaining} 项就完成啦`}
+            </p>
           </div>
-          <ol className="hero-week-bars">
-            {weekStrip.map((item) => (
-              <li
-                key={item.day}
-                className={`week-day ${item.isToday ? 'today' : ''} ${
-                  item.isFuture ? 'future' : ''
-                } ${item.count === 0 ? 'zero' : ''}`}
-                aria-label={`${weekdayCN(item.day)} ${item.count} 次`}
-              >
-                <span className="week-num">{item.count > 0 ? item.count : '·'}</span>
-                <span className="week-track">
-                  <i
-                    style={{
-                      height: `${Math.min(
-                        100,
-                        (item.count / Math.max(1, totalCount)) * 100
-                      )}%`
-                    }}
-                  />
-                </span>
-                <span className="week-label">{item.label}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
 
-        <div className="hero-side">
-          <ProgressRing done={doneCount} total={totalCount} />
-          <p className="hero-ring-note">
-            {allDone ? '今天全部完成啦 🎉' : totalCount === 0 ? '等待添加打卡项目' : `还差 ${remaining} 项就完成啦`}
-          </p>
+          <div className="hero-week" aria-label="本周打卡节奏">
+            <div className="hero-week-head">
+              <span>本周节奏</span>
+              <em>{weekTotal} 次打卡</em>
+            </div>
+            <ol className="hero-week-bars">
+              {weekStrip.map((item) => (
+                <li
+                  key={item.day}
+                  className={`week-day ${item.isToday ? 'today' : ''} ${
+                    item.isFuture ? 'future' : ''
+                  } ${item.count === 0 ? 'zero' : ''}`}
+                  aria-label={`${weekdayCN(item.day)} ${item.count} 次`}
+                >
+                  <span className="week-num">{item.count}</span>
+                  <span className="week-track">
+                    <i
+                      style={{
+                        height: `${Math.min(100, (item.count / weekPeak) * 100)}%`
+                      }}
+                    />
+                  </span>
+                  <span className="week-label">{item.label}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
       </section>
 

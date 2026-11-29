@@ -81,8 +81,8 @@ async function openParentPanel(page: Page): Promise<void> {
 async function gotoAssistant(page: Page): Promise<void> {
   const panel = page.getByTestId('parent-panel')
   await panel.waitFor({ state: 'visible', timeout: 15_000 })
-  // parent-panel 内 panel-tabs 下的「小芽助手」tab
-  await panel.locator('.panel-tabs .panel-tab').filter({ hasText: /小芽助手/ }).click()
+  // parent-panel 左侧导航下的「小芽助手」入口
+  await panel.locator('.sidebar-nav .sidebar-tab').filter({ hasText: /小芽助手/ }).click()
   await panel.locator('.assistant-panel').waitFor({ state: 'visible', timeout: 15_000 })
 }
 

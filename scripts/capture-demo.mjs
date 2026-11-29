@@ -1210,7 +1210,15 @@ async function mainPets() {
       await page.waitForTimeout(700)
       await adopt.click()
       await page.waitForTimeout(1500)
-      await page.locator('.shop-history').scrollIntoViewIfNeeded().catch(() => undefined)
+      const historyLink = page.getByTestId('shop-records')
+      if (await historyLink.isVisible().catch(() => false)) {
+        await historyLink.click()
+        await page.waitForTimeout(800)
+        await page
+          .locator('[data-testid="redemption-list"]')
+          .scrollIntoViewIfNeeded()
+          .catch(() => undefined)
+      }
       await page.waitForTimeout(1600)
     })
 

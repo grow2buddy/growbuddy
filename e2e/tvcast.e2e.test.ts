@@ -48,7 +48,7 @@ describe('电视投屏设置', () => {
       await enterPin(page, '1234')
       await page.getByTestId('parent-panel').waitFor({ state: 'visible', timeout: 15_000 })
 
-      await page.locator('.panel-tab', { hasText: '设置' }).click()
+      await page.locator('.sidebar-tab', { hasText: '设置' }).click()
       await page.locator('.settings-nav-item', { hasText: '智能家居' }).click()
       const card = page.getByTestId('tvcast-card')
       await card.waitFor({ state: 'visible', timeout: 10_000 })

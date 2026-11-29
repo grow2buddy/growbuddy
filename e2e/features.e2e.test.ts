@@ -136,6 +136,7 @@ describe('核心功能端到端', () => {
       await page.getByTestId('redeem-confirm').waitFor({ state: 'visible', timeout: 15_000 })
       await page.getByTestId('redeem-confirm').click()
 
+      await page.getByTestId('shop-records').click()
       await page.getByTestId('redemption-list').waitFor({ state: 'visible', timeout: 15_000 })
       expect(await page.getByTestId('redemption-list').textContent()).toContain('看动画片')
       await settle(page)
@@ -154,6 +155,7 @@ describe('核心功能端到端', () => {
 
       await waitForHome(restarted.page)
       await restarted.page.getByTestId('tab-rewards').click()
+      await restarted.page.getByTestId('shop-records').click()
       await restarted.page
         .getByTestId('redemption-list')
         .waitFor({ state: 'visible', timeout: 15_000 })
@@ -215,7 +217,7 @@ describe('核心功能端到端', () => {
       const { app, page } = launched
       await waitForHome(page)
       await openParentPanel(page)
-      await page.locator('.panel-tab').filter({ hasText: '打卡项目' }).click()
+      await page.locator('.sidebar-tab').filter({ hasText: '打卡项目' }).click()
       await page.getByTestId('open-habit-template').click()
       await page.getByTestId('habit-template-modal').waitFor({ state: 'visible' })
 
@@ -249,7 +251,7 @@ describe('核心功能端到端', () => {
       for (const name of ['床铺整理', '每天吃维D', '整理书桌', '整理书包', '21点前就寝']) {
         expect(await activityList.textContent()).toContain(name)
       }
-      await page.locator('.panel-tab').filter({ hasText: '勋章规则' }).click()
+      await page.locator('.sidebar-tab').filter({ hasText: '勋章规则' }).click()
       const ruleList = page.locator('.manage-list')
       for (const name of ['床铺小能手', '健康小卫士', '书桌小管家', '书包小管家', '准时晚安星']) {
         expect(await ruleList.textContent()).toContain(name)
@@ -283,7 +285,7 @@ describe('核心功能端到端', () => {
       expect(await secondPage.getByTestId('task-act_tpl_bed').textContent()).not.toContain('今天完成啦')
 
       await openParentPanel(secondPage)
-      await secondPage.locator('.panel-tab').filter({ hasText: '打卡项目' }).click()
+      await secondPage.locator('.sidebar-tab').filter({ hasText: '打卡项目' }).click()
       await secondPage.getByTestId('open-habit-template').click()
       await secondPage.getByTestId('habit-template-confirm').click()
       await secondPage.locator('.toast').waitFor({ state: 'visible' })
@@ -381,7 +383,7 @@ describe('核心功能端到端', () => {
       await settle(page)
 
       await openParentPanel(page)
-      await page.locator('.panel-tab').filter({ hasText: '勋章规则' }).click()
+      await page.locator('.sidebar-tab').filter({ hasText: '勋章规则' }).click()
       const restartButton = page.getByTestId('restart-badge-rule_tpl_bed-c1')
       await restartButton.waitFor({ state: 'visible', timeout: 15_000 })
       expect(await restartButton.isDisabled()).toBe(false)
@@ -413,7 +415,7 @@ describe('核心功能端到端', () => {
 
       await waitForHome(restarted.page)
       await openParentPanel(restarted.page)
-      await restarted.page.locator('.panel-tab').filter({ hasText: '勋章规则' }).click()
+      await restarted.page.locator('.sidebar-tab').filter({ hasText: '勋章规则' }).click()
       const again = restarted.page.getByTestId('restart-badge-rule_tpl_bed-c1')
       await again.waitFor({ state: 'visible', timeout: 15_000 })
       expect(await again.isDisabled()).toBe(true)

@@ -93,74 +93,76 @@ export default function LedgerScreen() {
         onChange={(id) => void syncEngine.setActiveChild(id)}
       />
 
-      <section className="ledger-summary card">
-        <p className="ledger-month">{monthLabel(month)}</p>
-        <div className="ledger-stats">
-          <div>
-            <span>收入</span>
-            <strong className="income">+{formatMoney(income)}</strong>
+      <div className="ledger-layout">
+        <section className="ledger-summary card">
+          <p className="ledger-month">{monthLabel(month)}</p>
+          <div className="ledger-stats">
+            <div>
+              <span>收入</span>
+              <strong className="income">+{formatMoney(income)}</strong>
+            </div>
+            <div>
+              <span>支出</span>
+              <strong className="expense">-{formatMoney(expense)}</strong>
+            </div>
+            <div>
+              <span>本月结余</span>
+              <strong>{formatMoney(income - expense)}</strong>
+            </div>
           </div>
-          <div>
-            <span>支出</span>
-            <strong className="expense">-{formatMoney(expense)}</strong>
+          <div className="ledger-actions">
+            <button type="button" className="btn btn-soft" onClick={() => openComposer('income')}>
+              记一笔收入
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => openComposer('expense')}>
+              记一笔支出
+            </button>
           </div>
-          <div>
-            <span>本月结余</span>
-            <strong>{formatMoney(income - expense)}</strong>
-          </div>
-        </div>
-        <div className="ledger-actions">
-          <button type="button" className="btn btn-soft" onClick={() => openComposer('income')}>
-            记一笔收入
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => openComposer('expense')}>
-            记一笔支出
-          </button>
-        </div>
-      </section>
+        </section>
 
-      <section className="section">
-        <div className="section-head">
-          <h2>
-            <span className="section-emoji" aria-hidden="true">
-              🧾
-            </span>
-            本月记录
-          </h2>
-          <span className="section-hint">{entries.length} 笔</span>
-        </div>
-        {entries.length ? (
-          <ul className="ledger-list card">
-            {entries.map((entry) => (
-              <li key={entry.id}>
-                <span className={`ledger-icon ${entry.direction}`} aria-hidden="true">
-                  {entry.direction === 'income' ? '↓' : '↑'}
-                </span>
-                <div className="ledger-text">
-                  <strong>{entry.note}</strong>
-                  <small>{dayLabel(entry.date)}</small>
-                </div>
-                <strong className={`ledger-amount ${entry.direction}`}>
-                  {entry.direction === 'income' ? '+' : '-'}
-                  {formatMoney(entry.amount)}
-                </strong>
-                {entry.date === today && (
-                  <button
-                    type="button"
-                    className="ledger-delete"
-                    onClick={() => void syncEngine.deleteLedger(entry.id)}
-                    aria-label="撤销这笔记录"
-                  >
-                    ✕
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EmptyState emoji="🪙" title="本月还没有记录" hint="点上面的按钮记下第一笔" />
-        )}
-      </section>
+        <section className="section ledger-section">
+          <div className="section-head">
+            <h2>
+              <span className="section-emoji" aria-hidden="true">
+                🧾
+              </span>
+              本月记录
+            </h2>
+            <span className="section-hint">{entries.length} 笔</span>
+          </div>
+          {entries.length ? (
+            <ul className="ledger-list card">
+              {entries.map((entry) => (
+                <li key={entry.id}>
+                  <span className={`ledger-icon ${entry.direction}`} aria-hidden="true">
+                    {entry.direction === 'income' ? '↓' : '↑'}
+                  </span>
+                  <div className="ledger-text">
+                    <strong>{entry.note}</strong>
+                    <small>{dayLabel(entry.date)}</small>
+                  </div>
+                  <strong className={`ledger-amount ${entry.direction}`}>
+                    {entry.direction === 'income' ? '+' : '-'}
+                    {formatMoney(entry.amount)}
+                  </strong>
+                  {entry.date === today && (
+                    <button
+                      type="button"
+                      className="ledger-delete"
+                      onClick={() => void syncEngine.deleteLedger(entry.id)}
+                      aria-label="撤销这笔记录"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState emoji="🪙" title="本月还没有记录" hint="点上面的按钮记下第一笔" />
+          )}
+        </section>
+      </div>
 
       <Sheet
         open={sheetOpen}
