@@ -1,0 +1,577 @@
+/* ---------- 手机 / 平板端界面预览 ---------- */
+.mobile-preview-card .mpv-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: #f3ead8;
+  gap: 2px;
+}
+
+.mobile-preview-card .mpv-toggle button {
+  border: none;
+  background: none;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #9a7b4f;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.mobile-preview-card .mpv-toggle button.active {
+  background: #fff;
+  color: #c2691a;
+  box-shadow: 0 2px 6px rgba(194, 105, 26, 0.18);
+}
+
+.mpv-shell {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 16px 0 10px;
+  overflow-x: auto;
+}
+
+/* 设备背后的暖色环境光晕 */
+.mpv-shell::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 72%;
+  height: 62%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(ellipse at center, rgba(255, 179, 71, 0.22), rgba(255, 179, 71, 0) 70%);
+  filter: blur(20px);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.mpv-frame {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  padding: 10px;
+  background: linear-gradient(160deg, #2b2620, #171310);
+  box-shadow:
+    0 24px 48px rgba(64, 44, 20, 0.32),
+    0 0 0 1px rgba(255, 255, 255, 0.04),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.06);
+}
+
+/* 手机侧边电源键，增强真机感 */
+.mpv-frame.phone::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  top: 112px;
+  width: 3px;
+  height: 36px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(#3a322a, #211c16);
+  z-index: 0;
+}
+
+.mpv-frame.tablet::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  top: 80px;
+  width: 3px;
+  height: 48px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(#3a322a, #211c16);
+  z-index: 0;
+}
+
+.mpv-frame.phone {
+  width: 300px;
+  height: 600px;
+  border-radius: 40px;
+}
+
+.mpv-frame.tablet {
+  width: 648px;
+  height: 432px;
+  border-radius: 28px;
+}
+
+.mpv-notch {
+  position: absolute;
+  top: 11px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 84px;
+  height: 16px;
+  border-radius: 0 0 12px 12px;
+  background: #171310;
+  z-index: 3;
+}
+
+.mpv-screen {
+  position: relative;
+  height: 100%;
+  border-radius: 30px;
+  overflow: hidden;
+  background: #fffaf1;
+  display: flex;
+  flex-direction: column;
+}
+
+.mpv-frame.tablet .mpv-screen {
+  border-radius: 20px;
+}
+
+.mpv-statusbar {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 16px 2px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #6d5a44;
+  flex: none;
+}
+
+.mpv-status-right {
+  letter-spacing: 2px;
+}
+
+.mpv-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px 6px;
+  flex: none;
+}
+
+.mpv-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mpv-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #ffe9c2;
+  font-size: 16px;
+  flex: none;
+}
+
+.mpv-child strong {
+  display: block;
+  font-size: 12px;
+  color: #4a3928;
+}
+
+.mpv-child small {
+  font-size: 9px;
+  color: #a18a6d;
+}
+
+.mpv-chip {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #e6f6ef;
+  font-size: 13px;
+  flex: none;
+}
+
+.mpv-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+  padding: 4px 12px 0;
+}
+
+.mpv-body.phone {
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mpv-body.tablet {
+  flex-direction: row;
+  padding: 4px 12px 8px;
+}
+
+.mpv-main {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.mpv-side {
+  flex: 0 0 188px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.mpv-side-block {
+  background: #fff;
+  border: 2px solid #f6ecd9;
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.mpv-side-block h5 {
+  margin: 0 0 6px;
+  font-size: 10px;
+  color: #9a7b4f;
+}
+
+/* 今日打卡卡片 */
+.mpv-today {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(150deg, #ffe6bd, #ffd08a);
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5);
+  flex: none;
+}
+
+.mpv-ring {
+  flex: none;
+}
+
+.mpv-ring-num {
+  font-size: 15px;
+  font-weight: 800;
+  fill: #7a4b00;
+  dominant-baseline: middle;
+}
+
+.mpv-today-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.mpv-today-tag {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 800;
+  color: #8a5a00;
+  background: rgba(255, 255, 255, 0.55);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.mpv-today-text strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 15px;
+  color: #7a4b00;
+}
+
+.mpv-body.tablet .mpv-today-text strong {
+  font-size: 17px;
+}
+
+.mpv-today-text p {
+  margin: 1px 0 0;
+  font-size: 9px;
+  line-height: 1.4;
+  color: #96692a;
+}
+
+.mpv-today-deco {
+  font-size: 18px;
+  flex: none;
+}
+
+/* 区块 */
+.mpv-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+}
+
+.mpv-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.mpv-section-head h5 {
+  margin: 0;
+  font-size: 11px;
+  color: #4a3928;
+}
+
+.mpv-section-head span {
+  font-size: 9px;
+  color: #b39a78;
+}
+
+/* 活动列表（手机） */
+.mpv-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mpv-activity.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: #fff;
+  border: 2px solid #f6ecd9;
+}
+
+.mpv-activity.row.done {
+  background: #fff5e3;
+  border-color: #ffd08a;
+}
+
+.mpv-act-emoji {
+  font-size: 15px;
+  flex: none;
+}
+
+.mpv-act-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.mpv-act-text strong {
+  display: block;
+  font-size: 11px;
+  color: #4a3928;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mpv-act-text small {
+  font-size: 9px;
+  color: #a18a6d;
+}
+
+.mpv-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  font-weight: 800;
+  color: #c3a883;
+  border: 2px solid #ecdec4;
+  flex: none;
+}
+
+.mpv-check.on {
+  background: #7bc47f;
+  border-color: #7bc47f;
+  color: #fff;
+}
+
+/* 活动网格（平板，三列） */
+.mpv-activity-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.mpv-activity.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 6px;
+  border-radius: 12px;
+  background: #fff;
+  border: 2px solid #f6ecd9;
+  text-align: center;
+}
+
+.mpv-activity.tile.done {
+  background: #fff5e3;
+  border-color: #ffd08a;
+}
+
+.mpv-activity.tile .mpv-act-emoji {
+  font-size: 20px;
+}
+
+.mpv-activity.tile strong {
+  font-size: 10px;
+  color: #4a3928;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.mpv-activity.tile small {
+  font-size: 8px;
+  color: #a18a6d;
+}
+
+/* 最近动态 */
+.mpv-recent {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mpv-recent li {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #f3ebdd;
+}
+
+.mpv-recent-emoji {
+  font-size: 13px;
+  flex: none;
+}
+
+.mpv-recent strong {
+  display: block;
+  font-size: 9.5px;
+  color: #4a3928;
+  line-height: 1.3;
+  word-break: break-all;
+}
+
+.mpv-recent small {
+  font-size: 8px;
+  color: #b39a78;
+}
+
+/* 孩子切换 chips */
+.mpv-child-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.mpv-child-chip {
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #fff7e6;
+  color: #8a5a00;
+  border: 1px solid #f0e2cd;
+  white-space: nowrap;
+}
+
+.mpv-child-chip.active {
+  background: #ffd08a;
+  color: #6b3f00;
+  border-color: #ffb347;
+}
+
+/* 悬浮胶囊 TabBar */
+.mpv-tabbar {
+  position: absolute;
+  left: 50%;
+  bottom: 9px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+  padding: 5px 6px;
+  border-radius: 999px;
+  background: rgba(255, 253, 248, 0.92);
+  box-shadow: 0 6px 18px rgba(64, 44, 20, 0.2);
+  backdrop-filter: blur(6px);
+  z-index: 2;
+}
+
+.mpv-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  opacity: 0.5;
+}
+
+.mpv-tab i {
+  font-style: normal;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.mpv-tab em {
+  font-style: normal;
+  font-size: 7.5px;
+  color: #7d6a53;
+}
+
+.mpv-tab.active {
+  opacity: 1;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(194, 105, 26, 0.16);
+}
+
+.mpv-tab.active em {
+  color: #c2691a;
+  font-weight: 800;
+}
+
+.mpv-empty {
+  font-size: 9px;
+  color: #b39a78;
+  text-align: center;
+  padding: 10px 0;
+  margin: 0;
+}
+
+/* 无线安装：可更新徽标 */
+.mobile-link-adb-device-info .mobile-link-adb-type.update {
+  color: #fff;
+  background: #ff7a45;
+  border-color: #ff7a45;
+}
+
+.mobile-preview-note {
+  margin: 6px 0 0;
+}
+
+@media (max-width: 760px) {
+  .mpv-frame.tablet {
+    transform: scale(0.82);
+    transform-origin: top center;
+    margin-bottom: -78px;
+  }
+}
+
+@media (max-width: 560px) {
+  .mpv-frame.phone {
+    transform: scale(0.92);
+    transform-origin: top center;
+  }
+  .mpv-frame.tablet {
+    transform: scale(0.66);
+    transform-origin: top center;
+    margin-bottom: -150px;
+  }
+}
