@@ -1430,7 +1430,7 @@ async function mainFeatures() {
     // 场景七：小芽助手（对话 → 今日建议 → 记忆）
     await recordScene('assistant', async () => {
       await page.waitForTimeout(500)
-      await page.locator('.panel-tab').filter({ hasText: '小芽助手' }).first().click()
+      await page.locator('.sidebar-tab').filter({ hasText: '小芽助手' }).first().click()
       await page.waitForTimeout(1300)
       const chatInput = page.locator('.assistant-chat-input textarea')
       if (await chatInput.isVisible().catch(() => false)) {
@@ -1450,7 +1450,7 @@ async function mainFeatures() {
     // 场景八：成长档案（身体数据 → 时间线筛选 → 详情）
     await recordScene('growth', async () => {
       await page.waitForTimeout(500)
-      await page.locator('.panel-tab').filter({ hasText: '成长档案' }).first().click()
+      await page.locator('.sidebar-tab').filter({ hasText: '成长档案' }).first().click()
       await page.waitForTimeout(1800)
       const metricPills = page.locator('.growth-metric-switch .filter-pill')
       if ((await metricPills.count()) > 1) {
@@ -1497,7 +1497,7 @@ async function mainFeatures() {
     // 场景九：作品 AI 点评
     await recordScene('review', async () => {
       await page.waitForTimeout(500)
-      await page.locator('.panel-tab').filter({ hasText: '作品集' }).first().click()
+      await page.locator('.sidebar-tab').filter({ hasText: '作品集' }).first().click()
       await page.waitForTimeout(1200)
       await page.locator('.work-card').first().click()
       await page.locator('.work-detail').waitFor({ state: 'visible', timeout: 8000 })
@@ -1514,9 +1514,9 @@ async function mainFeatures() {
     // 场景十：家长中心（打卡管理 + 今日动态）
     await recordScene('parent', async () => {
       await page.waitForTimeout(600)
-      await page.locator('.panel-tab').filter({ hasText: '打卡管理' }).first().click()
+      await page.locator('.sidebar-tab').filter({ hasText: '打卡管理' }).first().click()
       await page.waitForTimeout(1900)
-      await page.locator('.panel-tab').filter({ hasText: '今日动态' }).first().click()
+      await page.locator('.sidebar-tab').filter({ hasText: '今日动态' }).first().click()
       await page.waitForTimeout(1300)
     })
     await page.getByRole('button', { name: '返回孩子界面' }).click().catch(() => undefined)

@@ -26,7 +26,7 @@ export const CARE_ACTIONS: { action: CareAction; label: string; emoji: string }[
  * 养成物种类 catalog（代码常量，不入库）。
  * 种类的增删改在此维护；模型资源放在 src/renderer/public/pets/ 下。
  * 植物模型为 Grab3D CC0 作物成长阶段模型（单文件含 stage1..stage4 子对象）；
- * 宠物模型为 Kenney CC0 Cube Pets（单模型，成长阶段靠缩放 + 解锁动画表现）。
+ * 宠物模型为 Quaternius CC0 低多边形动物（单模型，成长阶段靠缩放 + 解锁动画表现）。
  */
 export const COMPANION_SPECIES: CompanionSpecies[] = [
   // ---------- 植物 ----------
@@ -95,9 +95,9 @@ export const COMPANION_SPECIES: CompanionSpecies[] = [
     kind: 'pet',
     cost: 5,
     stages: [
-      { name: '幼年', expRequired: 0, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'idle', scale: 0.6 },
-      { name: '少年', expRequired: 8, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'walk', scale: 0.8 },
-      { name: '成年', expRequired: 20, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'dance', scale: 1.0 }
+      { name: '幼年', expRequired: 0, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'idle', scale: 0.6, discardMeshNames: ['Carrot'] },
+      { name: '少年', expRequired: 8, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'walk', scale: 0.8, discardMeshNames: ['Carrot'] },
+      { name: '成年', expRequired: 20, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'dance', scale: 1.0, discardMeshNames: ['Carrot'] }
     ]
   },
   {

@@ -3,7 +3,6 @@ import { ipcMain } from 'electron'
 import { ensureAdb, ensureMobileApk } from '../artifacts'
 import {
   connect,
-  deviceProps,
   ensureAdbServer,
   installedVersion,
   installApk,
@@ -19,8 +18,13 @@ interface AdbMobileDevice {
   host: string | null
   state: string
   model: string
+  manufacturer: string
   androidVersion: string
   isUsb: boolean
+  /** 该手机当前可用的 USB 通道 serial（没插线为 null） */
+  usbSerial: string | null
+  /** 该手机当前可用的无线通道 serial（没开无线调试为 null） */
+  wirelessSerial: string | null
   installedVersion: string | null
   hasApp: boolean
 }
@@ -61,37 +65,103 @@ function runShell(
   })
 }
 
+interface AdbDeviceProps {
+  model: string
+  manufacturer: string
+  androidVersion: string
+  hardwareSerial: string
+}
+
+/** 一次 shell getprop 读全量属性（比逐条 getprop 少 3 次 adb 往返） */
+async function readProps(adb: string, serial: string): Promise<AdbDeviceProps> {
+  const result = await runShell(adb, ['-s', serial, 'shell', 'getprop'], 10_000)
+  const props = new Map<string, string>()
+  for (const line of result.stdout.split(/\r?\n/)) {
+    const match = /^\[([^\]]+)\]:\s*\[(.*)\]$/.exec(line.trim())
+    if (match) props.set(match[1], match[2].trim())
+  }
+  return {
+    model: props.get('ro.product.model') ?? '',
+    manufacturer: props.get('ro.product.manufacturer') ?? '',
+    androidVersion: props.get('ro.build.version.release') ?? '',
+    hardwareSerial: props.get('ro.serialno') || props.get('ro.boot.serialno') || ''
+  }
+}
+
+interface DeviceGroup {
+  usbSerial: string | null
+  wirelessSerial: string | null
+  model: string
+  manufacturer: string
+  androidVersion: string
+}
+
 async function list(): Promise<{ adb: boolean; devices: AdbMobileDevice[] }> {
   if (!resolveAdbPath()) return { adb: false, devices: [] }
   await ensureAdbServer()
   const adb = resolveAdbPath()
   if (!adb) return { adb: false, devices: [] }
   const rawDevices = await listDevices().catch(() => [])
-  const enriched: AdbMobileDevice[] = []
+
+  // 同一台手机可能同时以 USB serial 和「IP:端口」两条记录出现，用硬件序列号归并成一条
+  const groups = new Map<string, DeviceGroup>()
   for (const device of rawDevices) {
     if (device.state !== 'device') continue
-    let model = device.model
-    let androidVersion = ''
-    try {
-      const props = await deviceProps(device.serial)
-      model = props.model || model
-      androidVersion = props.androidVersion
-    } catch {
-      // 忽略读属性失败，adb 已经知道设备在线就够了
+    let props: AdbDeviceProps = {
+      model: device.model ?? '',
+      manufacturer: '',
+      androidVersion: '',
+      hardwareSerial: ''
     }
-    const installed = await installedVersion(device.serial, MOBILE_PACKAGE).catch(() => '')
-    enriched.push({
-      serial: device.serial,
-      host: hostOfSerial(device.serial),
-      state: device.state,
-      model,
-      androidVersion,
-      isUsb: isUsbSerial(device.serial),
+    try {
+      props = await readProps(adb, device.serial)
+    } catch {
+      // 读属性失败不影响设备在线，用 adb devices 里的信息兜底
+    }
+    const usb = isUsbSerial(device.serial)
+    const key = (props.hardwareSerial || device.serial).toLowerCase()
+    const group = groups.get(key)
+    if (!group) {
+      groups.set(key, {
+        usbSerial: usb ? device.serial : null,
+        wirelessSerial: usb ? null : device.serial,
+        model: props.model || device.model || '',
+        manufacturer: props.manufacturer,
+        androidVersion: props.androidVersion
+      })
+      continue
+    }
+    if (usb) {
+      group.usbSerial = group.usbSerial ?? device.serial
+    } else {
+      group.wirelessSerial = group.wirelessSerial ?? device.serial
+    }
+    if (!group.model) group.model = props.model || device.model || ''
+    if (!group.manufacturer) group.manufacturer = props.manufacturer
+    if (!group.androidVersion) group.androidVersion = props.androidVersion
+  }
+
+  const devices: AdbMobileDevice[] = []
+  for (const group of groups.values()) {
+    // 优先用无线通道：IP 固定、拔线也能装
+    const serial = group.wirelessSerial ?? group.usbSerial
+    if (!serial) continue
+    const installed = await installedVersion(serial, MOBILE_PACKAGE).catch(() => '')
+    devices.push({
+      serial,
+      host: hostOfSerial(serial),
+      state: 'device',
+      model: group.model,
+      manufacturer: group.manufacturer,
+      androidVersion: group.androidVersion,
+      isUsb: isUsbSerial(serial),
+      usbSerial: group.usbSerial,
+      wirelessSerial: group.wirelessSerial,
       installedVersion: installed || null,
       hasApp: Boolean(installed)
     })
   }
-  return { adb: true, devices: enriched }
+  return { adb: true, devices }
 }
 
 async function connectWireless(
