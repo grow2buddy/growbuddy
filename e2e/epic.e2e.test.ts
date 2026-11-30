@@ -18,9 +18,30 @@ async function hasClass(page: Page, testId: string, className: string): Promise<
   return (value ?? '').split(/\s+/).includes(className)
 }
 
+/** 有逐句场景图的诗词关：读诗后进入「诗句故事」，跳过故事进入闯关 */
+async function skipStoryIfPresent(page: Page): Promise<void> {
+  const skip = page.getByTestId('story-skip')
+  await skip.waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {})
+  if (await skip.isVisible().catch(() => false)) {
+    await skip.click()
+    await page.getByTestId('poem-story').waitFor({ state: 'detached', timeout: 10_000 })
+  }
+}
+
+/** 闯关后如进入「脱稿背诵」，自评背出来再收星 */
+async function finishRecallIfPresent(page: Page): Promise<void> {
+  const finish = page.getByTestId('recall-finish')
+  await finish.waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {})
+  if (await finish.isVisible().catch(() => false)) {
+    await finish.click()
+    await page.getByTestId('poem-recall').waitFor({ state: 'detached', timeout: 10_000 })
+  }
+}
+
 /** 依次完成拼诗关的四句 */
 async function playAssemble(page: Page, beforePlay?: () => Promise<void>): Promise<void> {
   await page.getByTestId('start-stage').click()
+  await skipStoryIfPresent(page)
   await beforePlay?.()
   const pairs: [string, string][] = [
     ['p1', 's1'],
@@ -32,12 +53,14 @@ async function playAssemble(page: Page, beforePlay?: () => Promise<void>): Promi
     await page.getByTestId(`piece-${piece}`).click()
     await page.getByTestId(`slot-${slot}`).click()
   }
+  await finishRecallIfPresent(page)
   await page.getByTestId('epic-done').waitFor({ state: 'visible', timeout: 10_000 })
 }
 
 /** 依次完成四组「诗句 ↔ 画面」配对 */
 async function playMatch(page: Page): Promise<void> {
   await page.getByTestId('start-stage').click()
+  await skipStoryIfPresent(page)
   const pairs: [string, string][] = [
     ['l1', 'r1'],
     ['l2', 'r2'],
@@ -48,6 +71,7 @@ async function playMatch(page: Page): Promise<void> {
     await page.getByTestId(`left-${left}`).click()
     await page.getByTestId(`right-${right}`).click()
   }
+  await finishRecallIfPresent(page)
   await page.getByTestId('epic-done').waitFor({ state: 'visible', timeout: 10_000 })
 }
 
