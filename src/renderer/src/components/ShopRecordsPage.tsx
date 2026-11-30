@@ -32,7 +32,6 @@ interface Props {
   timers: Timer[]
   balance: number
   onBack: () => void
-  onRegister: () => void
   onUndo: (item: { id: string; reward: string }) => void
   onUse: (item: { id: string; label: string }) => void
   onPlay: (id: string, started: boolean) => void
@@ -45,7 +44,6 @@ export default function ShopRecordsPage({
   timers,
   balance,
   onBack,
-  onRegister,
   onUndo,
   onUse,
   onPlay
@@ -174,9 +172,6 @@ export default function ShopRecordsPage({
             </p>
           </div>
         </div>
-        <button type="button" className="btn btn-primary records-register" onClick={onRegister}>
-          登记一次兑换
-        </button>
       </header>
 
       {history.length === 0 ? (

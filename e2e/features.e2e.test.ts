@@ -116,7 +116,7 @@ describe('核心功能端到端', () => {
     }
   })
 
-  it('兑换：家长 PIN 校验后生成兑换记录与屏幕时间计时', async () => {
+  it('兑换：无需家长 PIN，直接生成兑换记录与屏幕时间计时', async () => {
     const { dir, launched } = await startWithFixture('兑换', (data) => {
       // 清空历史消耗，让余额足够兑换 5 枚的屏幕时间
       data.redemptions = []
@@ -132,7 +132,6 @@ describe('核心功能端到端', () => {
       await waitForHome(page)
       await page.getByTestId('tab-rewards').click()
       await page.getByTestId('redeem-rw_screen').click()
-      await enterPin(page, '1234')
       await page.getByTestId('redeem-confirm').waitFor({ state: 'visible', timeout: 15_000 })
       await page.getByTestId('redeem-confirm').click()
 

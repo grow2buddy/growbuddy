@@ -25,25 +25,35 @@
 
 ## 演示视频
 
-| 打卡与庆祝 | 多孩子切换 | 计时器 | 成长看板 |
-| --- | --- | --- | --- |
-| [![打卡演示](docs/assets/demo/checkin.gif)](docs/assets/demo/checkin.mp4) | [![多孩子演示](docs/assets/demo/children.gif)](docs/assets/demo/children.mp4) | [![计时器演示](docs/assets/demo/timers.gif)](docs/assets/demo/timers.mp4) | [![看板演示](docs/assets/demo/board.gif)](docs/assets/demo/board.mp4) |
-| 一键打卡，彩带和勋章一起到来 | 小满、小月各自独立的打卡与勋章 | 阅读、练琴、兑换电视平板都能倒计时 | 工作日到点全屏展示今日清单 |
+| 打卡与庆祝 | 多孩子切换 | 计时器 |
+| --- | --- | --- |
+| [![打卡演示](docs/assets/demo/checkin.gif)](docs/assets/demo/checkin.mp4) | [![多孩子演示](docs/assets/demo/children.gif)](docs/assets/demo/children.mp4) | [![计时器演示](docs/assets/demo/timers.gif)](docs/assets/demo/timers.mp4) |
+| 一键打卡，彩带和勋章一起到来 | 小满、小月各自独立的打卡与勋章 | 阅读、练琴、兑换电视平板都能倒计时 |
 
-| 我的目标 | 记账本 | 史诗闯关 | Python 闯关 |
-| --- | --- | --- | --- |
-| [![目标演示](docs/assets/demo/goals.gif)](docs/assets/demo/goals.mp4) | [![记账演示](docs/assets/demo/ledger.gif)](docs/assets/demo/ledger.mp4) | [![史诗演示](docs/assets/demo/epics.gif)](docs/assets/demo/epics.mp4) | [![Python 演示](docs/assets/demo/python.gif)](docs/assets/demo/python.mp4) |
-| 长周期目标推进一格，自动算里程碑 | 收入和支出记一笔，零花钱清清楚楚 | 拼诗碑闯关，讲给家人听 | 拼代码块写 Python，让比特开口说话 |
+| 成长看板 | 电视大屏 | 养成小屋 |
+| --- | --- | --- |
+| [![看板演示](docs/assets/demo/board.gif)](docs/assets/demo/board.mp4) | [![电视看板演示](docs/assets/demo/tv-today.gif)](docs/assets/demo/tv-today.mp4) | [![养成小屋演示](docs/assets/demo/pets-levelup.gif)](docs/assets/demo/pets-levelup.mp4) |
+| 工作日到点全屏展示今日清单 | 同一份清单投到电视，双孩子进度与阅读倒计时 | 打卡攒经验，小猫升级换新形态 |
 
-| 勋章墙 | 勋章兑换 | 我的作品与视频 | 作品 AI 点评 |
-| --- | --- | --- | --- |
-| [![勋章演示](docs/assets/demo/badges.gif)](docs/assets/demo/badges.mp4) | [![兑换演示](docs/assets/demo/rewards.gif)](docs/assets/demo/rewards.mp4) | [![作品演示](docs/assets/demo/works.gif)](docs/assets/demo/works.mp4) | [![作品 AI 点评演示](docs/assets/demo/review.gif)](docs/assets/demo/review.mp4) |
-| 已获得和未获得勋章一目了然 | 勋章换屏幕时间、内置游戏，家长验证后生效 | 作品照片和制作视频一起收藏 | AI 看懂作品，给出亮点和下一步建议 |
+| 我的目标 | 记账本 | 史诗闯关 |
+| --- | --- | --- |
+| [![目标演示](docs/assets/demo/goals.gif)](docs/assets/demo/goals.mp4) | [![记账演示](docs/assets/demo/ledger.gif)](docs/assets/demo/ledger.mp4) | [![史诗演示](docs/assets/demo/epics.gif)](docs/assets/demo/epics.mp4) |
+| 长周期目标推进一格，自动算里程碑 | 收入和支出记一笔，零花钱清清楚楚 | 拼诗碑闯关，讲给家人听 |
 
-| 小芽助手 | 成长档案 | 录屏与回看 | 家长中心 |
-| --- | --- | --- | --- |
-| [![小芽助手演示](docs/assets/demo/assistant.gif)](docs/assets/demo/assistant.mp4) | [![成长档案演示](docs/assets/demo/growth.gif)](docs/assets/demo/growth.mp4) | [![录屏演示](docs/assets/demo/recorder.gif)](docs/assets/demo/recorder.mp4) | [![家长中心演示](docs/assets/demo/parent.gif)](docs/assets/demo/parent.mp4) |
-| 对话、今日建议、长期记忆与成长洞察都在本机 | 第一次、身体曲线与成长时间线一页看完 | 整个屏幕或窗口一键录制并自动转 MP4 | 长按进入，统一管理打卡、作品与数据 |
+| Python 闯关 | 勋章墙 | 勋章兑换 |
+| --- | --- | --- |
+| [![Python 演示](docs/assets/demo/python.gif)](docs/assets/demo/python.mp4) | [![勋章演示](docs/assets/demo/badges.gif)](docs/assets/demo/badges.mp4) | [![兑换演示](docs/assets/demo/rewards.gif)](docs/assets/demo/rewards.mp4) |
+| 拼代码块写 Python，让比特开口说话 | 已获得和未获得勋章一目了然 | 勋章换屏幕时间、内置游戏，家长验证后生效 |
+
+| 我的作品与视频 | 作品 AI 点评 | 小芽助手 |
+| --- | --- | --- |
+| [![作品演示](docs/assets/demo/works.gif)](docs/assets/demo/works.mp4) | [![作品 AI 点评演示](docs/assets/demo/review.gif)](docs/assets/demo/review.mp4) | [![小芽助手演示](docs/assets/demo/assistant.gif)](docs/assets/demo/assistant.mp4) |
+| 作品照片和制作视频一起收藏 | AI 看懂作品，给出亮点和下一步建议 | 对话、今日建议、长期记忆与成长洞察都在本机 |
+
+| 成长档案 | 录屏与回看 | 家长中心 |
+| --- | --- | --- |
+| [![成长档案演示](docs/assets/demo/growth.gif)](docs/assets/demo/growth.mp4) | [![录屏演示](docs/assets/demo/recorder.gif)](docs/assets/demo/recorder.mp4) | [![家长中心演示](docs/assets/demo/parent.gif)](docs/assets/demo/parent.mp4) |
+| 第一次、身体曲线与成长时间线一页看完 | 整个屏幕或窗口一键录制并自动转 MP4 | 长按进入，统一管理打卡、作品与数据 |
 
 > GIF 为静音预览，点击任意一张可播放完整 MP4。
 
