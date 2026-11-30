@@ -9,7 +9,14 @@ import type {
 } from '@shared/epic'
 import type { WorkImage } from '@shared/types'
 import { prepareImage, persistWorkImage } from '../../lib/image'
-import { playEpicPlaceSound, playEpicRetrySound, playEpicSuccessSound } from '../../lib/sound'
+import {
+  playEpicPlaceSound,
+  playEpicRetrySound,
+  playEpicSuccessSound,
+  playPoemPlaceSound,
+  playPoemRetrySound
+} from '../../lib/sound'
+import { poemSceneImage } from '../../lib/epics/poetryAssets'
 import { PoemPanel } from './PoetryText'
 import { CodeBlocksGame } from './CodeBlocksGame'
 import { FlowWireGame } from './FlowWireGame'
@@ -17,6 +24,8 @@ import { StoryGame } from './StoryGame'
 
 export interface EpicGameProps {
   spec: EpicGameSpec
+  /** 所在关卡 id：水墨皮肤用它取插画与场景图 */
+  stageId?: string
   showPinyin: boolean
   rate: number
   /** 游戏内达成目标，上报统计 */
@@ -27,6 +36,13 @@ export interface EpicGameProps {
   onWork?: (image: WorkImage) => void
   /** 代码作品：代码关生成的干净 Python 文本 */
   onCode?: (code: string) => void
+}
+
+/** 水墨皮肤用素材音效，其余皮肤保持合成音 */
+function gameSounds(spec: EpicGameSpec) {
+  return spec.skin === 'ink'
+    ? { place: playPoemPlaceSound, retry: playPoemRetrySound }
+    : { place: playEpicPlaceSound, retry: playEpicRetrySound }
 }
 
 function seededShuffle<T>(items: T[], seed = 7): T[] {
@@ -40,16 +56,16 @@ function seededShuffle<T>(items: T[], seed = 7): T[] {
   return result
 }
 
-function useWinOnce(onWin: (stats?: Record<string, number>) => void) {
+function useWinOnce(onWin: (stats?: Record<string, number>) => void, quiet = false) {
   const fired = useRef(false)
   return useCallback(
     (stats?: Record<string, number>) => {
       if (fired.current) return
       fired.current = true
-      playEpicSuccessSound()
+      if (!quiet) playEpicSuccessSound()
       onWin(stats)
     },
-    [onWin]
+    [onWin, quiet]
   )
 }
 
@@ -64,12 +80,15 @@ export function AssembleGame({ spec, showPinyin, rate, onWin, onProgress }: Epic
   const [shake, setShake] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
   const [windowValue, setWindowValue] = useState(() => launch?.value ?? 0)
-  const win = useWinOnce(onWin)
+  const sounds = gameSounds(spec)
+  const isPoem = Boolean(spec.data.poem)
+  const win = useWinOnce(onWin, spec.skin === 'ink')
 
   const pieceMap = useMemo(() => new Map(pieces.map((piece) => [piece.id, piece])), [pieces])
   const allPlaced = slots.length > 0 && Object.keys(placed).length === slots.length
   const windowReady =
     !launch || (windowValue >= launch.target[0] && windowValue <= launch.target[1])
+  const currentSlotId = slots.find((slot) => !placed[slot.id])?.id ?? null
 
   useEffect(() => {
     const total = slots.length + (launch ? 1 : 0)
@@ -90,14 +109,14 @@ export function AssembleGame({ spec, showPinyin, rate, onWin, onProgress }: Epic
     if (!id) return
     if (placed[slot.id]) return
     if (slot.accept && slot.accept !== id) {
-      playEpicRetrySound()
+      sounds.retry()
       setShake(slot.id)
       window.setTimeout(() => setShake(null), 420)
       return
     }
     setPlaced((current) => ({ ...current, [slot.id]: id }))
     setSelected(null)
-    playEpicPlaceSound()
+    sounds.place()
   }
 
   const remaining = pieces.filter((piece) => !Object.values(placed).includes(piece.id))
@@ -114,7 +133,7 @@ export function AssembleGame({ spec, showPinyin, rate, onWin, onProgress }: Epic
               type="button"
               className={`assemble-slot${piece ? ' is-filled' : ''}${shake === slot.id ? ' is-shake' : ''}${
                 over === slot.id ? ' is-over' : ''
-              }`}
+              }${!piece && currentSlotId === slot.id ? ' is-current' : ''}`}
               onClick={() => (piece ? remove(slot.id) : place(slot))}
               onDragOver={(event) => {
                 event.preventDefault()
@@ -129,11 +148,12 @@ export function AssembleGame({ spec, showPinyin, rate, onWin, onProgress }: Epic
               data-testid={`slot-${slot.id}`}
               aria-label={piece ? `${piece.label}，点一下取下` : slot.label ?? `第 ${index + 1} 个空位`}
             >
+              {isPoem ? <span className="assemble-slot-no">{index + 1}</span> : null}
               {piece ? (
                 <span className="assemble-piece-text">{piece.label}</span>
               ) : (
                 <span className="assemble-slot-empty">
-                  {spec.data.poem ? `第 ${index + 1} 句` : slot.label ?? `第 ${index + 1} 格`}
+                  {isPoem ? `第 ${index + 1} 句` : slot.label ?? `第 ${index + 1} 格`}
                 </span>
               )}
             </button>
@@ -265,14 +285,25 @@ function PieceLabel({ text }: { text: string }) {
 
 /* ------------------------------ 配对 ------------------------------ */
 
-export function MatchSceneGame({ spec, onWin, onProgress }: EpicGameProps) {
+export function MatchSceneGame({ spec, stageId, onWin, onProgress }: EpicGameProps) {
   const left = spec.data.left ?? []
   const right = useMemo(() => seededShuffle(spec.data.right ?? [], 23), [spec.data.right])
   const pairs = spec.data.pairs ?? []
   const [selected, setSelected] = useState<string | null>(null)
   const [matched, setMatched] = useState<string[]>([])
   const [shake, setShake] = useState<string | null>(null)
-  const win = useWinOnce(onWin)
+  const sounds = gameSounds(spec)
+  const win = useWinOnce(onWin, spec.skin === 'ink')
+
+  /* 右侧画面卡 → 对应诗句下标，用于取水彩场景图 */
+  const lineOfRight = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const pair of pairs) {
+      const index = left.findIndex((card) => card.id === pair.left)
+      if (index >= 0) map.set(pair.right, index)
+    }
+    return map
+  }, [pairs, left])
 
   useEffect(() => {
     onProgress?.(matched.length, pairs.length)
@@ -283,14 +314,14 @@ export function MatchSceneGame({ spec, onWin, onProgress }: EpicGameProps) {
     if (matched.includes(rightId) || !selected) return
     const hit = pairs.some((pair) => pair.left === selected && pair.right === rightId)
     if (!hit) {
-      playEpicRetrySound()
+      sounds.retry()
       setShake(rightId)
       window.setTimeout(() => setShake(null), 420)
       return
     }
     setMatched((current) => [...current, rightId])
     setSelected(null)
-    playEpicPlaceSound()
+    sounds.place()
   }
 
   return (
@@ -316,19 +347,35 @@ export function MatchSceneGame({ spec, onWin, onProgress }: EpicGameProps) {
         })}
       </div>
       <div className="match-column">
-        {right.map((card) => (
-          <button
-            key={card.id}
-            type="button"
-            className={`match-card${matched.includes(card.id) ? ' is-done' : ''}${shake === card.id ? ' is-shake' : ''}`}
-            onClick={() => pickRight(card.id)}
-            aria-disabled={matched.includes(card.id)}
-            data-testid={`right-${card.id}`}
-          >
-            {card.emoji ? <span className="piece-emoji">{card.emoji}</span> : null}
-            {card.label}
-          </button>
-        ))}
+        {right.map((card) => {
+          const sceneImage = stageId ? poemSceneImage(stageId, lineOfRight.get(card.id) ?? -1) : undefined
+          return (
+            <button
+              key={card.id}
+              type="button"
+              className={`match-card${sceneImage ? ' has-image' : ''}${
+                matched.includes(card.id) ? ' is-done' : ''
+              }${shake === card.id ? ' is-shake' : ''}`}
+              onClick={() => pickRight(card.id)}
+              aria-disabled={matched.includes(card.id)}
+              data-testid={`right-${card.id}`}
+            >
+              {sceneImage ? (
+                <img
+                  className="match-image"
+                  src={sceneImage}
+                  alt=""
+                  loading="lazy"
+                  onError={(event) => {
+                    event.currentTarget.style.display = 'none'
+                  }}
+                />
+              ) : null}
+              {card.emoji && !sceneImage ? <span className="piece-emoji">{card.emoji}</span> : null}
+              {card.label}
+            </button>
+          )
+        })}
       </div>
       <p className="game-footnote">
         {matched.length > 0 ? `已经连对 ${matched.length} / ${pairs.length} 组` : '先点左边的诗句，再点右边对应的画面。'}
@@ -685,13 +732,16 @@ const FIND_CODE_DEFAULT = [
   '    bit.openGate()'
 ]
 
-export function FindHiddenGame({ spec, onWin, onProgress }: EpicGameProps) {
+export function FindHiddenGame({ spec, stageId, onWin, onProgress }: EpicGameProps) {
   const hotspots: EpicHotspot[] = spec.data.hotspots ?? []
   const [found, setFound] = useState<string[]>([])
-  const win = useWinOnce(onWin)
+  const sounds = gameSounds(spec)
+  const win = useWinOnce(onWin, spec.skin === 'ink')
   const codeLines = spec.data.scene === 'code' ? spec.data.codeLines : undefined
   const isCodeHunt = Boolean(codeLines && codeLines.length > 0)
   const looseSpots = isCodeHunt ? hotspots.filter((item) => item.line == null) : hotspots
+  /* 水墨皮肤：用整幅水彩场景图做底，替代 CSS 月夜画布 */
+  const photo = stageId && spec.data.scene !== 'code' && spec.data.scene !== 'space' ? poemSceneImage(stageId, 0) : undefined
 
   useEffect(() => {
     onProgress?.(found.length, hotspots.length)
@@ -711,7 +761,7 @@ export function FindHiddenGame({ spec, onWin, onProgress }: EpicGameProps) {
         onClick={() => {
           if (isFound) return
           setFound((current) => [...current, spot.id])
-          playEpicPlaceSound()
+          sounds.place()
         }}
         data-testid={`hotspot-${spot.id}`}
         aria-label={isFound ? spot.label : '找一找'}
@@ -741,7 +791,7 @@ export function FindHiddenGame({ spec, onWin, onProgress }: EpicGameProps) {
       <div
         className={`find-scene${spec.data.scene === 'code' ? ' is-code' : ''}${
           isSpace ? ' is-space' : ''
-        }`}
+        }${photo ? ' has-photo' : ''}`}
       >
         {spec.data.scene === 'code' ? (
           <div className="find-code-lines">
@@ -766,6 +816,18 @@ export function FindHiddenGame({ spec, onWin, onProgress }: EpicGameProps) {
             <span className="find-milky" aria-hidden="true" />
             <span className="find-nebula" aria-hidden="true" />
             <span className="find-galaxy" aria-hidden="true" />
+          </>
+        ) : photo ? (
+          <>
+            <img
+              className="find-photo"
+              src={photo}
+              alt=""
+              onError={(event) => {
+                event.currentTarget.style.display = 'none'
+              }}
+            />
+            <span className="find-shade" aria-hidden="true" />
           </>
         ) : (
           <>

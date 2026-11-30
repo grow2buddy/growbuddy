@@ -1,0 +1,908 @@
+/* ============================================================
+ * 古诗词包水墨皮肤（skin-ink）—— 仅作用于诗词关卡流程
+ * 设计工艺移植自「故事猫」：
+ *   玩具感硬偏移阴影 + 按压下沉、拼音竖排宋体、暖金光晕、
+ *   飞入/金光扫过/涟漪/飘落庆祝特效
+ * 主界面（史诗地图页）暂不改动，只覆盖弹窗与游戏区。
+ * ============================================================ */
+
+/* ---------- 弹窗面板：宣纸底 + 淡墨远山 ---------- */
+
+.epic-stage-panel.skin-ink {
+  background:
+    radial-gradient(90% 34% at 0% 100%, rgba(96, 116, 104, 0.12), transparent 60%),
+    radial-gradient(110% 40% at 100% 100%, rgba(120, 108, 88, 0.14), transparent 62%),
+    radial-gradient(70% 30% at 50% 108%, rgba(90, 105, 95, 0.16), transparent 65%),
+    linear-gradient(180deg, #faf5e9 0%, #f7f0df 55%, #f1e8d3 100%);
+  border: 1px solid rgba(166, 58, 43, 0.1);
+}
+
+.epic-stage-panel.skin-ink .epic-stage-head {
+  background:
+    radial-gradient(60% 120% at 50% 0%, rgba(239, 182, 91, 0.14), transparent 70%),
+    linear-gradient(180deg, #fbf6ea, #f3ead6);
+  border-bottom: 2px solid rgba(166, 58, 43, 0.22);
+}
+
+.epic-stage-panel.skin-ink .epic-stage-title strong {
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 21px;
+  letter-spacing: 1px;
+  color: #33302a;
+}
+
+.epic-stage-panel.skin-ink .epic-stage-emoji {
+  font-size: 28px;
+}
+
+.epic-stage-panel.skin-ink .epic-stage-progress {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 253, 247, 0.9);
+  border: 1px solid rgba(166, 58, 43, 0.18);
+  color: #8c3b2e;
+  font-weight: 700;
+}
+
+/* ---------- 通用卡片 / 按钮：玩具感硬阴影 + 按压下沉 ---------- */
+
+.skin-ink .guide-bubble,
+.skin-ink .epic-task-card,
+.skin-ink .poem-panel,
+.skin-ink .piece-tray,
+.skin-ink .epic-assistant {
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 3px 0 rgba(122, 95, 63, 0.22),
+    0 10px 22px rgba(122, 95, 63, 0.12);
+}
+
+.skin-ink .guide-bubble {
+  border-radius: 22px 22px 22px 6px;
+  background: #fffdf7;
+}
+
+.skin-ink .guide-avatar {
+  font-size: 30px;
+}
+
+.skin-ink .guide-avatar-img {
+  width: 72px;
+  height: auto;
+  align-self: flex-start;
+  filter: drop-shadow(0 3px 4px rgba(122, 95, 63, 0.25));
+}
+
+.skin-ink .epic-task-card {
+  border-radius: 16px;
+  border-left: 5px solid #a63a2b;
+  background: rgba(255, 250, 238, 0.95);
+}
+
+/* 修复：诗词弹窗主按钮原本没有 .primary 样式（缺失定义） */
+.skin-ink .btn.primary {
+  color: #fff;
+  border: 2px solid rgba(255, 243, 210, 0.85);
+  background: linear-gradient(180deg, #c14b38, #a63a2b);
+  box-shadow:
+    0 4px 0 #7e2d20,
+    0 8px 18px rgba(166, 58, 43, 0.24);
+  letter-spacing: 2px;
+}
+
+.skin-ink .btn.primary:hover {
+  background: linear-gradient(180deg, #cb523e, #ae3d2e);
+}
+
+.skin-ink .btn.primary:active {
+  transform: translateY(3px);
+  box-shadow:
+    0 1px 0 #7e2d20,
+    0 4px 10px rgba(166, 58, 43, 0.2);
+}
+
+.skin-ink .btn.ghost,
+.skin-ink .btn.btn-ghost {
+  background: rgba(255, 253, 247, 0.9);
+  border: 1.5px solid rgba(166, 58, 43, 0.28);
+  color: #8c3b2e;
+  box-shadow: 0 3px 0 rgba(122, 95, 63, 0.18);
+}
+
+.skin-ink .btn.ghost:active,
+.skin-ink .btn.btn-ghost:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.skin-ink .co-play {
+  background: rgba(255, 250, 238, 0.9);
+  border: 1px dashed rgba(166, 58, 43, 0.3);
+}
+
+/* ---------- 诗歌排版：拼音竖排宋体 + 暖金光晕 ---------- */
+
+.skin-ink .poem-panel {
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(239, 182, 91, 0.16), transparent 34%),
+    #fffdf7;
+}
+
+.skin-ink .poem-panel-head strong {
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  color: #33302a;
+}
+
+.skin-ink .poem-author {
+  font-family: 'Kaiti SC', 'STKaiti', 'KaiTi', serif;
+  font-size: 13px;
+  color: #8a7a64;
+}
+
+.skin-ink .poem-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.skin-ink .poem-panel-title > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.skin-ink .poem-panel-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  border: 2px solid #fff;
+  box-shadow:
+    0 3px 0 rgba(122, 95, 63, 0.2),
+    0 6px 14px rgba(122, 95, 63, 0.18);
+  object-fit: cover;
+  background: #f7f0df;
+}
+
+.skin-ink .poetry-hz {
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', 'LXGW WenKai', serif;
+  font-size: 28px;
+  font-weight: 700;
+  color: #33302a;
+}
+
+.skin-ink .poetry-py {
+  font-size: 12px;
+  font-weight: 600;
+  color: #5b7a9d;
+  letter-spacing: 0.04em;
+}
+
+.skin-ink .poetry-text.size-lg .poetry-hz {
+  font-size: 32px;
+}
+
+.skin-ink .poetry-text.size-lg .poetry-py {
+  font-size: 13px;
+}
+
+.skin-ink .poetry-text.size-sm .poetry-hz {
+  font-size: 19px;
+}
+
+.skin-ink .poetry-text.size-sm .poetry-py {
+  font-size: 10px;
+}
+
+.skin-ink .poetry-char:hover {
+  background: rgba(217, 164, 65, 0.22);
+}
+
+.skin-ink .poetry-char:active {
+  background: rgba(217, 164, 65, 0.38);
+}
+
+.skin-ink .poem-lines {
+  gap: 6px;
+}
+
+/* 跟我读：当前句暖金底 + 底部渐变描边（故事猫跟读条） */
+.skin-ink .poem-line {
+  position: relative;
+  padding: 4px 10px;
+  margin: -2px -10px;
+  border-radius: 12px;
+  transition: background 0.2s ease;
+}
+
+.skin-ink .poem-line.is-current {
+  background: #fff3d0;
+}
+
+.skin-ink .poem-line.is-current::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 2px;
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #e8b54c 0%, #d97644 72%, #a63a2b 100%);
+  box-shadow: 0 0 7px rgba(217, 164, 65, 0.35);
+}
+
+.skin-ink .poem-hint {
+  font-size: 13px;
+  color: #a08d72;
+}
+
+/* ---------- 诗句故事 ---------- */
+
+.skin-ink .poem-story {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+
+.skin-ink .poem-story-progress {
+  margin: 0;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(255, 253, 247, 0.92);
+  border: 1px solid rgba(166, 58, 43, 0.2);
+  color: #8c3b2e;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.skin-ink .poem-story-card {
+  margin: 0;
+  width: min(560px, 100%);
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 22px;
+  background: #fffdf7;
+  border: 3px solid #fff;
+  box-shadow:
+    0 4px 0 rgba(122, 95, 63, 0.22),
+    0 14px 30px rgba(122, 95, 63, 0.14);
+  justify-items: center;
+}
+
+.skin-ink .poem-story-image {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 14px;
+  background: #f1e8d5;
+}
+
+.skin-ink .poem-story-fallback {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  font-size: 64px;
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(239, 182, 91, 0.2), transparent 55%),
+    #f7f0df;
+}
+
+.skin-ink .poem-story-verse {
+  display: grid;
+  place-items: center;
+  min-height: 56px;
+}
+
+.skin-ink .poem-story-dots {
+  display: flex;
+  gap: 7px;
+}
+
+.skin-ink .poem-story-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #e2d5b8;
+}
+
+.skin-ink .poem-story-dot.is-active {
+  width: 24px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d9a441, #a63a2b);
+}
+
+.skin-ink .poem-story-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---------- 脱稿背诵 ---------- */
+
+.skin-ink .poem-recall {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+}
+
+.skin-ink .poem-recall-lead {
+  margin: 0;
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 18px;
+  letter-spacing: 1px;
+  color: #33302a;
+  text-align: center;
+}
+
+.skin-ink .poem-recall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.skin-ink .poem-recall-card {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 3px solid #fff;
+  background: #f7f0df;
+  box-shadow:
+    0 3px 0 rgba(122, 95, 63, 0.22),
+    0 8px 18px rgba(122, 95, 63, 0.12);
+}
+
+.skin-ink .poem-recall-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.skin-ink .poem-recall-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 40px;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(239, 182, 91, 0.2), transparent 55%),
+    #f7f0df;
+}
+
+.skin-ink .poem-recall-no {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #ffe8bd;
+  color: #a7651b;
+  font-size: 12px;
+  font-weight: 800;
+  border: 1.5px solid #fff;
+  box-shadow: 0 2px 0 rgba(166, 58, 43, 0.18);
+}
+
+.skin-ink .poem-recall-hint {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 6px 8px;
+  background: rgba(51, 48, 42, 0.78);
+  color: #fff8e9;
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 14px;
+  letter-spacing: 1px;
+  text-align: center;
+}
+
+.skin-ink .poem-recall-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---------- 拼诗碑 ---------- */
+
+.skin-ink .game-assemble {
+  position: relative;
+}
+
+.skin-ink .assemble-slots {
+  gap: 10px;
+  padding: 16px;
+  border: 2px solid #fff;
+  border-radius: 22px;
+  background: #fdfeff;
+  box-shadow:
+    0 4px 0 #ded2b8,
+    0 10px 22px rgba(122, 95, 63, 0.1);
+}
+
+.skin-ink .assemble-slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 10px 14px 10px 10px;
+  border: 1.5px dashed #d8cbaf;
+  border-radius: 14px;
+  background: rgba(255, 253, 247, 0.6);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.skin-ink .assemble-slot:hover {
+  background: rgba(255, 251, 236, 0.9);
+}
+
+.skin-ink .assemble-slot.is-current {
+  border: 2px solid #dcb763;
+  background: #fffbec;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+
+.skin-ink .assemble-slot.is-over {
+  border-color: #a63a2b;
+  background: #fdf3e3;
+}
+
+.skin-ink .assemble-slot.is-filled {
+  border: 2px solid #eadfc6;
+  background: linear-gradient(160deg, #fffdf7, #f9f1df);
+  overflow: hidden;
+}
+
+.skin-ink .assemble-slot.is-filled .assemble-piece-text {
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #33302a;
+}
+
+/* 行号圆圈：默认灰 / 当前金 / 完成绿（故事猫四态） */
+.assemble-slot-no {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  background: #f1ead8;
+  color: #8a7a64;
+}
+
+.skin-ink .assemble-slot.is-current .assemble-slot-no {
+  background: #ffe4a3;
+  color: #85560b;
+  box-shadow: 0 2px 0 #eec975;
+}
+
+.skin-ink .assemble-slot.is-filled .assemble-slot-no {
+  background: #dcf1e6;
+  color: #2f7958;
+}
+
+/* 填入一句后的金光扫过 */
+@media (prefers-reduced-motion: no-preference) {
+  .skin-ink .assemble-slot.is-filled::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      115deg,
+      transparent 20%,
+      rgba(255, 240, 180, 0.55) 45%,
+      rgba(255, 255, 255, 0.75) 50%,
+      rgba(255, 240, 180, 0.55) 55%,
+      transparent 80%
+    );
+    transform: translateX(-110%);
+    animation: ink-line-sweep 0.9s ease 0.05s;
+    pointer-events: none;
+  }
+}
+
+@keyframes ink-line-sweep {
+  to {
+    transform: translateX(110%);
+  }
+}
+
+.skin-ink .piece-tray {
+  border-radius: 18px;
+  background: #f2ead7;
+}
+
+.skin-ink .piece-chip {
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: #fff;
+  box-shadow:
+    0 3px 0 #cfc3ab,
+    inset 0 1px 0 #fff;
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+/* 托盘字块四色粉彩变体（纯装饰，按序号循环） */
+.skin-ink .piece-chip:nth-child(4n + 1) {
+  background: #fff9e9;
+}
+
+.skin-ink .piece-chip:nth-child(4n + 2) {
+  background: #f0faf5;
+}
+
+.skin-ink .piece-chip:nth-child(4n + 3) {
+  background: #fff3ef;
+}
+
+.skin-ink .piece-chip:nth-child(4n + 4) {
+  background: #eef4fd;
+}
+
+.skin-ink .piece-chip.is-selected {
+  border-color: #dcb763;
+  background: #fff0c1;
+  box-shadow:
+    0 3px 0 #e0c078,
+    0 0 0 2px rgba(220, 183, 99, 0.35);
+  transform: translateY(-2px);
+}
+
+/* ---------- 诗句配画面 ---------- */
+
+.skin-ink .match-card {
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 3px 0 rgba(122, 95, 63, 0.2),
+    0 6px 14px rgba(122, 95, 63, 0.1);
+}
+
+.skin-ink .game-match .match-column:first-child .match-card {
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.skin-ink .match-card.has-image {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px 8px 10px;
+}
+
+.skin-ink .match-image {
+  width: 100%;
+  height: 96px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #f1e8d5;
+}
+
+.skin-ink .match-card.is-selected {
+  border-color: #dcb763;
+  background: #fff9e6;
+  box-shadow:
+    0 3px 0 #e0c078,
+    0 0 0 2px rgba(220, 183, 99, 0.35);
+}
+
+.skin-ink .match-card.is-done {
+  background: #e9f7ef;
+  border-color: #aadac3;
+  color: #2e7356;
+}
+
+/* ---------- 找景物：水彩背景 + 洗白叠加 ---------- */
+
+.skin-ink .find-scene.has-photo {
+  border: 3px solid #fff;
+  box-shadow:
+    0 4px 0 rgba(122, 95, 63, 0.25),
+    0 12px 26px rgba(122, 95, 63, 0.16);
+}
+
+.skin-ink .find-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.skin-ink .find-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(252, 246, 231, 0.42) 0%,
+    rgba(252, 246, 231, 0.12) 45%,
+    rgba(252, 246, 231, 0.05) 100%
+  );
+  pointer-events: none;
+}
+
+.skin-ink .find-scene.has-photo .find-spot.is-found {
+  background: rgba(255, 253, 247, 0.92);
+  border-color: rgba(63, 122, 92, 0.8);
+}
+
+/* ---------- 其余模板的纸感统一 ---------- */
+
+.skin-ink .sort-slot.is-filled,
+.skin-ink .group-board-zone.is-filled,
+.skin-ink .path-cell.is-filled,
+.skin-ink .build-cell.is-filled {
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+}
+
+.skin-ink .sort-slot,
+.skin-ink .group-board-zone,
+.skin-ink .path-cell,
+.skin-ink .build-cell {
+  border-color: rgba(166, 58, 43, 0.22);
+}
+
+.skin-ink .rhythm-bubble {
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+}
+
+.skin-ink .game-footnote {
+  color: #a08d72;
+}
+
+/* ---------- 通关庆祝页 ---------- */
+
+.skin-ink .epic-done {
+  position: relative;
+}
+
+/* 楷体旋转角标（印章边注） */
+.skin-ink .epic-done-stamp {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  transform: rotate(-9deg);
+  padding: 2px 8px 4px;
+  border-bottom: 2px solid #fbe6be;
+  color: #bf9456;
+  font-family: 'Kaiti SC', 'STKaiti', 'KaiTi', serif;
+  font-size: 12px;
+  letter-spacing: 2px;
+  pointer-events: none;
+}
+
+.epic-done-fx {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 130px;
+}
+
+.epic-done-medal {
+  position: relative;
+  z-index: 2;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #fffdf7;
+  border: 3px solid #fff;
+  box-shadow:
+    0 4px 0 rgba(122, 95, 63, 0.28),
+    0 0 0 7px rgba(217, 164, 65, 0.22),
+    0 16px 34px rgba(84, 66, 40, 0.22);
+  animation: epic-pop 0.6s ease;
+  overflow: hidden;
+}
+
+.epic-done-medal img {
+  width: 82px;
+  height: 82px;
+  object-fit: cover;
+}
+
+.epic-done-medal.epic-done-medal-fallback {
+  font-size: 44px;
+}
+
+/* fx 家族一：光晕脉冲（ink-glow / moon-glow / sunset-glow 等默认） */
+@media (prefers-reduced-motion: no-preference) {
+  .epic-done-fx.fx-glow::before {
+    content: '';
+    position: absolute;
+    width: 190px;
+    height: 190px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--fx-color, rgba(217, 164, 65, 0.5)) 0%, transparent 68%);
+    animation: ink-glow-pulse 2.4s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes ink-glow-pulse {
+  from {
+    transform: scale(0.72);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+}
+
+/* fx 家族二：涟漪扩散（ink-ripple / bell-ripple / water-flow / wave-gentle / river-glow） */
+@media (prefers-reduced-motion: no-preference) {
+  .epic-done-fx.fx-ripple::before,
+  .epic-done-fx.fx-ripple::after {
+    content: '';
+    position: absolute;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    border: 3px solid var(--fx-color, rgba(100, 170, 200, 0.5));
+    animation: ink-ripple-out 2.2s ease-out infinite;
+  }
+
+  .epic-done-fx.fx-ripple::after {
+    animation-delay: 1.1s;
+  }
+}
+
+@keyframes ink-ripple-out {
+  from {
+    transform: scale(0.55);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+/* fx 家族三：飘落粒子（petal-storm / leaf-fall / snow-fall / kite-rise） */
+.epic-done-fx .fx-particle {
+  position: absolute;
+  top: -18px;
+  left: var(--px, 50%);
+  width: var(--size, 12px);
+  height: calc(var(--size, 12px) * 0.78);
+  background: var(--fx-color, #f4a7b9);
+  border-radius: 62% 6% 62% 6%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .epic-done-fx.fx-fall .fx-particle {
+    animation: ink-petal-fall var(--dur, 3.4s) linear var(--delay, 0s) infinite;
+  }
+
+  /* 风筝上升：粒子自下而上 */
+  .epic-done-fx.fx-fall[data-fx='kite-rise'] .fx-particle {
+    top: auto;
+    bottom: -18px;
+    animation-name: ink-kite-rise;
+  }
+}
+
+@keyframes ink-petal-fall {
+  0% {
+    transform: translate(0, -10px) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(var(--drift, 24px), 150px) rotate(300deg);
+    opacity: 0;
+  }
+}
+
+@keyframes ink-kite-rise {
+  0% {
+    transform: translate(0, 10px) rotate(-6deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(var(--drift, 24px), -150px) rotate(10deg);
+    opacity: 0;
+  }
+}
+
+/* fx 调色：按内容包声明的特效值取意配色 */
+.epic-done-fx[data-fx='moon-glow'],
+.epic-done-fx[data-fx='moon-full'] {
+  --fx-color: rgba(126, 160, 214, 0.5);
+}
+
+.epic-done-fx[data-fx='sunset-glow'] {
+  --fx-color: rgba(240, 150, 80, 0.5);
+}
+
+.epic-done-fx[data-fx='lotus-bloom'] {
+  --fx-color: rgba(228, 140, 172, 0.5);
+}
+
+.epic-done-fx[data-fx='bamboo-glow'],
+.epic-done-fx[data-fx='leaf-fall'] {
+  --fx-color: rgba(118, 176, 118, 0.5);
+}
+
+.epic-done-fx[data-fx='water-flow'],
+.epic-done-fx[data-fx='wave-gentle'],
+.epic-done-fx[data-fx='river-glow'] {
+  --fx-color: rgba(104, 172, 200, 0.5);
+}
+
+.epic-done-fx[data-fx='snow-fall'] .fx-particle {
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.9);
+}
+
+.epic-done-fx[data-fx='petal-storm'] .fx-particle {
+  background: #f4a7b9;
+}
+
+.epic-done-fx[data-fx='leaf-fall'] .fx-particle {
+  background: #9dbb7a;
+  border-radius: 10% 62% 10% 62%;
+}
+
+/* 成就药丸（新称号） */
+.skin-ink .epic-new-title {
+  margin: 0;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(234, 251, 232, 0.94);
+  border: 1px solid #bfe6cb;
+  color: #0c8a50;
+  font-weight: 700;
+  box-shadow: 0 3px 0 rgba(63, 122, 92, 0.18);
+}
+
+.skin-ink .epic-done h3 {
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 24px;
+  letter-spacing: 2px;
+  color: #33302a;
+}
+
+.skin-ink .epic-done-poem {
+  padding: 12px 18px;
+  border-radius: 16px;
+  background: rgba(255, 253, 247, 0.85);
+  border: 1px dashed rgba(166, 58, 43, 0.25);
+}
+
+.skin-ink .epic-tell-hint {
+  border-radius: 999px;
+  background: rgba(255, 250, 238, 0.9);
+  border: 1px solid rgba(166, 58, 43, 0.2);
+  padding: 8px 16px;
+}
