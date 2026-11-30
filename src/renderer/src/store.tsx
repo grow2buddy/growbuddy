@@ -2751,7 +2751,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const current = dataRef.current
       const childId = current?.activeChildId
       if (!current || !childId) return
-      if (childActivityBlocked(current.settings)) return
+      // 测试模式（dev）下诗词不受工作日时段限制
+      if (!import.meta.env.DEV && childActivityBlocked(current.settings)) return
       const child = current.children.find((item) => item.id === childId)
       const stageBand = band ?? child?.stage ?? 'lower'
       commit(startEpicInData(current, childId, epicId, stageBand))
@@ -2767,7 +2768,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!current || !childId) {
         return { newTitles: [], epicJustDone: false, medals: 0, pendingTell: false }
       }
-      if (childActivityBlocked(current.settings)) {
+      // 测试模式（dev）下诗词不受工作日时段限制
+      if (!import.meta.env.DEV && childActivityBlocked(current.settings)) {
         return { newTitles: [], epicJustDone: false, medals: 0, pendingTell: false, blocked: true }
       }
       const enrollment = getEnrollment(current, childId, input.pack.id)

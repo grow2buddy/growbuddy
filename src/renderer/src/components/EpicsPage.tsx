@@ -326,7 +326,8 @@ export function EpicsPage() {
                     }${stage.kind === 'fusion' ? ' is-fusion' : ''}`}
                     disabled={!unlocked}
                     onClick={() => {
-                      const restriction = childActivityRestriction(data.settings)
+                      // 测试模式（dev）下诗词不受工作日时段限制
+                      const restriction = import.meta.env.DEV ? null : childActivityRestriction(data.settings)
                       if (restriction) {
                         actions.showToast(restriction)
                         return
