@@ -19,6 +19,7 @@ import {
 import { poetCards } from '../lib/epics/poets'
 import { childActivityRestriction } from '../lib/schedule'
 import { EpicStageModal } from './epic/EpicStageModal'
+import { PoetryPath } from './epic/PoetryPath'
 
 const TEMPLATE_LABELS: Record<string, string> = {
   story: '动画分镜',
@@ -299,6 +300,24 @@ export function EpicsPage() {
         </section>
       ) : null}
 
+      {PACK.id === 'poetry' ? (
+        <PoetryPath
+          pack={PACK}
+          completed={completed}
+          pending={pending}
+          displayBand={displayBand}
+          templateLabels={TEMPLATE_LABELS}
+          onPlay={(stage) => {
+            // 测试模式（dev）下诗词不受工作日时段限制
+            const restriction = import.meta.env.DEV ? null : childActivityRestriction(data?.settings)
+            if (restriction) {
+              actions.showToast(restriction)
+              return
+            }
+            setPlaying(stage)
+          }}
+        />
+      ) : (
       <div className="epic-chapters">
         {views.map((view) => (
           <section key={view.chapter.id} className={`epic-chapter${view.unlocked ? '' : ' is-locked'}`}>
@@ -359,6 +378,7 @@ export function EpicsPage() {
           </section>
         ))}
       </div>
+      )}
 
       {collectibles.length > 0 ? (
         <section className="epic-collection" data-testid="epic-collection">
