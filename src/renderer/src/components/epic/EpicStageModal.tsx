@@ -6,10 +6,13 @@ import { useApp } from '../../store'
 import { prepareImage, persistWorkImage, workImageSrc, type PreparedImage } from '../../lib/image'
 import { requestRecording } from '../../lib/recorder'
 import { requestEpicStageHint } from '../../lib/assistant/phase2'
+import { playPoemWinSound } from '../../lib/sound'
+import { poemAsset, POETRY_MASCOT } from '../../lib/epics/poetryAssets'
 import CameraCapture from '../CameraCapture'
 import { EpicGame } from './games'
 import { GlossaryText } from './GlossaryText'
 import { PoemPanel, PoetryText } from './PoetryText'
+import { RecallBoard, StoryCards } from './PoemLesson'
 
 interface EpicStageModalProps {
   pack: EpicPack
@@ -18,7 +21,35 @@ interface EpicStageModalProps {
   onClose: () => void
 }
 
-type Phase = 'intro' | 'play' | 'done'
+type Phase = 'intro' | 'story' | 'play' | 'recall' | 'done'
+
+/** 通关特效家族：飘落 / 涟漪 / 光晕（默认） */
+function successFxKind(fx?: string): 'fx-fall' | 'fx-ripple' | 'fx-glow' {
+  if (fx === 'petal-storm' || fx === 'leaf-fall' || fx === 'snow-fall' || fx === 'kite-rise') {
+    return 'fx-fall'
+  }
+  if (
+    fx === 'ink-ripple' ||
+    fx === 'bell-ripple' ||
+    fx === 'water-flow' ||
+    fx === 'wave-gentle' ||
+    fx === 'river-glow'
+  ) {
+    return 'fx-ripple'
+  }
+  return 'fx-glow'
+}
+
+/** 飘落粒子的确定性伪随机参数，避免每次渲染抖动 */
+function particleStyle(index: number): Record<string, string> {
+  return {
+    '--px': `${(index * 7.3 + 4) % 96}%`,
+    '--delay': `${((index * 0.31) % 2.4).toFixed(2)}s`,
+    '--dur': `${(2.8 + ((index * 0.53) % 1.6)).toFixed(2)}s`,
+    '--drift': `${-30 + ((index * 17) % 60)}px`,
+    '--size': `${9 + ((index * 3) % 6)}px`
+  }
+}
 
 export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalProps) {
   const { data, actions } = useApp()
@@ -45,6 +76,13 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
   const showPinyin = data?.settings.epic?.showPinyin ?? true
   const rate = data?.settings.epic?.speakRate ?? 0.9
   const poem = stage.game.data.poem
+  const isInk = stage.game.skin === 'ink'
+  const asset = poemAsset(stage.id)
+  const fxKind = successFxKind(stage.game.fx?.success)
+  const fxName = stage.game.fx?.success ?? 'ink-glow'
+  /** 水墨诗词关：有逐句场景图时，读诗后先看「诗句故事」，闯关后再「脱稿背诵」 */
+  const scenes = isInk && poem ? (asset.scenes ?? []) : []
+  const hasScenes = scenes.some(Boolean)
   const requiredWorkImages =
     stage.verify === 'gameWork' && stage.work?.required ? (stage.work.minImages ?? 1) : 0
   const needWork = requiredWorkImages > 0 && (work.images?.length ?? 0) < requiredWorkImages
@@ -73,6 +111,17 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
     if (finished.current) return
     finished.current = true
     setStats(nextStats)
+    if (isInk && poem && hasScenes) {
+      setPhase('recall')
+      return
+    }
+    if (isInk) playPoemWinSound()
+    setPhase('done')
+  }
+
+  /** 脱稿背诵完成，进入收星庆祝 */
+  function finishRecall() {
+    if (isInk) playPoemWinSound()
     setPhase('done')
   }
 
@@ -143,7 +192,7 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
             <div>
               <strong>{stage.title}</strong>
               <span className="epic-stage-chapter">
-                <GlossaryText text={stage.summary} />
+                {isInk ? stage.summary : <GlossaryText text={stage.summary} />}
               </span>
             </div>
           </div>
@@ -175,37 +224,52 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
         {phase === 'intro' ? (
           <div className="epic-intro" data-testid="epic-intro">
             <div className="guide-bubble">
-              <span className="guide-avatar" aria-hidden="true">
-                {stage.game.skin === 'star' ? '⭐' : '🪶'}
-              </span>
-              <p>
-                <GlossaryText text={stage.game.taskCard} />
-              </p>
+              {isInk ? (
+                <img className="guide-avatar-img" src={POETRY_MASCOT.peek} alt="" aria-hidden="true" />
+              ) : (
+                <span className="guide-avatar" aria-hidden="true">
+                  {stage.game.skin === 'star' ? '⭐' : '🪶'}
+                </span>
+              )}
+              <p>{isInk ? stage.game.taskCard : <GlossaryText text={stage.game.taskCard} />}</p>
             </div>
-            {poem ? <PoemPanel poem={poem} showPinyin={showPinyin} rate={rate} /> : null}
+            {poem ? (
+              <PoemPanel poem={poem} showPinyin={showPinyin} rate={rate} iconUrl={asset.icon} />
+            ) : null}
             <button
               type="button"
               className="btn primary large"
-              onClick={() => setPhase('play')}
+              onClick={() => setPhase(poem && hasScenes ? 'story' : 'play')}
               data-testid="start-stage"
             >
-              开始
+              {poem && hasScenes ? '读完了，看诗句故事 ▸' : '开始'}
             </button>
             {stage.coPlay ? (
-              <p className="co-play">
-                👨‍👩‍👧 <GlossaryText text={stage.coPlay} />
-              </p>
+              <p className="co-play">👨‍👩‍👧 {isInk ? stage.coPlay : <GlossaryText text={stage.coPlay} />}</p>
             ) : null}
+          </div>
+        ) : null}
+
+        {phase === 'story' && poem ? (
+          <div className="epic-story-step" data-testid="epic-story">
+            <StoryCards
+              poem={poem}
+              scenes={scenes}
+              showPinyin={showPinyin}
+              rate={rate}
+              onDone={() => setPhase('play')}
+            />
           </div>
         ) : null}
 
         {phase === 'play' ? (
           <div className="epic-play">
             <p className="epic-task-card">
-              <GlossaryText text={stage.game.taskCard} />
+              {isInk ? stage.game.taskCard : <GlossaryText text={stage.game.taskCard} />}
             </p>
             <EpicGame
               spec={stage.game}
+              stageId={stage.id}
               showPinyin={showPinyin}
               rate={rate}
               onWin={handleWin}
@@ -237,7 +301,7 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
                       <span className="epic-assistant-source">
                         {item.source === 'ai' ? '小芽' : '关卡提示'}
                       </span>
-                      <GlossaryText text={item.text} />
+                      {isInk ? item.text : <GlossaryText text={item.text} />}
                     </li>
                   ))}
                 </ol>
@@ -251,20 +315,43 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
             {hints.length > 0 ? (
               <ul className="epic-hints">
                 {hints.map((hint) => (
-                  <li key={hint}>
-                    <GlossaryText text={hint} />
-                  </li>
+                  <li key={hint}>{isInk ? hint : <GlossaryText text={hint} />}</li>
                 ))}
               </ul>
             ) : null}
           </div>
         ) : null}
 
+        {phase === 'recall' && poem ? (
+          <div className="epic-recall-step" data-testid="epic-recall">
+            <RecallBoard poem={poem} scenes={scenes} onDone={finishRecall} />
+          </div>
+        ) : null}
+
         {phase === 'done' ? (
           <div className="epic-done" data-testid="epic-done">
-            <div className="epic-done-burst" aria-hidden="true">
-              ✨
-            </div>
+            {isInk ? (
+              <>
+                <span className="epic-done-stamp">诗境之旅 · {stage.title}</span>
+                <div className={`epic-done-fx ${fxKind}`} data-fx={fxName} aria-hidden="true">
+                  <div
+                    className={`epic-done-medal${asset.icon ? '' : ' epic-done-medal-fallback'}`}
+                    data-testid="epic-done-medal"
+                  >
+                    {asset.icon ? <img src={asset.icon} alt="" /> : '✨'}
+                  </div>
+                  {fxKind === 'fx-fall'
+                    ? Array.from({ length: 14 }, (_, index) => (
+                        <i key={index} className="fx-particle" style={particleStyle(index)} />
+                      ))
+                    : null}
+                </div>
+              </>
+            ) : (
+              <div className="epic-done-burst" aria-hidden="true">
+                ✨
+              </div>
+            )}
             <h3>这一关亮了！</h3>
             {poem ? (
               <div className="epic-done-poem">
