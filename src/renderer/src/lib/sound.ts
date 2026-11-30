@@ -79,6 +79,51 @@ export function playEpicRetrySound(): void {
   playTone(293.66, 0.12, 0.18, 0.05)
 }
 
+/* ---------- 古诗词包：素材音效，加载失败回退合成音 ---------- */
+
+const poemSoundFiles: Record<string, string> = {}
+let poemSoundFailed = false
+
+function playPoemSound(file: string, fallback: () => void): void {
+  if (poemSoundFailed) {
+    fallback()
+    return
+  }
+  let url = poemSoundFiles[file]
+  if (!url) {
+    url = new URL(`/poetry/sounds/${file}`, window.location.origin).href
+    poemSoundFiles[file] = url
+  }
+  try {
+    const audio = new Audio(url)
+    audio.volume = 0.6
+    const fallBackOnce = () => {
+      poemSoundFailed = true
+      fallback()
+    }
+    audio.addEventListener('error', fallBackOnce, { once: true })
+    void audio.play().catch(fallBackOnce)
+  } catch {
+    poemSoundFailed = true
+    fallback()
+  }
+}
+
+/** 古诗词：放对一句/连对一组 */
+export function playPoemPlaceSound(): void {
+  playPoemSound('correct.wav', playEpicPlaceSound)
+}
+
+/** 古诗词：还没配对/放对 */
+export function playPoemRetrySound(): void {
+  playPoemSound('wrong.wav', playEpicRetrySound)
+}
+
+/** 古诗词：通关庆祝 */
+export function playPoemWinSound(): void {
+  playPoemSound('win.wav', playEpicSuccessSound)
+}
+
 export interface SpeakOptions {
   rate?: number
   lang?: string
