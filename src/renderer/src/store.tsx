@@ -44,6 +44,8 @@ import type {
   CareAction,
   Pet
 } from '@shared/types'
+import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '@shared/study'
+import type { StudyRating } from '@shared/study'
 import type {
   ChildStage,
   EpicPack,
@@ -93,6 +95,7 @@ import { playTimerEndSound, playTimerWarningSound } from './lib/sound'
 import { createEmptyData, createSeedData } from './lib/seed'
 import { isDesktop, loadData, normalizeData, saveData } from './lib/storage'
 import { buildTimer, isTimerEnded, type NewTimerInput } from './lib/timer'
+import { reviewKnowledgeCard } from './lib/studySchedule'
 import { mergeMemories } from '@shared/ai/memory'
 import { pruneFires, weekKey } from '@shared/ai/time'
 import { taskStepsForDate } from '@shared/ai/task'
@@ -402,6 +405,18 @@ interface Actions {
   deleteGrowthMeasurement: (id: string) => void
   saveGrowthMetric: (metric: GrowthMetric) => boolean
   deleteGrowthMetric: (id: string) => void
+  saveStudyHomework: (homework: StudyHomework) => boolean
+  deleteStudyHomework: (id: string) => void
+  saveStudyScore: (score: StudyScore) => boolean
+  deleteStudyScore: (id: string) => void
+  /** 按 FSRS 复习一个知识点，只更新记忆卡片 */
+  reviewStudyKnowledge: (input: {
+    childId: string
+    subject: string
+    name: string
+    rating: StudyRating
+    at?: string
+  }) => void
 }
 
 interface StoreValue {
@@ -1747,6 +1762,129 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
+  const saveStudyHomework = useCallback(
+    (homework: StudyHomework) => {
+      const current = dataRef.current
+      if (!current) return false
+      if (!homework.title.trim()) {
+        setToast('请先填写作业标题')
+        return false
+      }
+      const record: StudyHomework = { ...homework, updatedAt: nowISO() }
+      const list = current.studyHomework ?? []
+      const exists = list.some((item) => item.id === record.id)
+      commit({
+        ...current,
+        studyHomework: exists
+          ? list.map((item) => (item.id === record.id ? record : item))
+          : [...list, record]
+      })
+      return true
+    },
+    [commit]
+  )
+
+  const deleteStudyHomework = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const record = (current.studyHomework ?? []).find((item) => item.id === id)
+      const imagePaths = record
+        ? [
+            ...(record.assignedImages ?? []),
+            ...(record.completedImages ?? []),
+            ...(record.teacherImages ?? [])
+          ].map((image) => image.path)
+        : []
+      if (imagePaths.length > 0) removeImageFiles(imagePaths)
+      commit({
+        ...current,
+        studyHomework: (current.studyHomework ?? []).filter((item) => item.id !== id)
+      })
+      setToast('作业已删除')
+    },
+    [commit]
+  )
+
+  const saveStudyScore = useCallback(
+    (score: StudyScore) => {
+      const current = dataRef.current
+      if (!current) return false
+      if (!score.examName.trim()) {
+        setToast('请先填写考试名称')
+        return false
+      }
+      if (!(score.fullScore > 0) || score.score < 0 || score.score > score.fullScore) {
+        setToast('请检查得分与满分')
+        return false
+      }
+      const record: StudyScore = { ...score, updatedAt: nowISO() }
+      const list = current.studyScores ?? []
+      const exists = list.some((item) => item.id === record.id)
+      commit({
+        ...current,
+        studyScores: exists
+          ? list.map((item) => (item.id === record.id ? record : item))
+          : [...list, record]
+      })
+      return true
+    },
+    [commit]
+  )
+
+  const deleteStudyScore = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const record = (current.studyScores ?? []).find((item) => item.id === id)
+      const imagePaths = (record?.images ?? []).map((image) => image.path)
+      if (imagePaths.length > 0) removeImageFiles(imagePaths)
+      commit({
+        ...current,
+        studyScores: (current.studyScores ?? []).filter((item) => item.id !== id)
+      })
+      setToast('成绩已删除')
+    },
+    [commit]
+  )
+
+  const reviewStudyKnowledge = useCallback(
+    (input: {
+      childId: string
+      subject: string
+      name: string
+      rating: StudyRating
+      at?: string
+    }) => {
+      const current = dataRef.current
+      if (!current) return
+      const name = input.name.trim().slice(0, 16)
+      if (!input.childId || !input.subject.trim() || !name) return
+      const list = current.studyKnowledge ?? []
+      const existing = list.find(
+        (item) =>
+          item.childId === input.childId &&
+          item.subject === input.subject &&
+          item.name === name
+      )
+      const next = reviewKnowledgeCard({
+        existing,
+        childId: input.childId,
+        subject: input.subject,
+        name,
+        rating: input.rating,
+        at: input.at
+      })
+      commit({
+        ...current,
+        studyKnowledge: existing
+          ? list.map((item) => (item.id === next.id ? next : item))
+          : [...list, next]
+      })
+    },
+    [commit]
+  )
+
   const addChild = useCallback(
     (input: { name: string; avatar: string; color: string; photo?: string }) => {
       const current = dataRef.current
@@ -1795,6 +1933,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
           .flatMap((item) => item.images?.map((image) => image.path) ?? []),
         ...(current.growthMeasurements ?? [])
           .filter((item) => item.childId === id)
+          .flatMap((item) => item.images?.map((image) => image.path) ?? []),
+        ...(current.studyHomework ?? [])
+          .filter((item) => item.childId === id)
+          .flatMap((item) => [
+            ...(item.assignedImages ?? []),
+            ...(item.completedImages ?? []),
+            ...(item.teacherImages ?? [])
+          ].map((image) => image.path)),
+        ...(current.studyScores ?? [])
+          .filter((item) => item.childId === id)
           .flatMap((item) => item.images?.map((image) => image.path) ?? [])
       ]
       removeImageFiles(imagePaths)
@@ -1828,6 +1976,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           (item) => item.childId !== id
         ),
         growthMoments: (current.growthMoments ?? []).filter((item) => item.childId !== id),
+        studyHomework: (current.studyHomework ?? []).filter((item) => item.childId !== id),
+        studyScores: (current.studyScores ?? []).filter((item) => item.childId !== id),
+        studyKnowledge: (current.studyKnowledge ?? []).filter((item) => item.childId !== id),
         activeChildId: current.activeChildId === id ? (remaining[0]?.id ?? null) : current.activeChildId
       })
       setToast(
@@ -3045,7 +3196,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveGrowthMeasurement,
       deleteGrowthMeasurement,
       saveGrowthMetric,
-      deleteGrowthMetric
+      deleteGrowthMetric,
+      saveStudyHomework,
+      deleteStudyHomework,
+      saveStudyScore,
+      deleteStudyScore,
+      reviewStudyKnowledge
     }),
     [
       checkin,
@@ -3130,7 +3286,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveGrowthMeasurement,
       deleteGrowthMeasurement,
       saveGrowthMetric,
-      deleteGrowthMetric
+      deleteGrowthMetric,
+      saveStudyHomework,
+      deleteStudyHomework,
+      saveStudyScore,
+      deleteStudyScore,
+      reviewStudyKnowledge
     ]
   )
 

@@ -48,10 +48,21 @@ interface Resolved {
   channel: ChannelKind
 }
 
+export function isTabletFormFactor(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return /iPad|Tablet/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) >= 600
+}
+
 function defaultDeviceName(): string {
   if (typeof navigator === 'undefined') return '宝贝的手机'
-  const tablet = /iPad|Tablet/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) >= 600
-  return tablet ? '宝贝的平板' : '宝贝的手机'
+  return isTabletFormFactor() ? '宝贝的平板' : '宝贝的手机'
+}
+
+/** 本机默认的屏幕时间提醒设置：平板默认开启，手机默认关闭 */
+export function defaultScreenTimeSettings(): { enabled: boolean; device: string } {
+  return isTabletFormFactor()
+    ? { enabled: true, device: '平板' }
+    : { enabled: false, device: '手机' }
 }
 
 export function normalizeServerUrl(value: string): string {
@@ -118,6 +129,10 @@ export class SyncEngine {
     this.config = await loadConfig()
     this.cache = await loadPartCache()
     this.queue = await loadQueue()
+    if (this.config && !this.config.screenTime) {
+      this.config.screenTime = defaultScreenTimeSettings()
+      await saveConfig(this.config)
+    }
     const activeChildId =
       this.config?.activeChildId ??
       this.cache.parts?.meta.activeChildId ??
@@ -209,7 +224,8 @@ export class SyncEngine {
         lanHost: null,
         lanPort: null,
         lastSyncAt: null,
-        activeChildId: null
+        activeChildId: null,
+        screenTime: defaultScreenTimeSettings()
       }
       this.config = config
       await saveConfig(config)
@@ -254,6 +270,16 @@ export class SyncEngine {
     this.config.activeChildId = childId
     await saveConfig(this.config)
     this.setState({ activeChildId: childId, config: { ...this.config } })
+  }
+
+  async setScreenTimeSettings(
+    patch: Partial<{ enabled: boolean; device: string }>
+  ): Promise<void> {
+    if (!this.config) return
+    const current = this.config.screenTime ?? defaultScreenTimeSettings()
+    this.config.screenTime = { ...current, ...patch }
+    await saveConfig(this.config)
+    this.setState({ config: { ...this.config } })
   }
 
   /* -------------------------------- 同步核心 ------------------------------- */
@@ -301,12 +327,18 @@ export class SyncEngine {
     const next: Partial<SyncParts> = {}
     const etags = { ...this.cache.etags }
     for (const name of SYNC_PART_NAMES as SyncPartName[]) {
-      const result = await transport.part(name, etags[name])
-      if (!result.notModified && result.part != null) {
-        ;(next as Record<string, unknown>)[name] = result.part
-        etags[name] = result.etag ?? manifest.parts[name]
-      } else if (!etags[name] && manifest.parts[name]) {
-        etags[name] = manifest.parts[name]
+      try {
+        const result = await transport.part(name, etags[name])
+        if (!result.notModified && result.part != null) {
+          ;(next as Record<string, unknown>)[name] = result.part
+          etags[name] = result.etag ?? manifest.parts[name]
+        } else if (!etags[name] && manifest.parts[name]) {
+          etags[name] = manifest.parts[name]
+        }
+      } catch (error) {
+        // 旧版服务端不认识新增分区时跳过，避免整次同步失败
+        if (error instanceof TransportError && error.status === 400) continue
+        throw error
       }
     }
     const parts = applyParts(this.cache.parts ?? emptyParts(), next, this.queue)

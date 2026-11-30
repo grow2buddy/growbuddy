@@ -7,6 +7,7 @@ import LedgerScreen from './screens/LedgerScreen'
 import FeedScreen from './screens/FeedScreen'
 import SettingsScreen from './screens/SettingsScreen'
 import PairScreen from './screens/PairScreen'
+import ScreenTimeWatcher from './components/ScreenTimeWatcher'
 import { syncEngine, useMobileStore } from './lib/store'
 import { onAppResume, onSystemBack, setupNative } from './lib/native'
 
@@ -74,6 +75,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <ScreenTimeWatcher />
       <div className="bg-deco" aria-hidden="true">
         <span className="blob blob-a" />
         <span className="blob blob-b" />

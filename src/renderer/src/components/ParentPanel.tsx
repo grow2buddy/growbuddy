@@ -110,6 +110,7 @@ import CameraCapture from './CameraCapture'
 import ChildAvatar from './ChildAvatar'
 import DevicesPage from './DevicesPage'
 import GrowthPage from './GrowthPage'
+import StudyPage from './StudyPage'
 import { Icon, type IconName } from './Icon'
 
 type PanelTab =
@@ -120,6 +121,7 @@ type PanelTab =
   | 'devices'
   | 'children'
   | 'growth'
+  | 'study'
   | 'activities'
   | 'goals'
   | 'ledger'
@@ -137,6 +139,7 @@ const TABS: { key: PanelTab; label: string; icon: IconName }[] = [
   { key: 'devices', label: '设备', icon: 'router' },
   { key: 'children', label: '孩子档案', icon: 'child' },
   { key: 'growth', label: '成长档案', icon: 'book' },
+  { key: 'study', label: '学习管理', icon: 'book' },
   { key: 'activities', label: '打卡项目', icon: 'target' },
   { key: 'goals', label: '目标管理', icon: 'flag' },
   { key: 'ledger', label: '记账本', icon: 'wallet' },
@@ -167,7 +170,7 @@ const TAB_GROUPS: {
     label: '孩子与成长',
     hint: '档案 · 项目 · 目标',
     blurb: '把档案、打卡项目、目标和作品放在同一条成长线上',
-    tabs: ['children', 'growth', 'activities', 'goals', 'works']
+    tabs: ['children', 'growth', 'study', 'activities', 'goals', 'works']
   },
   {
     key: 'daily',
@@ -2700,6 +2703,8 @@ export default function ParentPanel({
         )}
 
         {tab === 'growth' && <GrowthPage />}
+
+        {tab === 'study' && <StudyPage mode="parent" />}
 
         {tab === 'activities' && (
           <section className="panel-section">

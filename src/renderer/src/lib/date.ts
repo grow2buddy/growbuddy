@@ -10,6 +10,12 @@ export function todayKey(): string {
   return dateKey(new Date())
 }
 
+/** 把 ISO 时间按本地时区转成 YYYY-MM-DD，避免直接截取 UTC 字符串导致偏一天 */
+export function localDayKey(iso: string): string {
+  const d = new Date(iso)
+  return Number.isFinite(d.getTime()) ? dateKey(d) : ''
+}
+
 export function parseKey(key: string): Date {
   const [y, m, d] = key.split('-').map(Number)
   return new Date(y, m - 1, d)

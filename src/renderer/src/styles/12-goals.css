@@ -97,14 +97,15 @@
 .goal-title h3 {
   font-size: 17px;
   font-weight: 800;
-  line-height: 1.35;
+  line-height: 1.5;
+  letter-spacing: 0.2px;
 }
 
 .goal-title p {
-  margin-top: 2px;
-  font-size: 12.5px;
+  margin-top: 6px;
+  font-size: 13px;
   color: var(--ink-soft);
-  line-height: 1.5;
+  line-height: 1.65;
 }
 
 .goal-left {

@@ -2217,6 +2217,103 @@ img {
   color: var(--ink-soft);
 }
 
+/* ------------------------------ 屏幕时间提醒 ------------------------------ */
+
+.screen-time-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, #fff7ea 0%, #ffe9cd 100%);
+  border: 1px solid rgba(244, 162, 89, 0.28);
+  box-shadow: var(--shadow-sm);
+  animation: card-rise 0.4s var(--spring) both;
+}
+
+.screen-time-banner.is-ended {
+  background: linear-gradient(135deg, #fff1ee 0%, #ffe0d6 100%);
+  border-color: rgba(240, 138, 106, 0.35);
+}
+
+.screen-time-icon {
+  flex: none;
+  font-size: 26px;
+  line-height: 1;
+}
+
+.screen-time-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.screen-time-copy strong {
+  font-size: 14.5px;
+  font-weight: 800;
+}
+
+.screen-time-copy p {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.screen-time-track {
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: rgba(122, 100, 74, 0.16);
+  overflow: hidden;
+}
+
+.screen-time-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--sun), var(--orange));
+  transition: width 0.4s linear;
+}
+
+.screen-time-dismiss {
+  flex: none;
+  padding: 8px 13px;
+  border-radius: 999px;
+  background: var(--orange-deep);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: var(--shadow-orange);
+}
+
+.settings-select {
+  max-width: 48%;
+  padding: 7px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.settings-grant {
+  padding: 7px 14px;
+  font-size: 12.5px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .screen-time-banner {
+    background: linear-gradient(135deg, #33281c 0%, #3d2c1b 100%);
+    border-color: rgba(244, 162, 89, 0.28);
+  }
+
+  .screen-time-banner.is-ended {
+    background: linear-gradient(135deg, #3a2620 0%, #452a22 100%);
+    border-color: rgba(240, 138, 106, 0.32);
+  }
+}
+
 /* -------------------------------- 响应式 -------------------------------- */
 
 @media (min-width: 700px) {
