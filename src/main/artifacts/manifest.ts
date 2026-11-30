@@ -17,6 +17,7 @@ export interface ArtifactManifest {
     adb?: ArtifactFileMeta
     go2rtc?: ArtifactFileMeta
     pets?: ArtifactFileMeta
+    ffmpeg?: ArtifactFileMeta
   }
 }
 
@@ -54,7 +55,8 @@ export function parseManifest(raw: unknown): ArtifactManifest | null {
   const adb = parseFileMeta(raw.artifacts.adb)
   const go2rtc = parseFileMeta(raw.artifacts.go2rtc)
   const pets = parseFileMeta(raw.artifacts.pets)
-  if (!mobileApk && !adb && !go2rtc && !pets) return null
+  const ffmpeg = parseFileMeta(raw.artifacts.ffmpeg)
+  if (!mobileApk && !adb && !go2rtc && !pets && !ffmpeg) return null
   return {
     appVersion,
     generatedAt: typeof raw.generatedAt === 'string' ? raw.generatedAt : undefined,
@@ -62,7 +64,8 @@ export function parseManifest(raw: unknown): ArtifactManifest | null {
       ...(mobileApk ? { mobileApk } : {}),
       ...(adb ? { adb } : {}),
       ...(go2rtc ? { go2rtc } : {}),
-      ...(pets ? { pets } : {})
+      ...(pets ? { pets } : {}),
+      ...(ffmpeg ? { ffmpeg } : {})
     }
   }
 }

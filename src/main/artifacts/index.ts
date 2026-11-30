@@ -18,6 +18,7 @@ const APK_ASSET = 'GrowBuddyMobile.apk'
 const ADB_ASSET = 'adb-win-x64.zip'
 const GO2RTC_ASSET = 'go2rtc-win-x64.exe'
 const PETS_ASSET = 'pets-models.zip'
+const FFMPEG_ASSET = 'ffmpeg-win-x64.exe'
 
 const GOOGLE_PLATFORM_TOOLS: Partial<Record<NodeJS.Platform, string>> = {
   win32: 'https://dl.google.com/android/repository/platform-tools-latest-windows.zip',
@@ -75,6 +76,26 @@ function petsDir(): string {
 
 function petsReady(): boolean {
   return existsSync(join(petsDir(), 'pets', 'cat', 'animal-cat.glb'))
+}
+
+function ffmpegDir(): string {
+  return join(artifactsRoot(), 'ffmpeg')
+}
+
+function ffmpegCachePath(): string {
+  return join(ffmpegDir(), process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
+}
+
+function bundledFfmpegPath(): string | null {
+  const base = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources')
+  const candidate = join(base, 'ffmpeg', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
+  return existsSync(candidate) ? candidate : null
+}
+
+/** 本地可用的 ffmpeg：优先用户缓存，其次开发态/旧安装包内置目录。 */
+export function localFfmpegPath(): string | null {
+  const cached = ffmpegCachePath()
+  return existsSync(cached) ? cached : bundledFfmpegPath()
 }
 
 function emitProgress(progress: ArtifactProgress): void {
@@ -192,6 +213,7 @@ let adbTask: Promise<ArtifactEnsureResult> | null = null
 let mobileTask: Promise<ArtifactEnsureResult> | null = null
 let go2rtcTask: Promise<ArtifactEnsureResult> | null = null
 let petsTask: Promise<ArtifactEnsureResult> | null = null
+let ffmpegTask: Promise<ArtifactEnsureResult> | null = null
 
 async function runEnsureAdb(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
   const existing = resolveAdbPath()
@@ -535,6 +557,64 @@ export function ensureGo2rtc(onProgress?: ProgressFn): Promise<ArtifactEnsureRes
   return go2rtcTask
 }
 
+async function runEnsureFfmpeg(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
+  const emit: ProgressFn = (progress) => report(emit, onProgress, progress)
+  const cached = ffmpegCachePath()
+  if (existsSync(cached)) return { ok: true, path: cached, source: 'cache' }
+  const bundled = bundledFfmpegPath()
+  if (bundled) return { ok: true, path: bundled, source: 'local' }
+
+  try {
+    const release = await getLatestRelease()
+    const asset = pickAsset(release.assets, FFMPEG_ASSET)
+    if (!asset) throw new Error(`最新发行版里没有找到 ${FFMPEG_ASSET}`)
+    const meta = release.manifest?.artifacts.ffmpeg
+    emit({
+      kind: 'ffmpeg',
+      phase: 'resolving',
+      received: 0,
+      total: asset.size,
+      source: 'gitee',
+      message: '正在准备 ffmpeg'
+    })
+    await downloadToFile(asset.url, cached, {
+      expectedSha256: meta?.sha256,
+      expectedSize: meta?.size ?? asset.size,
+      onProgress: (p) =>
+        emit({
+          kind: 'ffmpeg',
+          phase: 'downloading',
+          received: p.received,
+          total: p.total,
+          source: 'gitee'
+        })
+    })
+    writeMeta(ffmpegDir(), {
+      sha256: meta?.sha256,
+      tag: release.tag,
+      downloadedAt: new Date().toISOString()
+    })
+    emit({ kind: 'ffmpeg', phase: 'done', received: 0, total: null, source: 'gitee' })
+    return { ok: true, path: cached, source: 'gitee' }
+  } catch (error) {
+    log.error('ffmpeg 下载失败', error)
+    return {
+      ok: false,
+      error: `ffmpeg 下载失败：${errorMessage(error)}。可打开 ${RELEASES_PAGE} 手动下载 ${FFMPEG_ASSET}。`
+    }
+  }
+}
+
+/** 确保 ffmpeg 可用：缓存优先，缺失时从 Gitee 发行版按需下载。 */
+export function ensureFfmpeg(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
+  if (!ffmpegTask) {
+    ffmpegTask = runEnsureFfmpeg(onProgress).finally(() => {
+      ffmpegTask = null
+    })
+  }
+  return ffmpegTask
+}
+
 /** 确保养成物 3D 模型可用：本地已存在直接复用，否则从 Gitee 发行版下载并解压。 */
 export function ensurePets(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
   if (!petsTask) {
@@ -551,6 +631,7 @@ export function artifactsStatus(): ArtifactStatus {
   const local = devApkPath()
   const apkPath = existsSync(cached) ? cached : local
   const go2rtcPath = existsSync(go2rtcBinaryPath()) ? go2rtcBinaryPath() : bundledGo2rtcPath()
+  const ffmpegPath = localFfmpegPath()
   return {
     adb: { ready: Boolean(adbPath), path: adbPath ?? undefined },
     mobileApk: {
@@ -563,6 +644,7 @@ export function artifactsStatus(): ArtifactStatus {
       ready: petsReady() || (!app.isPackaged && devPetsReady()),
       path: petsReady() ? petsDir() : undefined
     },
+    ffmpeg: { ready: Boolean(ffmpegPath), path: ffmpegPath ?? undefined },
     releaseUrl: RELEASES_PAGE
   }
 }

@@ -1,36 +1,37 @@
-import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
-import { app } from 'electron'
+import { ensureFfmpeg, localFfmpegPath } from '../artifacts'
 
 const execFileAsync = promisify(execFile)
-const FFMPEG_BINARY = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'
 
-let cachedFfmpeg: string | null | undefined
-
-/** 查找内置 ffmpeg：安装包 resources、开发态项目 resources，最后回退系统 PATH */
+/** 查找可用的 ffmpeg：环境变量、按需下载缓存、旧安装包内置目录，最后回退系统 PATH */
 export function resolveFfmpegPath(): string | null {
-  if (cachedFfmpeg !== undefined) return cachedFfmpeg
-  const dirs: string[] = []
-  if (app.isPackaged) dirs.push(join(process.resourcesPath, 'ffmpeg'))
-  dirs.push(join(app.getAppPath(), 'resources', 'ffmpeg'))
-  dirs.push(join(process.cwd(), 'resources', 'ffmpeg'))
-  for (const dir of Array.from(new Set(dirs))) {
-    const candidate = join(dir, FFMPEG_BINARY)
-    if (existsSync(candidate)) {
-      cachedFfmpeg = candidate
-      return candidate
-    }
+  const fromEnv = process.env.FFMPEG_PATH?.trim()
+  if (fromEnv) return fromEnv
+  const local = localFfmpegPath()
+  if (local) return local
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore', timeout: 5_000 })
+    return 'ffmpeg'
+  } catch {
+    return null
   }
-  cachedFfmpeg = null
-  return null
+}
+
+/** 确保 ffmpeg 可用，缺失时从 Gitee 发行版按需下载 */
+export async function ensureFfmpegPath(): Promise<string> {
+  const existing = resolveFfmpegPath()
+  if (existing) return existing
+  const ensured = await ensureFfmpeg()
+  if (!ensured.ok || !ensured.path) {
+    throw new Error(ensured.error ?? 'ffmpeg 下载失败，请检查网络后重试')
+  }
+  return ensured.path
 }
 
 /** 执行一次 ffmpeg 命令，统一超时与窗口隐藏 */
 export async function runFfmpeg(args: string[], timeoutMs = 30 * 60 * 1000): Promise<void> {
-  const ffmpeg = resolveFfmpegPath()
-  if (!ffmpeg) throw new Error('内置 ffmpeg 缺失')
+  const ffmpeg = await ensureFfmpegPath()
   await execFileAsync(ffmpeg, args, {
     timeout: timeoutMs,
     windowsHide: true,

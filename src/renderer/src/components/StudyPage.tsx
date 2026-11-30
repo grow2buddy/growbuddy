@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { StudyHomework, StudyKnowledgeCard, StudyRating, StudyScore } from '@shared/study'
 import { useApp } from '../store'
 import { formatCN, localDayKey, todayKey } from '../lib/date'
@@ -11,12 +11,12 @@ import {
   stageLabelOf,
   subjectEmoji,
   summarizeStudy,
-  subjectsForStage,
   weekHomeworkStats
 } from '../lib/study'
 import { masteryLevel, reviewKnowledgeCard } from '../lib/studySchedule'
 import { requestStudyHomeworkReview } from '../lib/studyReview'
 import { mergeReviewKnowledgePoints } from '@shared/ai/study'
+import { Icon } from './Icon'
 import Modal from './Modal'
 import StudyHomeworkModal from './StudyHomeworkModal'
 import StudyScoreModal from './StudyScoreModal'
@@ -44,18 +44,76 @@ const MASTERY_LABEL: Record<string, string> = {
   weak: '待巩固'
 }
 
-const RATING_OPTIONS: { rating: StudyRating; label: string; hint: string }[] = [
-  { rating: 'again', label: '重来', hint: '没想起来' },
-  { rating: 'hard', label: '困难', hint: '勉强想起' },
-  { rating: 'good', label: '良好', hint: '顺利想起' },
-  { rating: 'easy', label: '简单', hint: '非常熟练' }
+const MASTERY_TONE: Record<string, string> = {
+  solid: 'mint',
+  ok: 'sun',
+  weak: 'coral'
+}
+
+const RATING_OPTIONS: { rating: StudyRating; label: string; hint: string; emoji: string }[] = [
+  { rating: 'again', label: '重来', hint: '没想起来', emoji: '🌀' },
+  { rating: 'hard', label: '困难', hint: '勉强想起', emoji: '😣' },
+  { rating: 'good', label: '良好', hint: '顺利想起', emoji: '🙂' },
+  { rating: 'easy', label: '简单', hint: '非常熟练', emoji: '⚡' }
 ]
+
+const SUBJECT_TONES: Record<string, string> = {
+  语文: 'coral',
+  数学: 'sky',
+  英语: 'lavender',
+  科学: 'mint',
+  道德与法治: 'sun',
+  历史: 'sun',
+  地理: 'mint',
+  生物: 'mint',
+  物理: 'sky',
+  化学: 'lavender',
+  信息科技: 'sky',
+  音乐: 'pink',
+  美术: 'pink',
+  体育: 'coral',
+  劳动: 'sun'
+}
+
+const TONE_FALLBACK = ['mint', 'coral', 'sky', 'sun', 'lavender', 'pink']
+
+/** 学科固定配色，自定义学科用名称散列，保证同科同色 */
+function subjectTone(subject: string): string {
+  const known = SUBJECT_TONES[subject]
+  if (known) return known
+  let hash = 0
+  for (const char of subject) hash = (hash + (char.codePointAt(0) ?? 0)) % TONE_FALLBACK.length
+  return TONE_FALLBACK[hash]
+}
 
 function dueLabel(card?: StudyKnowledgeCard): string {
   if (!card?.due) return '还没安排复习'
   const day = localDayKey(card.due)
   if (!day) return '还没安排复习'
   return day <= todayKey() ? '今天该复习' : `下次复习 ${formatCN(day)}`
+}
+
+function EmptyState({
+  emoji,
+  title,
+  hint,
+  children
+}: {
+  emoji: string
+  title: string
+  hint: string
+  children?: ReactNode
+}) {
+  return (
+    <div className="study-empty">
+      <span className="study-empty-emoji" aria-hidden="true">
+        {emoji}
+      </span>
+      <strong>{title}</strong>
+      <p>{hint}</p>
+      {children && <div className="study-empty-actions">{children}</div>}
+    </div>
+  )
 }
 
 export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
@@ -109,6 +167,11 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
   const stats = summary.subjects.filter(
     (item) => statSubject === 'all' || item.subject === statSubject
   )
+  const weekRate = week.total > 0 ? Math.round((week.done / week.total) * 100) : 0
+  const avgRate =
+    summary.overall.avgScoreRate === null
+      ? null
+      : Math.round(summary.overall.avgScoreRate * 100)
 
   const startTimer = () => {
     actions.addTimer({
@@ -183,14 +246,22 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
   }
 
   return (
-    <div className="study-page">
-      <div className="study-page-head">
-        <div>
-          <h2>
-            学习 · {activeChild.name}
-            <span className="study-stage-badge">{stageLabelOf(stage)}</span>
-          </h2>
-          <p>作业、成绩和知识点掌握，都在这里慢慢积累</p>
+    <div className={`study-page study-page--${mode}`}>
+      <header className="study-hero">
+        <span className="study-hero-glow" aria-hidden="true" />
+        <div className="study-hero-main">
+          <span className="study-hero-icon" aria-hidden="true">
+            📚
+          </span>
+          <div className="study-hero-text">
+            <div className="study-hero-title">
+              <h2>
+                学习 <span className="study-hero-name">{activeChild.name}</span>
+              </h2>
+              <span className="study-stage-badge">{stageLabelOf(stage)}</span>
+            </div>
+            <p>作业、成绩和知识点掌握，都在这里慢慢积累</p>
+          </div>
         </div>
         <div className="study-head-actions">
           <button
@@ -209,7 +280,7 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
             ⏱️ 写作业 30 分钟
           </button>
         </div>
-      </div>
+      </header>
 
       <div className="study-segmented" role="tablist" aria-label="学习分区">
         <button
@@ -217,7 +288,8 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
           className={view === 'homework' ? 'active' : ''}
           onClick={() => setView('homework')}
         >
-          作业
+          <Icon name="checkCircle" size={16} />
+          <span>作业</span>
         </button>
         {mode === 'parent' && (
           <button
@@ -225,7 +297,8 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
             className={view === 'scores' ? 'active' : ''}
             onClick={() => setView('scores')}
           >
-            成绩
+            <Icon name="medal" size={16} />
+            <span>成绩</span>
           </button>
         )}
         <button
@@ -233,52 +306,83 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
           className={view === 'stats' ? 'active' : ''}
           onClick={() => setView('stats')}
         >
-          学情
+          <Icon name="sprout" size={16} />
+          <span>学情</span>
         </button>
       </div>
 
       {view === 'homework' && (
         <section className="study-section">
           <div className="study-summary">
-            <div>
-              <b>
-                {week.done}/{week.total}
-              </b>
-              <span>本周完成</span>
+            <div className="study-stat-tile tone-mint">
+              <span className="study-stat-emoji" aria-hidden="true">
+                ✅
+              </span>
+              <div className="study-stat-body">
+                <b>
+                  {week.done}
+                  <em>/{week.total}</em>
+                </b>
+                <span>本周完成</span>
+              </div>
+              <div className="study-stat-meter" aria-hidden="true">
+                <i style={{ width: `${weekRate}%` }} />
+              </div>
             </div>
-            <div>
-              <b>
-                {summary.overall.avgScoreRate === null
-                  ? '—'
-                  : `${Math.round(summary.overall.avgScoreRate * 100)}%`}
-              </b>
-              <span>平均得分率</span>
+            <div className="study-stat-tile tone-sky">
+              <span className="study-stat-emoji" aria-hidden="true">
+                📈
+              </span>
+              <div className="study-stat-body">
+                <b>
+                  {avgRate === null ? '—' : avgRate}
+                  {avgRate !== null && <em>%</em>}
+                </b>
+                <span>平均得分率</span>
+              </div>
+              <div className="study-stat-meter" aria-hidden="true">
+                <i style={{ width: `${avgRate ?? 0}%` }} />
+              </div>
             </div>
-            <div>
-              <b>{summary.dueCount}</b>
-              <span>待复习知识点</span>
+            <div className="study-stat-tile tone-sun">
+              <span className="study-stat-emoji" aria-hidden="true">
+                🌱
+              </span>
+              <div className="study-stat-body">
+                <b>
+                  {summary.dueCount}
+                  <em>个</em>
+                </b>
+                <span>待复习知识点</span>
+              </div>
+              <span className="study-stat-note">
+                {summary.dueCount > 0 ? '今天先复习一点点' : '今天没有到期的复习'}
+              </span>
             </div>
           </div>
 
           <div className="study-filters">
-            <div className="study-chips">
-              <button
-                type="button"
-                className={`study-chip ${subjectFilter === 'all' ? 'active' : ''}`}
-                onClick={() => setSubjectFilter('all')}
-              >
-                全部学科
-              </button>
-              {subjectNames.map((name) => (
+            <div className="study-filter-row">
+              <div className="study-chips">
                 <button
-                  key={name}
                   type="button"
-                  className={`study-chip ${subjectFilter === name ? 'active' : ''}`}
-                  onClick={() => setSubjectFilter(name)}
+                  className={`study-chip ${subjectFilter === 'all' ? 'active' : ''}`}
+                  onClick={() => setSubjectFilter('all')}
                 >
-                  {subjectEmoji(name)} {name}
+                  全部学科
                 </button>
-              ))}
+                {subjectNames.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className={`study-chip ${subjectFilter === name ? 'active' : ''}`}
+                    onClick={() => setSubjectFilter(name)}
+                  >
+                    {subjectEmoji(name)} {name}
+                  </button>
+                ))}
+              </div>
+              <span className="study-filter-count">{filtered.length} 条作业</span>
             </div>
             <div className="study-chips">
               {(['all', 'assigned', 'done', 'reviewed'] as const).map((key) => (
@@ -295,32 +399,54 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
           </div>
 
           {filtered.length === 0 ? (
-            <div className="study-empty">
-              <span>📚</span>
-              <p>还没有作业记录，先记一条今天布置的作业吧</p>
-            </div>
+            <EmptyState
+              emoji="📚"
+              title="还没有作业记录"
+              hint="先记一条今天布置的作业，完成后还能让 AI 帮忙点评"
+            >
+              <button
+                type="button"
+                className="btn btn-primary small"
+                onClick={() => setHomeworkModal({ mode: 'create' })}
+              >
+                ＋ 记一条作业
+              </button>
+            </EmptyState>
           ) : (
             <ul className="study-list">
               {filtered.map((item) => {
                 const reviewInsight = data.insights.find(
                   (insight) => insight.kind === 'studyReview' && insight.refId === item.id
                 )
+                const dueToday = item.status === 'assigned' && item.dueDate === today
+                const overdue =
+                  item.status === 'assigned' && Boolean(item.dueDate) && item.dueDate! < today
                 return (
-                  <li key={item.id} className="study-card">
+                  <li
+                    key={item.id}
+                    className={`study-card study-hw-card tone-${subjectTone(item.subject)} status-${item.status}${
+                      dueToday || overdue ? ' is-due' : ''
+                    }`}
+                  >
                     <div className="study-card-main">
                       <span className="study-subject-emoji">{subjectEmoji(item.subject)}</span>
                       <div className="study-card-info">
                         <div className="study-card-title">
                           <strong>{item.title}</strong>
                           <span className={`study-status ${item.status}`}>
+                            <i aria-hidden="true" />
                             {STATUS_LABEL[item.status]}
                           </span>
+                          {dueToday && <span className="study-due-flag">今天到期</span>}
+                          {overdue && <span className="study-due-flag late">已逾期</span>}
                         </div>
                         <div className="study-card-meta">
-                          <span>{item.subject}</span>
+                          <span className="study-meta-subject">{item.subject}</span>
                           <span>{formatCN(item.date)}</span>
                           {item.dueDate && <span>截止 {formatCN(item.dueDate)}</span>}
-                          {item.teacherGrade && <span>{GRADE_LABEL[item.teacherGrade]}</span>}
+                          {item.teacherGrade && (
+                            <span className="study-grade">{GRADE_LABEL[item.teacherGrade]}</span>
+                          )}
                         </div>
                         {(item.knowledgePoints?.length ?? 0) > 0 && (
                           <div className="study-knowledge-tags">
@@ -334,6 +460,11 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                             {item.completedImages!.slice(0, 3).map((image, index) => (
                               <img key={index} src={workImageSrc(image)} alt="完成记录" />
                             ))}
+                            {item.completedImages!.length > 3 && (
+                              <span className="study-thumb-more">
+                                +{item.completedImages!.length - 3}
+                              </span>
+                            )}
                           </div>
                         )}
                       </div>
@@ -418,26 +549,41 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
             >
               ＋ 手动录入
             </button>
+            <span className="study-score-count">共 {sortedScores.length} 条成绩</span>
           </div>
           {sortedScores.length === 0 ? (
-            <div className="study-empty">
-              <span>📄</span>
-              <p>还没有成绩记录，可以手动录入或拍照识别成绩单</p>
-            </div>
+            <EmptyState
+              emoji="📄"
+              title="还没有成绩记录"
+              hint="可以手动录入，也可以拍一张成绩单让小芽自动识别"
+            >
+              <button
+                type="button"
+                className="btn btn-secondary small"
+                onClick={() => setImportOpen(true)}
+              >
+                📷 拍成绩单导入
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost small"
+                onClick={() => setScoreModal({})}
+              >
+                手动录入
+              </button>
+            </EmptyState>
           ) : (
             <ul className="study-list">
-              {sortedScores.map((item) => (
-                <li key={item.id} className="study-card">
-                  <div className="study-card-main">
+              {sortedScores.map((item) => {
+                const rate = Math.round(scoreRate(item) * 100)
+                const level = masteryLevel(scoreRate(item))
+                return (
+                  <li key={item.id} className={`study-card study-score-card tone-${subjectTone(item.subject)}`}>
                     <span className="study-subject-emoji">{subjectEmoji(item.subject)}</span>
                     <div className="study-card-info">
                       <div className="study-card-title">
-                        <strong>
-                          {item.examName} · {item.subject}
-                        </strong>
-                        <span className={`study-rate ${masteryLevel(scoreRate(item))}`}>
-                          {Math.round(scoreRate(item) * 100)}%
-                        </span>
+                        <strong>{item.examName}</strong>
+                        <span className="study-score-tag">{item.subject}</span>
                       </div>
                       <div className="study-card-meta">
                         <span>
@@ -460,25 +606,35 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                       )}
                       {item.note && <p className="study-note">{item.note}</p>}
                     </div>
-                  </div>
-                  <div className="study-card-actions">
-                    <button
-                      type="button"
-                      className="btn btn-ghost small"
-                      onClick={() => setScoreModal({ item })}
-                    >
-                      编辑
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost small danger"
-                      onClick={() => removeScore(item)}
-                    >
-                      删除
-                    </button>
-                  </div>
-                </li>
-              ))}
+                    <div className="study-score-side">
+                      <span
+                        className="study-rate-ring"
+                        style={{ '--rate': `${rate}%` } as CSSProperties}
+                      >
+                        <b>{rate}</b>
+                        <em>%</em>
+                      </span>
+                      <span className={`study-rate ${level}`}>{MASTERY_LABEL[level]}</span>
+                    </div>
+                    <div className="study-card-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        onClick={() => setScoreModal({ item })}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost small danger"
+                        onClick={() => removeScore(item)}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
             </ul>
           )}
         </section>
@@ -487,104 +643,121 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
       {view === 'stats' && (
         <section className="study-section">
           <div className="study-filters">
-            <div className="study-chips">
-              <button
-                type="button"
-                className={`study-chip ${statSubject === 'all' ? 'active' : ''}`}
-                onClick={() => setStatSubject('all')}
-              >
-                全部学科
-              </button>
-              {summary.subjects.map((item) => (
+            <div className="study-filter-row">
+              <div className="study-chips">
                 <button
-                  key={item.subject}
                   type="button"
-                  className={`study-chip ${statSubject === item.subject ? 'active' : ''}`}
-                  onClick={() => setStatSubject(item.subject)}
+                  className={`study-chip ${statSubject === 'all' ? 'active' : ''}`}
+                  onClick={() => setStatSubject('all')}
                 >
-                  {subjectEmoji(item.subject)} {item.subject}
+                  全部学科
                 </button>
-              ))}
+                {summary.subjects.map((item) => (
+                  <button
+                    key={item.subject}
+                    type="button"
+                    className={`study-chip ${statSubject === item.subject ? 'active' : ''}`}
+                    onClick={() => setStatSubject(item.subject)}
+                  >
+                    {subjectEmoji(item.subject)} {item.subject}
+                  </button>
+                ))}
+              </div>
+              <span className="study-filter-count">{stats.length} 个学科</span>
             </div>
           </div>
 
           {stats.length === 0 ? (
-            <div className="study-empty">
-              <span>🌱</span>
-              <p>记录作业和成绩后，这里会自动生成本地学情统计</p>
-            </div>
+            <EmptyState
+              emoji="🌱"
+              title="学情还是空的"
+              hint="记录作业和成绩后，这里会自动生成本地学情统计"
+            >
+              <button
+                type="button"
+                className="btn btn-secondary small"
+                onClick={() => setHomeworkModal({ mode: 'create' })}
+              >
+                ＋ 记一条作业
+              </button>
+            </EmptyState>
           ) : (
             <div className="study-stats">
-              {stats.map((item) => (
-                <article key={item.subject} className="study-stat-card">
-                  <header>
-                    <strong>
-                      {subjectEmoji(item.subject)} {item.subject}
-                    </strong>
-                    <span>
-                      完成率 {Math.round(item.completionRate * 100)}%
-                      {item.avgScoreRate !== null
-                        ? ` · 平均得分率 ${Math.round(item.avgScoreRate * 100)}%`
-                        : ''}
-                    </span>
-                  </header>
-                  <div className="study-progress">
-                    <span style={{ width: `${Math.round(item.completionRate * 100)}%` }} />
-                  </div>
-                  <div className="study-stat-meta">
-                    <span>
-                      作业 {item.done}/{item.assigned}
-                    </span>
-                    <span>
-                      成绩趋势{' '}
-                      {item.trend === 'up' ? '↑ 上升' : item.trend === 'down' ? '↓ 回落' : '— 持平'}
-                    </span>
-                  </div>
-                  {item.knowledge.length > 0 ? (
-                    <ul className="study-knowledge-list">
-                      {item.knowledge.map((point) => {
-                        const card = cards.find(
-                          (entry) => entry.subject === item.subject && entry.name === point.name
-                        )
-                        const level = masteryLevel(point.mastery)
-                        return (
-                          <li key={point.name}>
-                            <div className="study-knowledge-head">
-                              <span>{point.name}</span>
-                              <em className={level}>{MASTERY_LABEL[level]}</em>
-                            </div>
-                            <div className={`study-mastery ${level}`}>
-                              <span style={{ width: `${Math.round(point.mastery * 100)}%` }} />
-                            </div>
-                            <div className="study-knowledge-meta">
-                              <span>{dueLabel(card)}</span>
-                              <span>{point.reps > 0 ? `复习 ${point.reps} 次` : '暂无复习记录'}</span>
-                              <button
-                                type="button"
-                                className="study-review-entry"
-                                onClick={() =>
-                                  setReviewTarget({
-                                    subject: item.subject,
-                                    name: point.name,
-                                    card
-                                  })
-                                }
-                              >
-                                复习
-                              </button>
-                            </div>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  ) : (
-                    <p className="study-note">还没有知识点，完成作业时添加就会出现在这里</p>
-                  )}
-                </article>
-              ))}
+              {stats.map((item) => {
+                const tone = subjectTone(item.subject)
+                const completion = Math.round(item.completionRate * 100)
+                const avg = item.avgScoreRate === null ? null : Math.round(item.avgScoreRate * 100)
+                return (
+                  <article key={item.subject} className={`study-stat-card tone-${tone}`}>
+                    <header className="study-stat-head">
+                      <span className="study-stat-emoji">{subjectEmoji(item.subject)}</span>
+                      <div className="study-stat-head-text">
+                        <strong>{item.subject}</strong>
+                        <span>
+                          作业 {item.done}/{item.assigned}
+                          {avg !== null ? ` · 平均 ${avg}%` : ''}
+                        </span>
+                      </div>
+                      <span className={`study-stat-trend ${item.trend}`}>
+                        {item.trend === 'up' ? '↑ 上升' : item.trend === 'down' ? '↓ 回落' : '— 持平'}
+                      </span>
+                    </header>
+                    <div className="study-progress-row">
+                      <div className="study-progress">
+                        <span style={{ width: `${completion}%` }} />
+                      </div>
+                      <em>完成率 {completion}%</em>
+                    </div>
+                    {item.knowledge.length > 0 ? (
+                      <ul className="study-knowledge-list">
+                        {item.knowledge.map((point) => {
+                          const card = cards.find(
+                            (entry) => entry.subject === item.subject && entry.name === point.name
+                          )
+                          const level = masteryLevel(point.mastery)
+                          return (
+                            <li key={point.name} className="study-knowledge-item">
+                              <div className="study-knowledge-head">
+                                <span>{point.name}</span>
+                                <em className={`study-mastery-tag tone-${MASTERY_TONE[level]}`}>
+                                  {MASTERY_LABEL[level]}
+                                </em>
+                              </div>
+                              <div className={`study-mastery ${level}`}>
+                                <span style={{ width: `${Math.round(point.mastery * 100)}%` }} />
+                              </div>
+                              <div className="study-knowledge-meta">
+                                <span>{dueLabel(card)}</span>
+                                <span>{point.reps > 0 ? `复习 ${point.reps} 次` : '暂无复习记录'}</span>
+                                <button
+                                  type="button"
+                                  className="study-review-entry"
+                                  onClick={() =>
+                                    setReviewTarget({
+                                      subject: item.subject,
+                                      name: point.name,
+                                      card
+                                    })
+                                  }
+                                >
+                                  ↻ 复习
+                                </button>
+                              </div>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    ) : (
+                      <p className="study-note">还没有知识点，完成作业时添加就会出现在这里</p>
+                    )}
+                  </article>
+                )
+              })}
             </div>
           )}
-          <p className="study-privacy">学情统计完全在本机计算，不会上传到任何服务器。</p>
+          <p className="study-privacy">
+            <span aria-hidden="true">🔒</span> 学情统计完全在本机计算，不会上传到任何服务器。
+          </p>
         </section>
       )}
 
@@ -613,7 +786,13 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
         />
       )}
       {reviewDetail && (
-        <Modal title="作业点评" onClose={() => setReviewDetail(null)}>
+        <Modal
+          title="作业点评"
+          subtitle={reviewDetail.title}
+          icon="✨"
+          variant="study"
+          onClose={() => setReviewDetail(null)}
+        >
           <div className="study-review">
             {(() => {
               const insight = data.insights.find(
@@ -629,41 +808,74 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                   }
                 | undefined
               if (!review) return <p>点评内容还在整理中</p>
+              const stars = Math.max(0, Math.min(5, Math.round(review.score ?? 0)))
               return (
                 <>
-                  {review.score && <p className="study-review-score">完成度 {review.score} / 5</p>}
+                  {review.score && (
+                    <div className="study-review-hero">
+                      <div className="study-review-scorebox">
+                        <b>{review.score}</b>
+                        <em>/ 5</em>
+                      </div>
+                      <div className="study-review-hero-text">
+                        <strong>完成度</strong>
+                        <div
+                          className="study-review-stars"
+                          aria-label={`${stars} 星`}
+                        >
+                          {[1, 2, 3, 4, 5].map((index) => (
+                            <span key={index} className={index <= stars ? 'on' : ''}>
+                              ★
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <span className="study-review-emoji" aria-hidden="true">
+                        🌟
+                      </span>
+                    </div>
+                  )}
                   {(review.strengths ?? []).length > 0 && (
-                    <div>
-                      <h4>做得好的地方</h4>
+                    <section className="study-review-block tone-mint">
+                      <h4>
+                        <span aria-hidden="true">👍</span>做得好的地方
+                      </h4>
                       <ul>
                         {review.strengths!.map((text) => (
                           <li key={text}>{text}</li>
                         ))}
                       </ul>
-                    </div>
+                    </section>
                   )}
                   {(review.mistakes ?? []).length > 0 && (
-                    <div>
-                      <h4>可以改进</h4>
+                    <section className="study-review-block tone-sun">
+                      <h4>
+                        <span aria-hidden="true">🔍</span>可以改进
+                      </h4>
                       <ul>
                         {review.mistakes!.map((text) => (
                           <li key={text}>{text}</li>
                         ))}
                       </ul>
-                    </div>
+                    </section>
                   )}
                   {(review.tips ?? []).length > 0 && (
-                    <div>
-                      <h4>下次试试</h4>
+                    <section className="study-review-block tone-sky">
+                      <h4>
+                        <span aria-hidden="true">💡</span>下次试试
+                      </h4>
                       <ul>
                         {review.tips!.map((text) => (
                           <li key={text}>{text}</li>
                         ))}
                       </ul>
-                    </div>
+                    </section>
                   )}
                   {review.encouragement && (
-                    <p className="study-review-cheer">🌱 {review.encouragement}</p>
+                    <p className="study-review-cheer">
+                      <span aria-hidden="true">🌱</span>
+                      {review.encouragement}
+                    </p>
                   )}
                 </>
               )
@@ -672,11 +884,17 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
         </Modal>
       )}
       {reviewTarget && (
-        <Modal title="复习知识点" onClose={() => setReviewTarget(null)}>
+        <Modal
+          title="复习知识点"
+          subtitle="回想一遍，再选刚才的感觉"
+          icon="🌱"
+          variant="study"
+          onClose={() => setReviewTarget(null)}
+        >
           <div className="study-review-point">
-            <div className="study-complete-head">
+            <div className="study-review-point-head">
               <span className="study-subject-emoji">{subjectEmoji(reviewTarget.subject)}</span>
-              <div>
+              <div className="study-review-point-text">
                 <strong>{reviewTarget.name}</strong>
                 <span>
                   {reviewTarget.subject}
@@ -684,7 +902,7 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                 </span>
               </div>
             </div>
-            <p className="form-hint">
+            <p className="study-rating-tip">
               先在心里回想一遍这个知识点，再选择刚才的感觉，小芽会据此安排下次复习。
             </p>
             <div className="study-rating-grid">
@@ -692,9 +910,10 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                 <button
                   key={option.rating}
                   type="button"
-                  className="study-rating-btn"
+                  className={`study-rating-btn rating-${option.rating}`}
                   onClick={() => reviewKnowledge(reviewTarget, option.rating)}
                 >
+                  <em aria-hidden="true">{option.emoji}</em>
                   <b>{option.label}</b>
                   <span>{option.hint}</span>
                 </button>

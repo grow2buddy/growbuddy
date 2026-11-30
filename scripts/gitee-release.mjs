@@ -206,6 +206,12 @@ async function buildArtifacts() {
   copyFileSync(go2rtcSrc, go2rtcOut)
   files.push({ file: go2rtcOut, role: 'go2rtc 摄像头组件' })
 
+  const ffmpegSrc = join(ROOT, 'resources', 'ffmpeg', 'ffmpeg.exe')
+  if (!existsSync(ffmpegSrc)) fail('找不到 resources/ffmpeg/ffmpeg.exe，请先运行 npm run fetch:ffmpeg')
+  const ffmpegOut = join(ROOT, 'release', 'ffmpeg-win-x64.exe')
+  copyFileSync(ffmpegSrc, ffmpegOut)
+  files.push({ file: ffmpegOut, role: 'ffmpeg 视频组件' })
+
   const petsOut = join(ROOT, 'release', 'pets-models.zip')
   zipDirectory(join(ROOT, 'src', 'renderer', 'public', 'pets'), petsOut)
   files.push({ file: petsOut, role: '养成物 3D 模型' })
@@ -223,6 +229,7 @@ async function buildArtifacts() {
   const apkMeta = files.find((item) => item.name === 'GrowBuddyMobile.apk')
   const adbMeta = files.find((item) => item.name === 'adb-win-x64.zip')
   const go2rtcMeta = files.find((item) => item.name === 'go2rtc-win-x64.exe')
+  const ffmpegMeta = files.find((item) => item.name === 'ffmpeg-win-x64.exe')
   const petsMeta = files.find((item) => item.name === 'pets-models.zip')
   const manifest = {
     appVersion: VERSION,
@@ -244,6 +251,11 @@ async function buildArtifacts() {
         file: 'go2rtc-win-x64.exe',
         size: go2rtcMeta.size,
         sha256: await sha256File(go2rtcMeta.file)
+      },
+      ffmpeg: {
+        file: 'ffmpeg-win-x64.exe',
+        size: ffmpegMeta.size,
+        sha256: await sha256File(ffmpegMeta.file)
       },
       pets: {
         file: 'pets-models.zip',
@@ -270,7 +282,7 @@ function buildReleaseBody(files) {
   for (const item of files) {
     lines.push(`- \`${item.name}\`（${formatSize(item.size)}）：${item.role}`)
   }
-  lines.push('', '> 桌面端会按需下载 APK、adb、go2rtc 与 3D 模型到本地缓存，之后离线可用。')
+  lines.push('', '> 桌面端会按需下载 APK、adb、go2rtc、ffmpeg 与 3D 模型到本地缓存，之后离线可用。')
   return lines.join('\n')
 }
 
