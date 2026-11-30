@@ -80,7 +80,7 @@
 ## 撤销与数据
 
 - 在商店的兑换记录中**撤销**某次养成物兑换时，对应的养成物会一并删除。
-- 养成数据随应用数据一起保存：桌面端写入 SQLite 的 `pets` 表，浏览器 / 预览模式写入 localStorage，两者都随 `AppData.pets` 持久化（数据版本 `schemaVersion 22`）。
+- 养成数据随应用数据一起保存：桌面端写入 SQLite 的 `pets` 表，浏览器 / 预览模式写入 localStorage，两者都随 `AppData.pets` 持久化（数据版本 `schemaVersion 23`）。
 - 切换孩子时只显示当前孩子的养成物，各孩子互不影响。
 
 ## 模型资源与许可

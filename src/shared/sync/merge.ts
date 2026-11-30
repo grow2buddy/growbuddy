@@ -24,7 +24,8 @@ function defaultParts(): SyncParts {
     ledger: { entries: [], allowances: [] },
     awards: [],
     redemptions: [],
-    medalAdjustments: []
+    medalAdjustments: [],
+    timers: []
   }
 }
 
@@ -82,7 +83,8 @@ export function applyParts(
     ...(next.ledger ? { ledger: next.ledger } : {}),
     ...(next.awards ? { awards: next.awards } : {}),
     ...(next.redemptions ? { redemptions: next.redemptions } : {}),
-    ...(next.medalAdjustments ? { medalAdjustments: next.medalAdjustments } : {})
+    ...(next.medalAdjustments ? { medalAdjustments: next.medalAdjustments } : {}),
+    ...(next.timers ? { timers: next.timers } : {})
   }
   return pending.reduce(replayOp, merged)
 }

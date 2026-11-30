@@ -13,7 +13,8 @@ import type {
   MobileOpResult,
   RedeemSettings,
   Redemption,
-  Reward
+  Reward,
+  Timer
 } from '../types'
 import type { EpicSettings } from '../epic'
 
@@ -24,6 +25,7 @@ export type SyncPartName =
   | 'awards'
   | 'redemptions'
   | 'medalAdjustments'
+  | 'timers'
 
 export const SYNC_PART_NAMES: SyncPartName[] = [
   'meta',
@@ -31,7 +33,8 @@ export const SYNC_PART_NAMES: SyncPartName[] = [
   'ledger',
   'awards',
   'redemptions',
-  'medalAdjustments'
+  'medalAdjustments',
+  'timers'
 ]
 
 export interface SyncSettings {
@@ -63,6 +66,7 @@ export interface SyncParts {
   awards: BadgeAward[]
   redemptions: Redemption[]
   medalAdjustments: MedalAdjustment[]
+  timers: Timer[]
 }
 
 export type SyncPartPayload = SyncParts[SyncPartName]

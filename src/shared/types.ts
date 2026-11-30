@@ -1,4 +1,5 @@
 import type { ChildStage, EpicEnrollment, EpicSettings, EpicStageRecord } from './epic'
+import type { StudyHomework, StudyKnowledgeCard, StudyScore } from './study'
 import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from './sync/types'
 
 export type Category = 'reading' | 'sport' | 'habit' | 'chores' | 'talent' | 'create'
@@ -916,6 +917,7 @@ export type InsightKind =
   | 'homeworkReview'
   | 'schoolReminder'
   | 'deskCheck'
+  | 'studyReview'
 
 /** AI 生成的洞察、总结、建议与评价 */
 export interface Insight {
@@ -1158,6 +1160,12 @@ export interface AppData {
   growthMeasurements?: GrowthMeasurement[]
   /** 成长档案：手工成长瞬间 */
   growthMoments?: GrowthMoment[]
+  /** 作业与学习：作业记录 */
+  studyHomework?: StudyHomework[]
+  /** 作业与学习：成绩记录 */
+  studyScores?: StudyScore[]
+  /** 作业与学习：知识点记忆卡片 */
+  studyKnowledge?: StudyKnowledgeCard[]
   /** 养成物：孩子领养的宠物与植物 */
   pets?: Pet[]
   settings: Settings

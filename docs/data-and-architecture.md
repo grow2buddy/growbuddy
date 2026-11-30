@@ -57,7 +57,7 @@ renderer store
 
 ## 数据库表
 
-共 28 张表（`src/shared/db/schema.ts`）：
+共 31 张表（`src/shared/db/schema.ts`）：
 
 | 分类 | 表 |
 | --- | --- |
@@ -72,6 +72,7 @@ renderer store
 | 史诗 | `epic_enrollments`、`epic_stage_records` |
 | 录屏 | `recordings` |
 | 成长档案 | `growth_metrics`、`growth_measurements`、`growth_moments` |
+| 作业与学习 | `study_homework`、`study_scores`、`study_knowledge` |
 | 智能助手 | `memories`、`assistant_tasks`、`task_runs`、`insights` |
 
 `recordings` 保存录屏元信息：`id`、`childId`、来源 `kind`（`work` / `checkin` / `epic` / `free`）与可选的 `activityId` / `epicId` / `stageId`、`title`、`path`（文件名）、`thumb`、`durationSec`、`size`、`mime`、`date`、`at`、`by`、`shared` / `sharedAt`；视频与封面本体存放在 `recordings/` 目录，数据库只记录文件名。
@@ -88,7 +89,7 @@ renderer store
 | --- | --- |
 | 主数据库 | `%APPDATA%\GrowBuddy\growup.db` |
 | 旧版数据 | `%APPDATA%\GrowBuddy\data.json`（首次启动导入后备份） |
-| 作品图片 | `%APPDATA%\GrowBuddy\works\`（含成长档案照片） |
+| 作品图片 | `%APPDATA%\GrowBuddy\works\`（含成长档案、作业与成绩照片） |
 | 录屏视频与封面 | `%APPDATA%\GrowBuddy\recordings\` |
 | 米家登录凭证 | `%APPDATA%\GrowBuddy\mi-auth.json`（仅本机） |
 | 模型配置与加密 API Key | `%APPDATA%\GrowBuddy\ai-providers.json`（仅本机） |

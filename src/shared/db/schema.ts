@@ -428,6 +428,89 @@ export const COLLECTIONS: CollectionSpec[] = [
       jsonColumns: ['tags', 'images'],
       boolColumns: []
     }
+  },
+  {
+    key: 'studyHomework',
+    spec: {
+      name: 'study_homework',
+      columns: [
+        'id',
+        'childId',
+        'stage',
+        'subject',
+        'title',
+        'content',
+        'assignedImages',
+        'date',
+        'dueDate',
+        'status',
+        'completedAt',
+        'completedNote',
+        'completedImages',
+        'teacherImages',
+        'teacherNote',
+        'teacherGrade',
+        'knowledgePoints',
+        'at',
+        'by',
+        'createdAt',
+        'updatedAt'
+      ],
+      jsonColumns: ['assignedImages', 'completedImages', 'teacherImages', 'knowledgePoints'],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'studyScores',
+    spec: {
+      name: 'study_scores',
+      columns: [
+        'id',
+        'childId',
+        'stage',
+        'subject',
+        'examName',
+        'date',
+        'score',
+        'fullScore',
+        'rank',
+        'classSize',
+        'images',
+        'knowledgePoints',
+        'note',
+        'at',
+        'by',
+        'createdAt',
+        'updatedAt'
+      ],
+      jsonColumns: ['images', 'knowledgePoints'],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'studyKnowledge',
+    spec: {
+      name: 'study_knowledge',
+      columns: [
+        'id',
+        'childId',
+        'subject',
+        'name',
+        'due',
+        'stability',
+        'difficulty',
+        'elapsedDays',
+        'scheduledDays',
+        'reps',
+        'lapses',
+        'state',
+        'lastReview',
+        'createdAt',
+        'updatedAt'
+      ],
+      jsonColumns: [],
+      boolColumns: []
+    }
   }
 ]
 
@@ -554,6 +637,25 @@ export const SCHEMA_STATEMENTS: string[] = [
     "content" TEXT, "date" TEXT, "at" TEXT, "by" TEXT, "emoji" TEXT, "tags" TEXT,
     "images" TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS "study_homework" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "stage" TEXT, "subject" TEXT, "title" TEXT,
+    "content" TEXT, "assignedImages" TEXT, "date" TEXT, "dueDate" TEXT, "status" TEXT,
+    "completedAt" TEXT, "completedNote" TEXT, "completedImages" TEXT, "teacherImages" TEXT,
+    "teacherNote" TEXT, "teacherGrade" TEXT, "knowledgePoints" TEXT, "at" TEXT, "by" TEXT,
+    "createdAt" TEXT, "updatedAt" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "study_scores" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "stage" TEXT, "subject" TEXT, "examName" TEXT,
+    "date" TEXT, "score" REAL, "fullScore" REAL, "rank" INTEGER, "classSize" INTEGER,
+    "images" TEXT, "knowledgePoints" TEXT, "note" TEXT, "at" TEXT, "by" TEXT,
+    "createdAt" TEXT, "updatedAt" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "study_knowledge" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "subject" TEXT, "name" TEXT, "due" TEXT,
+    "stability" REAL, "difficulty" REAL, "elapsedDays" INTEGER, "scheduledDays" INTEGER,
+    "reps" INTEGER, "lapses" INTEGER, "state" INTEGER, "lastReview" TEXT,
+    "createdAt" TEXT, "updatedAt" TEXT
+  )`,
   `CREATE TABLE IF NOT EXISTS "token_usage" (
     "id" TEXT PRIMARY KEY, "at" TEXT, "providerId" TEXT, "model" TEXT,
     "inputTokens" INTEGER, "outputTokens" INTEGER, "totalTokens" INTEGER
@@ -575,6 +677,12 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS "idx_insights_child_date" ON "insights" ("childId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_growth_measurements_child_metric_date" ON "growth_measurements" ("childId", "metricId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_growth_moments_child_date" ON "growth_moments" ("childId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_study_homework_child_date" ON "study_homework" ("childId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_study_homework_child_subject" ON "study_homework" ("childId", "subject")`,
+  `CREATE INDEX IF NOT EXISTS "idx_study_scores_child_date" ON "study_scores" ("childId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_study_scores_child_subject" ON "study_scores" ("childId", "subject")`,
+  `CREATE INDEX IF NOT EXISTS "idx_study_knowledge_child_subject" ON "study_knowledge" ("childId", "subject")`,
+  `CREATE INDEX IF NOT EXISTS "idx_study_knowledge_child_due" ON "study_knowledge" ("childId", "due")`,
   `CREATE INDEX IF NOT EXISTS "idx_token_usage_at" ON "token_usage" ("at")`
 ]
 
@@ -628,4 +736,5 @@ export async function ensureSchema(driver: SqlDriver): Promise<void> {
   await ensureColumn(driver, 'redemptions', 'playsUsed', 'INTEGER')
   // v22：养成物兑换记录关联种类 id；pets 为新表，由 CREATE TABLE IF NOT EXISTS 自动建立
   await ensureColumn(driver, 'redemptions', 'speciesId', 'TEXT')
+  // v23：作业与学习（新表由 CREATE TABLE IF NOT EXISTS 建立）
 }

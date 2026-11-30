@@ -16,6 +16,9 @@ import type {
   TimerPreset,
   WorkImage
 } from '@shared/types'
+import type { ChildStage } from '@shared/epic'
+import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '@shared/study'
+import { normalizeKnowledgePoints } from '@shared/study'
 import { normalizeRecording } from '@shared/recordings'
 import { deviceEmoji, rewardCategoryOf } from './constants'
 import { todayKey } from './date'
@@ -559,7 +562,11 @@ function normalizeInsights(input: unknown): AppData['insights'] {
     'parentSuggestion',
     'workReview',
     'encouragement',
-    'taskPlan'
+    'taskPlan',
+    'homeworkReview',
+    'schoolReminder',
+    'deskCheck',
+    'studyReview'
   ])
   for (const item of input) {
     if (!item || typeof item !== 'object') continue
@@ -756,6 +763,175 @@ function normalizePets(input: unknown): Pet[] {
   return pets
 }
 
+const STUDY_STAGES = new Set<ChildStage>(['lower', 'middle', 'upper', 'junior'])
+const STUDY_HOMEWORK_STATUS = new Set(['assigned', 'done', 'reviewed'])
+const STUDY_TEACHER_GRADES = new Set(['excellent', 'good', 'pass', 'improve'])
+
+function studyDate(value: unknown): string | undefined {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined
+}
+
+function normalizeStudyHomework(
+  input: unknown,
+  stageOf: (childId: string) => ChildStage
+): StudyHomework[] {
+  if (!Array.isArray(input)) return []
+  const items: StudyHomework[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<StudyHomework>
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.childId !== 'string' ||
+      typeof raw.date !== 'string' ||
+      typeof raw.updatedAt !== 'string'
+    ) {
+      continue
+    }
+    const subject = typeof raw.subject === 'string' ? raw.subject.trim().slice(0, 12) : ''
+    if (!subject) continue
+    const at = typeof raw.at === 'string' ? raw.at : raw.updatedAt
+    const createdAt = typeof raw.createdAt === 'string' ? raw.createdAt : at
+    const status = STUDY_HOMEWORK_STATUS.has(String(raw.status))
+      ? (raw.status as StudyHomework['status'])
+      : 'assigned'
+    const completedAt =
+      status === 'assigned'
+        ? undefined
+        : typeof raw.completedAt === 'string' && raw.completedAt
+          ? raw.completedAt
+          : at
+    items.push({
+      id: raw.id,
+      childId: raw.childId,
+      stage: STUDY_STAGES.has(raw.stage as ChildStage)
+        ? (raw.stage as ChildStage)
+        : stageOf(raw.childId),
+      subject,
+      title: typeof raw.title === 'string' ? raw.title.trim().slice(0, 40) : '',
+      content: typeof raw.content === 'string' ? raw.content.slice(0, 2000) : undefined,
+      assignedImages: normalizeWorkImages(raw.assignedImages, 3),
+      date: raw.date,
+      dueDate: studyDate(raw.dueDate),
+      status,
+      completedAt,
+      completedNote:
+        typeof raw.completedNote === 'string' ? raw.completedNote.slice(0, 500) : undefined,
+      completedImages: normalizeWorkImages(raw.completedImages, 3),
+      teacherImages: normalizeWorkImages(raw.teacherImages, 3),
+      teacherNote:
+        typeof raw.teacherNote === 'string' ? raw.teacherNote.slice(0, 500) : undefined,
+      teacherGrade: STUDY_TEACHER_GRADES.has(String(raw.teacherGrade))
+        ? (raw.teacherGrade as StudyHomework['teacherGrade'])
+        : undefined,
+      knowledgePoints: normalizeKnowledgePoints(raw.knowledgePoints),
+      at,
+      by: raw.by === 'parent' ? 'parent' : 'child',
+      createdAt,
+      updatedAt: raw.updatedAt
+    })
+  }
+  return items
+}
+
+function normalizeStudyScores(
+  input: unknown,
+  stageOf: (childId: string) => ChildStage
+): StudyScore[] {
+  if (!Array.isArray(input)) return []
+  const items: StudyScore[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<StudyScore>
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.childId !== 'string' ||
+      typeof raw.date !== 'string' ||
+      typeof raw.updatedAt !== 'string'
+    ) {
+      continue
+    }
+    const subject = typeof raw.subject === 'string' ? raw.subject.trim().slice(0, 12) : ''
+    const examName = typeof raw.examName === 'string' ? raw.examName.trim().slice(0, 40) : ''
+    if (!subject || !examName) continue
+    const score = Math.round(Number(raw.score))
+    const fullScore = Math.round(Number(raw.fullScore))
+    if (
+      !Number.isFinite(score) ||
+      !Number.isFinite(fullScore) ||
+      fullScore <= 0 ||
+      fullScore > 1000 ||
+      score < 0 ||
+      score > fullScore
+    ) {
+      continue
+    }
+    const at = typeof raw.at === 'string' ? raw.at : raw.updatedAt
+    const rank = Math.round(Number(raw.rank))
+    const classSize = Math.round(Number(raw.classSize))
+    items.push({
+      id: raw.id,
+      childId: raw.childId,
+      stage: STUDY_STAGES.has(raw.stage as ChildStage)
+        ? (raw.stage as ChildStage)
+        : stageOf(raw.childId),
+      subject,
+      examName,
+      date: raw.date,
+      score,
+      fullScore,
+      rank: Number.isFinite(rank) && rank > 0 ? rank : undefined,
+      classSize: Number.isFinite(classSize) && classSize > 0 ? classSize : undefined,
+      images: normalizeWorkImages(raw.images, 3),
+      knowledgePoints: normalizeKnowledgePoints(raw.knowledgePoints),
+      note: typeof raw.note === 'string' ? raw.note.slice(0, 200) : undefined,
+      at,
+      by: raw.by === 'parent' ? 'parent' : 'child',
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : at,
+      updatedAt: raw.updatedAt
+    })
+  }
+  return items
+}
+
+function normalizeStudyKnowledge(input: unknown): StudyKnowledgeCard[] {
+  if (!Array.isArray(input)) return []
+  const items: StudyKnowledgeCard[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<StudyKnowledgeCard>
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.childId !== 'string' ||
+      typeof raw.subject !== 'string' ||
+      typeof raw.name !== 'string' ||
+      typeof raw.due !== 'string'
+    ) {
+      continue
+    }
+    const state = Math.floor(Number(raw.state))
+    const updatedAt = typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString()
+    items.push({
+      id: raw.id,
+      childId: raw.childId,
+      subject: raw.subject,
+      name: raw.name,
+      due: raw.due,
+      stability: Math.max(0, Number(raw.stability) || 0),
+      difficulty: Math.max(0, Number(raw.difficulty) || 0),
+      elapsedDays: Math.max(0, Math.floor(Number(raw.elapsedDays) || 0)),
+      scheduledDays: Math.max(0, Math.floor(Number(raw.scheduledDays) || 0)),
+      reps: Math.max(0, Math.floor(Number(raw.reps) || 0)),
+      lapses: Math.max(0, Math.floor(Number(raw.lapses) || 0)),
+      state: state >= 0 && state <= 3 ? state : 0,
+      lastReview: typeof raw.lastReview === 'string' ? raw.lastReview : updatedAt,
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : updatedAt,
+      updatedAt
+    })
+  }
+  return items
+}
+
 export function normalizeData(input: AppData): AppData {  const version = input.schemaVersion ?? 0
   // 旧数据（schemaVersion < 3）只有行为型项目，补上作品型默认模板，历史记录原样保留
   const legacyWork = version < 3
@@ -767,6 +943,12 @@ export function normalizeData(input: AppData): AppData {  const version = input.
   const legacyLedger = version < 10
   // schemaVersion < 11 冰淇淋默认成本从 1 枚调整为 2 枚
   const legacyIceCream = version < 11
+  // schemaVersion < 23 还没有作业与学习，补内置「写作业」打卡项目
+  const legacyStudy = version < 23
+  const stageOf = (childId: string): ChildStage => {
+    const child = (input.children ?? []).find((item) => item.id === childId)
+    return child?.stage && STUDY_STAGES.has(child.stage) ? child.stage : 'lower'
+  }
   const activities: Activity[] = (input.activities ?? []).map((activity) => {
     const type = activity.type ?? 'behavior'
     const required = Boolean(activity.required)
@@ -804,6 +986,18 @@ export function normalizeData(input: AppData): AppData {  const version = input.
       if (!activities.some((activity) => activity.id === template.id)) {
         activities.push({ ...template })
       }
+    }
+  }
+  if (legacyStudy) {
+    if (!activities.some((activity) => activity.id === 'act_homework')) {
+      activities.push({
+        id: 'act_homework',
+        name: '写作业',
+        emoji: '✍️',
+        category: 'habit',
+        type: 'behavior',
+        weeklyGoal: 5
+      })
     }
   }
 
@@ -857,7 +1051,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
 
   const data: AppData = {
     ...input,
-    schemaVersion: 22,
+    schemaVersion: 23,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -985,6 +1179,9 @@ export function normalizeData(input: AppData): AppData {  const version = input.
     growthMetrics: normalizeGrowthMetrics(input.growthMetrics),
     growthMeasurements: normalizeGrowthMeasurements(input.growthMeasurements),
     growthMoments: normalizeGrowthMoments(input.growthMoments),
+    studyHomework: normalizeStudyHomework(input.studyHomework, stageOf),
+    studyScores: normalizeStudyScores(input.studyScores, stageOf),
+    studyKnowledge: normalizeStudyKnowledge(input.studyKnowledge),
     pets: normalizePets(input.pets),
     settings: {
       parentPin: input.settings?.parentPin ?? DEFAULT_SETTINGS.parentPin,

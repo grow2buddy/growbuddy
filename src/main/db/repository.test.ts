@@ -261,6 +261,65 @@ function makeData(): AppData {
         emoji: '👟'
       }
     ],
+    studyHomework: [
+      {
+        id: 'hw1',
+        childId: 'c1',
+        stage: 'lower',
+        subject: '数学',
+        title: '口算第 12 页',
+        content: '完成 1–20 题',
+        date: '2026-01-05',
+        status: 'done',
+        completedAt: '2026-01-05T19:00:00.000Z',
+        completedImages: [
+          { path: 'hw1.jpg', width: 400, height: 300, size: 2048, mime: 'image/jpeg' }
+        ],
+        knowledgePoints: ['两位数进位'],
+        at: '2026-01-05T18:00:00.000Z',
+        by: 'child',
+        createdAt: '2026-01-05T18:00:00.000Z',
+        updatedAt: '2026-01-05T19:00:00.000Z'
+      }
+    ],
+    studyScores: [
+      {
+        id: 'sc1',
+        childId: 'c1',
+        stage: 'lower',
+        subject: '语文',
+        examName: '期中考试',
+        date: '2026-01-05',
+        score: 92,
+        fullScore: 100,
+        rank: 3,
+        classSize: 42,
+        knowledgePoints: ['阅读理解'],
+        at: '2026-01-05T20:00:00.000Z',
+        by: 'parent',
+        createdAt: '2026-01-05T20:00:00.000Z',
+        updatedAt: '2026-01-05T20:00:00.000Z'
+      }
+    ],
+    studyKnowledge: [
+      {
+        id: 'know1',
+        childId: 'c1',
+        subject: '数学',
+        name: '两位数进位',
+        due: '2026-01-08T00:00:00.000Z',
+        stability: 2.3,
+        difficulty: 2.1,
+        elapsedDays: 0,
+        scheduledDays: 3,
+        reps: 1,
+        lapses: 0,
+        state: 2,
+        lastReview: '2026-01-05T19:00:00.000Z',
+        createdAt: '2026-01-05T19:00:00.000Z',
+        updatedAt: '2026-01-05T19:00:00.000Z'
+      }
+    ],
     pets: []
   }
 }

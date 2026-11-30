@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Checkin, LedgerEntry, MobileOp } from '../types'
+import type { Checkin, LedgerEntry, MobileOp, Timer } from '../types'
 import { applyParts, emptyParts } from './merge'
 import type { SyncParts } from './types'
 
@@ -33,6 +33,23 @@ function ledger(id: string): LedgerEntry {
     date: '2026-11-28',
     at: '2026-11-28T10:00:00.000Z',
     by: 'child'
+  }
+}
+
+function timer(id: string): Timer {
+  return {
+    id,
+    childId: 'c1',
+    title: '玩平板',
+    emoji: '📱',
+    minutes: 15,
+    startedAt: '2026-11-28T10:00:00.000Z',
+    endsAt: '2026-11-28T10:15:00.000Z',
+    status: 'running',
+    source: 'reward',
+    createdBy: 'parent',
+    action: 'none',
+    device: '平板'
   }
 }
 
@@ -82,5 +99,16 @@ describe('applyParts', () => {
     const merged = applyParts(current, { checkins: [checkin('x')] })
     expect(merged.awards).toHaveLength(1)
     expect(merged.meta.children).toHaveLength(1)
+  })
+
+  it('timers 分区整体替换，未提供时保留本地计时', () => {
+    const current = baseParts()
+    current.timers = [timer('t1')]
+
+    const merged = applyParts(current, { timers: [timer('t2')] })
+    expect(merged.timers.map((item) => item.id)).toEqual(['t2'])
+
+    const kept = applyParts(current, {})
+    expect(kept.timers.map((item) => item.id)).toEqual(['t1'])
   })
 })

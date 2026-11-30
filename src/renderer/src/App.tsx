@@ -6,6 +6,7 @@ import RewardsPage from './components/RewardsPage'
 import PetsPage from './components/PetsPage'
 import WorksGallery from './components/WorksGallery'
 import GoalsPage from './components/GoalsPage'
+import StudyPage from './components/StudyPage'
 import { EpicsPage } from './components/EpicsPage'
 import LedgerPage from './components/LedgerPage'
 import ParentPanel from './components/ParentPanel'
@@ -22,13 +23,14 @@ import { onAndroidBack } from './lib/native'
 import { useAssistantEngine } from './lib/assistant/useAssistantEngine'
 import { Icon, type IconName } from './components/Icon'
 
-type Tab = 'home' | 'timers' | 'goals' | 'epics' | 'ledger' | 'works' | 'badges' | 'pets' | 'rewards'
+type Tab = 'home' | 'timers' | 'goals' | 'epics' | 'study' | 'ledger' | 'works' | 'badges' | 'pets' | 'rewards'
 
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'home', label: '打卡', icon: 'home' },
   { key: 'timers', label: '计时', icon: 'timer' },
   { key: 'goals', label: '目标', icon: 'target' },
   { key: 'epics', label: '史诗', icon: 'map' },
+  { key: 'study', label: '学习', icon: 'book' },
   { key: 'ledger', label: '记账', icon: 'wallet' },
   { key: 'works', label: '作品', icon: 'image' },
   { key: 'badges', label: '勋章', icon: 'medal' },
@@ -297,6 +299,7 @@ export default function App() {
         {tab === 'timers' && <TimerPage />}
         {tab === 'goals' && <GoalsPage />}
         {tab === 'epics' && <EpicsPage />}
+        {tab === 'study' && <StudyPage mode="child" />}
         {tab === 'ledger' && <LedgerPage />}
         {tab === 'works' && <WorksGallery mode="child" />}
         {tab === 'badges' && <BadgeWall />}

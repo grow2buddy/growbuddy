@@ -73,6 +73,15 @@ export function buildPart(data: AppData, name: SyncPartName): SyncPartPayload {
     const since = dateKeyBefore(AWARD_DAYS)
     return (data.redemptions ?? []).filter((item) => item.date >= since)
   }
+  if (name === 'timers') {
+    const since = isoBefore(2)
+    return (data.timers ?? [])
+      .filter(
+        (timer) =>
+          timer.status === 'running' || (!!timer.endedAt && timer.endedAt >= since)
+      )
+      .sort((a, b) => a.endsAt.localeCompare(b.endsAt))
+  }
   const since = isoBefore(AWARD_DAYS)
   return (data.medalAdjustments ?? []).filter((item) => !item.at || item.at >= since)
 }
@@ -96,6 +105,7 @@ export function buildAllParts(data: AppData): SyncParts {
     ledger: buildPart(data, 'ledger') as SyncParts['ledger'],
     awards: buildPart(data, 'awards') as SyncParts['awards'],
     redemptions: buildPart(data, 'redemptions') as SyncParts['redemptions'],
-    medalAdjustments: buildPart(data, 'medalAdjustments') as SyncParts['medalAdjustments']
+    medalAdjustments: buildPart(data, 'medalAdjustments') as SyncParts['medalAdjustments'],
+    timers: buildPart(data, 'timers') as SyncParts['timers']
   }
 }

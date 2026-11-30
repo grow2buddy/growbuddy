@@ -20,6 +20,7 @@ export const DEFAULT_ACTIVITIES: Activity[] = [
   { id: 'act_habit', name: '睡前刷牙', emoji: '🪥', category: 'habit', type: 'behavior', weeklyGoal: 7 },
   { id: 'act_chores', name: '整理房间', emoji: '🧹', category: 'chores', type: 'behavior', weeklyGoal: 3 },
   { id: 'act_talent', name: '练习才艺', emoji: '🎨', category: 'talent', type: 'behavior', weeklyGoal: 4 },
+  { id: 'act_homework', name: '写作业', emoji: '✍️', category: 'habit', type: 'behavior', weeklyGoal: 5 },
   {
     id: 'act_ledger_income',
     name: '记一笔收入',
@@ -932,7 +933,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 22,
+    schemaVersion: 23,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -961,6 +962,9 @@ export function createSeedData(): AppData {
     growthMetrics: [],
     growthMeasurements: buildSeedGrowthMeasurements(),
     growthMoments: buildSeedGrowthMoments(),
+    studyHomework: [],
+    studyScores: [],
+    studyKnowledge: [],
     settings: { ...DEFAULT_SETTINGS, display: { ...DEFAULT_SETTINGS.display, holidays: [] } },
     activeChildId: 'child_xiaoxing'
   }
@@ -983,7 +987,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 22,
+    schemaVersion: 23,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],
@@ -1009,6 +1013,9 @@ export function createEmptyData(settings?: AppData['settings']): AppData {
     growthMetrics: [],
     growthMeasurements: [],
     growthMoments: [],
+    studyHomework: [],
+    studyScores: [],
+    studyKnowledge: [],
     settings: settings
       ? { ...settings, display: { ...settings.display, holidays: [...settings.display.holidays] } }
       : { ...DEFAULT_SETTINGS, display: { ...DEFAULT_SETTINGS.display, holidays: [] } },

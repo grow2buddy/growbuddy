@@ -1,13 +1,42 @@
+import { useCallback, useEffect, useState } from 'react'
 import ConnectionBadge from '../components/ConnectionBadge'
 import EmptyState from '../components/EmptyState'
 import { syncEngine, useMobileStore } from '../lib/store'
 import { relativeTime } from '../lib/format'
+import { onAppResume } from '../lib/native'
+import {
+  getOverlayStatus,
+  isOverlaySupported,
+  requestNotificationPermission,
+  requestOverlayPermission,
+  type OverlayStatus
+} from '../lib/overlay'
+import { useScreenTimeTarget } from '../lib/useScreenTime'
 
 const VERSION = '1.0.0'
 
 export default function SettingsScreen() {
   const state = useMobileStore()
   const config = state.config
+  const { enabled, device, devices } = useScreenTimeTarget()
+  const [overlay, setOverlay] = useState<OverlayStatus>({
+    supported: false,
+    canDrawOverlays: false,
+    notificationsGranted: false
+  })
+
+  const refreshOverlay = useCallback(async () => {
+    if (!isOverlaySupported()) return
+    const status = await getOverlayStatus()
+    setOverlay(status)
+  }, [])
+
+  useEffect(() => {
+    if (!isOverlaySupported()) return
+    void refreshOverlay()
+    const off = onAppResume(() => void refreshOverlay())
+    return off
+  }, [refreshOverlay])
 
   if (!config) {
     return (
@@ -101,6 +130,88 @@ export default function SettingsScreen() {
             </header>
             <div className="settings-row settings-lan-note">
               <p>和电脑在同一 Wi-Fi 时直接连接，不经过服务器。外出时仍会自动使用云端同步。</p>
+            </div>
+          </section>
+
+          <section className="card settings-card settings-screen-time">
+            <header className="settings-card-head compact">
+              <span className="settings-head-icon mint" aria-hidden="true">
+                ⏳
+              </span>
+              <div>
+                <h2>屏幕时间提醒</h2>
+                <p>兑换平板时间后，本机显示倒计时</p>
+              </div>
+              <button
+                type="button"
+                className={`switch ${enabled ? 'on' : ''}`}
+                role="switch"
+                aria-checked={enabled}
+                aria-label="屏幕时间提醒"
+                onClick={() => void syncEngine.setScreenTimeSettings({ enabled: !enabled })}
+              >
+                <span />
+              </button>
+            </header>
+            <div className="settings-row">
+              <span>本机对应设备</span>
+              <select
+                className="settings-select"
+                value={device}
+                aria-label="本机对应的屏幕时间设备"
+                onChange={(event) =>
+                  void syncEngine.setScreenTimeSettings({ device: event.target.value })
+                }
+              >
+                {devices.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="settings-row">
+              <span>悬浮窗权限</span>
+              {!isOverlaySupported() ? (
+                <strong className="muted">安装版可用</strong>
+              ) : overlay.canDrawOverlays ? (
+                <strong>已授权</strong>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-ghost settings-grant"
+                  onClick={() => void requestOverlayPermission()}
+                >
+                  去授权
+                </button>
+              )}
+            </div>
+            <div className="settings-row">
+              <span>到点通知</span>
+              {!isOverlaySupported() ? (
+                <strong className="muted">安装版可用</strong>
+              ) : overlay.notificationsGranted ? (
+                <strong>已开启</strong>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-ghost settings-grant"
+                  onClick={() => {
+                    void (async () => {
+                      await requestNotificationPermission()
+                      await refreshOverlay()
+                    })()
+                  }}
+                >
+                  开启通知
+                </button>
+              )}
+            </div>
+            <div className="settings-row settings-lan-note">
+              <p>
+                电脑端兑换「{device}」后，本机同步到计时就会显示悬浮倒计时；到点会震动提醒。
+                未授权悬浮窗时，只在打开小花园时显示倒计时。
+              </p>
             </div>
           </section>
 

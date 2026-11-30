@@ -1,0 +1,607 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ChildStage } from '@shared/epic'
+import {
+  STUDY_STAGE_LABELS,
+  STUDY_SUBJECTS,
+  type StudyHomework,
+  type StudyTeacherGrade
+} from '@shared/study'
+import type { WorkImage } from '@shared/types'
+import { useApp } from '../store'
+import { nowISO, todayKey, uid } from '../lib/date'
+import { prepareImage, persistWorkImage, workImageSrc, type PreparedImage } from '../lib/image'
+import { subjectsForStage } from '../lib/study'
+import CameraCapture from './CameraCapture'
+import Modal from './Modal'
+
+const MAX_IMAGES = 3
+
+const GRADE_LABEL: Record<StudyTeacherGrade, string> = {
+  excellent: '优',
+  good: '良',
+  pass: '合格',
+  improve: '待改进'
+}
+
+type ImageTarget = 'assigned' | 'completed' | 'teacher'
+
+interface Props {
+  mode: 'create' | 'edit' | 'complete' | 'review'
+  homework?: StudyHomework
+  by?: 'child' | 'parent'
+  onClose: () => void
+}
+
+export default function StudyHomeworkModal({ mode, homework, by = 'child', onClose }: Props) {
+  const { data, activeChild, actions } = useApp()
+  const child = data?.children.find((item) => item.id === homework?.childId) ?? activeChild
+  const [stage, setStage] = useState<ChildStage>(homework?.stage ?? child?.stage ?? 'lower')
+  const [subject, setSubject] = useState(homework?.subject ?? '')
+  const [customSubject, setCustomSubject] = useState('')
+  const [title, setTitle] = useState(homework?.title ?? '')
+  const [content, setContent] = useState(homework?.content ?? '')
+  const [date, setDate] = useState(homework?.date ?? todayKey())
+  const [dueDate, setDueDate] = useState(homework?.dueDate ?? '')
+  const [assignedExisting, setAssignedExisting] = useState<WorkImage[]>(
+    homework?.assignedImages ?? []
+  )
+  const [assignedNew, setAssignedNew] = useState<PreparedImage[]>([])
+  const [completedNote, setCompletedNote] = useState(homework?.completedNote ?? '')
+  const [completedExisting, setCompletedExisting] = useState<WorkImage[]>(
+    homework?.completedImages ?? []
+  )
+  const [completedNew, setCompletedNew] = useState<PreparedImage[]>([])
+  const [knowledgePoints, setKnowledgePoints] = useState<string[]>(
+    homework?.knowledgePoints ?? []
+  )
+  const [pointInput, setPointInput] = useState('')
+  const [teacherExisting, setTeacherExisting] = useState<WorkImage[]>(
+    homework?.teacherImages ?? []
+  )
+  const [teacherNew, setTeacherNew] = useState<PreparedImage[]>([])
+  const [teacherNote, setTeacherNote] = useState(homework?.teacherNote ?? '')
+  const [teacherGrade, setTeacherGrade] = useState<StudyTeacherGrade | ''>(
+    homework?.teacherGrade ?? ''
+  )
+  const [alsoCheckin, setAlsoCheckin] = useState(true)
+  const [cameraTarget, setCameraTarget] = useState<ImageTarget | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const fileRef = useRef<HTMLInputElement | null>(null)
+  const pendingTarget = useRef<ImageTarget>('assigned')
+
+  const subjectOptions = subjectsForStage(stage)
+  const chosenSubject = subject || subjectOptions[0]?.name || '语文'
+  const total = (existing: WorkImage[], fresh: PreparedImage[]) => existing.length + fresh.length
+
+  const addFiles = async (target: ImageTarget, files: File[]) => {
+    if (files.length === 0) return
+    const existingCount =
+      target === 'assigned'
+        ? total(assignedExisting, assignedNew)
+        : target === 'completed'
+          ? total(completedExisting, completedNew)
+          : total(teacherExisting, teacherNew)
+    const remaining = MAX_IMAGES - existingCount
+    if (remaining <= 0) {
+      setError('每组最多 3 张图片，先移除一张再添加吧')
+      return
+    }
+    setBusy(true)
+    try {
+      const prepared: PreparedImage[] = []
+      for (const file of files.slice(0, remaining)) prepared.push(await prepareImage(file))
+      const setter =
+        target === 'assigned'
+          ? setAssignedNew
+          : target === 'completed'
+            ? setCompletedNew
+            : setTeacherNew
+      setter((current) => [...current, ...prepared].slice(0, MAX_IMAGES))
+      setError('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '图片处理失败，请换一张试试')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    if (mode === 'review') return
+    const onPaste = (event: ClipboardEvent) => {
+      const files: File[] = []
+      for (const item of Array.from(event.clipboardData?.items ?? [])) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const file = item.getAsFile()
+          if (file) files.push(file)
+        }
+      }
+      if (files.length > 0) {
+        event.preventDefault()
+        void addFiles(mode === 'complete' ? 'completed' : 'assigned', files)
+      }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  })
+
+  if (!data || !child) return null
+
+  const addPoint = () => {
+    const name = pointInput.trim().slice(0, 16)
+    if (!name) return
+    if (knowledgePoints.includes(name)) {
+      setPointInput('')
+      return
+    }
+    if (knowledgePoints.length >= 8) {
+      setError('知识点最多 8 个')
+      return
+    }
+    setKnowledgePoints((current) => [...current, name])
+    setPointInput('')
+  }
+
+  const pickSubject = (name: string) => {
+    setSubject(name)
+    setCustomSubject('')
+  }
+
+  const persistAll = async (items: PreparedImage[]): Promise<WorkImage[]> => {
+    const saved: WorkImage[] = []
+    for (const item of items) saved.push(await persistWorkImage(item))
+    return saved
+  }
+
+  const submit = async () => {
+    if (busy) return
+    if (!title.trim()) {
+      setError('给作业起一个名字，方便以后查找')
+      return
+    }
+    if (mode === 'create' || mode === 'edit') {
+      if (!chosenSubject.trim()) {
+        setError('请选择或填写学科')
+        return
+      }
+    }
+    setBusy(true)
+    setError('')
+    const saved: WorkImage[] = []
+    try {
+      const assigned = [...assignedExisting, ...(await persistAll(assignedNew))]
+      saved.push(...assigned.slice(assignedExisting.length))
+      const completed = [...completedExisting, ...(await persistAll(completedNew))]
+      saved.push(...completed.slice(completedExisting.length))
+      const teacher = [...teacherExisting, ...(await persistAll(teacherNew))]
+      saved.push(...teacher.slice(teacherExisting.length))
+
+      const at = nowISO()
+      const completedAt =
+        mode === 'complete'
+          ? at
+          : mode === 'review'
+            ? homework?.completedAt ?? at
+            : homework?.completedAt
+      const status =
+        mode === 'complete'
+          ? 'done'
+          : mode === 'review'
+            ? 'reviewed'
+            : (homework?.status ?? 'assigned')
+      const record: StudyHomework = {
+        id: homework?.id ?? uid('hw'),
+        childId: homework?.childId ?? child.id,
+        stage,
+        subject: chosenSubject.trim().slice(0, 12),
+        title: title.trim().slice(0, 40),
+        content: content.trim().slice(0, 2000) || undefined,
+        assignedImages: assigned.length > 0 ? assigned : undefined,
+        date,
+        dueDate: dueDate || undefined,
+        status,
+        completedAt,
+        completedNote: completedNote.trim().slice(0, 500) || undefined,
+        completedImages: completed.length > 0 ? completed : undefined,
+        teacherImages: teacher.length > 0 ? teacher : undefined,
+        teacherNote: teacherNote.trim().slice(0, 500) || undefined,
+        teacherGrade: teacherGrade || undefined,
+        knowledgePoints,
+        at: homework?.at ?? at,
+        by: mode === 'review' ? 'parent' : by,
+        createdAt: homework?.createdAt ?? at,
+        updatedAt: at
+      }
+      if (!actions.saveStudyHomework(record)) {
+        for (const image of saved) {
+          if (!image.path.startsWith('data:')) void window.babyAPI?.deleteWorkImage(image.path)
+        }
+        setBusy(false)
+        return
+      }
+
+      if (mode === 'complete') {
+        for (const point of knowledgePoints) {
+          actions.reviewStudyKnowledge({
+            childId: record.childId,
+            subject: record.subject,
+            name: point,
+            rating: 'good',
+            at
+          })
+        }
+        if (by === 'child' && alsoCheckin && date === todayKey()) {
+          actions.checkin('act_homework', date, 'child')
+        }
+      }
+      onClose()
+    } catch (err) {
+      for (const image of saved) {
+        if (!image.path.startsWith('data:')) void window.babyAPI?.deleteWorkImage(image.path)
+      }
+      setError(err instanceof Error ? err.message : '保存失败，请稍后再试')
+      setBusy(false)
+    }
+  }
+
+  const titleText =
+    mode === 'create'
+      ? '记一条作业'
+      : mode === 'complete'
+        ? '完成作业'
+        : mode === 'review'
+          ? '上传老师批阅'
+          : '编辑作业'
+
+  const renderImages = (
+    target: ImageTarget,
+    existing: WorkImage[],
+    fresh: PreparedImage[],
+    setExisting: (value: WorkImage[]) => void,
+    setFresh: (value: PreparedImage[]) => void
+  ) => (
+    <div className="study-image-field">
+      <div className="study-image-grid">
+        {existing.map((image, index) => (
+          <div className="study-image-item" key={`exist-${image.path}-${index}`}>
+            <img src={workImageSrc(image)} alt="已保存的图片" />
+            <button
+              type="button"
+              className="study-image-remove"
+              onClick={() => setExisting(existing.filter((_, i) => i !== index))}
+              disabled={busy}
+              title="移除"
+            >
+              ×
+            </button>
+          </div>
+        ))}
+        {fresh.map((preview, index) => (
+          <div className="study-image-item" key={`new-${index}`}>
+            <img src={preview.dataUrl} alt="待保存的图片" />
+            <button
+              type="button"
+              className="study-image-remove"
+              onClick={() => setFresh(fresh.filter((_, i) => i !== index))}
+              disabled={busy}
+              title="移除"
+            >
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+      {existing.length + fresh.length < MAX_IMAGES && (
+        <div className="study-image-actions">
+          <button
+            type="button"
+            className="btn btn-secondary small"
+            disabled={busy}
+            onClick={() => setCameraTarget(target)}
+          >
+            📷 拍照
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost small"
+            disabled={busy}
+            onClick={() => {
+              pendingTarget.current = target
+              fileRef.current?.click()
+            }}
+          >
+            选择图片
+          </button>
+        </div>
+      )}
+    </div>
+  )
+
+  return (
+    <Modal
+      title={titleText}
+      wide
+      onClose={() => {
+        if (!busy && !cameraTarget) onClose()
+      }}
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => void submit()}
+            disabled={busy}
+          >
+            {busy ? '保存中…' : '保存'}
+          </button>
+        </>
+      }
+    >
+      <div className="study-modal">
+        {(mode === 'create' || mode === 'edit') && (
+          <>
+            <div className="study-row">
+              <label className="form-field">
+                <span>学段</span>
+                <select
+                  value={stage}
+                  onChange={(e) => setStage(e.target.value as ChildStage)}
+                >
+                  {(Object.keys(STUDY_STAGE_LABELS) as ChildStage[]).map((key) => (
+                    <option key={key} value={key}>
+                      {STUDY_STAGE_LABELS[key]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>布置日期</span>
+                <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              </label>
+              <label className="form-field">
+                <span>截止日期（可选）</span>
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <div className="form-field">
+              <span>学科</span>
+              <div className="study-chips">
+                {subjectOptions.map((option) => (
+                  <button
+                    key={option.name}
+                    type="button"
+                    className={`study-chip ${chosenSubject === option.name ? 'active' : ''}`}
+                    onClick={() => pickSubject(option.name)}
+                  >
+                    {option.emoji} {option.name}
+                  </button>
+                ))}
+                {STUDY_SUBJECTS.filter(
+                  (option) => !subjectOptions.some((item) => item.name === option.name)
+                )
+                  .slice(0, 4)
+                  .map((option) => (
+                    <button
+                      key={option.name}
+                      type="button"
+                      className={`study-chip ${chosenSubject === option.name ? 'active' : ''}`}
+                      onClick={() => pickSubject(option.name)}
+                    >
+                      {option.emoji} {option.name}
+                    </button>
+                  ))}
+              </div>
+              <input
+                value={customSubject}
+                maxLength={12}
+                placeholder="其他学科，如 书法 / 编程"
+                onChange={(e) => {
+                  setCustomSubject(e.target.value)
+                  setSubject(e.target.value)
+                }}
+              />
+            </div>
+
+            <label className="form-field">
+              <span>作业标题</span>
+              <input
+                value={title}
+                maxLength={40}
+                placeholder="例如：数学口算第 12 页"
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </label>
+
+            <label className="form-field">
+              <span>作业要求 / 题目（可选）</span>
+              <textarea
+                value={content}
+                rows={3}
+                maxLength={2000}
+                placeholder="把老师布置的内容写下来，或拍照记录"
+                onChange={(e) => setContent(e.target.value)}
+              />
+            </label>
+
+            <div className="form-field">
+              <span>题目照片（最多 {MAX_IMAGES} 张）</span>
+              {renderImages(
+                'assigned',
+                assignedExisting,
+                assignedNew,
+                setAssignedExisting,
+                setAssignedNew
+              )}
+            </div>
+          </>
+        )}
+
+        {mode === 'complete' && (
+          <>
+            <div className="study-complete-head">
+              <span className="study-subject-emoji">{homework?.subject ?? chosenSubject}</span>
+              <div>
+                <strong>{homework?.title ?? title}</strong>
+                <span>{homework?.date ?? date}</span>
+              </div>
+            </div>
+            <label className="form-field">
+              <span>完成说明（可选）</span>
+              <textarea
+                value={completedNote}
+                rows={3}
+                maxLength={500}
+                placeholder="今天完成得怎么样？有没有遇到难题？"
+                onChange={(e) => setCompletedNote(e.target.value)}
+              />
+            </label>
+            <div className="form-field">
+              <span>完成后的照片（最多 {MAX_IMAGES} 张）</span>
+              {renderImages(
+                'completed',
+                completedExisting,
+                completedNew,
+                setCompletedExisting,
+                setCompletedNew
+              )}
+            </div>
+            <div className="form-field">
+              <span>知识点（最多 8 个）</span>
+              <div className="study-chips">
+                {knowledgePoints.map((point) => (
+                  <button
+                    key={point}
+                    type="button"
+                    className="study-chip active"
+                    onClick={() => setKnowledgePoints((list) => list.filter((item) => item !== point))}
+                  >
+                    {point} ×
+                  </button>
+                ))}
+              </div>
+              <div className="study-point-add">
+                <input
+                  value={pointInput}
+                  maxLength={16}
+                  placeholder="如 两位数进位、拼音声调"
+                  onChange={(e) => setPointInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      addPoint()
+                    }
+                  }}
+                />
+                <button type="button" className="btn btn-secondary small" onClick={addPoint}>
+                  添加
+                </button>
+              </div>
+            </div>
+            {by === 'child' && date === todayKey() && (
+              <label className="study-checkbox">
+                <input
+                  type="checkbox"
+                  checked={alsoCheckin}
+                  onChange={(e) => setAlsoCheckin(e.target.checked)}
+                />
+                <span>同时完成今天的「写作业」打卡</span>
+              </label>
+            )}
+          </>
+        )}
+
+        {mode === 'review' && (
+          <>
+            <div className="study-complete-head">
+              <span className="study-subject-emoji">{homework?.subject ?? chosenSubject}</span>
+              <div>
+                <strong>{homework?.title ?? title}</strong>
+                <span>老师批阅后，把结果记录下来</span>
+              </div>
+            </div>
+            <div className="form-field">
+              <span>批阅照片（最多 {MAX_IMAGES} 张）</span>
+              {renderImages(
+                'teacher',
+                teacherExisting,
+                teacherNew,
+                setTeacherExisting,
+                setTeacherNew
+              )}
+            </div>
+            <label className="form-field">
+              <span>老师评语（可选）</span>
+              <textarea
+                value={teacherNote}
+                rows={3}
+                maxLength={500}
+                onChange={(e) => setTeacherNote(e.target.value)}
+                placeholder="例如：计算很仔细，注意书写工整"
+              />
+            </label>
+            <div className="form-field">
+              <span>等级（可选）</span>
+              <div className="study-chips">
+                {(Object.keys(GRADE_LABEL) as StudyTeacherGrade[]).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`study-chip ${teacherGrade === key ? 'active' : ''}`}
+                    onClick={() => setTeacherGrade(teacherGrade === key ? '' : key)}
+                  >
+                    {GRADE_LABEL[key]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          multiple
+          hidden
+          onChange={(e) => {
+            void addFiles(pendingTarget.current, Array.from(e.target.files ?? []))
+            e.target.value = ''
+          }}
+        />
+        {mode !== 'review' && mode !== 'complete' && (
+          <p className="form-hint">图片只保存在这台电脑上，可以在完成后用于 AI 点评。</p>
+        )}
+        {error && <p className="form-error">{error}</p>}
+      </div>
+
+      {cameraTarget && (
+        <CameraCapture
+          title="拍下作业"
+          hint="把作业纸放正、光线亮一点，拍清楚再保存"
+          guide="document"
+          enhance="document"
+          onClose={() => setCameraTarget(null)}
+          onCapture={async (image) => {
+            const target = cameraTarget
+            const setter =
+              target === 'assigned'
+                ? setAssignedNew
+                : target === 'completed'
+                  ? setCompletedNew
+                  : setTeacherNew
+            setter((current) => [...current, image].slice(0, MAX_IMAGES))
+            setCameraTarget(null)
+          }}
+        />
+      )}
+    </Modal>
+  )
+}

@@ -20,6 +20,12 @@ export interface MobileConfig {
   lanPort: number | null
   lastSyncAt: string | null
   activeChildId: string | null
+  /** 本机参与屏幕时间提醒的设置；旧配置缺省时按设备形态补默认值 */
+  screenTime?: {
+    enabled: boolean
+    /** 本机对应的屏幕时间设备名，如 平板 / 电视 / 屏幕 */
+    device: string
+  }
 }
 
 export interface PartCache {
@@ -205,7 +211,9 @@ export function clearConfig(): Promise<void> {
 export async function loadPartCache(): Promise<PartCache> {
   const cache = await readJson<PartCache>(CACHE_KEY)
   return {
-    parts: cache?.parts ?? null,
+    parts: cache?.parts
+      ? { ...cache.parts, timers: cache.parts.timers ?? [] }
+      : null,
     etags: cache?.etags ?? {},
     savedAt: cache?.savedAt ?? null
   }

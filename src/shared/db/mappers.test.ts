@@ -233,7 +233,66 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'tags',
     'images'
   ],
-  pets: ['id', 'childId', 'speciesId', 'name', 'stageIndex', 'exp', 'mood', 'lastCareDate', 'careToday', 'createdAt', 'redemptionId']
+  pets: ['id', 'childId', 'speciesId', 'name', 'stageIndex', 'exp', 'mood', 'lastCareDate', 'careToday', 'createdAt', 'redemptionId'],
+  studyHomework: [
+    'id',
+    'childId',
+    'stage',
+    'subject',
+    'title',
+    'content',
+    'assignedImages',
+    'date',
+    'dueDate',
+    'status',
+    'completedAt',
+    'completedNote',
+    'completedImages',
+    'teacherImages',
+    'teacherNote',
+    'teacherGrade',
+    'knowledgePoints',
+    'at',
+    'by',
+    'createdAt',
+    'updatedAt'
+  ],
+  studyScores: [
+    'id',
+    'childId',
+    'stage',
+    'subject',
+    'examName',
+    'date',
+    'score',
+    'fullScore',
+    'rank',
+    'classSize',
+    'images',
+    'knowledgePoints',
+    'note',
+    'at',
+    'by',
+    'createdAt',
+    'updatedAt'
+  ],
+  studyKnowledge: [
+    'id',
+    'childId',
+    'subject',
+    'name',
+    'due',
+    'stability',
+    'difficulty',
+    'elapsedDays',
+    'scheduledDays',
+    'reps',
+    'lapses',
+    'state',
+    'lastReview',
+    'createdAt',
+    'updatedAt'
+  ]
 }
 
 const fullEntities: Record<string, Record<string, unknown>> = {
@@ -554,6 +613,71 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     careToday: 1,
     createdAt: '2026-01-05T00:00:00.000Z',
     redemptionId: 'd1'
+  },
+  studyHomework: {
+    id: 'hw1',
+    childId: 'c1',
+    stage: 'middle',
+    subject: '数学',
+    title: '口算第 12 页',
+    content: '完成 1–20 题',
+    assignedImages: [
+      { path: 'works/hw1.jpg', width: 400, height: 300, size: 2048, mime: 'image/jpeg' }
+    ],
+    date: '2026-01-06',
+    dueDate: '2026-01-07',
+    status: 'reviewed',
+    completedAt: '2026-01-06T20:00:00.000Z',
+    completedNote: '最后两题有点难',
+    completedImages: [
+      { path: 'works/hw2.jpg', width: 400, height: 300, size: 2048, mime: 'image/jpeg' }
+    ],
+    teacherImages: [
+      { path: 'works/hw3.jpg', width: 400, height: 300, size: 2048, mime: 'image/jpeg' }
+    ],
+    teacherNote: '进位还要细心',
+    teacherGrade: 'good',
+    knowledgePoints: ['两位数进位'],
+    at: '2026-01-06T18:00:00.000Z',
+    by: 'child',
+    createdAt: '2026-01-06T18:00:00.000Z',
+    updatedAt: '2026-01-06T20:00:00.000Z'
+  },
+  studyScores: {
+    id: 'score1',
+    childId: 'c1',
+    stage: 'middle',
+    subject: '语文',
+    examName: '期中考试',
+    date: '2026-01-06',
+    score: 92,
+    fullScore: 100,
+    rank: 3,
+    classSize: 42,
+    images: [{ path: 'works/score.jpg', width: 400, height: 300, size: 2048, mime: 'image/jpeg' }],
+    knowledgePoints: ['阅读理解'],
+    note: '作文结构可以更清楚',
+    at: '2026-01-06T20:00:00.000Z',
+    by: 'parent',
+    createdAt: '2026-01-06T20:00:00.000Z',
+    updatedAt: '2026-01-06T20:00:00.000Z'
+  },
+  studyKnowledge: {
+    id: 'know1',
+    childId: 'c1',
+    subject: '数学',
+    name: '两位数进位',
+    due: '2026-01-10T00:00:00.000Z',
+    stability: 2.3065,
+    difficulty: 2.1181,
+    elapsedDays: 0,
+    scheduledDays: 3,
+    reps: 1,
+    lapses: 0,
+    state: 2,
+    lastReview: '2026-01-07T00:00:00.000Z',
+    createdAt: '2026-01-06T00:00:00.000Z',
+    updatedAt: '2026-01-07T00:00:00.000Z'
   }
 }
 

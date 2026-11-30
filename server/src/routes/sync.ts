@@ -10,7 +10,8 @@ const PART_NAMES = new Set([
   'ledger',
   'awards',
   'redemptions',
-  'medalAdjustments'
+  'medalAdjustments',
+  'timers'
 ])
 
 const OP_KINDS = new Set(['checkin.create', 'checkin.delete', 'ledger.create', 'ledger.delete'])

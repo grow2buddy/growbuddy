@@ -150,13 +150,91 @@ export function buildHomeworkReviewMessages(input: HomeworkReviewPromptInput): A
   ]
 }
 
+export interface StudyHomeworkReviewPromptInput {
+  childContext: string
+  stage: string
+  subject: string
+  title: string
+  content?: string
+  note?: string
+  knowledgePoints?: string[]
+  hasImages: boolean
+}
+
+export function buildStudyHomeworkReviewMessages(
+  input: StudyHomeworkReviewPromptInput
+): AiChatMessage[] {
+  const schema = `{
+  "score": 1到5的整数,
+  "strengths": ["做得好的地方，最多3条"],
+  "mistakes": ["具体到题或题型的问题，最多3条"],
+  "tips": ["下一次可以尝试的具体建议，最多2条"],
+  "encouragement": "一句对孩子说的话，20-40字",
+  "knowledgePoints": [
+    { "name": "知识点名称，不超过8字", "mastery": "strong|weak" }
+  ]
+}`
+  const rules = [
+    '这是孩子的作业记录，请做鼓励式批改，不评价孩子的能力，不做同伴比较。',
+    '如果提供了图片，请观察完成度、书写与答题情况；如果没有图片，只依据文字说明，不要编造题目。',
+    'mistakes 要具体到哪一题或哪一类题，用家长和孩子都能看懂的语言。',
+    'score 只代表本次作业的完成度与认真程度。',
+    'knowledgePoints 从题目中提炼可长期追踪的知识点，最多 8 个；孩子明显掌握写 strong，需要加强写 weak；不确定就不要写。',
+    `输出结构：\n${schema}`
+  ].join('\n')
+  const points = input.knowledgePoints?.length
+    ? input.knowledgePoints.join('、')
+    : '（未填写）'
+  return [
+    { role: 'system', content: `${SYSTEM_BASE}\n\n${rules}` },
+    {
+      role: 'user',
+      content: `<<<DATA>>>\n${input.childContext}\n学段：${input.stage}\n学科：${input.subject}\n作业标题：${
+        input.title
+      }\n作业要求：${input.content || '（未填写）'}\n孩子说明：${
+        input.note || '（未填写）'
+      }\n已有知识点：${points}\n是否有作业图片：${input.hasImages ? '是' : '否'}\n<<<END_DATA>>>\n\n请按上述结构输出 JSON。`
+    }
+  ]
+}
+
+export interface ScoreCardRecognizePromptInput {
+  childContext: string
+  stage: string
+}
+
+export function buildScoreCardRecognizeMessages(
+  input: ScoreCardRecognizePromptInput
+): AiChatMessage[] {
+  const schema = `{
+  "examName": "考试名称，如 期中考试，最多20字",
+  "date": "YYYY-MM-DD 或空字符串",
+  "items": [
+    { "subject": "学科名，最多6字", "score": 95, "fullScore": 100, "rank": 3 }
+  ],
+  "warnings": ["看不清或无法确定的说明"]
+}`
+  const rules = [
+    '这是一张孩子的成绩单照片，请提取各科成绩，只做信息提取，不做评价或建议。',
+    '只依据照片中看得清的文字提取；看不清的科目不要猜测，放进 warnings 说明。',
+    'score 与 fullScore 使用照片中的数值；没有写满分时按 100 处理。rank 是可选的班级排名，没有就省略。',
+    'date 只从照片中明确出现的日期提取，否则留空字符串。',
+    `输出结构：\n${schema}`
+  ].join('\n')
+  return [
+    { role: 'system', content: `${SYSTEM_BASE}\n\n${rules}` },
+    {
+      role: 'user',
+      content: `<<<DATA>>>\n${input.childContext}\n学段：${input.stage}\n<<<END_DATA>>>\n\n请识别这张成绩单并按上述结构输出 JSON。`
+    }
+  ]
+}
+
 export interface DeskCheckPromptInput {
   childContext: string
   checklist: string[]
   hasImages: boolean
-}
-
-export function buildDeskCheckMessages(input: DeskCheckPromptInput): AiChatMessage[] {
+}export function buildDeskCheckMessages(input: DeskCheckPromptInput): AiChatMessage[] {
   const checklistText = input.checklist.length > 0
     ? input.checklist.map((item, index) => `${index + 1}. ${item}`).join('\n')
     : '（未配置清单，请观察画面描述书桌整体状态）'
