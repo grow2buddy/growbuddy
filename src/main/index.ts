@@ -476,6 +476,10 @@ function windowIcon(): string {
 }
 
 function trayIcon(alert: boolean): string {
+  // macOS 的 nativeImage 不支持 PNG 压缩条目的 ICO，改用 PNG 图标
+  if (process.platform === 'darwin') {
+    return assetPath(join('icons', alert ? 'icon-alert-32.png' : 'icon-32.png'))
+  }
   return assetPath(alert ? 'icon-alert.ico' : 'icon.ico')
 }
 
