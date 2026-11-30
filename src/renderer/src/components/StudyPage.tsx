@@ -1,11 +1,14 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { StudyHomework, StudyKnowledgeCard, StudyRating, StudyScore } from '@shared/study'
+import { CHILD_GRADE_LABELS, stageFromGrade } from '@shared/study'
+import type { Child } from '@shared/types'
 import { useApp } from '../store'
 import { formatCN, localDayKey, todayKey } from '../lib/date'
 import { workImageSrc } from '../lib/image'
 import {
   homeworkOf,
   knowledgeOf,
+  resolveChildStage,
   scoreRate,
   scoresOf,
   stageLabelOf,
@@ -116,6 +119,76 @@ function EmptyState({
   )
 }
 
+/** 补充孩子年级 / 生日：写回档案后，学习板块按学段自动匹配学科 */
+function ChildProfileModal({ child, onClose }: { child: Child; onClose: () => void }) {
+  const { actions } = useApp()
+  const [grade, setGrade] = useState<Child['grade']>(child.grade)
+  const [birthday, setBirthday] = useState(child.birthday ?? '')
+
+  const save = () => {
+    if (!grade && !birthday) {
+      actions.showToast('先选一个年级，或者填写生日')
+      return
+    }
+    actions.updateChild(child.id, {
+      grade,
+      birthday: birthday || undefined,
+      stage: stageFromGrade(grade) ?? child.stage
+    })
+    actions.showToast('已补充，学科会自动匹配')
+    onClose()
+  }
+
+  return (
+    <Modal
+      title="补充宝贝信息"
+      subtitle="学习板块按年级自动匹配学科"
+      icon="🎓"
+      variant="study"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            取消
+          </button>
+          <button type="button" className="btn btn-primary" onClick={save}>
+            保存
+          </button>
+        </>
+      }
+    >
+      <div className="form-field">
+        <label>年级</label>
+        <select
+          value={grade ?? ''}
+          onChange={(e) =>
+            setGrade(
+              e.target.value ? (Number(e.target.value) as NonNullable<Child['grade']>) : undefined
+            )
+          }
+        >
+          <option value="">还没填</option>
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((value) => (
+            <option key={value} value={value}>
+              {CHILD_GRADE_LABELS[value as NonNullable<Child['grade']>]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="form-field">
+        <label>生日（可选）</label>
+        <input
+          type="date"
+          value={birthday}
+          max={todayKey()}
+          onChange={(e) => setBirthday(e.target.value)}
+        />
+        <p className="form-hint">没有填年级时，会按生日推算年龄和学段</p>
+      </div>
+    </Modal>
+  )
+}
+
 export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
   const { data, activeChild, actions } = useApp()
   const [view, setView] = useState<View>('homework')
@@ -132,6 +205,7 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
     name: string
     card?: StudyKnowledgeCard
   } | null>(null)
+  const [profileOpen, setProfileOpen] = useState(false)
 
   const today = todayKey()
   const childId = activeChild?.id ?? ''
@@ -156,7 +230,14 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
 
   if (!data || !activeChild) return null
 
-  const stage = activeChild.stage ?? 'lower'
+  const stageInfo = resolveChildStage(activeChild, today)
+  const stage = stageInfo.stage ?? 'lower'
+  const needsProfile = !activeChild.grade && !activeChild.birthday
+  const profileBadge = stageInfo.grade
+    ? `${stageInfo.source === 'birthday' ? '约' : ''}${CHILD_GRADE_LABELS[stageInfo.grade]} · ${stageLabelOf(stage)}`
+    : stageInfo.age !== null
+      ? `${stageInfo.age} 岁 · ${stageLabelOf(stage)}`
+      : '未填写年级'
   const week = weekHomeworkStats(homework, today)
   const subjectNames = Array.from(new Set([...homework, ...scores].map((item) => item.subject)))
   const filtered = [...homework]
@@ -258,7 +339,7 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
               <h2>
                 学习 <span className="study-hero-name">{activeChild.name}</span>
               </h2>
-              <span className="study-stage-badge">{stageLabelOf(stage)}</span>
+              <span className="study-stage-badge">{profileBadge}</span>
             </div>
             <p>作业、成绩和知识点掌握，都在这里慢慢积累</p>
           </div>
@@ -281,6 +362,29 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
           </button>
         </div>
       </header>
+
+      {needsProfile && (
+        <div className="study-profile-tip">
+          <span className="study-profile-tip-icon" aria-hidden="true">
+            🎓
+          </span>
+          <div className="study-profile-tip-text">
+            <strong>补充宝贝的年级，学科自动匹配</strong>
+            <p>填写年级或生日后，记作业、记成绩会自动列出对应的学科；没有填写时会先按小学低年级处理。</p>
+          </div>
+          {mode === 'parent' ? (
+            <button
+              type="button"
+              className="btn btn-primary small"
+              onClick={() => setProfileOpen(true)}
+            >
+              去补充
+            </button>
+          ) : (
+            <span className="study-profile-tip-note">请爸爸妈妈在家长中心补充</span>
+          )}
+        </div>
+      )}
 
       <div className="study-segmented" role="tablist" aria-label="学习分区">
         <button
@@ -921,6 +1025,9 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
             </div>
           </div>
         </Modal>
+      )}
+      {profileOpen && (
+        <ChildProfileModal child={activeChild} onClose={() => setProfileOpen(false)} />
       )}
     </div>
   )

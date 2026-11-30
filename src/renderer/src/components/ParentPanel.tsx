@@ -25,6 +25,7 @@ import type {
   TvCastState,
   WorkGroup
 } from '@shared/types'
+import { CHILD_GRADE_LABELS, stageFromGrade } from '@shared/study'
 import { useApp } from '../store'
 import { balanceOf, getBadgeProgress } from '../lib/badges'
 import {
@@ -1054,7 +1055,10 @@ export default function ParentPanel({
         name: childDraft.name.trim(),
         avatar: childDraft.avatar,
         color: childDraft.color,
-        photo
+        photo,
+        birthday: childDraft.birthday || undefined,
+        grade: childDraft.grade,
+        stage: stageFromGrade(childDraft.grade) ?? childDraft.stage
       })
       actions.showToast('孩子档案已更新')
     } else {
@@ -1062,7 +1066,10 @@ export default function ParentPanel({
         name: childDraft.name.trim(),
         avatar: childDraft.avatar,
         color: childDraft.color,
-        photo
+        photo,
+        birthday: childDraft.birthday || undefined,
+        grade: childDraft.grade,
+        stage: stageFromGrade(childDraft.grade) ?? childDraft.stage
       })
     }
     setChildDraft(null)
@@ -5208,6 +5215,41 @@ export default function ParentPanel({
               autoFocus
             />
           </div>
+          <div className="form-row">
+            <div className="form-field">
+              <label>年级</label>
+              <select
+                value={childDraft.grade ?? ''}
+                onChange={(e) =>
+                  setChildDraft({
+                    ...childDraft,
+                    grade: e.target.value
+                      ? (Number(e.target.value) as NonNullable<Child['grade']>)
+                      : undefined
+                  })
+                }
+              >
+                <option value="">还没填</option>
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((value) => (
+                  <option key={value} value={value}>
+                    {CHILD_GRADE_LABELS[value as NonNullable<Child['grade']>]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-field">
+              <label>生日（可选）</label>
+              <input
+                type="date"
+                value={childDraft.birthday ?? ''}
+                max={todayKey()}
+                onChange={(e) => setChildDraft({ ...childDraft, birthday: e.target.value || undefined })}
+              />
+            </div>
+          </div>
+          <p className="form-hint">
+            填好后，学习板块会自动匹配学科；没有填年级时按生日推算所在的学段
+          </p>
           <div className="form-field">
             <label>照片（可选）</label>
             <div className="child-photo-edit">

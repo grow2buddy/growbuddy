@@ -4,7 +4,7 @@ import { buildDeleteSql, buildUpsertSql, decodeRow, diffIds, encodeRow } from '.
 
 /** 与 types.ts 一一对应的列期望值：将来实体加字段却忘了加列，这里会失败 */
 const EXPECTED_COLUMNS: Record<string, string[]> = {
-  children: ['id', 'name', 'avatar', 'photo', 'color', 'createdAt', 'stage'],
+  children: ['id', 'name', 'avatar', 'photo', 'color', 'createdAt', 'stage', 'birthday', 'grade'],
   activities: [
     'id',
     'name',
@@ -296,7 +296,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
 }
 
 const fullEntities: Record<string, Record<string, unknown>> = {
-  children: { id: 'c1', name: '宝宝', avatar: '🐣', color: '#ff8800', createdAt: '2026-01-01T00:00:00.000Z', stage: 'middle' },
+  children: { id: 'c1', name: '宝宝', avatar: '🐣', color: '#ff8800', createdAt: '2026-01-01T00:00:00.000Z', stage: 'middle', birthday: '2018-09-01', grade: 3 },
   activities: {
     id: 'a1',
     name: '亲子阅读',

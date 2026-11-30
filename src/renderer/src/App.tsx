@@ -27,10 +27,10 @@ type Tab = 'home' | 'timers' | 'goals' | 'epics' | 'study' | 'ledger' | 'works' 
 
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'home', label: '打卡', icon: 'home' },
+  { key: 'study', label: '学习', icon: 'book' },
   { key: 'timers', label: '计时', icon: 'timer' },
   { key: 'goals', label: '目标', icon: 'target' },
   { key: 'epics', label: '史诗', icon: 'map' },
-  { key: 'study', label: '学习', icon: 'book' },
   { key: 'ledger', label: '记账', icon: 'wallet' },
   { key: 'works', label: '作品', icon: 'image' },
   { key: 'badges', label: '勋章', icon: 'medal' },
@@ -52,10 +52,28 @@ export default function App() {
   const lastActivity = useRef(Date.now())
   const [bootGuardUntil, setBootGuardUntil] = useState(0)
   const activeChildRef = useRef(activeChild)
+  const tabByChild = useRef<Record<string, Tab>>({})
+  const prevChildIdRef = useRef<string | null>(activeChild?.id ?? null)
 
   useEffect(() => {
     activeChildRef.current = activeChild
   }, [activeChild])
+
+  // 切换孩子时记住旧孩子的 tab，并恢复新孩子上次打开的 tab
+  useEffect(() => {
+    const prevId = prevChildIdRef.current
+    const currId = activeChild?.id ?? null
+    if (prevId && prevId !== currId) {
+      tabByChild.current[prevId] = tab
+    }
+    if (currId) {
+      const remembered = tabByChild.current[currId]
+      if (remembered && remembered !== tab) {
+        setTab(remembered)
+      }
+    }
+    prevChildIdRef.current = currId
+  }, [activeChild?.id])
 
   const openAssistant = useCallback(() => {
     setDisplayMode(false)
@@ -260,7 +278,6 @@ export default function App() {
               className={`child-chip ${child.id === activeChild.id ? 'active' : ''} tone-${child.color}`}
               onClick={() => {
                 actions.switchChild(child.id)
-                setTab('home')
               }}
               aria-pressed={child.id === activeChild.id}
             >

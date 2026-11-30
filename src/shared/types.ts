@@ -50,6 +50,9 @@ export type StockReset = 'weekly' | 'monthly' | 'yearly'
 /** 允许兑换的日期类型：rest=仅节假日，weekday=仅工作日，null=任意 */
 export type AllowedDays = 'rest' | 'weekday'
 
+/** 孩子年级：1–6 为小学，7–9 为初中 */
+export type ChildGrade = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
+
 export interface Child {
   id: string
   name: string
@@ -60,6 +63,10 @@ export interface Child {
   photo?: string
   /** 学段：用于推荐史诗关卡；缺省按小学低年级处理 */
   stage?: ChildStage
+  /** 生日 YYYY-MM-DD；没有年级时用于推算年龄与学段 */
+  birthday?: string
+  /** 年级 1–9；学习板块据此自动匹配学科 */
+  grade?: ChildGrade
 }
 
 export interface Activity {
