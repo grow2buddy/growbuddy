@@ -24,7 +24,7 @@ export const COLLECTIONS: CollectionSpec[] = [
     key: 'children',
     spec: {
       name: 'children',
-      columns: ['id', 'name', 'avatar', 'photo', 'color', 'createdAt', 'stage'],
+      columns: ['id', 'name', 'avatar', 'photo', 'color', 'createdAt', 'stage', 'birthday', 'grade'],
       jsonColumns: [],
       boolColumns: []
     }
@@ -520,7 +520,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS "settings" ("id" INTEGER PRIMARY KEY CHECK ("id" = 1), "data" TEXT)`,
   `CREATE TABLE IF NOT EXISTS "children" (
     "id" TEXT PRIMARY KEY, "name" TEXT, "avatar" TEXT, "photo" TEXT, "color" TEXT,
-    "createdAt" TEXT, "stage" TEXT
+    "createdAt" TEXT, "stage" TEXT, "birthday" TEXT, "grade" INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS "activities" (
     "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "category" TEXT, "type" TEXT,
@@ -737,4 +737,7 @@ export async function ensureSchema(driver: SqlDriver): Promise<void> {
   // v22：养成物兑换记录关联种类 id；pets 为新表，由 CREATE TABLE IF NOT EXISTS 自动建立
   await ensureColumn(driver, 'redemptions', 'speciesId', 'TEXT')
   // v23：作业与学习（新表由 CREATE TABLE IF NOT EXISTS 建立）
+  // v24：孩子补充生日与年级，学习板块据此自动匹配学科
+  await ensureColumn(driver, 'children', 'birthday', 'TEXT')
+  await ensureColumn(driver, 'children', 'grade', 'INTEGER')
 }

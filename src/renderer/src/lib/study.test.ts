@@ -3,6 +3,7 @@ import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '@shared/stud
 import {
   homeworkOf,
   masteryOfSamples,
+  resolveChildStage,
   scoreRate,
   scoresOf,
   stageLabelOf,
@@ -196,5 +197,39 @@ describe('学段与学科目录', () => {
     expect(stageLabelOf('upper')).toBe('小学高年级')
     expect(scoreRate(score({ score: 45, fullScore: 60 }))).toBeCloseTo(0.75)
     expect(scoreRate(score({ score: 0, fullScore: 0 }))).toBe(0)
+  })
+})
+
+describe('孩子年级与学段匹配', () => {
+  const today = '2026-11-30'
+
+  it('按年级匹配学段：一二低年级、三四中年级、五六高年级、七至九初中', () => {
+    expect(resolveChildStage({ grade: 1 }, today).stage).toBe('lower')
+    expect(resolveChildStage({ grade: 3 }, today).stage).toBe('middle')
+    expect(resolveChildStage({ grade: 6 }, today).stage).toBe('upper')
+    expect(resolveChildStage({ grade: 8 }, today).stage).toBe('junior')
+  })
+
+  it('没有年级时按生日推算年龄与学段', () => {
+    const info = resolveChildStage({ birthday: '2018-05-01' }, today)
+    expect(info.age).toBe(8)
+    expect(info.grade).toBe(3)
+    expect(info.stage).toBe('middle')
+    expect(info.source).toBe('birthday')
+  })
+
+  it('生日还没过时年龄少一岁', () => {
+    expect(resolveChildStage({ birthday: '2018-12-20' }, today).age).toBe(7)
+  })
+
+  it('信息不足时返回空学段，界面据此提示补充', () => {
+    const info = resolveChildStage({}, today)
+    expect(info.stage).toBeNull()
+    expect(info.grade).toBeNull()
+    expect(info.source).toBeNull()
+  })
+
+  it('没有年级和生日时沿用旧档案里的学段', () => {
+    expect(resolveChildStage({ stage: 'upper' }, today).stage).toBe('upper')
   })
 })

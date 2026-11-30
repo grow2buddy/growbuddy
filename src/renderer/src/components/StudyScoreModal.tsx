@@ -6,7 +6,7 @@ import { useApp } from '../store'
 import { nowISO, todayKey, uid } from '../lib/date'
 import { prepareImage, persistWorkImage, workImageSrc, type PreparedImage } from '../lib/image'
 import { masteryLevel, ratingForScore } from '../lib/studySchedule'
-import { subjectsForStage } from '../lib/study'
+import { resolveChildStage, subjectsForStage } from '../lib/study'
 import CameraCapture from './CameraCapture'
 import Modal from './Modal'
 
@@ -27,7 +27,8 @@ interface Props {
 export default function StudyScoreModal({ score, by = 'parent', onClose }: Props) {
   const { data, activeChild, actions } = useApp()
   const child = data?.children.find((item) => item.id === score?.childId) ?? activeChild
-  const [stage, setStage] = useState<ChildStage>(score?.stage ?? child?.stage ?? 'lower')
+  const childStage = child ? resolveChildStage(child, todayKey()).stage : null
+  const [stage, setStage] = useState<ChildStage>(score?.stage ?? childStage ?? 'lower')
   const [subject, setSubject] = useState(score?.subject ?? '')
   const [customSubject, setCustomSubject] = useState('')
   const [examName, setExamName] = useState(score?.examName ?? '')

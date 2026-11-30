@@ -139,6 +139,56 @@
   gap: 8px;
 }
 
+/* ---------- 补充孩子年级 / 生日提示 ---------- */
+.study-profile-tip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: 20px;
+  border: 1px dashed #efd2a1;
+  background: linear-gradient(135deg, #fffaf0, #fff3e0);
+  box-shadow: 0 3px 0 rgba(59, 51, 85, 0.04);
+}
+
+.study-profile-tip-icon {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid #f4e2c6;
+}
+
+.study-profile-tip-text {
+  flex: 1;
+  min-width: 180px;
+}
+
+.study-profile-tip-text strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.study-profile-tip-text p {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-faint);
+}
+
+.study-profile-tip-note {
+  font-size: 12px;
+  font-weight: 600;
+  color: #9a7b4f;
+  white-space: nowrap;
+}
+
 /* ---------- 分段导航 ---------- */
 .study-segmented {
   display: inline-flex;

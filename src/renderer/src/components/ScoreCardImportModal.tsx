@@ -5,7 +5,7 @@ import { useApp } from '../store'
 import { nowISO, todayKey, uid } from '../lib/date'
 import { prepareImage, type PreparedImage } from '../lib/image'
 import { recognizeScoreCard } from '../lib/studyReview'
-import { subjectEmoji } from '../lib/study'
+import { resolveChildStage, subjectEmoji } from '../lib/study'
 import CameraCapture from './CameraCapture'
 import Modal from './Modal'
 
@@ -32,7 +32,8 @@ export default function ScoreCardImportModal({ onClose, onManual }: Props) {
   const [examName, setExamName] = useState('期中考试')
   const [date, setDate] = useState(todayKey())
   const [warnings, setWarnings] = useState<string[]>([])
-  const stage: ChildStage = activeChild?.stage ?? 'lower'
+  const stage: ChildStage =
+    (activeChild ? resolveChildStage(activeChild, todayKey()).stage : null) ?? 'lower'
 
   const recognize = async () => {
     if (!data || !preview) return

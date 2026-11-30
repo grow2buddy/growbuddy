@@ -284,7 +284,15 @@ interface Actions {
     requireStreak: boolean
   }) => boolean
   shareWork: (id: string) => void
-  addChild: (input: { name: string; avatar: string; color: string; photo?: string }) => void
+  addChild: (input: {
+    name: string
+    avatar: string
+    color: string
+    photo?: string
+    birthday?: string
+    grade?: Child['grade']
+    stage?: Child['stage']
+  }) => void
   updateChild: (id: string, patch: Partial<Child>) => void
   deleteChild: (id: string) => void
   switchChild: (id: string) => void
@@ -1886,7 +1894,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   const addChild = useCallback(
-    (input: { name: string; avatar: string; color: string; photo?: string }) => {
+    (input: {
+      name: string
+      avatar: string
+      color: string
+      photo?: string
+      birthday?: string
+      grade?: Child['grade']
+      stage?: Child['stage']
+    }) => {
       const current = dataRef.current
       if (!current) return
       const child: Child = { id: uid('child'), createdAt: nowISO(), ...input }

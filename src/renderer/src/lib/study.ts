@@ -10,6 +10,8 @@ import {
 import { startOfWeek } from './date'
 import { isKnowledgeDue, masteryOfCard } from './studySchedule'
 
+export { resolveChildStage } from '@shared/study'
+
 export function stageLabelOf(stage: ChildStage): string {
   return STUDY_STAGE_LABELS[stage] ?? STUDY_STAGE_LABELS.lower
 }

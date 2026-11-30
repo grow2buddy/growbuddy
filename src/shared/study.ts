@@ -1,5 +1,5 @@
 import type { ChildStage } from './epic'
-import type { WorkImage } from './types'
+import type { ChildGrade, WorkImage } from './types'
 
 export interface StudySubjectOption {
   name: string
@@ -31,6 +31,79 @@ export const STUDY_STAGE_LABELS: Record<ChildStage, string> = {
   middle: '小学中年级',
   upper: '小学高年级',
   junior: '初中'
+}
+
+export const CHILD_GRADE_LABELS: Record<ChildGrade, string> = {
+  1: '一年级',
+  2: '二年级',
+  3: '三年级',
+  4: '四年级',
+  5: '五年级',
+  6: '六年级',
+  7: '初一',
+  8: '初二',
+  9: '初三'
+}
+
+/** 年级 → 学段：一/二年级为低年级，三/四年级中年级，五/六年级高年级，七至九年级初中 */
+export function stageFromGrade(grade: ChildGrade | null | undefined): ChildStage | null {
+  if (!grade || grade < 1 || grade > 9) return null
+  if (grade <= 2) return 'lower'
+  if (grade <= 4) return 'middle'
+  if (grade <= 6) return 'upper'
+  return 'junior'
+}
+
+/** 按「6 岁上一年级」估算年级；学龄前返回 null */
+export function gradeFromAge(age: number | null): ChildGrade | null {
+  if (age === null || !Number.isFinite(age)) return null
+  const grade = age - 5
+  if (grade < 1) return null
+  return Math.min(9, grade) as ChildGrade
+}
+
+/** 由生日（YYYY-MM-DD）计算周岁；没有填写或格式不对时返回 null */
+export function ageFromBirthday(birthday: string | undefined, today: string): number | null {
+  if (!birthday) return null
+  const birth = birthday.slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birth)) return null
+  const [birthYear, birthMonth, birthDay] = birth.split('-').map(Number)
+  const [todayYear, todayMonth, todayDay] = today.slice(0, 10).split('-').map(Number)
+  if (!birthYear || !todayYear) return null
+  let age = todayYear - birthYear
+  if (todayMonth < birthMonth || (todayMonth === birthMonth && todayDay < birthDay)) age -= 1
+  if (age < 0 || age > 120) return null
+  return age
+}
+
+export interface ChildStageInfo {
+  /** 可用于匹配学科的学段；null 表示信息不足 */
+  stage: ChildStage | null
+  /** 年级；由生日推算时是估算值 */
+  grade: ChildGrade | null
+  /** 周岁 */
+  age: number | null
+  /** grade=填写的年级，birthday=按生日推算，stage=沿用旧档案学段 */
+  source: 'grade' | 'birthday' | 'stage' | null
+}
+
+/** 解析孩子档案对应的学段：优先年级，其次生日推算，最后沿用档案里已有的学段 */
+export function resolveChildStage(
+  child: { stage?: ChildStage | null; grade?: ChildGrade | null; birthday?: string },
+  today: string
+): ChildStageInfo {
+  const age = ageFromBirthday(child.birthday, today)
+  if (child.grade) {
+    return { stage: stageFromGrade(child.grade), grade: child.grade, age, source: 'grade' }
+  }
+  const estimated = gradeFromAge(age)
+  if (estimated) {
+    return { stage: stageFromGrade(estimated), grade: estimated, age, source: 'birthday' }
+  }
+  if (child.stage) {
+    return { stage: child.stage, grade: null, age, source: 'stage' }
+  }
+  return { stage: null, grade: null, age, source: null }
 }
 
 export type StudyHomeworkStatus = 'assigned' | 'done' | 'reviewed'
