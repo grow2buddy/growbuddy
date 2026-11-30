@@ -2210,7 +2210,7 @@ export default function AssistantPanel() {
                 </button>
               </div>
               {!cameraReady && (
-                <p className="assistant-hint">内置 ffmpeg 未就绪，请运行 npm run fetch:ffmpeg</p>
+                <p className="assistant-hint">ffmpeg 未就绪，首次使用会自动下载视频组件</p>
               )}
               {allCameras.length === 0 && (
                 <p className="assistant-hint">还没有摄像头，去「摄像头」页获取米家设备或手动添加</p>
@@ -2685,7 +2685,7 @@ export default function AssistantPanel() {
             <p className="assistant-hint">
               {cameraReady
                 ? 'ffmpeg 已就绪，可以直接抓帧'
-                : '内置 ffmpeg 未就绪，请运行 npm run fetch:ffmpeg，或设置 FFMPEG_PATH'}
+                : 'ffmpeg 未就绪，首次抓帧会自动下载视频组件，也可设置 FFMPEG_PATH'}
             </p>
           </Card>
 

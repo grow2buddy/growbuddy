@@ -5,6 +5,7 @@ import { useApp } from '../store'
 import { nowISO, todayKey, uid } from '../lib/date'
 import { prepareImage, type PreparedImage } from '../lib/image'
 import { recognizeScoreCard } from '../lib/studyReview'
+import { subjectEmoji } from '../lib/study'
 import CameraCapture from './CameraCapture'
 import Modal from './Modal'
 
@@ -100,6 +101,9 @@ export default function ScoreCardImportModal({ onClose, onManual }: Props) {
   return (
     <Modal
       title="拍照识别成绩单"
+      subtitle="拍一张整页成绩单，核对后一次导入"
+      icon="📷"
+      variant="study"
       wide
       onClose={() => {
         if (!busy && !cameraOpen) onClose()
@@ -127,13 +131,31 @@ export default function ScoreCardImportModal({ onClose, onManual }: Props) {
       }
     >
       <div className="study-modal">
+        <div className="study-steps" aria-hidden="true">
+          <span className={preview ? 'done' : 'active'}>
+            <b>1</b>拍照
+          </span>
+          <i />
+          <span className={rows ? 'done' : preview ? 'active' : ''}>
+            <b>2</b>识别
+          </span>
+          <i />
+          <span className={rows ? 'active' : ''}>
+            <b>3</b>核对导入
+          </span>
+        </div>
+
         <div className="study-scan">
           {preview ? (
-            <img src={preview.dataUrl} alt="成绩单预览" />
+            <>
+              <img src={preview.dataUrl} alt="成绩单预览" />
+              <span className="study-scan-badge">已选择照片</span>
+            </>
           ) : (
             <div className="study-scan-empty">
-              <span>📄</span>
-              <p>拍一张整张成绩单，小芽会识别出各科成绩</p>
+              <span aria-hidden="true">📄</span>
+              <strong>把成绩单拍进框里</strong>
+              <p>整页拍清楚，小芽会识别出各科成绩</p>
             </div>
           )}
         </div>
@@ -144,9 +166,9 @@ export default function ScoreCardImportModal({ onClose, onManual }: Props) {
             disabled={busy}
             onClick={() => setCameraOpen(true)}
           >
-            {preview ? '重新拍照' : '拍照'}
+            {preview ? '重新拍照' : '📷 拍照'}
           </button>
-          <label className="btn btn-ghost small">
+          <label className="btn btn-ghost small study-file-label">
             选择图片
             <input
               type="file"
@@ -179,49 +201,68 @@ export default function ScoreCardImportModal({ onClose, onManual }: Props) {
 
         {rows && (
           <div className="study-import">
-            <div className="study-row">
-              <label className="form-field">
-                <span>考试名称</span>
-                <input value={examName} maxLength={40} onChange={(e) => setExamName(e.target.value)} />
-              </label>
-              <label className="form-field">
-                <span>日期</span>
-                <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-              </label>
+            <div className="study-form-block">
+              <div className="study-form-block-head">
+                <span className="study-form-block-icon" aria-hidden="true">
+                  🗂️
+                </span>
+                <div>
+                  <strong>这次是哪场考试</strong>
+                  <span>学段：{STUDY_STAGE_LABELS[stage]}；请核对后导入</span>
+                </div>
+              </div>
+              <div className="study-row">
+                <label className="form-field">
+                  <span>考试名称</span>
+                  <input value={examName} maxLength={40} onChange={(e) => setExamName(e.target.value)} />
+                </label>
+                <label className="form-field">
+                  <span>日期</span>
+                  <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                </label>
+              </div>
             </div>
-            <p className="form-hint">学段：{STUDY_STAGE_LABELS[stage]}；请核对后导入。</p>
+
             <ul className="study-import-list">
               {rows.map((row, index) => (
-                <li key={index} className="study-import-row">
-                  <input
-                    type="checkbox"
-                    checked={row.selected}
-                    onChange={(e) => updateRow(index, { selected: e.target.checked })}
-                    aria-label={`导入${row.subject}`}
-                  />
+                <li key={index} className={`study-import-row ${row.selected ? 'selected' : ''}`}>
+                  <label className="study-import-check">
+                    <input
+                      type="checkbox"
+                      checked={row.selected}
+                      onChange={(e) => updateRow(index, { selected: e.target.checked })}
+                      aria-label={`导入${row.subject}`}
+                    />
+                    <span aria-hidden="true" />
+                  </label>
+                  <span className="study-import-emoji" aria-hidden="true">
+                    {subjectEmoji(row.subject)}
+                  </span>
                   <input
                     className="study-import-subject"
                     value={row.subject}
                     maxLength={12}
                     onChange={(e) => updateRow(index, { subject: e.target.value })}
                   />
-                  <input
-                    className="study-import-score"
-                    value={String(row.score)}
-                    inputMode="decimal"
-                    onChange={(e) =>
-                      updateRow(index, { score: Number(e.target.value) || 0 })
-                    }
-                  />
-                  <span>/</span>
-                  <input
-                    className="study-import-score"
-                    value={String(row.fullScore)}
-                    inputMode="decimal"
-                    onChange={(e) =>
-                      updateRow(index, { fullScore: Number(e.target.value) || 0 })
-                    }
-                  />
+                  <div className="study-import-scorebox">
+                    <input
+                      className="study-import-score"
+                      value={String(row.score)}
+                      inputMode="decimal"
+                      onChange={(e) =>
+                        updateRow(index, { score: Number(e.target.value) || 0 })
+                      }
+                    />
+                    <em>/</em>
+                    <input
+                      className="study-import-score"
+                      value={String(row.fullScore)}
+                      inputMode="decimal"
+                      onChange={(e) =>
+                        updateRow(index, { fullScore: Number(e.target.value) || 0 })
+                      }
+                    />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -236,6 +277,12 @@ export default function ScoreCardImportModal({ onClose, onManual }: Props) {
           </ul>
         )}
         {error && <p className="form-error">{error}</p>}
+        {!rows && (
+          <p className="study-tip">
+            <span aria-hidden="true">🔒</span>
+            识别在本机完成，照片不会上传到任何服务器。
+          </p>
+        )}
       </div>
 
       {cameraOpen && (

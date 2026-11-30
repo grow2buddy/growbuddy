@@ -1,8 +1,7 @@
-import { execFile, execFileSync } from 'child_process'
+import { execFile } from 'child_process'
 import { networkInterfaces } from 'os'
 import { join } from 'path'
 import {
-  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -12,9 +11,10 @@ import {
 } from 'fs'
 import { promisify } from 'util'
 import { randomUUID } from 'crypto'
-import { app, safeStorage } from 'electron'
+import { safeStorage } from 'electron'
 import type { CameraCaptureResult, MiCameraDevice } from '../../shared/types'
 import { listIotDevices } from '../mi/tv'
+import { ensureFfmpegPath, resolveFfmpegPath } from '../media/ffmpeg'
 import { ensureMiStream, go2rtcLastError } from './go2rtc'
 
 const execFileAsync = promisify(execFile)
@@ -207,33 +207,6 @@ export function deleteDevice(userDataDir: string, id: string): void {
   saveFile(userDataDir, file)
 }
 
-const FFMPEG_BINARY = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'
-
-/** 内置 ffmpeg 的候选目录：安装包 resources、开发态项目 resources */
-function bundledFfmpegDirs(): string[] {
-  const dirs: string[] = []
-  if (app.isPackaged) dirs.push(join(process.resourcesPath, 'ffmpeg'))
-  dirs.push(join(app.getAppPath(), 'resources', 'ffmpeg'))
-  dirs.push(join(process.cwd(), 'resources', 'ffmpeg'))
-  return Array.from(new Set(dirs))
-}
-
-function resolveFfmpegPath(): string | null {
-  const fromEnv = process.env.FFMPEG_PATH?.trim()
-  if (fromEnv) return fromEnv
-  for (const dir of bundledFfmpegDirs()) {
-    const candidate = join(dir, FFMPEG_BINARY)
-    if (existsSync(candidate)) return candidate
-  }
-  // 回退到系统 PATH，用同步调用真正验证可执行
-  try {
-    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore', timeout: 5_000 })
-    return 'ffmpeg'
-  } catch {
-    return null
-  }
-}
-
 function buildAuthUrl(url: string, username?: string, password?: string): string {
   if (!username || !password) return url
   const match = url.match(/^(rtsp|http|https):\/\//)
@@ -252,11 +225,13 @@ export async function captureFrame(
   userDataDir: string,
   deviceId: string
 ): Promise<CameraCaptureResult> {
-  const ffmpeg = resolveFfmpegPath()
-  if (!ffmpeg) {
+  let ffmpeg: string
+  try {
+    ffmpeg = await ensureFfmpegPath()
+  } catch (error) {
     return {
       ok: false,
-      error: '内置 ffmpeg 缺失，请运行 npm run fetch:ffmpeg，或设置 FFMPEG_PATH',
+      error: `${error instanceof Error ? error.message : 'ffmpeg 准备失败'}（首次使用需要下载约 60 MB 组件）`,
       hasFfmpeg: false
     }
   }
@@ -392,5 +367,6 @@ export function cleanCameraDir(userDataDir: string, maxFiles = 10): void {
 }
 
 export function hasFfmpeg(): boolean {
-  return resolveFfmpegPath() !== null
+  // Windows 桌面端可随时按需下载，界面上不应因首次未缓存而禁用摄像头功能
+  return resolveFfmpegPath() !== null || process.platform === 'win32'
 }

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { resolveFfmpegPath } from '../media/ffmpeg'
+import { ensureFfmpegPath } from '../media/ffmpeg'
 
 const execFileAsync = promisify(execFile)
 
@@ -13,8 +13,7 @@ export async function encodeDashboardVideo(
   mp4Path: string,
   seconds: number
 ): Promise<void> {
-  const ffmpeg = resolveFfmpegPath()
-  if (!ffmpeg) throw new Error('内置 ffmpeg 缺失，无法生成高清视频')
+  const ffmpeg = await ensureFfmpegPath()
   const duration = Math.max(20, Math.min(320, Math.round(seconds)))
   const args = [
     '-y',

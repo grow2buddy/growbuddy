@@ -9,9 +9,25 @@ interface ModalProps {
   wide?: boolean
   /** 更大的弹窗，用于详情或图片查看 */
   large?: boolean
+  /** 视觉变体，用于局部换肤（目前只有学习板块使用） */
+  variant?: 'study'
+  /** 标题左侧的图标气泡 */
+  icon?: ReactNode
+  /** 标题下方的说明文字 */
+  subtitle?: ReactNode
 }
 
-export default function Modal({ title, children, onClose, footer, wide, large }: ModalProps) {
+export default function Modal({
+  title,
+  children,
+  onClose,
+  footer,
+  wide,
+  large,
+  variant,
+  icon,
+  subtitle
+}: ModalProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
@@ -23,14 +39,22 @@ export default function Modal({ title, children, onClose, footer, wide, large }:
   return createPortal(
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div
-        className={`modal${wide ? ' modal-wide' : ''}${large ? ' modal-large' : ''}`}
+        className={`modal${wide ? ' modal-wide' : ''}${large ? ' modal-large' : ''}${
+          variant ? ` modal--${variant}` : ''
+        }`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="modal-head">
-          <h3>{title}</h3>
+          <div className="modal-head-main">
+            {icon && <span className="modal-head-icon">{icon}</span>}
+            <div className="modal-head-text">
+              <h3>{title}</h3>
+              {subtitle && <p className="modal-head-sub">{subtitle}</p>}
+            </div>
+          </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">
             ✕
           </button>

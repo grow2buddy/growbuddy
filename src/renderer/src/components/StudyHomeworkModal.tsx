@@ -253,73 +253,95 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
           ? '上传老师批阅'
           : '编辑作业'
 
+  const subtitle =
+    mode === 'create'
+      ? '把老师今天布置的内容记下来'
+      : mode === 'complete'
+        ? homework?.title ?? '记录完成情况和知识点'
+        : mode === 'review'
+          ? homework?.title ?? '把老师的批语和等级留下来'
+          : '修改后会同步到作业列表'
+
+  const headIcon = mode === 'create' ? '✍️' : mode === 'complete' ? '✅' : mode === 'review' ? '🖍️' : '📝'
+
   const renderImages = (
     target: ImageTarget,
     existing: WorkImage[],
     fresh: PreparedImage[],
     setExisting: (value: WorkImage[]) => void,
     setFresh: (value: PreparedImage[]) => void
-  ) => (
-    <div className="study-image-field">
-      <div className="study-image-grid">
-        {existing.map((image, index) => (
-          <div className="study-image-item" key={`exist-${image.path}-${index}`}>
-            <img src={workImageSrc(image)} alt="已保存的图片" />
-            <button
-              type="button"
-              className="study-image-remove"
-              onClick={() => setExisting(existing.filter((_, i) => i !== index))}
-              disabled={busy}
-              title="移除"
-            >
-              ×
-            </button>
-          </div>
-        ))}
-        {fresh.map((preview, index) => (
-          <div className="study-image-item" key={`new-${index}`}>
-            <img src={preview.dataUrl} alt="待保存的图片" />
-            <button
-              type="button"
-              className="study-image-remove"
-              onClick={() => setFresh(fresh.filter((_, i) => i !== index))}
-              disabled={busy}
-              title="移除"
-            >
-              ×
-            </button>
-          </div>
-        ))}
-      </div>
-      {existing.length + fresh.length < MAX_IMAGES && (
-        <div className="study-image-actions">
-          <button
-            type="button"
-            className="btn btn-secondary small"
-            disabled={busy}
-            onClick={() => setCameraTarget(target)}
-          >
-            📷 拍照
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost small"
-            disabled={busy}
-            onClick={() => {
-              pendingTarget.current = target
-              fileRef.current?.click()
-            }}
-          >
-            选择图片
-          </button>
+  ) => {
+    const count = existing.length + fresh.length
+    return (
+      <div className="study-image-field">
+        <div className="study-image-grid">
+          {existing.map((image, index) => (
+            <div className="study-image-item" key={`exist-${image.path}-${index}`}>
+              <img src={workImageSrc(image)} alt="已保存的图片" />
+              <button
+                type="button"
+                className="study-image-remove"
+                onClick={() => setExisting(existing.filter((_, i) => i !== index))}
+                disabled={busy}
+                title="移除"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          {fresh.map((preview, index) => (
+            <div className="study-image-item" key={`new-${index}`}>
+              <img src={preview.dataUrl} alt="待保存的图片" />
+              <button
+                type="button"
+                className="study-image-remove"
+                onClick={() => setFresh(fresh.filter((_, i) => i !== index))}
+                disabled={busy}
+                title="移除"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          {count < MAX_IMAGES && (
+            <>
+              <button
+                type="button"
+                className="study-image-add"
+                disabled={busy}
+                onClick={() => setCameraTarget(target)}
+              >
+                <em aria-hidden="true">📷</em>
+                <span>拍照</span>
+              </button>
+              <button
+                type="button"
+                className="study-image-add"
+                disabled={busy}
+                onClick={() => {
+                  pendingTarget.current = target
+                  fileRef.current?.click()
+                }}
+              >
+                <em aria-hidden="true">🖼️</em>
+                <span>选择图片</span>
+              </button>
+            </>
+          )}
         </div>
-      )}
-    </div>
-  )
+        <p className="study-image-hint">
+          {count}/{MAX_IMAGES} 张 · 支持拍照、选图或直接粘贴
+        </p>
+      </div>
+    )
+  }
 
   return (
     <Modal
       title={titleText}
+      subtitle={subtitle}
+      icon={headIcon}
+      variant="study"
       wide
       onClose={() => {
         if (!busy && !cameraTarget) onClose()
@@ -343,52 +365,59 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
       <div className="study-modal">
         {(mode === 'create' || mode === 'edit') && (
           <>
-            <div className="study-row">
-              <label className="form-field">
-                <span>学段</span>
-                <select
-                  value={stage}
-                  onChange={(e) => setStage(e.target.value as ChildStage)}
-                >
-                  {(Object.keys(STUDY_STAGE_LABELS) as ChildStage[]).map((key) => (
-                    <option key={key} value={key}>
-                      {STUDY_STAGE_LABELS[key]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="form-field">
-                <span>布置日期</span>
-                <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-              </label>
-              <label className="form-field">
-                <span>截止日期（可选）</span>
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                />
-              </label>
-            </div>
-
-            <div className="form-field">
-              <span>学科</span>
-              <div className="study-chips">
-                {subjectOptions.map((option) => (
-                  <button
-                    key={option.name}
-                    type="button"
-                    className={`study-chip ${chosenSubject === option.name ? 'active' : ''}`}
-                    onClick={() => pickSubject(option.name)}
+            <section className="study-form-block">
+              <div className="study-form-block-head">
+                <span className="study-form-block-icon" aria-hidden="true">
+                  🗓️
+                </span>
+                <div>
+                  <strong>基础信息</strong>
+                  <span>学段和布置时间，用来归档和统计</span>
+                </div>
+              </div>
+              <div className="study-row">
+                <label className="form-field">
+                  <span>学段</span>
+                  <select
+                    value={stage}
+                    onChange={(e) => setStage(e.target.value as ChildStage)}
                   >
-                    {option.emoji} {option.name}
-                  </button>
-                ))}
-                {STUDY_SUBJECTS.filter(
-                  (option) => !subjectOptions.some((item) => item.name === option.name)
-                )
-                  .slice(0, 4)
-                  .map((option) => (
+                    {(Object.keys(STUDY_STAGE_LABELS) as ChildStage[]).map((key) => (
+                      <option key={key} value={key}>
+                        {STUDY_STAGE_LABELS[key]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="form-field">
+                  <span>布置日期</span>
+                  <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                </label>
+                <label className="form-field">
+                  <span>截止日期（可选）</span>
+                  <input
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                  />
+                </label>
+              </div>
+            </section>
+
+            <section className="study-form-block">
+              <div className="study-form-block-head">
+                <span className="study-form-block-icon" aria-hidden="true">
+                  📖
+                </span>
+                <div>
+                  <strong>学科与内容</strong>
+                  <span>选一个学科，写清作业要求</span>
+                </div>
+              </div>
+              <div className="form-field">
+                <span>学科</span>
+                <div className="study-chips">
+                  {subjectOptions.map((option) => (
                     <button
                       key={option.name}
                       type="button"
@@ -398,41 +427,64 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
                       {option.emoji} {option.name}
                     </button>
                   ))}
+                  {STUDY_SUBJECTS.filter(
+                    (option) => !subjectOptions.some((item) => item.name === option.name)
+                  )
+                    .slice(0, 4)
+                    .map((option) => (
+                      <button
+                        key={option.name}
+                        type="button"
+                        className={`study-chip ${chosenSubject === option.name ? 'active' : ''}`}
+                        onClick={() => pickSubject(option.name)}
+                      >
+                        {option.emoji} {option.name}
+                      </button>
+                    ))}
+                </div>
+                <input
+                  value={customSubject}
+                  maxLength={12}
+                  placeholder="其他学科，如 书法 / 编程"
+                  onChange={(e) => {
+                    setCustomSubject(e.target.value)
+                    setSubject(e.target.value)
+                  }}
+                />
               </div>
-              <input
-                value={customSubject}
-                maxLength={12}
-                placeholder="其他学科，如 书法 / 编程"
-                onChange={(e) => {
-                  setCustomSubject(e.target.value)
-                  setSubject(e.target.value)
-                }}
-              />
-            </div>
 
-            <label className="form-field">
-              <span>作业标题</span>
-              <input
-                value={title}
-                maxLength={40}
-                placeholder="例如：数学口算第 12 页"
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </label>
+              <label className="form-field">
+                <span>作业标题</span>
+                <input
+                  value={title}
+                  maxLength={40}
+                  placeholder="例如：数学口算第 12 页"
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </label>
 
-            <label className="form-field">
-              <span>作业要求 / 题目（可选）</span>
-              <textarea
-                value={content}
-                rows={3}
-                maxLength={2000}
-                placeholder="把老师布置的内容写下来，或拍照记录"
-                onChange={(e) => setContent(e.target.value)}
-              />
-            </label>
+              <label className="form-field">
+                <span>作业要求 / 题目（可选）</span>
+                <textarea
+                  value={content}
+                  rows={3}
+                  maxLength={2000}
+                  placeholder="把老师布置的内容写下来，或拍照记录"
+                  onChange={(e) => setContent(e.target.value)}
+                />
+              </label>
+            </section>
 
-            <div className="form-field">
-              <span>题目照片（最多 {MAX_IMAGES} 张）</span>
+            <section className="study-form-block">
+              <div className="study-form-block-head">
+                <span className="study-form-block-icon" aria-hidden="true">
+                  📷
+                </span>
+                <div>
+                  <strong>题目照片</strong>
+                  <span>拍下作业纸或老师布置的黑板</span>
+                </div>
+              </div>
               {renderImages(
                 'assigned',
                 assignedExisting,
@@ -440,7 +492,7 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
                 setAssignedExisting,
                 setAssignedNew
               )}
-            </div>
+            </section>
           </>
         )}
 
@@ -453,18 +505,37 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
                 <span>{homework?.date ?? date}</span>
               </div>
             </div>
-            <label className="form-field">
-              <span>完成说明（可选）</span>
-              <textarea
-                value={completedNote}
-                rows={3}
-                maxLength={500}
-                placeholder="今天完成得怎么样？有没有遇到难题？"
-                onChange={(e) => setCompletedNote(e.target.value)}
-              />
-            </label>
-            <div className="form-field">
-              <span>完成后的照片（最多 {MAX_IMAGES} 张）</span>
+            <section className="study-form-block">
+              <div className="study-form-block-head">
+                <span className="study-form-block-icon" aria-hidden="true">
+                  ✏️
+                </span>
+                <div>
+                  <strong>完成说明</strong>
+                  <span>今天做得怎么样，有没有遇到难题</span>
+                </div>
+              </div>
+              <label className="form-field">
+                <span>写几句（可选）</span>
+                <textarea
+                  value={completedNote}
+                  rows={3}
+                  maxLength={500}
+                  placeholder="今天完成得怎么样？有没有遇到难题？"
+                  onChange={(e) => setCompletedNote(e.target.value)}
+                />
+              </label>
+            </section>
+            <section className="study-form-block">
+              <div className="study-form-block-head">
+                <span className="study-form-block-icon" aria-hidden="true">
+                  📷
+                </span>
+                <div>
+                  <strong>完成照片</strong>
+                  <span>拍下写好的作业，方便之后 AI 点评</span>
+                </div>
+              </div>
               {renderImages(
                 'completed',
                 completedExisting,
@@ -472,21 +543,31 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
                 setCompletedExisting,
                 setCompletedNew
               )}
-            </div>
-            <div className="form-field">
-              <span>知识点（最多 8 个）</span>
-              <div className="study-chips">
-                {knowledgePoints.map((point) => (
-                  <button
-                    key={point}
-                    type="button"
-                    className="study-chip active"
-                    onClick={() => setKnowledgePoints((list) => list.filter((item) => item !== point))}
-                  >
-                    {point} ×
-                  </button>
-                ))}
+            </section>
+            <section className="study-form-block">
+              <div className="study-form-block-head">
+                <span className="study-form-block-icon" aria-hidden="true">
+                  🧠
+                </span>
+                <div>
+                  <strong>知识点</strong>
+                  <span>今天练到了什么，小芽会安排复习</span>
+                </div>
               </div>
+              {knowledgePoints.length > 0 && (
+                <div className="study-chips">
+                  {knowledgePoints.map((point) => (
+                    <button
+                      key={point}
+                      type="button"
+                      className="study-chip active"
+                      onClick={() => setKnowledgePoints((list) => list.filter((item) => item !== point))}
+                    >
+                      {point} <em aria-hidden="true">×</em>
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="study-point-add">
                 <input
                   value={pointInput}
@@ -504,7 +585,7 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
                   添加
                 </button>
               </div>
-            </div>
+            </section>
             {by === 'child' && date === todayKey() && (
               <label className="study-checkbox">
                 <input
@@ -512,6 +593,9 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
                   checked={alsoCheckin}
                   onChange={(e) => setAlsoCheckin(e.target.checked)}
                 />
+                <span className="study-checkbox-emoji" aria-hidden="true">
+                  ✍️
+                </span>
                 <span>同时完成今天的「写作业」打卡</span>
               </label>
             )}
@@ -527,8 +611,16 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
                 <span>老师批阅后，把结果记录下来</span>
               </div>
             </div>
-            <div className="form-field">
-              <span>批阅照片（最多 {MAX_IMAGES} 张）</span>
+            <section className="study-form-block">
+              <div className="study-form-block-head">
+                <span className="study-form-block-icon" aria-hidden="true">
+                  📷
+                </span>
+                <div>
+                  <strong>批阅照片</strong>
+                  <span>拍下老师批改过的作业本</span>
+                </div>
+              </div>
               {renderImages(
                 'teacher',
                 teacherExisting,
@@ -536,32 +628,43 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
                 setTeacherExisting,
                 setTeacherNew
               )}
-            </div>
-            <label className="form-field">
-              <span>老师评语（可选）</span>
-              <textarea
-                value={teacherNote}
-                rows={3}
-                maxLength={500}
-                onChange={(e) => setTeacherNote(e.target.value)}
-                placeholder="例如：计算很仔细，注意书写工整"
-              />
-            </label>
-            <div className="form-field">
-              <span>等级（可选）</span>
-              <div className="study-chips">
-                {(Object.keys(GRADE_LABEL) as StudyTeacherGrade[]).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`study-chip ${teacherGrade === key ? 'active' : ''}`}
-                    onClick={() => setTeacherGrade(teacherGrade === key ? '' : key)}
-                  >
-                    {GRADE_LABEL[key]}
-                  </button>
-                ))}
+            </section>
+            <section className="study-form-block">
+              <div className="study-form-block-head">
+                <span className="study-form-block-icon" aria-hidden="true">
+                  💬
+                </span>
+                <div>
+                  <strong>老师评语</strong>
+                  <span>把老师的原话记下来，之后回看很方便</span>
+                </div>
               </div>
-            </div>
+              <label className="form-field">
+                <span>评语（可选）</span>
+                <textarea
+                  value={teacherNote}
+                  rows={3}
+                  maxLength={500}
+                  onChange={(e) => setTeacherNote(e.target.value)}
+                  placeholder="例如：计算很仔细，注意书写工整"
+                />
+              </label>
+              <div className="form-field">
+                <span>等级（可选）</span>
+                <div className="study-chips study-grade-chips">
+                  {(Object.keys(GRADE_LABEL) as StudyTeacherGrade[]).map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`study-chip ${teacherGrade === key ? 'active' : ''}`}
+                      onClick={() => setTeacherGrade(teacherGrade === key ? '' : key)}
+                    >
+                      {GRADE_LABEL[key]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
           </>
         )}
 
@@ -577,7 +680,10 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
           }}
         />
         {mode !== 'review' && mode !== 'complete' && (
-          <p className="form-hint">图片只保存在这台电脑上，可以在完成后用于 AI 点评。</p>
+          <p className="study-tip">
+            <span aria-hidden="true">🔒</span>
+            图片只保存在这台电脑上，可以在完成后用于 AI 点评。
+          </p>
         )}
         {error && <p className="form-error">{error}</p>}
       </div>

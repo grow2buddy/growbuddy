@@ -116,10 +116,6 @@
         "to": "icon-alert.ico"
       },
       {
-        "from": "resources/ffmpeg",
-        "to": "ffmpeg"
-      },
-      {
         "from": "resources/tv-web",
         "to": "tv-web"
       },
