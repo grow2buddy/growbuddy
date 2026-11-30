@@ -85,12 +85,17 @@
 
 ## 模型资源与许可
 
-模型放在 `src/renderer/public/pets/`，均为 CC0 许可。桌面端安装包不再内置这些模型，首次进入养成小屋时从 Gitee 发行版下载到 `%APPDATA%\GrowBuddy\artifacts\pets\`，通过 `app-pets://` 协议加载；Android / Web 构建仍直接打包在应用内。
+模型放在 `src/renderer/public/pets/`。桌面端安装包不再内置这些模型，首次进入养成小屋时从 Gitee 发行版下载到 `%APPDATA%\GrowBuddy\artifacts\pets\`，通过 `app-pets://` 协议加载；Android / Web 构建仍直接打包在应用内。
 
-| 资源 | 来源 | 说明 |
-| --- | --- | --- |
-| 作物成长阶段（卷心菜 / 胡萝卜 / 小麦） | Grab3D | 单文件含 stage1–stage4 子网格，纹理内嵌 |
-| 宠物（猫 / 狗 / 兔 / 狐狸） | Kenney Cube Pets | 单个 GLB + 共享纹理，自带 idle / walk / run / dance 等动画 |
+| 资源 | 作者 / 来源 | 许可 | 说明 |
+| --- | --- | --- | --- |
+| 作物成长阶段（卷心菜 / 胡萝卜 / 小麦） | Grab3D | CC0 | 单文件含 stage1–stage4 子网格，纹理内嵌 |
+| 猫（cat） | Quaternius（经 Poly Pizza 获取） | CC0 1.0 | 骨骼蒙皮，自带 idle / walk / run / jump 等动画 |
+| 狗（dog，柴犬） | Quaternius（经 Poly Pizza 获取） | CC0 1.0 | 骨骼蒙皮，自带 idle / walk / gallop / eating 等动画 |
+| 兔（bunny） | Quaternius（经 Poly Pizza 获取） | CC0 1.0 | 骨骼蒙皮，自带 idle / walk / run / wave 等动画；加载时剥离手持胡萝卜道具 |
+| 狐狸（fox） | Quaternius（经 Poly Pizza 获取） | CC0 1.0 | 骨骼蒙皮，自带 idle / walk / gallop / eating 等动画 |
+
+> CC0 1.0（公共领域）：可在任意项目中免费使用、修改与商用，不要求署名。当前四只宠物模型均为 CC0，未使用 CC-BY 素材。
 
 ## 扩展新物种
 

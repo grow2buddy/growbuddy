@@ -149,8 +149,11 @@ const api: BabyAPI = {
         host: string | null
         state: string
         model: string
+        manufacturer: string
         androidVersion: string
         isUsb: boolean
+        usbSerial: string | null
+        wirelessSerial: string | null
         installedVersion: string | null
         hasApp: boolean
       }[]

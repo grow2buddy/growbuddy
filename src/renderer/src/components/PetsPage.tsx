@@ -126,7 +126,7 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
               }
             >
               <PetViewer
-                key={modelVersion}
+                key={`${modelVersion}-${selected.id}`}
                 speciesId={selected.speciesId}
                 exp={selected.exp}
               />

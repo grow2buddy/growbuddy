@@ -398,6 +398,10 @@ export interface CompanionStage {
   animation?: 'idle' | 'walk' | 'dance'
   /** 该阶段的模型缩放（宠物成长用）；缺省 1 */
   scale?: number
+  /** 需要从模型中剥离的子网格/道具节点名（如手持道具）；缺省保留全部 */
+  discardMeshNames?: string[]
+  /** 模型根节点绕 Y 轴的附加旋转（弧度），用于校正个别模型初始朝向；缺省 0 */
+  rootRotationY?: number
 }
 
 /** 养成物种类定义（catalog 常量，不入库） */
@@ -1328,8 +1332,11 @@ export interface BabyAPI {
       host: string | null
       state: string
       model: string
+      manufacturer: string
       androidVersion: string
       isUsb: boolean
+      usbSerial: string | null
+      wirelessSerial: string | null
       installedVersion: string | null
       hasApp: boolean
     }[]

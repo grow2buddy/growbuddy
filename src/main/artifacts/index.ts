@@ -179,10 +179,13 @@ function bundledGo2rtcPath(): string | null {
   return existsSync(candidate) ? candidate : null
 }
 
+/** 开发态 public 资源根目录（main 产物在 out/main，需回到项目根）。 */
+function devPublicPetsDir(): string {
+  return join(app.getAppPath(), '..', '..', 'src', 'renderer', 'public', 'pets')
+}
+
 function devPetsReady(): boolean {
-  return existsSync(
-    join(app.getAppPath(), 'src', 'renderer', 'public', 'pets', 'pets', 'cat', 'animal-cat.glb')
-  )
+  return existsSync(join(devPublicPetsDir(), 'pets', 'cat', 'animal-cat.glb'))
 }
 
 let adbTask: Promise<ArtifactEnsureResult> | null = null
@@ -583,8 +586,9 @@ function registerPetsProtocol(): void {
         return new Response('Not found', { status: 404 })
       }
       let target = join(petsDir(), relative)
-      if (!existsSync(target) && !app.isPackaged) {
-        target = join(app.getAppPath(), 'src', 'renderer', 'public', 'pets', relative)
+      const cached = existsSync(target)
+      if (!cached && !app.isPackaged) {
+        target = join(devPublicPetsDir(), relative)
       }
       if (!existsSync(target)) return new Response('Not found', { status: 404 })
       const data = await readFile(target)

@@ -219,6 +219,12 @@ export default function MobileInstallCard() {
     Boolean(device.hasApp && device.installedVersion && apkVersion) &&
     compareVersions(device.installedVersion!, apkVersion!) < 0
 
+  /** 优先显示「厂商 + 型号」；读不到型号时退回 serial */
+  const deviceName = (device: AdbDevice): string => {
+    if (!device.model) return device.serial
+    return device.manufacturer ? `${device.manufacturer} ${device.model}` : device.model
+  }
+
   return (
     <div className="settings-card mobile-link-card" id="set-mobile-install">
       <div className="settings-card-head">
@@ -373,8 +379,9 @@ export default function MobileInstallCard() {
               <div key={device.serial} className="mobile-link-adb-device">
                 <div className="mobile-link-adb-device-info">
                   <strong>
-                    {device.model || device.serial}{' '}
-                    <em className="mobile-link-adb-type">{device.isUsb ? 'USB' : '无线'}</em>
+                    {deviceName(device)}{' '}
+                    {device.usbSerial && <em className="mobile-link-adb-type">USB</em>}
+                    {device.wirelessSerial && <em className="mobile-link-adb-type">无线</em>}
                     {newer && <em className="mobile-link-adb-type update">可更新</em>}
                   </strong>
                   <small>
@@ -390,16 +397,16 @@ export default function MobileInstallCard() {
                   </small>
                 </div>
                 <div className="mobile-link-adb-device-actions">
-                  {device.isUsb && !adbBusy && (
+                  {!device.wirelessSerial && device.usbSerial && !adbBusy && (
                     <button
                       type="button"
                       className="btn btn-ghost small"
-                      onClick={() => void connectWireless(device.serial)}
+                      onClick={() => void connectWireless(device.usbSerial!)}
                     >
                       开启无线调试
                     </button>
                   )}
-                  {!device.isUsb && (
+                  {device.wirelessSerial && (
                     <button
                       type="button"
                       className={`btn small ${device.hasApp ? 'btn-secondary' : 'btn-primary'}`}
