@@ -906,3 +906,244 @@
   border: 1px solid rgba(166, 58, 43, 0.2);
   padding: 8px 16px;
 }
+
+/* ============================================================
+ * 诗路主界面：按年级划分的诗篇分区（故事猫 path-section × 诗库卡）
+ * ============================================================ */
+
+.skin-ink .epic-head h2 {
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  letter-spacing: 2px;
+  color: #33302a;
+}
+
+.skin-ink .epic-head-emoji {
+  background:
+    radial-gradient(circle at 50% 30%, rgba(239, 182, 91, 0.25), transparent 65%),
+    #fffdf7;
+  border: 2px solid #fff;
+  box-shadow:
+    0 3px 0 rgba(122, 95, 63, 0.2),
+    0 6px 14px rgba(122, 95, 63, 0.14);
+  border-radius: 16px;
+  padding: 6px;
+}
+
+.poetry-path {
+  display: grid;
+  gap: 26px;
+}
+
+.path-section {
+  padding: 18px 18px 20px;
+  border-radius: 22px;
+  background:
+    radial-gradient(80% 30% at 50% 0%, rgba(239, 182, 91, 0.1), transparent 60%),
+    rgba(255, 253, 247, 0.75);
+  border: 1px solid rgba(166, 58, 43, 0.1);
+}
+
+.path-section.is-mine {
+  border: 2px solid rgba(217, 164, 65, 0.45);
+  box-shadow:
+    0 4px 0 rgba(217, 164, 65, 0.18),
+    0 12px 26px rgba(122, 95, 63, 0.1);
+}
+
+.path-section-head {
+  margin-bottom: 14px;
+}
+
+.path-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #33302a;
+}
+
+.path-section-mine {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fff0ca, #f8d99f);
+  border: 1px solid #f3d79e;
+  color: #8d582a;
+  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.path-section-sub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #a08d72;
+}
+
+.poem-path-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.poem-path-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  background: linear-gradient(115deg, #fffdf7 0%, #fdf8ec 100%);
+  box-shadow:
+    0 3px 0 rgba(122, 95, 63, 0.2),
+    0 8px 18px rgba(122, 95, 63, 0.1);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.poem-path-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow:
+    0 5px 0 rgba(122, 95, 63, 0.2),
+    0 12px 22px rgba(122, 95, 63, 0.14);
+}
+
+.poem-path-card:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(122, 95, 63, 0.2);
+}
+
+.poem-path-card:disabled {
+  cursor: default;
+  filter: saturate(0.35);
+  opacity: 0.6;
+}
+
+.poem-path-cover {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 50% 22%, rgba(239, 182, 91, 0.28), transparent 60%),
+    #f7f0df;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 0 rgba(122, 95, 63, 0.16);
+}
+
+.poem-path-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.poem-path-cover-emoji {
+  font-size: 30px;
+}
+
+.poem-path-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.poem-path-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.poem-path-title {
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #33302a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.poem-path-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(217, 164, 65, 0.16);
+  border: 1px solid rgba(217, 164, 65, 0.35);
+  color: #8d582a;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.poem-path-meta {
+  font-size: 11px;
+  color: #a08d72;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.poem-path-status {
+  font-size: 11px;
+  font-weight: 700;
+  color: #8a7a64;
+}
+
+.poem-path-card.is-done .poem-path-status {
+  color: #2f7958;
+}
+
+.poem-path-card.is-pending .poem-path-status {
+  color: #b47a2e;
+}
+
+.poem-path-card.is-ready .poem-path-status {
+  color: #2b6ea8;
+}
+
+.poem-path-card.is-done .poem-path-cover {
+  background:
+    radial-gradient(circle at 50% 22%, rgba(120, 200, 150, 0.3), transparent 60%),
+    #e9f7ef;
+}
+
+.poem-path-action {
+  flex: none;
+  align-self: center;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: #fdf3e3;
+  border: 1px solid rgba(166, 58, 43, 0.22);
+  color: #8c3b2e;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.poem-path-card.is-done .poem-path-action {
+  background: #e9f7ef;
+  border-color: rgba(47, 121, 88, 0.35);
+  color: #2f7958;
+}
+
+.poem-path-card.is-ready .poem-path-action {
+  background: linear-gradient(180deg, #c14b38, #a63a2b);
+  border: 1px solid rgba(255, 243, 210, 0.85);
+  color: #fff;
+  box-shadow: 0 3px 0 #7e2d20;
+}
+
+.poem-path-card.is-locked .poem-path-action {
+  background: #f1ead8;
+  border-color: rgba(122, 95, 63, 0.2);
+  color: #a08d72;
+}
