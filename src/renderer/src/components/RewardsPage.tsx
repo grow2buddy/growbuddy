@@ -29,12 +29,11 @@ import { COMPANION_SPECIES } from '../lib/pets/catalog'
 export default function RewardsPage() {
   const { data, activeChild, actions } = useApp()
   const [pinOpen, setPinOpen] = useState(false)
-  const [pinPurpose, setPinPurpose] = useState<'redeem' | 'undo' | 'use' | 'play'>('redeem')
+  const [pinPurpose, setPinPurpose] = useState<'undo' | 'use' | 'play'>('use')
   const [undoTarget, setUndoTarget] = useState<{ id: string; reward: string } | null>(null)
   const [useTarget, setUseTarget] = useState<{ id: string; label: string } | null>(null)
   const [playingId, setPlayingId] = useState<string | null>(null)
   const [formOpen, setFormOpen] = useState(false)
-  const [unlocked, setUnlocked] = useState(false)
   const [reward, setReward] = useState('')
   const [cost, setCost] = useState(3)
   const [type, setType] = useState<RewardType>('item')
@@ -161,15 +160,6 @@ export default function RewardsPage() {
     setRewardId(undefined)
   }
 
-  const openForm = () => {
-    if (unlocked) {
-      setFormOpen(true)
-      return
-    }
-    setPinPurpose('redeem')
-    setPinOpen(true)
-  }
-
   const pickReward = (item: (typeof library)[number]) => {
     if (redeemBlockedMsg) {
       actions.showToast(redeemBlockedMsg)
@@ -185,7 +175,7 @@ export default function RewardsPage() {
     setPlays(item.plays ?? 1)
     setStartNow(true)
     setRewardId(item.id)
-    openForm()
+    setFormOpen(true)
   }
 
   const askUndo = (item: { id: string; reward: string }) => {
@@ -335,7 +325,6 @@ export default function RewardsPage() {
           timers={data.timers}
           balance={stats.balance}
           onBack={() => setView('shop')}
-          onRegister={openForm}
           onUndo={(item) => askUndo(item)}
           onUse={(item) => askUse(item)}
           onPlay={(id, started) => askPlay(id, started)}
@@ -372,9 +361,6 @@ export default function RewardsPage() {
             >
               🧾 兑换记录
               <em>{history.length}</em>
-            </button>
-            <button type="button" className="btn btn-primary shop-register-btn" onClick={openForm}>
-              家长登记
             </button>
           </div>
         </div>
@@ -834,9 +820,7 @@ export default function RewardsPage() {
               ? '撤销这次兑换'
               : pinPurpose === 'use'
                 ? '开始屏幕时间计时'
-                : pinPurpose === 'play'
-                  ? '开始游戏'
-                  : '家长验证'
+                : '开始游戏'
           }
           onClose={() => {
             setPinOpen(false)
@@ -858,10 +842,7 @@ export default function RewardsPage() {
             if (pinPurpose === 'play' && useTarget) {
               if (actions.startGame(useTarget.id)) setPlayingId(useTarget.id)
               setUseTarget(null)
-              return
             }
-            setUnlocked(true)
-            setFormOpen(true)
           }}
         />
       )}
@@ -886,116 +867,29 @@ export default function RewardsPage() {
             </>
           }
         >
+          <div className="game-redeem-card">
+            <span className="game-redeem-emoji" aria-hidden="true">
+              {type === 'game' ? gameMeta?.emoji ?? '🎮' : type === 'screen' ? deviceEmoji(device) : '🎁'}
+            </span>
+            <div className="game-redeem-body">
+              <strong>{reward || '奖励'}</strong>
+              <p>
+                {type === 'screen'
+                  ? `${device || '屏幕设备'} · ${minutes} 分钟 · 兑换后立即开始`
+                  : type === 'game'
+                    ? `${gameMeta?.name ?? '内置游戏'} · ${
+                        playMode === 'rounds' ? `${plays} 局` : `${minutes} 分钟`
+                      } · 兑换后立即开始`
+                    : '实物 / 活动奖励'}
+              </p>
+            </div>
+            <em>🏅 {cost}</em>
+          </div>
+
           <div className="form-field">
-            <label htmlFor="redeem-reward">奖励内容</label>
-            <input
-              id="redeem-reward"
-              value={reward}
-              onChange={(e) => setReward(e.target.value)}
-              placeholder="例如：看一场电影 / 看电视"
-              autoFocus
-            />
+            <label htmlFor="redeem-date">兑现日期</label>
+            <input id="redeem-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </div>
-
-          <div className="form-row">
-            <div className="form-field">
-              <label htmlFor="redeem-type">奖励类型</label>
-              {type === 'game' ? (
-                <div id="redeem-type" className="game-type-readonly">
-                  {gameMeta?.emoji ?? '🎮'} 内置游戏
-                </div>
-              ) : (
-                <select
-                  id="redeem-type"
-                  value={type}
-                  onChange={(e) => {
-                    const next = e.target.value as 'item' | 'screen'
-                    setType(next)
-                    if (next === 'screen' && !device) setDevice('电视')
-                  }}
-                >
-                  <option value="item">实物 / 活动奖励</option>
-                  <option value="screen">屏幕时间</option>
-                </select>
-              )}
-            </div>
-            <div className="form-field">
-              <label htmlFor="redeem-cost">需要勋章</label>
-              <input
-                id="redeem-cost"
-                type="number"
-                min={1}
-                max={99}
-                value={cost}
-                onChange={(e) => setCost(Number(e.target.value))}
-              />
-            </div>
-            <div className="form-field">
-              <label htmlFor="redeem-date">兑现日期</label>
-              <input id="redeem-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-            </div>
-          </div>
-
-          {type === 'game' && (
-            <div className="game-redeem-card">
-              <span className="game-redeem-emoji" aria-hidden="true">
-                {gameMeta?.emoji ?? '🎮'}
-              </span>
-              <div className="game-redeem-body">
-                <strong>{gameMeta?.name ?? '内置游戏'}</strong>
-                <p>{gameMeta?.description ?? '这个游戏暂不可用'}</p>
-              </div>
-              <em>{playMode === 'rounds' ? `${plays} 局` : `${minutes} 分钟`}</em>
-            </div>
-          )}
-
-          {type === 'screen' && (
-            <div className="form-row">
-              <div className="form-field">
-                <label htmlFor="redeem-device">设备</label>
-                <input
-                  id="redeem-device"
-                  value={device}
-                  maxLength={8}
-                  onChange={(e) => setDevice(e.target.value)}
-                  placeholder="例如：电视 / 平板 / 手机"
-                />
-              </div>
-              <div className="form-field">
-                <label htmlFor="redeem-minutes">单次时长（分钟）</label>
-                <input
-                  id="redeem-minutes"
-                  type="number"
-                  min={1}
-                  max={240}
-                  value={minutes}
-                  onChange={(e) => setMinutes(Number(e.target.value))}
-                />
-              </div>
-            </div>
-          )}
-
-          {(type === 'screen' || type === 'game') && (
-            <label className="timer-start-toggle">
-              <input
-                type="checkbox"
-                checked={startNow}
-                onChange={(e) => setStartNow(e.target.checked)}
-              />
-              <span>
-                <strong>
-                  {type === 'game' ? '兑换后立即开始游戏' : '兑换后立即开始计时'}
-                </strong>
-                <em>
-                  {type === 'game'
-                    ? playMode === 'rounds'
-                      ? '取消勾选会先生成一张待玩的游戏券'
-                      : '取消勾选会先生成一张游戏时间券'
-                    : '取消勾选会先生成一张待使用的屏幕时间券'}
-                </em>
-              </span>
-            </label>
-          )}
 
           <div className="form-field">
             <label htmlFor="redeem-note">备注（可选）</label>
@@ -1008,14 +902,8 @@ export default function RewardsPage() {
           </div>
           <p className="form-hint">
             当前余额 {stats.balance} 枚，兑换后剩余 {Math.max(0, stats.balance - Number(cost || 0))} 枚。
-            {type === 'screen' &&
-              (startNow
-                ? ' 确认后会立即开始倒计时，快到时间和到点都会提醒。'
-                : ' 屏幕时间会先生成待使用额度券，开始计时后才算用掉。')}
-            {type === 'game' &&
-              (startNow
-                ? ' 确认后会立即打开游戏；时间模式会马上开始倒计时。'
-                : ' 游戏券会先放进「我的游戏」，开始后才计时或扣局数。')}
+            {type === 'screen' && ' 确认后会立即开始倒计时，快到时间和到点都会提醒。'}
+            {type === 'game' && ' 确认后会立即打开游戏；时间模式会马上开始倒计时。'}
           </p>
         </Modal>
       )}

@@ -3,7 +3,6 @@ import type { Page } from 'playwright-core'
 import {
   cleanup,
   closeApp,
-  enterPin,
   launchOrSkip,
   loadFixture,
   makeUserDataDir,
@@ -35,8 +34,6 @@ async function openRewards(page: Page, rewardId: string): Promise<void> {
 async function redeemAndStart(page: Page, rewardId: string): Promise<void> {
   await openRewards(page, rewardId)
   await page.getByTestId(`redeem-${rewardId}`).click()
-  await page.locator('.pin-panel').waitFor({ state: 'visible', timeout: 15_000 })
-  await enterPin(page, '1234')
   await page.getByTestId('redeem-confirm').waitFor({ state: 'visible', timeout: 15_000 })
   await page.getByTestId('redeem-confirm').click()
 
