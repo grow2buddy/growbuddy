@@ -5,6 +5,7 @@ import type { Repository } from '../db/repository.js'
 import type { RelayHub } from '../relay/hub.js'
 import { fakeVerify, hashPassword, verifyPassword } from '../auth/password.js'
 import { createDeviceToken, hashToken } from '../auth/tokens.js'
+import { readClientMeta } from '../auth/middleware.js'
 
 function normalizeEmail(value: unknown): string {
   return typeof value === 'string' ? value.trim().toLowerCase() : ''
@@ -93,6 +94,7 @@ export function registerAuth(
         deviceName,
         tokenHash: hashToken(token)
       })
+      repo.updateDeviceInfo(device.id, readClientMeta(request))
       return {
         ok: true,
         token,
@@ -149,6 +151,7 @@ export function registerAuth(
         repo.revokeDevice(family.primary_desktop_id, family.id)
       }
       repo.setPrimaryDesktop(family.id, device.id)
+      repo.updateDeviceInfo(device.id, readClientMeta(request))
       return {
         ok: true,
         token,
@@ -193,6 +196,7 @@ export function registerAuth(
         tokenHash: hashToken(token)
       })
       hub.get(family.id)?.sendDevices(deviceList(repo, family.id))
+      repo.updateDeviceInfo(device.id, readClientMeta(request))
       return {
         ok: true,
         token,

@@ -28,7 +28,7 @@ function defaultParts(): SyncParts {
     redemptions: [],
     medalAdjustments: [],
     timers: [],
-    study: { homework: [], scores: [], knowledge: [] }
+    study: { homework: [], scores: [], knowledge: [], insights: [] }
   }
 }
 

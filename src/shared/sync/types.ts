@@ -6,6 +6,7 @@ import type {
   CheckinSettings,
   Child,
   Goal,
+  Insight,
   LedgerAllowance,
   LedgerEntry,
   MedalAdjustment,
@@ -67,6 +68,8 @@ export interface SyncStudyPart {
   homework: StudyHomework[]
   scores: StudyScore[]
   knowledge: StudyKnowledgeCard[]
+  /** 作业 AI 点评 / 解读结果（未隐藏的近期记录），手机端只读展示 */
+  insights?: Insight[]
 }
 
 export interface SyncParts {
@@ -138,6 +141,7 @@ export interface CloudSyncState {
 export interface CloudAuthResult {
   ok: boolean
   error?: string
+  code?: string
   token?: string
   familyId?: string
   familyName?: string

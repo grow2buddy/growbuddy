@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { WorkImage } from '@shared/types'
+import type { Insight, WorkImage } from '@shared/types'
 import type { ChildStage } from '@shared/epic'
 import { localDayKey } from '@shared/date'
 import {
@@ -9,6 +9,7 @@ import {
   type StudyHomeworkStatus,
   type StudyRating
 } from '@shared/study'
+import type { StudyHomeworkReviewResult } from '@shared/ai/study'
 import {
   homeworkOf,
   masteryLevel,
@@ -243,12 +244,18 @@ export default function StudyScreen() {
                     </div>
                   </button>
                   <div className="study-hw-actions">
-                    {item.status === 'assigned' && (
-                      <button type="button" className="btn btn-primary btn-sm" onClick={() => setCompleteTarget(item)}>
-                        完成
-                      </button>
-                    )}
-                    {item.status !== 'assigned' && item.completedImages?.length ? (
+                    {item.status === 'assigned' ? (
+                      <>
+                        <span className="study-hw-hint">完成后可以拍照记录</span>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => setCompleteTarget(item)}
+                        >
+                          完成
+                        </button>
+                      </>
+                    ) : item.completedImages?.length ? (
                       <div className="study-hw-thumbs">
                         {item.completedImages.slice(0, 3).map((image, index) => (
                           <StudyImage key={index} image={image} variant="thumb" />
@@ -388,7 +395,11 @@ export default function StudyScreen() {
         onClose={() => setCompleteTarget(null)}
       />
 
-      <HomeworkDetailSheet target={detailTarget} onClose={() => setDetailTarget(null)} />
+      <HomeworkDetailSheet
+        target={detailTarget}
+        insights={parts.study.insights ?? []}
+        onClose={() => setDetailTarget(null)}
+      />
 
       <ReviewSheet
         target={reviewTarget}
@@ -719,76 +730,171 @@ function CompleteHomeworkSheet({
 
 function HomeworkDetailSheet({
   target,
+  insights,
   onClose
 }: {
   target: StudyHomework | null
+  insights: Insight[]
   onClose: () => void
 }) {
   if (!target) return null
+
+  const reviewInsight = insights.find(
+    (entry) => entry.kind === 'studyReview' && entry.refId === target.id && !entry.dismissed
+  )
+  const review = reviewInsight?.data as StudyHomeworkReviewResult | undefined
+  const stars = Math.max(0, Math.min(5, Math.round(review?.score ?? 0)))
+  const strengths = review?.strengths ?? []
+  const mistakes = review?.mistakes ?? []
+  const tips = review?.tips ?? []
+  const reviewPoints = review?.knowledgePoints ?? []
+
+  const photos =
+    target.status !== 'assigned'
+      ? (target.completedImages ?? [])
+      : (target.assignedImages ?? [])
+  const photoTitle = target.status !== 'assigned' ? '完成照片' : '题目照片'
+  const emptyReviewHint =
+    target.status === 'assigned'
+      ? '完成作业后，在电脑端点「AI 点评」，结果会自动同步到这里。'
+      : '这份作业还没有 AI 点评。在电脑端点「AI 点评」后，结果会自动同步到这里。'
+
   return (
-    <Sheet open={!!target} title="作业详情" onClose={onClose}>
-      <div className="study-detail-head">
-        <span className="study-hw-emoji" aria-hidden="true">
+    <Sheet open={!!target} title="作业详情" className="sheet-detail" onClose={onClose}>
+      <header className="hd-hero">
+        <span className="hd-emoji" aria-hidden="true">
           {subjectEmoji(target.subject)}
         </span>
-        <div>
-          <strong>{target.title}</strong>
-          <small>
-            {target.subject} · {stageLabelOf(target.stage)} · {dayLabel(target.date)}
-            {target.dueDate ? ` · 截止 ${dayLabel(target.dueDate)}` : ''}
-          </small>
+        <div className="hd-hero-body">
+          <h4 className="hd-title">{target.title}</h4>
+          <p className="hd-meta">
+            <span className="hd-meta-group">
+              {target.subject} · {stageLabelOf(target.stage)}
+            </span>
+            <span className="hd-meta-group">
+              {dayLabel(target.date)}
+              {target.dueDate ? ` · 截止 ${dayLabel(target.dueDate)}` : ''}
+            </span>
+          </p>
         </div>
         <span className={`study-badge status-${target.status}`}>{STATUS_LABELS[target.status]}</span>
-      </div>
+      </header>
 
       {target.content && (
-        <div className="study-detail-block">
-          <span className="study-detail-label">要求 / 题目</span>
-          <p>{target.content}</p>
-        </div>
+        <section className="hd-block">
+          <span className="hd-label">要求 / 题目</span>
+          <p className="hd-text">{target.content}</p>
+        </section>
       )}
-      {target.assignedImages?.length ? (
-        <div className="study-detail-block">
-          <span className="study-detail-label">题目照片</span>
-          <div className="study-img-grid">
-            {target.assignedImages.map((image, index) => (
-              <StudyImage key={index} image={image} />
+
+      {photos.length > 0 && (
+        <section className="hd-block">
+          <div className="hd-block-head">
+            <span className="hd-label">{photoTitle}</span>
+            <small>{photos.length} 张</small>
+          </div>
+          <div className="hd-photos" data-count={Math.min(photos.length, 3)}>
+            {photos.map((image, index) => (
+              <StudyImage key={`${image.path}-${index}`} image={image} />
             ))}
           </div>
-        </div>
-      ) : null}
+        </section>
+      )}
+
       {target.status !== 'assigned' && target.completedNote && (
-        <div className="study-detail-block">
-          <span className="study-detail-label">完成说明</span>
-          <p>{target.completedNote}</p>
-        </div>
+        <section className="hd-block">
+          <span className="hd-label">完成说明</span>
+          <p className="hd-text">{target.completedNote}</p>
+        </section>
       )}
-      {target.status !== 'assigned' && target.completedImages?.length ? (
-        <div className="study-detail-block">
-          <span className="study-detail-label">完成照片</span>
-          <div className="study-img-grid">
-            {target.completedImages.map((image, index) => (
-              <StudyImage key={index} image={image} />
-            ))}
-          </div>
-        </div>
-      ) : null}
+
       {target.knowledgePoints?.length ? (
-        <div className="study-detail-block">
-          <span className="study-detail-label">知识点</span>
-          <div className="chip-row wrap">
+        <section className="hd-block">
+          <span className="hd-label">知识点</span>
+          <div className="hd-tags">
             {target.knowledgePoints.map((point) => (
-              <span key={point} className="study-tag">
+              <span key={point} className="hd-tag">
                 {point}
               </span>
             ))}
           </div>
-        </div>
+        </section>
       ) : null}
-      <p className="study-detail-note">AI 点评在电脑端查看</p>
+
+      {(target.teacherNote || target.teacherGrade) && (
+        <section className="hd-block">
+          <span className="hd-label">老师批阅</span>
+          {target.teacherNote && <p className="hd-text">{target.teacherNote}</p>}
+          {target.teacherGrade && (
+            <span className="hd-grade">评语等级：{TEACHER_GRADE_LABELS[target.teacherGrade]}</span>
+          )}
+        </section>
+      )}
+
+      <section className="hd-review">
+        <header className="hd-review-head">
+          <span className="hd-review-title">
+            <span aria-hidden="true">✨</span> AI 点评
+          </span>
+          {review && (
+            <span className="hd-stars" aria-label={`${stars} 星评价`}>
+              {'★'.repeat(stars)}
+              <span className="hd-stars-dim">{'★'.repeat(5 - stars)}</span>
+            </span>
+          )}
+        </header>
+
+        {review ? (
+          <div className="hd-review-body">
+            {review.encouragement && <p className="hd-review-lead">{review.encouragement}</p>}
+            <ReviewList emoji="👍" title="做得好的" items={strengths} />
+            <ReviewList emoji="🔍" title="可以再练" items={mistakes} />
+            <ReviewList emoji="💡" title="小芽建议" items={tips} />
+            {reviewPoints.length > 0 && (
+              <div className="hd-review-points">
+                {reviewPoints.map((point) => (
+                  <span
+                    key={point.name}
+                    className={`hd-tag ${point.mastery === 'weak' ? 'is-weak' : 'is-strong'}`}
+                  >
+                    {point.mastery === 'weak' ? '需加强 ' : '已掌握 '}
+                    {point.name}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="hd-review-empty">{emptyReviewHint}</p>
+        )}
+      </section>
     </Sheet>
   )
 }
+
+const TEACHER_GRADE_LABELS: Record<NonNullable<StudyHomework['teacherGrade']>, string> = {
+  excellent: '优',
+  good: '良',
+  pass: '合格',
+  improve: '待改进'
+}
+
+function ReviewList({ emoji, title, items }: { emoji: string; title: string; items: string[] }) {
+  if (!items.length) return null
+  return (
+    <div className="hd-review-group">
+      <p className="hd-review-group-title">
+        <span aria-hidden="true">{emoji}</span> {title}
+      </p>
+      <ul>
+        {items.map((item, index) => (
+          <li key={`${title}-${index}`}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 
 function ReviewSheet({
   target,

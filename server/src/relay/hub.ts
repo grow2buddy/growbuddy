@@ -46,9 +46,23 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+export interface OnlineInfo {
+  familyId: string
+  deviceId: string
+  connectedAt: string
+  appVersion: string | null
+  platform: string | null
+  ip: string | null
+  lastPongAt: string
+}
+
 export class DesktopConnection {
   readonly familyId: string
   readonly deviceId: string
+  readonly connectedAt: string
+  readonly appVersion: string | null
+  readonly platform: string | null
+  readonly ip: string | null
   private readonly socket: SocketLike
   private readonly pending = new Map<string, PendingRequest>()
   private readonly uploads = new Map<number, UploadTransfer>()
@@ -58,9 +72,19 @@ export class DesktopConnection {
   private heartbeat: NodeJS.Timeout | null = null
   private readonly onClose: () => void
 
-  constructor(familyId: string, deviceId: string, socket: SocketLike, onClose: () => void) {
+  constructor(
+    familyId: string,
+    deviceId: string,
+    socket: SocketLike,
+    onClose: () => void,
+    info: { appVersion?: string | null; platform?: string | null; ip?: string | null } = {}
+  ) {
     this.familyId = familyId
     this.deviceId = deviceId
+    this.connectedAt = new Date().toISOString()
+    this.appVersion = info.appVersion ?? null
+    this.platform = info.platform ?? null
+    this.ip = info.ip ?? null
     this.socket = socket
     this.onClose = onClose
     socket.on('message', (data: Buffer | string, isBinary?: boolean) => {
@@ -81,6 +105,18 @@ export class DesktopConnection {
 
   isOpen(): boolean {
     return this.socket.readyState === 1
+  }
+
+  describe(): OnlineInfo {
+    return {
+      familyId: this.familyId,
+      deviceId: this.deviceId,
+      connectedAt: this.connectedAt,
+      appVersion: this.appVersion,
+      platform: this.platform,
+      ip: this.ip,
+      lastPongAt: new Date(this.lastPong).toISOString()
+    }
   }
 
   close(code = 4000, reason = 'closed'): void {
@@ -300,13 +336,18 @@ export class DesktopConnection {
 export class RelayHub {
   private readonly connections = new Map<string, DesktopConnection>()
 
-  attach(familyId: string, deviceId: string, socket: SocketLike): DesktopConnection {
+  attach(
+    familyId: string,
+    deviceId: string,
+    socket: SocketLike,
+    info: { appVersion?: string | null; platform?: string | null; ip?: string | null } = {}
+  ): DesktopConnection {
     const existing = this.connections.get(familyId)
     if (existing) existing.close(4001, 'replaced')
     let connection: DesktopConnection
     connection = new DesktopConnection(familyId, deviceId, socket, () => {
       if (this.connections.get(familyId) === connection) this.connections.delete(familyId)
-    })
+    }, info)
     this.connections.set(familyId, connection)
     return connection
   }
@@ -320,12 +361,19 @@ export class RelayHub {
     return Boolean(this.get(familyId))
   }
 
-  listOnline(): Array<{ familyId: string; deviceId: string }> {
-    const result: Array<{ familyId: string; deviceId: string }> = []
-    for (const [familyId, connection] of this.connections) {
-      if (connection.isOpen()) result.push({ familyId, deviceId: connection.deviceId })
+  listOnline(): OnlineInfo[] {
+    const result: OnlineInfo[] = []
+    for (const connection of this.connections.values()) {
+      if (connection.isOpen()) result.push(connection.describe())
     }
     return result
+  }
+
+  /** 在线家庭对应的连接详情，deviceId 维度便于后台定位具体设备 */
+  onlineByDevice(): Map<string, OnlineInfo> {
+    const map = new Map<string, OnlineInfo>()
+    for (const info of this.listOnline()) map.set(info.deviceId, info)
+    return map
   }
 
   closeFamily(familyId: string): boolean {

@@ -85,10 +85,21 @@ export function buildPart(data: AppData, name: SyncPartName): SyncPartPayload {
   if (name === 'study') {
     const homeworkSince = dateKeyBefore(180)
     const scoreSince = dateKeyBefore(365)
+    const reviewSince = isoBefore(365)
     return {
       homework: (data.studyHomework ?? []).filter((item) => item.date >= homeworkSince),
       scores: (data.studyScores ?? []).filter((item) => item.date >= scoreSince),
-      knowledge: data.studyKnowledge ?? []
+      knowledge: data.studyKnowledge ?? [],
+      // 只下发作业点评/解读，且隐藏过的不再出现在手机端
+      insights: (data.insights ?? [])
+        .filter(
+          (item) =>
+            (item.kind === 'studyReview' || item.kind === 'studyBrief') &&
+            !item.dismissed &&
+            (!item.at || item.at >= reviewSince)
+        )
+        .sort((a, b) => a.at.localeCompare(b.at))
+        .slice(-200)
     }
   }
   const since = isoBefore(AWARD_DAYS)

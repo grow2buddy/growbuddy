@@ -24,6 +24,13 @@ import { CloudTunnel } from './tunnel'
 
 const logger = log.scope('cloudsync')
 
+/** 管理后台展示用的平台标识 */
+function desktopPlatform(): string {
+  if (process.platform === 'win32') return 'windows'
+  if (process.platform === 'darwin') return 'macos'
+  return process.platform
+}
+
 export interface CloudSyncOptions {
   getData: () => AppData | null
   worksDir: () => string
@@ -146,6 +153,8 @@ export class CloudSync {
     const headers: Record<string, string> = {}
     if (body !== undefined) headers['content-type'] = 'application/json'
     if (this.config.deviceToken) headers.authorization = `Bearer ${this.config.deviceToken}`
+    headers['x-client-version'] = this.options.version
+    headers['x-client-platform'] = desktopPlatform()
     const response = await fetch(`${base}${path}`, {
       method,
       headers,
@@ -153,7 +162,11 @@ export class CloudSync {
     })
     const data = (await response.json().catch(() => ({}))) as T & ApiError
     if (!response.ok || data.ok === false) {
-      throw new Error(data.error || `请求失败（HTTP ${response.status}）`)
+      const err = new Error(data.error || `请求失败（HTTP ${response.status}）`) as Error & {
+        code?: string
+      }
+      if (data.code) err.code = data.code
+      throw err
     }
     return data
   }
@@ -164,6 +177,8 @@ export class CloudSync {
       serverUrl: normalizeServerUrl(this.config.serverUrl),
       token: this.config.deviceToken,
       deviceId: this.config.deviceId,
+      appVersion: this.options.version,
+      platform: desktopPlatform(),
       onStatus: (status, error) => {
         this.status = status
         this.error = error ?? null
@@ -250,7 +265,8 @@ export class CloudSync {
       await this.applyAuthResult(result)
       return { ok: true }
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : '注册失败' }
+      const err = error as Error & { code?: string }
+      return { ok: false, error: err.message || '注册失败', code: err.code }
     }
   }
 
@@ -279,7 +295,8 @@ export class CloudSync {
       await this.applyAuthResult(result)
       return { ok: true }
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : '登录失败' }
+      const err = error as Error & { code?: string }
+      return { ok: false, error: err.message || '登录失败', code: err.code }
     }
   }
 

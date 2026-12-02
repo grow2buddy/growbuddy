@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { syncEngine } from '../lib/store'
 
 export default function PairScreen() {
-  const [serverUrl, setServerUrl] = useState('')
+  const [serverUrl, setServerUrl] = useState('https://growbuddy.xin-lai.com')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -39,7 +39,7 @@ export default function PairScreen() {
             type="url"
             value={serverUrl}
             onChange={(event) => setServerUrl(event.target.value)}
-            placeholder="https://sync.example.com"
+            placeholder="https://growbuddy.xin-lai.com"
             autoComplete="off"
             spellCheck={false}
             inputMode="url"

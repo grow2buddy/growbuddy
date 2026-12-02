@@ -86,8 +86,17 @@
 | POST | `/admin/api/login` | 管理员登录（JWT，详见 [管理后台方案](admin-console.md)） |
 | GET | `/admin/api/overview` | 后台概览统计（需管理员令牌） |
 | GET | `/admin/api/families` | 家庭分页列表与搜索（需管理员令牌） |
-| GET | `/admin/api/families/:id` | 家庭详情：用户、设备、配对码（需管理员令牌） |
+| GET | `/admin/api/families/:id` | 家庭详情：用户、设备、配对码、在线状态与版本（需管理员令牌） |
+| PATCH | `/admin/api/families/:id` | 修改家庭名称（需管理员令牌） |
+| PATCH | `/admin/api/users/:id` | 修改家庭主账号邮箱（需管理员令牌） |
+| PATCH | `/admin/api/devices/:id` | 修改设备显示名称（需管理员令牌） |
 | GET | `/admin/` | 后台静态页面（同源挂载） |
+
+设备版本上报：
+
+- 电脑连接 `/v1/desktop/ws` 时在 query 上带 `?version=<应用版本>&platform=<windows|macos|linux>`。
+- 手机 / 平板在请求头带 `x-client-version`、`x-client-platform`（`android` / `ios` / `web`）；版本取 APK 实际 `versionName`，浏览器预览用兜底值。
+- 服务端把这些值写入 `devices` 表，管理后台按设备展示；在线状态：电脑看 WebSocket 连接，手机看最近 5 分钟是否有同步。
 
 ## 安全设计
 

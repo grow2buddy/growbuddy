@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AppData } from '../types'
+import type { AppData, Insight } from '../types'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '../study'
 import { buildPart } from './snapshot'
 import type { SyncStudyPart } from './types'
@@ -14,6 +14,7 @@ function dataWithStudy(opts: {
   homework?: StudyHomework[]
   scores?: StudyScore[]
   knowledge?: StudyKnowledgeCard[]
+  insights?: Insight[]
 }): AppData {
   return {
     schemaVersion: 21,
@@ -33,6 +34,7 @@ function dataWithStudy(opts: {
     studyHomework: opts.homework ?? [],
     studyScores: opts.scores ?? [],
     studyKnowledge: opts.knowledge ?? [],
+    insights: opts.insights ?? [],
     medalAdjustments: [],
     reminders: [],
     tasks: [],
@@ -115,5 +117,33 @@ describe('buildPart study', () => {
     const part = buildPart(data, 'study') as SyncStudyPart
     expect(part.homework.map((h) => h.id)).toEqual(['recent'])
     expect(part.scores.map((s) => s.id)).toEqual(['recent'])
+  })
+
+  it('AI 点评只下发未隐藏的作业类洞察，并过滤一年前的记录', () => {
+    const insight = (id: string, kind: Insight['kind'], at: string, dismissed = false): Insight => ({
+      id,
+      childId: 'c1',
+      kind,
+      audience: 'child',
+      title: '点评',
+      content: '',
+      refId: 'hw1',
+      date: at.slice(0, 10),
+      at,
+      read: true,
+      dismissed
+    })
+    const nowIso = new Date().toISOString()
+    const oldIso = new Date(Date.now() - 400 * 24 * 60 * 60 * 1000).toISOString()
+    const data = dataWithStudy({
+      insights: [
+        insight('review', 'studyReview', nowIso),
+        insight('hidden', 'studyReview', nowIso, true),
+        insight('other', 'habitSummary', nowIso),
+        insight('old', 'studyBrief', oldIso)
+      ]
+    })
+    const part = buildPart(data, 'study') as SyncStudyPart
+    expect(part.insights?.map((item) => item.id)).toEqual(['review'])
   })
 })

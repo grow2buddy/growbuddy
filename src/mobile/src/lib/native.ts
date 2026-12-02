@@ -10,6 +10,15 @@ export function isAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
 }
 
+/** 管理后台展示用的平台标识：android / ios / web */
+export function platformLabel(): string {
+  try {
+    return Capacitor.getPlatform()
+  } catch {
+    return 'web'
+  }
+}
+
 export async function setupNative(): Promise<void> {
   if (!isNative()) return
   try {

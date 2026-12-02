@@ -113,6 +113,7 @@ import ChildAvatar from './ChildAvatar'
 import DevicesPage from './DevicesPage'
 import GrowthPage from './GrowthPage'
 import StudyPage from './StudyPage'
+import RelayServicePage from './RelayServicePage'
 import { Icon, type IconName } from './Icon'
 
 type PanelTab =
@@ -131,6 +132,7 @@ type PanelTab =
   | 'badges'
   | 'rewards'
   | 'medals'
+  | 'relay'
   | 'settings'
 
 const TABS: { key: PanelTab; label: string; icon: IconName }[] = [
@@ -149,6 +151,7 @@ const TABS: { key: PanelTab; label: string; icon: IconName }[] = [
   { key: 'badges', label: '勋章规则', icon: 'medal' },
   { key: 'rewards', label: '奖励库', icon: 'gift' },
   { key: 'medals', label: '勋章调整', icon: 'coin' },
+  { key: 'relay', label: '中转服务', icon: 'cloud' },
   { key: 'settings', label: '设置', icon: 'settings' }
 ]
 
@@ -191,9 +194,9 @@ const TAB_GROUPS: {
   {
     key: 'system',
     label: '系统设置',
-    hint: '安全与数据',
-    blurb: '安全、看板、智能家居与数据，都在这一层设置',
-    tabs: ['settings']
+    hint: '账号 · 安全 · 数据',
+    blurb: '中转账号、看板、智能家居与数据，都在这一层设置',
+    tabs: ['relay', 'settings']
   }
 ]
 
@@ -205,7 +208,7 @@ const SETTINGS_GROUPS: { key: SettingsGroup; label: string; icon: IconName; desc
   { key: 'checkin', label: '打卡与兑换', icon: 'checkCircle', desc: '孩子端可用时段' },
   { key: 'display', label: '成长看板', icon: 'monitor', desc: '自动展示与节假日' },
   { key: 'smart', label: '智能家居', icon: 'home', desc: '音箱、摄像头与电视投屏' },
-  { key: 'mobile', label: '手机与平板', icon: 'phone', desc: '云端同步、无线安装与界面预览' },
+  { key: 'mobile', label: '手机与平板', icon: 'phone', desc: '无线安装与界面预览' },
   { key: 'epic', label: '史诗探险', icon: 'compass', desc: '单独重置史诗进度' },
   { key: 'about', label: '数据与关于', icon: 'database', desc: '本地数据与版本信息' }
 ]
@@ -3547,6 +3550,8 @@ export default function ParentPanel({
 
         {tab === 'assistant' && <AssistantPanel />}
 
+        {tab === 'relay' && <RelayServicePage />}
+
         {tab === 'settings' && (
           <section className="panel-section settings-section">
             <div className="panel-section-head">
@@ -5064,7 +5069,7 @@ export default function ParentPanel({
 
                 {settingsGroup === 'mobile' && (
                   <>
-                    <CloudSyncCard />
+                    <CloudSyncCard onOpenRelay={() => setTab('relay')} />
                     <MobileInstallCard />
                     <MobileDevicePreview />
                   </>

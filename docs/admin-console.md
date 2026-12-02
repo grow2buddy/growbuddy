@@ -2,7 +2,7 @@
 
 > 现状结论：当前 `server/` 是纯 Fastify + WebSocket 中继，只注册了 `health / auth / family / sync / media / desktop` 六组路由，没有挂载任何静态页面，也没有管理员角色；账号、设备、配对码目前只能直连 SQLite 命令行管理。本文给出一套**最小可用、复用现有安全模型**的管理后台设计。
 
-> **实现状态（P1 已落地）**：管理员表与鉴权、登录/me/登出、概览、家庭分页搜索、家庭详情只读接口，以及 `server/admin-ui/` 静态单页均已实现并通过测试；引导脚本 `npm run admin:create` 可用。吊销设备、踢线、注册开关配置、审计流水属于 P2，尚未实现。下文标注「P1 / P2 / P3」对应分期。
+> **实现状态（P1 已落地，P2 部分落地）**：管理员表与鉴权、登录/me/登出、概览、家庭分页搜索、家庭详情只读接口，以及 `server/admin-ui/` 静态单页均已实现并通过测试；引导脚本 `npm run admin:create` 可用。P2 已补上**设备在线状态、客户端版本 / 平台 / 来源 IP 展示**，以及**家庭名称、主账号邮箱、设备名称编辑**（写操作落审计）。吊销设备、踢线、注册开关配置、审计查询页仍属 P2 未实现。下文标注「P1 / P2 / P3」对应分期。
 
 ## 1. 设计原则
 
@@ -148,9 +148,12 @@ CREATE TABLE IF NOT EXISTS settings (
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/admin/api/families?page=1&pageSize=20&q=` | 家庭分页列表，支持按名称 / 邮箱模糊搜索 |
-| GET | `/admin/api/families/:id` | 家庭详情（用户、设备、配对码、在线状态） |
-| POST | `/admin/api/devices/:id/revoke` | 吊销某台设备（写审计；若该家庭在线，推送最新设备列表） |
-| POST | `/admin/api/families/:id/kick` | 断开该家庭当前在线的电脑中继连接（写审计） |
+| GET | `/admin/api/families/:id` | 家庭详情（用户、设备、配对码、在线状态、版本信息） |
+| PATCH | `/admin/api/families/:id` | 修改家庭名称（1–40 字符，写审计） |
+| PATCH | `/admin/api/users/:id` | 修改家庭主账号邮箱（格式校验 + 唯一性校验，写审计） |
+| PATCH | `/admin/api/devices/:id` | 修改设备显示名称（1–40 字符，写审计） |
+| POST | `/admin/api/devices/:id/revoke` | 吊销某台设备（P2 未实现） |
+| POST | `/admin/api/families/:id/kick` | 断开该家庭当前在线的电脑中继连接（P2 未实现） |
 
 家庭列表项：
 
@@ -166,7 +169,40 @@ CREATE TABLE IF NOT EXISTS settings (
 }
 ```
 
-家庭详情中的设备项沿用家庭端 `deviceList` 字段（`id / name / kind / pairedAt / lastSeenAt / revoked`），**不回显完整令牌哈希**（第一版可只显示哈希前 8 位用于核对）。
+家庭详情中的设备项：
+
+```json
+{
+  "id": "dev_...",
+  "name": "家里的电脑",
+  "kind": "desktop",
+  "pairedAt": "2026-11-01T10:00:00.000Z",
+  "lastSeenAt": "2026-12-02T09:30:00.000Z",
+  "revoked": false,
+  "online": true,
+  "appVersion": "1.9.1",
+  "platform": "windows",
+  "lastIp": "203.0.113.9",
+  "connectedAt": "2026-12-02T09:20:00.000Z",
+  "lastPongAt": "2026-12-02T09:30:10.000Z",
+  "tokenHashPrefix": "a1b2c3d4"
+}
+```
+
+- **不回显完整令牌哈希**，只给前 8 位用于核对。
+- **在线判定**：电脑以 `RelayHub` 的 WebSocket 连接为准；手机 / 平板没有长连接，最近一次同步在 **5 分钟**内即视为在线。
+- **版本上报**：电脑建立 WebSocket 时在 query 上携带 `?version=<版本>&platform=<windows|macos|linux>`；手机 / 平板在请求头携带 `x-client-version`、`x-client-platform`（`android` / `ios` / `web`）。服务端把值写入 `devices.app_version / platform / last_ip`，设备不在线时后台展示最后一次上报值，并标为「未上报」直到客户端升级后首次连接。
+
+PATCH 请求 / 响应：
+
+```json
+// PATCH /admin/api/families/:id
+{ "name": "新家庭名" }
+// 200
+{ "ok": true, "name": "新家庭名" }
+// 400 空名称 / 404 家庭不存在
+{ "ok": false, "error": "家庭名称不能为空，最多 40 个字符" }
+```
 
 ### 4.4 注册配置
 
@@ -195,15 +231,19 @@ CREATE TABLE IF NOT EXISTS settings (
 后台需要「看在线、踢在线」，给 `RelayHub` 补两个只读/控制方法，不改中继协议：
 
 ```ts
-// 列出当前在线家庭：familyId -> { deviceId, connectedAt }
-listOnline(): Array<{ familyId: string; deviceId: string }>
+// 列出当前在线连接：familyId / deviceId / connectedAt / appVersion / platform / ip / lastPongAt
+listOnline(): OnlineInfo[]
+
+// deviceId 维度索引，便于后台定位具体设备是否在线
+onlineByDevice(): Map<string, OnlineInfo>
 
 // 主动断开某家庭的电脑连接（等价于被顶替），返回是否原本在线
 closeFamily(familyId: string): boolean
 ```
 
-- `overview` / 家庭列表的 `online` 标记由 `hub.has(familyId)` 得出。
-- `kick` 调用 `hub.closeFamily(familyId)`；设备侧会按现有重连逻辑自行恢复，不删账号数据。
+- `overview` / 家庭列表的 `online` 标记由 `hub.has(familyId)` 得出；家庭详情里逐台设备用 `onlineByDevice()` 匹配。
+- 电脑握手时把版本与平台一并传给 `hub.attach()`，在线期间后台优先展示内存中的实时值。
+- `kick` 调用 `hub.closeFamily(familyId)`；设备侧会按现有重连逻辑自行恢复，不删账号数据（P2 未实现）。
 
 ## 6. 前端页面
 
@@ -226,17 +266,18 @@ server/
 | 页面 | 内容 | 主要操作 |
 | --- | --- | --- |
 | 登录页 | 邮箱 + 密码；错误提示；30 分钟会话 | 登录、登出 |
-| 概览页 | 四张卡片：家庭数 / 设备数 / 在线家庭 / 有效配对码；注册开关状态 | 跳转家庭列表 |
-| 家庭列表 | 分页表格：名称、主邮箱、设备数、在线状态、创建时间；搜索框 | 查看详情 |
-| 家庭详情 | 基本信息；用户列表；设备表格（类型、名称、最近在线、状态）；配对码；在线标记 | 吊销设备、断开电脑连接（二次确认弹窗） |
-| 注册设置 | 开关；邀请码查看/重置 | 保存、重置邀请码 |
-| 审计流水（P2） | 时间、管理员、动作、对象、IP | 筛选、翻页 |
+| 概览页 | 五张卡片：家庭数 / 设备数 / 在线家庭 / 在线设备 / 有效配对码；注册开关状态 | 跳转家庭列表 |
+| 家庭列表 | 分页表格：名称、主邮箱、设备数、电脑在线状态、创建时间；搜索框 | 查看详情 |
+| 家庭详情 | 基本信息（可改名 / 改主账号邮箱）；用户列表；设备表格（类型、在线状态、版本、平台、最近活跃、最近 IP、令牌前缀）；配对码 | 修改家庭名 / 邮箱 / 设备名、刷新在线状态 |
+| 注册设置 | 开关；邀请码查看/重置（P2 未实现） | 保存、重置邀请码 |
+| 审计流水（P2 未实现） | 时间、管理员、动作、对象、IP | 筛选、翻页 |
 
 交互约定：
 
-- 所有写操作弹**二次确认**（吊销设备 / 踢线 / 改注册开关），并在成功后刷新当前视图。
+- 编辑走**弹窗表单**，保存成功后自动刷新当前视图；邮箱修改弹窗会提示「电脑端需用新邮箱登录」。
+- 所有写操作落 `admin_actions`（动作、对象、前后值、IP），审计流水页上线前可直接查库。
+- 在线状态是**当前时刻快照**，详情页提供「刷新状态」按钮；手机在线口径为 5 分钟内同步过。
 - 令牌过期（401）自动退回登录页。
-- 空态、加载态、错误提示与现有客户端风格保持一致。
 
 ## 7. 安全要点
 
@@ -276,12 +317,13 @@ server/
 5. 静态登录页 + 概览 + 家庭列表 + 详情（只读）。
 6. 测试：管理员鉴权、未登录 401、租户数据不串、概览计数正确。
 
-### P2 — 可控操作
+### P2 — 可控操作（部分落地）
 
-1. 吊销设备、断开在线连接、注册开关与邀请码重置接口。
-2. 对应页面操作 + 二次确认 + 审计写入。
-3. 审计流水查询页。
-4. 部署层 Basic Auth / IP 白名单落地。
+1. ✅ 设备在线状态、客户端版本 / 平台 / 来源 IP 展示（电脑握手 query + 手机请求头上报）。
+2. ✅ 家庭名称、主账号邮箱、设备名称编辑，写审计。
+3. ⬜ 吊销设备、断开在线连接、注册开关与邀请码重置接口。
+4. ⬜ 审计流水查询页。
+5. ⬜ 部署层 Basic Auth / IP 白名单落地。
 
 ### P3 — 完善体验
 
@@ -289,28 +331,39 @@ server/
 2. 搜索/筛选优化、分页与导出（CSV）。
 3. 多实例预留：在线状态查询接口与 Redis 路由对齐（与现有单实例限制同步演进）。
 
-## 10. 代码改动清单（P1 已落地）
+## 10. 代码改动清单（P1 + 在线状态 / 信息编辑）
 
 ```
 server/src/
   auth/
     admin.ts              # 管理员鉴权工厂：校验 JWT 并查 admins 表
     admin-token.ts        # HMAC-SHA256 JWT 签发 / 校验（node:crypto，无第三方依赖）
+    middleware.ts         # 设备鉴权；解析 x-client-version / x-client-platform
   db/
-    index.ts              # SCHEMA 追加 admins / settings / admin_actions
-    repository.ts         # 管理员、家庭列表/详情、概览、设置、审计方法
+    index.ts              # SCHEMA 追加 admins / settings / admin_actions；devices 补 app_version / platform / last_ip（老库自动 ALTER）
+    repository.ts         # 管理员、家庭列表/详情、概览、设置、审计、改名 / 改邮箱、设备信息上报
   relay/
-    hub.ts                # listOnline() / closeFamily()
+    hub.ts                # listOnline() / onlineByDevice() / closeFamily()；连接记录握手版本、平台、IP、连接时间
   routes/
     admin-auth.ts         # login / logout / me
-    admin-console.ts      # overview / families / family detail（P1 只读）
+    admin-console.ts      # overview / families / family detail / PATCH 家庭、账号、设备
+    desktop.ts            # WS 握手读取 version / platform 并落库
+    auth.ts               # 注册 / 登录 / 配对时记录客户端版本与 IP
   app.ts                  # 注册后台路由；目录存在时挂载 admin-ui 静态页
   config.ts               # adminUiDir（可用 ADMIN_UI_DIR 覆盖）
-server/admin-ui/          # index.html / app.js / styles.css（零构建静态单页）
+server/admin-ui/          # index.html / app.js / styles.css（零构建静态单页，含编辑弹窗）
 server/scripts/
   admin-create.ts         # 交互式引导创建管理员（tsx 运行）
 server/test/
-  admin.test.ts           # 鉴权与只读接口测试
+  admin.test.ts           # 鉴权、只读接口、在线状态 / 版本、编辑与审计、老库迁移
+src/main/cloudsync/
+  index.ts                # 请求头与 WebSocket query 上报版本 / 平台
+  tunnel.ts               # WS 握手携带 version / platform
+src/mobile/src/lib/
+  version.ts              # 读取原生 APK versionName（浏览器预览用兜底值）
+  native.ts               # platformLabel()
+  transport.ts / sync.ts  # 同步与配对请求上报版本 / 平台
+src/mobile/src/screens/SettingsScreen.tsx  # 复用版本常量
 package.json             # admin:create 脚本；@fastify/static 依赖
 Dockerfile               # 镜像内拷贝 admin-ui
 ```

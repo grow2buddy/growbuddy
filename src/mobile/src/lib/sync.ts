@@ -26,7 +26,8 @@ import {
 } from './storage'
 import { deleteLocalImage, loadMedia } from './image'
 import { nowISO, todayKey, uid } from './format'
-import { isNative } from './native'
+import { isNative, platformLabel } from './native'
+import { loadMobileVersion, mobileVersion } from './version'
 
 export type ChannelState = 'lan' | 'cloud' | 'offline' | 'none'
 
@@ -127,6 +128,7 @@ export class SyncEngine {
   async start(): Promise<void> {
     if (this.started) return
     this.started = true
+    await loadMobileVersion()
     this.config = await loadConfig()
     this.cache = await loadPartCache()
     this.queue = await loadQueue()
@@ -197,7 +199,11 @@ export class SyncEngine {
         `${base}/v1/pair`,
         {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            'x-client-version': mobileVersion(),
+            'x-client-platform': platformLabel()
+          },
           body: JSON.stringify({ code, deviceName: input.deviceName?.trim() || defaultDeviceName() })
         },
         20_000

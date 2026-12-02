@@ -1,4 +1,4 @@
-/* GrowBuddy 管理后台（P1 只读）原生实现，无构建链 */
+/* GrowBuddy 管理后台（只读查询 + 信息编辑）原生实现，无构建链 */
 'use strict'
 
 const app = document.getElementById('app')
@@ -31,7 +31,8 @@ async function api(path, options = {}) {
   if (res.status === 401) {
     setToken('')
     state.view = 'list'
-    throw new Error(data.error || '未登录或会话已过期')
+    state.error = data.error || '未登录或会话已过期'
+    throw new Error(state.error)
   }
   if (!res.ok) throw new Error(data.error || `请求失败 ${res.status}`)
   return data
@@ -48,6 +49,27 @@ function formatTime(value) {
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return value
   return d.toLocaleString('zh-CN', { hour12: false })
+}
+
+function platformLabel(value) {
+  const map = {
+    windows: 'Windows',
+    macos: 'macOS',
+    linux: 'Linux',
+    android: 'Android',
+    ios: 'iOS',
+    web: '浏览器'
+  }
+  if (!value) return '—'
+  return map[value.toLowerCase()] || value
+}
+
+function kindLabel(kind) {
+  return kind === 'desktop' ? '电脑' : '手机 / 平板'
+}
+
+function versionText(value) {
+  return value ? `v${escapeHtml(value)}` : '<span class="muted">未上报</span>'
 }
 
 /* ---------- 登录 ---------- */
@@ -113,7 +135,8 @@ function renderMain() {
     { label: '家庭数', value: s.families ?? '—' },
     { label: '账号数', value: s.users ?? '—' },
     { label: '设备数', value: s.devices ?? '—' },
-    { label: '在线家庭', value: s.onlineFamilies ?? '—' }
+    { label: '在线家庭', value: s.onlineFamilies ?? '—' },
+    { label: '在线设备', value: s.onlineDevices ?? '—' }
   ]
 
   app.innerHTML = `
@@ -136,7 +159,7 @@ function renderMain() {
         </div>
         <table>
           <thead>
-            <tr><th>家庭</th><th>主账号</th><th>设备</th><th>状态</th><th>创建时间</th></tr>
+            <tr><th>家庭</th><th>主账号</th><th>设备</th><th>电脑状态</th><th>创建时间</th></tr>
           </thead>
           <tbody id="rows"></tbody>
         </table>
@@ -206,35 +229,74 @@ async function openDetail(id) {
   }
 }
 
+async function refreshDetail() {
+  if (!state.detail) return
+  try {
+    const data = await api(`/admin/api/families/${state.detail.id}`)
+    state.detail = data.family
+    renderDetail()
+  } catch (err) {
+    state.error = err.message
+  }
+}
+
 function renderDetail() {
   const f = state.detail
   if (!f) return renderMain()
+  const onlineCount = f.devices.filter((d) => d.online).length
+  const ownerId = f.owner ? f.owner.id : ''
+
   app.innerHTML = `
     <div class="container">
       <div class="detail-head">
         <span class="back" id="back">← 返回列表</span>
-        <span class="badge ${f.online ? 'online' : 'offline'}">${f.online ? '在线' : '离线'}</span>
+        <div class="detail-actions">
+          <span class="badge ${f.online ? 'online' : 'offline'}">电脑${f.online ? '在线' : '离线'}</span>
+          <button class="btn ghost" id="refresh">刷新状态</button>
+        </div>
       </div>
       <div class="panel">
-        <h2>${escapeHtml(f.name)}</h2>
+        <div class="info-row">
+          <h2>${escapeHtml(f.name)}</h2>
+          <button class="link" id="edit-family">修改名称</button>
+        </div>
         <div class="muted">家庭 ID：${escapeHtml(f.id)}</div>
-        <div class="muted">主账号：${escapeHtml(f.owner?.email || '—')}</div>
+        <div class="info-row">
+          <span class="muted">主账号：${escapeHtml(f.owner?.email || '—')}</span>
+          ${f.owner ? '<button class="link" id="edit-owner">修改邮箱</button>' : ''}
+        </div>
         <div class="muted">创建时间：${formatTime(f.createdAt)}</div>
+        <div class="muted">设备在线：${onlineCount} / ${f.devices.length}</div>
 
         <div class="section-title">设备（${f.devices.length}）</div>
-        <table>
-          <thead><tr><th>名称</th><th>类型</th><th>最近在线</th><th>状态</th><th>令牌前缀</th></tr></thead>
+        <table class="devices">
+          <thead>
+            <tr>
+              <th>名称</th><th>类型</th><th>状态</th><th>版本</th><th>平台</th>
+              <th>最近活跃</th><th>最近 IP</th><th>令牌前缀</th><th>操作</th>
+            </tr>
+          </thead>
           <tbody>
             ${f.devices.map((d) => `
               <tr>
                 <td>${escapeHtml(d.name)}</td>
-                <td><span class="badge ${d.kind}">${d.kind === 'desktop' ? '电脑' : '手机'}</span></td>
+                <td><span class="badge ${d.kind}">${kindLabel(d.kind)}</span></td>
+                <td>
+                  ${d.revoked
+                    ? '<span class="badge offline">已撤销</span>'
+                    : `<span class="badge ${d.online ? 'online' : 'offline'}">${d.online ? '在线' : '离线'}</span>`}
+                  ${d.connectedAt ? `<div class="muted small">连接于 ${formatTime(d.connectedAt)}</div>` : ''}
+                </td>
+                <td>${versionText(d.appVersion)}</td>
+                <td>${escapeHtml(platformLabel(d.platform))}</td>
                 <td>${formatTime(d.lastSeenAt)}</td>
-                <td>${d.revoked ? '<span class="badge offline">已撤销</span>' : '<span class="badge online">正常</span>'}</td>
+                <td class="muted">${escapeHtml(d.lastIp || '—')}</td>
                 <td class="muted">${escapeHtml(d.tokenHashPrefix)}</td>
-              </tr>`).join('') || '<tr><td colspan="5" class="empty">暂无设备</td></tr>'}
+                <td><button class="link" data-edit-device="${escapeHtml(d.id)}">改名</button></td>
+              </tr>`).join('') || '<tr><td colspan="9" class="empty">暂无设备</td></tr>'}
           </tbody>
         </table>
+        <div class="muted small">手机 / 平板最近 5 分钟内有同步记为在线；电脑以 WebSocket 连接为准。版本与平台由客户端上报。</div>
 
         <div class="section-title">有效配对码（${f.activePairingCodes.length}）</div>
         ${f.activePairingCodes.length
@@ -246,7 +308,127 @@ function renderDetail() {
           : '<div class="empty">暂无有效配对码</div>'}
       </div>
     </div>`
-  document.getElementById('back').addEventListener('click', () => { state.view = 'list'; renderMain() })
+
+  document.getElementById('back').addEventListener('click', () => {
+    state.view = 'list'
+    renderMain()
+  })
+  document.getElementById('refresh').addEventListener('click', () => void refreshDetail())
+
+  document.getElementById('edit-family').addEventListener('click', () => {
+    openEditor({
+      title: '修改家庭名称',
+      fields: [{ name: 'name', label: '家庭名称', value: f.name, placeholder: '最多 40 个字符' }],
+      onSubmit: async (values) => {
+        await api(`/admin/api/families/${encodeURIComponent(f.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ name: values.name })
+        })
+      },
+      after: refreshDetail
+    })
+  })
+
+  if (f.owner) {
+    document.getElementById('edit-owner').addEventListener('click', () => {
+      openEditor({
+        title: '修改主账号邮箱',
+        hint: '邮箱是家庭登录账号，修改后电脑端需用新邮箱登录。',
+        fields: [{ name: 'email', label: '登录邮箱', value: f.owner.email, type: 'email' }],
+        onSubmit: async (values) => {
+          await api(`/admin/api/users/${encodeURIComponent(ownerId)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ email: values.email })
+          })
+        },
+        after: refreshDetail
+      })
+    })
+  }
+
+  document.querySelectorAll('[data-edit-device]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const device = f.devices.find((item) => item.id === btn.dataset.editDevice)
+      if (!device) return
+      openEditor({
+        title: '修改设备名称',
+        fields: [{ name: 'name', label: '设备名称', value: device.name, placeholder: '最多 40 个字符' }],
+        onSubmit: async (values) => {
+          await api(`/admin/api/devices/${encodeURIComponent(device.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ name: values.name })
+          })
+        },
+        after: refreshDetail
+      })
+    })
+  })
+}
+
+/* ---------- 编辑弹窗 ---------- */
+function openEditor({ title, hint, fields, onSubmit, after }) {
+  const existing = document.getElementById('editor-mask')
+  if (existing) existing.remove()
+
+  const mask = document.createElement('div')
+  mask.id = 'editor-mask'
+  mask.className = 'modal-mask'
+  mask.innerHTML = `
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3>${escapeHtml(title)}</h3>
+        <button class="modal-close" id="editor-close" aria-label="关闭">×</button>
+      </div>
+      ${hint ? `<div class="muted">${escapeHtml(hint)}</div>` : ''}
+      <form id="editor-form">
+        ${fields.map((field) => `
+          <label>${escapeHtml(field.label)}</label>
+          <input name="${escapeHtml(field.name)}" type="${escapeHtml(field.type || 'text')}"
+            value="${escapeHtml(field.value ?? '')}" placeholder="${escapeHtml(field.placeholder || '')}"
+            ${field.type === 'email' ? 'autocomplete="email"' : 'maxlength="40"'} required />
+        `).join('')}
+        <div class="error" id="editor-error"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn ghost" id="editor-cancel">取消</button>
+          <button type="submit" class="btn" id="editor-save">保存</button>
+        </div>
+      </form>
+    </div>`
+  document.body.appendChild(mask)
+
+  const close = () => mask.remove()
+  const error = mask.querySelector('#editor-error')
+  const save = mask.querySelector('#editor-save')
+
+  mask.querySelector('#editor-close').addEventListener('click', close)
+  mask.querySelector('#editor-cancel').addEventListener('click', close)
+  mask.addEventListener('click', (event) => {
+    if (event.target === mask) close()
+  })
+  mask.querySelector('#editor-form').addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const values = {}
+    for (const field of fields) {
+      const input = mask.querySelector(`[name="${field.name}"]`)
+      values[field.name] = (input?.value || '').trim()
+    }
+    const first = fields[0]
+    if (first && !values[first.name]) {
+      error.textContent = '内容不能为空'
+      return
+    }
+    save.disabled = true
+    error.textContent = ''
+    try {
+      await onSubmit(values)
+      close()
+      if (after) await after()
+    } catch (err) {
+      error.textContent = err.message
+      save.disabled = false
+    }
+  })
+  setTimeout(() => mask.querySelector('input')?.focus(), 0)
 }
 
 /* ---------- 启动 ---------- */

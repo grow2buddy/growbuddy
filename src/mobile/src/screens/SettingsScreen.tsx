@@ -12,8 +12,7 @@ import {
   type OverlayStatus
 } from '../lib/overlay'
 import { useScreenTimeTarget } from '../lib/useScreenTime'
-
-const VERSION = '1.0.0'
+import { mobileVersion } from '../lib/version'
 
 export default function SettingsScreen() {
   const state = useMobileStore()
@@ -234,7 +233,7 @@ export default function SettingsScreen() {
           {state.error && <p className="banner warn">{state.error}</p>}
 
           <p className="settings-footnote">
-            宝贝快长大 · 手机版 v{VERSION}
+            宝贝快长大 · 手机版 v{mobileVersion()}
             <br />
             勋章、目标、兑换等完整能力请在电脑端使用。
           </p>

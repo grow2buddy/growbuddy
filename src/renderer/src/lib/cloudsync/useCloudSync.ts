@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { CloudSyncState } from '@shared/sync/types'
+import type { CloudAuthResult, CloudSyncState } from '@shared/sync/types'
 
 export interface CloudSyncNotice {
   tone: 'ok' | 'error'
@@ -26,8 +26,8 @@ export interface UseCloudSync {
   busy: boolean
   notice: CloudSyncNotice | null
   clearNotice: () => void
-  register: (input: CloudSyncRegisterInput) => Promise<boolean>
-  login: (input: CloudSyncLoginInput) => Promise<boolean>
+  register: (input: CloudSyncRegisterInput) => Promise<CloudAuthResult>
+  login: (input: CloudSyncLoginInput) => Promise<CloudAuthResult>
   logout: () => Promise<void>
   newPairCode: () => Promise<string | null>
   refreshDevices: () => Promise<void>
@@ -80,28 +80,51 @@ export function useCloudSync(): UseCloudSync {
     []
   )
 
+  const runAuth = useCallback(
+    async (task: () => Promise<CloudAuthResult>): Promise<CloudAuthResult> => {
+      setBusy(true)
+      setNotice(null)
+      try {
+        const result = await task()
+        if (result.ok) {
+          setNotice({ tone: 'ok', text: '操作成功' })
+        } else if (result.code !== 'desktop_exists') {
+          // desktop_exists 由页面弹确认对话框，这里不自动设置错误提示
+          setNotice({ tone: 'error', text: result.error ?? '操作失败' })
+        }
+        return result
+      } catch (error) {
+        const message = error instanceof Error ? error.message : '操作失败，请稍后重试'
+        const result: CloudAuthResult = { ok: false, error: message }
+        setNotice({ tone: 'error', text: message })
+        return result
+      } finally {
+        setBusy(false)
+      }
+    },
+    []
+  )
+
   const register = useCallback(
     (input: CloudSyncRegisterInput) =>
-      run(async () => {
+      runAuth(async () => {
         const result = await api?.cloudSyncRegister?.(input)
-        if (!result) return { tone: 'error', text: '当前环境不支持云端同步' }
-        return result.ok
-          ? { tone: 'ok', text: '注册成功，电脑已上线' }
-          : { tone: 'error', text: result.error ?? '注册失败' }
+        if (!result) return { ok: false, error: '当前环境不支持云端同步' }
+        if (result.ok) setNotice({ tone: 'ok', text: '注册成功，电脑已上线' })
+        return result
       }),
-    [api, run]
+    [api, runAuth]
   )
 
   const login = useCallback(
     (input: CloudSyncLoginInput) =>
-      run(async () => {
+      runAuth(async () => {
         const result = await api?.cloudSyncLogin?.(input)
-        if (!result) return { tone: 'error', text: '当前环境不支持云端同步' }
-        return result.ok
-          ? { tone: 'ok', text: '登录成功，电脑已上线' }
-          : { tone: 'error', text: result.error ?? '登录失败' }
+        if (!result) return { ok: false, error: '当前环境不支持云端同步' }
+        if (result.ok) setNotice({ tone: 'ok', text: '登录成功，电脑已上线' })
+        return result
       }),
-    [api, run]
+    [api, runAuth]
   )
 
   const logout = useCallback(async () => {
