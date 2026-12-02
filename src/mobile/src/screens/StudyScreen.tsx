@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Insight, WorkImage } from '@shared/types'
 import type { ChildStage } from '@shared/epic'
-import { localDayKey } from '@shared/date'
+import { localDayKey, weekdayShort } from '@shared/date'
 import {
   STUDY_STAGE_LABELS,
   normalizeKnowledgePoints,
@@ -11,14 +11,24 @@ import {
 } from '@shared/study'
 import type { StudyHomeworkReviewResult } from '@shared/ai/study'
 import {
+  homeworkDayStats,
+  homeworkInPeriod,
+  homeworkMonthCalendar,
   homeworkOf,
+  homeworkPeriod,
   masteryLevel,
+  periodCompactLabel,
+  periodHomeworkStats,
+  periodLabel,
   resolveChildStage,
+  shiftHomeworkPeriod,
   stageLabelOf,
   subjectEmoji,
   subjectsForStage,
   summarizeStudy,
   weekHomeworkStats,
+  type HomeworkDayStat,
+  type HomeworkTimeView,
   type MasteryLevel
 } from '@shared/study-logic'
 import Sheet from '../components/Sheet'
@@ -52,6 +62,122 @@ const MASTERY_LABELS: Record<MasteryLevel, string> = {
   weak: '待巩固'
 }
 
+const TIME_VIEWS: { value: HomeworkTimeView; label: string; jump: string }[] = [
+  { value: 'all', label: '全部', jump: '全部' },
+  { value: 'day', label: '按天', jump: '今天' },
+  { value: 'week', label: '按周', jump: '本周' },
+  { value: 'month', label: '按月', jump: '本月' },
+  { value: 'semester', label: '按学期', jump: '本学期' }
+]
+
+const PERIOD_WORD: Record<Exclude<HomeworkTimeView, 'all'>, string> = {
+  day: '天',
+  week: '周',
+  month: '月',
+  semester: '学期'
+}
+
+type DayState = 'empty' | 'done' | 'partial' | 'pending'
+
+function dayStateOf(stat?: HomeworkDayStat): DayState {
+  if (!stat || stat.total === 0) return 'empty'
+  if (stat.done === stat.total) return 'done'
+  return stat.done === 0 ? 'pending' : 'partial'
+}
+
+function daySummary(stat: HomeworkDayStat | undefined, date: string): string {
+  const base = `${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日 ${weekdayShort(date)}`
+  if (!stat || stat.total === 0) return `${base}，没有作业`
+  return `${base}，${stat.total} 条作业已完成 ${stat.done} 条`
+}
+
+function StudyWeekStrip({
+  days,
+  activeDate,
+  today,
+  onSelect
+}: {
+  days: HomeworkDayStat[]
+  activeDate?: string
+  today: string
+  onSelect: (date: string) => void
+}) {
+  return (
+    <div className="study-week-strip" aria-label="每日作业情况">
+      {days.map((day) => {
+        const state = dayStateOf(day)
+        return (
+          <button
+            key={day.date}
+            type="button"
+            className={`study-week-day ${state}${day.date === today ? ' today' : ''}${
+              day.date === activeDate ? ' active' : ''
+            }`}
+            aria-label={daySummary(day, day.date)}
+            onClick={() => onSelect(day.date)}
+          >
+            <span className="study-week-weekday">{weekdayShort(day.date)}</span>
+            <strong>{Number(day.date.slice(8, 10))}</strong>
+            <em>{state === 'empty' ? '—' : state === 'done' ? '✓' : `${day.done}/${day.total}`}</em>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+const MONTH_WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
+
+function StudyMonthBoard({
+  days,
+  stats,
+  activeDate,
+  today,
+  onSelect
+}: {
+  days: { date: string; inMonth: boolean }[]
+  stats: HomeworkDayStat[]
+  activeDate?: string
+  today: string
+  onSelect: (date: string) => void
+}) {
+  const map = new Map(stats.map((item) => [item.date, item]))
+  return (
+    <div className="study-month-board" aria-label="本月每日作业情况">
+      <div className="study-month-weekdays" aria-hidden="true">
+        {MONTH_WEEKDAYS.map((label) => (
+          <span key={label}>{label}</span>
+        ))}
+      </div>
+      <div className="study-month-grid">
+        {days.map((day) => {
+          if (!day.inMonth) {
+            return <span key={day.date} className="study-month-day out" aria-hidden="true" />
+          }
+          const stat = map.get(day.date)
+          const state = dayStateOf(stat)
+          return (
+            <button
+              key={day.date}
+              type="button"
+              className={`study-month-day ${state}${day.date === today ? ' today' : ''}${
+                day.date === activeDate ? ' active' : ''
+              }${day.date > today ? ' future' : ''}`}
+              aria-label={daySummary(stat, day.date)}
+              onClick={() => onSelect(day.date)}
+            >
+              <span>{Number(day.date.slice(8, 10))}</span>
+              {stat && stat.total > 0 && (
+                <em>{state === 'done' ? '✓' : `${stat.done}/${stat.total}`}</em>
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function StudyImage({ image, variant = 'full' }: { image: WorkImage; variant?: 'thumb' | 'full' }) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
@@ -79,6 +205,8 @@ export default function StudyScreen() {
   const [view, setView] = useState<View>('homework')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [subjectFilter, setSubjectFilter] = useState<string>('all')
+  const [timeView, setTimeView] = useState<HomeworkTimeView>('all')
+  const [periodAnchor, setPeriodAnchor] = useState(today)
 
   const [createOpen, setCreateOpen] = useState(false)
   const [completeTarget, setCompleteTarget] = useState<StudyHomework | null>(null)
@@ -110,12 +238,45 @@ export default function StudyScreen() {
     return Array.from(set)
   }, [homework])
 
+  const period = useMemo(
+    () => homeworkPeriod(timeView, periodAnchor),
+    [timeView, periodAnchor]
+  )
+  const periodItems = useMemo(() => homeworkInPeriod(homework, period), [homework, period])
+  const periodStats = useMemo(
+    () => periodHomeworkStats(homework, period),
+    [homework, period]
+  )
+  const currentPeriod = homeworkPeriod(timeView, today)
+  const isCurrentPeriod = timeView !== 'all' && period.key === currentPeriod.key
+
   const filteredHomework = useMemo(() => {
-    return homework
+    return periodItems
       .filter((item) => (statusFilter === 'all' ? true : item.status === statusFilter))
       .filter((item) => (subjectFilter === 'all' ? true : item.subject === subjectFilter))
       .sort((a, b) => (a.date === b.date ? b.at.localeCompare(a.at) : b.date.localeCompare(a.date)))
-  }, [homework, statusFilter, subjectFilter])
+  }, [periodItems, statusFilter, subjectFilter])
+
+  const boardHomework = useMemo(
+    () =>
+      homework
+        .filter((item) => (statusFilter === 'all' ? true : item.status === statusFilter))
+        .filter((item) => (subjectFilter === 'all' ? true : item.subject === subjectFilter)),
+    [homework, statusFilter, subjectFilter]
+  )
+  const boardWeek = useMemo(() => homeworkPeriod('week', periodAnchor), [periodAnchor])
+  const weekDayStats = useMemo(
+    () => homeworkDayStats(boardHomework, boardWeek.start, boardWeek.end),
+    [boardHomework, boardWeek]
+  )
+  const monthCalendar = useMemo(
+    () => (timeView === 'month' ? homeworkMonthCalendar(periodAnchor) : null),
+    [timeView, periodAnchor]
+  )
+  const monthDayStats = useMemo(
+    () => (monthCalendar ? homeworkDayStats(boardHomework, monthCalendar.start, monthCalendar.end) : []),
+    [boardHomework, monthCalendar]
+  )
 
   if (!parts || !childId) {
     return (
@@ -127,6 +288,12 @@ export default function StudyScreen() {
 
   const pct = (value: number | null | undefined) =>
     value == null ? 0 : Math.round(Math.max(0, Math.min(1, value)) * 100)
+
+  const selectDay = (date: string) => {
+    setView('homework')
+    setTimeView('day')
+    setPeriodAnchor(date)
+  }
 
   return (
     <div className="screen study-screen">
@@ -180,6 +347,59 @@ export default function StudyScreen() {
           </div>
 
           <div className="study-filter-row">
+            <div className="chip-row scroll study-view-row" role="group" aria-label="作业时间视图">
+              {TIME_VIEWS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={`chip ${timeView === option.value ? 'active' : ''}`}
+                  aria-pressed={timeView === option.value}
+                  onClick={() => {
+                    setTimeView(option.value)
+                    setPeriodAnchor(today)
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+
+            {timeView !== 'all' && (
+              <div className="study-period-bar">
+                <button
+                  type="button"
+                  className="study-period-nav"
+                  aria-label={`查看上一${PERIOD_WORD[timeView]}`}
+                  onClick={() => setPeriodAnchor((current) => shiftHomeworkPeriod(timeView, current, -1))}
+                >
+                  ‹
+                </button>
+                <div className="study-period-text">
+                  <strong>{periodLabel(period, today)}</strong>
+                  <span>
+                    {periodCompactLabel(period)} · 已完成 {periodStats.done} 条
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="study-period-nav"
+                  aria-label={`查看下一${PERIOD_WORD[timeView]}`}
+                  onClick={() => setPeriodAnchor((current) => shiftHomeworkPeriod(timeView, current, 1))}
+                >
+                  ›
+                </button>
+                {!isCurrentPeriod && (
+                  <button
+                    type="button"
+                    className="study-period-jump"
+                    onClick={() => setPeriodAnchor(today)}
+                  >
+                    回到{TIME_VIEWS.find((option) => option.value === timeView)?.jump}
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="chip-row scroll">
               {(['all', 'assigned', 'done', 'reviewed'] as StatusFilter[]).map((value) => (
                 <button
@@ -214,6 +434,25 @@ export default function StudyScreen() {
               </div>
             )}
           </div>
+
+          {(timeView === 'week' || timeView === 'day') && (
+            <StudyWeekStrip
+              days={weekDayStats}
+              activeDate={timeView === 'day' ? period.start : undefined}
+              today={today}
+              onSelect={selectDay}
+            />
+          )}
+
+          {timeView === 'month' && monthCalendar && (
+            <StudyMonthBoard
+              days={monthCalendar.days}
+              stats={monthDayStats}
+              activeDate={undefined}
+              today={today}
+              onSelect={selectDay}
+            />
+          )}
 
           {filteredHomework.length ? (
             <ul className="study-homework-list">
@@ -269,10 +508,23 @@ export default function StudyScreen() {
           ) : (
             <EmptyState
               emoji="📭"
-              title={homework.length ? '没有符合条件的作业' : '还没有作业'}
-              hint={homework.length ? '换个筛选条件看看' : '点右下角按钮记下今天的作业'}
+              title={
+                homework.length
+                  ? statusFilter !== 'all' || subjectFilter !== 'all'
+                    ? '没有符合条件的作业'
+                    : '这个周期还没有作业'
+                  : '还没有作业'
+              }
+              hint={
+                homework.length
+                  ? statusFilter !== 'all' || subjectFilter !== 'all'
+                    ? '换个筛选条件或时间范围看看'
+                    : '往前翻一翻时间范围，或者点右下角记一条'
+                  : '点右下角按钮记下今天的作业'
+              }
             />
           )}
+
 
           <button
             type="button"
@@ -756,8 +1008,8 @@ function HomeworkDetailSheet({
   const photoTitle = target.status !== 'assigned' ? '完成照片' : '题目照片'
   const emptyReviewHint =
     target.status === 'assigned'
-      ? '完成作业后，在电脑端点「AI 点评」，结果会自动同步到这里。'
-      : '这份作业还没有 AI 点评。在电脑端点「AI 点评」后，结果会自动同步到这里。'
+      ? '完成作业后，电脑会自动点评，结果会同步到这里。'
+      : '电脑端开启 AI 后会自动点评这份作业，结果同步到这里；也可以稍等或在电脑上手动重试。'
 
   return (
     <Sheet open={!!target} title="作业详情" className="sheet-detail" onClose={onClose}>

@@ -26,6 +26,7 @@
     "icons": "node scripts/generate-icons.cjs",
     "demo:assets": "node scripts/capture-demo.mjs",
     "demo:epic": "node scripts/capture-demo.mjs --epic",
+    "demo:hardware": "node scripts/capture-demo.mjs --epic --only=epic-hardware-open,epic-hardware-light,epic-hardware-nohardware,epic-hardware-ai,epic-hardware-oshw,epic-hardware-fusion",
     "demo:pets": "node scripts/capture-demo.mjs --pets",
     "demo:study": "node scripts/capture-demo.mjs --study",
     "demo:sync": "node scripts/capture-sync-demo.mjs",
