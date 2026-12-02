@@ -15,6 +15,8 @@ interface ModalProps {
   icon?: ReactNode
   /** 标题下方的说明文字 */
   subtitle?: ReactNode
+  /** 需要覆盖其他高层页面时使用的背景层类名 */
+  backdropClassName?: string
 }
 
 export default function Modal({
@@ -26,7 +28,8 @@ export default function Modal({
   large,
   variant,
   icon,
-  subtitle
+  subtitle,
+  backdropClassName
 }: ModalProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -37,7 +40,7 @@ export default function Modal({
   }, [onClose])
 
   return createPortal(
-    <div className="modal-backdrop" onMouseDown={onClose}>
+    <div className={`modal-backdrop${backdropClassName ? ` ${backdropClassName}` : ''}`} onMouseDown={onClose}>
       <div
         className={`modal${wide ? ' modal-wide' : ''}${large ? ' modal-large' : ''}${
           variant ? ` modal--${variant}` : ''

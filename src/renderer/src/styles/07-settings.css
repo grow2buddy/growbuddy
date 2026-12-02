@@ -325,3 +325,88 @@
   color: var(--ink-soft);
 }
 
+.app-update-backdrop {
+  z-index: 300;
+}
+
+.app-update-prompt-content {
+  display: grid;
+  gap: 12px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.app-update-prompt-content p {
+  margin: 0;
+}
+
+.app-update-guide {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fff6df;
+  color: var(--ink);
+}
+
+.app-update-guide ol {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+
+.app-update-release-notes {
+  max-height: 260px;
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fffaf2;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.app-update-row small,
+.app-update-details small {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-faint);
+}
+
+.app-update-details {
+  display: grid;
+  gap: 10px;
+  margin: -4px 0 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fffaf2;
+}
+
+.app-update-progress {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #eee4d5;
+}
+
+.app-update-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #42b883;
+  transition: width 0.15s ease;
+}
+
+.app-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.app-update-error {
+  margin: 0;
+  color: #c84d4d;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+

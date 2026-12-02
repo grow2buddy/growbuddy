@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import type { RendererErrorReport } from '@shared/types'
 import App from './App'
+import AppUpdatePrompt from './components/AppUpdatePrompt'
 import { AppProvider } from './store'
 import { initNativeBridge } from './lib/native'
 import './styles.css'
@@ -38,6 +39,7 @@ void (async () => {
       <AppProvider>
         <App />
       </AppProvider>
+      <AppUpdatePrompt />
     </React.StrictMode>
   )
   // 等两帧，确保 React 的首屏内容已经画出来，再让启动页淡出，交接时不会闪白

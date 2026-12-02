@@ -22,6 +22,51 @@ describe('parseManifest', () => {
     expect(manifest?.artifacts.adb?.size).toBe(2048)
   })
 
+  it('解析桌面安装包并保留平台与架构', () => {
+    const manifest = parseManifest({
+      appVersion: '1.6.0',
+      artifacts: {
+        desktopInstallers: [
+          {
+            file: '宝贝快长大 Setup 1.6.0.exe',
+            versionName: '1.6.0',
+            platform: 'win32',
+            arch: 'x64',
+            format: 'nsis',
+            size: 4096,
+            sha256: SHA
+          },
+          {
+            file: '宝贝快长大-1.6.0-arm64.dmg',
+            versionName: '1.6.0',
+            platform: 'darwin',
+            arch: 'arm64',
+            format: 'dmg',
+            size: 8192,
+            sha256: SHA
+          }
+        ]
+      }
+    })
+    expect(manifest?.artifacts.desktopInstallers).toHaveLength(2)
+    expect(manifest?.artifacts.desktopInstallers?.[1].arch).toBe('arm64')
+  })
+
+  it('丢弃缺少版本或平台格式不匹配的桌面条目', () => {
+    const valid = {
+      file: 'GrowBuddy.dmg',
+      versionName: '1.6.0',
+      platform: 'darwin',
+      arch: 'x64',
+      format: 'dmg',
+      size: 1024,
+      sha256: SHA
+    }
+    expect(parseManifest({ appVersion: '1.6.0', artifacts: { desktopInstallers: [{ ...valid, versionName: '' }] } })).toBeNull()
+    expect(parseManifest({ appVersion: '1.6.0', artifacts: { desktopInstallers: [{ ...valid, format: 'nsis' }] } })).toBeNull()
+    expect(parseManifest({ appVersion: '1.6.0', artifacts: { desktopInstallers: [{ ...valid, arch: 'armv7' }] } })).toBeNull()
+  })
+
   it('缺少版本或全部产物时返回 null', () => {
     expect(parseManifest({ artifacts: {} })).toBeNull()
     expect(parseManifest({ appVersion: '1.5.0', artifacts: {} })).toBeNull()

@@ -9,6 +9,13 @@ export interface ArtifactFileMeta {
   versionCode?: number
 }
 
+export interface DesktopInstallerMeta extends ArtifactFileMeta {
+  versionName: string
+  platform: 'win32' | 'darwin'
+  arch: 'x64' | 'arm64'
+  format: 'nsis' | 'dmg'
+}
+
 export interface ArtifactManifest {
   appVersion: string
   generatedAt?: string
@@ -18,6 +25,7 @@ export interface ArtifactManifest {
     go2rtc?: ArtifactFileMeta
     pets?: ArtifactFileMeta
     ffmpeg?: ArtifactFileMeta
+    desktopInstallers?: DesktopInstallerMeta[]
   }
 }
 
@@ -46,6 +54,24 @@ function parseFileMeta(value: unknown): ArtifactFileMeta | null {
   }
 }
 
+function parseDesktopInstallers(value: unknown): DesktopInstallerMeta[] {
+  if (!Array.isArray(value)) return []
+  const installers: DesktopInstallerMeta[] = []
+  for (const item of value) {
+    const meta = parseFileMeta(item)
+    if (!meta || !isRecord(item) || typeof item.versionName !== 'string' || !item.versionName.trim()) continue
+    const platform = item.platform
+    const arch = item.arch
+    const format = item.format
+    if (platform !== 'win32' && platform !== 'darwin') continue
+    if (arch !== 'x64' && arch !== 'arm64') continue
+    if (format !== 'nsis' && format !== 'dmg') continue
+    if ((platform === 'win32' && format !== 'nsis') || (platform === 'darwin' && format !== 'dmg')) continue
+    installers.push({ ...meta, versionName: item.versionName.trim(), platform, arch, format })
+  }
+  return installers
+}
+
 /** 解析发行版里的 artifacts.json；结构不合法时返回 null，由调用方降级为不校验哈希。 */
 export function parseManifest(raw: unknown): ArtifactManifest | null {
   if (!isRecord(raw)) return null
@@ -56,7 +82,8 @@ export function parseManifest(raw: unknown): ArtifactManifest | null {
   const go2rtc = parseFileMeta(raw.artifacts.go2rtc)
   const pets = parseFileMeta(raw.artifacts.pets)
   const ffmpeg = parseFileMeta(raw.artifacts.ffmpeg)
-  if (!mobileApk && !adb && !go2rtc && !pets && !ffmpeg) return null
+  const desktopInstallers = parseDesktopInstallers(raw.artifacts.desktopInstallers)
+  if (!mobileApk && !adb && !go2rtc && !pets && !ffmpeg && desktopInstallers.length === 0) return null
   return {
     appVersion,
     generatedAt: typeof raw.generatedAt === 'string' ? raw.generatedAt : undefined,
@@ -65,7 +92,8 @@ export function parseManifest(raw: unknown): ArtifactManifest | null {
       ...(adb ? { adb } : {}),
       ...(go2rtc ? { go2rtc } : {}),
       ...(pets ? { pets } : {}),
-      ...(ffmpeg ? { ffmpeg } : {})
+      ...(ffmpeg ? { ffmpeg } : {}),
+      ...(desktopInstallers.length > 0 ? { desktopInstallers } : {})
     }
   }
 }

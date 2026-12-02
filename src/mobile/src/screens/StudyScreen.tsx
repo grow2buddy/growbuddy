@@ -435,23 +435,39 @@ export default function StudyScreen() {
             )}
           </div>
 
-          {(timeView === 'week' || timeView === 'day') && (
-            <StudyWeekStrip
-              days={weekDayStats}
-              activeDate={timeView === 'day' ? period.start : undefined}
-              today={today}
-              onSelect={selectDay}
-            />
-          )}
+          {(timeView === 'day' || timeView === 'week' || timeView === 'month') && (
+            <div className="study-day-panel">
+              <div className="study-day-panel-head">
+                <strong className="study-day-panel-title">
+                  {timeView === 'month' ? '本月每天' : timeView === 'day' ? '所在周' : '本周每天'}
+                </strong>
+                <div className="study-day-legend" aria-hidden="true">
+                  <span className="done">✓ 全部完成</span>
+                  <span className="partial">1/3 完成中</span>
+                  <span className="empty">— 没有作业</span>
+                  <span className="hint">点任意一天查看当天作业</span>
+                </div>
+              </div>
 
-          {timeView === 'month' && monthCalendar && (
-            <StudyMonthBoard
-              days={monthCalendar.days}
-              stats={monthDayStats}
-              activeDate={undefined}
-              today={today}
-              onSelect={selectDay}
-            />
+              {(timeView === 'week' || timeView === 'day') && (
+                <StudyWeekStrip
+                  days={weekDayStats}
+                  activeDate={timeView === 'day' ? period.start : undefined}
+                  today={today}
+                  onSelect={selectDay}
+                />
+              )}
+
+              {timeView === 'month' && monthCalendar && (
+                <StudyMonthBoard
+                  days={monthCalendar.days}
+                  stats={monthDayStats}
+                  activeDate={undefined}
+                  today={today}
+                  onSelect={selectDay}
+                />
+              )}
+            </div>
           )}
 
           {filteredHomework.length ? (
@@ -512,14 +528,18 @@ export default function StudyScreen() {
                 homework.length
                   ? statusFilter !== 'all' || subjectFilter !== 'all'
                     ? '没有符合条件的作业'
-                    : '这个周期还没有作业'
+                    : timeView === 'day'
+                      ? '这一天没有作业'
+                      : '这个周期还没有作业'
                   : '还没有作业'
               }
               hint={
                 homework.length
                   ? statusFilter !== 'all' || subjectFilter !== 'all'
                     ? '换个筛选条件或时间范围看看'
-                    : '往前翻一翻时间范围，或者点右下角记一条'
+                    : timeView === 'day'
+                      ? '点上面的日历换一天看看'
+                      : '往前翻一翻时间范围，或者点右下角记一条'
                   : '点右下角按钮记下今天的作业'
               }
             />

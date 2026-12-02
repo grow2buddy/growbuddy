@@ -151,6 +151,12 @@ function macArchLabel(name) {
   return '未标注架构'
 }
 
+function macArch(name) {
+  if (/arm64|aarch64/i.test(name)) return 'arm64'
+  if (/x64|x86_64|intel/i.test(name)) return 'x64'
+  return null
+}
+
 function findMacPackages() {
   const dir = join(ROOT, 'release')
   if (!existsSync(dir)) return []
@@ -208,12 +214,23 @@ async function buildArtifacts() {
 
   if (!skipInstaller) {
     const installer = findInstaller()
-    files.push({ file: installer, role: 'Windows 安装包' })
+    files.push({
+      file: installer,
+      role: 'Windows 安装包',
+      desktopUpdate: { platform: 'win32', arch: 'x64', format: 'nsis' }
+    })
   }
 
   const macPackages = findMacPackages()
   for (const file of macPackages) {
-    files.push({ file, role: `macOS 安装包（${macArchLabel(basename(file))}）` })
+    const name = basename(file)
+    const item = { file, role: `macOS 安装包（${macArchLabel(name)}）` }
+    if (/\.dmg$/i.test(name)) {
+      const arch = macArch(name)
+      if (!arch) fail(`macOS DMG 文件名必须显式包含 arm64 或 x64：${name}`)
+      item.desktopUpdate = { platform: 'darwin', arch, format: 'dmg' }
+    }
+    files.push(item)
   }
   if (macPackages.length === 0) {
     log(
@@ -255,6 +272,18 @@ async function buildArtifacts() {
     }
   }
 
+  const desktopInstallers = []
+  for (const item of files) {
+    if (!item.desktopUpdate) continue
+    desktopInstallers.push({
+      file: item.name,
+      versionName: VERSION,
+      ...item.desktopUpdate,
+      size: item.size,
+      sha256: await sha256File(item.file)
+    })
+  }
+
   const mobile = mobileVersion()
   const apkMeta = files.find((item) => item.name === 'GrowBuddyMobile.apk')
   const adbMeta = files.find((item) => item.name === 'adb-win-x64.zip')
@@ -265,6 +294,7 @@ async function buildArtifacts() {
     appVersion: VERSION,
     generatedAt: new Date().toISOString(),
     artifacts: {
+      ...(desktopInstallers.length > 0 ? { desktopInstallers } : {}),
       mobileApk: {
         file: 'GrowBuddyMobile.apk',
         versionName: mobile.versionName,
@@ -312,7 +342,11 @@ function buildReleaseBody(files) {
   for (const item of files) {
     lines.push(`- \`${item.name}\`（${formatSize(item.size)}）：${item.role}`)
   }
-  lines.push('', '> 桌面端会按需下载 APK、adb、go2rtc、ffmpeg 与 3D 模型到本地缓存，之后离线可用。')
+  lines.push(
+    '',
+    '> 应用更新会优先读取本发行版并校验安装包：Windows 确认后重启安装，Android 由系统确认安装，macOS 打开对应架构的 DMG 后按提示替换。',
+    '> 桌面端会按需下载 APK、adb、go2rtc、ffmpeg 与 3D 模型到本地缓存，之后离线可用。'
+  )
   if (files.some((item) => /\.dmg$/i.test(item.name) || (/mac/i.test(item.name) && /\.zip$/i.test(item.name)))) {
     lines.push(
       '> macOS 安装包为本地构建、未做公证：首次打开请右键选择「打开」；如被隔离，可在终端执行 `xattr -dr com.apple.quarantine /Applications/宝贝快长大.app`。'

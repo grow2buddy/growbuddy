@@ -31,6 +31,11 @@ import { initCloudSync, shutdownCloudSync } from './cloudsync'
 import { initTvSetup, shutdownTvSetup } from './tvsetup'
 import { registerMobileAdbIpc } from './android'
 import { registerArtifactsIpc } from './artifacts'
+import {
+  registerAppUpdateIpc,
+  startAppUpdateSchedule,
+  stopAppUpdateSchedule
+} from './updater'
 import { closeDatabase, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage, backupDatabaseTo } from './db'
 import {
   isSnapshotPath,
@@ -194,6 +199,7 @@ if (!gotLock) {
     logger.info('应用开始退出')
     quitting = true
     closeSplashWindow()
+    stopAppUpdateSchedule()
     shutdownBackup()
     shutdownAssistant()
     shutdownHomeBridge()
@@ -269,6 +275,7 @@ if (!gotLock) {
       })
       registerMobileAdbIpc()
       registerArtifactsIpc()
+      registerAppUpdateIpc()
       await initCloudSync({
         getData: () => latestData,
         worksDir,
@@ -325,6 +332,7 @@ if (!gotLock) {
       })
 
       createWindow(!isHiddenLaunch || pendingShow)
+      startAppUpdateSchedule()
       pendingShow = false
       logger.info('应用初始化完成')
 

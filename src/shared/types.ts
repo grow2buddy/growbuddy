@@ -1269,6 +1269,30 @@ export interface ArtifactEnsureResult {
   error?: string
 }
 
+export type AppUpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'ready'
+  | 'installing'
+  | 'error'
+
+/** 桌面应用更新状态；安装包路径只保留在主进程。 */
+export interface AppUpdateState {
+  status: AppUpdateStatus
+  supported: boolean
+  currentVersion: string
+  latestVersion?: string
+  notes?: string
+  downloadedBytes: number
+  totalBytes: number | null
+  source: 'gitee'
+  releaseUrl: string
+  lastCheckedAt?: number
+  error?: string
+}
+
 /** 自动备份配置：只保存在本机（backup-config.json），不随家庭数据同步 */
 export interface BackupConfig {
   /** 是否启用每日自动备份 */
@@ -1461,6 +1485,13 @@ export interface BabyAPI {
     error?: string
     hint?: string
   }>
+  /** 桌面应用更新：状态与安装任务均由主进程统一管理 */
+  appUpdateGetState?: () => Promise<AppUpdateState>
+  appUpdateCheck?: () => Promise<AppUpdateState>
+  appUpdateDownload?: () => Promise<AppUpdateState>
+  appUpdateInstall?: () => Promise<AppUpdateState>
+  appUpdateOpenReleasePage?: () => Promise<void>
+  onAppUpdateState?: (callback: (state: AppUpdateState) => void) => () => void
   /** 按需下载的附加资源：adb 与手机安装包（仅桌面端提供） */
   artifactsStatus?: () => Promise<ArtifactStatus>
   artifactsEnsureAdb?: () => Promise<ArtifactEnsureResult>

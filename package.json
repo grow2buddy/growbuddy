@@ -1,6 +1,6 @@
 {
   "name": "growbuddy",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "GrowBuddy — 儿童课外打卡与勋章奖励桌面应用",
   "main": "./out/main/index.js",
   "author": "GrowBuddy",
@@ -156,6 +156,7 @@
     },
     "mac": {
       "icon": "build/icons/icon-1024.png",
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
       "category": "public.app-category.education",
       "darkModeSupport": true,
       "extendInfo": {
