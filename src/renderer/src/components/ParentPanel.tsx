@@ -62,6 +62,7 @@ import {
 import CloudSyncCard from './CloudSyncCard'
 import MobileInstallCard from './MobileInstallCard'
 import MobileDevicePreview from './MobileDevicePreview'
+import BackupCard from './BackupCard'
 import { addDays, dateKey, formatCN, monthKey, pad2, timeLabel, todayKey, uid, weekdayCN, weekdayShort } from '../lib/date'
 import { normalizePenalty } from '../lib/penalties'
 import {
@@ -240,6 +241,7 @@ const SETTINGS_SEARCH_INDEX: {
   { group: 'epic', key: 'epic-reset', label: '史诗探险重置', keywords: '史诗 重置 进度 关卡 勋章' },
   { group: 'about', key: 'demo', label: '示例数据', keywords: '恢复 示例 清空 重置' },
   { group: 'about', key: 'storage', label: '数据存储', keywords: '本地 存储 数据 备份' },
+  { group: 'about', key: 'backup', label: '数据备份', keywords: '备份 自动备份 目录 定时 恢复 快照' },
   { group: 'about', key: 'version', label: '版本号与更新日志', keywords: '版本 更新 日志 关于' }
 ]
 
@@ -4341,7 +4343,7 @@ export default function ParentPanel({
               <div className="settings-row" id="set-storage">
                 <div>
                   <strong>数据存储</strong>
-                  <p>所有数据保存在本机，不依赖网络</p>
+                  <p>所有数据保存在本机，不依赖网络；可在下面开启自动备份</p>
                 </div>
                 <span className="settings-badge">本地存储</span>
               </div>
@@ -4359,6 +4361,8 @@ export default function ParentPanel({
               )}
                   </div>
                 )}
+
+                {settingsGroup === 'about' && <BackupCard />}
 
                 {settingsGroup === 'smart' && (
                   <>

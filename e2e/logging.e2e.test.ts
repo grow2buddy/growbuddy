@@ -1,10 +1,11 @@
 import { readFile } from 'fs/promises'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
+import { dailyLogFileName } from '../src/main/logFiles'
 import { cleanup, closeApp, launchOrSkip, makeUserDataDir, waitForHome } from './helpers'
 
 function logFile(userDataDir: string): string {
-  return join(userDataDir, 'logs', 'main.log')
+  return join(userDataDir, 'logs', dailyLogFileName(new Date()))
 }
 
 describe('日志与崩溃诊断', () => {

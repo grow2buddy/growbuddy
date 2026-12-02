@@ -10,10 +10,10 @@ import {
   Tray,
   type MenuItemConstructorOptions
 } from 'electron'
-import { join, normalize, sep } from 'path'
+import { dirname, join, normalize, sep } from 'path'
 import { execFileSync } from 'child_process'
 import { randomBytes } from 'crypto'
-import { cpSync, createReadStream, existsSync, mkdirSync, promises as fs } from 'fs'
+import { copyFileSync, cpSync, createReadStream, existsSync, mkdirSync, promises as fs } from 'fs'
 import { Readable } from 'stream'
 import type { AppData, RendererErrorReport, RtspSaveInput } from '../shared/types'
 import log, {
@@ -28,7 +28,15 @@ import { initCloudSync, shutdownCloudSync } from './cloudsync'
 import { initTvSetup, shutdownTvSetup } from './tvsetup'
 import { registerMobileAdbIpc } from './android'
 import { registerArtifactsIpc } from './artifacts'
-import { closeDatabase, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage } from './db'
+import { closeDatabase, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage, backupDatabaseTo } from './db'
+import {
+  isSnapshotPath,
+  listLegacyDatabases,
+  listSnapshots,
+  pickRestoreSource
+} from './db/restore'
+import { initBackup, registerBackupIpc, shutdownBackup } from './backup'
+import { dailyLogFileName } from './logFiles'
 import { initRecorder, recordingsDir } from './recorder'
 import { initAi, shutdownAi } from './ai'
 import { initAssistant, shutdownAssistant } from './assistant'
@@ -63,15 +71,20 @@ const LEGACY_DATA_FOLDERS = ['baobei-kuai-zhang-da', '宝贝快长大']
 
 const logger = log.scope('app')
 const rendererLogger = log.scope('renderer')
+const auditLogger = log.scope('audit')
 const rendererErrorSources: ReadonlySet<RendererErrorReport['source']> = new Set([
   'error',
   'unhandledrejection',
   'bootstrap'
 ])
+const AUDIT_LEVELS = new Set(['info', 'warn', 'error'] as const)
 
 /**
  * 固定 userData 到 %APPDATA%\GrowBuddy，并在首次启动时迁移旧目录数据，
  * 避免改名后用户看不到已有的打卡与勋章记录。
+ *
+ * 实时库缺失时，优先从「最新的」本地快照/旧目录恢复，
+ * 不再无条件使用遗留目录，防止用更旧的数据覆盖掉较新的记录。
  */
 function prepareUserData(): void {
   const appDataRoot = app.getPath('appData')
@@ -79,17 +92,25 @@ function prepareUserData(): void {
   mkdirSync(target, { recursive: true })
   app.setPath('userData', target)
   initLogging(target)
-  if (existsSync(join(target, 'growup.db')) || existsSync(join(target, 'data.json'))) return
-  for (const folder of LEGACY_DATA_FOLDERS) {
-    const legacy = join(appDataRoot, folder)
-    if (!existsSync(legacy)) continue
-    try {
-      cpSync(legacy, target, { recursive: true, force: false, errorOnExist: false })
-      logger.info(`已迁移旧数据目录：${legacy} -> ${target}`)
+  const targetDb = join(target, 'growup.db')
+  if (existsSync(targetDb) || existsSync(join(target, 'data.json'))) return
+
+  const source = pickRestoreSource(
+    listSnapshots(target),
+    listLegacyDatabases(appDataRoot, LEGACY_DATA_FOLDERS)
+  )
+  if (!source) return
+
+  try {
+    if (isSnapshotPath(source.path)) {
+      copyFileSync(source.path, targetDb)
+      logger.warn(`本地数据库缺失，已从最近快照恢复：${source.path} -> ${targetDb}`)
       return
-    } catch (error) {
-      logger.error(`迁移旧数据目录失败：${legacy}`, error)
     }
+    cpSync(dirname(source.path), target, { recursive: true, force: false, errorOnExist: false })
+    logger.warn(`本地数据库缺失，已从旧数据目录恢复：${dirname(source.path)} -> ${target}`)
+  } catch (error) {
+    logger.error('恢复本地数据库失败', error)
   }
 }
 
@@ -108,6 +129,7 @@ logger.info('应用启动', {
   arch: process.arch,
   packaged: app.isPackaged,
   logsDir: getLogsDir(),
+  logFile: dailyLogFileName(new Date()),
   crashDumpsDir: getCrashDumpsDir()
 })
 
@@ -144,6 +166,7 @@ if (!gotLock) {
   app.on('before-quit', () => {
     logger.info('应用开始退出')
     quitting = true
+    shutdownBackup()
     shutdownAssistant()
     shutdownAi()
     shutdownMi()
@@ -178,6 +201,16 @@ if (!gotLock) {
       applyData(latestData)
       syncAutoLaunchFromData()
       registerIpc()
+      registerBackupIpc()
+      await initBackup({
+        userDataDir: app.getPath('userData'),
+        appVersion: app.getVersion(),
+        worksDir: worksDir(),
+        childPhotosDir: childPhotosDir(),
+        recordingsDir: recordingsDir(),
+        snapshotDatabase: backupDatabaseTo,
+        notify: (state) => sendToRenderer('backup:state', state)
+      })
       await initMi({
         getData: () => latestData,
         notify: (channel, payload) => sendToRenderer(channel, payload)
@@ -829,6 +862,17 @@ function registerIpc(): void {
     const text = `[${candidate.source}] ${message}`
     if (stack) rendererLogger.error(text, stack)
     else rendererLogger.error(text)
+  })
+
+  ipcMain.on('app:log-event', (_event, level: unknown, message: unknown) => {
+    if (typeof message !== 'string') return
+    const text = message.trim().slice(0, 500)
+    if (!text) return
+    const safeLevel: 'info' | 'warn' | 'error' =
+      typeof level === 'string' && AUDIT_LEVELS.has(level as 'info' | 'warn' | 'error')
+        ? (level as 'info' | 'warn' | 'error')
+        : 'info'
+    auditLogger[safeLevel](text)
   })
 
   ipcMain.handle('data:load', async () => {
