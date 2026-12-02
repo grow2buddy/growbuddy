@@ -5,6 +5,7 @@ import type {
   AiProviderInput,
   AiProviderPublic,
   AppData,
+  AppUpdateState,
   ArtifactEnsureResult,
   ArtifactProgress,
   ArtifactStatus,
@@ -188,6 +189,16 @@ const api: BabyAPI = {
       error?: string
       hint?: string
     }>,
+  appUpdateGetState: () => ipcRenderer.invoke('app-update:get-state') as Promise<AppUpdateState>,
+  appUpdateCheck: () => ipcRenderer.invoke('app-update:check') as Promise<AppUpdateState>,
+  appUpdateDownload: () => ipcRenderer.invoke('app-update:download') as Promise<AppUpdateState>,
+  appUpdateInstall: () => ipcRenderer.invoke('app-update:install') as Promise<AppUpdateState>,
+  appUpdateOpenReleasePage: () => ipcRenderer.invoke('app-update:open-release-page') as Promise<void>,
+  onAppUpdateState: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, next: AppUpdateState) => callback(next)
+    ipcRenderer.on('app-update:state', listener)
+    return () => ipcRenderer.removeListener('app-update:state', listener)
+  },
   artifactsStatus: () => ipcRenderer.invoke('artifacts:status') as Promise<ArtifactStatus>,
   artifactsEnsureAdb: () =>
     ipcRenderer.invoke('artifacts:ensure-adb') as Promise<ArtifactEnsureResult>,

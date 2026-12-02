@@ -2385,31 +2385,54 @@ img {
   margin-bottom: 14px;
 }
 
-/* 作业时间视图：全部 / 周 / 月 / 学期 */
+/* 作业时间视图：全部 / 按天 / 周 / 月 / 学期 */
 .study-view-row {
-  padding-bottom: 1px;
+  width: fit-content;
+  max-width: 100%;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #eadfce;
+  border-radius: 999px;
+  background: #fff;
+}
+
+.study-view-row .chip {
+  min-height: 32px;
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: #867a66;
+}
+
+.study-view-row .chip.active {
+  background: linear-gradient(135deg, #1f7a66, #2fa78b);
+  color: #fff;
+  box-shadow: 0 3px 8px rgba(31, 122, 102, 0.24);
 }
 
 .study-period-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 15px;
-  background: linear-gradient(140deg, rgba(217, 249, 240, 0.55), rgba(255, 253, 247, 0.9));
-  border: 1px solid rgba(63, 201, 174, 0.2);
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #f2fdf9, #fffdf8 60%, #fff8ea);
+  border: 1px solid #dff1e8;
+  box-shadow: 0 3px 10px rgba(111, 143, 128, 0.06);
 }
 
 .study-period-nav {
   display: grid;
   place-items: center;
   flex: none;
-  width: 28px;
-  height: 28px;
-  border: 1px solid rgba(63, 201, 174, 0.26);
-  border-radius: 10px;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #d9ede5;
+  border-radius: 50%;
   background: #fff;
-  color: #25836d;
+  color: #2a8f79;
   font-family: inherit;
   font-size: 16px;
   font-weight: 700;
@@ -2432,15 +2455,16 @@ img {
 }
 
 .study-period-text strong {
-  color: #166b59;
-  font-size: 12.5px;
-  font-weight: 800;
+  color: #146351;
+  font-size: 14.5px;
+  font-weight: 850;
+  letter-spacing: 0.02em;
 }
 
 .study-period-text span {
   overflow: hidden;
   max-width: 100%;
-  color: var(--ink-soft);
+  color: #92866f;
   font-size: 10.5px;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -2646,6 +2670,34 @@ img {
 
 .study-month-day.active {
   border-color: #2a8f79;
+}
+
+.study-day-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 2px 2px 8px;
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.study-day-legend .done {
+  color: #1d8a66;
+}
+
+.study-day-legend .partial {
+  color: #b07516;
+}
+
+.study-day-legend .empty {
+  color: #a49a88;
+}
+
+.study-day-legend .hint {
+  margin-left: auto;
+  color: #b7ad9a;
+  font-weight: 600;
 }
 
 .chip-row.scroll {
@@ -3283,6 +3335,175 @@ img {
   }
 }
 
+/* -------------------------------- 应用更新 -------------------------------- */
+
+.mobile-update-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: rgba(38, 32, 27, 0.48);
+  backdrop-filter: blur(5px);
+}
+
+.mobile-update-dialog {
+  width: min(100%, 520px);
+  max-height: min(82vh, 720px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--card);
+  box-shadow: var(--shadow-lg);
+}
+
+.mobile-update-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 20px 12px;
+}
+
+.mobile-update-head p,
+.mobile-update-head h2 {
+  margin: 0;
+}
+
+.mobile-update-head p {
+  color: var(--green-deep);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.mobile-update-head h2 {
+  margin-top: 4px;
+  font-size: 20px;
+}
+
+.mobile-update-close {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: var(--bg-soft);
+  color: var(--ink-soft);
+  font-size: 24px;
+  line-height: 1;
+}
+
+.mobile-update-body {
+  display: grid;
+  gap: 12px;
+  padding: 0 20px 18px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.mobile-update-body p {
+  margin: 0;
+}
+
+.mobile-update-progress {
+  height: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bg-soft);
+}
+
+.mobile-update-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--green);
+  transition: width 0.15s ease;
+}
+
+.mobile-update-notes {
+  max-height: 210px;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--bg-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+}
+
+.mobile-update-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 10px;
+  padding: 14px 20px calc(18px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+
+.mobile-update-card {
+  padding-bottom: 16px;
+}
+
+.mobile-update-card .settings-card-head {
+  align-items: flex-start;
+}
+
+.mobile-update-card-progress {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.mobile-update-card-progress small,
+.mobile-update-checked {
+  color: var(--ink-soft);
+  font-size: 11.5px;
+}
+
+.mobile-update-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 12px;
+}
+
+.mobile-update-card-actions .btn,
+.mobile-update-card .settings-grant {
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+
+.mobile-update-details {
+  margin-top: 10px;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
+.mobile-update-details .mobile-update-notes {
+  margin-top: 8px;
+}
+
+.mobile-update-warning,
+.mobile-update-error,
+.mobile-update-info {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.mobile-update-warning {
+  color: #a76519;
+}
+
+.mobile-update-error {
+  color: #c2532f;
+}
+
+.mobile-update-info {
+  color: var(--green-deep);
+}
+
 /* -------------------------------- 响应式 -------------------------------- */
 
 @media (min-width: 700px) {
@@ -3372,5 +3593,293 @@ img {
   .activity-burst,
   .celebration-pieces {
     display: none;
+  }
+}
+
+/* ============================================================
+   学习页 · 每日完成面板（平板/手机）
+   ============================================================ */
+.study-screen {
+  padding-bottom: 116px;
+}
+
+.study-day-panel {
+  margin: 0 0 14px;
+  padding: 12px 13px 11px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fffdf9, #fffaf1);
+  border: 1px solid #efe4d2;
+  box-shadow: 0 8px 20px rgba(126, 102, 62, 0.06);
+}
+
+.study-day-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.study-day-panel-title {
+  font-size: 11.5px;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  color: #256e5d;
+}
+
+.study-day-panel .study-day-legend {
+  margin: 0 0 0 auto;
+  gap: 5px;
+  font-size: 9.5px;
+}
+
+.study-day-panel .study-day-legend span {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.study-day-panel .study-day-legend .hint {
+  margin-left: 0;
+  background: transparent;
+}
+
+.study-day-panel .study-week-strip {
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.study-day-panel .study-week-day {
+  position: relative;
+  min-height: 68px;
+  gap: 3px;
+  padding: 7px 2px 6px;
+  border: 1px solid #f0e6d6;
+  border-radius: 13px;
+  background: #fff;
+}
+
+.study-day-panel .study-week-weekday {
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: #9a8d76;
+}
+
+.study-day-panel .study-week-day strong {
+  font-size: 19px;
+  font-weight: 850;
+  line-height: 1.05;
+  color: #4b4439;
+}
+
+.study-day-panel .study-week-day em {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #f4f1e9;
+  font-size: 9px;
+  color: #9a8d76;
+}
+
+.study-day-panel .study-week-day.empty {
+  background: #fbfaf6;
+}
+
+.study-day-panel .study-week-day.empty strong {
+  color: #bcb3a2;
+}
+
+.study-day-panel .study-week-day.done {
+  background: linear-gradient(180deg, #f2fdf8, #e8fbf3);
+  border-color: #c3e9d9;
+}
+
+.study-day-panel .study-week-day.done em {
+  background: #d8f4e8;
+  color: #1d8a66;
+}
+
+.study-day-panel .study-week-day.done strong {
+  color: #1d8a66;
+}
+
+.study-day-panel .study-week-day.partial,
+.study-day-panel .study-week-day.pending {
+  background: linear-gradient(180deg, #fffdf5, #fff7e5);
+  border-color: #f2ddb0;
+}
+
+.study-day-panel .study-week-day.partial em,
+.study-day-panel .study-week-day.pending em {
+  background: #fcecc7;
+  color: #a66a0c;
+}
+
+.study-day-panel .study-week-day.partial strong,
+.study-day-panel .study-week-day.pending strong {
+  color: #a66a0c;
+}
+
+.study-day-panel .study-week-day.today {
+  border-color: #e6ad68;
+  box-shadow: 0 0 0 2px rgba(230, 173, 104, 0.16);
+}
+
+.study-day-panel .study-week-day.today::after {
+  content: '今';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f0a24c;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 800;
+}
+
+.study-day-panel .study-week-day.active {
+  border-color: #2a8f79;
+  box-shadow: 0 0 0 2px rgba(42, 143, 121, 0.18);
+}
+
+.study-day-panel .study-month-board {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.study-day-panel .study-month-weekdays {
+  gap: 6px;
+  margin-bottom: 6px;
+  letter-spacing: 0.04em;
+  color: #9a8d76;
+}
+
+.study-day-panel .study-month-weekdays span:nth-child(n + 6) {
+  color: #c08a4a;
+}
+
+.study-day-panel .study-month-grid {
+  gap: 6px;
+}
+
+.study-day-panel .study-month-day {
+  position: relative;
+  min-height: 48px;
+  gap: 3px;
+  padding: 4px 1px;
+  border: 1px solid #f1e9dc;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.study-day-panel .study-month-day:nth-child(7n),
+.study-day-panel .study-month-day:nth-child(7n - 1) {
+  background: #fffcf5;
+}
+
+.study-day-panel .study-month-day span {
+  font-size: 13px;
+  font-weight: 750;
+  color: #5f5748;
+}
+
+.study-day-panel .study-month-day em {
+  font-size: 9px;
+  color: #9a8d76;
+}
+
+.study-day-panel .study-month-day.empty {
+  background: #fbfaf6;
+}
+
+.study-day-panel .study-month-day.empty span {
+  color: #beb5a3;
+}
+
+.study-day-panel .study-month-day.done {
+  background: linear-gradient(180deg, #f4fdf9, #e9fbf3);
+  border-color: #c3e9d9;
+}
+
+.study-day-panel .study-month-day.done em,
+.study-day-panel .study-month-day.done span {
+  color: #1d8a66;
+}
+
+.study-day-panel .study-month-day.partial,
+.study-day-panel .study-month-day.pending {
+  background: linear-gradient(180deg, #fffdf5, #fff7e5);
+  border-color: #f2ddb0;
+}
+
+.study-day-panel .study-month-day.partial em,
+.study-day-panel .study-month-day.partial span,
+.study-day-panel .study-month-day.pending em,
+.study-day-panel .study-month-day.pending span {
+  color: #a66a0c;
+}
+
+.study-day-panel .study-month-day.today {
+  border-color: #e6ad68;
+  box-shadow: 0 0 0 2px rgba(230, 173, 104, 0.16);
+}
+
+.study-day-panel .study-month-day.today::after {
+  content: '今';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #f0a24c;
+  color: #fff;
+  font-size: 7.5px;
+  font-weight: 800;
+}
+
+.study-day-panel .study-month-day.active {
+  border-color: #2a8f79;
+}
+
+@media (min-width: 760px) {
+  .study-mini-stats {
+    gap: 11px;
+    margin-bottom: 12px;
+  }
+
+  .study-mini-card {
+    flex-direction: row;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 14px;
+  }
+
+  .study-mini-emoji {
+    width: 30px;
+    height: 30px;
+    margin-bottom: 0;
+    font-size: 15px;
+  }
+
+  .study-mini-card strong {
+    font-size: 21px;
+  }
+
+  .study-mini-card small {
+    font-size: 11px;
+    align-self: center;
   }
 }

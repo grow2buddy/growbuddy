@@ -70,8 +70,8 @@ npm run dev:mobile    # 手机 / 平板界面预览，http://localhost:5181
 ```
 
 - 数据保存到 localStorage，键名 `growbuddy:data:v1`。
-- 开机自启、全屏置顶、防息屏、托盘、米家、电视投屏、摄像头等桌面能力不可用，其余功能一致。
-- 浏览器预览适合调界面和普通交互，不用于验证桌面能力。
+- 开机自启、全屏置顶、防息屏、托盘、米家、电视投屏、摄像头与真实应用自动更新不可用，其余功能一致。
+- 浏览器预览适合调界面和普通交互，不用于验证桌面能力；移动 Web 也不会调用 Android 更新插件或请求发行版。
 
 ## 目录结构
 
@@ -83,6 +83,8 @@ src/
   shared/ai/             上下文、提示词、记忆、统计、任务、解析与总结
   main/index.ts          Electron 主进程（窗口、托盘、单实例、IPC、开机自启、展示模式）
   main/db/               桌面端 SQLite 驱动、数据库初始化、旧数据导入与损坏恢复
+  main/artifacts/        Gitee 发行版、附件清单与带 SHA-256 校验的流式下载
+  main/updater/          桌面应用更新策略、状态机、6 小时调度与平台安装
   main/mi/               米家账号登录、MiNA 请求与打卡提醒 / 播报调度
   main/ai/               模型配置加密与 AI SDK 网关
   main/assistant/        主动提醒、总结与上学提醒调度
@@ -97,7 +99,7 @@ src/
   main/media/            内置 ffmpeg 路径解析与转码命令封装
   tv/                    电视端 Web（React，哈希路由四页，vite.tv.config.ts 构建）
   android/tvapp/         电视端 WebView 壳 APK 工程（`npm run android:tv`）
-  android/app/           手机 / 平板 Capacitor 壳（含局域网发现插件 MobileDiscovery）
+  android/app/           手机 / 平板 Capacitor 壳（含 MobileDiscovery、ScreenTimeOverlay、AppUpdate 原生插件）
   mobile/                手机 / 平板独立轻量应用（React，vite.mobile.config.ts 构建）
   preload/index.ts       contextBridge 暴露 babyAPI
   renderer/
@@ -131,8 +133,9 @@ scripts/                 图标生成、ffmpeg 下载、打包后处理、本地
 
 ## 测试
 
-- **单元测试**：与源码同目录的 `*.test.ts`，覆盖勋章、打卡、目标、记账、计时器、史诗进度、游戏逻辑（2048 / 贪吃蛇 / 五子棋）、AI 解析、数据库映射等；部分用例会真实读写 SQLite。
-- **端到端测试**：`e2e/` 下使用 Playwright 驱动 Electron，覆盖启动、核心功能、古诗词史诗、星空史诗逐关 UI、Python 史诗、智能助手、电视投屏、数据迁移、必打卡等场景。
+- **单元测试**：与源码同目录的 `*.test.ts`，覆盖勋章、打卡、目标、记账、计时器、史诗进度、游戏逻辑（2048 / 贪吃蛇 / 五子棋）、AI 解析、数据库映射等；部分用例会真实读写 SQLite。应用更新另有 `src/main/updater/policy.test.ts` 与 `src/main/artifacts/manifest.test.ts`，覆盖数字版本比较、平台/架构选择、版本一致性和清单元数据。
+- **Android 原生测试**：在 `android/` 执行 `./gradlew :app:testDebugUnitTest`；`AppUpdatePluginTest` 只验证版本、SHA-256 与文件校验，不访问真实 Gitee。中文路径若导致测试运行器 `ClassNotFoundException`，可临时用 `subst` 映射为 ASCII 盘符后执行，不影响 APK 构建。
+- **端到端测试**：`e2e/` 下使用 Playwright 驱动 Electron，覆盖启动、核心功能、古诗词史诗、星空史诗逐关 UI、Python 史诗、智能助手、电视投屏、数据迁移、必打卡等场景；E2E 独立数据目录会禁用真实应用更新请求。
 - 提交改动前至少运行：
 
 ```bash
@@ -157,7 +160,7 @@ npm test
 | Electron 下载慢 | 设置 `ELECTRON_MIRROR` 后重新安装 |
 | 书桌检查提示缺少 ffmpeg | 运行 `npm run fetch:ffmpeg`，或设置 `FFMPEG_PATH` |
 | 开发模式开机自启无效 | 开发模式不写入真实启动项，仅安装版生效 |
-| 日志在哪里看 | `%APPDATA%\GrowBuddy\logs\main-YYYY-MM-DD.log`，按天分文件、保留 30 天；崩溃转储在 `crashDumps\` |
+| 日志在哪里看 | `%APPDATA%\GrowBuddy\logs\main-YYYY-MM-DD.log`，按天分文件、保留 30 天；Windows 辅助安装另写 `update.log`；崩溃转储在 `crashDumps\` |
 | 修改图标后 exe 未更新 | 运行 `npm run icons`，再重新打包；`after-pack.cjs` 会写入图标与版本信息 |
 
 ## 相关文档

@@ -769,23 +769,39 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
             </div>
           </div>
 
-          {(timeView === 'week' || timeView === 'day') && (
-            <StudyWeekStrip
-              days={weekDayStats}
-              activeDate={timeView === 'day' ? period.start : undefined}
-              today={today}
-              onSelect={selectDay}
-            />
-          )}
+          {(timeView === 'day' || timeView === 'week' || timeView === 'month') && (
+            <div className="study-day-panel">
+              <div className="study-day-panel-head">
+                <strong className="study-day-panel-title">
+                  {timeView === 'month' ? '本月每天' : timeView === 'day' ? '所在周' : '本周每天'}
+                </strong>
+                <div className="study-day-legend" aria-hidden="true">
+                  <span className="done">✓ 全部完成</span>
+                  <span className="partial">1/3 完成中</span>
+                  <span className="empty">— 没有作业</span>
+                  <span className="hint">点任意一天查看当天作业</span>
+                </div>
+              </div>
 
-          {timeView === 'month' && monthCalendar && (
-            <StudyMonthBoard
-              days={monthCalendar.days}
-              stats={monthDayStats}
-              activeDate={undefined}
-              today={today}
-              onSelect={selectDay}
-            />
+              {(timeView === 'week' || timeView === 'day') && (
+                <StudyWeekStrip
+                  days={weekDayStats}
+                  activeDate={timeView === 'day' ? period.start : undefined}
+                  today={today}
+                  onSelect={selectDay}
+                />
+              )}
+
+              {timeView === 'month' && monthCalendar && (
+                <StudyMonthBoard
+                  days={monthCalendar.days}
+                  stats={monthDayStats}
+                  activeDate={undefined}
+                  today={today}
+                  onSelect={selectDay}
+                />
+              )}
+            </div>
           )}
 
           {filtered.length === 0 ? (
@@ -796,14 +812,18 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                   ? '还没有作业记录'
                   : hasFilter
                     ? '这个周期没有符合条件的作业'
-                    : '这个周期还没有作业'
+                    : timeView === 'day'
+                      ? '这一天没有作业'
+                      : '这个周期还没有作业'
               }
               hint={
                 homework.length === 0
                   ? '先记一条今天布置的作业，完成后还能让 AI 帮忙点评'
                   : hasFilter
                     ? '换个学科、状态或时间范围再看看'
-                    : '这个时间段还没有记录，可以往前翻一翻，或者记一条新的作业'
+                    : timeView === 'day'
+                      ? '点上面的日历换一天，或者记一条这一天的作业'
+                      : '这个时间段还没有记录，可以往前翻一翻，或者记一条新的作业'
               }
             >
               <button

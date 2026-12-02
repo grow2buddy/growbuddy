@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '@shared/study'
 import {
+  homeworkDayStats,
   homeworkInPeriod,
+  homeworkMonthCalendar,
   homeworkOf,
   homeworkPeriod,
   masteryOfSamples,
@@ -192,6 +194,41 @@ describe('学情本地统计', () => {
 
 describe('作业时间视图', () => {
   const today = '2026-12-02'
+
+  it('按天视图只覆盖当天，并能前后翻动', () => {
+    const day = homeworkPeriod('day', today)
+    expect(day.start).toBe(today)
+    expect(day.end).toBe(today)
+    expect(periodLabel(day, today)).toBe('今天')
+    expect(periodLabel(homeworkPeriod('day', shiftHomeworkPeriod('day', today, -1)), today)).toBe('昨天')
+    expect(periodLabel(homeworkPeriod('day', shiftHomeworkPeriod('day', today, 1)), today)).toBe('明天')
+    expect(periodLabel(homeworkPeriod('day', '2026-11-29'), today)).toBe('11月29日 周日')
+  })
+
+  it('每日统计补齐没有作业的日期，月历覆盖完整周', () => {
+    const list = [
+      homework({ id: 'a', date: '2026-12-01', status: 'done' }),
+      homework({ id: 'b', date: '2026-12-01', status: 'assigned' }),
+      homework({ id: 'c', date: '2026-12-02', status: 'done' }),
+      homework({ id: 'd', date: '2026-11-30', status: 'done' })
+    ]
+    const week = homeworkPeriod('week', today)
+    const stats = homeworkDayStats(list, week.start, week.end)
+    expect(stats).toHaveLength(7)
+    const dec1 = stats.find((item) => item.date === '2026-12-01')
+    expect(dec1).toEqual({ date: '2026-12-01', total: 2, done: 1 })
+    expect(stats.find((item) => item.date === '2026-12-03')).toEqual({
+      date: '2026-12-03',
+      total: 0,
+      done: 0
+    })
+
+    const calendar = homeworkMonthCalendar(today)
+    expect(calendar.start).toBe('2026-11-30')
+    expect(calendar.end).toBe('2027-01-03')
+    expect(calendar.days).toHaveLength(35)
+    expect(calendar.days.filter((item) => item.inMonth)).toHaveLength(31)
+  })
 
   it('周视图按周一到周日归档，并能前后翻动', () => {
     const week = homeworkPeriod('week', today)

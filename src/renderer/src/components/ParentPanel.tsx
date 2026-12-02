@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type {
   Activity,
   ActivityType,
+  AppUpdateState,
   AllowancePeriod,
   BadgeRule,
   BadgeTier,
@@ -245,7 +246,8 @@ const SETTINGS_SEARCH_INDEX: {
   { group: 'about', key: 'demo', label: '示例数据', keywords: '恢复 示例 清空 重置' },
   { group: 'about', key: 'storage', label: '数据存储', keywords: '本地 存储 数据 备份' },
   { group: 'about', key: 'backup', label: '数据备份', keywords: '备份 自动备份 目录 定时 恢复 快照' },
-  { group: 'about', key: 'version', label: '版本号与更新日志', keywords: '版本 更新 日志 关于' }
+  { group: 'about', key: 'version', label: '版本号与更新日志', keywords: '版本 更新 日志 关于' },
+  { group: 'about', key: 'app-update', label: '应用更新', keywords: '版本 更新 下载 安装 发行版' }
 ]
 
 // 部分设置项依赖上级开关（或仅桌面端展示），搜索跳转时回退到始终可见的父级
@@ -305,6 +307,18 @@ const TIMER_STATUS_LABEL = {
   finished: '已结束',
   stopped: '已停止'
 } as const
+
+function appUpdateStatusText(state: AppUpdateState | null): string {
+  if (!state) return '正在读取更新状态'
+  if (!state.supported) return '当前环境不支持自动更新，请使用正式安装版'
+  if (state.status === 'checking') return '正在检查 Gitee 最新发行版…'
+  if (state.status === 'available') return `发现新版本 v${state.latestVersion}，即将下载`
+  if (state.status === 'downloading') return `正在下载新版本 v${state.latestVersion}`
+  if (state.status === 'ready') return `新版本 v${state.latestVersion} 已下载并通过校验`
+  if (state.status === 'installing') return '正在启动安装流程，请稍候'
+  if (state.status === 'error') return state.error ?? '更新操作失败，请重试'
+  return state.lastCheckedAt ? '当前已是最新版本' : '启动后自动检查，每 6 小时再次检查'
+}
 
 export default function ParentPanel({
   onClose,
@@ -384,6 +398,44 @@ export default function ParentPanel({
   const [presetMinutes, setPresetMinutes] = useState('')
   const [presetAutoOff, setPresetAutoOff] = useState(false)
   const [now, setNow] = useState(Date.now())
+  const [appUpdate, setAppUpdate] = useState<AppUpdateState | null>(null)
+  const [appUpdateBusy, setAppUpdateBusy] = useState(false)
+  const [appUpdateActionError, setAppUpdateActionError] = useState('')
+  const [appUpdateNotesOpen, setAppUpdateNotesOpen] = useState(false)
+
+  useEffect(() => {
+    const api = window.babyAPI
+    if (!api?.appUpdateGetState || !api.onAppUpdateState) return
+    let alive = true
+    const off = api.onAppUpdateState((next) => setAppUpdate(next))
+    void api.appUpdateGetState().then((next) => {
+      if (alive) setAppUpdate(next)
+    }).catch(() => undefined)
+    return () => {
+      alive = false
+      off()
+    }
+  }, [])
+
+  const runAppUpdate = (action: 'check' | 'download' | 'install') => {
+    const api = window.babyAPI
+    const request = action === 'check'
+      ? api?.appUpdateCheck
+      : action === 'download'
+        ? api?.appUpdateDownload
+        : api?.appUpdateInstall
+    if (!request) return
+    setAppUpdateBusy(true)
+    setAppUpdateActionError('')
+    void request()
+      .then((next) => setAppUpdate(next))
+      .catch((error) => setAppUpdateActionError(error instanceof Error ? error.message : String(error)))
+      .finally(() => setAppUpdateBusy(false))
+  }
+
+  const appUpdatePercent = appUpdate?.totalBytes
+    ? Math.min(100, Math.round((appUpdate.downloadedBytes / appUpdate.totalBytes) * 100))
+    : 0
 
   useEffect(() => {
     const api = window.babyAPI
@@ -5135,6 +5187,58 @@ export default function ParentPanel({
                 <span className="settings-badge">v{packageInfo.version}</span>
               </div>
 
+              <div className="settings-row app-update-row" id="set-app-update">
+                <div>
+                  <strong>应用更新</strong>
+                  <p>{appUpdateStatusText(appUpdate)}</p>
+                  {appUpdate?.lastCheckedAt && (
+                    <small>最近检查：{new Date(appUpdate.lastCheckedAt).toLocaleString()}</small>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary small"
+                  disabled={appUpdateBusy || appUpdate?.status === 'checking' || appUpdate?.status === 'downloading' || appUpdate?.status === 'installing'}
+                  onClick={() => runAppUpdate('check')}
+                >
+                  {appUpdate?.status === 'checking' ? '检查中…' : '检查更新'}
+                </button>
+              </div>
+              <div className="app-update-details">
+                  {appUpdate?.status === 'downloading' && (
+                    <>
+                      <div className="app-update-progress" aria-label={`下载进度 ${appUpdatePercent}%`}>
+                        <span style={{ width: `${appUpdatePercent}%` }} />
+                      </div>
+                      <small>
+                        {appUpdatePercent}% · {(appUpdate.downloadedBytes / 1024 / 1024).toFixed(1)} MB
+                        {appUpdate.totalBytes ? ` / ${(appUpdate.totalBytes / 1024 / 1024).toFixed(1)} MB` : ''}
+                      </small>
+                    </>
+                  )}
+                  {appUpdateActionError && <p className="app-update-error">{appUpdateActionError}</p>}
+                  <div className="app-update-actions">
+                    {(appUpdate?.status === 'available' || (appUpdate?.status === 'error' && appUpdate.latestVersion)) && (
+                      <button type="button" className="btn btn-secondary small" disabled={appUpdateBusy} onClick={() => runAppUpdate('download')}>
+                        {appUpdate.status === 'error' ? '重试下载' : '立即下载'}
+                      </button>
+                    )}
+                    {appUpdate?.status === 'ready' && (
+                      <button type="button" className="btn btn-primary small" disabled={appUpdateBusy} onClick={() => runAppUpdate('install')}>
+                        安装更新
+                      </button>
+                    )}
+                    {appUpdate?.notes && (
+                      <button type="button" className="btn btn-ghost small" onClick={() => setAppUpdateNotesOpen(true)}>
+                        查看发行说明
+                      </button>
+                    )}
+                    <button type="button" className="btn btn-ghost small" onClick={() => void window.babyAPI?.appUpdateOpenReleasePage?.()}>
+                      打开发行页
+                    </button>
+                  </div>
+              </div>
+
               <div className="settings-row">
                 <div>
                   <strong>更新日志</strong>
@@ -5196,6 +5300,12 @@ export default function ParentPanel({
               </li>
             ))}
           </ul>
+        </Modal>
+      )}
+
+      {appUpdateNotesOpen && appUpdate && (
+        <Modal title={`v${appUpdate.latestVersion} 发行说明`} onClose={() => setAppUpdateNotesOpen(false)}>
+          <div className="app-update-release-notes">{appUpdate.notes}</div>
         </Modal>
       )}
 

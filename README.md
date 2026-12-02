@@ -79,6 +79,7 @@
 - **米家联动与电视投屏**：小爱音箱播报打卡提醒、成功、新勋章与计时提醒；自动关电视；到点把今日打卡情况以 4K 视频投到小米/红米电视。详见 [设备联动](docs/devices.md)。
 - **小芽助手**：接入任意 OpenAI 兼容模型，支持自然语言对话，可直接让小芽新建提醒、任务与记忆，并逐条撤销；同时提供成长总结、主动提醒、长期记忆、成长洞察、作品点评、作业检查、上学提醒，还能调用摄像头做书桌检查。详见 [小芽助手](docs/assistant.md)。
 - **本地数据与隐私**：全部数据写入本机 SQLite，离线可用；API Key 加密保存，作品与作业图片默认不上送。详见 [数据与架构](docs/data-and-architecture.md)。
+- **各端自动更新**：Windows、macOS 与 Android 优先读取 Gitee 最新发行版，自动下载并校验安装包；Windows 确认后覆盖重启，Android 走系统安装确认，macOS 引导 DMG 拖放替换。详见 [使用指南](docs/usage.md#应用更新电脑) 与 [手机与平板端](docs/mobile.md#应用更新)。
 
 ## 快速开始
 
@@ -103,7 +104,7 @@ Electron 下载较慢时可先设置 `$env:ELECTRON_MIRROR="https://npmmirror.co
 | 文档 | 内容 |
 | --- | --- |
 | [功能详解](docs/features.md) | 产品定位、孩子端与家长端功能、勋章与兑换、记账本 |
-| [使用指南](docs/usage.md) | 首次使用、家长模式、打卡、兑换、计时器、看板、托盘 |
+| [使用指南](docs/usage.md) | 首次使用、家长模式、打卡、兑换、计时器、看板、托盘、电脑应用更新 |
 | [养成小屋](docs/pets.md) | 用勋章领养宠物与植物、打卡成长、照顾限次与心情、3D 展示与模型资源 |
 | [史诗探险](docs/epics.md) | 四部史诗总览、章节规模、亲子确认与重置；另见 [古诗词](docs/epic-poetry.md)、[星空探索](docs/epic-star.md)、[Python 入门](docs/epic-python.md)、[智能硬件](docs/epic-hardware.md) |
 | [成长档案](docs/growth.md) | 记录分类（第一次/优秀作文/奖状）、身体数据与曲线、拍照识别、自动时间线 |
@@ -115,7 +116,7 @@ Electron 下载较慢时可先设置 `$env:ELECTRON_MIRROR="https://npmmirror.co
 | [云端同步服务器](docs/server.md) | 纯中继架构、Docker 部署、接口与安全运维 |
 | [开发与构建](docs/development.md) | 环境要求、命令表、目录结构、测试与扩展 |
 | [数据与架构](docs/data-and-architecture.md) | 进程架构、数据流、SQLite 表与存储位置 |
-| [打包与发布](docs/packaging.md) | 图标、安装包、开机自启、卸载与本地更新 |
+| [打包与发布](docs/packaging.md) | 图标、安装包、各端自动更新、Gitee 发行清单、开机自启与本地更新 |
 
 更多文档见 [文档索引](docs/README.md)。
 

@@ -2,7 +2,7 @@
 
 [返回文档索引](README.md)
 
-面向维护者：图标、Windows 与 macOS 安装包、开机自启、卸载与本地更新。开发命令见 [开发与构建](development.md)。
+面向维护者：图标、Windows 与 macOS 安装包、各端自动更新、开机自启、卸载与本地更新。开发命令见 [开发与构建](development.md)。
 
 ## 应用图标
 
@@ -52,6 +52,7 @@ npm run icons
 - `win.target`：NSIS x64；`win.icon`：`build/icon.ico`；`signAndEditExecutable: false`。
 - `nsis`：非一键安装、创建桌面快捷方式（`宝贝快长大`）、安装/卸载图标、引入 `build/nsis-uninstall.nsh`。
 - `mac`：图标取 `build/icons/icon-1024.png`（electron-builder 自动转 `.icns`）；`category` 为教育类；`darkModeSupport` 开启；目标为 `dmg` + `zip`，默认同时出 arm64 与 x64。
+- `mac.artifactName` 固定为 `${productName}-${version}-${arch}.${ext}`，确保发行脚本和自动更新能可靠区分 Apple Silicon 与 Intel 的 DMG。
 - `mac.extendInfo`：`CFBundleDisplayName` 与相机/麦克风用途说明（`NSCameraUsageDescription`、`NSMicrophoneUsageDescription`），供系统权限弹窗展示。
 
 `build/nsis-uninstall.nsh` 同时把安装目录固定为 `D:\GrowBuddy`（NSIS 会消费 `/D=` 参数，因此安装时不可改目录）。
@@ -96,7 +97,7 @@ npm run dist:mac:arm64    # 只出 Apple Silicon
 - **防火墙**：macOS 没有 netsh 规则，摄像头取流、投屏、局域网同步端口由系统在首次监听时弹窗询问，所以这三个防火墙状态在 macOS 直接返回 `granted`，界面不会提示“去授权”。
 - **系统权限**：录屏功能需要「屏幕录制」权限（系统设置 → 隐私与安全性 → 屏幕录制），未授权时 `desktopCapturer` 返回空列表，主进程日志会打印当前权限状态；相机/麦克风用途在 `mac.extendInfo` 里已声明。
 - **原生二进制**：见下一节，`adb-*`、`go2rtc-*`、`ffmpeg-*` 均按当前平台与架构取用，非 Windows 平台下载后会自动补 `chmod 755`。
-- **分发**：`npm run release:gitee` 会自动识别 `release/` 里的 `*.dmg` 与 `*-mac*.zip` 并一并上传（发行说明会标注架构与未签名首启提示）；`/scripts/gitee-release.mjs` 仍需在安装包所在机器上运行（通常是 Windows），Mac 出包后把产物复制过来即可。
+- **分发**：`npm run release:gitee` 会识别 `release/` 里的 macOS DMG 与 ZIP 并上传；DMG 文件名必须显式包含 `arm64` 或 `x64`，无法识别架构会直接报错。自动更新只使用与当前架构一致的 DMG，ZIP 仅供手动下载。脚本仍需在安装包所在机器上运行（通常是 Windows），Mac 出包后把产物复制过来即可。
 
 ## 卸载
 
@@ -129,6 +130,28 @@ npm run dist:mac:arm64    # 只出 Apple Silicon
 - 命中缓存后不再联网；删除缓存目录即可强制重新下载。
 - 客户端代码：`src/main/artifacts/`（Gitee API、下载校验、缓存、app-pets 协议）与 `src/main/tvsetup/adb.ts`（解析顺序）。
 
+## 各端自动更新
+
+正式安装版始终先解析 Gitee `releases/latest` 及同发行版的 `artifacts.json`，不会从渲染进程接收任意下载地址或安装路径：
+
+| 平台 | 更新判定与安装方式 |
+| --- | --- |
+| Windows | 数字段比较版本号，只选 `win32/x64/nsis`；确认后由脱离主进程的 PowerShell 等待旧进程退出，执行 NSIS `/S`，成功后重启，异常时记录日志并尝试重开旧版本 |
+| macOS | 只选与当前 `arm64` / `x64` 一致的 DMG；确认后打开 DMG 并退出，由用户在卷宗中拖放替换，不解压 ZIP 覆盖 `.app` |
+| Android | 只接受远端 `versionCode` 大于本机的 `GrowBuddyMobile.apk`；安装前复验，必要时引导未知来源授权，最终由系统安装界面确认 |
+
+共同约束：
+
+- 桌面启动后检查一次、每 6 小时再检查；Android 还会在符合 6 小时间隔的回前台时检查。手动桌面检查会绕过 10 分钟内存缓存。
+- 发现新版本后自动下载，但只在下载、大小与 SHA-256 校验全部通过后请求用户确认，不自动降级。
+- 桌面缓存位于 `<userData>/updates/<version>/<原始文件名>`；Android 缓存位于应用 `cacheDir/updates/<versionCode>-GrowBuddyMobile.apk`。已有缓存必须重新校验才能复用，`.part` 文件不能安装。
+- 自动网络或下载失败只更新设置页状态并写日志，不反复打断孩子；用户可重试或打开发行页。
+- 桌面开发模式、`BKHZD_USER_DATA` 测试数据目录、移动 Web / 非 Android 环境均不执行真实自动更新。
+- 更新沿用正常退出和数据关闭流程，不清除数据库、配对信息或设置。Windows 辅助安装日志为现有日志目录下的 `update.log`。
+- GrowBuddyTV 和 Web 不在应用自更新范围内，也没有第二下载源或独立更新服务器。
+
+实现位于 `src/main/updater/`、`src/main/artifacts/`、`android/app/src/main/java/com/growbuddy/app/AppUpdatePlugin.java` 与 `src/mobile/src/lib/appUpdate.ts`。
+
 ## Gitee 发行版发布
 
 ```bash
@@ -142,11 +165,11 @@ npm run release:gitee                # 创建发行版并上传
 1. 从 `package.json` 取版本，用 `v<version>` 作为标签；
 2. 从 `src/renderer/src/lib/changelog.ts` 生成发行说明；
 3. 打包 `resources/adb` 为 `release/adb-win-x64.zip`；
-4. 生成 `release/artifacts.json`（版本、大小、sha256）；
+4. 生成 `release/artifacts.json`：除组件版本、大小与 SHA-256 外，`artifacts.desktopInstallers` 还记录每个 Windows / macOS 安装包的 `versionName`、`platform`、`arch` 与 `format`；
 5. 上传安装包、`GrowBuddyMobile.apk`、`adb-win-x64.zip`、`go2rtc-win-x64.exe`、`pets-models.zip`、`artifacts.json`；
-6. 识别 `release/` 里的 `*.dmg` 与 `*-mac*.zip` 作为 macOS 安装包一并上传，并在附件清单里标注架构。
+6. 将 Windows NSIS 写成 `win32/x64/nsis`，将架构明确的 macOS DMG 写成 `darwin/arm64` 或 `darwin/x64`；桌面条目版本必须等于 `package.json` 版本，ZIP 不进入自动下载清单。
 
-注意：Gitee 单个附件上限 100MB，仓库附件总量 1GB；超限时脚本会中止（实测每个完整版本约 207MB，只保留最近 3～4 个版本的附件即可，旧版本的附件可用 API 删除释放配额）。只更新手机端时可用 `--skip-installer`；重复运行会跳过已存在的同名附件，只有需要覆盖同名文件时才用 `--force`。完整用法见 `.trae/skills/gitee-release/SKILL.md`。
+注意：Gitee 单个附件上限 100MB，仓库附件总量 1GB；超限时脚本会中止（实测每个完整版本约 207MB，只保留最近 3～4 个版本的附件即可，旧版本的附件可用 API 删除释放配额）。只更新手机端时可用 `--skip-installer`，此时不写 `desktopInstallers`；重复运行会跳过已存在的同名附件，只有需要覆盖同名文件时才用 `--force`。完整用法见 `.trae/skills/gitee-release/SKILL.md`。
 
 ## 本地更新安装
 
@@ -191,5 +214,7 @@ Capacitor 配置见 `capacitor.config.ts`（`appId`、`appName`、`webDir: dist-
 - `npm run typecheck` 与 `npm test` 通过；涉及界面/桌面能力时再跑 `npm run test:ui`。
 - `build/` 下图标齐全，必要时已执行 `npm run icons`。
 - `resources/ffmpeg` 与 `resources/go2rtc` 已就绪（书桌检查与摄像头需要）。
-- `package.json` 版本号与更新日志 `src/renderer/src/lib/changelog.ts` 一致。
+- `package.json` 版本号与更新日志 `src/renderer/src/lib/changelog.ts` 一致；Android `versionName` 同步，`versionCode` 必须高于上一版。
+- 执行 `npm run release:gitee -- --dry-run`，核对 Windows、macOS、APK 的版本、平台、架构、大小与 SHA-256。
 - 安装包安装到干净环境验证：启动、托盘、开机自启、数据迁移、卸载清理。
+- 使用更高版本的测试发行版验证自动检查、自动下载、缓存复用、哈希失败拒绝、手动重试和确认安装；macOS 分别验证两种架构，Android 验证未知来源授权与系统安装确认。

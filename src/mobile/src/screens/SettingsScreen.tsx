@@ -13,9 +13,28 @@ import {
 } from '../lib/overlay'
 import { useScreenTimeTarget } from '../lib/useScreenTime'
 import { mobileVersion } from '../lib/version'
+import {
+  checkAppUpdate,
+  downloadAppUpdate,
+  installAppUpdate,
+  openAppInstallPermission,
+  useAppUpdate
+} from '../lib/appUpdate'
+
+function updateStatusText(update: ReturnType<typeof useAppUpdate>): string {
+  if (!update.supported) return '当前环境不支持应用内更新'
+  if (update.status === 'checking') return '正在检查最新发行版…'
+  if (update.status === 'available') return `发现新版本 v${update.latestVersion}`
+  if (update.status === 'downloading') return `正在下载 v${update.latestVersion}`
+  if (update.status === 'ready') return `新版本 v${update.latestVersion} 已就绪`
+  if (update.status === 'installing') return '正在打开系统安装界面…'
+  if (update.status === 'error') return update.error ?? '更新失败，请重试'
+  return update.lastCheckedAt ? '当前已是最新版本' : '启动后自动检查，每 6 小时再次检查'
+}
 
 export default function SettingsScreen() {
   const state = useMobileStore()
+  const update = useAppUpdate()
   const config = state.config
   const { enabled, device, devices } = useScreenTimeTarget()
   const [overlay, setOverlay] = useState<OverlayStatus>({
@@ -49,6 +68,11 @@ export default function SettingsScreen() {
     if (!window.confirm('退出配对后需要重新输入配对码，手机上的缓存也会清空。确定吗？')) return
     void syncEngine.unpair()
   }
+
+  const updateBusy = update.status === 'checking' || update.status === 'downloading' || update.status === 'installing'
+  const updatePercent = update.totalBytes
+    ? Math.min(100, Math.round((update.downloadedBytes / update.totalBytes) * 100))
+    : 0
 
   return (
     <div className="screen">
@@ -211,6 +235,66 @@ export default function SettingsScreen() {
                 电脑端兑换「{device}」后，本机同步到计时就会显示悬浮倒计时；到点会震动提醒。
                 未授权悬浮窗时，只在打开小花园时显示倒计时。
               </p>
+            </div>
+          </section>
+
+          <section className="card settings-card mobile-update-card">
+            <header className="settings-card-head compact">
+              <div>
+                <h2>应用更新</h2>
+                <p>当前 v{update.currentVersion || mobileVersion()} · {updateStatusText(update)}</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost settings-grant"
+                onClick={() => void checkAppUpdate(true)}
+                disabled={updateBusy}
+              >
+                {update.status === 'checking' ? '检查中…' : '检查更新'}
+              </button>
+            </header>
+            {(update.status === 'downloading' || update.status === 'ready') && (
+              <div className="mobile-update-card-progress">
+                <div className="mobile-update-progress" aria-label={`下载进度 ${updatePercent}%`}>
+                  <span style={{ width: `${updatePercent}%` }} />
+                </div>
+                <small>
+                  {updatePercent}% · {(update.downloadedBytes / 1024 / 1024).toFixed(1)} MB
+                  {update.totalBytes ? ` / ${(update.totalBytes / 1024 / 1024).toFixed(1)} MB` : ''}
+                </small>
+              </div>
+            )}
+            {update.permissionRequired && (
+              <p className="mobile-update-warning">需要允许本应用安装未知应用，授权返回后再次点击安装。</p>
+            )}
+            {update.error && (
+              <p className={update.installLaunched ? 'mobile-update-info' : 'mobile-update-error'}>{update.error}</p>
+            )}
+            {update.lastCheckedAt && (
+              <p className="mobile-update-checked">最近检查：{new Date(update.lastCheckedAt).toLocaleString()}</p>
+            )}
+            {update.notes && (
+              <details className="mobile-update-details">
+                <summary>查看发行说明</summary>
+                <div className="mobile-update-notes">{update.notes}</div>
+              </details>
+            )}
+            <div className="mobile-update-card-actions">
+              {(update.status === 'available' || (update.status === 'error' && update.latestVersion)) && (
+                <button type="button" className="btn btn-soft" onClick={() => void downloadAppUpdate()}>
+                  {update.status === 'error' ? '重试下载' : '立即下载'}
+                </button>
+              )}
+              {update.status === 'ready' && update.permissionRequired && (
+                <button type="button" className="btn btn-soft" onClick={() => void openAppInstallPermission().catch(() => undefined)}>
+                  去授权安装
+                </button>
+              )}
+              {update.status === 'ready' && (
+                <button type="button" className="btn btn-primary" onClick={() => void installAppUpdate()}>
+                  安装更新
+                </button>
+              )}
             </div>
           </section>
 
