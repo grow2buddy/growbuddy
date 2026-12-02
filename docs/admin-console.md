@@ -1,0 +1,337 @@
+# 服务端管理后台（Admin Console）方案
+
+> 现状结论：当前 `server/` 是纯 Fastify + WebSocket 中继，只注册了 `health / auth / family / sync / media / desktop` 六组路由，没有挂载任何静态页面，也没有管理员角色；账号、设备、配对码目前只能直连 SQLite 命令行管理。本文给出一套**最小可用、复用现有安全模型**的管理后台设计。
+
+> **实现状态（P1 已落地）**：管理员表与鉴权、登录/me/登出、概览、家庭分页搜索、家庭详情只读接口，以及 `server/admin-ui/` 静态单页均已实现并通过测试；引导脚本 `npm run admin:create` 可用。吊销设备、踢线、注册开关配置、审计流水属于 P2，尚未实现。下文标注「P1 / P2 / P3」对应分期。
+
+## 1. 设计原则
+
+- **不改变中继定位**：后台只管理「账号 / 家庭 / 设备 / 配对码 / 注册开关」这些服务端已持久化的元数据，不读取、不展示打卡、账目、作品图等业务数据（那些仍在家庭电脑本地）。
+- **复用现有安全设施**：密码继续用 scrypt 加盐哈希（复用 `auth/password.ts`）；令牌只存哈希；接口限流、Helmet、CORS 沿用现有中间件。
+- **管理员与家庭用户隔离**：不往 `users` 表加 `role`，管理员走独立表与独立鉴权中间件，避免家庭账号越权。
+- **只读优先，写操作克制**：第一版以查看为主；写操作只做「吊销设备 / 断开在线连接 / 切换注册开关」，不提供物理删除家庭与用户，误操作风险最低。
+- **单实例假设不变**：在线状态仍在 `RelayHub` 内存中；后台读到的在线状态只对当前单实例有效，与现有已知限制一致。
+
+## 2. 身份与鉴权模型
+
+### 2.1 管理员账户
+
+新增独立表 `admins`，与 `users`（家庭账号）完全分开：
+
+```sql
+CREATE TABLE IF NOT EXISTS admins (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  password_salt TEXT NOT NULL,
+  disabled INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  last_login_at TEXT
+);
+```
+
+- 密码哈希复用 `hashPassword / verifyPassword`（scrypt + 随机盐）。
+- 初始管理员**不在代码里硬编码**，两种引导方式任选：
+  1. **CLI 引导脚本**（推荐）：`npm run admin:create -- --email admin@example.com`，交互式输入密码，写入数据库；
+  2. **环境变量首启引导**：启动时若 `ADMIN_BOOTSTRAP_EMAIL / ADMIN_BOOTSTRAP_PASSWORD` 存在且 `admins` 表为空，则写入首个管理员，随后应从环境变量移除。
+
+### 2.2 会话令牌（管理员 JWT）
+
+现有设备令牌是 32 字节随机串、只存 SHA-256；管理员会话改为**短期 JWT（HS256）**，用现有 `SESSION_SECRET` 签名，不新增第三方依赖。
+
+- 算法：HMAC-SHA256，手写紧凑 JWT（header.payload.signature），`node:crypto` 即可实现，约 30 行。
+- 载荷：`{ sub: adminId, email, iat, exp }`，有效期 **30 分钟**；登出即作废（内存黑名单或短有效期即可，第一版不做 refresh）。
+- 传输：`Authorization: Bearer <jwt>`，与设备请求头一致；前端同源挂载时优先内存存储，避免长期落 localStorage。
+
+### 2.3 鉴权中间件
+
+新增 `auth/admin.ts`：
+
+- `authenticateAdmin(request, reply)`：解析 Bearer → 验签 → 校验 `exp` → 查 `admins` 是否存在且未 `disabled`；失败返回 `401 { ok:false, error:'未登录或会话已过期' }`。
+- 挂到所有 `/admin/api/*` 路由（登录接口本身除外）。
+- 与现有 `authenticate`（设备鉴权）互不影响。
+
+## 3. 数据模型变更（幂等迁移）
+
+在 `db/index.ts` 的 `SCHEMA` 中追加，`CREATE TABLE IF NOT EXISTS` 天然幂等，老库启动自动升级：
+
+```sql
+-- 管理员
+CREATE TABLE IF NOT EXISTS admins ( ... 见 2.1 ... );
+
+-- 审计日志：谁在什么时候对什么对象做了什么
+CREATE TABLE IF NOT EXISTS admin_actions (
+  id TEXT PRIMARY KEY,
+  admin_id TEXT NOT NULL,
+  action TEXT NOT NULL,          -- revoke_device / kick_family / toggle_registration ...
+  target_type TEXT NOT NULL,     -- family / device / config
+  target_id TEXT,
+  detail TEXT,                   -- JSON 字符串，补充上下文
+  ip TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_admin_actions_time ON admin_actions(created_at);
+
+-- 运行时可调配置（覆盖 .env 默认值；第一版只放注册开关与邀请码）
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+```
+
+> 说明：`ALLOW_REGISTRATION / REGISTRATION_INVITE_CODE` 目前只读 `.env`。后台要在线改开关，需把配置读成「**库值优先，缺省回退环境变量**」：`Repository.getSetting(key, fallback)`。重启后库值仍生效，避免改完被环境变量覆盖。
+
+### 3.1 Repository 需补充的方法
+
+| 方法 | 用途 |
+| --- | --- |
+| `findAdminByEmail(email)` | 登录查管理员 |
+| `getAdmin(id)` | 中间件校验管理员状态 |
+| `createAdmin({ email, hash, salt })` | 引导脚本 / 新建管理员 |
+| `touchAdminLogin(id, at)` | 更新最后登录时间 |
+| `listFamilies({ page, pageSize, q })` | 家庭分页列表，联表带出主邮箱、设备数、在线标记 |
+| `getFamilyDetail(familyId)` | 家庭详情：用户、设备、未过期配对码 |
+| `countOverview()` | 概览计数：家庭数 / 用户数 / 设备数 / 在线数 / 有效配对码 |
+| `listActivePairingCodes()` | 有效配对码列表 |
+| `getSetting(key, fallback)` / `setSetting(key, value)` | 运行时配置读写 |
+| `recordAdminAction(...)` | 写审计日志 |
+
+## 4. 后端 API 契约
+
+统一前缀 `/admin/api`；响应沿用现有风格 `{ ok: true, ... }` 或 `{ ok: false, error }`。除登录外全部走 `authenticateAdmin`。
+
+### 4.1 认证
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/admin/api/login` | 邮箱 + 密码登录，返回 JWT 与管理员信息 |
+| POST | `/admin/api/logout` | 登出（第一版仅前端清令牌，可加内存作废） |
+| GET | `/admin/api/me` | 当前管理员信息 |
+
+`POST /admin/api/login` 请求 / 响应：
+
+```json
+// 请求
+{ "email": "admin@example.com", "password": "********" }
+
+// 响应 200
+{ "ok": true, "token": "<jwt>", "admin": { "id": "adm_...", "email": "admin@example.com" } }
+// 失败 401
+{ "ok": false, "error": "邮箱或密码不正确" }
+```
+
+限流：登录 **5 次 / 分钟 / IP**，比家庭接口更严；连续失败可临时锁定（第一版限流即可）。
+
+### 4.2 概览
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/api/overview` | 首页卡片数据 |
+
+```json
+{
+  "ok": true,
+  "stats": {
+    "families": 12,
+    "users": 12,
+    "devices": 31,
+    "onlineFamilies": 4,
+    "activePairingCodes": 2,
+    "registrationOpen": false
+  }
+}
+```
+
+### 4.3 家庭与设备
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/api/families?page=1&pageSize=20&q=` | 家庭分页列表，支持按名称 / 邮箱模糊搜索 |
+| GET | `/admin/api/families/:id` | 家庭详情（用户、设备、配对码、在线状态） |
+| POST | `/admin/api/devices/:id/revoke` | 吊销某台设备（写审计；若该家庭在线，推送最新设备列表） |
+| POST | `/admin/api/families/:id/kick` | 断开该家庭当前在线的电脑中继连接（写审计） |
+
+家庭列表项：
+
+```json
+{
+  "id": "fam_...",
+  "name": "我的家",
+  "ownerEmail": "parent@example.com",
+  "deviceCount": 3,
+  "online": true,
+  "primaryDesktopId": "dev_...",
+  "createdAt": "2026-11-01T10:00:00.000Z"
+}
+```
+
+家庭详情中的设备项沿用家庭端 `deviceList` 字段（`id / name / kind / pairedAt / lastSeenAt / revoked`），**不回显完整令牌哈希**（第一版可只显示哈希前 8 位用于核对）。
+
+### 4.4 注册配置
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/api/config` | 读取注册开关、邀请码（邀请码掩码显示） |
+| PATCH | `/admin/api/config` | 切换 `registrationOpen`、重置邀请码（写审计） |
+
+```json
+// PATCH 请求
+{ "registrationOpen": true, "inviteCode": "NEW888" }
+// 响应
+{ "ok": true, "config": { "registrationOpen": true, "inviteCodeMasked": "NEW••••" } }
+```
+
+> 邀请码只在创建/重置时回显一次完整值；后续接口一律掩码。
+
+### 4.5 审计（第二版）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/api/actions?page=1&pageSize=20` | 操作审计流水（谁、何时、做了什么、对象、IP） |
+
+## 5. RelayHub 扩展
+
+后台需要「看在线、踢在线」，给 `RelayHub` 补两个只读/控制方法，不改中继协议：
+
+```ts
+// 列出当前在线家庭：familyId -> { deviceId, connectedAt }
+listOnline(): Array<{ familyId: string; deviceId: string }>
+
+// 主动断开某家庭的电脑连接（等价于被顶替），返回是否原本在线
+closeFamily(familyId: string): boolean
+```
+
+- `overview` / 家庭列表的 `online` 标记由 `hub.has(familyId)` 得出。
+- `kick` 调用 `hub.closeFamily(familyId)`；设备侧会按现有重连逻辑自行恢复，不删账号数据。
+
+## 6. 前端页面
+
+### 6.1 形态选择
+
+第一版采用**零构建的静态单页**，由服务端 `@fastify/static` 挂载到 `/admin/`，与 API 同源，省去跨域与独立部署：
+
+```
+server/
+  admin-ui/
+    index.html        # 单页入口
+    app.js            # 原生 JS（或 CDN 引入轻量框架）
+    styles.css
+```
+
+> 若后续页面变复杂，再拆成独立 Vite 工程；第一版不引入前端构建链，降低维护成本。
+
+### 6.2 页面与交互
+
+| 页面 | 内容 | 主要操作 |
+| --- | --- | --- |
+| 登录页 | 邮箱 + 密码；错误提示；30 分钟会话 | 登录、登出 |
+| 概览页 | 四张卡片：家庭数 / 设备数 / 在线家庭 / 有效配对码；注册开关状态 | 跳转家庭列表 |
+| 家庭列表 | 分页表格：名称、主邮箱、设备数、在线状态、创建时间；搜索框 | 查看详情 |
+| 家庭详情 | 基本信息；用户列表；设备表格（类型、名称、最近在线、状态）；配对码；在线标记 | 吊销设备、断开电脑连接（二次确认弹窗） |
+| 注册设置 | 开关；邀请码查看/重置 | 保存、重置邀请码 |
+| 审计流水（P2） | 时间、管理员、动作、对象、IP | 筛选、翻页 |
+
+交互约定：
+
+- 所有写操作弹**二次确认**（吊销设备 / 踢线 / 改注册开关），并在成功后刷新当前视图。
+- 令牌过期（401）自动退回登录页。
+- 空态、加载态、错误提示与现有客户端风格保持一致。
+
+## 7. 安全要点
+
+- **路由隔离**：`/admin/api/*` 只走管理员中间件；`/v1/*` 设备接口不挂管理员中间件，反之亦然。
+- **更严格限流**：登录与写操作单独限流；后台整体 rate limit 阈值低于家庭端。
+- **CORS**：后台同源挂载时不依赖跨域；若独立部署，`ALLOWED_ORIGINS` 显式加后台来源，不放开 `*`。
+- **不回敏**：不输出密码哈希、不完整回显设备令牌与邀请码；审计 `detail` 不记密码、不记令牌明文。
+- **最小暴露**：后台入口不随客户端 App 分发；线上通过网络层再上一道门槛（见第 8 节）。
+- **审计可追溯**：所有写操作落 `admin_actions`，记录 IP 与目标对象。
+- **密码策略**：管理员密码至少 12 位（比家庭端 8 位更严）；引导脚本校验强度。
+- **不做物理删除**：第一版不提供删除家庭/用户/设备的接口；数据修复走数据库备份与命令行流程，避免后台误删。
+
+## 8. 部署与网络暴露
+
+现有部署：Docker Compose + Caddy 自动 HTTPS，容器内网监听 `8787`，安全组只放 80/443。后台在此基础上叠加一层访问控制，三档可选（由宽到严）：
+
+| 方案 | 做法 | 适用 |
+| --- | --- | --- |
+| A. 路径白名单 + Basic Auth | Caddy 对 `/admin`、`/admin/api` 加 `basicauth`，仅管理员知晓账号 | 最快上线 |
+| B. 来源 IP 白名单 | Caddy / 安全组只放行办公网 / 家庭出口 IP 访问 `/admin` | 固定办公地点 |
+| C. 不公开端口 + SSH 隧道 | 后台仅监听 `127.0.0.1`，运维时 `ssh -L` 转发访问 | 最严格，推荐长期方案 |
+
+补充：
+
+- 静态页与 API 同源，Caddy 无需额外反代配置；若选方案 C，把后台路由绑到内网地址即可。
+- 备份策略不变：仍每日备份 `data/growup-accounts.db`；新表随库一起备份。
+- 环境变量新增（可选）：`ADMIN_BOOTSTRAP_EMAIL`、`ADMIN_BOOTSTRAP_PASSWORD`（首启后移除）。
+
+## 9. 分期实施路线
+
+### P1 — 可读后台（先跑起来）
+
+1. 数据库迁移：`admins / settings / admin_actions` 建表。
+2. scrypt 复用 + 管理员 JWT 签发/校验 + `authenticateAdmin` 中间件。
+3. 引导脚本 `admin:create`；登录 / `/me` / 登出接口。
+4. `Repository` 查询方法 + `Hub.listOnline()`；概览、家庭列表、家庭详情只读接口。
+5. 静态登录页 + 概览 + 家庭列表 + 详情（只读）。
+6. 测试：管理员鉴权、未登录 401、租户数据不串、概览计数正确。
+
+### P2 — 可控操作
+
+1. 吊销设备、断开在线连接、注册开关与邀请码重置接口。
+2. 对应页面操作 + 二次确认 + 审计写入。
+3. 审计流水查询页。
+4. 部署层 Basic Auth / IP 白名单落地。
+
+### P3 — 完善体验
+
+1. 管理员账户管理（新建 / 禁用 / 改密），操作二次校验。
+2. 搜索/筛选优化、分页与导出（CSV）。
+3. 多实例预留：在线状态查询接口与 Redis 路由对齐（与现有单实例限制同步演进）。
+
+## 10. 代码改动清单（P1 已落地）
+
+```
+server/src/
+  auth/
+    admin.ts              # 管理员鉴权工厂：校验 JWT 并查 admins 表
+    admin-token.ts        # HMAC-SHA256 JWT 签发 / 校验（node:crypto，无第三方依赖）
+  db/
+    index.ts              # SCHEMA 追加 admins / settings / admin_actions
+    repository.ts         # 管理员、家庭列表/详情、概览、设置、审计方法
+  relay/
+    hub.ts                # listOnline() / closeFamily()
+  routes/
+    admin-auth.ts         # login / logout / me
+    admin-console.ts      # overview / families / family detail（P1 只读）
+  app.ts                  # 注册后台路由；目录存在时挂载 admin-ui 静态页
+  config.ts               # adminUiDir（可用 ADMIN_UI_DIR 覆盖）
+server/admin-ui/          # index.html / app.js / styles.css（零构建静态单页）
+server/scripts/
+  admin-create.ts         # 交互式引导创建管理员（tsx 运行）
+server/test/
+  admin.test.ts           # 鉴权与只读接口测试
+package.json             # admin:create 脚本；@fastify/static 依赖
+Dockerfile               # 镜像内拷贝 admin-ui
+```
+
+### 关键依赖说明
+
+- 挂载静态页使用 `@fastify/static`（Fastify 5 对应 v8）。
+- JWT 用 `node:crypto` 自实现 HMAC-SHA256，**不引入** `jsonwebtoken`；如团队更倾向标准库维护，可替换为 `jose`。
+
+### 本地使用
+
+```bash
+cd server
+npm install
+npm run admin:create -- --email admin@example.com   # 创建管理员（交互输密码）
+npm run dev                                        # 启动后访问 /admin/
+```
+
+## 11. 明确不做（第一版边界）
+
+- 不做业务数据（打卡、账目、作品图）的后台查看与导出——服务端本就不落盘。
+- 不做家庭账号的注册审核流、不做邮件通知。
+- 不做多管理员角色细分（超级管理员 / 只读管理员），P3 再议。
+- 不在后台提供数据库直连式的 SQL 控制台。

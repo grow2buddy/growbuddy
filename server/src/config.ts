@@ -9,6 +9,7 @@ export interface ServerConfig {
   allowRegistration: boolean
   registrationInviteCode: string
   allowedOrigins: string[]
+  adminUiDir: string
 }
 
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
@@ -33,6 +34,7 @@ export function loadConfig(): ServerConfig {
     allowedOrigins: (process.env.ALLOWED_ORIGINS || '')
       .split(',')
       .map((item) => item.trim())
-      .filter(Boolean)
+      .filter(Boolean),
+    adminUiDir: resolve(process.env.ADMIN_UI_DIR || process.cwd(), 'admin-ui')
   }
 }

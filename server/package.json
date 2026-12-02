@@ -13,15 +13,18 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "test": "vitest run",
-    "loadtest": "tsx test/loadtest.ts"
+    "loadtest": "tsx test/loadtest.ts",
+    "admin:create": "tsx scripts/admin-create.ts"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.1",
     "@fastify/helmet": "^12.0.1",
     "@fastify/rate-limit": "^10.2.1",
+    "@fastify/static": "^8.0.0",
     "@fastify/websocket": "^11.0.1",
     "better-sqlite3": "^13.2.0",
-    "fastify": "^5.2.0"
+    "fastify": "^5.2.0",
+    "growbuddy": "file:.."
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",

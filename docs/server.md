@@ -42,6 +42,8 @@
 
 ## Docker 部署
 
+完整的生产部署步骤、后台访问控制、备份回滚与故障排查见 [部署指南](../server/DEPLOY.md)。
+
 1. 准备域名（例如 `sync.example.com`）并把 A 记录指向 VPS。
 2. 安装 Docker 与 Docker Compose。
 3. 上传 `server/` 目录，复制环境变量：
@@ -81,6 +83,11 @@
 | POST | `/v1/media` | 上传作品图片 |
 | GET | `/v1/media/:name` | 下载作品图片 |
 | GET | `/v1/desktop/ws` | 电脑端 WebSocket |
+| POST | `/admin/api/login` | 管理员登录（JWT，详见 [管理后台方案](admin-console.md)） |
+| GET | `/admin/api/overview` | 后台概览统计（需管理员令牌） |
+| GET | `/admin/api/families` | 家庭分页列表与搜索（需管理员令牌） |
+| GET | `/admin/api/families/:id` | 家庭详情：用户、设备、配对码（需管理员令牌） |
+| GET | `/admin/` | 后台静态页面（同源挂载） |
 
 ## 安全设计
 

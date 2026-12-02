@@ -30,6 +30,27 @@ export interface FamilyRow {
   primary_desktop_id: string | null
 }
 
+export interface AdminRow {
+  id: string
+  email: string
+  password_hash: string
+  password_salt: string
+  disabled: number
+  created_at: string
+  last_login_at: string | null
+}
+
+export interface AdminActionRow {
+  id: string
+  admin_id: string
+  action: string
+  target_type: string
+  target_id: string | null
+  detail: string | null
+  ip: string | null
+  created_at: string
+}
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS families (
   id TEXT PRIMARY KEY,
@@ -67,6 +88,31 @@ CREATE TABLE IF NOT EXISTS pairing_codes (
 CREATE INDEX IF NOT EXISTS idx_devices_token ON devices(token_hash);
 CREATE INDEX IF NOT EXISTS idx_devices_family ON devices(family_id);
 CREATE INDEX IF NOT EXISTS idx_pairing_family ON pairing_codes(family_id);
+CREATE TABLE IF NOT EXISTS admins (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  password_salt TEXT NOT NULL,
+  disabled INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  last_login_at TEXT
+);
+CREATE TABLE IF NOT EXISTS admin_actions (
+  id TEXT PRIMARY KEY,
+  admin_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target_type TEXT NOT NULL,
+  target_id TEXT,
+  detail TEXT,
+  ip TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_admin_actions_time ON admin_actions(created_at);
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 `
 
 export function openDatabase(path: string): Database.Database {

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import Fastify from 'fastify'
 import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
@@ -13,6 +14,8 @@ import { registerFamily } from './routes/family.js'
 import { registerSync } from './routes/sync.js'
 import { registerMedia } from './routes/media.js'
 import { registerDesktop } from './routes/desktop.js'
+import { registerAdminAuth } from './routes/admin-auth.js'
+import { registerAdminConsole } from './routes/admin-console.js'
 
 export async function buildApp(config?: ServerConfig) {
   const cfg = config ?? loadConfig()
@@ -51,6 +54,18 @@ export async function buildApp(config?: ServerConfig) {
   registerSync(app, repo, hub)
   registerMedia(app, repo, hub)
   registerDesktop(app, repo, hub)
+  registerAdminAuth(app, repo, cfg)
+  registerAdminConsole(app, repo, hub, cfg)
+
+  if (existsSync(cfg.adminUiDir)) {
+    const staticPlugin = (await import('@fastify/static')).default
+    await app.register(staticPlugin, {
+      root: cfg.adminUiDir,
+      prefix: '/admin/',
+      index: 'index.html',
+      decorateReply: false
+    })
+  }
 
   const cleanup = setInterval(() => {
     try {
