@@ -166,8 +166,8 @@ async function main() {
   if (!existsSync(join(ROOT, 'out', 'main', 'index.js'))) {
     throw new Error('缺少 out/main/index.js，请先执行 npm run build')
   }
-  if (!existsSync(join(ROOT, 'server', 'dist', 'index.js'))) {
-    throw new Error('缺少 server/dist/index.js，请先执行 npm run server:build')
+  if (!existsSync(join(ROOT, 'server', 'dist', 'server', 'src', 'index.js'))) {
+    throw new Error('缺少 server/dist/server/src/index.js，请先执行 npm run server:build')
   }
   await mkdir(OUT_DIR, { recursive: true })
 
@@ -186,7 +186,7 @@ async function main() {
   let server = null
   const serverLogs = []
   try {
-    server = spawn('node', [join(ROOT, 'server', 'dist', 'index.js')], {
+    server = spawn('node', [join(ROOT, 'server', 'dist', 'server', 'src', 'index.js')], {
       cwd: join(ROOT, 'server'),
       windowsHide: true,
       env: {

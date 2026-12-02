@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '@shared/study'
 import {
+  homeworkInPeriod,
   homeworkOf,
+  homeworkPeriod,
   masteryOfSamples,
+  periodHomeworkStats,
+  periodLabel,
   resolveChildStage,
   scoreRate,
   scoresOf,
+  shiftHomeworkPeriod,
   stageLabelOf,
   subjectsForStage,
   summarizeStudy,
@@ -182,6 +187,60 @@ describe('学情本地统计', () => {
     const on = summarizeStudy(input, 'c1', '2026-12-02')
     expect(on.subjects[0].knowledge[0].dueToday).toBe(true)
     expect(on.dueCount).toBe(1)
+  })
+})
+
+describe('作业时间视图', () => {
+  const today = '2026-12-02'
+
+  it('周视图按周一到周日归档，并能前后翻动', () => {
+    const week = homeworkPeriod('week', today)
+    expect(week.start).toBe('2026-11-30')
+    expect(week.end).toBe('2026-12-06')
+    expect(periodLabel(week, today)).toBe('本周')
+
+    const previous = homeworkPeriod('week', shiftHomeworkPeriod('week', today, -1))
+    expect(previous.start).toBe('2026-11-23')
+    expect(periodLabel(previous, today)).toBe('上周')
+  })
+
+  it('月视图覆盖整月，跨年翻动正确', () => {
+    const month = homeworkPeriod('month', today)
+    expect(month.start).toBe('2026-12-01')
+    expect(month.end).toBe('2026-12-31')
+    expect(periodLabel(month, today)).toBe('本月')
+
+    const next = homeworkPeriod('month', shiftHomeworkPeriod('month', today, 1))
+    expect(next.start).toBe('2027-01-01')
+    expect(next.end).toBe('2027-01-31')
+  })
+
+  it('学期视图把 9 月到次年 1 月归为秋季学期，2 到 8 月归为春季学期', () => {
+    const autumn = homeworkPeriod('semester', '2026-12-02')
+    expect(autumn.key).toBe('2026-autumn')
+    expect(autumn.start).toBe('2026-09-01')
+    expect(autumn.end).toBe('2027-01-31')
+
+    const january = homeworkPeriod('semester', '2027-01-05')
+    expect(january.key).toBe('2026-autumn')
+
+    const spring = homeworkPeriod('semester', '2026-04-10')
+    expect(spring.key).toBe('2026-spring')
+    expect(spring.end).toBe('2026-08-31')
+  })
+
+  it('周期筛选与完成统计按布置日期归属', () => {
+    const list = [
+      homework({ id: 'a', date: '2026-11-30', status: 'done' }),
+      homework({ id: 'b', date: '2026-12-06', status: 'assigned' }),
+      homework({ id: 'c', date: '2026-12-07', status: 'done' }),
+      homework({ id: 'd', date: '2026-11-29', status: 'done' })
+    ]
+    const week = homeworkPeriod('week', today)
+    expect(homeworkInPeriod(list, week).map((item) => item.id)).toEqual(['a', 'b'])
+    expect(periodHomeworkStats(list, week)).toEqual({ done: 1, total: 2 })
+    expect(homeworkPeriod('all', today).view).toBe('all')
+    expect(homeworkInPeriod(list, homeworkPeriod('all', today))).toHaveLength(4)
   })
 })
 

@@ -1,6 +1,7 @@
 import type { ChildStage, EpicEnrollment, EpicSettings, EpicStageRecord } from './epic'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from './study'
 import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from './sync/types'
+import type { MobileOpKind } from './sync/opKinds'
 import type {
   HardwareAiAudit,
   HardwareAiResult,
@@ -1211,14 +1212,8 @@ export interface RendererErrorReport {
   stack?: string
 }
 
-/** 手机端待同步到电脑的操作 */
-export type MobileOpKind =
-  | 'checkin.create'
-  | 'checkin.delete'
-  | 'ledger.create'
-  | 'ledger.delete'
-  | 'study.homework.upsert'
-  | 'study.knowledge.review'
+/** 手机端待同步到电脑的操作类型（清单定义见 ./sync/opKinds，唯一事实来源） */
+export type { MobileOpKind }
 
 export interface MobileOp {
   id: string

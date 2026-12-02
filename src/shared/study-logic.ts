@@ -14,7 +14,16 @@ import {
   type StudyScore,
   type StudySubjectOption
 } from './study'
-import { localDayKey, startOfWeek, uid } from './date'
+import {
+  addDays,
+  addMonths,
+  endOfMonth,
+  localDayKey,
+  startOfMonth,
+  startOfWeek,
+  uid,
+  weekdayShort
+} from './date'
 
 export { resolveChildStage } from './study'
 
@@ -248,6 +257,245 @@ export function weekHomeworkStats(
   return {
     done: inWeek.filter((item) => item.status !== 'assigned').length,
     total: inWeek.length
+  }
+}
+
+/* ------------------------------ 作业时间视图 ------------------------------ */
+
+/** 列表时间视图：全部、按天、按周、按月、按学期 */
+export type HomeworkTimeView = 'all' | 'day' | 'week' | 'month' | 'semester'
+
+export interface HomeworkPeriod {
+  view: HomeworkTimeView
+  /** 周期唯一标识：周为起始日、月为 YYYY-MM、学期为 YYYY-spring / YYYY-autumn */
+  key: string
+  /** 起止日期（含端点，YYYY-MM-DD） */
+  start: string
+  end: string
+}
+
+function semesterOf(key: string): { year: number; part: 'spring' | 'autumn'; start: string; end: string } {
+  const year = Number(key.slice(0, 4))
+  const month = Number(key.slice(5, 7))
+  if (month >= 9) {
+    return {
+      year,
+      part: 'autumn',
+      start: `${year}-09-01`,
+      end: `${year + 1}-01-31`
+    }
+  }
+  if (month <= 1) {
+    return {
+      year: year - 1,
+      part: 'autumn',
+      start: `${year - 1}-09-01`,
+      end: `${year}-01-31`
+    }
+  }
+  return {
+    year,
+    part: 'spring',
+    start: `${year}-02-01`,
+    end: `${year}-08-31`
+  }
+}
+
+/** 计算某个日期所在的时间周期；全部视图返回空区间，调用方无需再筛选 */
+export function homeworkPeriod(view: HomeworkTimeView, anchor: string): HomeworkPeriod {
+  if (view === 'day') {
+    return { view, key: anchor, start: anchor, end: anchor }
+  }
+  if (view === 'week') {
+    const start = startOfWeek(anchor)
+    return { view, key: start, start, end: addDays(start, 6) }
+  }
+  if (view === 'month') {
+    const start = startOfMonth(anchor)
+    return { view, key: start.slice(0, 7), start, end: endOfMonth(anchor) }
+  }
+  if (view === 'semester') {
+    const semester = semesterOf(anchor)
+    return {
+      view,
+      key: `${semester.year}-${semester.part}`,
+      start: semester.start,
+      end: semester.end
+    }
+  }
+  return { view: 'all', key: 'all', start: '', end: '' }
+}
+
+/** 前后翻动周期；返回新的定位日期，供界面保存 */
+export function shiftHomeworkPeriod(
+  view: HomeworkTimeView,
+  anchor: string,
+  delta: number
+): string {
+  if (view === 'day') return addDays(anchor, delta)
+  if (view === 'week') return addDays(anchor, delta * 7)
+  if (view === 'month') return addMonths(startOfMonth(anchor), delta)
+  if (view === 'semester') {
+    const semester = semesterOf(anchor)
+    if (delta > 0) {
+      return semester.part === 'spring' ? `${semester.year}-09-01` : `${semester.year + 1}-02-01`
+    }
+    return semester.part === 'spring' ? `${semester.year - 1}-09-01` : `${semester.year}-02-01`
+  }
+  return anchor
+}
+
+/** 周期内作业（按布置日期归属，与「本周完成」统计口径一致） */
+export function homeworkInPeriod(
+  homework: StudyHomework[],
+  period: HomeworkPeriod
+): StudyHomework[] {
+  if (period.view === 'all') return homework
+  return homework.filter((item) => item.date >= period.start && item.date <= period.end)
+}
+
+/** 每天的情况：总量与已完成数，用于周条与月历 */
+export interface HomeworkDayStat {
+  date: string
+  total: number
+  done: number
+}
+
+/** 逐日统计（含区间内没有作业的日期，方便画空格子） */
+export function homeworkDayStats(
+  homework: StudyHomework[],
+  start: string,
+  end: string
+): HomeworkDayStat[] {
+  const map = new Map<string, HomeworkDayStat>()
+  let cursor = start
+  let guard = 0
+  while (cursor <= end && guard < 400) {
+    map.set(cursor, { date: cursor, total: 0, done: 0 })
+    cursor = addDays(cursor, 1)
+    guard += 1
+  }
+  for (const item of homework) {
+    if (item.date < start || item.date > end) continue
+    const stat = map.get(item.date)
+    if (!stat) continue
+    stat.total += 1
+    if (item.status !== 'assigned') stat.done += 1
+  }
+  return Array.from(map.values())
+}
+
+/** 月历网格：从所在月第一周的周一到最后一周的周日 */
+export interface HomeworkCalendarDay {
+  date: string
+  inMonth: boolean
+}
+
+export function homeworkMonthCalendar(anchor: string): {
+  start: string
+  end: string
+  days: HomeworkCalendarDay[]
+} {
+  const monthStart = startOfMonth(anchor)
+  const gridStart = startOfWeek(monthStart)
+  const gridEnd = addDays(startOfWeek(endOfMonth(anchor)), 6)
+  const days: HomeworkCalendarDay[] = []
+  let cursor = gridStart
+  let guard = 0
+  while (cursor <= gridEnd && guard < 50) {
+    days.push({ date: cursor, inMonth: cursor.slice(0, 7) === monthStart.slice(0, 7) })
+    cursor = addDays(cursor, 1)
+    guard += 1
+  }
+  return { start: gridStart, end: gridEnd, days }
+}
+
+function rangeLabel(period: HomeworkPeriod): string {
+  const startMonth = Number(period.start.slice(5, 7))
+  const startDay = Number(period.start.slice(8, 10))
+  const endMonth = Number(period.end.slice(5, 7))
+  const endDay = Number(period.end.slice(8, 10))
+  if (startMonth === endMonth) return `${startMonth}月${startDay}日 – ${endDay}日`
+  return `${startMonth}月${startDay}日 – ${endMonth}月${endDay}日`
+}
+
+/** 周期标题：当年周期优先显示「本周 / 本月 / 本学期」，历史周期显示具体区间 */
+export function periodLabel(period: HomeworkPeriod, today: string): string {
+  if (period.view === 'all') return '全部作业'
+  if (period.view === 'day') {
+    if (period.start === today) return '今天'
+    if (period.start === addDays(today, -1)) return '昨天'
+    if (period.start === addDays(today, 1)) return '明天'
+    return `${Number(period.start.slice(5, 7))}月${Number(period.start.slice(8, 10))}日 ${weekdayShort(period.start)}`
+  }
+  if (period.view === 'week') {
+    if (period.start === startOfWeek(today)) return '本周'
+    if (period.start === startOfWeek(addDays(today, -7))) return '上周'
+    return rangeLabel(period)
+  }
+  if (period.view === 'month') {
+    if (period.key === today.slice(0, 7)) return '本月'
+    if (period.key === addMonths(startOfMonth(today), -1).slice(0, 7)) return '上月'
+    const year = Number(period.key.slice(0, 4))
+    const month = Number(period.key.slice(5, 7))
+    return `${year}年${month}月`
+  }
+  const current = semesterOf(today)
+  const year = Number(period.key.slice(0, 4))
+  const part = period.key.endsWith('spring') ? '春季学期' : '秋季学期'
+  if (period.key === `${current.year}-${current.part}`) return `本学期（${part}）`
+  return `${year}年${part}`
+}
+
+/** 周期的完整描述，用于副标题与无障碍标签 */
+export function periodRangeLabel(period: HomeworkPeriod): string {
+  if (period.view === 'all') return '全部时间'
+  const startYear = period.start.slice(0, 4)
+  const startMonth = Number(period.start.slice(5, 7))
+  const startDay = Number(period.start.slice(8, 10))
+  const endYear = period.end.slice(0, 4)
+  const endMonth = Number(period.end.slice(5, 7))
+  const endDay = Number(period.end.slice(8, 10))
+  const sameYear = startYear === endYear
+  if (period.view === 'day') {
+    return `${startYear}年${startMonth}月${startDay}日 ${weekdayShort(period.start)}`
+  }
+  if (period.view === 'month') {
+    return `${startYear}年${startMonth}月${startDay}日 – ${endMonth}月${endDay}日`
+  }
+  return `${startYear}年${startMonth}月${startDay}日 – ${
+    sameYear ? '' : `${endYear}年`
+  }${endMonth}月${endDay}日`
+}
+
+/** 周期的紧凑描述，手机窄屏副标题使用 */
+export function periodCompactLabel(period: HomeworkPeriod): string {
+  if (period.view === 'all') return '全部时间'
+  const startMonth = Number(period.start.slice(5, 7))
+  const startDay = Number(period.start.slice(8, 10))
+  const endMonth = Number(period.end.slice(5, 7))
+  const endDay = Number(period.end.slice(8, 10))
+  if (period.view === 'day') {
+    return `${startMonth}月${startDay}日 ${weekdayShort(period.start)}`
+  }
+  if (period.view === 'semester') {
+    return `${startMonth}月 – ${startMonth <= endMonth ? '' : '次年'}${endMonth}月`
+  }
+  if (period.view === 'month') return `${startMonth}月${startDay}日 – ${endDay}日`
+  return `${startMonth}月${startDay}日 – ${
+    startMonth === endMonth ? `${endDay}日` : `${endMonth}月${endDay}日`
+  }`
+}
+
+/** 周期内的完成数量，用于周期条展示（不展示分母，避免和「本周完成」口径混淆） */
+export function periodHomeworkStats(
+  homework: StudyHomework[],
+  period: HomeworkPeriod
+): { done: number; total: number } {
+  const items = homeworkInPeriod(homework, period)
+  return {
+    done: items.filter((item) => item.status !== 'assigned').length,
+    total: items.length
   }
 }
 

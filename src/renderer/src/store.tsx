@@ -104,6 +104,8 @@ import { isDesktop, loadData, normalizeData, saveData } from './lib/storage'
 import { buildTimer, isTimerEnded, type NewTimerInput } from './lib/timer'
 import { reviewKnowledgeCard } from './lib/studySchedule'
 import { applyStudyHomeworkOp, applyStudyKnowledgeReviewOp } from '@shared/sync/applyStudyOp'
+import { aiAvailable } from './lib/assistant/engine'
+import { requestStudyHomeworkReview } from './lib/studyReview'
 import { mergeMemories } from '@shared/ai/memory'
 import { pruneFires, weekKey } from '@shared/ai/time'
 import { taskStepsForDate } from '@shared/ai/task'
@@ -3179,6 +3181,50 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await saveData(dataRef.current ?? next)
       }
       reply(requestId, results)
+      // 手机 / 平板完成的作业同步过来后，电脑端自动补一次 AI 点评
+      if (changed) void autoReviewSyncedHomework(ops)
+    }
+    /** 平板完成的作业只带图片和文字，不落点评；电脑端收到后自动调用模型 */
+    const autoReviewSyncedHomework = async (ops: MobileOp[]): Promise<void> => {
+      const current = dataRef.current
+      if (!current || !aiAvailable(current)) return
+      const targets = new Set<string>()
+      for (const op of ops) {
+        if (op.kind !== 'study.homework.upsert') continue
+        const record = op.payload as StudyHomework
+        if (!record?.id || record.status === 'assigned') continue
+        const reviewed = current.insights.some(
+          (item) =>
+            item.kind === 'studyReview' && item.refId === record.id && !item.dismissed
+        )
+        if (!reviewed) targets.add(record.id)
+      }
+      for (const id of targets) {
+        const latest = dataRef.current
+        const record = latest?.studyHomework?.find((item) => item.id === id)
+        if (!latest || !record) continue
+        try {
+          const result = await requestStudyHomeworkReview(
+            latest,
+            record,
+            (insight) => {
+              const now = dataRef.current
+              if (!now) return
+              const exists = now.insights.some((item) => item.id === insight.id)
+              commit({
+                ...now,
+                insights: exists
+                  ? now.insights.map((item) => (item.id === insight.id ? insight : item))
+                  : [...now.insights, insight]
+              })
+            },
+            { fallbackToText: true }
+          )
+          if (result.ok) setToast('平板同步的作业已完成自动点评')
+        } catch {
+          // 自动点评失败不打扰同步流程，用户仍可在作业详情里手动重试
+        }
+      }
     }
     // 多台手机可能同时同步：串行处理每批操作，避免后一批读到旧状态而丢改动
     let chain: Promise<void> = Promise.resolve()

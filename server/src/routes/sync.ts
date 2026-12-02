@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply } from 'fastify'
+import { isMobileOpKind } from '../../../src/shared/sync/opKinds.js'
 import type { Repository } from '../db/repository.js'
 import type { RelayHub, RelayResult } from '../relay/hub.js'
 import { DesktopOfflineError } from '../relay/hub.js'
@@ -15,15 +16,6 @@ const PART_NAMES = new Set([
   'study'
 ])
 
-const OP_KINDS = new Set([
-  'checkin.create',
-  'checkin.delete',
-  'ledger.create',
-  'ledger.delete',
-  'study.homework.upsert',
-  'study.knowledge.review'
-])
-
 function sanitizeOps(value: unknown): { id: string; kind: string; payload: unknown }[] {
   if (!Array.isArray(value)) return []
   const ops: { id: string; kind: string; payload: unknown }[] = []
@@ -31,7 +23,7 @@ function sanitizeOps(value: unknown): { id: string; kind: string; payload: unkno
     if (!item || typeof item !== 'object') continue
     const candidate = item as Record<string, unknown>
     if (typeof candidate.id !== 'string' || !candidate.id) continue
-    if (typeof candidate.kind !== 'string' || !OP_KINDS.has(candidate.kind)) continue
+    if (!isMobileOpKind(candidate.kind)) continue
     if (!candidate.payload || typeof candidate.payload !== 'object') continue
     ops.push({
       id: candidate.id.slice(0, 80),

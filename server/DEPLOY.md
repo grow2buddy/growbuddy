@@ -50,7 +50,7 @@ docker compose up -d --build
 
 ### 方式 B：本地上传源码，服务器构建
 
-适合服务器无法拉取仓库的场景。在本地 Windows 执行打包脚本（见第 5 节），把 `server/` 上传到服务器后远程构建：
+适合服务器无法拉取仓库的场景。在本地 Windows 执行打包脚本（见第 5 节），把 `server/` 与仓库共享的 `src/shared/` 一同上传到服务器后远程构建（构建上下文为仓库根目录，需要这两部分）：
 
 ```bash
 cd /opt/growbuddy/server
@@ -102,14 +102,14 @@ Caddy Basic Auth 示例（占位，密码哈希用 `caddy hash-password` 生成�
 在仓库根目录执行 PowerShell 打包，排除依赖、本地数据与构建产物：
 
 ```powershell
-# 打包 server 源码到临时压缩包
-$src = "E:\products\宝贝快长大\server"
+# 打包 server/ 与仓库共享的 src/shared/（构建上下文为仓库根，两者都需要）
+$root = "E:\products\宝贝快长大"
 $dst = "$env:TEMP\growbuddy-server.tar.gz"
-tar --exclude=node_modules --exclude=data --exclude=dist --exclude=*.log -czf $dst -C $src .
-# 上传到服务器
-scp $dst user@<host>:/opt/growbuddy/server/
+tar --exclude=node_modules --exclude=data --exclude=dist --exclude=*.log -czf $dst -C $root server src/shared
+# 上传到服务器（解压到 /opt/growbuddy，保持 server/ 与 src/shared/ 平级）
+scp $dst user@<host>:/opt/growbuddy/
 # 远程解压并构建
-ssh user@<host> "cd /opt/growbuddy/server && tar -xzf growbuddy-server.tar.gz && docker compose up -d --build"
+ssh user@<host> "cd /opt/growbuddy && tar -xzf growbuddy-server.tar.gz && cd server && docker compose up -d --build"
 ```
 
 ## 6. 上线验证

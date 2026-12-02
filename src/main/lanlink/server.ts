@@ -2,19 +2,11 @@ import { createReadStream } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { hostname } from 'node:os'
 import type { MobileOp } from '../../shared/types'
+import { isMobileOpKind } from '../../shared/sync/opKinds'
 import type { SyncHandlers, SyncResult } from '../sync/handlers'
 import { saveUploadedMedia, resolveMediaPath } from '../sync/media'
 import { hashToken, type LanAuthStore } from './auth'
 import { LAN_HTTP_PORT } from './firewall'
-
-const OP_KINDS = new Set<MobileOp['kind']>([
-  'checkin.create',
-  'checkin.delete',
-  'ledger.create',
-  'ledger.delete',
-  'study.homework.upsert',
-  'study.knowledge.review'
-])
 
 const MAX_OPS_BODY = 256 * 1024
 
@@ -101,7 +93,7 @@ function sanitizeOps(value: unknown): MobileOp[] {
     if (!item || typeof item !== 'object') continue
     const candidate = item as Partial<MobileOp>
     if (typeof candidate.id !== 'string' || !candidate.id) continue
-    if (!candidate.kind || !OP_KINDS.has(candidate.kind)) continue
+    if (!isMobileOpKind(candidate.kind)) continue
     if (!candidate.payload || typeof candidate.payload !== 'object') continue
     ops.push({ id: candidate.id.slice(0, 80), kind: candidate.kind, payload: candidate.payload })
   }

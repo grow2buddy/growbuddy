@@ -2385,6 +2385,269 @@ img {
   margin-bottom: 14px;
 }
 
+/* 作业时间视图：全部 / 周 / 月 / 学期 */
+.study-view-row {
+  padding-bottom: 1px;
+}
+
+.study-period-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 15px;
+  background: linear-gradient(140deg, rgba(217, 249, 240, 0.55), rgba(255, 253, 247, 0.9));
+  border: 1px solid rgba(63, 201, 174, 0.2);
+}
+
+.study-period-nav {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(63, 201, 174, 0.26);
+  border-radius: 10px;
+  background: #fff;
+  color: #25836d;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.study-period-nav:active {
+  background: #effbf6;
+  transform: scale(0.96);
+}
+
+.study-period-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  text-align: center;
+}
+
+.study-period-text strong {
+  color: #166b59;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.study-period-text span {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.study-period-jump {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px dashed rgba(63, 201, 174, 0.5);
+  border-radius: 999px;
+  background: transparent;
+  color: #25836d;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* 每日一览：周条 */
+.study-week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  margin: -4px 0 12px;
+  padding: 7px;
+  border-radius: 16px;
+  background: rgba(255, 253, 248, 0.92);
+  border: 1px solid #f0e7d8;
+}
+
+.study-week-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: #fff;
+  color: var(--ink);
+  font-family: inherit;
+}
+
+.study-week-day:active {
+  transform: scale(0.97);
+}
+
+.study-week-weekday {
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.study-week-day strong {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.study-week-day em {
+  color: var(--ink-soft);
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.study-week-day.empty {
+  background: #fbfaf6;
+  color: #b8ae9c;
+}
+
+.study-week-day.done {
+  background: #edfbf4;
+  border-color: #cbeddd;
+}
+
+.study-week-day.done em,
+.study-week-day.done strong {
+  color: #1d8a66;
+}
+
+.study-week-day.partial,
+.study-week-day.pending {
+  background: #fff8e9;
+  border-color: #f6e2b4;
+}
+
+.study-week-day.partial em,
+.study-week-day.pending em,
+.study-week-day.partial strong,
+.study-week-day.pending strong {
+  color: #b07516;
+}
+
+.study-week-day.today {
+  border-color: #e6ad68;
+  box-shadow: 0 0 0 2px rgba(230, 173, 104, 0.16);
+}
+
+.study-week-day.active {
+  border-color: #2a8f79;
+  box-shadow: 0 0 0 2px rgba(42, 143, 121, 0.16);
+}
+
+/* 每日一览：月历 */
+.study-month-board {
+  width: 100%;
+  max-width: 640px;
+  margin: -4px auto 14px;
+  padding: 9px 10px 11px;
+  border-radius: 16px;
+  background: rgba(255, 253, 248, 0.92);
+  border: 1px solid #f0e7d8;
+}
+
+.study-month-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 4px;
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.study-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.study-month-day {
+  display: flex;
+  min-height: 40px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 3px 1px;
+  border: 1px solid #f3ede2;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  font-family: inherit;
+}
+
+.study-month-day.out {
+  border-color: transparent;
+  background: transparent;
+}
+
+.study-month-day span {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.study-month-day em {
+  color: var(--ink-soft);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.study-month-day.empty {
+  background: #fbfaf6;
+  color: #b8ae9c;
+}
+
+.study-month-day.done {
+  background: #edfbf4;
+  border-color: #cbeddd;
+}
+
+.study-month-day.done em,
+.study-month-day.done span {
+  color: #1d8a66;
+}
+
+.study-month-day.partial,
+.study-month-day.pending {
+  background: #fff8e9;
+  border-color: #f6e2b4;
+}
+
+.study-month-day.partial em,
+.study-month-day.partial span,
+.study-month-day.pending em,
+.study-month-day.pending span {
+  color: #b07516;
+}
+
+.study-month-day.future {
+  opacity: 0.62;
+}
+
+.study-month-day.today {
+  border-color: #e6ad68;
+  box-shadow: 0 0 0 2px rgba(230, 173, 104, 0.16);
+}
+
+.study-month-day.active {
+  border-color: #2a8f79;
+}
+
 .chip-row.scroll {
   flex-wrap: nowrap;
   overflow-x: auto;

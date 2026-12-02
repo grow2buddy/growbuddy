@@ -7,7 +7,8 @@
  *   2. 在带图形会话的 Windows 桌面执行（Electron 需要可见窗口）
  *
  * 输出：docs/assets/demo/*.{gif,mp4}（16 个经典场景）
- * 另外支持 `--epic`、`--pets`、`--study` 单独采集史诗、养成小屋与作业学习演示。
+ * 另外支持 `--epic`、`--pets`、`--study` 单独采集史诗、养成小屋与作业学习演示；
+ * 其中 `--epic --only=epic-hardware-*` 可只重录智能硬件工坊的六段演示。
  */
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -41,7 +42,7 @@ const SCENES = [
   'recorder'
 ]
 
-/** 三部史诗各 6 段演示；使用 `npm run demo:epic` 单独生成 */
+/** 四部史诗各 6 段演示；使用 `npm run demo:epic` 单独生成 */
 const EPIC_SCENES = [
   'epic-poetry-open',
   'epic-poetry-assemble',
@@ -60,7 +61,13 @@ const EPIC_SCENES = [
   'epic-python-vars',
   'epic-python-branch',
   'epic-python-loop',
-  'epic-python-project'
+  'epic-python-project',
+  'epic-hardware-open',
+  'epic-hardware-light',
+  'epic-hardware-nohardware',
+  'epic-hardware-ai',
+  'epic-hardware-oshw',
+  'epic-hardware-fusion'
 ]
 
 /** 养成小屋 4 段演示；使用 `npm run demo:pets` 单独生成 */
@@ -1049,6 +1056,81 @@ async function buildEpicSeedData(base) {
   return { ...base, epicEnrollments: enrollments, epicStageRecords: records }
 }
 
+/** 从硬件内容包的八个分册读取关卡 id / 标题 / emoji（源码为单行 seed 结构） */
+async function readHardwareStages() {
+  const files = ['light', 'sense', 'talk', 'net', 'ai', 'make', 'optional', 'oshw']
+  const stages = []
+  for (const file of files) {
+    const text = await readFile(
+      join(ROOT, `src/renderer/src/lib/epics/packs/hardware/${file}.ts`),
+      'utf8'
+    )
+    const pattern =
+      /id: '(hw_[^']+)',\s*chapterId: '[^']+',\s*title: '([^']+)',\s*emoji: '([^']+)'/g
+    for (const match of text.matchAll(pattern)) {
+      stages.push({ id: match[1], title: match[2], emoji: match[3] })
+    }
+  }
+  return stages
+}
+
+/** 读取硬件史诗称号 id */
+async function readHardwareTitleIds() {
+  const text = await readFile(
+    join(ROOT, 'src/renderer/src/lib/epics/packs/hardware/index.ts'),
+    'utf8'
+  )
+  const block = text.match(/titles: \[([\s\S]*?)\n  \],/)
+  if (!block) return []
+  return [...block[1].matchAll(/id: '(hw_[a-z_]+)',/g)].map((item) => item[1])
+}
+
+/**
+ * 演示数据：硬件史诗全部关卡置为已完成（与另外三部史诗一致，方便直接打开任意关卡），
+ * 不写入任何作品照片、传感器读数或设备在线状态，采集时看到的都是真实界面。
+ */
+async function buildHardwareSeed(base) {
+  const now = new Date().toISOString()
+  const date = todayKey()
+  const stages = await readHardwareStages()
+  if (stages.length === 0) throw new Error('未读取到硬件史诗关卡')
+  const titles = await readHardwareTitleIds()
+  const noHardware = false
+  const enrollment = {
+    id: 'epic-demo-hardware',
+    childId: 'c1',
+    epicId: 'hardware',
+    stageBand: 'upper',
+    startedAt: now,
+    completedAt: now,
+    titles,
+    collectibles: stages.map((stage) => `card_${stage.id}`)
+  }
+  const records = stages.map((stage) => ({
+    id: `hwrec-demo-${stage.id}`,
+    childId: 'c1',
+    epicId: 'hardware',
+    stageId: stage.id,
+    stageTitle: stage.title,
+    stageEmoji: stage.emoji,
+    date,
+    at: now,
+    by: 'child',
+    play: { template: 'story', attempts: 1, durationMs: 1000, stats: {} },
+    assist: 'hint',
+    hw: { noHardware }
+  }))
+  return {
+    ...base,
+    epicEnrollments: [...(base.epicEnrollments ?? []), enrollment],
+    epicStageRecords: [...(base.epicStageRecords ?? []), ...records],
+    hardwareDrafts: base.hardwareDrafts ?? [],
+    hardwareEvents: base.hardwareEvents ?? [],
+    hardwareAiUsage: base.hardwareAiUsage ?? { date: '', count: 0 },
+    hardwareAiAudit: base.hardwareAiAudit ?? []
+  }
+}
+
 async function openEpicPack(page, packId) {
   await page.getByTestId('tab-epics').click()
   await page.getByTestId(`epic-pack-${packId}`).click()
@@ -1113,6 +1195,65 @@ async function playDemoStage(page, stageId, actions) {
   await closeDemoStage(page)
 }
 
+async function openHardwareWorkshop(page) {
+  await page.getByTestId('tab-epics').click()
+  await page.getByTestId('epic-pack-hardware').click()
+  await page.getByTestId('hardware-workshop').waitFor({ state: 'visible', timeout: 15_000 })
+  await page.waitForTimeout(700)
+}
+
+/** 进入硬件教程：可选中「没有硬件」路线，自动勾选安全确认与家长在场确认 */
+async function openHardwareStage(page, stageId, { noHardware = false } = {}) {
+  const node = page.getByTestId(`stage-${stageId}`)
+  await node.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(400)
+  await node.click()
+  await page.getByTestId('hardware-stage-modal').waitFor({ state: 'visible', timeout: 15_000 })
+  await page.waitForTimeout(900)
+  if (noHardware) {
+    await page.getByRole('button', { name: /没有硬件，做学习演示/ }).click()
+    await page.waitForTimeout(600)
+  }
+  const safety = page.getByTestId('hardware-safety-confirm')
+  if (!(await safety.isChecked())) await safety.check()
+  const parent = page.getByTestId('hardware-parent-confirm')
+  if ((await parent.count()) > 0 && !(await parent.isChecked())) await parent.check()
+  await page.waitForTimeout(500)
+  await page.getByTestId('hardware-start').click()
+  await page.locator('.hw-tutorial-blocks').waitFor({ state: 'visible', timeout: 15_000 })
+  await page.waitForTimeout(900)
+}
+
+/** 教程弹窗自身是滚动容器；直接改 scrollTop，避免平滑滚动在截图节流下不动 */
+async function scrollHardwarePanel(page, delta, wait = 900) {
+  await page
+    .locator('.hw-stage-panel')
+    .evaluate((element, value) => {
+      element.scrollTop = element.scrollTop + value
+    }, delta)
+  await page.waitForTimeout(wait)
+}
+
+async function openHardwareFold(page, text) {
+  const summary = page
+    .locator('.hw-tutorial-blocks details summary')
+    .filter({ hasText: text })
+    .first()
+  await summary.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(400)
+  await summary.click()
+  await page.waitForTimeout(800)
+}
+
+async function closeHardwareStage(page) {
+  await page.getByLabel('退出硬件教程').click().catch(() => undefined)
+  await page
+    .getByTestId('hardware-stage-modal')
+    .waitFor({ state: 'detached', timeout: 10_000 })
+    .catch(() => undefined)
+  await page.waitForTimeout(600)
+}
+
 async function mainEpic() {
   if (!existsSync(join(ROOT, 'out', 'main', 'index.js'))) {
     throw new Error('缺少 out/main/index.js，请先执行 npm run build')
@@ -1134,7 +1275,9 @@ async function mainEpic() {
   let app = null
   try {
     const art = await prepareArtworkAssets(userDataDir)
-    const seed = await buildEpicSeedData(await buildSeedData(art.size, art.artSize))
+    const seed = await buildHardwareSeed(
+      await buildEpicSeedData(await buildSeedData(art.size, art.artSize))
+    )
     await writeFile(join(userDataDir, 'data.json'), JSON.stringify(seed), 'utf8')
 
     app = await _electron.launch({
@@ -1396,6 +1539,121 @@ async function mainEpic() {
     })
     await recordScene('epic-python-project', async () => {
       await pythonStageDemo('py_project_1')
+    })
+
+    // 智能硬件：工坊地图 → 小夜灯接线与固件 → 无硬件图纸路线 → AI 白名单 → B 轨道 → 融合章
+    const prepareHardware = async () => {
+      await openHardwareWorkshop(page)
+      await page.evaluate(() => window.scrollTo({ top: 0 }))
+      await page.waitForTimeout(600)
+    }
+
+    await prepareHardware()
+    await recordScene('epic-hardware-open', async () => {
+      await page.waitForTimeout(1400)
+      await page.evaluate(() => window.scrollBy({ top: 560, behavior: 'smooth' }))
+      await page.waitForTimeout(1500)
+      await page.evaluate(() => window.scrollBy({ top: 520, behavior: 'smooth' }))
+      await page.waitForTimeout(1500)
+      await page.evaluate(() => window.scrollBy({ top: 560, behavior: 'smooth' }))
+      await page.waitForTimeout(1700)
+    })
+
+    await prepareHardware()
+    await recordScene('epic-hardware-light', async () => {
+      await page.waitForTimeout(1000)
+      await openHardwareStage(page, 'hw_light_1')
+      await openHardwareFold(page, '接线')
+      await page.waitForTimeout(500)
+      for (let index = 0; index < 2; index += 1) {
+        await page.getByRole('button', { name: '放大接线图' }).click()
+        await page.waitForTimeout(350)
+      }
+      await page
+        .locator('.hw-stage-panel')
+        .evaluate((element) => {
+          element.scrollTop = element.scrollTop + 320
+        })
+      await page.waitForTimeout(1600)
+      for (const index of [1, 2, 3]) {
+        const step = page.getByTestId(`hardware-step-${index}`)
+        await step.scrollIntoViewIfNeeded()
+        await page.waitForTimeout(200)
+        await step.check()
+        await page.waitForTimeout(500)
+      }
+      await openHardwareFold(page, '完整代码')
+      await page.getByTestId('hardware-code').scrollIntoViewIfNeeded()
+      await page.waitForTimeout(1500)
+      await closeHardwareStage(page)
+    })
+
+    await prepareHardware()
+    await recordScene('epic-hardware-nohardware', async () => {
+      await openHardwareStage(page, 'hw_sense_3', { noHardware: true })
+      await page.getByTestId('hardware-no-hardware').scrollIntoViewIfNeeded()
+      await page.waitForTimeout(1400)
+      await openHardwareFold(page, '现象与排查')
+      const hint = page.getByRole('button', { name: /看一条提示/ })
+      await hint.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(300)
+      await hint.click()
+      await page.waitForTimeout(1400)
+      await page.locator('.hw-evidence').scrollIntoViewIfNeeded()
+      await page.waitForTimeout(1200)
+      await page.locator('.hw-submit-bar').scrollIntoViewIfNeeded()
+      await page.waitForTimeout(1800)
+      await closeHardwareStage(page)
+    })
+
+    await prepareHardware()
+    await recordScene('epic-hardware-ai', async () => {
+      await openHardwareStage(page, 'hw_ai_1')
+      const card = page.locator('.hw-ai-card')
+      await card.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(1200)
+      await card.locator('textarea').fill('把床头台灯调成暖光，亮度调到一半，不要刺眼')
+      await page.waitForTimeout(900)
+      await card.getByRole('button', { name: '生成建议卡' }).click()
+      await page.waitForTimeout(2600)
+      await scrollHardwarePanel(page, 300, 1800)
+      await closeHardwareStage(page)
+    })
+
+    await prepareHardware()
+    await recordScene('epic-hardware-oshw', async () => {
+      await openHardwareStage(page, 'hw_oshw_1')
+      await openHardwareFold(page, '开源工程')
+      await page.locator('.hw-oshw-panel').scrollIntoViewIfNeeded()
+      await page.waitForTimeout(1400)
+      const checklist = page.locator('.hw-publish-checklist input')
+      for (let index = 0; index < 4; index += 1) {
+        const box = checklist.nth(index)
+        await box.scrollIntoViewIfNeeded()
+        await page.waitForTimeout(300)
+        await box.check()
+        await page.waitForTimeout(450)
+      }
+      await page.waitForTimeout(1500)
+      await closeHardwareStage(page)
+    })
+
+    await prepareHardware()
+    await recordScene('epic-hardware-fusion', async () => {
+      await openHardwareStage(page, 'hw_fusion_1')
+      await openHardwareFold(page, '要做的东西')
+      await page.waitForTimeout(1300)
+      for (const index of [1, 3]) {
+        const step = page.getByTestId(`hardware-step-${index}`)
+        await step.scrollIntoViewIfNeeded()
+        await page.waitForTimeout(300)
+        await step.check()
+        await page.waitForTimeout(700)
+      }
+      await openHardwareFold(page, '代码解释')
+      await page.locator('.hw-code-explain').scrollIntoViewIfNeeded()
+      await page.waitForTimeout(2000)
+      await closeHardwareStage(page)
     })
   } finally {
     if (app) await app.close().catch(() => undefined)

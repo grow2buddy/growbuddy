@@ -32,7 +32,7 @@ export async function requestStudyHomeworkReview(
   data: AppData,
   target: string | StudyHomework,
   saveInsight: (insight: Insight) => void,
-  options?: { refresh?: boolean }
+  options?: { refresh?: boolean; fallbackToText?: boolean }
 ): Promise<StudyReviewResponse> {
   const homework =
     typeof target === 'string'
@@ -53,7 +53,9 @@ export async function requestStudyHomeworkReview(
 
   let images = homework.completedImages?.length
     ? homework.completedImages
-    : homework.assignedImages ?? []
+    : homework.assignedImages?.length
+      ? homework.assignedImages
+      : homework.teacherImages ?? []
   if (images.length > 0 && api.aiListProviders) {
     try {
       const providers = await api.aiListProviders()
@@ -65,17 +67,24 @@ export async function requestStudyHomeworkReview(
     }
   }
   if (images.length > 0 && !data.settings.assistant.allowImageToCloud) {
-    return { ok: false, error: '请先在小芽助手 → 模型 → 隐私设置中开启「图片上送」' }
+    // 自动点评不打断记录流程：未开启图片上送时退化为纯文字点评
+    if (!options?.fallbackToText) {
+      return { ok: false, error: '请先在小芽助手 → 模型 → 隐私设置中开启「图片上送」' }
+    }
+    images = []
   }
 
   const profile = buildChildProfileContext(data, homework.childId, homework.subject)
+  const teacherLine = homework.teacherNote
+    ? `${homework.teacherNote}${homework.teacherGrade ? `（等级：${homework.teacherGrade}）` : ''}`
+    : ''
   const messages = buildStudyHomeworkReviewMessages({
     childContext: profile.text,
     stage: stageLabelOf(homework.stage),
     subject: homework.subject,
     title: homework.title,
     content: homework.content,
-    note: homework.completedNote,
+    note: [homework.completedNote, teacherLine].filter(Boolean).join('\n老师批语：'),
     knowledgePoints: homework.knowledgePoints,
     hasImages: images.length > 0
   })

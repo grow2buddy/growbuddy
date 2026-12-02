@@ -89,7 +89,14 @@
 
 ## 演示视频
 
-暂无硬件史诗的演示视频。后续可用 `npm run demo:epic` 生成经典关卡录屏到 `docs/assets/demo/`，再补到本节。
+以下 6 段演示覆盖工坊地图与 5 个代表性场景，点击画面可打开 MP4。`npm run demo:hardware` 可只重录这 6 段（其余史诗用 `npm run demo:epic`）。
+
+| 演示 | 演示 | 演示 |
+| --- | --- | --- |
+| [![开营与工坊地图](assets/demo/epic-hardware-open.gif)](assets/demo/epic-hardware-open.mp4) | [![小夜灯接线与离线固件](assets/demo/epic-hardware-light.gif)](assets/demo/epic-hardware-light.mp4) | [![没有硬件：图纸作品路线](assets/demo/epic-hardware-nohardware.gif)](assets/demo/epic-hardware-nohardware.mp4) |
+| [![A01 建议卡与家长确认](assets/demo/epic-hardware-ai.gif)](assets/demo/epic-hardware-ai.mp4) | [![B01 开源工程与发布检查](assets/demo/epic-hardware-oshw.gif)](assets/demo/epic-hardware-oshw.mp4) | [![融合章：家庭物联网地图](assets/demo/epic-hardware-fusion.gif)](assets/demo/epic-hardware-fusion.mp4) |
+
+以上均为桌面端界面录屏，用于展示章节地图、SVG 接线图、离线固件、证据门槛、AI 白名单与家长确认、B 轨道导出与发布检查；**未连接真实器件，不含实机接线、烧录或传感器读数画面**，演示中的进度为本地演示数据。
 
 ## 搭建方式与“没有硬件”路径
 

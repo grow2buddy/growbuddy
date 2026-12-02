@@ -4,14 +4,14 @@
   "private": true,
   "type": "module",
   "description": "GrowBuddy 云端纯中继服务：只保存账号与设备，业务数据不落盘",
-  "main": "dist/index.js",
+  "main": "dist/server/src/index.js",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js",
+    "start": "node dist/server/src/index.js",
     "test": "vitest run",
     "loadtest": "tsx test/loadtest.ts",
     "admin:create": "tsx scripts/admin-create.ts"

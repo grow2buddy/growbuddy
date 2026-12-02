@@ -46,7 +46,7 @@
 
 1. 准备域名（例如 `sync.example.com`）并把 A 记录指向 VPS。
 2. 安装 Docker 与 Docker Compose。
-3. 上传 `server/` 目录，复制环境变量：
+3. 上传 `server/` 与仓库共享的 `src/shared/`（构建上下文为仓库根，两者都需要；打包命令见 [部署指南](../server/DEPLOY.md) 第 5 节），复制环境变量：
 
    ```bash
    cp .env.example .env
