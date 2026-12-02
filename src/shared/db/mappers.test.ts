@@ -170,6 +170,11 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'work',
     'tell'
   ],
+  hardwareEvents: ['id', 'deviceId', 'type', 'at', 'payload'],
+  hardwareDrafts: [
+    'id', 'childId', 'epicId', 'stageId', 'assist', 'mode', 'completedSteps',
+    'hintsUsed', 'attempts', 'safetyConfirmed', 'parentConfirmed', 'note', 'metrics', 'updatedAt'
+  ],
   memories: [
     'id',
     'childId',
@@ -512,6 +517,29 @@ const fullEntities: Record<string, Record<string, unknown>> = {
       images: [{ path: 'works/epic.png', width: 400, height: 300, size: 2048, mime: 'image/png' }]
     },
     tell: { requestedAt: '2026-01-06T12:05:00.000Z', confirmedAt: '2026-01-06T18:00:00.000Z' }
+  },
+  hardwareEvents: {
+    id: 'hwe1',
+    deviceId: 'esp32-1',
+    type: 'climate',
+    at: '2026-01-06T12:00:00.000Z',
+    payload: { temperature: 23.5, humidity: 48 }
+  },
+  hardwareDrafts: {
+    id: 'hwd1',
+    childId: 'c1',
+    epicId: 'hardware',
+    stageId: 'hw_light_1',
+    assist: 'hint',
+    mode: 'build',
+    completedSteps: [0, 1],
+    hintsUsed: 1,
+    attempts: 1,
+    safetyConfirmed: true,
+    parentConfirmed: false,
+    note: '已经接好 LED',
+    metrics: [{ label: '亮度', value: 0.5 }],
+    updatedAt: '2026-01-06T12:00:00.000Z'
   },
   memories: {
     id: 'mem1',

@@ -383,6 +383,587 @@ body::after {
   margin: -1.2vmin 0 1.4vmin;
 }
 
+/* 顶部三枚小指标，给标题行补一点信息量 */
+.today-glance {
+  display: flex;
+  align-items: center;
+  gap: .8vmin;
+  align-self: flex-end;
+  flex: 0 0 auto;
+}
+
+.today-glance span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .45vmin;
+  padding: .85vmin 1.3vmin;
+  border-radius: 1.6vmin;
+  background: rgba(255, 255, 255, .78);
+  border: .1vmin solid #f3e3d0;
+  color: #967a60;
+  font-size: 1.15vmin;
+  white-space: nowrap;
+}
+
+.today-glance b {
+  color: #b45309;
+  font-size: 2vmin;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 今日页：左边家庭概览，右边孩子卡片 */
+.today-body {
+  display: flex;
+  gap: 1.6vmin;
+  flex: 1;
+  min-height: 0;
+}
+
+.today-body .child-grid {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+}
+
+.today-body[data-count='1'] .child-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.today-body[data-count='2'] .child-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.today-body[data-count='3'] .child-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.3vmin;
+}
+
+.family-rail {
+  width: 29.4vmin;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1vmin;
+  min-height: 0;
+}
+
+.rail-card {
+  position: relative;
+  min-height: 0;
+  padding: 1.4vmin 1.5vmin;
+  border-radius: 2.5vmin;
+  border: .12vmin solid rgba(255, 255, 255, .85);
+  background:
+    radial-gradient(80% 70% at 100% 0%, rgba(253, 186, 116, .18), transparent 68%),
+    linear-gradient(180deg, rgba(255, 255, 255, .95), rgba(255, 249, 241, .92));
+  box-shadow: 0 1.6vmin 3.8vmin rgba(120, 80, 40, .1);
+}
+
+.rail-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .8vmin;
+  margin-bottom: 1vmin;
+}
+
+.rail-card-head span {
+  color: #5d422e;
+  font-size: 1.55vmin;
+  font-weight: 800;
+  letter-spacing: .05vmin;
+}
+
+.rail-card-head em {
+  color: #a18974;
+  font-size: 1.08vmin;
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.family-summary {
+  flex: 0 0 auto;
+}
+
+.family-score {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1vmin;
+}
+
+.family-score > strong {
+  color: #b45309;
+  font-size: 6.6vmin;
+  line-height: .86;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.1vmin;
+}
+
+.family-score > strong em {
+  color: #d08a4b;
+  font-size: 2.4vmin;
+  font-style: normal;
+  margin-left: .2vmin;
+}
+
+.family-score-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: .15vmin;
+  padding-bottom: .2vmin;
+}
+
+.family-score-side b {
+  color: #6b3c1e;
+  font-size: 2.2vmin;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.family-score-side span {
+  color: #a18974;
+  font-size: 1.05vmin;
+}
+
+.family-score-side em {
+  margin-top: .55vmin;
+  padding: .35vmin .8vmin;
+  border-radius: 1vmin;
+  background: #fff3e0;
+  color: #b45309;
+  font-size: 1.05vmin;
+  font-style: normal;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.family-score-side em.is-done {
+  background: #e8fbe9;
+  color: #15803d;
+}
+
+.family-bar {
+  height: 1vmin;
+  margin-top: 1.15vmin;
+  border-radius: 1vmin;
+  background: #f5e6d2;
+  overflow: hidden;
+}
+
+.family-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #fb923c, #fbbf24);
+  transition: width .5s ease;
+}
+
+.family-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .55vmin;
+  margin-top: 1.1vmin;
+}
+
+.family-kpis > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: .75vmin .2vmin .65vmin;
+  border-radius: 1.15vmin;
+  background: rgba(255, 255, 255, .8);
+  border: .1vmin solid #f7e9d9;
+}
+
+.family-kpis b {
+  color: #6b3c1e;
+  font-size: 2vmin;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.family-kpis span {
+  margin-top: .3vmin;
+  color: #a18974;
+  font-size: .98vmin;
+  white-space: nowrap;
+}
+
+.family-star {
+  display: flex;
+  align-items: center;
+  gap: .8vmin;
+  margin-top: 1.1vmin;
+  padding: .7vmin .85vmin;
+  border-radius: 1.35vmin;
+  background: linear-gradient(120deg, #fff7e8, #fffdf6);
+  border: .1vmin solid #f8e3c2;
+}
+
+.family-star-avatar {
+  width: 3vmin;
+  height: 3vmin;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: .95vmin;
+  background: #ffe8c7;
+  font-size: 1.85vmin;
+  flex: 0 0 auto;
+}
+
+.family-star-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.family-star-copy em {
+  color: #b45309;
+  font-size: .92vmin;
+  font-style: normal;
+  letter-spacing: .1vmin;
+}
+
+.family-star-copy b {
+  color: #5d422e;
+  font-size: 1.35vmin;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.family-star-value {
+  color: #a18974;
+  font-size: 1.05vmin;
+  flex: 0 0 auto;
+}
+
+.family-star-value b {
+  color: #b45309;
+  font-size: 1.7vmin;
+  font-variant-numeric: tabular-nums;
+}
+
+.family-trend {
+  flex: 0 0 auto;
+}
+
+/* 7 天柱状趋势 */
+.trend-bars {
+  display: flex;
+  align-items: stretch;
+  gap: .6vmin;
+  height: 7.4vmin;
+}
+
+.trend-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.trend-count {
+  height: 1.7vmin;
+  color: #b28c6e;
+  font-size: 1.05vmin;
+  line-height: 1.7vmin;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-track {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: flex-end;
+  border-radius: .7vmin;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .4), #f8ecdd);
+  overflow: hidden;
+}
+
+.trend-track i {
+  display: block;
+  width: 100%;
+  border-radius: .7vmin;
+  background: linear-gradient(180deg, #fdba74, #fb923c);
+  transition: height .5s ease;
+}
+
+.trend-col.is-today .trend-track {
+  background: linear-gradient(180deg, #fff4e6, #ffe4c4);
+  box-shadow: inset 0 0 0 .12vmin rgba(249, 115, 22, .25);
+}
+
+.trend-col.is-today .trend-track i {
+  background: linear-gradient(180deg, #fb923c, #ea580c);
+}
+
+.trend-label {
+  height: 1.9vmin;
+  color: #a18974;
+  font-size: 1.02vmin;
+  line-height: 1.9vmin;
+}
+
+.trend-col.is-today .trend-label {
+  color: #b45309;
+  font-weight: 800;
+}
+
+/* 孩子卡内嵌的迷你趋势 */
+.card-trend {
+  display: flex;
+  align-items: center;
+  gap: 1vmin;
+  margin-bottom: .55vmin;
+}
+
+.card-trend-label {
+  flex: 0 0 auto;
+  color: #a18974;
+  font-size: 1.02vmin;
+  white-space: nowrap;
+}
+
+.trend-bars.is-compact {
+  flex: 1;
+  height: 2.9vmin;
+  gap: .4vmin;
+}
+
+.is-compact .trend-track {
+  width: .8vmin;
+  flex: 0 0 .8vmin;
+  margin: 0 auto;
+  background: #f8ecdd;
+}
+
+.is-compact .trend-label {
+  height: 1.05vmin;
+  line-height: 1.05vmin;
+  font-size: .72vmin;
+  color: #bda895;
+}
+
+/* 今日看点列表 */
+.family-highlights {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.highlight-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .55vmin;
+}
+
+.highlight-row {
+  display: flex;
+  align-items: center;
+  gap: .7vmin;
+  padding: .48vmin .65vmin;
+  border-radius: 1.1vmin;
+  background: rgba(255, 255, 255, .76);
+  border: .1vmin solid #f6e7d5;
+}
+
+.highlight-emoji {
+  width: 2.7vmin;
+  height: 2.7vmin;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: .85vmin;
+  background: #fff1de;
+  font-size: 1.5vmin;
+  flex: 0 0 auto;
+}
+
+.highlight-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.highlight-copy b {
+  color: #5d422e;
+  font-size: 1.2vmin;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.highlight-copy em {
+  color: #a18974;
+  font-size: .95vmin;
+  font-style: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.highlight-time {
+  flex: 0 0 auto;
+  color: #c0a891;
+  font-size: .92vmin;
+  font-variant-numeric: tabular-nums;
+}
+
+.highlight-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1vmin;
+  color: #bda895;
+  font-size: 1.05vmin;
+  line-height: 1.7;
+  text-align: center;
+}
+
+/* 720p 及更矮的屏幕：左栏只保留三条看点，避免最后一条被裁 */
+@media (max-height: 820px) {
+  .family-rail {
+    gap: .9vmin;
+  }
+
+  .rail-card {
+    padding: 1.15vmin 1.3vmin;
+  }
+
+  .family-score > strong {
+    font-size: 6vmin;
+  }
+
+  .family-kpis {
+    margin-top: .8vmin;
+  }
+
+  .family-star {
+    margin-top: .8vmin;
+  }
+
+  .trend-bars {
+    height: 6.4vmin;
+  }
+}
+
+/* 三个孩子时收紧卡片，保证仍在同一行 */
+.today-body[data-count='3'] .child-card {
+  padding: 1.6vmin 1.4vmin 1.5vmin;
+  border-radius: 2.6vmin;
+}
+
+.today-body[data-count='3'] .avatar-bubble {
+  width: 6.2vmin;
+  height: 6.2vmin;
+  margin-right: 1vmin;
+  font-size: 3.4vmin;
+  border-radius: 2vmin;
+}
+
+.today-body[data-count='3'] .child-name {
+  font-size: 2.45vmin;
+}
+
+.today-body[data-count='3'] .stage-pill,
+.today-body[data-count='3'] .streak-chip {
+  font-size: 1.25vmin;
+}
+
+.today-body[data-count='3'] .card-top-state strong {
+  font-size: 1.95vmin;
+}
+
+.today-body[data-count='3'] .child-card .card-body {
+  gap: 1.2vmin;
+  margin-top: 1.2vmin;
+}
+
+.today-body[data-count='3'] .ring-column {
+  width: 14.4vmin;
+}
+
+.today-body[data-count='3'] .ring-wrap {
+  width: 13.2vmin;
+  height: 13.2vmin;
+}
+
+.today-body[data-count='3'] .ring-number {
+  font-size: 3.7vmin;
+}
+
+.today-body[data-count='3'] .ring-label {
+  font-size: 1.15vmin;
+}
+
+.today-body[data-count='3'] .ring-stats {
+  gap: .4vmin;
+  margin-top: .8vmin;
+}
+
+.today-body[data-count='3'] .ring-stats b {
+  font-size: 1.6vmin;
+}
+
+.today-body[data-count='3'] .ring-stats span {
+  font-size: .9vmin;
+}
+
+.today-body[data-count='3'] .task-head span {
+  font-size: 1.35vmin;
+}
+
+.today-body[data-count='3'] .task-head em {
+  display: none;
+}
+
+.today-body[data-count='3'] .task-item {
+  padding: .45vmin .65vmin;
+  font-size: 1.5vmin;
+}
+
+.today-body[data-count='3'] .task-emoji {
+  font-size: 1.65vmin;
+  margin-right: .6vmin;
+}
+
+.today-body[data-count='3'] .task-check {
+  width: 1.85vmin;
+  height: 1.85vmin;
+}
+
+.today-body[data-count='3'] .award-chip {
+  padding: .28vmin .65vmin;
+  font-size: 1.15vmin;
+}
+
+.today-body[data-count='3'] .goal-head {
+  font-size: 1.2vmin;
+}
+
+.today-body[data-count='3'] .stat-line {
+  font-size: 1.12vmin;
+}
+
+.today-body[data-count='3'] .card-trend-label {
+  display: none;
+}
+
+
 .child-grid {
   grid-template-columns: repeat(auto-fit, minmax(49vmin, 1fr));
   gap: 2vmin;
@@ -753,6 +1334,7 @@ body::after {
 }
 
 .stats-row {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 1.2vmin;
   margin-bottom: 2vmin;
 }
@@ -1302,7 +1884,8 @@ body::after {
 .gallery-summary {
   display: flex;
   align-items: center;
-  gap: 1.4vmin;
+  flex-wrap: wrap;
+  gap: .8vmin 1vmin;
   color: #8a6a50;
   font-size: 1.2vmin;
 }

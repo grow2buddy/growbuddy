@@ -41,6 +41,7 @@ import type {
   WeatherResult
 } from '../shared/types'
 import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from '../shared/sync/types'
+import type { HardwareBridgeState, HardwareEvent } from '../shared/hardware'
 
 const api: BabyAPI = {
   reportError: (report: RendererErrorReport) => ipcRenderer.send('app:report-error', report),
@@ -281,6 +282,31 @@ const api: BabyAPI = {
     }>,
   aiChat: (input: AiChatRequest) =>
     ipcRenderer.invoke('ai:chat', input) as Promise<AiChatResult>,
+  hardwareAi: (input) => ipcRenderer.invoke('hardware:ai', input),
+  hardwareBridgeGetState: () =>
+    ipcRenderer.invoke('hardware:bridge-state') as Promise<HardwareBridgeState>,
+  hardwareBridgeSetEnabled: (enabled: boolean) =>
+    ipcRenderer.invoke('hardware:bridge-set-enabled', enabled) as Promise<HardwareBridgeState>,
+  hardwareBridgePair: () =>
+    ipcRenderer.invoke('hardware:bridge-pair') as Promise<HardwareBridgeState>,
+  hardwareBridgeCancelPair: () =>
+    ipcRenderer.invoke('hardware:bridge-cancel-pair') as Promise<HardwareBridgeState>,
+  hardwareBridgeSetDeviceEnabled: (id: string, enabled: boolean) =>
+    ipcRenderer.invoke('hardware:device-set-enabled', id, enabled) as Promise<HardwareBridgeState>,
+  hardwareBridgeDeleteDevice: (id: string) =>
+    ipcRenderer.invoke('hardware:device-delete', id) as Promise<HardwareBridgeState>,
+  hardwareBridgeDevices: () => ipcRenderer.invoke('hardware:devices'),
+  hardwareDeviceAction: (input) => ipcRenderer.invoke('hardware:device-action', input),
+  onHardwareEvent: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, event: HardwareEvent) => callback(event)
+    ipcRenderer.on('hardware:event', listener)
+    return () => ipcRenderer.removeListener('hardware:event', listener)
+  },
+  onHardwareBridgeState: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: HardwareBridgeState) => callback(state)
+    ipcRenderer.on('hardware:state', listener)
+    return () => ipcRenderer.removeListener('hardware:state', listener)
+  },
   aiTokenUsage: (since?: string) =>
     ipcRenderer.invoke('ai:token-usage', since) as Promise<TokenUsageRecord[]>,
   assistantNotify: (input) => ipcRenderer.send('assistant:notify', input),

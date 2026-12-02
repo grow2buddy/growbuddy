@@ -127,6 +127,42 @@ export async function turnOnTv(did: string): Promise<void> {
   await tvPowerAction(did, 2, '还没有选择要打开的电视')
 }
 
+/** 只读 miot 属性；参数在进入签名与网络请求前做严格白名单校验。 */
+export async function getDeviceProps(
+  did: string,
+  props: { siid: number; piid: number }[]
+): Promise<{ siid: number; piid: number; value: unknown; code: number }[]> {
+  if (typeof did !== 'string' || !/^[A-Za-z0-9_.:-]{1,100}$/.test(did)) {
+    throw new Error('米家设备 did 不正确')
+  }
+  if (!Array.isArray(props) || props.length < 1 || props.length > 20) {
+    throw new Error('米家属性数量必须为 1 到 20 个')
+  }
+  const seen = new Set<string>()
+  for (const prop of props) {
+    if (!prop || typeof prop !== 'object' || Array.isArray(prop) ||
+        Object.keys(prop).length !== 2 || !Object.hasOwn(prop, 'siid') || !Object.hasOwn(prop, 'piid') ||
+        !Number.isInteger(prop.siid) || prop.siid < 1 || prop.siid > 65535 ||
+        !Number.isInteger(prop.piid) || prop.piid < 1 || prop.piid > 65535) {
+      throw new Error('米家属性参数不正确')
+    }
+    const key = `${prop.siid}:${prop.piid}`
+    if (seen.has(key)) throw new Error('米家属性不能重复')
+    seen.add(key)
+  }
+  const result = await iotRequest('/miotspec/prop/get', {
+    params: props.map(({ siid, piid }) => ({ did, siid, piid }))
+  })
+  if (!Array.isArray(result) || result.length !== props.length) throw new Error('米家属性返回格式异常')
+  return result.map((item) => {
+    if (!item || typeof item !== 'object' || !Number.isInteger(item.siid) ||
+        !Number.isInteger(item.piid) || typeof item.code !== 'number') {
+      throw new Error('米家属性返回格式异常')
+    }
+    return { siid: item.siid, piid: item.piid, value: item.value, code: item.code }
+  })
+}
+
 async function tvPowerAction(did: string, aiid: number, missing: string): Promise<void> {
   if (!did) throw new Error(missing)
   // 注意：action 接口的 params 是单个对象（prop/get、prop/set 才是数组）

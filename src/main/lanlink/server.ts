@@ -11,7 +11,9 @@ const OP_KINDS = new Set<MobileOp['kind']>([
   'checkin.create',
   'checkin.delete',
   'ledger.create',
-  'ledger.delete'
+  'ledger.delete',
+  'study.homework.upsert',
+  'study.knowledge.review'
 ])
 
 const MAX_OPS_BODY = 256 * 1024

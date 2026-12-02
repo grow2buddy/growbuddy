@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import type { TvBoardChild, TvBoardTimer } from '@shared/tv'
+import type { TvBoardChild, TvBoardFamily, TvBoardHighlight, TvBoardTimer, TvTrendDay } from '@shared/tv'
 import { fetchBoard } from '../api'
 import { ProgressRing } from '../components/ProgressRing'
 import { usePolling, useTick } from '../usePolling'
@@ -27,6 +27,130 @@ function remainingLabel(timer: TvBoardTimer, now: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`
 }
 
+function TrendBars({ trend, compact = false }: { trend: TvTrendDay[]; compact?: boolean }) {
+  const max = Math.max(1, ...trend.map((day) => day.count))
+  return (
+    <div className={`trend-bars${compact ? ' is-compact' : ''}`}>
+      {trend.map((day) => (
+        <div className={`trend-col${day.isToday ? ' is-today' : ''}`} key={day.date}>
+          {compact ? null : <span className="trend-count">{day.count}</span>}
+          <div className="trend-track">
+            <i style={{ height: `${Math.max(6, (day.count / max) * 100)}%` }} />
+          </div>
+          <span className="trend-label">{day.label}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function FamilyRail({
+  family,
+  highlights,
+  childrenCount
+}: {
+  family: TvBoardFamily
+  highlights: TvBoardHighlight[]
+  childrenCount: number
+}) {
+  const left = Math.max(0, family.total - family.done)
+  return (
+    <aside className="family-rail">
+      <section className="rail-card family-summary">
+        <div className="rail-card-head">
+          <span>全家今日</span>
+          <em>{childrenCount} 位宝贝</em>
+        </div>
+        <div className="family-score">
+          <strong>
+            {family.percent}
+            <em>%</em>
+          </strong>
+          <div className="family-score-side">
+            <b>
+              {family.done}/{family.total}
+            </b>
+            <span>项已完成</span>
+            <em className={left === 0 && family.total > 0 ? 'is-done' : ''}>
+              {family.total === 0
+                ? '还没有打卡项目'
+                : left === 0
+                  ? '今天全部完成'
+                  : `还剩 ${left} 项`}
+            </em>
+          </div>
+        </div>
+        <div className="family-bar">
+          <i style={{ width: `${family.percent}%` }} />
+        </div>
+        <div className="family-kpis">
+          <div>
+            <b>{family.weekCheckins}</b>
+            <span>本周打卡</span>
+          </div>
+          <div>
+            <b>{family.badgesToday}</b>
+            <span>今日勋章</span>
+          </div>
+          <div>
+            <b>{family.longestStreak}</b>
+            <span>最长连续</span>
+          </div>
+          <div>
+            <b>{family.workCount}</b>
+            <span>作品总数</span>
+          </div>
+        </div>
+        {family.topChildName ? (
+          <div className="family-star">
+            <span className="family-star-avatar">{family.topChildAvatar || '🌟'}</span>
+            <span className="family-star-copy">
+              <em>本周之星</em>
+              <b>{family.topChildName}</b>
+            </span>
+            <span className="family-star-value">
+              <b>{family.topChildCount}</b> 次
+            </span>
+          </div>
+        ) : null}
+      </section>
+
+      <section className="rail-card family-trend">
+        <div className="rail-card-head">
+          <span>近 7 天打卡</span>
+          <em>
+            共 {family.trend.reduce((sum, day) => sum + day.count, 0)} 次 · 今天 {family.todayCheckins} 次
+          </em>
+        </div>
+        <TrendBars trend={family.trend} />
+      </section>
+
+      <section className="rail-card family-highlights">
+        <div className="rail-card-head">
+          <span>今日看点</span>
+          <em>{family.allDoneChildren > 0 ? `${family.allDoneChildren} 位全勤` : '家里的小动静'}</em>
+        </div>
+        {highlights.length === 0 ? (
+          <div className="highlight-empty">刚刚的打卡、勋章和作品，会在这里滚动播放。</div>
+        ) : (
+          <div className="highlight-list">
+            {highlights.map((item) => (
+              <div className="highlight-row" key={`${item.at}-${item.title}`}>
+                <span className="highlight-emoji">{item.emoji}</span>
+                <span className="highlight-copy">
+                  <b>{item.title}</b>
+                  <em>{item.detail}</em>
+                </span>
+                <span className="highlight-time">{item.timeLabel.replace(/^今天\s*/, '')}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </aside>
+  )
+}
+
 function ChildCard({ child }: { child: TvBoardChild }) {
   const accent = child.color || '#F97316'
   const style = {
@@ -36,6 +160,7 @@ function ChildCard({ child }: { child: TvBoardChild }) {
   const visibleTasks = child.items.slice(0, 6)
   const hiddenCount = Math.max(0, child.items.length - visibleTasks.length)
   const allDone = child.total > 0 && child.done >= child.total
+  const trend = child.trend ?? []
 
   return (
     <article className={`child-card${allDone ? ' is-all-done' : ''}`} style={style}>
@@ -103,11 +228,17 @@ function ChildCard({ child }: { child: TvBoardChild }) {
       </div>
       <div className="card-foot">
         <div className="stat-line">
-          <span>本周 {child.weekCount} 次</span>
+          <span>今日 {child.todayCount ?? 0} 次</span>
+          {child.firstCheckinLabel ? (
+            <>
+              <span className="stat-dot" />
+              <span>最早 {child.firstCheckinLabel}</span>
+            </>
+          ) : null}
           {child.lastCheckinLabel ? (
             <>
               <span className="stat-dot" />
-              <span>最近打卡 {child.lastCheckinLabel}</span>
+              <span>最近 {child.lastCheckinLabel}</span>
             </>
           ) : (
             <>
@@ -115,7 +246,19 @@ function ChildCard({ child }: { child: TvBoardChild }) {
               <span>今天还没有打卡</span>
             </>
           )}
+          {child.badgeTotal ? (
+            <>
+              <span className="stat-dot" />
+              <span>累计 {child.badgeTotal} 枚勋章</span>
+            </>
+          ) : null}
         </div>
+        {trend.length > 0 ? (
+          <div className="card-trend">
+            <span className="card-trend-label">近 7 天</span>
+            <TrendBars trend={trend} compact />
+          </div>
+        ) : null}
         {child.awards.length > 0 ? (
           <div className="award-row">
             {child.awards.slice(0, 4).map((award, index) => (
@@ -170,10 +313,6 @@ export function TodayScreen() {
     const endsAt = Date.parse(timer.endsAt)
     return !Number.isFinite(endsAt) || endsAt > tick
   })
-  const familyDone = data.children.reduce((sum, child) => sum + child.done, 0)
-  const familyTotal = data.children.reduce((sum, child) => sum + child.total, 0)
-  const familyPercent = familyTotal > 0 ? Math.round((familyDone / familyTotal) * 100) : 0
-  const familyAllDone = familyTotal > 0 && familyDone >= familyTotal
   const extraChildren = Math.max(0, data.totalChildren - data.children.length)
 
   return (
@@ -187,25 +326,17 @@ export function TodayScreen() {
             {extraChildren > 0 ? ` · 另有 ${extraChildren} 位宝贝` : ''}
           </div>
         </div>
-        {data.children.length > 0 ? (
-          <div className="today-overview">
-            <div className="today-overview-head">
-              <span>全家完成度</span>
-              <strong>
-                {familyDone}
-                <em>/{familyTotal}</em>
-              </strong>
-            </div>
-            <div className="today-overview-bar">
-              <i style={{ width: `${familyPercent}%` }} />
-            </div>
-            <div className="today-overview-foot">
-              <span>{data.children.length} 位宝贝</span>
-              <span>{timers.length > 0 ? `${timers.length} 个计时进行中` : '没有进行中的计时'}</span>
-              <em className={familyAllDone ? 'is-done' : ''}>
-                {familyAllDone ? '今天全部完成' : `还剩 ${familyTotal - familyDone} 项`}
-              </em>
-            </div>
+        {data.family.total > 0 ? (
+          <div className="today-glance">
+            <span>
+              <b>{data.family.weekCheckins}</b> 次本周打卡
+            </span>
+            <span>
+              <b>{data.family.workCount}</b> 件作品
+            </span>
+            <span>
+              <b>{data.family.recordingCount}</b> 段录屏
+            </span>
           </div>
         ) : null}
       </div>
@@ -217,10 +348,17 @@ export function TodayScreen() {
           <div className="empty-text">在电脑上添加孩子和打卡任务后，这里会自动出现今日看板。</div>
         </div>
       ) : (
-        <div className="child-grid">
-          {data.children.map((child, index) => (
-            <ChildCard child={child} key={child.id ?? `${child.name}-${index}`} />
-          ))}
+        <div className="today-body" data-count={data.children.length}>
+          <FamilyRail
+            family={data.family}
+            highlights={data.highlights}
+            childrenCount={data.children.length}
+          />
+          <div className="child-grid">
+            {data.children.map((child, index) => (
+              <ChildCard child={child} key={child.id ?? `${child.name}-${index}`} />
+            ))}
+          </div>
         </div>
       )}
       {timers.length > 0 ? (

@@ -12,6 +12,13 @@ import type {
 } from '@shared/epic'
 import { balanceOf } from '../badges'
 import { nowISO, todayKey, uid } from '../date'
+import {
+  hardwareAvailability,
+  hardwareChapters,
+  hardwareIndependentCount,
+  hardwareRequiredStageIds,
+  isHardwarePack
+} from '../hardware/progress'
 
 /** 史诗关卡首次通关奖励的勋章数 */
 export const EPIC_STAGE_MEDALS = 1
@@ -30,16 +37,19 @@ export function stageById(pack: EpicPack): Map<string, EpicStage> {
   return new Map(pack.stages.map((stage) => [stage.id, stage]))
 }
 
-/** 只保留当前学段可玩的关卡；主线与支线一起过滤 */
+/** 游戏史诗按学段筛选；实物史诗所有孩子共用同一关卡池 */
 export function stagesForBand(pack: EpicPack, band: ChildStage): EpicStage[] {
+  if (isHardwarePack(pack)) return pack.stages
   return pack.stages.filter((stage) => stage.ageBands.includes(band))
 }
 
 export function chaptersForBand(
   pack: EpicPack,
   band: ChildStage,
-  completed?: Set<string>
+  completed?: Set<string>,
+  records: EpicStageRecord[] = []
 ): EpicChapter[] {
+  if (isHardwarePack(pack)) return hardwareChapters(pack, completed ?? new Set(), records)
   const requiredDone = completed
     ? requiredStageIds(pack, band).filter((id) => completed.has(id)).length
     : 0
@@ -133,8 +143,10 @@ export function epicMedalsEarned(data: AppData, childId: string, epicId: string)
 export function availability(
   pack: EpicPack,
   band: ChildStage,
-  completed: Set<string>
+  completed: Set<string>,
+  records: EpicStageRecord[] = []
 ): Map<string, boolean> {
+  if (isHardwarePack(pack)) return hardwareAvailability(pack, completed, records)
   const map = new Map<string, boolean>()
   const chapters = chaptersForBand(pack, band, completed)
   const byId = stageById(pack)
@@ -177,11 +189,12 @@ export interface ChapterView {
 export function chapterViews(
   pack: EpicPack,
   band: ChildStage,
-  completed: Set<string>
+  completed: Set<string>,
+  records: EpicStageRecord[] = []
 ): ChapterView[] {
   const byId = stageById(pack)
-  const open = availability(pack, band, completed)
-  return chaptersForBand(pack, band, completed).map((chapter) => {
+  const open = availability(pack, band, completed, records)
+  return chaptersForBand(pack, band, completed, records).map((chapter) => {
     const stages = chapter.stageIds
       .map((id) => byId.get(id))
       .filter((stage): stage is EpicStage => Boolean(stage))
@@ -205,6 +218,7 @@ export function chapterDone(chapter: EpicChapter, pack: EpicPack, completed: Set
 }
 
 export function requiredStageIds(pack: EpicPack, band: ChildStage): string[] {
+  if (isHardwarePack(pack)) return hardwareRequiredStageIds(pack)
   return stagesForBand(pack, band)
     .filter((stage) => !stage.optional)
     .map((stage) => stage.id)
@@ -226,7 +240,8 @@ export interface TitleState {
 export function titleStates(
   pack: EpicPack,
   band: ChildStage,
-  completed: Set<string>
+  completed: Set<string>,
+  records: EpicStageRecord[] = []
 ): TitleState[] {
   const byId = stageById(pack)
   const done = epicDone(pack, band, completed)
@@ -243,11 +258,32 @@ export function titleStates(
   return titles.map((title) => {
     const condition = title.condition
     if (condition.type === 'stageCount') {
+      const currentCount = isHardwarePack(pack)
+        ? requiredStageIds(pack, band).filter((id) => completed.has(id)).length
+        : completed.size
       return {
         title,
-        unlocked: completed.size >= condition.value,
-        current: Math.min(completed.size, condition.value),
+        unlocked: currentCount >= condition.value,
+        current: Math.min(currentCount, condition.value),
         target: condition.value
+      }
+    }
+    if (condition.type === 'independentCount') {
+      const current = hardwareIndependentCount(records)
+      return {
+        title,
+        unlocked: current >= condition.value,
+        current: Math.min(current, condition.value),
+        target: condition.value
+      }
+    }
+    if (condition.type === 'stageSet') {
+      const current = condition.stageIds.filter((id) => completed.has(id)).length
+      return {
+        title,
+        unlocked: current === condition.stageIds.length,
+        current,
+        target: condition.stageIds.length
       }
     }
     if (condition.type === 'chapterDone') {
@@ -306,6 +342,8 @@ export interface CompleteStageInput {
   band: ChildStage
   play: EpicPlayResult
   work?: EpicWork
+  assist?: EpicStageRecord['assist']
+  hw?: EpicStageRecord['hw']
   by?: 'child' | 'parent'
   pack: EpicPack
 }
@@ -369,7 +407,7 @@ function syncEnrollment(
       collectibles: []
     }
 
-  const states = titleStates(pack, band, confirmed)
+  const states = titleStates(pack, band, confirmed, records)
   const unlocked = states.filter((state) => state.unlocked).map((state) => state.title)
   const titleIds = new Set([...(enrollment.titles ?? []), ...unlocked.map((title) => title.id)])
   const collectibles = new Set([...(enrollment.collectibles ?? [])])
@@ -431,6 +469,8 @@ export function completeStageInData(
     by: input.by ?? 'child',
     play,
     work,
+    assist: input.assist ?? previous?.assist,
+    hw: input.hw ?? previous?.hw,
     // 重玩已确认的关卡时保留原确认状态，不把已点亮的关卡重新变成待确认
     tell: previous ? previous.tell : input.by === 'parent' ? undefined : { requestedAt: at }
   }
@@ -564,6 +604,9 @@ export function resetEpicInData(
       (item) => !(item.childId === childId && item.epicId === epicId)
     ),
     epicStageRecords: (data.epicStageRecords ?? []).filter(
+      (item) => !(item.childId === childId && item.epicId === epicId)
+    ),
+    hardwareDrafts: (data.hardwareDrafts ?? []).filter(
       (item) => !(item.childId === childId && item.epicId === epicId)
     ),
     awards: (data.awards ?? []).filter(

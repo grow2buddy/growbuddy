@@ -1,6 +1,19 @@
 import type { ChildStage, EpicEnrollment, EpicSettings, EpicStageRecord } from './epic'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from './study'
 import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from './sync/types'
+import type {
+  HardwareAiAudit,
+  HardwareAiResult,
+  HardwareAiUsage,
+  HardwareBridgeState,
+  HardwareDevicePublic,
+  HardwareDeviceActionInput,
+  HardwareActionResult,
+  HardwareDraft,
+  HardwareEvent,
+  HardwareSettings,
+  HardwareTutorial
+} from './hardware'
 
 export type Category = 'reading' | 'sport' | 'habit' | 'chores' | 'talent' | 'create'
 
@@ -1126,6 +1139,8 @@ export interface Settings {
   assistant: AssistantSettings
   /** LLM 网关偏好（API Key 不在这里） */
   ai: AiSettings
+  /** 智能硬件家庭桥、设备与 AI 限额 */
+  hardware: HardwareSettings
 }
 
 export interface AppData {
@@ -1156,6 +1171,14 @@ export interface AppData {
   epicEnrollments?: EpicEnrollment[]
   /** 史诗关卡通关记录，同时承载作品证据 */
   epicStageRecords?: EpicStageRecord[]
+  /** 智能硬件事件，只保留最近 200 条 */
+  hardwareEvents?: HardwareEvent[]
+  /** 教程步骤、协助与提示次数草稿 */
+  hardwareDrafts?: HardwareDraft[]
+  /** 主进程维护的每日硬件 AI 调用计数 */
+  hardwareAiUsage?: HardwareAiUsage
+  /** 硬件 AI 审计，不含提示词与图片 */
+  hardwareAiAudit?: HardwareAiAudit[]
   /** 孩子长期记忆 */
   memories: MemoryItem[]
   /** 家庭任务与智能任务 */
@@ -1456,6 +1479,23 @@ export interface BabyAPI {
   aiDeleteProvider: (id: string) => Promise<boolean>
   aiTestProvider: (id: string) => Promise<{ ok: boolean; error?: string; latencyMs?: number }>
   aiChat: (input: AiChatRequest) => Promise<AiChatResult>
+  /** 硬件 AI 由主进程调用并做白名单校验；设备端不接触 Key */
+  hardwareAi?: (input: {
+    mode: NonNullable<HardwareTutorial['ai']>['mode']
+    input: string
+    imagePath?: string
+  }) => Promise<HardwareAiResult>
+  hardwareBridgeGetState?: () => Promise<HardwareBridgeState>
+  hardwareBridgeSetEnabled?: (enabled: boolean) => Promise<HardwareBridgeState>
+  hardwareBridgePair?: () => Promise<HardwareBridgeState>
+  hardwareBridgeCancelPair?: () => Promise<HardwareBridgeState>
+  hardwareBridgeSetDeviceEnabled?: (id: string, enabled: boolean) => Promise<HardwareBridgeState>
+  hardwareBridgeDeleteDevice?: (id: string) => Promise<HardwareBridgeState>
+  hardwareBridgeDevices?: () => Promise<HardwareDevicePublic[]>
+  /** 家长确认后的固定高层动作；主进程映射到白名单设备路径 */
+  hardwareDeviceAction?: (input: HardwareDeviceActionInput) => Promise<HardwareActionResult>
+  onHardwareEvent?: (callback: (event: HardwareEvent) => void) => () => void
+  onHardwareBridgeState?: (callback: (state: HardwareBridgeState) => void) => () => void
   /** 查询指定时间之后的 Token 用量记录 */
   aiTokenUsage?: (since?: string) => Promise<TokenUsageRecord[]>
   assistantNotify: (input: { title: string; body: string }) => void

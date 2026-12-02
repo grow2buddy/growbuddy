@@ -59,7 +59,9 @@ export default function Celebration() {
         <p>
           {celebration.kind === 'goal'
             ? `完成目标「${celebration.activityName}」`
-            : `完成「${celebration.activityName}」打卡 +1`}
+            : celebration.kind === 'epic'
+              ? `装置完成「${celebration.activityName}」`
+              : `完成「${celebration.activityName}」打卡 +1`}
         </p>
         {celebration.badgeRules.length > 0 && (
           <div className="new-badges">

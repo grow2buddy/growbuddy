@@ -52,6 +52,7 @@ import type {
   EpicPlayResult,
   EpicSettings,
   EpicStage,
+  EpicStageRecord,
   EpicTitle,
   EpicWork
 } from '@shared/epic'
@@ -83,6 +84,12 @@ import { getSpecies, INITIAL_MOOD } from './lib/pets/catalog'
 import { applyCare, applyCheckinGrowth, settlePetMood } from './lib/pets/growth'
 import { mergeHabitTemplate } from './lib/habitTemplate'
 import { normalizePenalty, settleRequiredPenalties } from './lib/penalties'
+import type { HardwareDraft } from '@shared/hardware'
+import {
+  clearHardwareDraftInData,
+  hardwareDraftOf,
+  saveHardwareDraftInData
+} from './lib/hardware/progress'
 import {
   isRewardDayBlocked,
   isRewardSeasonBlocked,
@@ -109,8 +116,8 @@ export interface Celebration {
   activityName: string
   activityEmoji: string
   badgeRules: BadgeRule[]
-  /** goal 表示目标达成，文案会显示“完成目标” */
-  kind?: 'checkin' | 'goal'
+  /** goal 表示目标达成，epic 表示实物装置完成 */
+  kind?: 'checkin' | 'goal' | 'epic'
 }
 
 /** 同一规则可能一次补发多个等级，庆祝与播报只展示一次 */
@@ -387,7 +394,14 @@ interface Actions {
     stage: EpicStage
     play: EpicPlayResult
     work?: EpicWork
+    assist?: EpicStageRecord['assist']
+    hw?: EpicStageRecord['hw']
   }) => { newTitles: EpicTitle[]; epicJustDone: boolean; medals: number; pendingTell: boolean; blocked?: boolean }
+  saveHardwareDraft: (input: {
+    epicId: string
+    stageId: string
+    patch: Partial<Omit<HardwareDraft, 'id' | 'childId' | 'epicId' | 'stageId' | 'updatedAt'>>
+  }) => void
   confirmEpicTelling: (recordId: string) => TvEpicConfirmResult
   resetEpic: (epicId: string, childId?: string) => void
   resetDemo: () => void
@@ -2953,7 +2967,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   const completeEpicStage = useCallback(
-    (input: { pack: EpicPack; stage: EpicStage; play: EpicPlayResult; work?: EpicWork }) => {
+    (input: {
+      pack: EpicPack
+      stage: EpicStage
+      play: EpicPlayResult
+      work?: EpicWork
+      assist?: EpicStageRecord['assist']
+      hw?: EpicStageRecord['hw']
+    }) => {
       const current = dataRef.current
       const childId = current?.activeChildId
       if (!current || !childId) {
@@ -2975,9 +2996,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         band,
         play: input.play,
         work: input.work,
+        assist: input.assist,
+        hw: input.hw,
         pack: input.pack
       })
-      commit(result.data)
+      commit(
+        input.pack.track === 'physical'
+          ? clearHardwareDraftInData(result.data, childId, input.pack.id, input.stage.id)
+          : result.data
+      )
       const medalText = result.medals > 0 ? `获得 ${result.medals} 枚勋章` : ''
       if (result.pendingTell) {
         setToast('已记录这一关，等家人点亮后计入完成并领取勋章')
@@ -2985,11 +3012,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setCelebration({
           activityName: input.pack.title,
           activityEmoji: input.pack.emoji,
-          badgeRules: []
+          badgeRules: [],
+          kind: input.pack.track === 'physical' ? 'epic' : undefined
         })
         setToast(
           `完成《${input.pack.title}》！${medalText ? `${medalText}，` : ''}称号已点亮，去勋章墙看看吧`
         )
+        if (
+          input.pack.track === 'physical' &&
+          input.stage.id === 'hw_fusion_2' &&
+          current.settings.hardware?.allowAnnounce &&
+          current.settings.mi.announceGoal
+        ) {
+          window.babyAPI?.miAnnounce({
+            kind: 'goal',
+            childName: current.children.find((child) => child.id === childId)?.name ?? '宝贝',
+            goalName: '家庭创客发布会',
+            badges: result.newTitles.map((title) => title.name)
+          })
+        }
       } else if (result.newTitles.length > 0) {
         setToast(
           `获得称号：${result.newTitles.map((title) => title.name).join('、')}${
@@ -3009,6 +3050,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit, childActivityBlocked]
   )
 
+  const saveHardwareDraft = useCallback(
+    (input: {
+      epicId: string
+      stageId: string
+      patch: Partial<Omit<HardwareDraft, 'id' | 'childId' | 'epicId' | 'stageId' | 'updatedAt'>>
+    }) => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return
+      const previous = hardwareDraftOf(current, childId, input.epicId, input.stageId)
+      const result = saveHardwareDraftInData(current, {
+        childId,
+        epicId: input.epicId,
+        stageId: input.stageId,
+        ...input.patch,
+        assist: input.patch.assist ?? previous?.assist ?? 'hint'
+      })
+      commit(result.data)
+    },
+    [commit]
+  )
+
   const confirmEpicTelling = useCallback(
     (recordId: string): TvEpicConfirmResult => {
       const current = dataRef.current
@@ -3020,13 +3083,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!result) return { ok: false, error: '这一关已经点亮或不存在' }
       commit(result.data)
       const medalText = result.medals > 0 ? `获得 ${result.medals} 枚勋章` : ''
+      if (pack.track === 'physical' && !result.epicJustDone) {
+        setCelebration({
+          activityName: record.stageTitle,
+          activityEmoji: record.stageEmoji,
+          badgeRules: [],
+          kind: 'epic'
+        })
+      }
       if (result.epicJustDone) {
         setCelebration({
           activityName: pack.title,
           activityEmoji: pack.emoji,
-          badgeRules: []
+          badgeRules: [],
+          kind: pack.track === 'physical' ? 'epic' : undefined
         })
         setToast(`家人点亮啦！完成《${pack.title}》，${medalText || '进度已更新'}`)
+        if (
+          pack.track === 'physical' &&
+          record.stageId === 'hw_fusion_2' &&
+          current.settings.hardware?.allowAnnounce &&
+          current.settings.mi.announceGoal
+        ) {
+          window.babyAPI?.miAnnounce({
+            kind: 'goal',
+            childName: current.children.find((child) => child.id === record.childId)?.name ?? '宝贝',
+            goalName: '家庭创客发布会',
+            badges: result.newTitles.map((title) => title.name)
+          })
+        }
       } else if (result.newTitles.length > 0) {
         setToast(
           `家人点亮啦！获得称号：${result.newTitles.map((title) => title.name).join('、')}${
@@ -3216,6 +3301,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateEpicSettings,
       startEpic,
       completeEpicStage,
+      saveHardwareDraft,
       confirmEpicTelling,
       resetEpic,
       resetDemo,
@@ -3306,6 +3392,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateEpicSettings,
       startEpic,
       completeEpicStage,
+      saveHardwareDraft,
       confirmEpicTelling,
       resetEpic,
       resetDemo,

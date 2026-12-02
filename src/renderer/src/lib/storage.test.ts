@@ -128,7 +128,7 @@ describe('normalizeData - 记账本', () => {
     expect(expense?.ledgerTrigger).toBe('expense')
     expect(normalized.rules.some((rule) => rule.type === 'ledgerCount')).toBe(true)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerStreak')).toBe(true)
-    expect(normalized.schemaVersion).toBe(23)
+    expect(normalized.schemaVersion).toBe(25)
     expect(normalized.ledger).toEqual([])
   })
 
@@ -494,5 +494,41 @@ describe('normalizeData - 投屏开关电视', () => {
     expect(normalized.settings.tvCast.powerOff).toBe('scene')
     expect(normalized.settings.tvCast.powerOffSceneId).toBe('1002')
     expect(normalized.settings.tvCast.powerOffSceneName).toBe('关闭电视')
+  })
+})
+
+describe('normalizeData - v25 智能硬件', () => {
+  it('旧数据补默认关闭的家庭桥与AI限额，不改动原有设置', () => {
+    const legacySettings = { ...DEFAULT_SETTINGS } as Partial<AppData['settings']>
+    delete legacySettings.hardware
+    const normalized = normalizeData(baseData({ settings: legacySettings as AppData['settings'] }))
+    expect(normalized.schemaVersion).toBe(25)
+    expect(normalized.settings.hardware?.bridgeEnabled).toBe(false)
+    expect(normalized.settings.hardware?.port).toBe(8787)
+    expect(normalized.settings.hardware?.ai.dailyLimit).toBe(20)
+    expect(normalized.settings.epic).toEqual(DEFAULT_SETTINGS.epic)
+  })
+
+  it('草稿、设备与AI用量可读回，硬件事件最多保留200条', () => {
+    const events = Array.from({ length: 205 }, (_, index) => ({
+      id: `e${index}`,
+      deviceId: 'esp32',
+      type: 'climate' as const,
+      at: new Date(index * 1000).toISOString(),
+      payload: { temperature: index }
+    }))
+    const normalized = normalizeData(baseData({
+      hardwareEvents: events,
+      hardwareDrafts: [{
+        id: 'd1', childId: 'c1', epicId: 'hardware', stageId: 'hw_light_1',
+        assist: 'hint', mode: 'build', completedSteps: [0, 1], hintsUsed: 1,
+        attempts: 1, safetyConfirmed: true, parentConfirmed: false, updatedAt: '2026-01-01T00:00:00Z'
+      }],
+      hardwareAiUsage: { date: '2026-12-02', count: 3 }
+    }))
+    expect(normalized.hardwareEvents).toHaveLength(200)
+    expect(normalized.hardwareEvents?.[0].id).toBe('e5')
+    expect(normalized.hardwareDrafts?.[0].completedSteps).toEqual([0, 1])
+    expect(normalized.hardwareAiUsage).toEqual({ date: '2026-12-02', count: 3 })
   })
 })

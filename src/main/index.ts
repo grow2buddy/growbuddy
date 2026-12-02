@@ -24,7 +24,8 @@ import log, {
   initLogging
 } from './logger'
 import { initMi, shutdownMi, speakAssistant } from './mi'
-import { initTvCast, notifyTvCastDataChanged, shutdownTvCast } from './tvcast'
+import { runMiScene } from './mi/tv'
+import { initTvCast, notifyTvCastDataChanged, shutdownTvCast, startTvCast } from './tvcast'
 import { initTvLink, shutdownTvLink } from './tvlink'
 import { initCloudSync, shutdownCloudSync } from './cloudsync'
 import { initTvSetup, shutdownTvSetup } from './tvsetup'
@@ -41,6 +42,8 @@ import { initBackup, registerBackupIpc, shutdownBackup } from './backup'
 import { dailyLogFileName } from './logFiles'
 import { initRecorder, recordingsDir } from './recorder'
 import { initAi, shutdownAi } from './ai'
+import { initHomeBridge, shutdownHomeBridge } from './homebridge'
+import { MainDataStore, rendererSnapshot } from './homebridge/store'
 import { initAssistant, shutdownAssistant } from './assistant'
 import {
   captureFrame,
@@ -170,6 +173,12 @@ let quitting = false
 let hideHintShown = false
 let pendingShow = false
 let latestData: AppData | null = null
+const mainDataStore = new MainDataStore({
+  getData: () => latestData,
+  readData,
+  writeData,
+  applyData: (data) => applyData(data)
+})
 let autoLaunchEnabled = false
 let trayAlert = false
 let trayStatusText = '今天还没有打卡记录'
@@ -187,6 +196,7 @@ if (!gotLock) {
     closeSplashWindow()
     shutdownBackup()
     shutdownAssistant()
+    shutdownHomeBridge()
     shutdownAi()
     shutdownMi()
     shutdownTvSetup()
@@ -277,6 +287,23 @@ if (!gotLock) {
         getData: () => latestData,
         recordUsage: appendTokenUsage,
         listUsage: listTokenUsage
+      })
+      await initHomeBridge({
+        store: mainDataStore,
+        getData: () => latestData,
+        notify: (channel, payload) => sendToRenderer(channel, payload),
+        capabilities: {
+          speak: speakAssistant,
+          cast: () => startTvCast(false, undefined, 'timer'),
+          capture: async (cameraId) => {
+            const selected = cameraId || listDevices(app.getPath('userData')).find((item) => item.enabled)?.id
+            if (!selected) return { ok: false, error: '请先选择摄像头' }
+            const result = await captureFrame(app.getPath('userData'), selected)
+            cleanCameraDir(app.getPath('userData'))
+            return result
+          },
+          runScene: runMiScene
+        }
       })
       initAssistant({
         getData: () => latestData,
@@ -988,14 +1015,12 @@ function registerIpc(): void {
   ipcMain.handle('data:load', async () => {
     const data = await readData()
     applyData(data)
-    return data
+    return rendererSnapshot(data)
   })
 
   ipcMain.handle('data:save', async (_event, data: AppData) => {
     try {
-      const saved = await writeData(data)
-      applyData(data)
-      return saved
+      return await mainDataStore.saveRenderer(data)
     } catch (error) {
       logger.error('保存数据失败', error)
       return false

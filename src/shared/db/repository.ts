@@ -13,6 +13,41 @@ function asRecord(entity: unknown): Record<string, unknown> {
   return entity as Record<string, unknown>
 }
 
+/** 硬件协助与设备证据复用 epic_stage_records.play JSON，避免为新元数据拆列 */
+function encodeCollectionEntity(key: string, entity: unknown): Record<string, unknown> {
+  const record = asRecord(entity)
+  if (key !== 'epicStageRecords') return record
+  const play = record.play && typeof record.play === 'object' ? asRecord(record.play) : {}
+  return {
+    ...record,
+    play: {
+      ...play,
+      ...(record.assist ? { __assist: record.assist } : {}),
+      ...(record.hw ? { __hw: record.hw } : {})
+    }
+  }
+}
+
+function decodeCollectionEntity(
+  key: string,
+  spec: (typeof COLLECTIONS)[number]['spec'],
+  row: Record<string, unknown>
+): Record<string, unknown> {
+  const record = decodeRow(spec, row) as Record<string, unknown>
+  if (key !== 'epicStageRecords' || !record.play || typeof record.play !== 'object') return record
+  const play = { ...asRecord(record.play) }
+  const assist = play.__assist
+  const hw = play.__hw
+  delete play.__assist
+  delete play.__hw
+  return {
+    ...record,
+    play,
+    ...(assist ? { assist } : {}),
+    ...(hw && typeof hw === 'object' ? { hw } : {})
+  }
+}
+
 /** 读取整份数据；库内还没有任何数据时返回 null，由渲染层决定是否写入种子数据 */
 export async function loadAppData(driver: SqlDriver): Promise<AppData | null> {
   const metaRows = await driver.all<{ key: string; value: string | null }>(
@@ -24,7 +59,7 @@ export async function loadAppData(driver: SqlDriver): Promise<AppData | null> {
   const data: Record<string, unknown> = {}
   for (const { key, spec } of COLLECTIONS) {
     const rows = await driver.all<Record<string, unknown>>(`SELECT * FROM "${spec.name}"`)
-    data[key] = rows.map((row) => decodeRow(spec, row))
+    data[key] = rows.map((row) => decodeCollectionEntity(key, spec, row))
   }
 
   const settingsRow = await driver.all<{ data: string }>(
@@ -40,6 +75,15 @@ export async function loadAppData(driver: SqlDriver): Promise<AppData | null> {
 
   data.schemaVersion = Number(meta.get('schemaVersion') ?? 0)
   data.activeChildId = meta.get('activeChildId') || null
+  for (const key of ['hardwareAiUsage', 'hardwareAiAudit']) {
+    const raw = meta.get(key)
+    if (!raw) continue
+    try {
+      data[key] = JSON.parse(raw)
+    } catch {
+      // 损坏的审计元数据不影响其他家庭数据读取
+    }
+  }
   return data as unknown as AppData
 }
 
@@ -63,7 +107,7 @@ export async function saveAppData(driver: SqlDriver, data: AppData): Promise<voi
 
       const upsertSql = buildUpsertSql(spec)
       for (const item of items) {
-        await driver.run(upsertSql, encodeRow(spec, asRecord(item)))
+        await driver.run(upsertSql, encodeRow(spec, encodeCollectionEntity(key, item)))
       }
     }
 
@@ -72,6 +116,8 @@ export async function saveAppData(driver: SqlDriver, data: AppData): Promise<voi
     const metaEntries: Array<[string, string]> = [
       ['schemaVersion', String(data.schemaVersion ?? 0)],
       ['activeChildId', data.activeChildId ?? ''],
+      ['hardwareAiUsage', JSON.stringify(data.hardwareAiUsage ?? { date: '', count: 0 })],
+      ['hardwareAiAudit', JSON.stringify((data.hardwareAiAudit ?? []).slice(-200))],
       ['initialized', '1']
     ]
     for (const [metaKey, metaValue] of metaEntries) {

@@ -10,6 +10,7 @@ import {
   epicMedalsEarned,
   getEnrollment,
   pendingStageIds,
+  recordsOf,
   requiredStageIds,
   STAGE_LABELS,
   STAGE_ORDER,
@@ -20,6 +21,7 @@ import { poetCards } from '../lib/epics/poets'
 import { childActivityRestriction } from '../lib/schedule'
 import { EpicStageModal } from './epic/EpicStageModal'
 import { PoetryPath } from './epic/PoetryPath'
+import { HardwareWorkshop } from './hardware/HardwareWorkshop'
 
 const TEMPLATE_LABELS: Record<string, string> = {
   story: '动画分镜',
@@ -58,22 +60,26 @@ export function EpicsPage() {
     () => (data && child ? completedStageIds(data, child.id, PACK.id) : new Set<string>()),
     [data, child, PACK]
   )
+  const records = useMemo(
+    () => (data && child ? recordsOf(data, child.id, PACK.id) : []),
+    [data, child, PACK.id]
+  )
   const displayBand: ChildStage = supportedBands.includes(band) ? band : supportedBands[0] ?? band
-  const views = useMemo(() => chapterViews(PACK, displayBand, completed), [PACK, displayBand, completed])
-  const previewViews = chapterViews(PACK, pickedBand, completed)
+  const views = useMemo(() => chapterViews(PACK, displayBand, completed, records), [PACK, displayBand, completed, records])
+  const previewViews = chapterViews(PACK, pickedBand, completed, records)
   const pending = useMemo(
     () => (data && child ? pendingStageIds(data, child.id, PACK.id) : new Set<string>()),
     [data, child, PACK]
   )
   const open = useMemo(
-    () => availability(PACK, displayBand, completed),
-    [PACK, displayBand, completed]
+    () => availability(PACK, displayBand, completed, records),
+    [PACK, displayBand, completed, records]
   )
   const required = requiredStageIds(PACK, displayBand)
   const doneCount = required.filter((id) => completed.has(id)).length
   const titles = useMemo(
-    () => titleStates(PACK, displayBand, completed),
-    [PACK, displayBand, completed]
+    () => titleStates(PACK, displayBand, completed, records),
+    [PACK, displayBand, completed, records]
   )
   const poets = useMemo(() => poetCards(PACK, displayBand, completed), [PACK, displayBand, completed])
   const setsDone = poets.filter((card) => card.complete).length
@@ -105,6 +111,10 @@ export function EpicsPage() {
         <p className="empty-hint">先添加一个孩子档案，再来开启史诗。</p>
       </div>
     )
+  }
+
+  if (PACK.track === 'physical') {
+    return <HardwareWorkshop pack={PACK} packSwitch={packSwitch} />
   }
 
   if (!enrollment) {
