@@ -21,6 +21,7 @@
 - `main/tvcast/`：DLNA 发现与控制、4K 视频编码、投屏时间调度、防火墙。
 - `main/recorder/`：屏幕/窗口采集源、录屏落盘、转码与封面写入。
 - `main/media/`：内置 ffmpeg 路径解析与转码命令封装（tvcast 与录屏共用）。
+- `main/backup/`：自动备份配置与状态、每日调度、数据库快照、媒体拷贝与旧备份清理。
 
 ## 数据流
 
@@ -94,12 +95,47 @@ renderer store
 | 米家登录凭证 | `%APPDATA%\GrowBuddy\mi-auth.json`（仅本机） |
 | 模型配置与加密 API Key | `%APPDATA%\GrowBuddy\ai-providers.json`（仅本机） |
 | 书桌检查截图 | `%APPDATA%\GrowBuddy\camera\`（只保留最近 10 张） |
+| 自动备份配置 | `%APPDATA%\GrowBuddy\backup-config.json`（仅本机） |
+| 自动备份状态 | `%APPDATA%\GrowBuddy\backup-status.json`（上次结果、路径与体积） |
+| 运行日志 | `%APPDATA%\GrowBuddy\logs\main-YYYY-MM-DD.log`（按天分文件，保留 30 天） |
+| 崩溃转储 | `%APPDATA%\GrowBuddy\crashDumps\`（Electron 崩溃转储） |
 | 浏览器预览 | localStorage，键名 `growbuddy:data:v1` |
 
 作品图片与录屏视频在数据库中只保存相对路径与元信息，本体分别在 `works/`、`recordings/` 目录，通过主进程注册的 `app-media://` 协议读取：
 
 - `app-media://works/<name>`：作品图片与成长档案照片；
 - `app-media://recordings/<name>`：录屏视频与封面，支持 HTTP Range（返回 `206 Partial Content`），保证视频可拖动进度。
+
+## 自动备份
+
+家长中心「设置 → 数据与关于 → 数据备份」选定一个本机文件夹后，每天到点自动生成一份带时间戳的备份：
+
+```text
+<备份目录>\GrowBuddy-Backup-YYYYMMDD-HHmmss\
+  growup.db        # SQLite 在线备份 API 生成的一致性快照
+  manifest.json    # 版本、时间、内容清单、文件数与体积、跳过数
+  works\           # 作品照片（开启「包含照片与录屏」时）
+  child-photos\    # 孩子照片（同上）
+  recordings\      # 录屏与封面（同上）
+```
+
+- 配置只保存在本机 `backup-config.json`，不随手机 / 平板同步；默认每天 22:00、保留最近 7 份、包含媒体。
+- 调度每分钟检查一次：当天到了设定时间且还没有自动备份时执行；手动「立即备份」成功后也算当天已备，避免同日重复。
+- 数据库快照走 SQLite 在线备份，备份期间应用照常读写，不会拿到半套数据；媒体按目录递归复制，正在录制等被占用的单个文件会跳过并在 `manifest.json` 的 `skipped` 中记录，不影响整次备份。
+- 清理只针对带 `manifest.json` 的本应用备份目录，按名字（时间戳）只保留最近 N 份；备份目录不允许选在 `%APPDATA%\GrowBuddy` 内，避免把备份再备份一遍。
+- 备份失败会删掉本次半成品目录，并把原因写进 `backup-status.json` 与设置页提示。
+
+**恢复**：退出应用后，把某份备份里的 `growup.db` 覆盖回 `%APPDATA%\GrowBuddy\`（同时删除同目录的 `growup.db-wal`、`growup.db-shm`），需要时再把 `works\`、`child-photos\`、`recordings\` 覆盖回同名目录，然后启动应用即可。
+
+## 运行日志
+
+日志由 `electron-log` 写入 `%APPDATA%\GrowBuddy\logs\`，按天分文件：`main-YYYY-MM-DD.log`。
+
+- **按天切分**：写入时按消息日期解析路径，跨过零点自动落到新文件，不需要重启；单日超过 20MB 时归档为 `main-YYYY-MM-DD.old.log`。
+- **保留策略**：默认保留 30 天，启动时与每 6 小时清理一次过期文件；老版本遗留的 `main.log` 按修改时间判断，一并清理。
+- **记录级别与关键事件**：文件级别为 `info`，控制台在开发模式为 `debug`、安装版为 `warn`。关键事件都有独立日志：应用启动 / 退出、数据库初始化与损坏隔离、旧数据迁移、数据保存失败、渲染进程异常与崩溃、自动备份结果、米家 / 投屏 / 摄像头 / 云同步失败、AI 调用失败。
+- **审计事件**：渲染层通过 `logEvent` 上报不可逆操作，写入当天日志的 `(audit)` scope：清空全部数据、恢复示例数据、删除孩子档案，并附带受影响的孩子 / 打卡数量或孩子 ID。
+- 渲染进程的异常通过 `app:report-error` 转入主进程，和主进程日志写在同一份当天文件；崩溃事件由 `electron-log` 的 eventLogger 记录，转储文件在 `crashDumps\`。
 
 ## 迁移与损坏恢复
 

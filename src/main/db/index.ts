@@ -8,6 +8,7 @@ import { countRows, loadAppData, saveAppData } from '../../shared/db/repository'
 import { ensureSchema } from '../../shared/db/schema'
 import { BetterSqliteDriver } from './driver'
 import { backupLegacyFile, dataJsonPath, fileExists } from './legacyFile'
+import { SNAPSHOT_DIR, SNAPSHOT_KEEP, SNAPSHOT_PREFIX } from './restore'
 import log from '../logger'
 
 const logger = log.scope('db')
@@ -93,6 +94,7 @@ export async function initDatabase(): Promise<void> {
 
   logger.info('[db] ready', databasePath)
   await importLegacyJson(driver)
+  await snapshotDatabase()
 }
 
 export async function readData(): Promise<AppData | null> {
@@ -112,6 +114,49 @@ export async function writeData(data: AppData): Promise<boolean> {
   writeQueue = next.catch(() => undefined)
   await next
   return true
+}
+
+/** 生成数据库一致性快照到目标文件，供自动备份使用 */
+export async function backupDatabaseTo(dest: string): Promise<boolean> {
+  if (!driver) return false
+  const active = driver
+  const next = writeQueue.then(() => active.backupTo(dest))
+  writeQueue = next.catch(() => undefined)
+  await next
+  return true
+}
+
+async function pruneSnapshots(dir: string): Promise<void> {
+  const names = (await fs.readdir(dir))
+    .filter((name) => name.startsWith(SNAPSHOT_PREFIX) && name.endsWith('.db'))
+    .sort()
+  while (names.length > SNAPSHOT_KEEP) {
+    const name = names.shift()
+    if (!name) break
+    await fs.unlink(join(dir, name)).catch(() => undefined)
+  }
+}
+
+/**
+ * 启动时留存一份数据库快照，实时库意外丢失时可从最近快照恢复。
+ * 空库不生成快照，避免把有价值的旧快照挤掉。
+ */
+async function snapshotDatabase(): Promise<void> {
+  if (!driver) return
+  try {
+    const counts = await countRows(driver)
+    const total = Object.values(counts).reduce((sum, value) => sum + value, 0)
+    if (total === 0) return
+    const dir = join(app.getPath('userData'), SNAPSHOT_DIR)
+    await fs.mkdir(dir, { recursive: true })
+    const dest = join(dir, `${SNAPSHOT_PREFIX}${timestamp()}.db`)
+    if (await backupDatabaseTo(dest)) {
+      await pruneSnapshots(dir)
+      logger.info('[db] 已生成本地快照', dest)
+    }
+  } catch (error) {
+    logger.warn('[db] 生成本地快照失败', error)
+  }
 }
 
 export function closeDatabase(): void {

@@ -46,4 +46,9 @@ export class BetterSqliteDriver implements SqlDriver {
   checkpoint(): void {
     this.db.pragma('wal_checkpoint(TRUNCATE)')
   }
+
+  /** 用 SQLite 在线备份 API 生成一致性快照，写入过程中应用仍可读写 */
+  async backupTo(dest: string): Promise<void> {
+    await this.db.backup(dest)
+  }
 }

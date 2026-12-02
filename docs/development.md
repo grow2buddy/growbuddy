@@ -153,6 +153,7 @@ npm test
 | Electron 下载慢 | 设置 `ELECTRON_MIRROR` 后重新安装 |
 | 书桌检查提示缺少 ffmpeg | 运行 `npm run fetch:ffmpeg`，或设置 `FFMPEG_PATH` |
 | 开发模式开机自启无效 | 开发模式不写入真实启动项，仅安装版生效 |
+| 日志在哪里看 | `%APPDATA%\GrowBuddy\logs\main-YYYY-MM-DD.log`，按天分文件、保留 30 天；崩溃转储在 `crashDumps\` |
 | 修改图标后 exe 未更新 | 运行 `npm run icons`，再重新打包；`after-pack.cjs` 会写入图标与版本信息 |
 
 ## 相关文档

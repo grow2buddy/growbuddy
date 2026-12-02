@@ -11,6 +11,9 @@ import type {
   AssistantDigestScope,
   AssistantReminderEvent,
   BabyAPI,
+  BackupConfig,
+  BackupRunResult,
+  BackupState,
   CameraCaptureResult,
   CameraFirewallAuthorizeResult,
   CameraFirewallStatus,
@@ -41,6 +44,7 @@ import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from '../shared
 
 const api: BabyAPI = {
   reportError: (report: RendererErrorReport) => ipcRenderer.send('app:report-error', report),
+  logEvent: (level, message) => ipcRenderer.send('app:log-event', level, message),
   loadData: () => ipcRenderer.invoke('data:load'),
   saveData: (data: AppData) => ipcRenderer.invoke('data:save', data),
   setAutoLaunch: (enabled: boolean) => ipcRenderer.invoke('app:set-auto-launch', enabled),
@@ -322,6 +326,18 @@ const api: BabyAPI = {
   cameraAuthorizeFirewall: () =>
     ipcRenderer.invoke('camera:firewall-authorize') as Promise<CameraFirewallAuthorizeResult>,
   weatherFetch: (city: string) => ipcRenderer.invoke('weather:fetch', city) as Promise<WeatherResult>,
+  backupGetState: () => ipcRenderer.invoke('backup:get-state') as Promise<BackupState>,
+  backupUpdateConfig: (patch: Partial<BackupConfig>) =>
+    ipcRenderer.invoke('backup:update-config', patch) as Promise<BackupState>,
+  backupPickDir: () => ipcRenderer.invoke('backup:pick-dir') as Promise<string | null>,
+  backupRun: () => ipcRenderer.invoke('backup:run') as Promise<BackupRunResult>,
+  backupOpenFolder: (path?: string) =>
+    ipcRenderer.invoke('backup:open-folder', path) as Promise<boolean>,
+  onBackupState: (callback: (state: BackupState) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: BackupState) => callback(state)
+    ipcRenderer.on('backup:state', listener)
+    return () => ipcRenderer.removeListener('backup:state', listener)
+  },
   enterDisplayMode: () => {
     ipcRenderer.send('display:enter')
     return Promise.resolve()
