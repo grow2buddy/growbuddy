@@ -17,6 +17,8 @@ function errorText(error: unknown): string {
 
 /** 查询防火墙是否已经放行内置 go2rtc，只读操作不需要管理员权限 */
 export async function getCameraFirewallStatus(): Promise<CameraFirewallStatus> {
+  // macOS 没有 netsh 规则体系，本机端口由系统在首次监听时自行询问放行
+  if (process.platform === 'darwin') return isGo2rtcAvailable() ? 'granted' : 'unsupported'
   if (process.platform !== 'win32' || !isGo2rtcAvailable()) return 'unsupported'
   try {
     const { stdout } = await execFileAsync(
@@ -37,6 +39,10 @@ export async function getCameraFirewallStatus(): Promise<CameraFirewallStatus> {
  * 表现为本地直连握手超时；因此只需在首次使用前授权一次。
  */
 export async function authorizeCameraFirewall(): Promise<CameraFirewallAuthorizeResult> {
+  if (process.platform === 'darwin') {
+    // macOS 首次弹窗由系统在 go2rtc 监听端口时触发，无需预置规则
+    return { ok: true }
+  }
   if (process.platform !== 'win32') {
     return { ok: false, error: '当前系统不需要配置 Windows 防火墙' }
   }

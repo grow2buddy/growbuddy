@@ -5,7 +5,8 @@
 ## 环境要求
 
 - Node.js ≥ 22.5（`node:sqlite` 单元测试与 better-sqlite3 版本要求）。
-- Windows 10/11（桌面端打包与电视投屏、米家、摄像头能力以 Windows 为准）。
+- Windows 10/11 或 macOS 12+（Apple Silicon / Intel）。Windows 与 macOS 的开发、构建命令一致；`.dmg` 只能在 Mac 上打，`.exe` 只能在 Windows 上打。
+- 电视投屏、米家、摄像头的防火墙放行只在 Windows 有 netsh 规则，macOS 由系统首次监听端口时自行询问。
 
 ## 安装
 
@@ -36,6 +37,8 @@ npm install
 | `npm run demo:assets` | 驱动真实界面截图并生成 `docs/assets/demo/` 演示 GIF / MP4（需先 build、有图形会话） |
 | `npm run demo:epic` | 只生成三部史诗的 18 段关卡演示，写入 `docs/assets/demo/epic-*`；可用 `-- --only=epic-star-moon` 单独重录（需先 build、有图形会话） |
 | `npm run demo:pets` | 只生成养成小屋的 4 段演示，写入 `docs/assets/demo/pets-*`；可用 `-- --only=pets-care` 单独重录（需先 build、有图形会话） |
+| `npm run demo:study` | 只生成作业与学习的 5 段演示，写入 `docs/assets/demo/study-*`；可用 `-- --only=study-review` 单独重录（需先 build、有图形会话） |
+| `npm run demo:sync` | 本地起一台真实中继服务器并生成云端同步的 2 段演示，写入 `docs/assets/demo/sync-*`（需先 build 与 server:build、有图形会话） |
 | `npm run fetch:ffmpeg` | 下载内置 ffmpeg 到 `resources/ffmpeg`（已存在则跳过） |
 | `npm run build:tvweb` | 构建电视端 Web 界面到 `resources/tv-web` |
 | `npm run dev:tvweb` | 单独调试电视端 Web：<http://localhost:5181>（数据代理到 18760） |
@@ -122,7 +125,7 @@ resources/mobile/        手机 / 平板 APK（`npm run android:apk`；打包版
 resources/tv/            内置电视端 APK（`npm run android:tv`）
 resources/tv-web/        电视端 Web 构建产物（`npm run build:tvweb`）
 build/                   图标源文件、NSIS 脚本
-scripts/                 图标生成、ffmpeg 下载、打包后处理、本地更新、Android 资源、演示素材生成（capture-demo.mjs）
+scripts/                 图标生成、ffmpeg 下载、打包后处理、本地更新、Android 资源、演示素材生成（capture-demo.mjs / capture-sync-demo.mjs）
 ```
 
 ## 测试

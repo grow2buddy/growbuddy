@@ -16,12 +16,16 @@ import {
   summarizeStudy,
   weekHomeworkStats
 } from '../lib/study'
+import { createPortal } from 'react-dom'
 import { masteryLevel, reviewKnowledgeCard } from '../lib/studySchedule'
-import { requestStudyHomeworkReview } from '../lib/studyReview'
+import { requestStudyHomeworkBrief, requestStudyHomeworkReview } from '../lib/studyReview'
 import { mergeReviewKnowledgePoints } from '@shared/ai/study'
+import { aiAvailable } from '../lib/assistant/engine'
 import { Icon } from './Icon'
 import Modal from './Modal'
 import StudyHomeworkModal from './StudyHomeworkModal'
+import StudyHomeworkDetail from './StudyHomeworkDetail'
+import StudyScoreDetail from './StudyScoreDetail'
 import StudyScoreModal from './StudyScoreModal'
 import ScoreCardImportModal from './ScoreCardImportModal'
 
@@ -199,7 +203,9 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
   const [scoreModal, setScoreModal] = useState<{ item?: StudyScore } | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [reviewingId, setReviewingId] = useState<string | null>(null)
-  const [reviewDetail, setReviewDetail] = useState<StudyHomework | null>(null)
+  const [detail, setDetail] = useState<StudyHomework | null>(null)
+  const [scoreDetail, setScoreDetail] = useState<StudyScore | null>(null)
+  const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null)
   const [reviewTarget, setReviewTarget] = useState<{
     subject: string
     name: string
@@ -264,20 +270,31 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
     })
   }
 
-  const runReview = async (item: StudyHomework) => {
+  const runReview = async (
+    item: StudyHomework,
+    options?: { auto?: boolean; refresh?: boolean }
+  ) => {
     if (!data || reviewingId) return
     const existing = data.insights.find(
       (entry) => entry.kind === 'studyReview' && entry.refId === item.id && !entry.dismissed
     )
-    if (existing) {
-      setReviewDetail(item)
+    if (existing && !options?.refresh) {
+      setDetail(item)
       return
     }
+    if (existing) actions.dismissInsight(existing.id)
     setReviewingId(item.id)
-    const result = await requestStudyHomeworkReview(data, item.id, actions.saveInsight)
+    setDetail(item)
+    const result = await requestStudyHomeworkReview(data, item, actions.saveInsight, {
+      refresh: options?.refresh
+    })
     setReviewingId(null)
     if (!result.ok || !result.review) {
-      actions.showToast(result.error ?? '点评失败，请稍后再试')
+      actions.showToast(
+        options?.auto
+          ? `作业已保存，自动点评没成功：${result.error ?? '稍后可以在详情里手动点评'}`
+          : result.error ?? '点评失败，请稍后再试'
+      )
       return
     }
     // 合并 AI 提炼的知识点，并按掌握情况安排复习
@@ -291,8 +308,44 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
         rating: point.mastery === 'strong' ? 'easy' : 'hard'
       })
     }
-    setReviewDetail({ ...item, knowledgePoints: points })
-    actions.showToast('小芽已经点评好啦')
+    setDetail({ ...item, knowledgePoints: points })
+    actions.showToast(options?.auto ? '作业已保存，小芽自动点评完成' : '小芽已经点评好啦')
+  }
+
+  const runBrief = async (item: StudyHomework, options?: { refresh?: boolean }) => {
+    if (!data || reviewingId) return
+    const existing = data.insights.find(
+      (entry) => entry.kind === 'studyBrief' && entry.refId === item.id && !entry.dismissed
+    )
+    if (existing && !options?.refresh) {
+      setDetail(item)
+      return
+    }
+    if (existing) actions.dismissInsight(existing.id)
+    setReviewingId(item.id)
+    setDetail(item)
+    const result = await requestStudyHomeworkBrief(data, item, actions.saveInsight, {
+      refresh: options?.refresh
+    })
+    setReviewingId(null)
+    if (!result.ok || !result.brief) {
+      actions.showToast(result.error ?? '作业解读失败，请稍后再试')
+      return
+    }
+    actions.showToast('小芽已经把这次作业解读好啦')
+  }
+
+  /** 保存作业后：已配置 LLM 时自动解读/点评，并打开详情窗口展示结果 */
+  const handleHomeworkSaved = (
+    record: StudyHomework,
+    savedMode: 'create' | 'edit' | 'complete' | 'review'
+  ) => {
+    if (!data || !aiAvailable(data)) return
+    if (savedMode === 'create') {
+      void runBrief(record)
+    } else if (savedMode === 'complete') {
+      void runReview(record, { auto: true })
+    }
   }
 
   const removeHomework = (item: StudyHomework) => {
@@ -520,7 +573,12 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
             <ul className="study-list">
               {filtered.map((item) => {
                 const reviewInsight = data.insights.find(
-                  (insight) => insight.kind === 'studyReview' && insight.refId === item.id
+                  (insight) =>
+                    insight.kind === 'studyReview' && insight.refId === item.id && !insight.dismissed
+                )
+                const briefInsight = data.insights.find(
+                  (insight) =>
+                    insight.kind === 'studyBrief' && insight.refId === item.id && !insight.dismissed
                 )
                 const dueToday = item.status === 'assigned' && item.dueDate === today
                 const overdue =
@@ -531,6 +589,16 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                     className={`study-card study-hw-card tone-${subjectTone(item.subject)} status-${item.status}${
                       dueToday || overdue ? ' is-due' : ''
                     }`}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`查看作业详情：${item.title}`}
+                    onClick={() => setDetail(item)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        setDetail(item)
+                      }
+                    }}
                   >
                     <div className="study-card-main">
                       <span className="study-subject-emoji">{subjectEmoji(item.subject)}</span>
@@ -543,6 +611,7 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                           </span>
                           {dueToday && <span className="study-due-flag">今天到期</span>}
                           {overdue && <span className="study-due-flag late">已逾期</span>}
+                          {briefInsight && <span className="study-ai-flag">✦ AI 解读</span>}
                         </div>
                         <div className="study-card-meta">
                           <span className="study-meta-subject">{item.subject}</span>
@@ -573,7 +642,11 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                         )}
                       </div>
                     </div>
-                    <div className="study-card-actions">
+                    <div
+                      className="study-card-actions"
+                      onClick={(event) => event.stopPropagation()}
+                      onKeyDown={(event) => event.stopPropagation()}
+                    >
                       {item.status === 'assigned' && (
                         <button
                           type="button"
@@ -597,7 +670,7 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                         <button
                           type="button"
                           className="btn btn-ghost small"
-                          onClick={() => setReviewDetail(item)}
+                          onClick={() => setDetail(item)}
                         >
                           看点评
                         </button>
@@ -682,7 +755,20 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                 const rate = Math.round(scoreRate(item) * 100)
                 const level = masteryLevel(scoreRate(item))
                 return (
-                  <li key={item.id} className={`study-card study-score-card tone-${subjectTone(item.subject)}`}>
+                  <li
+                    key={item.id}
+                    className={`study-card study-score-card tone-${subjectTone(item.subject)}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`查看成绩详情：${item.examName}`}
+                    onClick={() => setScoreDetail(item)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        setScoreDetail(item)
+                      }
+                    }}
+                  >
                     <span className="study-subject-emoji">{subjectEmoji(item.subject)}</span>
                     <div className="study-card-info">
                       <div className="study-card-title">
@@ -720,7 +806,11 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                       </span>
                       <span className={`study-rate ${level}`}>{MASTERY_LABEL[level]}</span>
                     </div>
-                    <div className="study-card-actions">
+                    <div
+                      className="study-card-actions"
+                      onClick={(event) => event.stopPropagation()}
+                      onKeyDown={(event) => event.stopPropagation()}
+                    >
                       <button
                         type="button"
                         className="btn btn-ghost small"
@@ -870,6 +960,7 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
           mode={homeworkModal.mode}
           homework={homeworkModal.item}
           by={mode}
+          onSaved={handleHomeworkSaved}
           onClose={() => setHomeworkModal(null)}
         />
       )}
@@ -889,104 +980,72 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
           }}
         />
       )}
-      {reviewDetail && (
-        <Modal
-          title="作业点评"
-          subtitle={reviewDetail.title}
-          icon="✨"
-          variant="study"
-          onClose={() => setReviewDetail(null)}
-        >
-          <div className="study-review">
-            {(() => {
-              const insight = data.insights.find(
-                (entry) => entry.kind === 'studyReview' && entry.refId === reviewDetail.id
-              )
-              const review = insight?.data as
-                | {
-                    score?: number
-                    strengths?: string[]
-                    mistakes?: string[]
-                    tips?: string[]
-                    encouragement?: string
-                  }
-                | undefined
-              if (!review) return <p>点评内容还在整理中</p>
-              const stars = Math.max(0, Math.min(5, Math.round(review.score ?? 0)))
-              return (
-                <>
-                  {review.score && (
-                    <div className="study-review-hero">
-                      <div className="study-review-scorebox">
-                        <b>{review.score}</b>
-                        <em>/ 5</em>
-                      </div>
-                      <div className="study-review-hero-text">
-                        <strong>完成度</strong>
-                        <div
-                          className="study-review-stars"
-                          aria-label={`${stars} 星`}
-                        >
-                          {[1, 2, 3, 4, 5].map((index) => (
-                            <span key={index} className={index <= stars ? 'on' : ''}>
-                              ★
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <span className="study-review-emoji" aria-hidden="true">
-                        🌟
-                      </span>
-                    </div>
-                  )}
-                  {(review.strengths ?? []).length > 0 && (
-                    <section className="study-review-block tone-mint">
-                      <h4>
-                        <span aria-hidden="true">👍</span>做得好的地方
-                      </h4>
-                      <ul>
-                        {review.strengths!.map((text) => (
-                          <li key={text}>{text}</li>
-                        ))}
-                      </ul>
-                    </section>
-                  )}
-                  {(review.mistakes ?? []).length > 0 && (
-                    <section className="study-review-block tone-sun">
-                      <h4>
-                        <span aria-hidden="true">🔍</span>可以改进
-                      </h4>
-                      <ul>
-                        {review.mistakes!.map((text) => (
-                          <li key={text}>{text}</li>
-                        ))}
-                      </ul>
-                    </section>
-                  )}
-                  {(review.tips ?? []).length > 0 && (
-                    <section className="study-review-block tone-sky">
-                      <h4>
-                        <span aria-hidden="true">💡</span>下次试试
-                      </h4>
-                      <ul>
-                        {review.tips!.map((text) => (
-                          <li key={text}>{text}</li>
-                        ))}
-                      </ul>
-                    </section>
-                  )}
-                  {review.encouragement && (
-                    <p className="study-review-cheer">
-                      <span aria-hidden="true">🌱</span>
-                      {review.encouragement}
-                    </p>
-                  )}
-                </>
-              )
-            })()}
-          </div>
-        </Modal>
+      {detail && (
+        <StudyHomeworkDetail
+          homework={detail}
+          insights={data.insights}
+          cards={cards}
+          by={mode}
+          reviewing={reviewingId === detail.id}
+          aiReady={aiAvailable(data)}
+          onAiReview={() => void runReview(detail, { refresh: true })}
+          onAiBrief={() => void runBrief(detail, { refresh: true })}
+          onComplete={() => {
+            const item = detail
+            setDetail(null)
+            setHomeworkModal({ mode: 'complete', item })
+          }}
+          onEdit={() => {
+            const item = detail
+            setDetail(null)
+            setHomeworkModal({ mode: 'edit', item })
+          }}
+          onUploadReview={() => {
+            const item = detail
+            setDetail(null)
+            setHomeworkModal({ mode: 'review', item })
+          }}
+          onDelete={() => {
+            const item = detail
+            setDetail(null)
+            removeHomework(item)
+          }}
+          onPreview={(src, alt) => setPreview({ src, alt })}
+          onClose={() => setDetail(null)}
+        />
       )}
+      {scoreDetail && (
+        <StudyScoreDetail
+          score={scoreDetail}
+          onEdit={() => {
+            const item = scoreDetail
+            setScoreDetail(null)
+            setScoreModal({ item })
+          }}
+          onDelete={() => {
+            const item = scoreDetail
+            setScoreDetail(null)
+            removeScore(item)
+          }}
+          onPreview={(src, alt) => setPreview({ src, alt })}
+          onClose={() => setScoreDetail(null)}
+        />
+      )}
+      {preview &&
+        createPortal(
+          <div className="study-lightbox" onMouseDown={() => setPreview(null)}>
+            <img src={preview.src} alt={preview.alt} onMouseDown={(e) => e.stopPropagation()} />
+            <button
+              type="button"
+              className="study-lightbox-close"
+              onClick={() => setPreview(null)}
+              aria-label="关闭图片"
+            >
+              ✕
+            </button>
+          </div>,
+          document.body
+        )}
       {reviewTarget && (
         <Modal
           title="复习知识点"

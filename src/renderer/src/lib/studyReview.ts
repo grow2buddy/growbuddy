@@ -1,13 +1,17 @@
 import type { AppData, Insight } from '@shared/types'
+import type { StudyHomework } from '@shared/study'
 import { buildChildProfileContext } from '@shared/ai/context'
 import {
   buildScoreCardRecognizeMessages,
+  buildStudyHomeworkBriefMessages,
   buildStudyHomeworkReviewMessages
 } from '@shared/ai/prompts'
 import {
   parseScoreCard,
+  parseStudyHomeworkBrief,
   parseStudyHomeworkReview,
   type ScoreCardResult,
+  type StudyHomeworkBriefResult,
   type StudyHomeworkReviewResult
 } from '@shared/ai/study'
 import { dateKey } from '@shared/ai/time'
@@ -26,15 +30,20 @@ export interface StudyReviewResponse {
 /** 作业点评：结果写入 studyReview 洞察，并生成一条给孩子看的鼓励 */
 export async function requestStudyHomeworkReview(
   data: AppData,
-  homeworkId: string,
-  saveInsight: (insight: Insight) => void
+  target: string | StudyHomework,
+  saveInsight: (insight: Insight) => void,
+  options?: { refresh?: boolean }
 ): Promise<StudyReviewResponse> {
-  const homework = (data.studyHomework ?? []).find((item) => item.id === homeworkId)
+  const homework =
+    typeof target === 'string'
+      ? (data.studyHomework ?? []).find((item) => item.id === target)
+      : target
   if (!homework) return { ok: false, error: '找不到这条作业' }
   const existing = data.insights.find(
-    (insight) => insight.kind === 'studyReview' && insight.refId === homeworkId && !insight.dismissed
+    (insight) =>
+      insight.kind === 'studyReview' && insight.refId === homework.id && !insight.dismissed
   )
-  if (existing) {
+  if (existing && !options?.refresh) {
     return { ok: true, insight: existing, review: existing.data as StudyHomeworkReviewResult }
   }
   if (!aiAvailable(data)) return { ok: false, error: 'AI 未启用，请先在家长中心开启' }
@@ -80,7 +89,11 @@ export async function requestStudyHomeworkReview(
       maxTokens: data.settings.ai.maxTokens
     })
     if (!result.ok || !result.text) {
-      return { ok: false, error: result.error || '模型没有返回内容' }
+      const emptyHint =
+        result.finishReason === 'length'
+          ? '模型把输出预算都用在了思考上，没有生成内容，请重试或在家长中心调高最大输出 token'
+          : '模型没有返回内容'
+      return { ok: false, error: result.error || emptyHint }
     }
     text = result.text
     model = result.model
@@ -104,7 +117,7 @@ export async function requestStudyHomeworkReview(
       ...review.tips.map((item) => `建议：${item}`)
     ].join('\n'),
     data: review,
-    refId: homeworkId,
+    refId: homework.id,
     date: dateKey(new Date()),
     at,
     read: false,
@@ -120,7 +133,7 @@ export async function requestStudyHomeworkReview(
       audience: 'child',
       title: '小芽想对你说',
       content: review.encouragement,
-      refId: homeworkId,
+      refId: homework.id,
       date: insight.date,
       at,
       read: false,
@@ -129,6 +142,114 @@ export async function requestStudyHomeworkReview(
     })
   }
   return { ok: true, insight, review }
+}
+
+export interface StudyBriefResponse {
+  ok: boolean
+  error?: string
+  insight?: Insight
+  brief?: StudyHomeworkBriefResult
+}
+
+/**
+ * 记作业时的 AI 解读：讲清这次练什么、难点与完成建议。
+ * 结果写入 studyBrief 洞察，供作业详情窗口展示。
+ */
+export async function requestStudyHomeworkBrief(
+  data: AppData,
+  target: string | StudyHomework,
+  saveInsight: (insight: Insight) => void,
+  options?: { refresh?: boolean }
+): Promise<StudyBriefResponse> {
+  const homework =
+    typeof target === 'string'
+      ? (data.studyHomework ?? []).find((item) => item.id === target)
+      : target
+  if (!homework) return { ok: false, error: '找不到这条作业' }
+  const existing = data.insights.find(
+    (insight) =>
+      insight.kind === 'studyBrief' && insight.refId === homework.id && !insight.dismissed
+  )
+  if (existing && !options?.refresh) {
+    return { ok: true, insight: existing, brief: existing.data as StudyHomeworkBriefResult }
+  }
+  if (!aiAvailable(data)) return { ok: false, error: 'AI 未启用，请先在家长中心开启' }
+  const api = window.babyAPI
+  if (!api) return { ok: false, error: '当前环境不支持 AI 调用' }
+
+  let images = homework.assignedImages ?? []
+  if (images.length > 0 && api.aiListProviders) {
+    try {
+      const providers = await api.aiListProviders()
+      const provider =
+        providers.find((item) => item.id === data.settings.ai.activeProviderId) ?? providers[0]
+      if (provider && !data.settings.ai.visionModel && !provider.visionModel) images = []
+    } catch {
+      // 读取不到模型能力时交给主进程处理，最多只是少带一张图
+    }
+  }
+  // 图片上送未开启时退化为纯文字解读，不打断记录流程
+  if (images.length > 0 && !data.settings.assistant.allowImageToCloud) images = []
+
+  const profile = buildChildProfileContext(data, homework.childId, homework.subject)
+  const messages = buildStudyHomeworkBriefMessages({
+    childContext: profile.text,
+    stage: stageLabelOf(homework.stage),
+    subject: homework.subject,
+    title: homework.title,
+    content: homework.content,
+    knowledgePoints: homework.knowledgePoints,
+    hasImages: images.length > 0
+  })
+
+  let text: string
+  let model: string | undefined
+  try {
+    const result = await api.aiChat({
+      messages,
+      imagePaths: images.map((image) => image.path),
+      maxTokens: Math.min(data.settings.ai.maxTokens, 1200)
+    })
+    if (!result.ok || !result.text) {
+      const emptyHint =
+        result.finishReason === 'length'
+          ? '模型把输出预算都用在了思考上，没有生成内容，请重试或在家长中心调高最大输出 token'
+          : '模型没有返回内容'
+      return { ok: false, error: result.error || emptyHint }
+    }
+    text = result.text
+    model = result.model
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'AI 调用失败' }
+  }
+
+  const brief = parseStudyHomeworkBrief(text)
+  if (!brief) return { ok: false, error: '模型输出无法解析，请重试' }
+
+  const at = nowISO()
+  const insight: Insight = {
+    id: uid('insight'),
+    childId: homework.childId,
+    kind: 'studyBrief',
+    audience: 'parent',
+    title: `作业解读：${homework.subject}`,
+    content: [
+      brief.summary,
+      ...brief.focus.map((item) => `重点：${item}`),
+      ...brief.tips.map((item) => `建议：${item}`)
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    data: brief,
+    refId: homework.id,
+    date: dateKey(new Date()),
+    at,
+    read: false,
+    dismissed: false,
+    model
+  }
+  saveInsight(insight)
+  return { ok: true, insight, brief }
 }
 
 export interface ScoreCardResponse {
@@ -169,7 +290,11 @@ export async function recognizeScoreCard(
       maxTokens: Math.min(data.settings.ai.maxTokens, 1200)
     })
     if (!result.ok || !result.text) {
-      return { ok: false, error: result.error || '模型没有返回内容' }
+      const emptyHint =
+        result.finishReason === 'length'
+          ? '模型把输出预算都用在了思考上，没有生成内容，请重试或在家长中心调高最大输出 token'
+          : '模型没有返回内容'
+      return { ok: false, error: result.error || emptyHint }
     }
     const card = parseScoreCard(result.text)
     if (!card) return { ok: false, error: '模型输出无法解析，请改用手动录入' }

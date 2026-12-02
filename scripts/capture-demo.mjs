@@ -7,6 +7,7 @@
  *   2. 在带图形会话的 Windows 桌面执行（Electron 需要可见窗口）
  *
  * 输出：docs/assets/demo/*.{gif,mp4}（16 个经典场景）
+ * 另外支持 `--epic`、`--pets`、`--study` 单独采集史诗、养成小屋与作业学习演示。
  */
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -64,6 +65,15 @@ const EPIC_SCENES = [
 
 /** 养成小屋 4 段演示；使用 `npm run demo:pets` 单独生成 */
 const PETS_SCENES = ['pets-adopt', 'pets-levelup', 'pets-care', 'pets-showcase']
+
+/** 作业与学习 5 段演示；使用 `npm run demo:study` 单独生成 */
+const STUDY_SCENES = [
+  'study-homework',
+  'study-complete',
+  'study-review',
+  'study-score',
+  'study-stats'
+]
 
 function resolveFfmpeg() {
   const bundled = join(ROOT, 'resources', 'ffmpeg', 'ffmpeg.exe')
@@ -590,6 +600,264 @@ async function buildSeedData(recordingSize, artSize) {
     }
   })
   return fixture
+}
+
+function dateKey(offsetDays) {
+  const date = new Date(Date.now() + offsetDays * 86_400_000)
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+/**
+ * 作业与学习演示种子：一年级段的作业、成绩与知识点卡片，
+ * 已内置一份 AI 点评与一份 AI 解读，采集时只查看不发起模型请求。
+ */
+function buildStudySeedData(base) {
+  const today = todayKey()
+  const now = new Date().toISOString()
+  const at = (offsetDays, hour = 18) =>
+    new Date(`${dateKey(offsetDays)}T${String(hour).padStart(2, '0')}:20:00`).toISOString()
+  const stamp = (offsetDays, hour = 18) => ({
+    at: at(offsetDays, hour),
+    createdAt: at(offsetDays, hour),
+    updatedAt: at(offsetDays, hour)
+  })
+
+  const child = base.children.find((item) => item.id === 'c1')
+  if (child) {
+    child.grade = 5
+    child.stage = 'upper'
+    child.birthday = '2015-04-12'
+  }
+
+  base.activities.push({
+    id: 'act_homework',
+    name: '写作业',
+    emoji: '✍️',
+    category: 'habit',
+    type: 'behavior',
+    weeklyGoal: 5
+  })
+
+  base.studyHomework = [
+    {
+      id: 'hw_demo_chinese',
+      childId: 'c1',
+      stage: 'upper',
+      subject: '语文',
+      title: '抄写第三单元生字',
+      content: '每个生字写三遍，注意笔顺和田字格的位置。',
+      date: today,
+      dueDate: today,
+      status: 'assigned',
+      knowledgePoints: ['生字书写'],
+      by: 'child',
+      ...stamp(0, 17)
+    },
+    {
+      id: 'hw_demo_math_done',
+      childId: 'c1',
+      stage: 'upper',
+      subject: '数学',
+      title: '口算练习第 12 页',
+      content: '20 道两位数加减法，做完自己检查一遍。',
+      date: dateKey(-1),
+      dueDate: dateKey(-1),
+      status: 'done',
+      completedNote: '口算全对，最后一题检查了两遍。',
+      completedAt: at(-1, 18),
+      knowledgePoints: ['两位数进位加法', '退位减法'],
+      by: 'child',
+      ...stamp(-1, 16)
+    },
+    {
+      id: 'hw_demo_english',
+      childId: 'c1',
+      stage: 'upper',
+      subject: '英语',
+      title: 'Unit 3 单词默写',
+      content: '默写本单元 12 个单词，注意大小写。',
+      date: dateKey(-3),
+      status: 'reviewed',
+      completedNote: '单词都会读，默写时把 apple 写成了 aple。',
+      completedAt: at(-3, 19),
+      teacherNote: '书写工整，个别单词拼写要再注意。',
+      teacherGrade: 'good',
+      knowledgePoints: ['单词拼写', '字母大小写'],
+      by: 'child',
+      ...stamp(-3, 16)
+    },
+    {
+      id: 'hw_demo_science',
+      childId: 'c1',
+      stage: 'upper',
+      subject: '科学',
+      title: '观察绿豆发芽并记录',
+      content: '每天量一次芽的长度，记录在观察表上。',
+      date: dateKey(-2),
+      dueDate: dateKey(1),
+      status: 'assigned',
+      knowledgePoints: ['观察记录'],
+      by: 'child',
+      ...stamp(-2, 17)
+    }
+  ]
+
+  base.studyScores = [
+    {
+      id: 'score_demo_math_unit3',
+      childId: 'c1',
+      stage: 'upper',
+      subject: '数学',
+      examName: '第三单元测验',
+      date: dateKey(-9),
+      score: 96,
+      fullScore: 100,
+      rank: 3,
+      classSize: 42,
+      knowledgePoints: ['两位数乘法', '进位加法'],
+      note: '计算题全对，应用题少写单位。',
+      by: 'parent',
+      ...stamp(-9, 20)
+    },
+    {
+      id: 'score_demo_chinese_mid',
+      childId: 'c1',
+      stage: 'upper',
+      subject: '语文',
+      examName: '期中测验',
+      date: dateKey(-16),
+      score: 88,
+      fullScore: 100,
+      rank: 8,
+      classSize: 42,
+      knowledgePoints: ['阅读理解', '古诗默写'],
+      note: '作文扣分在结构上。',
+      by: 'parent',
+      ...stamp(-16, 20)
+    },
+    {
+      id: 'score_demo_english_unit2',
+      childId: 'c1',
+      stage: 'upper',
+      subject: '英语',
+      examName: 'Unit 2 单元测验',
+      date: dateKey(-5),
+      score: 92,
+      fullScore: 100,
+      rank: 2,
+      classSize: 42,
+      knowledgePoints: ['单词拼写'],
+      by: 'parent',
+      ...stamp(-5, 20)
+    }
+  ]
+
+  const card = (id, subject, name, stability, dueOffset, reps) => ({
+    id,
+    childId: 'c1',
+    subject,
+    name,
+    due: new Date(`${dateKey(dueOffset)}T07:00:00`).toISOString(),
+    stability,
+    difficulty: 5,
+    elapsedDays: 2,
+    scheduledDays: 3,
+    reps,
+    lapses: 0,
+    state: 2,
+    lastReview: at(-2, 20),
+    createdAt: at(-12, 20),
+    updatedAt: at(-2, 20)
+  })
+
+  base.studyKnowledge = [
+    card('kn_demo_math_carry', '数学', '两位数进位加法', 21, 0, 4),
+    card('kn_demo_math_multi', '数学', '两位数乘法', 15, 3, 3),
+    card('kn_demo_math_borrow', '数学', '退位减法', 9, 0, 1),
+    card('kn_demo_chinese_poem', '语文', '古诗背诵', 12, 0, 2),
+    card('kn_demo_english_spell', '英语', '单词拼写', 18, 3, 3),
+    card('kn_demo_english_case', '英语', '字母大小写', 5, -1, 1)
+  ]
+
+  base.insights.push(
+    {
+      id: 'ins_demo_study_review_math',
+      childId: 'c1',
+      kind: 'studyReview',
+      audience: 'parent',
+      title: '作业点评：口算练习第 12 页',
+      content:
+        '口算速度明显变快\n最后一题主动检查了两遍\n竖式进位时偶尔漏加 1\n做完挑三道进位题再核对一遍',
+      data: {
+        score: 4,
+        strengths: ['口算速度明显变快', '最后一题主动检查了两遍'],
+        mistakes: ['竖式进位时偶尔漏加 1'],
+        tips: ['做完挑三道进位题再核对一遍'],
+        encouragement: '口算越来越稳，继续保持！',
+        knowledgePoints: [
+          { name: '两位数进位加法', mastery: 'strong' },
+          { name: '退位减法', mastery: 'weak' }
+        ]
+      },
+      refId: 'hw_demo_math_done',
+      date: today,
+      at: now,
+      read: true,
+      dismissed: false,
+      model: '演示模型'
+    },
+    {
+      id: 'ins_demo_study_brief_chinese',
+      childId: 'c1',
+      kind: 'studyBrief',
+      audience: 'parent',
+      title: '作业解读：抄写第三单元生字',
+      content: '按笔顺抄写，注意田字格的位置和字的重心。',
+      data: {
+        summary: '抄写第三单元生字，重点是笔顺和每个字在田字格里的大小、位置。',
+        difficulty: 'easy',
+        focus: ['生字笔顺', '田字格位置'],
+        tips: ['先看清笔顺再下笔', '写完挑两个字和课本比一比'],
+        encouragement: '慢慢写，字会越来越工整。'
+      },
+      refId: 'hw_demo_chinese',
+      date: today,
+      at: now,
+      read: true,
+      dismissed: false,
+      model: '演示模型'
+    },
+    {
+      id: 'ins_demo_study_review_english',
+      childId: 'c1',
+      kind: 'studyReview',
+      audience: 'parent',
+      title: '作业点评：Unit 3 单词默写',
+      content: '大部分单词拼写正确\n书写工整\napple 漏写了一个 p\n默写后把易错单词再抄两遍',
+      data: {
+        score: 5,
+        strengths: ['大部分单词拼写正确', '书写工整'],
+        mistakes: ['apple 漏写了一个 p'],
+        tips: ['默写后把易错单词再抄两遍'],
+        encouragement: '单词记得很牢，继续保持！',
+        knowledgePoints: [
+          { name: '单词拼写', mastery: 'strong' },
+          { name: '字母大小写', mastery: 'weak' }
+        ]
+      },
+      refId: 'hw_demo_english',
+      date: today,
+      at: now,
+      read: true,
+      dismissed: false,
+      model: '演示模型'
+    }
+  )
+
+  // 演示只查看已存点评与解读，关闭 AI 以免采集时发起真实模型请求
+  base.settings.ai = { ...(base.settings.ai ?? {}), enabled: false }
+  base.settings.display = { ...(base.settings.display ?? {}), enabled: false }
+  return base
 }
 
 /**
@@ -1284,9 +1552,215 @@ async function mainPets() {
   console.log(`[demo] 养成小屋演示已输出到 ${OUT_DIR}`)
 }
 
+async function mainStudy() {
+  if (!existsSync(join(ROOT, 'out', 'main', 'index.js'))) {
+    throw new Error('缺少 out/main/index.js，请先执行 npm run build')
+  }
+  await mkdir(OUT_DIR, { recursive: true })
+  const onlyArg = process.argv.find((item) => item.startsWith('--only='))
+  const only = onlyArg ? onlyArg.slice('--only='.length).split(',') : null
+  const recorded = new Set()
+
+  const userDataDir = await mkdtemp(join(tmpdir(), 'gb-study-demo-'))
+  const framesRoot = join(userDataDir, 'frames')
+  const scenes = {}
+  for (const name of STUDY_SCENES) {
+    scenes[name] = join(framesRoot, name)
+    await mkdir(scenes[name], { recursive: true })
+  }
+
+  const durations = {}
+  let app = null
+  try {
+    const seed = buildStudySeedData(await buildSeedData(0, 0))
+    await writeFile(join(userDataDir, 'data.json'), JSON.stringify(seed), 'utf8')
+
+    app = await _electron.launch({
+      args: [join(ROOT, 'out', 'main', 'index.js')],
+      env: {
+        ...process.env,
+        BKHZD_USER_DATA: userDataDir,
+        BKHZD_DEMO_CAPTURE: '1',
+        ELECTRON_DISABLE_SECURITY_WARNINGS: '1'
+      }
+    })
+    const page = await app.firstWindow()
+    await page.waitForLoadState('domcontentloaded')
+    await page.bringToFront().catch(() => undefined)
+    page.on('pageerror', (error) => console.log('[demo] 页面错误：', error.message))
+
+    const recordScene = async (name, actions) => {
+      if (only && !only.includes(name)) return
+      console.log(`[demo] 录制 ${name}`)
+      const capture = startCapture(page, scenes[name])
+      try {
+        await actions()
+      } finally {
+        durations[name] = await capture.stop()
+        recorded.add(name)
+      }
+    }
+
+    const saveModal = async () => {
+      await page.locator('.modal-foot button').filter({ hasText: '保存' }).first().click()
+      await page.locator('.modal-backdrop').waitFor({ state: 'detached', timeout: 15_000 }).catch(() => undefined)
+      await page.waitForTimeout(900)
+    }
+
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await waitForHome(page)
+    await page.waitForTimeout(800)
+
+    await clickTab(page, 'study')
+
+    // 场景一：记作业（选学科、填标题与要求、选截止日期）
+    await recordScene('study-homework', async () => {
+      await page.waitForTimeout(700)
+      await page.locator('.study-head-actions .btn-primary').first().click()
+      await page.locator('.study-modal').waitFor({ state: 'visible', timeout: 10_000 })
+      await page.waitForTimeout(600)
+      await page.locator('.study-modal .study-chip').filter({ hasText: '语文' }).first().click()
+      await page.waitForTimeout(350)
+      await page.locator('.study-modal input[placeholder*="数学口算"]').fill('背诵《静夜思》并默写')
+      await page.waitForTimeout(350)
+      await page
+        .locator('.study-modal textarea')
+        .first()
+        .fill('背诵全诗，再默写一遍，注意“疑是地上霜”的“疑”和“霜”。')
+      await page.waitForTimeout(300)
+      await page.locator('.study-modal input[type="date"]').nth(1).fill(todayKey())
+      await page.waitForTimeout(700)
+      await saveModal()
+      await page.waitForTimeout(900)
+    })
+
+    // 场景二：完成作业（完成说明、知识点、写作业打卡）
+    await recordScene('study-complete', async () => {
+      await page.waitForTimeout(600)
+      const firstCard = page.locator('.study-hw-card').first()
+      await firstCard.getByRole('button', { name: '完成', exact: true }).click()
+      await page.locator('.study-modal').waitFor({ state: 'visible', timeout: 10_000 })
+      await page.waitForTimeout(600)
+      await page
+        .locator('.study-modal textarea')
+        .first()
+        .fill('背得很熟，默写只错了一个字，自己检查出来了。')
+      await page.waitForTimeout(400)
+      await page.locator('.study-point-add input').fill('古诗背诵')
+      await page.waitForTimeout(250)
+      await page.locator('.study-point-add button').click()
+      await page.waitForTimeout(300)
+      await page.locator('.study-point-add input').fill('默写')
+      await page.waitForTimeout(250)
+      await page.locator('.study-point-add button').click()
+      await page.waitForTimeout(600)
+      await saveModal()
+      for (let step = 0; step < 3; step += 1) {
+        if ((await page.locator('.celebration').count()) === 0) break
+        await dismissCelebration(page)
+        await page.waitForTimeout(700)
+      }
+      await page.waitForTimeout(1500)
+    })
+
+    // 场景三：查看作业详情与已保存的 AI 点评
+    await recordScene('study-review', async () => {
+      await page.waitForTimeout(600)
+      const mathCard = page.locator('.study-hw-card').filter({ hasText: '口算练习' }).first()
+      await mathCard.click()
+      await page.locator('.study-detail').waitFor({ state: 'visible', timeout: 10_000 })
+      await page.waitForTimeout(900)
+      const body = page.locator('.modal-body')
+      const steps = 4
+      for (let step = 1; step <= steps; step += 1) {
+        await body.evaluate((el, ratio) => {
+          el.scrollTop = (el.scrollHeight - el.clientHeight) * ratio
+        }, step / steps)
+        await page.waitForTimeout(900)
+      }
+    })
+    await page.keyboard.press('Escape')
+    await page.locator('.modal-backdrop').waitFor({ state: 'detached', timeout: 8000 }).catch(() => undefined)
+    await page.waitForTimeout(400)
+
+    // 进入家长中心：学习管理 → 成绩 → 手动录入
+    await clickTab(page, 'home')
+    const entry = page.locator('.parent-entry')
+    const entryBox = await entry.boundingBox()
+    if (entryBox) {
+      await page.mouse.move(entryBox.x + entryBox.width / 2, entryBox.y + entryBox.height / 2)
+      await page.mouse.down()
+      await page.waitForTimeout(1200)
+      await page.mouse.up()
+    }
+    await page.locator('.pin-panel').waitFor({ state: 'visible', timeout: 8000 })
+    for (const digit of ['1', '2', '3', '4']) {
+      await page.getByTestId(`pin-key-${digit}`).click()
+    }
+    await page.getByTestId('parent-panel').waitFor({ state: 'visible', timeout: 10_000 })
+    await page.waitForTimeout(600)
+    await page.locator('.sidebar-tab').filter({ hasText: '学习管理' }).first().click()
+    await page.waitForTimeout(900)
+
+    await recordScene('study-score', async () => {
+      await page.locator('.study-segmented button').filter({ hasText: '成绩' }).first().click()
+      await page.waitForTimeout(1100)
+      await page.locator('.study-score-actions button').filter({ hasText: '手动录入' }).click()
+      await page.locator('.modal-backdrop').waitFor({ state: 'visible', timeout: 10_000 })
+      await page.waitForTimeout(700)
+      await page.locator('.modal-body .study-chip').filter({ hasText: '数学' }).first().click()
+      await page.waitForTimeout(300)
+      await page.locator('.modal-body input[placeholder*="期中考试"]').fill('第四单元测验')
+      await page.waitForTimeout(300)
+      await page.locator('.modal-body input[placeholder*="如 95"]').fill('98')
+      await page.locator('.modal-body input[placeholder="100"]').fill('100')
+      await page.waitForTimeout(300)
+      await page.locator('.modal-body input[placeholder*="如 3"]').fill('5')
+      await page.locator('.modal-body input[placeholder*="如 42"]').fill('42')
+      await page.waitForTimeout(300)
+      await page.locator('.modal-body input[placeholder*="分数加减"]').fill('四则混合运算')
+      await page.waitForTimeout(250)
+      await page.locator('.modal-body button').filter({ hasText: '添加' }).first().click()
+      await page.waitForTimeout(300)
+      await page.locator('.modal-body input[placeholder*="作文扣分"]').fill('计算全对，应用题单位漏写。')
+      await page.waitForTimeout(800)
+      await saveModal()
+      await page.waitForTimeout(1200)
+    })
+
+    await recordScene('study-stats', async () => {
+      await page.locator('.study-segmented button').filter({ hasText: '学情' }).first().click()
+      await page.waitForTimeout(1200)
+      const mathCard = page.locator('.study-stat-card').filter({ hasText: '数学' }).first()
+      await mathCard.scrollIntoViewIfNeeded().catch(() => undefined)
+      await page.waitForTimeout(700)
+      await mathCard.locator('.study-review-entry').first().click()
+      await page.locator('.study-rating-btn').first().waitFor({ state: 'visible', timeout: 8000 })
+      await page.waitForTimeout(1200)
+      await page.locator('.study-rating-btn.rating-easy').click()
+      await page.waitForTimeout(2400)
+    })
+  } finally {
+    if (app) await app.close().catch(() => undefined)
+  }
+
+  for (const name of STUDY_SCENES) {
+    if (!recorded.has(name)) continue
+    const result = await encodeScene(scenes[name], name, durations[name] ?? 1)
+    console.log(
+      `[demo] ${name}.gif ${(result.gifSize / 1024).toFixed(0)} KB · ${name}.mp4 ${(
+        result.mp4Size / 1024
+      ).toFixed(0)} KB（${result.count} 帧 / ${result.fps}fps）`
+    )
+  }
+  await rm(userDataDir, { recursive: true, force: true }).catch(() => undefined)
+  console.log(`[demo] 作业与学习演示已输出到 ${OUT_DIR}`)
+}
+
 async function main() {
   if (process.argv.includes('--epic')) return mainEpic()
   if (process.argv.includes('--pets')) return mainPets()
+  if (process.argv.includes('--study')) return mainStudy()
   return mainFeatures()
 }
 

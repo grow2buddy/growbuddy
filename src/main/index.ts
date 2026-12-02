@@ -3,15 +3,17 @@ import {
   BrowserWindow,
   ipcMain,
   Menu,
+  nativeImage,
   net,
   Notification,
   powerSaveBlocker,
   protocol,
+  screen,
   Tray,
+  type NativeImage,
   type MenuItemConstructorOptions
 } from 'electron'
 import { dirname, join, normalize, sep } from 'path'
-import { execFileSync } from 'child_process'
 import { randomBytes } from 'crypto'
 import { copyFileSync, cpSync, createReadStream, existsSync, mkdirSync, promises as fs } from 'fs'
 import { Readable } from 'stream'
@@ -51,14 +53,20 @@ import {
 } from './camera/rtsp'
 import { isGo2rtcAvailable, stopGo2rtc } from './camera/go2rtc'
 import { authorizeCameraFirewall, getCameraFirewallStatus } from './camera/firewall'
+import {
+  HIDDEN_ARG,
+  autoLaunchPathMatches,
+  isAutoLaunchSupported,
+  readAutoLaunchItem,
+  writeAutoLaunchItem
+} from './autoLaunch'
 
-const HIDDEN_ARG = '--hidden'
-const LOGIN_ITEM_NAME = 'GrowBuddy'
-const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'
-const STARTUP_APPROVED_KEY =
-  'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run'
+/** 界面与系统菜单里展示的产品名（macOS 菜单栏也会用到） */
+const PRODUCT_LABEL = '宝贝快长大'
 
 const isHiddenLaunch = process.argv.includes('--hidden')
+/** macOS 菜单栏与「关于」面板显示的产品名，需在 ready 前设置 */
+if (process.platform === 'darwin') app.setName(PRODUCT_LABEL)
 /** 测试钩子：e2e 用独立 userData 目录，避免污染真实数据 */
 const isTestUserData = Boolean(process.env.BKHZD_USER_DATA)
 /** 测试钩子：录制演示素材时不进入全屏，避免高分辨率截图过慢 */
@@ -198,6 +206,7 @@ if (!gotLock) {
       registerMediaProtocol()
       initRecorder()
       createTray()
+      buildApplicationMenu()
       applyData(latestData)
       syncAutoLaunchFromData()
       registerIpc()
@@ -263,6 +272,10 @@ if (!gotLock) {
         speak: speakAssistant,
         balloon: (title, body) => {
           try {
+            if (process.platform === 'darwin') {
+              new Notification({ title, body }).show()
+              return
+            }
             tray?.displayBalloon({ icon: windowIcon(), title, content: body })
           } catch (error) {
             logger.warn('小芽助手托盘提示失败', error)
@@ -508,10 +521,17 @@ function windowIcon(): string {
   return assetPath('icon.png')
 }
 
-function trayIcon(alert: boolean): string {
-  // macOS 的 nativeImage 不支持 PNG 压缩条目的 ICO，改用 PNG 图标
+function trayIcon(alert: boolean): NativeImage | string {
   if (process.platform === 'darwin') {
-    return assetPath(join('icons', alert ? 'icon-alert-32.png' : 'icon-32.png'))
+    // macOS 的 nativeImage 不支持 PNG 压缩条目的 ICO，且菜单栏只留 18pt 高度
+    const image = nativeImage.createFromPath(assetPath('icon.png'))
+    if (!image.isEmpty()) {
+      const resized = image.resize({ width: 18, height: 18 })
+      // 提醒态用彩色图标，普通态保持原样，都与浅色/深色菜单栏兼容
+      if (alert) resized.setTemplateImage(false)
+      return resized
+    }
+    return assetPath('icon.png')
   }
   return assetPath(alert ? 'icon-alert.ico' : 'icon.ico')
 }
@@ -562,7 +582,8 @@ function applyData(data: AppData | null): void {
 function createTray(): void {
   tray = new Tray(trayIcon(false))
   tray.setToolTip('宝贝快长大')
-  tray.on('click', () => toggleMainWindow())
+  // macOS 上点击托盘图标即弹出菜单（菜单里有「显示主界面」），不再额外绑定点击切换，避免菜单与窗口同时响应
+  if (process.platform !== 'darwin') tray.on('click', () => toggleMainWindow())
   refreshTrayMenu(true)
 }
 
@@ -592,6 +613,59 @@ function sendToRenderer(channel: string, ...args: unknown[]): void {
 function quitApp(): void {
   quitting = true
   app.quit()
+}
+
+/**
+ * macOS 必须有应用菜单：否则 Cmd+Q / Cmd+C / Cmd+V 等系统快捷键全部失效，
+ * 菜单栏还会显示 Electron 默认菜单。Windows 保持原有“无菜单”行为。
+ */
+function buildApplicationMenu(): void {
+  if (process.platform !== 'darwin') return
+  const template: MenuItemConstructorOptions[] = [
+    {
+      label: PRODUCT_LABEL,
+      submenu: [
+        { role: 'about', label: `关于 ${PRODUCT_LABEL}` },
+        { type: 'separator' },
+        {
+          label: `显示 ${PRODUCT_LABEL}`,
+          click: () => showMainWindow()
+        },
+        { role: 'hide', label: `隐藏 ${PRODUCT_LABEL}` },
+        { role: 'hideOthers', label: '隐藏其他' },
+        { role: 'unhide', label: '全部显示' },
+        { type: 'separator' },
+        { role: 'quit', label: `退出 ${PRODUCT_LABEL}` }
+      ]
+    },
+    {
+      label: '编辑',
+      submenu: [
+        { role: 'undo', label: '撤销' },
+        { role: 'redo', label: '重做' },
+        { type: 'separator' },
+        { role: 'cut', label: '剪切' },
+        { role: 'copy', label: '拷贝' },
+        { role: 'paste', label: '粘贴' },
+        { role: 'selectAll', label: '全选' }
+      ]
+    },
+    {
+      label: '显示',
+      submenu: [
+        { role: 'togglefullscreen', label: '切换全屏' },
+        ...(app.isPackaged
+          ? []
+          : ([
+              { type: 'separator' },
+              { role: 'reload', label: '重新载入' },
+              { role: 'toggleDevTools', label: '开发者工具' }
+            ] as MenuItemConstructorOptions[]))
+      ]
+    },
+    { role: 'windowMenu', label: '窗口' }
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
 function buildTrayMenu(): void {
@@ -627,121 +701,12 @@ function refreshTrayMenu(force = false): void {
   buildTrayMenu()
 }
 
-function regExe(): string {
-  return join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe')
-}
-
-function decodeRegOutput(buffer: Buffer): string {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(buffer)
-  } catch {
-    try {
-      // 中文 Windows 下 reg.exe 管道输出是 GBK
-      return new TextDecoder('gbk').decode(buffer)
-    } catch {
-      return buffer.toString('utf8')
-    }
-  }
-}
-
-function regQueryValue(key: string, name: string): string | null {
-  try {
-    const output = decodeRegOutput(
-      execFileSync(regExe(), ['query', key, '/v', name], {
-        encoding: 'buffer',
-        windowsHide: true
-      })
-    )
-    const line = output
-      .split(/\r?\n/)
-      .map((item) => item.trim())
-      .find((item) => item.startsWith(name) && item.includes('REG_SZ'))
-    if (!line) return null
-    const index = line.indexOf('REG_SZ')
-    return line.slice(index + 'REG_SZ'.length).trim()
-  } catch {
-    return null
-  }
-}
-
-function startupIsDisabled(): boolean {
-  try {
-    const output = execFileSync(regExe(), ['query', STARTUP_APPROVED_KEY, '/v', LOGIN_ITEM_NAME], {
-      encoding: 'utf8',
-      windowsHide: true
-    })
-    const match = output.match(/REG_BINARY\s+([0-9A-Fa-f ]+)/)
-    if (!match) return false
-    const firstByte = Number.parseInt(match[1].trim().split(/\s+/)[0], 16)
-    // Windows「启动应用」里禁用后写 03 开头；02 表示启用
-    return firstByte === 0x03
-  } catch {
-    return false
-  }
-}
-
-function parseLoginCommand(value: string): { path: string; quoted: boolean } {
-  const trimmed = value.trim()
-  if (trimmed.startsWith('"')) {
-    const end = trimmed.indexOf('"', 1)
-    if (end > 0) return { path: trimmed.slice(1, end), quoted: true }
-  }
-  const exeMatch = trimmed.match(/^(.*?\.exe)(?:\s|$)/i)
-  if (exeMatch) return { path: exeMatch[1], quoted: false }
-  const space = trimmed.indexOf(' ')
-  return { path: space === -1 ? trimmed : trimmed.slice(0, space), quoted: false }
-}
-
-function readLoginItem(): { exists: boolean; enabled: boolean; path: string; quoted: boolean } {
-  if (!app.isPackaged) return { exists: false, enabled: false, path: '', quoted: false }
-  const value = regQueryValue(RUN_KEY, LOGIN_ITEM_NAME)
-  if (!value) return { exists: false, enabled: false, path: '', quoted: false }
-  const parsed = parseLoginCommand(value)
-  return { exists: true, enabled: !startupIsDisabled(), path: parsed.path, quoted: parsed.quoted }
-}
-
-function writeLoginItem(): void {
-  // 手工写注册表是为了给路径加引号：Electron 自带 API 在路径含空格时不会加引号
-  const command = `"${process.execPath}" ${HIDDEN_ARG}`
-  execFileSync(
-    regExe(),
-    ['add', RUN_KEY, '/v', LOGIN_ITEM_NAME, '/t', 'REG_SZ', '/d', command, '/f'],
-    { windowsHide: true }
-  )
-  try {
-    execFileSync(regExe(), ['delete', STARTUP_APPROVED_KEY, '/v', LOGIN_ITEM_NAME, '/f'], {
-      windowsHide: true
-    })
-  } catch {
-    // 没有禁用记录时删除会失败，属于正常情况
-  }
-}
-
-function removeLoginItem(): void {
-  try {
-    execFileSync(regExe(), ['delete', RUN_KEY, '/v', LOGIN_ITEM_NAME, '/f'], { windowsHide: true })
-  } catch {
-    // 本来就不存在
-  }
-  try {
-    execFileSync(regExe(), ['delete', STARTUP_APPROVED_KEY, '/v', LOGIN_ITEM_NAME, '/f'], {
-      windowsHide: true
-    })
-  } catch {
-    // 本来就不存在
-  }
-}
-
 function applyAutoLaunch(enabled: boolean): boolean {
-  if (!app.isPackaged || isTestUserData) return false
+  if (!app.isPackaged || isTestUserData || !isAutoLaunchSupported()) return false
   try {
-    if (enabled) writeLoginItem()
-    else removeLoginItem()
-    const item = readLoginItem()
-    const samePath =
-      item.exists &&
-      normalize(item.path).toLowerCase() === normalize(process.execPath).toLowerCase()
-    const ok = enabled ? samePath && item.enabled : !item.exists
+    writeAutoLaunchItem(enabled)
+    const item = readAutoLaunchItem()
+    const ok = enabled ? autoLaunchPathMatches(item) && item.enabled : !item.exists
     autoLaunchEnabled = ok ? enabled : !enabled
     refreshTrayMenu(true)
     return autoLaunchEnabled
@@ -752,20 +717,18 @@ function applyAutoLaunch(enabled: boolean): boolean {
 }
 
 function syncAutoLaunchFromData(): void {
-  if (!app.isPackaged || isTestUserData) {
+  if (!app.isPackaged || isTestUserData || !isAutoLaunchSupported()) {
     autoLaunchEnabled = false
     refreshTrayMenu(true)
     return
   }
   const desired = latestData?.settings.autoLaunch ?? false
-  const item = readLoginItem()
-  const samePath =
-    item.exists &&
-    normalize(item.path).toLowerCase() === normalize(process.execPath).toLowerCase()
+  const item = readAutoLaunchItem()
 
   // 路径缺失、安装位置变化、被系统禁用、或旧版写入的含空格路径没有引号，都重新写入
-  const needsQuoteFix = item.exists && !item.quoted && item.path.includes(' ')
-  if (desired && (!samePath || !item.enabled || needsQuoteFix)) {
+  const needsQuoteFix =
+    process.platform === 'win32' && item.exists && !item.quoted && item.path.includes(' ')
+  if (desired && (!autoLaunchPathMatches(item) || !item.enabled || needsQuoteFix)) {
     applyAutoLaunch(true)
     return
   }
@@ -794,9 +757,14 @@ function createWindow(showOnReady: boolean): void {
     return
   }
 
+  // 笔记本（尤其 13 寸 MacBook）可用高度可能不足 900，按工作区收敛，避免窗口超出屏幕
+  const workArea = screen.getPrimaryDisplay().workAreaSize
+  const width = Math.max(1024, Math.min(1360, workArea.width))
+  const height = Math.max(700, Math.min(900, workArea.height))
+
   mainWindow = new BrowserWindow({
-    width: 1360,
-    height: 900,
+    width,
+    height,
     minWidth: 1024,
     minHeight: 700,
     show: false,
@@ -816,7 +784,8 @@ function createWindow(showOnReady: boolean): void {
     if (quitting) return
     event.preventDefault()
     mainWindow?.hide()
-    if (!hideHintShown) {
+    // macOS 关闭窗口即收起，符合系统习惯，不再弹托盘气泡（displayBalloon 也只在 Windows 有效）
+    if (!hideHintShown && process.platform === 'win32') {
       hideHintShown = true
       try {
         tray?.displayBalloon({
@@ -942,7 +911,9 @@ function registerIpc(): void {
     if (mainWindow.isMinimized()) mainWindow.restore()
     if (!mainWindow.isVisible()) mainWindow.show()
     if (!isDemoCapture) {
-      mainWindow.setFullScreen(true)
+      // macOS 的原生全屏会切到独立 Space，配合置顶会失效；用 simpleFullScreen 才能稳稳盖住桌面
+      if (process.platform === 'darwin') mainWindow.setSimpleFullScreen(true)
+      else mainWindow.setFullScreen(true)
       mainWindow.setAlwaysOnTop(true, 'screen-saver')
     }
     mainWindow.focus()
@@ -955,7 +926,8 @@ function registerIpc(): void {
     }
     if (!mainWindow) return
     mainWindow.setAlwaysOnTop(false)
-    mainWindow.setFullScreen(false)
+    if (process.platform === 'darwin') mainWindow.setSimpleFullScreen(false)
+    else mainWindow.setFullScreen(false)
   })
 
   ipcMain.handle('camera:list', () => listDevices(app.getPath('userData')))

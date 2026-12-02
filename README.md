@@ -55,6 +55,11 @@
 | [![成长档案演示](docs/assets/demo/growth.gif)](docs/assets/demo/growth.mp4) | [![录屏演示](docs/assets/demo/recorder.gif)](docs/assets/demo/recorder.mp4) | [![家长中心演示](docs/assets/demo/parent.gif)](docs/assets/demo/parent.mp4) |
 | 第一次、身体曲线与成长时间线一页看完 | 整个屏幕或窗口一键录制并自动转 MP4 | 长按进入，统一管理打卡、作品与数据 |
 
+| 作业与学习 | 成绩与学情 | 云端同步 |
+| --- | --- | --- |
+| [![记作业演示](docs/assets/demo/study-homework.gif)](docs/assets/demo/study-homework.mp4) | [![学情复习演示](docs/assets/demo/study-stats.gif)](docs/assets/demo/study-stats.mp4) | [![云端配对演示](docs/assets/demo/sync-connect.gif)](docs/assets/demo/sync-connect.mp4) |
+| 记作业、完成打卡与 AI 点评连成一条学习记录 | 知识点按 FSRS 复习，掌握度与下次日期即时更新 | 电脑登录云端上线，手机配对后设备出现在列表 |
+
 > GIF 为静音预览，点击任意一张可播放完整 MP4。
 
 ## 功能亮点
@@ -84,13 +89,14 @@ npm install
 npm run dev        # Electron 开发模式（热更新）
 npm run dev:web    # 纯浏览器预览：http://localhost:5180
 npm run dist       # 生成 Windows 安装包
+npm run dist:mac   # 生成 macOS 安装包（dmg/zip，需在 Mac 上执行）
 ```
 
 Electron 下载较慢时可先设置 `$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"`。
 
 首次启动自带示例孩子、打卡记录与勋章规则；家长 PIN 默认 `1234`，进入家长中心后可在「设置」中修改。完整命令、测试、目录结构与 Android 构建见 [开发与构建](docs/development.md)。
 
-> 技术栈：Electron + React + TypeScript，数据保存在本机 SQLite（`growup.db`），可打包 Windows 安装包。手机 / 平板使用独立的轻量应用（打卡、作品、记账、动态），通过局域网直连或自建云端中继和电脑同步。
+> 技术栈：Electron + React + TypeScript，数据保存在本机 SQLite（`growup.db`），可打包 Windows 与 macOS 安装包。手机 / 平板使用独立的轻量应用（打卡、作品、记账、动态），通过局域网直连或自建云端中继和电脑同步。
 
 ## 文档
 

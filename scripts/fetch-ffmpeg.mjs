@@ -30,6 +30,12 @@ if (existsSync(OUT) && !FORCE) {
 }
 
 if (process.platform !== 'win32') {
+  if (process.platform === 'darwin') {
+    console.error('macOS 不需要内置 ffmpeg，直接使用系统版本即可：')
+    console.error('  brew install ffmpeg')
+    console.error('客户端会优先读 FFMPEG_PATH，再读本目录，最后回退系统 PATH 里的 ffmpeg。')
+    process.exit(1)
+  }
   console.error('当前脚本只提供 Windows 版 ffmpeg。')
   console.error(`请手动把 ${BINARY} 放到 ${OUT_DIR}`)
   process.exit(1)

@@ -1,6 +1,6 @@
 {
   "name": "growbuddy",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "GrowBuddy — 儿童课外打卡与勋章奖励桌面应用",
   "main": "./out/main/index.js",
   "author": "GrowBuddy",
@@ -27,6 +27,8 @@
     "demo:assets": "node scripts/capture-demo.mjs",
     "demo:epic": "node scripts/capture-demo.mjs --epic",
     "demo:pets": "node scripts/capture-demo.mjs --pets",
+    "demo:study": "node scripts/capture-demo.mjs --study",
+    "demo:sync": "node scripts/capture-sync-demo.mjs",
     "fetch:ffmpeg": "node scripts/fetch-ffmpeg.mjs",
     "android:assets": "node scripts/generate-android-assets.cjs",
     "android:sync": "npm run build:mobile && cap sync android",
@@ -44,6 +46,10 @@
     "server:up": "docker compose -f server/docker-compose.yml up -d --build",
     "dist": "npm run build:tvweb && electron-vite build && electron-builder --win",
     "pack": "npm run build:tvweb && electron-vite build && electron-builder --win --dir",
+    "dist:mac": "npm run build:tvweb && electron-vite build && electron-builder --mac",
+    "dist:mac:arm64": "npm run build:tvweb && electron-vite build && electron-builder --mac --arm64",
+    "dist:mac:x64": "npm run build:tvweb && electron-vite build && electron-builder --mac --x64",
+    "pack:mac": "npm run build:tvweb && electron-vite build && electron-builder --mac --dir",
     "update:local": "node scripts/update-local.cjs --install-dir D:\\GrowBuddy"
   },
   "dependencies": {
@@ -146,6 +152,35 @@
       "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico",
       "include": "build/nsis-uninstall.nsh"
+    },
+    "mac": {
+      "icon": "build/icons/icon-1024.png",
+      "category": "public.app-category.education",
+      "darkModeSupport": true,
+      "extendInfo": {
+        "CFBundleDisplayName": "宝贝快长大",
+        "NSCameraUsageDescription": "拍摄作品或书桌检查时需要访问摄像头。",
+        "NSMicrophoneUsageDescription": "录制孩子口述作品时需要访问麦克风。"
+      },
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "宝贝快长大 ${version}"
     }
   }
 }

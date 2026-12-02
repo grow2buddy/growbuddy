@@ -1,4 +1,4 @@
-import { app, desktopCapturer, ipcMain, session } from 'electron'
+import { app, desktopCapturer, ipcMain, session, systemPreferences } from 'electron'
 import { existsSync, promises as fs } from 'node:fs'
 import { join, normalize, sep } from 'node:path'
 import log from '../logger'
@@ -140,6 +140,15 @@ function registerDisplayMediaHandler(): void {
 
 export function initRecorder(): void {
   registerDisplayMediaHandler()
+
+  // macOS 需要「屏幕录制」权限，未授权时 desktopCapturer 会返回空列表
+  if (process.platform === 'darwin') {
+    try {
+      logger.info(`屏幕录制权限：${systemPreferences.getMediaAccessStatus('screen')}`)
+    } catch (error) {
+      logger.warn('读取屏幕录制权限失败', error)
+    }
+  }
 
   ipcMain.handle('recorder:list-sources', async (): Promise<CaptureSource[]> => {
     try {

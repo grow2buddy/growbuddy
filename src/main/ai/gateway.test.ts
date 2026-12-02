@@ -111,6 +111,30 @@ describe('createGateway', () => {
     expect(last?.content.some((part) => part.type === 'image')).toBe(true)
   })
 
+  it('思考强度以 providerOptions 透传，并带回结束原因', async () => {
+    let captured: Record<string, unknown> = {}
+    const chat = createGateway({
+      generateTextImpl: async (options) => {
+        captured = options as Record<string, unknown>
+        return { text: '点评', finishReason: 'stop' } as never
+      }
+    })
+    const result = await chat({
+      presetId: 'zhipu',
+      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+      apiKey: 'k',
+      model: 'glm-5.3-flash',
+      messages: MESSAGES,
+      worksDir: dir,
+      reasoningEffort: 'low'
+    })
+    expect(result.ok).toBe(true)
+    expect(result.finishReason).toBe('stop')
+    expect(captured.providerOptions).toEqual({
+      openaiCompatible: { reasoningEffort: 'low' }
+    })
+  })
+
   it('模型异常转换为可读错误', async () => {
     const chat = createGateway({
       generateTextImpl: async () => {

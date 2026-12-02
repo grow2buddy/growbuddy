@@ -11,7 +11,7 @@ interface GenerateTextUsage {
 }
 
 export interface GenerateTextLike {
-  (options: unknown): Promise<{ text?: string; usage?: GenerateTextUsage }>
+  (options: unknown): Promise<{ text?: string; finishReason?: string; usage?: GenerateTextUsage }>
 }
 
 export interface GatewayChatInput {
@@ -28,6 +28,11 @@ export interface GatewayChatInput {
   timeoutMs?: number
   /** 失败重试次数，默认 1 次 */
   maxRetries?: number
+  /**
+   * 思考强度。智谱等「始终思考」的模型若不压低思考预算，
+   * 会在长图或长提示下把输出 token 全部用在推理上，导致正文为空。
+   */
+  reasoningEffort?: 'low' | 'medium' | 'high'
 }
 
 const MEDIA_TYPES: Record<string, string> = {
@@ -149,12 +154,16 @@ export function createGateway(deps: { generateTextImpl?: GenerateTextLike } = {}
         temperature: input.temperature ?? 0.4,
         maxOutputTokens: input.maxTokens ?? 1200,
         maxRetries: input.maxRetries ?? 1,
-        abortSignal: controller.signal
+        abortSignal: controller.signal,
+        ...(input.reasoningEffort
+          ? { providerOptions: { openaiCompatible: { reasoningEffort: input.reasoningEffort } } }
+          : {})
       })
       return {
         ok: true,
         text: result.text ?? '',
         model: input.model,
+        finishReason: result.finishReason,
         usage: result.usage
           ? {
               inputTokens: result.usage.inputTokens,

@@ -48,6 +48,12 @@ const cipher: SecretCipher = {
 const chat = createGateway()
 let initialized = false
 
+function resolveReasoningEffort(model: string): 'low' | undefined {
+  // 智谱新一代 GLM（4.5 及以上）会强制思考，长图/长提示下容易耗尽输出预算，
+  // 压低到 low 可以让正文有足够 token；老的 glm-4-flash / glm-4v-flash 不传该参数。
+  return /^glm-(4\.[5-9]|5)/i.test(model) ? 'low' : undefined
+}
+
 function resolveMaxTokens(requested: number | undefined, cap: number | undefined): number {
   const value = Number.isFinite(requested) ? Math.floor(requested as number) : 1200
   const clamped = Math.max(1, value)
@@ -146,7 +152,8 @@ export async function initAi(options: InitAiOptions): Promise<void> {
       imagePaths: input.imagePaths,
       worksDir: options.worksDir(),
       temperature: input.temperature ?? settings?.temperature ?? 0.4,
-      maxTokens
+      maxTokens,
+      reasoningEffort: resolveReasoningEffort(model)
     })
     if (!result.ok) {
       logger.warn('AI 聊天请求失败', {
@@ -154,6 +161,13 @@ export async function initAi(options: InitAiOptions): Promise<void> {
         model,
         latencyMs: Date.now() - started,
         error: result.error
+      })
+    } else if (!result.text?.trim()) {
+      logger.warn('模型返回空内容', {
+        provider: provider.presetId,
+        model,
+        finishReason: result.finishReason,
+        tokens: result.usage?.outputTokens
       })
     } else if (result.usage) {
       const inputTokens = Math.max(0, Math.round(result.usage.inputTokens ?? 0))

@@ -31,6 +31,8 @@ async function hasRule(name: string): Promise<boolean> {
 }
 
 export async function getLanFirewallStatus(): Promise<LanFirewallStatus> {
+  // macOS 由系统防火墙在首次监听端口时询问，没有可查询的持久规则
+  if (process.platform === 'darwin') return 'granted'
   if (process.platform !== 'win32') return 'unsupported'
   const [tcp, udp] = await Promise.all([hasRule(LAN_TCP_RULE), hasRule(LAN_UDP_RULE)])
   return tcp && udp ? 'granted' : 'missing'
@@ -44,6 +46,7 @@ export async function authorizeLanFirewall(): Promise<{
   canceled?: boolean
   error?: string
 }> {
+  if (process.platform === 'darwin') return { ok: true }
   if (process.platform !== 'win32') {
     return { ok: false, error: '当前系统不需要配置 Windows 防火墙' }
   }

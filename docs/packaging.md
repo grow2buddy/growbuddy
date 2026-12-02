@@ -2,7 +2,7 @@
 
 [返回文档索引](README.md)
 
-面向维护者：图标、Windows 安装包、开机自启、卸载与本地更新。开发命令见 [开发与构建](development.md)。
+面向维护者：图标、Windows 与 macOS 安装包、开机自启、卸载与本地更新。开发命令见 [开发与构建](development.md)。
 
 ## 应用图标
 
@@ -29,6 +29,10 @@ npm run icons
 | `npm run pack` | 免安装目录版，输出到 `release/win-unpacked` |
 | `npm run dist` | NSIS 安装包，输出到 `release/` |
 | `npm run update:local` | 类型检查 → 单测 → 构建 → 打包 → 静默安装到本机 |
+| `npm run pack:mac` | macOS `.app` 目录版（`release/mac-arm64` 或 `release/mac`），需在 Mac 上执行 |
+| `npm run dist:mac` | macOS `dmg` + `zip`（arm64 / x64 各一份），需在 Mac 上执行 |
+| `npm run dist:mac:arm64` | 只出 Apple Silicon 版本 |
+| `npm run dist:mac:x64` | 只出 Intel 版本 |
 
 ## electron-builder 配置要点
 
@@ -47,6 +51,8 @@ npm run icons
 - **不内置** `resources/adb`、`resources/mobile`、`resources/go2rtc` 与 `out/renderer/pets`：它们改由首次使用时从 Gitee 发行版下载，详见下一节。
 - `win.target`：NSIS x64；`win.icon`：`build/icon.ico`；`signAndEditExecutable: false`。
 - `nsis`：非一键安装、创建桌面快捷方式（`宝贝快长大`）、安装/卸载图标、引入 `build/nsis-uninstall.nsh`。
+- `mac`：图标取 `build/icons/icon-1024.png`（electron-builder 自动转 `.icns`）；`category` 为教育类；`darkModeSupport` 开启；目标为 `dmg` + `zip`，默认同时出 arm64 与 x64。
+- `mac.extendInfo`：`CFBundleDisplayName` 与相机/麦克风用途说明（`NSCameraUsageDescription`、`NSMicrophoneUsageDescription`），供系统权限弹窗展示。
 
 `build/nsis-uninstall.nsh` 同时把安装目录固定为 `D:\GrowBuddy`（NSIS 会消费 `/D=` 参数，因此安装时不可改目录）。
 
@@ -67,6 +73,30 @@ npm run icons
 - 开发模式（`npm run dev`）不会写入。
 - 开机后带 `--hidden` 静默启动：只进托盘，不显示主窗口；启动后前 2 分钟不自动弹成长看板，之后按展示设置正常生效。
 - 重复启动会激活已有窗口（单实例），不会出现第二个托盘图标。
+- macOS 走系统「登录项」：`app.setLoginItemSettings({ openAtLogin, args: ['--hidden'] })`，开关逻辑与托盘菜单一致；首次开启后可在「系统设置 → 通用 → 登录项」里看到 GrowBuddy，若显示「需要批准」需手动允许。
+- 实现集中在 `src/main/autoLaunch.ts`，`main/index.ts` 只负责状态同步与托盘刷新。
+
+## macOS 支持
+
+桌面端主进程已做跨平台适配，macOS 目标为 macOS 12+（Apple Silicon 与 Intel 双架构）。**`.dmg` 只能在 Mac 上打**，Windows 机器无法交叉编译出可用包。
+
+```bash
+# 在 Mac 上（先 npm install）
+npm run dist:mac          # dmg + zip，arm64 与 x64 各一份
+npm run dist:mac:arm64    # 只出 Apple Silicon
+```
+
+要点：
+
+- **原生模块**：`better-sqlite3` 使用 Node-API 预编译，包内自带 `darwin-arm64.node` / `darwin-x64.node`，无需 `electron-rebuild`；`npmRebuild` 保持关闭。
+- **签名**：默认由 electron-builder 自动查找证书；本机没有证书时会跳过签名（日志出现 `skipped macOS application code signing`），产物仍可运行。首次打开需在 Finder 里右键 →「打开」，或执行 `xattr -dr com.apple.quarantine /Applications/宝贝快长大.app`。正式分发建议配置 `CSC_LINK` / `CSC_KEY_PASSWORD` 并做公证（notarize）。
+- **托盘**：macOS 的 `nativeImage` 不能读 PNG 压缩条目的 `.ico`，菜单栏改用 `resources/icon.png` 缩放到 18pt。
+- **应用菜单**：macOS 不设应用菜单会导致 Cmd+Q / Cmd+C / Cmd+V 全部失效，`buildApplicationMenu()` 会注册应用、编辑、显示、窗口四组菜单；Windows 保持“无菜单”原状。
+- **窗口行为**：关闭窗口只隐藏，点 Dock 图标或菜单里的「显示 宝贝快长大」恢复；Cmd+Q 走标准退出流程（会先执行各模块的 shutdown）。
+- **防火墙**：macOS 没有 netsh 规则，摄像头取流、投屏、局域网同步端口由系统在首次监听时弹窗询问，所以这三个防火墙状态在 macOS 直接返回 `granted`，界面不会提示“去授权”。
+- **系统权限**：录屏功能需要「屏幕录制」权限（系统设置 → 隐私与安全性 → 屏幕录制），未授权时 `desktopCapturer` 返回空列表，主进程日志会打印当前权限状态；相机/麦克风用途在 `mac.extendInfo` 里已声明。
+- **原生二进制**：见下一节，`adb-*`、`go2rtc-*`、`ffmpeg-*` 均按当前平台与架构取用，非 Windows 平台下载后会自动补 `chmod 755`。
+- **分发**：`npm run release:gitee` 会自动识别 `release/` 里的 `*.dmg` 与 `*-mac*.zip` 并一并上传（发行说明会标注架构与未签名首启提示）；`/scripts/gitee-release.mjs` 仍需在安装包所在机器上运行（通常是 Windows），Mac 出包后把产物复制过来即可。
 
 ## 卸载
 
@@ -82,15 +112,19 @@ npm run icons
 
 安装包只保留离线必需的大件（ffmpeg、电视端 APK 与 Web）。以下资源改为首次使用时下载：
 
-- 缓存目录：`%APPDATA%\GrowBuddy\artifacts\`
-  - `adb/adb.exe` + 两个 DLL
+- 缓存目录：`%APPDATA%\GrowBuddy\artifacts\`（macOS 为 `~/Library/Application Support/GrowBuddy/artifacts/`，两者都由 `app.getPath('userData')` 派生）
+  - `adb/adb.exe` + 两个 DLL（macOS 只有 `adb`）
   - `mobile/GrowBuddyMobile.apk`
-  - `go2rtc/go2rtc.exe`
+  - `go2rtc/go2rtc.exe`（macOS 为 `go2rtc`）
   - `pets/`：养成物 3D 模型（桌面端通过 `app-pets://` 协议读取）
   - `release.json`：最近一次成功读取的发行版信息
+- 附件命名规则：`<组件>-<平台>-<架构>[.exe]`，平台为 `win` / `darwin` / `linux`，架构为 `x64` / `arm64`。
 - 下载来源：
-  - adb：优先 Gitee 发行版附件 `adb-win-x64.zip`，失败回退 Google 官方 platform-tools。
-  - 其余：Gitee 发行版附件 `GrowBuddyMobile.apk`、`go2rtc-win-x64.exe`、`pets-models.zip`。
+  - adb：优先 Gitee 发行版附件 `adb-<平台>-<架构>.zip`，失败回退 Google 官方 platform-tools（Windows / macOS / Linux 都有对应包）。
+  - 其余：Gitee 发行版附件 `GrowBuddyMobile.apk`、`go2rtc-<平台>-<架构>[.exe]`、`pets-models.zip`。
+  - ffmpeg：优先 Gitee 附件 `ffmpeg-<平台>-<架构>[.exe]`；macOS 上也可 `brew install ffmpeg`，客户端会直接使用系统 PATH 里的 ffmpeg。
+- `artifacts.json` 里的每条记录只在文件名与当前平台产物一致时用于校验，避免拿别的平台的哈希去校验下载结果。
+- 非 Windows 平台下载到的二进制会自动 `chmod 755`，否则 `spawn` 会报 EACCES。
 - 完整性：读取同发行版的 `artifacts.json`，下载后校验大小与 sha256。
 - 命中缓存后不再联网；删除缓存目录即可强制重新下载。
 - 客户端代码：`src/main/artifacts/`（Gitee API、下载校验、缓存、app-pets 协议）与 `src/main/tvsetup/adb.ts`（解析顺序）。
@@ -109,9 +143,10 @@ npm run release:gitee                # 创建发行版并上传
 2. 从 `src/renderer/src/lib/changelog.ts` 生成发行说明；
 3. 打包 `resources/adb` 为 `release/adb-win-x64.zip`；
 4. 生成 `release/artifacts.json`（版本、大小、sha256）；
-5. 上传安装包、`GrowBuddyMobile.apk`、`adb-win-x64.zip`、`go2rtc-win-x64.exe`、`pets-models.zip`、`artifacts.json`。
+5. 上传安装包、`GrowBuddyMobile.apk`、`adb-win-x64.zip`、`go2rtc-win-x64.exe`、`pets-models.zip`、`artifacts.json`；
+6. 识别 `release/` 里的 `*.dmg` 与 `*-mac*.zip` 作为 macOS 安装包一并上传，并在附件清单里标注架构。
 
-注意：Gitee 单个附件上限 100MB，仓库附件总量 1GB；超限时脚本会中止。只更新手机端时可用 `--skip-installer`，重复上传同名附件用 `--force`。完整用法见 `.trae/skills/gitee-release/SKILL.md`。
+注意：Gitee 单个附件上限 100MB，仓库附件总量 1GB；超限时脚本会中止（实测每个完整版本约 207MB，只保留最近 3～4 个版本的附件即可，旧版本的附件可用 API 删除释放配额）。只更新手机端时可用 `--skip-installer`；重复运行会跳过已存在的同名附件，只有需要覆盖同名文件时才用 `--force`。完整用法见 `.trae/skills/gitee-release/SKILL.md`。
 
 ## 本地更新安装
 
