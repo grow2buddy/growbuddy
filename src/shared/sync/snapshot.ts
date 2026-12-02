@@ -82,6 +82,15 @@ export function buildPart(data: AppData, name: SyncPartName): SyncPartPayload {
       )
       .sort((a, b) => a.endsAt.localeCompare(b.endsAt))
   }
+  if (name === 'study') {
+    const homeworkSince = dateKeyBefore(180)
+    const scoreSince = dateKeyBefore(365)
+    return {
+      homework: (data.studyHomework ?? []).filter((item) => item.date >= homeworkSince),
+      scores: (data.studyScores ?? []).filter((item) => item.date >= scoreSince),
+      knowledge: data.studyKnowledge ?? []
+    }
+  }
   const since = isoBefore(AWARD_DAYS)
   return (data.medalAdjustments ?? []).filter((item) => !item.at || item.at >= since)
 }
@@ -106,6 +115,7 @@ export function buildAllParts(data: AppData): SyncParts {
     awards: buildPart(data, 'awards') as SyncParts['awards'],
     redemptions: buildPart(data, 'redemptions') as SyncParts['redemptions'],
     medalAdjustments: buildPart(data, 'medalAdjustments') as SyncParts['medalAdjustments'],
-    timers: buildPart(data, 'timers') as SyncParts['timers']
+    timers: buildPart(data, 'timers') as SyncParts['timers'],
+    study: buildPart(data, 'study') as SyncParts['study']
   }
 }

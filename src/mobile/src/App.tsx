@@ -3,6 +3,7 @@ import TabBar, { type TabKey } from './components/TabBar'
 import EmptyState from './components/EmptyState'
 import HomeScreen from './screens/HomeScreen'
 import WorksScreen from './screens/WorksScreen'
+import StudyScreen from './screens/StudyScreen'
 import LedgerScreen from './screens/LedgerScreen'
 import FeedScreen from './screens/FeedScreen'
 import SettingsScreen from './screens/SettingsScreen'
@@ -96,6 +97,7 @@ export default function App() {
             onConsumedInitial={() => setWorkPrefill(null)}
           />
         )}
+        {tab === 'study' && <StudyScreen />}
         {tab === 'ledger' && <LedgerScreen />}
         {tab === 'feed' && <FeedScreen />}
         {tab === 'settings' && <SettingsScreen />}

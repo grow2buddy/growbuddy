@@ -1,4 +1,5 @@
 import type { Checkin, LedgerDirection, LedgerEntry, WorkImage } from '@shared/types'
+import type { StudyHomework, StudyRating } from '@shared/study'
 import type { SyncManifest, SyncOp, SyncPartName, SyncParts } from '@shared/sync/types'
 import { SYNC_PART_NAMES } from '@shared/sync/types'
 import { applyParts, emptyParts } from '@shared/sync/merge'
@@ -362,13 +363,10 @@ export class SyncEngine {
     const batch = this.queue.slice(0, 200)
     const localFiles = new Map<string, string[]>()
 
-    for (const op of batch) {
-      if (op.kind !== 'checkin.create') continue
-      const payload = op.payload as Checkin
-      if (!payload?.images?.length) continue
+    const uploadImageArray = async (images: WorkImage[]): Promise<{ images: WorkImage[]; locals: string[] }> => {
       const locals: string[] = []
-      const images: WorkImage[] = []
-      for (const image of payload.images) {
+      const out: WorkImage[] = []
+      for (const image of images) {
         if (image.path.startsWith('local:')) {
           const remote = await transport.upload({
             name: `mobile-${uid('m')}.jpg`,
@@ -376,13 +374,36 @@ export class SyncEngine {
             blob: await localBlob(image.path)
           })
           locals.push(image.path)
-          images.push({ ...image, path: remote.name, syncedAt: nowISO() })
+          out.push({ ...image, path: remote.name, syncedAt: nowISO() })
         } else {
-          images.push(image)
+          out.push(image)
         }
       }
-      localFiles.set(op.id, locals)
-      op.payload = { ...payload, images }
+      return { images: out, locals }
+    }
+
+    for (const op of batch) {
+      if (op.kind === 'checkin.create') {
+        const payload = op.payload as Checkin
+        if (!payload?.images?.some((image) => image.path.startsWith('local:'))) continue
+        const { images, locals } = await uploadImageArray(payload.images)
+        localFiles.set(op.id, locals)
+        op.payload = { ...payload, images }
+      } else if (op.kind === 'study.homework.upsert') {
+        const payload = op.payload as StudyHomework
+        const assigned = payload?.assignedImages ?? []
+        const completed = payload?.completedImages ?? []
+        const hasLocal = [...assigned, ...completed].some((image) => image.path.startsWith('local:'))
+        if (!hasLocal) continue
+        const assignedRes = await uploadImageArray(assigned)
+        const completedRes = await uploadImageArray(completed)
+        localFiles.set(op.id, [...assignedRes.locals, ...completedRes.locals])
+        op.payload = {
+          ...payload,
+          assignedImages: assignedRes.images.length ? assignedRes.images : payload.assignedImages,
+          completedImages: completedRes.images.length ? completedRes.images : payload.completedImages
+        }
+      }
     }
 
     await saveQueue(this.queue)
@@ -596,6 +617,80 @@ export class SyncEngine {
 
   async deleteLedger(id: string): Promise<void> {
     await this.enqueue({ id: uid('op'), kind: 'ledger.delete', payload: { id } })
+  }
+
+  async saveStudyHomework(record: StudyHomework): Promise<boolean> {
+    await this.enqueue({ id: uid('op'), kind: 'study.homework.upsert', payload: record })
+    return true
+  }
+
+  async reviewStudyKnowledge(input: {
+    childId: string
+    subject: string
+    name: string
+    rating: StudyRating
+  }): Promise<boolean> {
+    const at = nowISO()
+    await this.enqueue({
+      id: uid('op'),
+      kind: 'study.knowledge.review',
+      payload: {
+        childId: input.childId,
+        subject: input.subject,
+        name: input.name,
+        rating: input.rating,
+        at
+      }
+    })
+    return true
+  }
+
+  /**
+   * 完成作业：入队作业更新 + 每个知识点一次 good 复习，可选联动今日 act_homework 打卡。
+   * 与桌面端 StudyHomeworkModal 完成流程对齐；打卡仅在本地尚无今日记录时入队，避免重复。
+   */
+  async completeStudyHomework(input: {
+    record: StudyHomework
+    knowledgePoints: string[]
+    alsoCheckin: boolean
+  }): Promise<boolean> {
+    const at = nowISO()
+    const { record, knowledgePoints, alsoCheckin } = input
+    await this.enqueue({ id: uid('op'), kind: 'study.homework.upsert', payload: record })
+    for (const point of knowledgePoints) {
+      await this.enqueue({
+        id: uid('op'),
+        kind: 'study.knowledge.review',
+        payload: {
+          childId: record.childId,
+          subject: record.subject,
+          name: point,
+          rating: 'good' as StudyRating,
+          at
+        }
+      })
+    }
+    if (alsoCheckin && record.date === todayKey()) {
+      const exists = (this.cache.parts?.checkins ?? []).some(
+        (item) =>
+          item.childId === record.childId &&
+          item.activityId === 'act_homework' &&
+          item.date === record.date
+      )
+      if (!exists) {
+        const checkin: Checkin = {
+          id: uid('chk'),
+          childId: record.childId,
+          activityId: 'act_homework',
+          date: record.date,
+          at,
+          by: 'child',
+          shared: false
+        }
+        await this.enqueue({ id: uid('op'), kind: 'checkin.create', payload: checkin })
+      }
+    }
+    return true
   }
 
   async mediaUrl(name: string, variant: 'thumb' | 'full'): Promise<string | null> {

@@ -11,10 +11,18 @@ const PART_NAMES = new Set([
   'awards',
   'redemptions',
   'medalAdjustments',
-  'timers'
+  'timers',
+  'study'
 ])
 
-const OP_KINDS = new Set(['checkin.create', 'checkin.delete', 'ledger.create', 'ledger.delete'])
+const OP_KINDS = new Set([
+  'checkin.create',
+  'checkin.delete',
+  'ledger.create',
+  'ledger.delete',
+  'study.homework.upsert',
+  'study.knowledge.review'
+])
 
 function sanitizeOps(value: unknown): { id: string; kind: string; payload: unknown }[] {
   if (!Array.isArray(value)) return []

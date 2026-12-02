@@ -1,4 +1,6 @@
 import type { Checkin, LedgerEntry, MobileOp } from '../types'
+import type { StudyHomework, StudyRating } from '../study'
+import { reviewKnowledgeCard } from '../study-logic'
 import type { SyncParts } from './types'
 
 function defaultParts(): SyncParts {
@@ -25,7 +27,8 @@ function defaultParts(): SyncParts {
     awards: [],
     redemptions: [],
     medalAdjustments: [],
-    timers: []
+    timers: [],
+    study: { homework: [], scores: [], knowledge: [] }
   }
 }
 
@@ -63,6 +66,43 @@ function replayOp(parts: SyncParts, op: MobileOp): SyncParts {
       }
     }
   }
+  if (op.kind === 'study.homework.upsert') {
+    const record = op.payload as StudyHomework
+    if (!record?.id) return parts
+    const homework = parts.study.homework.some((item) => item.id === record.id)
+      ? parts.study.homework.map((item) => (item.id === record.id ? record : item))
+      : [...parts.study.homework, record]
+    return { ...parts, study: { ...parts.study, homework } }
+  }
+  if (op.kind === 'study.knowledge.review') {
+    const payload = op.payload as {
+      childId?: string
+      subject?: string
+      name?: string
+      rating?: StudyRating
+      at?: string
+    }
+    if (!payload.childId || !payload.subject || !payload.name || !payload.rating) return parts
+    const existing = parts.study.knowledge.find(
+      (card) =>
+        card.childId === payload.childId &&
+        card.subject === payload.subject &&
+        card.name === payload.name
+    )
+    // 与桌面端 applyStudyOp 保持一致：同一复习事件（at 相同或更早）已应用则跳过，避免 pending 期间重放重复累计 reps
+    if (existing && payload.at && existing.updatedAt >= payload.at) return parts
+    const card = reviewKnowledgeCard({
+      existing,
+      childId: payload.childId,
+      subject: payload.subject,
+      name: payload.name,
+      rating: payload.rating
+    })
+    const knowledge = existing
+      ? parts.study.knowledge.map((item) => (item.id === existing.id ? card : item))
+      : [...parts.study.knowledge, card]
+    return { ...parts, study: { ...parts.study, knowledge } }
+  }
   return parts
 }
 
@@ -84,7 +124,8 @@ export function applyParts(
     ...(next.awards ? { awards: next.awards } : {}),
     ...(next.redemptions ? { redemptions: next.redemptions } : {}),
     ...(next.medalAdjustments ? { medalAdjustments: next.medalAdjustments } : {}),
-    ...(next.timers ? { timers: next.timers } : {})
+    ...(next.timers ? { timers: next.timers } : {}),
+    ...(next.study ? { study: next.study } : {})
   }
   return pending.reduce(replayOp, merged)
 }

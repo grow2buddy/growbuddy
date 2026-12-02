@@ -43,7 +43,8 @@ export function dayLabel(dateKey: string): string {
   const yesterday = new Date()
   yesterday.setDate(yesterday.getDate() - 1)
   if (dateKey === todayKey(yesterday)) return '昨天'
-  const parts = dateKey.split('-')
+  // 兼容 ISO 时间串（如复习到期日 2025-12-15T08:00:00.000Z），先剥掉时间部分
+  const parts = dateKey.split('T')[0].split('-')
   if (parts.length === 3) return `${Number(parts[1])}月${Number(parts[2])}日`
   return dateKey
 }
