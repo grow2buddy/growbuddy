@@ -1186,7 +1186,13 @@ export interface RendererErrorReport {
 }
 
 /** 手机端待同步到电脑的操作 */
-export type MobileOpKind = 'checkin.create' | 'checkin.delete' | 'ledger.create' | 'ledger.delete'
+export type MobileOpKind =
+  | 'checkin.create'
+  | 'checkin.delete'
+  | 'ledger.create'
+  | 'ledger.delete'
+  | 'study.homework.upsert'
+  | 'study.knowledge.review'
 
 export interface MobileOp {
   id: string
@@ -1242,8 +1248,59 @@ export interface ArtifactEnsureResult {
   error?: string
 }
 
+/** 自动备份配置：只保存在本机（backup-config.json），不随家庭数据同步 */
+export interface BackupConfig {
+  /** 是否启用每日自动备份 */
+  enabled: boolean
+  /** 备份目标目录的绝对路径，空字符串表示还没选择 */
+  dir: string
+  /** 每天自动备份的时间 HH:mm */
+  time: string
+  /** 是否连同作品照片、孩子照片与录屏一起备份 */
+  includeMedia: boolean
+  /** 保留最近多少份备份 */
+  keep: number
+}
+
+export type BackupPhase = 'idle' | 'database' | 'media' | 'cleanup' | 'done' | 'failed'
+
+/** 最近一次备份结果，写入 backup-status.json，重启后仍可展示 */
+export interface BackupStatus {
+  /** 最近一次备份（自动或手动）完成时间，ISO 字符串 */
+  lastAt: string | null
+  /** 最近一次成功的自动备份时间，用于判断当天是否已跑过 */
+  lastAutoAt: string | null
+  lastMode: 'auto' | 'manual' | null
+  lastResult: 'ok' | 'fail' | null
+  /** 成功摘要或失败原因 */
+  lastMessage: string
+  /** 最近一次备份目录的绝对路径 */
+  lastPath: string
+  /** 最近一次备份的字节总量 */
+  lastBytes: number
+}
+
+export interface BackupState {
+  config: BackupConfig
+  status: BackupStatus
+  /** 是否有备份任务正在执行 */
+  running: boolean
+  phase: BackupPhase
+  /** 正在执行时的阶段性说明 */
+  message: string
+}
+
+export interface BackupRunResult {
+  ok: boolean
+  /** 本次备份目录；失败时为空 */
+  path?: string
+  message: string
+}
+
 export interface BabyAPI {
   reportError?: (report: RendererErrorReport) => void
+  /** 渲染层上报关键操作日志（清空数据、删除孩子等），写入当天日志文件 */
+  logEvent?: (level: 'info' | 'warn' | 'error', message: string) => void
   loadData: () => Promise<AppData | null>
   saveData: (data: AppData) => Promise<boolean>
   setAutoLaunch: (enabled: boolean) => Promise<boolean>
@@ -1414,6 +1471,15 @@ export interface BabyAPI {
   cameraFirewallStatus: () => Promise<CameraFirewallStatus>
   cameraAuthorizeFirewall: () => Promise<CameraFirewallAuthorizeResult>
   weatherFetch: (city: string) => Promise<WeatherResult>
+  /** 本机数据自动备份（仅桌面端提供） */
+  backupGetState?: () => Promise<BackupState>
+  backupUpdateConfig?: (patch: Partial<BackupConfig>) => Promise<BackupState>
+  /** 弹目录选择框；取消返回 null */
+  backupPickDir?: () => Promise<string | null>
+  backupRun?: () => Promise<BackupRunResult>
+  /** 在资源管理器里打开备份目录 */
+  backupOpenFolder?: (path?: string) => Promise<boolean>
+  onBackupState?: (callback: (state: BackupState) => void) => () => void
 }
 
 /** 米家账号下自动发现的摄像头 */

@@ -424,6 +424,67 @@
   .tabbar {
     width: min(calc(100% - 48px), 680px);
   }
+
+  /* 学习板块平板布局 */
+  .study-screen {
+    padding-bottom: 110px;
+  }
+
+  .study-segmented {
+    max-width: 360px;
+  }
+
+  .study-mini-stats {
+    gap: 12px;
+  }
+
+  .study-mini-card {
+    padding: 18px 10px 16px;
+  }
+
+  .study-mini-card strong {
+    font-size: 24px;
+  }
+
+  .study-homework-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: start;
+  }
+
+  .study-summary-grid {
+    gap: 12px;
+  }
+
+  .study-summary-card {
+    padding: 20px 10px;
+  }
+
+  .study-summary-card strong {
+    font-size: 23px;
+  }
+
+  .study-subject-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+  }
+
+  .study-subject-card {
+    padding: 18px;
+  }
+
+  .study-rating-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .study-img-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .study-fab {
+    bottom: calc(110px + env(safe-area-inset-bottom));
+  }
 }
 
 @media (min-width: 960px) {

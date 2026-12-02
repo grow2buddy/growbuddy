@@ -96,6 +96,7 @@ import { createEmptyData, createSeedData } from './lib/seed'
 import { isDesktop, loadData, normalizeData, saveData } from './lib/storage'
 import { buildTimer, isTimerEnded, type NewTimerInput } from './lib/timer'
 import { reviewKnowledgeCard } from './lib/studySchedule'
+import { applyStudyHomeworkOp, applyStudyKnowledgeReviewOp } from '@shared/sync/applyStudyOp'
 import { mergeMemories } from '@shared/ai/memory'
 import { pruneFires, weekKey } from '@shared/ai/time'
 import { taskStepsForDate } from '@shared/ai/task'
@@ -243,6 +244,21 @@ function applyIncomingOp(
       changed: true,
       duplicate: false
     }
+  }
+  if (op.kind === 'study.homework.upsert') {
+    return applyStudyHomeworkOp(data, op.payload as StudyHomework)
+  }
+  if (op.kind === 'study.knowledge.review') {
+    return applyStudyKnowledgeReviewOp(
+      data,
+      op.payload as {
+        childId?: string
+        subject?: string
+        name?: string
+        rating?: StudyRating
+        at?: string
+      }
+    )
   }
   throw new Error('不支持的操作类型')
 }
@@ -2002,6 +2018,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           imagePaths.length > 0 ? '，作品图片文件已清理' : ''
         }`
       )
+      window.babyAPI?.logEvent?.('warn', `删除孩子档案：${child.name}（${child.id}）`)
     },
     [commit]
   )
@@ -3115,6 +3132,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     commit(seeded)
     void window.babyAPI?.clearWorkImages()
     void window.babyAPI?.clearRecordings()
+    window.babyAPI?.logEvent?.(
+      'warn',
+      `恢复示例数据：原 ${current?.children.length ?? 0} 个孩子、${current?.checkins.length ?? 0} 条打卡被替换`
+    )
     setToast('示例数据已恢复')
   }, [commit])
 
@@ -3123,6 +3144,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     commit(createEmptyData(current?.settings))
     void window.babyAPI?.clearWorkImages()
     void window.babyAPI?.clearRecordings()
+    window.babyAPI?.logEvent?.(
+      'warn',
+      `清空全部数据：${current?.children.length ?? 0} 个孩子、${current?.checkins.length ?? 0} 条打卡`
+    )
     setToast('数据已清空，可以重新开始啦')
   }, [commit])
 

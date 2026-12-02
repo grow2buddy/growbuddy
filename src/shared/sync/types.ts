@@ -17,6 +17,7 @@ import type {
   Timer
 } from '../types'
 import type { EpicSettings } from '../epic'
+import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '../study'
 
 export type SyncPartName =
   | 'meta'
@@ -26,6 +27,7 @@ export type SyncPartName =
   | 'redemptions'
   | 'medalAdjustments'
   | 'timers'
+  | 'study'
 
 export const SYNC_PART_NAMES: SyncPartName[] = [
   'meta',
@@ -34,7 +36,8 @@ export const SYNC_PART_NAMES: SyncPartName[] = [
   'awards',
   'redemptions',
   'medalAdjustments',
-  'timers'
+  'timers',
+  'study'
 ]
 
 export interface SyncSettings {
@@ -59,6 +62,13 @@ export interface SyncLedgerPart {
   allowances: LedgerAllowance[]
 }
 
+/** 学习数据分区：作业、成绩、知识点，按孩子维度过滤后整体下发 */
+export interface SyncStudyPart {
+  homework: StudyHomework[]
+  scores: StudyScore[]
+  knowledge: StudyKnowledgeCard[]
+}
+
 export interface SyncParts {
   meta: SyncMeta
   checkins: Checkin[]
@@ -67,6 +77,7 @@ export interface SyncParts {
   redemptions: Redemption[]
   medalAdjustments: MedalAdjustment[]
   timers: Timer[]
+  study: SyncStudyPart
 }
 
 export type SyncPartPayload = SyncParts[SyncPartName]

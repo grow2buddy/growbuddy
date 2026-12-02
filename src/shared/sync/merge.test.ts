@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Checkin, LedgerEntry, MobileOp, Timer } from '../types'
+import type { StudyHomework } from '../study'
 import { applyParts, emptyParts } from './merge'
 import type { SyncParts } from './types'
 
@@ -110,5 +111,66 @@ describe('applyParts', () => {
 
     const kept = applyParts(current, {})
     expect(kept.timers.map((item) => item.id)).toEqual(['t1'])
+  })
+})
+
+function homeworkRecord(id: string, updatedAt: string): StudyHomework {
+  return {
+    id,
+    childId: 'c1',
+    stage: 'lower',
+    subject: '数学',
+    title: '口算',
+    date: '2026-12-01',
+    status: 'assigned',
+    knowledgePoints: [],
+    at: '2026-12-01T08:00:00.000Z',
+    by: 'child',
+    createdAt: '2026-12-01T08:00:00.000Z',
+    updatedAt
+  }
+}
+
+describe('study 分区同步', () => {
+  it('study 分区整体替换，未提供时保留本地学习数据', () => {
+    const current = baseParts()
+    current.study.homework = [homeworkRecord('hw1', '2026-12-01T08:00:00.000Z')]
+    const serverHw = [homeworkRecord('hw2', '2026-12-01T09:00:00.000Z')]
+
+    const merged = applyParts(current, { study: { ...current.study, homework: serverHw } })
+    expect(merged.study.homework.map((item) => item.id)).toEqual(['hw2'])
+
+    const kept = applyParts(current, {})
+    expect(kept.study.homework.map((item) => item.id)).toEqual(['hw1'])
+  })
+
+  it('重放 homework.upsert：新建出现在列表，重复 id 只保留一条', () => {
+    const current = baseParts()
+    const record = homeworkRecord('hw1', '2026-12-01T08:00:00.000Z')
+    const pending: MobileOp[] = [
+      { id: 'op1', kind: 'study.homework.upsert', payload: record },
+      { id: 'op2', kind: 'study.homework.upsert', payload: record }
+    ]
+    const merged = applyParts(current, {}, pending)
+    expect(merged.study.homework).toHaveLength(1)
+    expect(merged.study.homework[0].id).toBe('hw1')
+  })
+
+  it('重放 knowledge.review：创建卡片，同一 at 重放不重复累计 reps', () => {
+    const current = baseParts()
+    const payload = {
+      childId: 'c1',
+      subject: '数学',
+      name: '乘法',
+      rating: 'good' as const,
+      at: '2026-12-01T08:00:00.000Z'
+    }
+    const pending: MobileOp[] = [
+      { id: 'op1', kind: 'study.knowledge.review', payload },
+      { id: 'op2', kind: 'study.knowledge.review', payload }
+    ]
+    const merged = applyParts(current, {}, pending)
+    expect(merged.study.knowledge).toHaveLength(1)
+    expect(merged.study.knowledge[0].reps).toBe(1)
   })
 })
