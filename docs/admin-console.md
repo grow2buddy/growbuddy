@@ -180,7 +180,7 @@ CREATE TABLE IF NOT EXISTS settings (
   "lastSeenAt": "2026-12-02T09:30:00.000Z",
   "revoked": false,
   "online": true,
-  "appVersion": "1.9.1",
+  "appVersion": "1.10.0",
   "platform": "windows",
   "lastIp": "203.0.113.9",
   "connectedAt": "2026-12-02T09:20:00.000Z",
