@@ -16,6 +16,8 @@ function errorText(error: unknown): string {
 }
 
 export async function getTvCastFirewallStatus(): Promise<TvCastFirewallStatus> {
+  // macOS 不靠 netsh 规则，投屏端口由系统防火墙在首次监听时询问
+  if (process.platform === 'darwin') return 'granted'
   if (process.platform !== 'win32') return 'unsupported'
   try {
     const { stdout } = await execFileAsync(
@@ -38,6 +40,7 @@ export async function authorizeTvCastFirewall(): Promise<{
   canceled?: boolean
   error?: string
 }> {
+  if (process.platform === 'darwin') return { ok: true }
   if (process.platform !== 'win32') {
     return { ok: false, error: '当前系统不需要配置 Windows 防火墙' }
   }

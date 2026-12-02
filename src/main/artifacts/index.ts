@@ -2,12 +2,17 @@ import { app, BrowserWindow, ipcMain, protocol, shell } from 'electron'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { copyFile, chmod, mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import type { ArtifactEnsureResult, ArtifactProgress, ArtifactStatus } from '../../shared/types'
+import type {
+  ArtifactEnsureResult,
+  ArtifactProgress,
+  ArtifactStatus
+} from '../../shared/types'
+import type { ArtifactFileMeta } from './manifest'
 import log from '../logger'
 import { invalidateAdbPathCache, resolveAdbPath } from '../tvsetup/adb'
 import { downloadToFile } from './download'
@@ -15,10 +20,42 @@ import { getLatestRelease, RELEASES_PAGE, type LatestRelease } from './gitee'
 import { pickAsset } from './manifest'
 
 const APK_ASSET = 'GrowBuddyMobile.apk'
-const ADB_ASSET = 'adb-win-x64.zip'
-const GO2RTC_ASSET = 'go2rtc-win-x64.exe'
 const PETS_ASSET = 'pets-models.zip'
-const FFMPEG_ASSET = 'ffmpeg-win-x64.exe'
+
+/**
+ * 发行版附件统一按 `名称-平台-架构` 命名（Windows 额外带 .exe）。
+ * 同一份发行版里可同时放 Windows 与 macOS 的二进制，客户端按当前平台取用。
+ */
+function platformTag(): string {
+  const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
+  if (process.platform === 'win32') return `win-${arch}`
+  if (process.platform === 'darwin') return `darwin-${arch}`
+  return `linux-${arch}`
+}
+
+function binarySuffix(): string {
+  return process.platform === 'win32' ? '.exe' : ''
+}
+
+function adbAssetName(): string {
+  return `adb-${platformTag()}.zip`
+}
+
+function go2rtcAssetName(): string {
+  return `go2rtc-${platformTag()}${binarySuffix()}`
+}
+
+function ffmpegAssetName(): string {
+  return `ffmpeg-${platformTag()}${binarySuffix()}`
+}
+
+/** artifacts.json 里的条目只在文件名与当前平台产物一致时才用于校验，避免拿别的平台的哈希去校验 */
+function matchingMeta(
+  meta: ArtifactFileMeta | undefined,
+  file: string
+): ArtifactFileMeta | undefined {
+  return meta && meta.file === file ? meta : undefined
+}
 
 const GOOGLE_PLATFORM_TOOLS: Partial<Record<NodeJS.Platform, string>> = {
   win32: 'https://dl.google.com/android/repository/platform-tools-latest-windows.zip',
@@ -108,6 +145,16 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** 非 Windows 平台下载到的二进制需要补上可执行位，否则 spawn 会报 EACCES */
+async function ensureExecutable(file: string): Promise<void> {
+  if (process.platform === 'win32') return
+  try {
+    await chmod(file, 0o755)
+  } catch (error) {
+    log.warn('设置可执行权限失败', file, error)
+  }
+}
+
 function readMeta(dir: string): LocalMeta | null {
   try {
     const raw = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')) as LocalMeta
@@ -167,7 +214,9 @@ async function extractAdbZip(zipPath: string, targetDir: string): Promise<void> 
     const binary = findFile(work, adbBinaryName())
     if (!binary) throw new Error('压缩包里没有找到 adb')
     await mkdir(targetDir, { recursive: true })
-    await copyFile(binary, join(targetDir, adbBinaryName()))
+    const target = join(targetDir, adbBinaryName())
+    await copyFile(binary, target)
+    await ensureExecutable(target)
     for (const lib of adbExtraFiles()) {
       const found = findFile(work, lib)
       if (found) await copyFile(found, join(targetDir, lib))
@@ -228,9 +277,10 @@ async function runEnsureAdb(onProgress?: ProgressFn): Promise<ArtifactEnsureResu
 
   try {
     const release = await getLatestRelease()
-    const asset = pickAsset(release.assets, ADB_ASSET)
-    if (!asset) throw new Error(`最新发行版里没有找到 ${ADB_ASSET}`)
-    const meta = release.manifest?.artifacts.adb
+    const assetName = adbAssetName()
+    const asset = pickAsset(release.assets, assetName)
+    if (!asset) throw new Error(`最新发行版里没有找到 ${assetName}`)
+    const meta = matchingMeta(release.manifest?.artifacts.adb, assetName)
     const zipPath = join(tmpdir(), `growbuddy-adb-${Date.now()}.zip`)
     emit({
       kind: 'adb',
@@ -447,9 +497,10 @@ async function runEnsureGo2rtc(onProgress?: ProgressFn): Promise<ArtifactEnsureR
 
   try {
     const release = await getLatestRelease()
-    const asset = pickAsset(release.assets, GO2RTC_ASSET)
-    if (!asset) throw new Error(`最新发行版里没有找到 ${GO2RTC_ASSET}`)
-    const meta = release.manifest?.artifacts.go2rtc
+    const assetName = go2rtcAssetName()
+    const asset = pickAsset(release.assets, assetName)
+    if (!asset) throw new Error(`最新发行版里没有找到 ${assetName}`)
+    const meta = matchingMeta(release.manifest?.artifacts.go2rtc, assetName)
     emit({
       kind: 'go2rtc',
       phase: 'resolving',
@@ -470,6 +521,7 @@ async function runEnsureGo2rtc(onProgress?: ProgressFn): Promise<ArtifactEnsureR
           source: 'gitee'
         })
     })
+    await ensureExecutable(go2rtcBinaryPath())
     writeMeta(go2rtcDir(), {
       sha256: meta?.sha256,
       tag: release.tag,
@@ -481,7 +533,7 @@ async function runEnsureGo2rtc(onProgress?: ProgressFn): Promise<ArtifactEnsureR
     log.error('go2rtc 下载失败', error)
     return {
       ok: false,
-      error: `go2rtc 下载失败：${errorMessage(error)}。可打开 ${RELEASES_PAGE} 手动下载 ${GO2RTC_ASSET}。`
+      error: `go2rtc 下载失败：${errorMessage(error)}。可打开 ${RELEASES_PAGE} 手动下载 ${go2rtcAssetName()}。`
     }
   }
 }
@@ -566,9 +618,10 @@ async function runEnsureFfmpeg(onProgress?: ProgressFn): Promise<ArtifactEnsureR
 
   try {
     const release = await getLatestRelease()
-    const asset = pickAsset(release.assets, FFMPEG_ASSET)
-    if (!asset) throw new Error(`最新发行版里没有找到 ${FFMPEG_ASSET}`)
-    const meta = release.manifest?.artifacts.ffmpeg
+    const assetName = ffmpegAssetName()
+    const asset = pickAsset(release.assets, assetName)
+    if (!asset) throw new Error(`最新发行版里没有找到 ${assetName}`)
+    const meta = matchingMeta(release.manifest?.artifacts.ffmpeg, assetName)
     emit({
       kind: 'ffmpeg',
       phase: 'resolving',
@@ -589,6 +642,7 @@ async function runEnsureFfmpeg(onProgress?: ProgressFn): Promise<ArtifactEnsureR
           source: 'gitee'
         })
     })
+    await ensureExecutable(cached)
     writeMeta(ffmpegDir(), {
       sha256: meta?.sha256,
       tag: release.tag,
@@ -598,9 +652,13 @@ async function runEnsureFfmpeg(onProgress?: ProgressFn): Promise<ArtifactEnsureR
     return { ok: true, path: cached, source: 'gitee' }
   } catch (error) {
     log.error('ffmpeg 下载失败', error)
+    const hint =
+      process.platform === 'darwin'
+        ? '也可在终端执行 brew install ffmpeg 后直接使用系统版本'
+        : `可打开 ${RELEASES_PAGE} 手动下载 ${ffmpegAssetName()}`
     return {
       ok: false,
-      error: `ffmpeg 下载失败：${errorMessage(error)}。可打开 ${RELEASES_PAGE} 手动下载 ${FFMPEG_ASSET}。`
+      error: `ffmpeg 下载失败：${errorMessage(error)}。${hint}`
     }
   }
 }

@@ -925,6 +925,7 @@ export type InsightKind =
   | 'schoolReminder'
   | 'deskCheck'
   | 'studyReview'
+  | 'studyBrief'
 
 /** AI 生成的洞察、总结、建议与评价 */
 export interface Insight {
@@ -1077,6 +1078,8 @@ export interface AiChatResult {
   ok: boolean
   text?: string
   model?: string
+  /** 结束原因，length 表示输出被截断（例如思考过程耗尽了 token） */
+  finishReason?: string
   usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number }
   error?: string
 }

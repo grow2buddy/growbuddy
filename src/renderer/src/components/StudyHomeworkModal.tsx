@@ -11,6 +11,7 @@ import { useApp } from '../store'
 import { nowISO, todayKey, uid } from '../lib/date'
 import { prepareImage, persistWorkImage, workImageSrc, type PreparedImage } from '../lib/image'
 import { resolveChildStage, subjectsForStage } from '../lib/study'
+import { aiAvailable } from '../lib/assistant/engine'
 import CameraCapture from './CameraCapture'
 import Modal from './Modal'
 
@@ -30,9 +31,11 @@ interface Props {
   homework?: StudyHomework
   by?: 'child' | 'parent'
   onClose: () => void
+  /** 保存成功回调：用于自动触发 AI 解读/点评并打开详情 */
+  onSaved?: (record: StudyHomework, mode: 'create' | 'edit' | 'complete' | 'review') => void
 }
 
-export default function StudyHomeworkModal({ mode, homework, by = 'child', onClose }: Props) {
+export default function StudyHomeworkModal({ mode, homework, by = 'child', onClose, onSaved }: Props) {
   const { data, activeChild, actions } = useApp()
   const child = data?.children.find((item) => item.id === homework?.childId) ?? activeChild
   const childStage = child ? resolveChildStage(child, todayKey()).stage : null
@@ -235,6 +238,7 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
           actions.checkin('act_homework', date, 'child')
         }
       }
+      onSaved?.(record, mode)
       onClose()
     } catch (err) {
       for (const image of saved) {
@@ -684,6 +688,12 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
           <p className="study-tip">
             <span aria-hidden="true">🔒</span>
             图片只保存在这台电脑上，可以在完成后用于 AI 点评。
+          </p>
+        )}
+        {mode === 'create' && aiAvailable(data) && (
+          <p className="study-tip study-tip-ai">
+            <span aria-hidden="true">✦</span>
+            已配置 AI：保存后小芽会自动解读这次作业，结果可以直接在详情窗口里查看。
           </p>
         )}
         {error && <p className="form-error">{error}</p>}

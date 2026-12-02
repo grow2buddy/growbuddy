@@ -1,4 +1,5 @@
-// 创建 Gitee 发行版并上传桌面安装包、手机 APK、adb 压缩包与校验清单。
+// 创建 Gitee 发行版并上传桌面安装包（Windows + macOS）、手机 APK、adb 压缩包与校验清单。
+// macOS 包在 Mac 上由 npm run dist:mac 生成后放入 release/，脚本会自动识别并一并上传。
 // 用法：GITEE_TOKEN=xxx npm run release:gitee -- [--dry-run] [--tag v1.5.0] [--notes <file>]
 //        [--skip-installer] [--force] [--prerelease] [--help]
 import { createHash } from 'node:crypto'
@@ -69,7 +70,8 @@ if (hasFlag('--help')) {
   --prerelease        标记为预发行
   --help              显示帮助
 
-前置：GITEE_TOKEN 需要 projects 权限；安装包用 npm run dist 生成，APK 用 npm run android:apk 生成。`)
+前置：GITEE_TOKEN 需要 projects 权限；安装包用 npm run dist 生成，APK 用 npm run android:apk 生成。
+macOS 安装包在 Mac 上用 npm run dist:mac 生成，把 *.dmg 或 *-mac-*.zip 复制到 release/ 后运行本脚本即可一并上传。`)
   process.exit(0)
 }
 
@@ -141,6 +143,23 @@ function findInstaller() {
   return candidates[0]
 }
 
+/** macOS 包在 Mac 上由 npm run dist:mac 生成，把 dmg / zip 放到 release/ 即可随本次发行一起上传 */
+function macArchLabel(name) {
+  if (/universal/i.test(name)) return '通用'
+  if (/arm64|aarch64/i.test(name)) return 'Apple Silicon'
+  if (/x64|intel/i.test(name)) return 'Intel'
+  return '未标注架构'
+}
+
+function findMacPackages() {
+  const dir = join(ROOT, 'release')
+  if (!existsSync(dir)) return []
+  return readdirSync(dir)
+    .filter((name) => /\.dmg$/i.test(name) || (/mac/i.test(name) && /\.zip$/i.test(name)))
+    .map((name) => join(dir, name))
+    .sort((a, b) => a.localeCompare(b))
+}
+
 function ensureAdbFiles() {
   const dir = join(ROOT, 'resources', 'adb')
   const binary = process.platform === 'win32' ? 'adb.exe' : 'adb'
@@ -190,6 +209,17 @@ async function buildArtifacts() {
   if (!skipInstaller) {
     const installer = findInstaller()
     files.push({ file: installer, role: 'Windows 安装包' })
+  }
+
+  const macPackages = findMacPackages()
+  for (const file of macPackages) {
+    files.push({ file, role: `macOS 安装包（${macArchLabel(basename(file))}）` })
+  }
+  if (macPackages.length === 0) {
+    log(
+      'ℹ️ release/ 里没有 macOS 安装包：本次只发 Windows 包。' +
+        '需要在 Mac 上执行 npm run dist:mac，把 dmg（或 *-mac-*.zip）放到 release/ 后再次运行本脚本（加 --force）即可补传。'
+    )
   }
 
   const apk = join(ROOT, 'resources', 'mobile', 'GrowBuddyMobile.apk')
@@ -283,6 +313,11 @@ function buildReleaseBody(files) {
     lines.push(`- \`${item.name}\`（${formatSize(item.size)}）：${item.role}`)
   }
   lines.push('', '> 桌面端会按需下载 APK、adb、go2rtc、ffmpeg 与 3D 模型到本地缓存，之后离线可用。')
+  if (files.some((item) => /\.dmg$/i.test(item.name) || (/mac/i.test(item.name) && /\.zip$/i.test(item.name)))) {
+    lines.push(
+      '> macOS 安装包为本地构建、未做公证：首次打开请右键选择「打开」；如被隔离，可在终端执行 `xattr -dr com.apple.quarantine /Applications/宝贝快长大.app`。'
+    )
+  }
   return lines.join('\n')
 }
 
@@ -330,12 +365,41 @@ async function createRelease(body) {
   })
 }
 
+async function listAttachments(releaseId) {
+  const list = await apiRequest(`/releases/${releaseId}/attach_files`)
+  return Array.isArray(list) ? list : []
+}
+
+/**
+ * 删除发行版里的同名旧附件。
+ * 注意：/releases 列表接口返回的 assets 不带 id，必须走 attach_files 接口拿 id 才能删除。
+ */
 async function removeExistingAssets(release, names) {
-  const assets = Array.isArray(release.assets) ? release.assets : []
-  for (const asset of assets) {
+  const attachments = await listAttachments(release.id)
+  for (const asset of attachments) {
     if (!names.includes(asset.name)) continue
     log(`  删除旧附件：${asset.name}`)
     await apiRequest(`/releases/${release.id}/attach_files/${asset.id}`, { method: 'DELETE' })
+  }
+}
+
+/** 追加附件后同步发行说明里的「本次附件」清单（失败不阻塞发布） */
+async function updateReleaseBody(releaseId, body) {
+  try {
+    // Gitee 的 PATCH 要求同时带 tag_name 与 name，否则 400 tag_name is missing
+    await apiRequest(`/releases/${releaseId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tag_name: tag,
+        name: `${PRODUCT_NAME} ${tag}`,
+        body,
+        prerelease
+      })
+    })
+    log('  发行说明已更新')
+  } catch (error) {
+    log(`  ⚠️ 发行说明更新失败（不影响附件）：${error instanceof Error ? error.message : error}`)
   }
 }
 
@@ -390,10 +454,28 @@ async function main() {
 
   if (force) await removeExistingAssets(release, files.map((item) => item.name))
 
+  const existing = force ? [] : await listAttachments(release.id)
+  const existingByName = new Map(existing.map((asset) => [asset.name, asset]))
+
+  let skipped = 0
   for (const item of files) {
+    const remote = existingByName.get(item.name)
+    if (remote) {
+      if (remote.size !== item.size) {
+        fail(
+          `已存在附件 ${item.name} 与本地文件大小不一致（远端 ${formatSize(remote.size)} / 本地 ${formatSize(item.size)}）。` +
+            '请加 --force 用本地文件覆盖后重新上传'
+        )
+      }
+      log(`⏭ 已存在，跳过：${item.name}`)
+      skipped += 1
+      continue
+    }
     log(`上传 ${item.name}（${formatSize(item.size)}）…`)
     await uploadAsset(release.id, item.file)
   }
+
+  if (skipped > 0) await updateReleaseBody(release.id, body)
 
   log(`\n✅ 发布完成：${RELEASES_PAGE}/tag/${encodeURIComponent(tag)}`)
 }

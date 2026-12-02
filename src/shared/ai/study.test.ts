@@ -1,5 +1,32 @@
 import { describe, expect, it } from 'vitest'
-import { parseScoreCard, parseStudyHomeworkReview } from './study'
+import { parseScoreCard, parseStudyHomeworkBrief, parseStudyHomeworkReview } from './study'
+
+describe('作业解读解析', () => {
+  it('解析解读字段并归一化难度', () => {
+    const result = parseStudyHomeworkBrief(
+      JSON.stringify({
+        summary: '练习两位数进位加法，重点是进位处理。',
+        difficulty: 'hard',
+        focus: ['个位相加满十要进位'],
+        tips: ['先做竖式再口算'],
+        encouragement: '慢慢算，你一定可以！'
+      })
+    )
+    expect(result?.summary).toContain('两位数进位')
+    expect(result?.difficulty).toBe('hard')
+    expect(result?.focus).toHaveLength(1)
+    expect(result?.tips[0]).toContain('竖式')
+  })
+
+  it('难度未知时回退为适中，空内容返回 null', () => {
+    const result = parseStudyHomeworkBrief(
+      JSON.stringify({ summary: '复习课文', difficulty: '未知', focus: [], tips: [] })
+    )
+    expect(result?.difficulty).toBe('normal')
+    expect(parseStudyHomeworkBrief('{}')).toBeNull()
+    expect(parseStudyHomeworkBrief('不是 JSON')).toBeNull()
+  })
+})
 
 describe('作业点评解析', () => {
   it('解析字段并夹住分数范围', () => {

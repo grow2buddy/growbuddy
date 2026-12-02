@@ -7,6 +7,16 @@ export interface ChangelogRelease {
 /** 版本更新日志，新的版本追加在数组最前面 */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.9.1',
+    date: '2026-12-02',
+    items: [
+      '桌面端新增 macOS 支持：可打包 dmg 与 zip（Apple Silicon / Intel 双架构），托盘改用菜单栏 PNG 图标，并补上应用菜单，Cmd+Q / Cmd+C / Cmd+V 恢复正常',
+      'macOS 开机自启改为系统登录项；摄像头、投屏与局域网同步不再要求手动放行防火墙；adb、go2rtc、ffmpeg 按平台与架构下载并自动补执行权限',
+      '窗口尺寸按显示器工作区收敛，13 寸笔记本不再超出屏幕；成长看板全屏在 macOS 改用 simpleFullScreen，保证置顶不被独立 Space 打断',
+      '发行脚本支持上传 macOS 安装包：自动识别 release/ 下的 .dmg 与 -mac.zip，发行说明标注架构与未签名首次打开提示'
+    ]
+  },
+  {
     version: '1.9.0',
     date: '2026-12-02',
     items: [

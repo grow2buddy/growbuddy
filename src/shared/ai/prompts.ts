@@ -198,6 +198,54 @@ export function buildStudyHomeworkReviewMessages(
   ]
 }
 
+export interface StudyHomeworkBriefPromptInput {
+  childContext: string
+  stage: string
+  subject: string
+  title: string
+  content?: string
+  knowledgePoints?: string[]
+  hasImages: boolean
+}
+
+/**
+ * 刚记录作业时的自动解读：只讲练什么、难点在哪、怎么陪，
+ * 不评价孩子、不打分，避免对还没做的作业做「完成度」判断。
+ */
+export function buildStudyHomeworkBriefMessages(
+  input: StudyHomeworkBriefPromptInput
+): AiChatMessage[] {
+  const schema = `{
+  "summary": "这次作业主要练什么，40-80字",
+  "difficulty": "easy|normal|hard",
+  "focus": ["这次的重点或容易出错的地方，最多3条"],
+  "tips": ["家长陪写或孩子自己完成时的具体建议，最多3条"],
+  "encouragement": "一句对孩子说的话，20-40字"
+}`
+  const rules = [
+    '这是一条刚记录的作业，孩子还没开始做，请做作业解读，不要评价孩子的能力，不要猜测完成结果。',
+    '如果提供了题目图片，请结合图片说明题目类型与考查点；没有图片时只依据标题和要求，不要编造具体题目。',
+    'difficulty 表示这次作业对当前学段的难度，easy 轻松、normal 适中、hard 偏难。',
+    'focus 与 tips 要具体、可执行，避免「多练习」「要认真」这类空话。',
+    'encouragement 面向孩子，温暖具体，不说教。',
+    `输出结构：\n${schema}`
+  ].join('\n')
+  const points = input.knowledgePoints?.length
+    ? input.knowledgePoints.join('、')
+    : '（未填写）'
+  return [
+    { role: 'system', content: `${SYSTEM_BASE}\n\n${rules}` },
+    {
+      role: 'user',
+      content: `<<<DATA>>>\n${input.childContext}\n学段：${input.stage}\n学科：${input.subject}\n作业标题：${
+        input.title
+      }\n作业要求：${input.content || '（未填写）'}\n已有知识点：${points}\n是否有题目图片：${
+        input.hasImages ? '是' : '否'
+      }\n<<<END_DATA>>>\n\n请按上述结构输出 JSON。`
+    }
+  ]
+}
+
 export interface ScoreCardRecognizePromptInput {
   childContext: string
   stage: string

@@ -10,6 +10,17 @@ export interface StudyHomeworkReviewResult {
   knowledgePoints: { name: string; mastery: 'strong' | 'weak' }[]
 }
 
+export type StudyHomeworkDifficulty = 'easy' | 'normal' | 'hard'
+
+/** 刚记录作业时的 AI 解读结果：讲练什么、难点与完成建议，不评价孩子 */
+export interface StudyHomeworkBriefResult {
+  summary: string
+  difficulty: StudyHomeworkDifficulty
+  focus: string[]
+  tips: string[]
+  encouragement: string
+}
+
 export interface ScoreCardItem {
   subject: string
   score: number
@@ -55,6 +66,24 @@ export function parseStudyHomeworkReview(text: string): StudyHomeworkReviewResul
     tips: asStringArray(parsed.tips, 2, 120),
     encouragement: asString(parsed.encouragement, 120),
     knowledgePoints
+  }
+}
+
+export function parseStudyHomeworkBrief(text: string): StudyHomeworkBriefResult | null {
+  const parsed = parseJsonLoose<Record<string, unknown>>(text)
+  if (!parsed) return null
+  const summary = asString(parsed.summary, 200)
+  const difficulty: StudyHomeworkDifficulty =
+    parsed.difficulty === 'easy' || parsed.difficulty === 'hard' ? parsed.difficulty : 'normal'
+  const focus = asStringArray(parsed.focus, 3, 120)
+  const tips = asStringArray(parsed.tips, 3, 120)
+  if (!summary && focus.length === 0 && tips.length === 0) return null
+  return {
+    summary,
+    difficulty,
+    focus,
+    tips,
+    encouragement: asString(parsed.encouragement, 120)
   }
 }
 

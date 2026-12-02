@@ -566,7 +566,8 @@ function normalizeInsights(input: unknown): AppData['insights'] {
     'homeworkReview',
     'schoolReminder',
     'deskCheck',
-    'studyReview'
+    'studyReview',
+    'studyBrief'
   ])
   for (const item of input) {
     if (!item || typeof item !== 'object') continue
