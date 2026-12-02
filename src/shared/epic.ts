@@ -1,4 +1,10 @@
 import type { WorkImage } from './types'
+import type {
+  HardwareAssist,
+  HardwareEvidenceMetric,
+  HardwarePrerequisites,
+  HardwareTutorial
+} from './hardware'
 
 /** 学段：小学低/中/高年级、初中 */
 export type ChildStage = 'lower' | 'middle' | 'upper' | 'junior'
@@ -19,8 +25,8 @@ export type Subject =
 /** 关卡性质 */
 export type EpicStageKind = 'story' | 'game' | 'project' | 'fusion' | 'boss'
 
-/** 通过判定：游戏内达成，或游戏达成 + 作品 */
-export type EpicVerifyMode = 'game' | 'gameWork'
+/** 通过判定：游戏内达成、游戏达成 + 作品，或真实装置 + 证据 */
+export type EpicVerifyMode = 'game' | 'gameWork' | 'build'
 
 /** 玩法模板 id：内容包只能引用这里的值，不能注入自定义代码 */
 export type EpicTemplateId =
@@ -260,6 +266,10 @@ export interface EpicStage {
   subjects?: Subject[]
   summary: string
   game: EpicGameSpec
+  /** 实物史诗教程；verify=build 时必填 */
+  hardware?: HardwareTutorial
+  /** ALL / ANY / 最少完成数 / 首次通过彩蛋依赖 */
+  prerequisites?: HardwarePrerequisites
   work?: EpicStageWork
   /** 家长共玩的一句话，不是门禁 */
   coPlay?: string
@@ -287,6 +297,8 @@ export type EpicTitleCondition =
   | { type: 'chapterDone'; chapterId: string }
   | { type: 'fusionDone' }
   | { type: 'epicDone' }
+  | { type: 'independentCount'; value: number }
+  | { type: 'stageSet'; stageIds: string[] }
 
 export interface EpicTitle {
   id: string
@@ -313,6 +325,8 @@ export interface EpicPack {
   subtitle: string
   emoji: string
   skin: string
+  /** 实物轨道不按学段筛选，也不需要 Phaser */
+  track?: 'game' | 'physical'
   chapters: EpicChapter[]
   stages: EpicStage[]
   titles: EpicTitle[]
@@ -338,6 +352,10 @@ export interface EpicWork {
   images?: WorkImage[]
   /** 代码作品：项目关与融合关的真实 Python 文本 */
   code?: string
+  /** 硬件测量证据 */
+  data?: HardwareEvidenceMetric[]
+  /** 复用 recordings 集合中的视频 */
+  videoId?: string
 }
 
 /** 亲子任务：孩子讲给家人听，家人在家长空间点亮 */
@@ -360,6 +378,9 @@ export interface EpicStageRecord {
   play: EpicPlayResult
   work?: EpicWork
   tell?: EpicTellTask
+  /** 硬件协助档位只影响提示、统计与独立称号 */
+  assist?: HardwareAssist
+  hw?: { deviceId?: string; metrics?: Record<string, number>; noHardware?: boolean }
 }
 
 export interface EpicEnrollment {

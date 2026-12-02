@@ -90,7 +90,8 @@ function makeData(overrides: Partial<AppData> = {}): AppData {
       timer: { warnMinutes: 0, announce: false, autoOffTv: false, autoCast: false, tvDeviceId: '', tvDeviceName: '' },
       redeem: { enabled: false, weekdayStart: '16:30', weekdayEnd: '21:30' },
       assistant: DEFAULT_SETTINGS.assistant,
-      ai: DEFAULT_SETTINGS.ai
+      ai: DEFAULT_SETTINGS.ai,
+      hardware: DEFAULT_SETTINGS.hardware
     },
     activeChildId: CHILD_ID,
     memories: [],

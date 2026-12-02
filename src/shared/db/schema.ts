@@ -311,6 +311,27 @@ export const COLLECTIONS: CollectionSpec[] = [
     }
   },
   {
+    key: 'hardwareEvents',
+    spec: {
+      name: 'hw_events',
+      columns: ['id', 'deviceId', 'type', 'at', 'payload'],
+      jsonColumns: ['payload'],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'hardwareDrafts',
+    spec: {
+      name: 'hw_drafts',
+      columns: [
+        'id', 'childId', 'epicId', 'stageId', 'assist', 'mode', 'completedSteps',
+        'hintsUsed', 'attempts', 'safetyConfirmed', 'parentConfirmed', 'note', 'metrics', 'updatedAt'
+      ],
+      jsonColumns: ['completedSteps', 'metrics'],
+      boolColumns: ['safetyConfirmed', 'parentConfirmed']
+    }
+  },
+  {
     key: 'memories',
     spec: {
       name: 'memories',
@@ -605,6 +626,15 @@ export const SCHEMA_STATEMENTS: string[] = [
     "stageTitle" TEXT, "stageEmoji" TEXT, "date" TEXT, "at" TEXT, "by" TEXT,
     "play" TEXT, "work" TEXT, "tell" TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS "hw_events" (
+    "id" TEXT PRIMARY KEY, "deviceId" TEXT, "type" TEXT, "at" TEXT, "payload" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "hw_drafts" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "epicId" TEXT, "stageId" TEXT,
+    "assist" TEXT, "mode" TEXT, "completedSteps" TEXT, "hintsUsed" INTEGER,
+    "attempts" INTEGER, "safetyConfirmed" INTEGER, "parentConfirmed" INTEGER,
+    "note" TEXT, "metrics" TEXT, "updatedAt" TEXT
+  )`,
   `CREATE TABLE IF NOT EXISTS "memories" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "kind" TEXT, "content" TEXT, "tags" TEXT,
     "confidence" REAL, "source" TEXT, "evidence" TEXT, "pinned" INTEGER, "status" TEXT,
@@ -671,6 +701,8 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS "idx_goals_child_status" ON "goals" ("childId", "status")`,
   `CREATE INDEX IF NOT EXISTS "idx_timers_status" ON "timers" ("status")`,
   `CREATE INDEX IF NOT EXISTS "idx_epic_records_child_epic" ON "epic_stage_records" ("childId", "epicId")`,
+  `CREATE INDEX IF NOT EXISTS "idx_hw_events_at" ON "hw_events" ("at")`,
+  `CREATE INDEX IF NOT EXISTS "idx_hw_drafts_child_stage" ON "hw_drafts" ("childId", "epicId", "stageId")`,
   `CREATE INDEX IF NOT EXISTS "idx_memories_child_status" ON "memories" ("childId", "status")`,
   `CREATE INDEX IF NOT EXISTS "idx_assistant_tasks_child_status" ON "assistant_tasks" ("childId", "status")`,
   `CREATE INDEX IF NOT EXISTS "idx_task_runs_task_date" ON "task_runs" ("taskId", "date")`,
@@ -740,4 +772,5 @@ export async function ensureSchema(driver: SqlDriver): Promise<void> {
   // v24：孩子补充生日与年级，学习板块据此自动匹配学科
   await ensureColumn(driver, 'children', 'birthday', 'TEXT')
   await ensureColumn(driver, 'children', 'grade', 'INTEGER')
+  // v25：硬件事件、教程草稿新表由 CREATE TABLE IF NOT EXISTS 建立；旧记录字段保存在原 JSON 列
 }

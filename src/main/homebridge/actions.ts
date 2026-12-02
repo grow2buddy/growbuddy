@@ -1,0 +1,183 @@
+import type { AppData, CameraCaptureResult } from '../../shared/types'
+import type { HardwareEvent } from '../../shared/hardware'
+import type { HardwareAiInput, HardwareAiMode } from './ai'
+import type { HardwareAiResult } from '../../shared/hardware'
+import type { MainDataStore } from './store'
+
+export interface HardwareCapabilities {
+  speak: (text: string) => void
+  cast: () => Promise<{ ok: boolean; error?: string }>
+  capture: (cameraId?: string) => Promise<CameraCaptureResult>
+  runScene: (sceneId: string) => Promise<void>
+}
+
+interface HardwareActionOptions {
+  store: MainDataStore
+  storeCurrent: () => AppData | null
+  notify: (channel: string, payload: unknown) => void
+  capabilities: HardwareCapabilities
+  runAi: (input: HardwareAiInput) => Promise<HardwareAiResult>
+}
+
+function numberValue(event: HardwareEvent, ...keys: string[]): number | undefined {
+  for (const key of keys) {
+    const value = event.payload[key]
+    if (typeof value === 'number') return value
+  }
+  return undefined
+}
+
+function localDate(iso: string): string {
+  const date = new Date(iso)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+async function attempt(task: () => void | Promise<unknown>): Promise<void> {
+  try {
+    await task()
+  } catch {
+    // 外部能力失败不影响已保存的本地硬件事件。
+  }
+}
+
+export function createHardwareEventHandler(options: HardwareActionOptions) {
+  const patchEvent = async (event: HardwareEvent, patch: Record<string, string | number>): Promise<void> => {
+    await options.store.mutate((data) => {
+      const current = data.hardwareEvents?.find((item) => item.id === event.id)
+      if (current) current.payload = { ...current.payload, ...patch }
+    })
+    const next = { ...event, payload: { ...event.payload, ...patch } }
+    options.notify('hardware:event', next)
+  }
+
+  const propose = async (
+    event: HardwareEvent,
+    mode: HardwareAiMode,
+    input: string,
+    extra: Record<string, string | number> = {},
+    imagePath?: string
+  ): Promise<void> => {
+    const result = await options.runAi({ mode, input, imagePath })
+    const patch: Record<string, string | number> = {
+      ...extra,
+      aiMode: mode,
+      aiOffline: result.offline ? 1 : 0,
+      aiStatus: result.ok ? 'pending_parent' : 'rejected',
+      requiresParentConfirmation: 1
+    }
+    if (result.ok) patch.aiProposal = JSON.stringify(result.data)
+    else patch.aiError = result.error.slice(0, 160)
+    await patchEvent(event, patch)
+  }
+
+  const checkin = async (event: HardwareEvent): Promise<void> => {
+    const data = options.storeCurrent()
+    const uid = typeof event.payload.uid === 'string' ? event.payload.uid : ''
+    const childId = data?.settings.hardware.rfidBindings[uid]
+    if (!data || !childId || !data.children.some((child) => child.id === childId)) return
+    const requested = typeof event.payload.activityId === 'string' ? event.payload.activityId : ''
+    const activity = data.activities.find((item) => item.id === requested && !item.archived) ??
+      data.activities.find((item) => !item.archived)
+    if (!activity) return
+    const checkinId = `hw_${event.id}`
+    let created = false
+    await options.store.mutate((current) => {
+      if (current.checkins.some((item) => item.id === checkinId)) return
+      current.checkins.push({
+        id: checkinId,
+        childId,
+        activityId: activity.id,
+        date: localDate(event.at),
+        at: event.at,
+        by: 'child',
+        note: '智能硬件 RFID 打卡'
+      })
+      created = true
+    })
+    if (created && data.settings.hardware.allowAnnounce) {
+      const childName = data.children.find((child) => child.id === childId)?.name ?? '宝贝'
+      await attempt(() => options.capabilities.speak(`${childName}，${activity.name}打卡成功。`))
+    }
+  }
+
+  const capture = async (event: HardwareEvent): Promise<CameraCaptureResult | null> => {
+    if (!options.storeCurrent()?.settings.hardware.allowCamera) return null
+    const cameraId = typeof event.payload.cameraId === 'string' ? event.payload.cameraId : undefined
+    let result: CameraCaptureResult | null = null
+    await attempt(async () => {
+      result = await options.capabilities.capture(cameraId)
+      if (result?.ok && result.path) await patchEvent(event, { photoPath: result.path })
+    })
+    return result
+  }
+
+  return async function handleHardwareEvent(event: HardwareEvent): Promise<void> {
+    const settings = options.storeCurrent()?.settings.hardware
+    if (!settings) return
+    switch (event.type) {
+      case 'climate': {
+        const temperature = numberValue(event, 'temperature', 't')
+        if (settings.allowAnnounce && temperature !== undefined && (temperature >= 30 || temperature <= 10)) {
+          await attempt(() => options.capabilities.speak(`当前温度 ${temperature} 度，请注意环境变化。`))
+        }
+        break
+      }
+      case 'checkin':
+        await attempt(() => checkin(event))
+        break
+      case 'door_motion': {
+        await capture(event)
+        if (settings.allowAnnounce) await attempt(() => options.capabilities.speak('门口有动静，已记录硬件事件。'))
+        break
+      }
+      case 'focus_start':
+        if (settings.allowCast) await attempt(() => options.capabilities.cast())
+        break
+      case 'focus_done':
+        if (settings.allowAnnounce) await attempt(() => options.capabilities.speak('专注时间完成啦，休息一下吧。'))
+        break
+      case 'plant': {
+        const moisture = numberValue(event, 'moisture')
+        if (settings.allowAnnounce && moisture !== undefined && moisture < 20) {
+          await attempt(() => options.capabilities.speak('植物土壤有点干，请先检查后再决定是否浇水。'))
+        }
+        break
+      }
+      case 'button': {
+        if (event.payload.action === 'announce' && settings.allowAnnounce) {
+          const message = typeof event.payload.message === 'string' && event.payload.message
+            ? event.payload.message
+            : '硬件按钮被按下了。'
+          await attempt(() => options.capabilities.speak(message))
+        } else if (event.payload.action === 'cast' && settings.allowCast) {
+          await attempt(() => options.capabilities.cast())
+        } else if (event.payload.action === 'scene' && typeof event.payload.sceneId === 'string') {
+          await attempt(() => options.capabilities.runScene(event.payload.sceneId as string))
+        }
+        break
+      }
+      case 'voice_command':
+        await attempt(() => propose(event, 'intent', String(event.payload.text)))
+        break
+      case 'story_request':
+        await attempt(() => propose(event, 'story', String(event.payload.theme ?? '一颗勇敢的小种子')))
+        break
+      case 'plant_check': {
+        const photo = await capture(event)
+        await attempt(() => propose(
+          event,
+          'vision',
+          '根据这张植物照片进行诊断，只给待确认建议。',
+          photo?.ok && photo.path ? { photoPath: photo.path } : {},
+          photo?.ok ? photo.path : undefined
+        ))
+        break
+      }
+      case 'rule_candidate':
+        await attempt(() => propose(event, 'analysis', String(event.payload.summary)))
+        break
+      default:
+        break
+    }
+  }
+}

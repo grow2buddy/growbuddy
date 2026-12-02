@@ -47,6 +47,7 @@ const cipher: SecretCipher = {
 
 const chat = createGateway()
 let initialized = false
+let runtimeOptions: InitAiOptions | null = null
 
 function resolveReasoningEffort(model: string): 'low' | undefined {
   // 智谱新一代 GLM（4.5 及以上）会强制思考，长图/长提示下容易耗尽输出预算，
@@ -68,8 +69,95 @@ function resolveProvider(providerId?: string) {
 
 const chatContext: { getData: () => AppData | null } = { getData: () => null }
 
+export async function requestAiChat(
+  input: AiChatRequest,
+  overrides: { timeoutMs?: number; maxRetries?: number } = {}
+): Promise<AiChatResult> {
+  const data = chatContext.getData()
+  if (data?.settings?.ai && !data.settings.ai.enabled) {
+    return { ok: false, error: 'AI 功能未启用，请先在家长中心开启' }
+  }
+  const provider = resolveProvider(input.providerId)
+  if (!provider) return { ok: false, error: '还没有配置模型厂商' }
+  const apiKey = tryDecryptKey(provider)
+  if (!apiKey) return { ok: false, error: '该模型配置缺少 API Key，请重新填写' }
+  const settings = data?.settings?.ai
+  const hasImages = (input.imagePaths?.length ?? 0) > 0
+  if (hasImages && !data?.settings?.assistant?.allowImageToCloud) {
+    return { ok: false, error: '图片上送未开启，请先在隐私设置中确认' }
+  }
+  const model = input.model ||
+    (hasImages
+      ? settings?.visionModel || provider.visionModel || provider.model
+      : settings?.model || provider.model)
+  const preset = findProviderPreset(provider.presetId)
+  const maxTokens = resolveMaxTokens(
+    input.maxTokens ?? settings?.maxTokens,
+    hasImages ? preset?.visionMaxOutputTokens : undefined
+  )
+  const started = Date.now()
+  const result = await chat({
+    presetId: provider.presetId,
+    baseUrl: provider.baseUrl,
+    apiKey,
+    model,
+    messages: input.messages,
+    imagePaths: input.imagePaths,
+    worksDir: runtimeOptions?.worksDir() ?? '',
+    temperature: input.temperature ?? settings?.temperature ?? 0.4,
+    maxTokens,
+    timeoutMs: overrides.timeoutMs,
+    maxRetries: overrides.maxRetries,
+    reasoningEffort: resolveReasoningEffort(model)
+  })
+  if (!result.ok) {
+    logger.warn('AI 聊天请求失败', {
+      provider: provider.presetId,
+      model,
+      latencyMs: Date.now() - started,
+      error: result.error
+    })
+  } else if (!result.text?.trim()) {
+    logger.warn('模型返回空内容', {
+      provider: provider.presetId,
+      model,
+      finishReason: result.finishReason,
+      tokens: result.usage?.outputTokens
+    })
+  } else if (result.usage) {
+    const inputTokens = Math.max(0, Math.round(result.usage.inputTokens ?? 0))
+    const outputTokens = Math.max(0, Math.round(result.usage.outputTokens ?? 0))
+    const totalTokens = Math.max(
+      0,
+      Math.round(result.usage.totalTokens ?? inputTokens + outputTokens)
+    )
+    if (totalTokens > 0) {
+      void runtimeOptions?.recordUsage?.({
+        id: `usage_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        at: new Date().toISOString(),
+        providerId: provider.id,
+        model: result.model || model,
+        inputTokens,
+        outputTokens,
+        totalTokens
+      })
+    }
+  }
+  return result
+}
+
+export function hasUsableAiProvider(): boolean {
+  try {
+    const provider = resolveProvider()
+    return Boolean(provider && tryDecryptKey(provider))
+  } catch {
+    return false
+  }
+}
+
 export async function initAi(options: InitAiOptions): Promise<void> {
   chatContext.getData = options.getData
+  runtimeOptions = options
   await initAiConfig(options.userDataDir, cipher)
   logger.info('AI 配置初始化完成')
   if (initialized) return
@@ -119,77 +207,9 @@ export async function initAi(options: InitAiOptions): Promise<void> {
     }
   })
 
-  ipcMain.handle('ai:chat', async (_event, input: AiChatRequest): Promise<AiChatResult> => {
-    const data = chatContext.getData()
-    if (data?.settings?.ai && !data.settings.ai.enabled) {
-      return { ok: false, error: 'AI 功能未启用，请先在家长中心开启' }
-    }
-    const provider = resolveProvider(input.providerId)
-    if (!provider) return { ok: false, error: '还没有配置模型厂商' }
-    const apiKey = tryDecryptKey(provider)
-    if (!apiKey) return { ok: false, error: '该模型配置缺少 API Key，请重新填写' }
-    const settings = data?.settings?.ai
-    const hasImages = (input.imagePaths?.length ?? 0) > 0
-    if (hasImages && !data?.settings?.assistant?.allowImageToCloud) {
-      return { ok: false, error: '图片上送未开启，请先在隐私设置中确认' }
-    }
-    const model = input.model ||
-      (hasImages
-        ? settings?.visionModel || provider.visionModel || provider.model
-        : settings?.model || provider.model)
-    const preset = findProviderPreset(provider.presetId)
-    const maxTokens = resolveMaxTokens(
-      input.maxTokens ?? settings?.maxTokens,
-      hasImages ? preset?.visionMaxOutputTokens : undefined
-    )
-    const started = Date.now()
-    const result = await chat({
-      presetId: provider.presetId,
-      baseUrl: provider.baseUrl,
-      apiKey,
-      model,
-      messages: input.messages,
-      imagePaths: input.imagePaths,
-      worksDir: options.worksDir(),
-      temperature: input.temperature ?? settings?.temperature ?? 0.4,
-      maxTokens,
-      reasoningEffort: resolveReasoningEffort(model)
-    })
-    if (!result.ok) {
-      logger.warn('AI 聊天请求失败', {
-        provider: provider.presetId,
-        model,
-        latencyMs: Date.now() - started,
-        error: result.error
-      })
-    } else if (!result.text?.trim()) {
-      logger.warn('模型返回空内容', {
-        provider: provider.presetId,
-        model,
-        finishReason: result.finishReason,
-        tokens: result.usage?.outputTokens
-      })
-    } else if (result.usage) {
-      const inputTokens = Math.max(0, Math.round(result.usage.inputTokens ?? 0))
-      const outputTokens = Math.max(0, Math.round(result.usage.outputTokens ?? 0))
-      const totalTokens = Math.max(
-        0,
-        Math.round(result.usage.totalTokens ?? inputTokens + outputTokens)
-      )
-      if (totalTokens > 0) {
-        void options.recordUsage?.({
-          id: `usage_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-          at: new Date().toISOString(),
-          providerId: provider.id,
-          model: result.model || model,
-          inputTokens,
-          outputTokens,
-          totalTokens
-        })
-      }
-    }
-    return result
-  })
+  ipcMain.handle('ai:chat', async (_event, input: AiChatRequest): Promise<AiChatResult> =>
+    requestAiChat(input)
+  )
 
   ipcMain.handle('ai:token-usage', async (_event, since?: string) => {
     const from =
@@ -214,5 +234,6 @@ export function shutdownAi(): void {
   ipcMain.removeHandler('ai:test-provider')
   ipcMain.removeHandler('ai:chat')
   ipcMain.removeHandler('ai:token-usage')
+  runtimeOptions = null
   initialized = false
 }

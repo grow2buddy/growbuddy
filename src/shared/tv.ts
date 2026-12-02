@@ -16,6 +16,14 @@ export interface TvBoardGoal {
   unit: string
 }
 
+/** 近 7 天打卡趋势中的一天，label 为「一」…「日」，今天固定为「今」 */
+export interface TvTrendDay {
+  date: string
+  label: string
+  count: number
+  isToday: boolean
+}
+
 export interface TvBoardChild {
   id?: string
   name: string
@@ -28,9 +36,56 @@ export interface TvBoardChild {
   streak: number
   weekCount: number
   lastCheckinLabel: string
+  /** 今天打卡次数（同一项目重复打卡也算） */
+  todayCount?: number
+  /** 今天最早一次打卡时间 HH:mm */
+  firstCheckinLabel?: string
+  /** 累计获得的勋章数 */
+  badgeTotal?: number
+  /** 累计作品件数（带照片的打卡） */
+  workCount?: number
+  /** 近 7 天打卡趋势，今天在最后一位 */
+  trend?: TvTrendDay[]
   items: TvBoardItem[]
   awards: TvBoardAward[]
   goals: TvBoardGoal[]
+}
+
+/** 家庭维度的今日概览，用于投屏左栏 */
+export interface TvBoardFamily {
+  done: number
+  total: number
+  percent: number
+  /** 本周（周一起）全家打卡次数 */
+  weekCheckins: number
+  /** 今天全家打卡次数 */
+  todayCheckins: number
+  /** 今天新获得的勋章总数 */
+  badgesToday: number
+  /** 全家最长的连续打卡天数 */
+  longestStreak: number
+  longestStreakName: string
+  /** 本周打卡最多的孩子 */
+  topChildName: string
+  topChildAvatar: string
+  topChildCount: number
+  /** 全家作品件数 */
+  workCount: number
+  /** 全家录屏段数 */
+  recordingCount: number
+  /** 今天完成全部项目的孩子数 */
+  allDoneChildren: number
+  /** 近 7 天全家打卡趋势 */
+  trend: TvTrendDay[]
+}
+
+export interface TvBoardHighlight {
+  emoji: string
+  title: string
+  detail: string
+  timeLabel: string
+  /** 事件发生时间，用于排序 */
+  at: string
 }
 
 export interface TvBoardTimer {
@@ -49,6 +104,8 @@ export interface TvBoardPayload {
   children: TvBoardChild[]
   timers: TvBoardTimer[]
   totalChildren: number
+  family: TvBoardFamily
+  highlights: TvBoardHighlight[]
 }
 
 export interface TvGrowthMetricPoint {

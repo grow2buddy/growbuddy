@@ -1,9 +1,13 @@
 /** 生成投屏到电视的今日打卡看板 HTML，由离屏窗口截图后以图片形式推送 */
 
+import type { TvTrendDay } from '../../shared/tv'
+
 export interface TvFrameItem {
   emoji: string
   name: string
   done: boolean
+  /** 必打卡项目，漏打会扣勋章 */
+  required?: boolean
 }
 
 export interface TvFrameAward {
@@ -33,6 +37,29 @@ export interface TvFrameChild {
   weekCount: number
   /** 今天最近一次打卡时间 HH:mm，没有打卡时为空 */
   lastCheckinLabel: string
+  /** 今天打卡次数 */
+  todayCount?: number
+  /** 今天最早一次打卡时间 HH:mm */
+  firstCheckinLabel?: string
+  /** 累计勋章数 */
+  badgeTotal?: number
+  /** 累计作品件数 */
+  workCount?: number
+  /** 近 7 天打卡趋势 */
+  trend?: TvTrendDay[]
+  /** 今日必打卡完成数 */
+  requiredDone?: number
+  /** 今日必打卡总数 */
+  requiredTotal?: number
+  /** 今日学习概况：作业与最近一条 AI 点评 */
+  study?: {
+    total: number
+    done: number
+    subject: string
+    title: string
+    status: 'assigned' | 'done' | 'reviewed'
+    comment?: string
+  }
   items: TvFrameItem[]
   awards: TvFrameAward[]
   goals: TvFrameGoal[]
@@ -91,6 +118,94 @@ function safeColor(color: string): string {
   return /^#[0-9a-f]{3,8}$/i.test(color) ? color : '#f97316'
 }
 
+/** 汇总已展示孩子的家庭维度数据，用于看板顶部速览 */
+function summarizeFamily(children: TvFrameChild[]): {
+  done: number
+  total: number
+  percent: number
+  week: number
+  badges: number
+  works: number
+  streak: number
+  streakName: string
+  trend: TvTrendDay[]
+} {
+  const done = children.reduce((sum, child) => sum + child.done, 0)
+  const total = children.reduce((sum, child) => sum + child.total, 0)
+  const leader = children.reduce<TvFrameChild | null>(
+    (best, child) => (!best || child.streak > best.streak ? child : best),
+    null
+  )
+  const days = (children.find((child) => child.trend?.length)?.trend ?? []).map(
+    (day) => day.date
+  )
+  const labels = (children.find((child) => child.trend?.length)?.trend ?? []).map(
+    (day) => day.label
+  )
+  const trend: TvTrendDay[] = days.map((date, index) => ({
+    date,
+    label: labels[index],
+    isToday: Boolean(
+      children.some((child) => child.trend?.[index]?.isToday)
+    ),
+    count: children.reduce(
+      (sum, child) => sum + (child.trend?.[index]?.count ?? 0),
+      0
+    )
+  }))
+  return {
+    done,
+    total,
+    percent: total > 0 ? (done / total) * 100 : 0,
+    week: children.reduce((sum, child) => sum + child.weekCount, 0),
+    badges: children.reduce((sum, child) => sum + child.awards.length, 0),
+    works: children.reduce((sum, child) => sum + (child.workCount ?? 0), 0),
+    streak: leader?.streak ?? 0,
+    streakName: leader?.name ?? '',
+    trend
+  }
+}
+
+function renderStudy(study: TvFrameChild['study'], accent: string): string {
+  if (!study) return ''
+  const statusText =
+    study.status === 'reviewed' ? '已批阅' : study.status === 'done' ? '已完成' : '待完成'
+  return `<div class="study-card" style="--accent:${accent}">
+    <div class="study-head">
+      <b>📚 学习</b>
+      <span class="study-count">作业 ${study.done}/${study.total}</span>
+    </div>
+    <div class="study-title">${escapeHtml(study.subject)} · ${escapeHtml(study.title)}
+      <em class="study-status ${study.status}">${statusText}</em>
+    </div>
+    ${
+      study.comment
+        ? `<div class="study-note">🤖 ${escapeHtml(study.comment)}</div>`
+        : '<div class="study-note muted">完成作业后，AI 点评会出现在这里</div>'
+    }
+  </div>`
+}
+
+function renderTrend(trend: TvTrendDay[] | undefined, accent: string): string {
+  if (!trend?.length) return ''
+  const max = Math.max(1, ...trend.map((day) => day.count))
+  return `<div class="trend" style="--accent:${accent}">
+    <span class="trend-label">近 7 天</span>
+    ${trend
+      .map(
+        (day) => `<div class="trend-col${day.isToday ? ' today' : ''}">
+          <div class="trend-bar"><i style="height:${Math.max(
+            6,
+            Math.round((day.count / max) * 100)
+          )}%"></i></div>
+          <em>${escapeHtml(day.label)}</em>
+          <b>${day.count}</b>
+        </div>`
+      )
+      .join('')}
+  </div>`
+}
+
 function renderChild(child: TvFrameChild, index: number, maxItems: number): string {
   const percent = percentText(child.percent)
   const items = child.items.slice(0, maxItems)
@@ -104,9 +219,10 @@ function renderChild(child: TvFrameChild, index: number, maxItems: number): stri
     ? items
         .map(
           (item) => `
-          <li class="${item.done ? 'done' : ''}">
+          <li class="${item.done ? 'done' : ''}${item.required ? ' required' : ''}">
             <span class="item-emoji">${escapeHtml(item.emoji)}</span>
             <span class="item-name">${escapeHtml(item.name)}</span>
+            ${item.required ? '<span class="item-tag">必达</span>' : ''}
             <span class="item-state">${item.done ? '✓ 完成' : '等待中'}</span>
           </li>`
         )
@@ -153,23 +269,31 @@ function renderChild(child: TvFrameChild, index: number, maxItems: number): stri
       <div class="bar"><i style="width:${percent}%"></i></div>
       <div class="kid-status${child.done >= child.total && child.total > 0 ? ' all-done' : ''}">
         <span>${
+          typeof child.requiredTotal === 'number' && child.requiredTotal > 0
+            ? `🎯 必达 ${child.requiredDone ?? 0}/${child.requiredTotal} · `
+            : ''
+        }${
           child.done >= child.total && child.total > 0
-            ? '🎉 今天的项目全部完成'
-            : `⏳ 还有 ${Math.max(0, child.total - child.done)} 项待完成`
+            ? '今天的项目全部完成'
+            : `还有 ${Math.max(0, child.total - child.done)} 项待完成`
         }</span>
         <em>${
           child.lastCheckinLabel ? `最近打卡 ${escapeHtml(child.lastCheckinLabel)}` : '今天还没打卡'
-        }</em>
+        }${restItems > 0 ? ` · 另 ${restItems} 项` : ''}</em>
       </div>
       <div class="stats">
         <div><b>${child.done}/${child.total}</b><span>完成项目</span></div>
+        <div><b>${child.todayCount ?? 0}</b><span>今日打卡</span></div>
         <div><b>${child.streak}</b><span>连续打卡</span></div>
         <div><b>${child.weekCount}</b><span>本周打卡</span></div>
-        <div><b>${child.awards.length}</b><span>今日勋章</span></div>
+        <div><b>${child.badgeTotal ?? child.awards.length}</b><span>累计勋章</span></div>
+        <div><b>${child.workCount ?? 0}</b><span>作品数量</span></div>
       </div>
-      <ul class="items">${itemsHtml}${
-        restItems > 0 ? `<li class="more">还有 ${restItems} 项…</li>` : ''
-      }</ul>
+      <div class="insight-row">
+        ${renderTrend(child.trend, accent)}
+        ${renderStudy(child.study, accent)}
+      </div>
+      <ul class="items">${itemsHtml}</ul>
       ${awardsHtml}
       ${goalsHtml}
     </section>`
@@ -196,12 +320,23 @@ function renderTimerBar(timers: TvFrameTimer[]): string {
 
 export function buildTvFrameHtml(data: TvFrameData): string {
   const count = data.children.length
-  const maxItems = count <= 1 ? 12 : 8
+  const maxItems = count <= 1 ? 10 : 6
   const gridClass = count <= 1 ? 'count-1' : 'count-2'
   const cheer = CHEERS[data.now.getDate() % CHEERS.length]
   const timers = data.timers ?? []
   const hasTimers = timers.length > 0
   const extraKids = Math.max(0, (data.totalChildren ?? count) - count)
+  const family = summarizeFamily(data.children)
+  const familyHtml =
+    count > 1 && (data.totalChildren ?? count) <= count
+      ? `<div class="family-strip">
+          <span class="fam-strong"><b>${percentText(family.percent)}%</b> 全家完成 ${family.done}/${family.total}</span>
+          <span><b>${family.week}</b> 本周打卡</span>
+          <span><b>${family.badges}</b> 今日勋章</span>
+          <span><b>${family.streak}</b> 天最长连续${family.streakName ? ` · ${escapeHtml(family.streakName)}` : ''}</span>
+          <span><b>${family.works}</b> 件作品</span>
+        </div>`
+      : ''
   const body = count
     ? `<main class="grid ${gridClass}${hasTimers ? ' with-timers' : ''}">${data.children
         .map((child, index) => renderChild(child, index, maxItems))
@@ -248,6 +383,18 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   .headline { text-align: center; }
   .headline h1 { font-size: 46px; letter-spacing: 6px; color: #7c2d12; }
   .headline p { margin-top: 9px; font-size: 19px; color: #b45309; letter-spacing: 2px; }
+  .family-strip {
+    margin-top: 10px; display: flex; align-items: center; justify-content: center;
+    gap: 9px; flex-wrap: nowrap; white-space: nowrap;
+  }
+  .family-strip span {
+    font-size: 16px; color: #92400e; background: rgba(255, 255, 255, .8);
+    border: 1.5px solid rgba(251, 191, 36, .36); border-radius: 999px;
+    padding: 6px 13px; font-variant-numeric: tabular-nums;
+  }
+  .family-strip span b { font-size: 19px; color: #b45309; }
+  .family-strip .fam-strong { background: #fff1de; border-color: rgba(251, 146, 60, .45); }
+  .family-strip .fam-strong b { color: #c2410c; font-size: 21px; }
   .clock {
     text-align: right; padding: 14px 24px; border-radius: 26px;
     background: rgba(255, 255, 255, .72);
@@ -312,7 +459,7 @@ export function buildTvFrameHtml(data: TvFrameData): string {
     background: linear-gradient(180deg, rgba(255, 255, 255, .96), rgba(255, 251, 244, .9));
     border: 2px solid rgba(251, 191, 36, .3);
     border-radius: 40px;
-    padding: 34px 36px 26px;
+    padding: 30px 36px 16px;
     box-shadow: 0 24px 54px rgba(146, 64, 14, .12);
     display: flex;
     flex-direction: column;
@@ -376,15 +523,64 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   .kid-status em { font-style: normal; font-size: 16px; color: #a16207; white-space: nowrap; }
   .kid-status.all-done { background: #f0fdf4; border-color: #86efac; color: #15803d; }
   .kid-status.all-done em { color: #15803d; }
-  .stats { display: flex; gap: 12px; margin-top: 18px; }
+  .stats { display: flex; gap: 12px; margin-top: 12px; }
   .stats > div {
     flex: 1; background: #fff8ec; border: 1.5px solid #fde9cf; border-radius: 18px; padding: 12px 14px;
     display: flex; flex-direction: column; gap: 4px;
   }
   .stats b { font-size: 30px; color: #7c2d12; }
   .stats span { font-size: 15px; color: #a16207; white-space: nowrap; }
+  .item-tag {
+    flex: none; font-size: 12px; font-weight: 700; color: #b91c1c;
+    background: #fee2e2; border: 1px solid #fecaca; border-radius: 999px; padding: 2px 7px;
+  }
+  .insight-row { margin-top: 8px; display: flex; gap: 10px; align-items: stretch; }
+  .insight-row .trend { flex: 1.2; min-width: 0; margin-top: 0; }
+  .study-card {
+    flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;
+    background: #f8fbff; border: 1.5px solid #dbeafe; border-radius: 16px; padding: 6px 12px;
+  }
+  .study-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .study-head b { font-size: 14px; color: #1d4ed8; }
+  .study-count { font-size: 12px; color: #2563eb; background: #dbeafe; border-radius: 999px; padding: 2px 8px; }
+  .study-title {
+    font-size: 13px; color: #1e3a8a; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; display: flex; align-items: center; gap: 6px;
+  }
+  .study-title em { flex: none; }
+  .study-status {
+    font-style: normal; font-size: 11px; border-radius: 999px; padding: 1px 6px;
+  }
+  .study-status.assigned { color: #b45309; background: #fef3c7; }
+  .study-status.done { color: #15803d; background: #dcfce7; }
+  .study-status.reviewed { color: #1d4ed8; background: #dbeafe; }
+  .study-note {
+    font-size: 11.5px; color: #475569; line-height: 1.3;
+    overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+  .study-note.muted { color: #94a3b8; }
+  .count-1 .insight-row { margin-top: 20px; }
+  .trend {
+    margin-top: 0; display: flex; align-items: flex-end; gap: 8px;
+    background: #fffdf8; border: 1.5px solid #f6e3c8; border-radius: 16px; padding: 6px 14px 5px;
+  }
+  .trend-label { flex: none; font-size: 14px; color: #b45309; font-weight: 700; padding-bottom: 2px; }
+  .trend-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; }
+  .trend-bar {
+    width: 100%; height: 26px; display: flex; align-items: flex-end;
+    background: #fdf1de; border-radius: 7px; overflow: hidden;
+  }
+  .trend-bar i { display: block; width: 100%; background: color-mix(in srgb, var(--accent) 65%, #fbbf24); border-radius: 7px; }
+  .trend-col.today .trend-bar { background: #ffe4c4; box-shadow: inset 0 0 0 1.5px #fb923c; }
+  .trend-col.today .trend-bar i { background: linear-gradient(180deg, #fb923c, #f97316); }
+  .trend-col em { font-style: normal; font-size: 11px; color: #a16207; line-height: 1.1; }
+  .trend-col b { font-size: 11px; color: #7c2d12; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .trend-col.today em, .trend-col.today b { color: #c2410c; font-weight: 700; }
+  .count-1 .trend { margin-top: 0; padding: 10px 16px 8px; }
+  .count-1 .trend-bar { height: 48px; }
+  .count-1 .trend-col em, .count-1 .trend-col b { font-size: 14px; }
   .items {
-    list-style: none; margin-top: 18px;
+    list-style: none; margin-top: 10px;
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px 16px; align-content: start;
   }
@@ -400,14 +596,14 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   .items li.done .item-state { color: #15803d; font-weight: 700; }
   .items li.empty, .items li.more { justify-content: center; color: #a16207; font-size: 18px; }
   .award-row {
-    margin-top: 16px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
     background: linear-gradient(120deg, #fff7ed, #fffbeb);
-    border: 1.5px solid #fde9cf; border-radius: 18px; padding: 12px 16px; font-size: 18px;
+    border: 1.5px solid #fde9cf; border-radius: 16px; padding: 8px 14px; font-size: 16px;
   }
   .award-label { color: #b45309; font-weight: 700; }
   .award-row b { background: #ffedd5; color: #9a3412; border-radius: 999px; padding: 5px 13px; font-weight: 700; }
   .award-row em { color: #b45309; font-style: normal; }
-  .goal-row { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .goal-row { margin-top: 6px; display: flex; flex-direction: column; gap: 10px; }
   .goal { display: flex; align-items: center; gap: 12px; font-size: 18px; }
   .goal-name { width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #7c2d12; }
   .goal-bar { flex: 1; height: 10px; border-radius: 999px; background: #fde9cf; overflow: hidden; }
@@ -434,7 +630,7 @@ export function buildTvFrameHtml(data: TvFrameData): string {
     <div class="brand">🌱 宝贝快长大</div>
     <div class="headline">
       <h1>今日打卡情况</h1>
-      <p>看看宝贝今天又完成了哪些小目标</p>
+      ${familyHtml ? familyHtml : '<p>看看宝贝今天又完成了哪些小目标</p>'}
     </div>
     <div class="clock">
       <strong>${dateText(data.now)}</strong>
@@ -452,3 +648,5 @@ export function buildTvFrameHtml(data: TvFrameData): string {
 </body>
 </html>`
 }
+
+

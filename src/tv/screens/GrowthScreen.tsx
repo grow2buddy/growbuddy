@@ -130,6 +130,22 @@ export function GrowthScreen() {
         />
         <StatCard emoji="🏅" label="勋章" value={data.stats.badgeCount} unit="枚" tone="gold" hint="每一次坚持的纪念" />
         <StatCard emoji="🎨" label="作品" value={data.stats.workCount} unit="件" tone="rose" hint="都收在作品展厅" />
+        <StatCard
+          emoji="🌱"
+          label="成长瞬间"
+          value={data.moments.length}
+          unit="条"
+          tone="mint"
+          hint="第一次、奖状和小故事"
+        />
+        <StatCard
+          emoji="🎬"
+          label="录屏"
+          value={data.stats.recordingCount}
+          unit="段"
+          tone="sun"
+          hint="可以随时在大屏回看"
+        />
         <StatCard emoji="🔥" label="连续打卡" value={data.stats.streak} unit="天" tone="sky" hint="保持住自己的节奏" />
       </div>
 

@@ -85,13 +85,48 @@ describe('旧 data.json 导入', () => {
     const loaded = await loadAppData(driver)
     const normalized = normalizeData(loaded as AppData)
 
-    expect(normalized.schemaVersion).toBe(23)
+    expect(normalized.schemaVersion).toBe(25)
     expect(normalized.checkins[0].images?.[0]?.path).toBe('works/legacy.jpg')
     expect(normalized.timers[0].title).toBe('看动画片')
     expect(normalized.timers[0].childId).toBe('c1')
     expect(normalized.activeChildId).toBe('c1')
     expect(normalized).not.toHaveProperty('screenSessions')
     expect(normalized.settings.timer.warnMinutes).toBe(5)
+  })
+
+  it('v25 硬件事件、教程草稿和AI元数据重启读回', async () => {
+    const driver = new NodeSqliteDriver()
+    await driver.init()
+    const current = normalizeData(reshapeLegacyData(fixtureRaw) as unknown as AppData)
+    current.hardwareEvents = [{
+      id: 'he1', deviceId: 'esp32', type: 'climate', at: '2026-12-02T08:00:00Z',
+      payload: { temperature: 22.5 }
+    }]
+    current.hardwareDrafts = [{
+      id: 'hd1', childId: 'c1', epicId: 'hardware', stageId: 'hw_light_1',
+      assist: 'hint', mode: 'build', completedSteps: [0], hintsUsed: 1, attempts: 1,
+      safetyConfirmed: true, parentConfirmed: false, updatedAt: '2026-12-02T08:00:00Z'
+    }]
+    current.hardwareAiUsage = { date: '2026-12-02', count: 2 }
+    current.hardwareAiAudit = [{
+      at: '2026-12-02T08:00:00Z', mode: 'intent', durationMs: 20,
+      valid: true, offline: true, result: 'fallback'
+    }]
+    current.epicStageRecords = [{
+      id: 'er-hw1', childId: 'c1', epicId: 'hardware', stageId: 'hw_light_1',
+      stageTitle: '会呼吸的小夜灯', stageEmoji: '💡', date: '2026-12-02',
+      at: '2026-12-02T08:00:00Z', by: 'child',
+      play: { template: 'story', attempts: 1, durationMs: 1000 },
+      assist: 'independent', hw: { deviceId: 'esp32', metrics: { bright: 0.5 } }
+    }]
+    await saveAppData(driver, current)
+    const loaded = await loadAppData(driver)
+    expect(loaded?.hardwareEvents).toEqual(current.hardwareEvents)
+    expect(loaded?.hardwareDrafts).toEqual(current.hardwareDrafts)
+    expect(loaded?.hardwareAiUsage).toEqual(current.hardwareAiUsage)
+    expect(loaded?.hardwareAiAudit).toEqual(current.hardwareAiAudit)
+    expect(loaded?.epicStageRecords).toEqual(current.epicStageRecords)
+    expect(loaded?.epicStageRecords?.[0].play).not.toHaveProperty('__assist')
   })
 
   it('导入判定的真值表', () => {

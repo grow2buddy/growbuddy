@@ -7,6 +7,7 @@ import { EPIC_PACKS } from '../lib/epics'
 import {
   completedStageIds,
   getEnrollment,
+  recordsOf,
   STAGE_LABELS,
   titleStates
 } from '../lib/epics/progress'
@@ -49,7 +50,7 @@ export default function BadgeWall() {
     return {
       pack,
       band,
-      titles: titleStates(pack, band, completed),
+      titles: titleStates(pack, band, completed, recordsOf(data, activeChild.id, pack.id)),
       started: Boolean(enrollment)
     }
   }).filter((group) => group.started)

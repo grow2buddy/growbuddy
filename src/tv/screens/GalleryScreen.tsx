@@ -90,6 +90,12 @@ export function GalleryScreen() {
   const works = data.works
   const recordings = data.recordings
   const slides = workSlides(works)
+  const now = new Date()
+  const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  const monthWorks = works.filter((work) => work.date.startsWith(monthPrefix)).length
+  const totalMinutes = Math.round(
+    recordings.reduce((sum, recording) => sum + recording.durationSec, 0) / 60
+  )
 
   const closeLightbox = (): void => {
     setLightbox(null)
@@ -153,8 +159,16 @@ export function GalleryScreen() {
             <b>{works.length}</b> 件作品
           </span>
           <span>
+            <b>{monthWorks}</b> 件本月新增
+          </span>
+          <span>
             <b>{recordings.length}</b> 段录屏
           </span>
+          {recordings.length > 0 ? (
+            <span>
+              共 <b>{totalMinutes}</b> 分钟
+            </span>
+          ) : null}
           <em>{tab === 'photos' ? '照片会自动轮播，OK 暂停或继续' : '录屏播完会自动播下一段'}</em>
         </div>
       </div>

@@ -28,6 +28,7 @@ import {
   DEFAULT_REWARDS,
   DEFAULT_RULES,
   DEFAULT_SETTINGS,
+  DEFAULT_HARDWARE_SETTINGS,
   DEFAULT_TIMER_PRESETS,
   GOAL_RULES,
   LEDGER_ACTIVITIES,
@@ -1052,7 +1053,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
 
   const data: AppData = {
     ...input,
-    schemaVersion: 23,
+    schemaVersion: 25,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -1173,6 +1174,51 @@ export function normalizeData(input: AppData): AppData {  const version = input.
             }
           : undefined
     })),
+    hardwareEvents: (input.hardwareEvents ?? [])
+      .filter(
+        (item) =>
+          item &&
+          typeof item.id === 'string' &&
+          typeof item.deviceId === 'string' &&
+          typeof item.type === 'string' &&
+          typeof item.at === 'string' &&
+          item.payload &&
+          typeof item.payload === 'object'
+      )
+      .slice(-200),
+    hardwareDrafts: (input.hardwareDrafts ?? [])
+      .filter(
+        (item) =>
+          item &&
+          typeof item.id === 'string' &&
+          typeof item.childId === 'string' &&
+          typeof item.epicId === 'string' &&
+          typeof item.stageId === 'string'
+      )
+      .map((item) => ({
+        ...item,
+        assist: ['independent', 'hint', 'together', 'parent'].includes(item.assist)
+          ? item.assist
+          : 'hint',
+        mode: item.mode === 'noHardware' ? 'noHardware' : 'build',
+        completedSteps: Array.isArray(item.completedSteps)
+          ? item.completedSteps.filter((step) => Number.isInteger(step) && step >= 0)
+          : [],
+        hintsUsed: Math.max(0, Math.floor(Number(item.hintsUsed) || 0)),
+        attempts: Math.max(0, Math.floor(Number(item.attempts) || 0)),
+        safetyConfirmed: Boolean(item.safetyConfirmed),
+        parentConfirmed: Boolean(item.parentConfirmed),
+        metrics: Array.isArray(item.metrics) ? item.metrics : [],
+        updatedAt: item.updatedAt ?? new Date().toISOString()
+      })),
+    hardwareAiUsage:
+      input.hardwareAiUsage && typeof input.hardwareAiUsage.date === 'string'
+        ? {
+            date: input.hardwareAiUsage.date,
+            count: Math.max(0, Math.floor(Number(input.hardwareAiUsage.count) || 0))
+          }
+        : { date: todayKey(), count: 0 },
+    hardwareAiAudit: (input.hardwareAiAudit ?? []).slice(-200),
     memories: normalizeMemories(input.memories),
     assistantTasks: normalizeAssistantTasks(input.assistantTasks),
     taskRuns: normalizeTaskRuns(input.taskRuns),
@@ -1293,6 +1339,40 @@ export function normalizeData(input: AppData): AppData {  const version = input.
       ai: {
         ...DEFAULT_SETTINGS.ai,
         ...(input.settings?.ai ?? {})
+      },
+      hardware: {
+        ...DEFAULT_HARDWARE_SETTINGS,
+        ...(input.settings?.hardware ?? {}),
+        port: clampNumber(
+          input.settings?.hardware?.port,
+          1024,
+          65535,
+          DEFAULT_HARDWARE_SETTINGS.port
+        ),
+        devices: (input.settings?.hardware?.devices ?? []).filter(
+          (device) => device && typeof device.id === 'string' && typeof device.tokenHash === 'string'
+        ),
+        cameraRetentionDays: clampNumber(
+          input.settings?.hardware?.cameraRetentionDays,
+          1,
+          365,
+          DEFAULT_HARDWARE_SETTINGS.cameraRetentionDays
+        ),
+        rfidBindings:
+          input.settings?.hardware?.rfidBindings &&
+          typeof input.settings.hardware.rfidBindings === 'object'
+            ? input.settings.hardware.rfidBindings
+            : {},
+        ai: {
+          ...DEFAULT_HARDWARE_SETTINGS.ai,
+          ...(input.settings?.hardware?.ai ?? {}),
+          dailyLimit: clampNumber(
+            input.settings?.hardware?.ai?.dailyLimit,
+            0,
+            200,
+            DEFAULT_HARDWARE_SETTINGS.ai.dailyLimit
+          )
+        }
       }
     }
   }

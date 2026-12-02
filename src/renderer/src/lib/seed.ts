@@ -12,6 +12,8 @@ import type {
   TimerPreset
 } from '@shared/types'
 import { syncAwards } from './badges'
+import { DEFAULT_HARDWARE_SETTINGS } from '@shared/hardware'
+export { DEFAULT_HARDWARE_SETTINGS }
 import { addDays, todayKey, uid } from './date'
 
 export const DEFAULT_ACTIVITIES: Activity[] = [
@@ -734,7 +736,8 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
     visionModel: '',
     temperature: 0.4,
     maxTokens: 1200
-  }
+  },
+  hardware: DEFAULT_HARDWARE_SETTINGS
 }
 
 interface SeedDay {
@@ -933,7 +936,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 23,
+    schemaVersion: 25,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -987,7 +990,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 23,
+    schemaVersion: 25,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],
@@ -1006,6 +1009,10 @@ export function createEmptyData(settings?: AppData['settings']): AppData {
     badgeRounds: [],
     epicEnrollments: [],
     epicStageRecords: [],
+    hardwareEvents: [],
+    hardwareDrafts: [],
+    hardwareAiUsage: { date: todayKey(), count: 0 },
+    hardwareAiAudit: [],
     memories: [],
     assistantTasks: [],
     taskRuns: [],

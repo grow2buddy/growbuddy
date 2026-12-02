@@ -49,10 +49,42 @@ const board = {
   timers: [
     { emoji: '📖', title: '亲子阅读', childName: '小满', minutes: 20, endsAtLabel: '20:30', endsAt: new Date(Date.now() + 12 * 60000).toISOString() }
   ],
+  family: {
+    done: 8, total: 12, percent: 67,
+    weekCheckins: 27, todayCheckins: 8, badgesToday: 2,
+    longestStreak: 12, longestStreakName: '小满',
+    topChildName: '小满', topChildAvatar: '🦊', topChildCount: 18,
+    workCount: 48, recordingCount: 6, allDoneChildren: 0,
+    trend: [
+      { date: '2026-11-26', label: '三', count: 3, isToday: false },
+      { date: '2026-11-27', label: '四', count: 4, isToday: false },
+      { date: '2026-11-28', label: '五', count: 2, isToday: false },
+      { date: '2026-11-29', label: '六', count: 5, isToday: false },
+      { date: '2026-11-30', label: '日', count: 3, isToday: false },
+      { date: '2026-12-01', label: '一', count: 6, isToday: false },
+      { date: '2026-12-02', label: '今', count: 8, isToday: true }
+    ]
+  },
+  highlights: [
+    { emoji: '📚', title: '完成「晨读 20 分钟」', detail: '小满 · 打卡成功', timeLabel: '今天 08:20', at: new Date(Date.now() - 20 * 60000).toISOString() },
+    { emoji: '🏅', title: '收获「坚持之星」', detail: '小满 · 每一次坚持都算数', timeLabel: '今天 07:55', at: new Date(Date.now() - 45 * 60000).toISOString() },
+    { emoji: '🎨', title: '画了一幅《海底世界》', detail: '小禾 · 已有 3 张照片', timeLabel: '今天 07:40', at: new Date(Date.now() - 60 * 60000).toISOString() },
+    { emoji: '🌱', title: '第一次自己系鞋带', detail: '小禾 · 成长瞬间', timeLabel: '昨天 19:20', at: new Date(Date.now() - 13 * 60 * 60000).toISOString() }
+  ],
   children: [
     {
       ...children[0],
       done: 5, total: 7, percent: Math.round(5 / 7 * 100), streak: 12, weekCount: 18, lastCheckinLabel: '08:20',
+      todayCount: 5, firstCheckinLabel: '07:40', badgeTotal: 23, workCount: 31,
+      trend: [
+        { date: '2026-11-26', label: '三', count: 2, isToday: false },
+        { date: '2026-11-27', label: '四', count: 3, isToday: false },
+        { date: '2026-11-28', label: '五', count: 1, isToday: false },
+        { date: '2026-11-29', label: '六', count: 4, isToday: false },
+        { date: '2026-11-30', label: '日', count: 2, isToday: false },
+        { date: '2026-12-01', label: '一', count: 5, isToday: false },
+        { date: '2026-12-02', label: '今', count: 5, isToday: true }
+      ],
       items: [
         { emoji: '📚', name: '晨读 20 分钟', done: true },
         { emoji: '🪥', name: '早晚刷牙', done: true },
@@ -73,7 +105,17 @@ const board = {
     },
     {
       ...children[1],
-      done: 3, total: 5, percent: 60, streak: 4, weekCount: 9, lastCheckinLabel: '昨天',
+      done: 3, total: 5, percent: 60, streak: 4, weekCount: 9, lastCheckinLabel: '09:10',
+      todayCount: 3, firstCheckinLabel: '08:05', badgeTotal: 11, workCount: 17,
+      trend: [
+        { date: '2026-11-26', label: '三', count: 1, isToday: false },
+        { date: '2026-11-27', label: '四', count: 1, isToday: false },
+        { date: '2026-11-28', label: '五', count: 1, isToday: false },
+        { date: '2026-11-29', label: '六', count: 1, isToday: false },
+        { date: '2026-11-30', label: '日', count: 1, isToday: false },
+        { date: '2026-12-01', label: '一', count: 1, isToday: false },
+        { date: '2026-12-02', label: '今', count: 3, isToday: true }
+      ],
       items: [
         { emoji: '🪥', name: '早晚刷牙', done: true },
         { emoji: '🎵', name: '儿歌时间', done: true },

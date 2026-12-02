@@ -37,7 +37,8 @@ function makeSettings(holidays: string[] = []): Settings {
     redeem: { enabled: false, weekdayStart: '16:30', weekdayEnd: '21:30' },
     epic: { showPinyin: true, speakRate: 1 },
     assistant: DEFAULT_SETTINGS.assistant,
-    ai: DEFAULT_SETTINGS.ai
+    ai: DEFAULT_SETTINGS.ai,
+    hardware: DEFAULT_SETTINGS.hardware
   }
 }
 

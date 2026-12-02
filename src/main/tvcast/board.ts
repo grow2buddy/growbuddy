@@ -1,4 +1,5 @@
 import type { AppData, Checkin } from '../../shared/types'
+import type { TvTrendDay } from '../../shared/tv'
 import type { TvFrameChild, TvFrameTimer } from './frame'
 
 const STAGE_LABELS: Record<string, string> = {
@@ -6,6 +7,61 @@ const STAGE_LABELS: Record<string, string> = {
   middle: '小学中年级',
   upper: '小学高年级',
   junior: '初中'
+}
+
+/** 今日是否属于该项目的必打卡日（假期表采用家长自定义 + 周末近似） */
+function isRequiredOn(
+  activity: AppData['activities'][number],
+  holidays: readonly string[],
+  today: string,
+  now: Date
+): boolean {
+  if (!activity.required) return false
+  if (activity.requiredSince && activity.requiredSince > today) return false
+  const mode = activity.requiredDays ?? 'everyday'
+  if (mode === 'everyday') return true
+  const day = now.getDay()
+  const rest = holidays.includes(today) || day === 0 || day === 6
+  return mode === 'holiday' ? rest : !rest
+}
+
+function studySummaryOf(
+  data: AppData,
+  childId: string,
+  today: string
+): TvFrameChild['study'] {
+  const homework = data.studyHomework ?? []
+  const todays = homework.filter(
+    (item) => item.childId === childId && (item.date === today || item.dueDate === today)
+  )
+  const recent =
+    todays.slice().sort((a, b) => b.date.localeCompare(a.date))[0] ??
+    homework
+      .filter((item) => item.childId === childId && item.date <= today)
+      .sort((a, b) => b.date.localeCompare(a.date))[0]
+  if (!recent) return undefined
+  const done = todays.filter((item) => item.status !== 'assigned').length
+  const review = (data.insights ?? [])
+    .filter(
+      (item) =>
+        item.kind === 'studyReview' &&
+        !item.dismissed &&
+        item.refId === recent.id &&
+        item.childId === childId
+    )
+    .sort((a, b) => b.at.localeCompare(a.at))[0]
+  const comment = review?.content
+    .replace(/\s+/g, ' ')
+    .replace(/[。！？!?].*$/, '')
+    .slice(0, 42)
+  return {
+    total: todays.length || 1,
+    done,
+    subject: recent.subject,
+    title: recent.title,
+    status: recent.status,
+    comment: comment || undefined
+  }
 }
 
 function pad2(value: number): string {
@@ -50,6 +106,33 @@ function timeLabelOf(iso: string): string {
   return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`
 }
 
+/** 近 7 天日期（今天在最后），用于看板趋势条 */
+export function trendDatesOf(today: string, days = 7): string[] {
+  const list: string[] = []
+  for (let offset = days - 1; offset >= 0; offset -= 1) {
+    list.push(shiftDate(today, -offset))
+  }
+  return list
+}
+
+/** 把一个日期计数表整理成 7 天趋势；label 用星期的单字，今天显示「今」 */
+export function buildTrend(
+  counts: Map<string, number>,
+  today: string,
+  days = 7
+): TvTrendDay[] {
+  return trendDatesOf(today, days).map((date) => {
+    const parsed = new Date(`${date}T00:00:00`)
+    const isToday = date === today
+    return {
+      date,
+      label: isToday ? '今' : '日一二三四五六'[parsed.getDay()] ?? '',
+      count: counts.get(date) ?? 0,
+      isToday
+    }
+  })
+}
+
 /** 正在进行的计时，按结束时间排序后显示在电视看板底部 */
 export function buildFrameTimers(data: AppData | null, now: Date): TvFrameTimer[] {
   if (!data) return []
@@ -79,8 +162,13 @@ export function buildFrameTimers(data: AppData | null, now: Date): TvFrameTimer[
 export function buildFrameChildren(data: AppData | null, limit = 2): TvFrameChild[] {
   if (!data) return []
   const today = dateKeyOf(new Date())
+  const now = new Date()
   const weekStart = weekStartKey(today)
+  const holidays = data.settings?.display?.holidays ?? []
   const activities = data.activities.filter((activity) => !activity.archived)
+  const requiredActivities = activities.filter((activity) =>
+    isRequiredOn(activity, holidays, today, now)
+  )
   const rows = data.children.map((child) => {
     const todays = data.checkins.filter(
       (item) => item.childId === child.id && item.date === today
@@ -96,6 +184,20 @@ export function buildFrameChildren(data: AppData | null, limit = 2): TvFrameChil
       if (!latest) return item
       return Date.parse(item.at) > Date.parse(latest.at) ? item : latest
     }, null)
+    const firstCheckin = todays.reduce<Checkin | null>((earliest, item) => {
+      if (!earliest) return item
+      return Date.parse(item.at) < Date.parse(earliest.at) ? item : earliest
+    }, null)
+    const trendCounts = new Map<string, number>()
+    for (const item of data.checkins) {
+      if (item.childId === child.id) {
+        trendCounts.set(item.date, (trendCounts.get(item.date) ?? 0) + 1)
+      }
+    }
+    const badgeTotal = data.awards.filter((award) => award.childId === child.id).length
+    const workCount = data.checkins.filter(
+      (item) => item.childId === child.id && (item.images?.length ?? 0) > 0
+    ).length
     const awards = data.awards
       .filter((award) => award.childId === child.id && award.date === today)
       .map((award) => {
@@ -126,18 +228,36 @@ export function buildFrameChildren(data: AppData | null, limit = 2): TvFrameChil
         streak: streakOf(data, child.id, today),
         weekCount,
         lastCheckinLabel: lastCheckin ? timeLabelOf(lastCheckin.at) : '',
-        items: activities.map((activity) => ({
-          emoji: activity.emoji,
-          name: activity.name,
-          done: doneIds.has(activity.id)
-        })),
+        todayCount: todays.length,
+        firstCheckinLabel: firstCheckin ? timeLabelOf(firstCheckin.at) : '',
+        badgeTotal,
+        workCount,
+        trend: buildTrend(trendCounts, today),
+        requiredDone: requiredActivities.filter((activity) => doneIds.has(activity.id)).length,
+        requiredTotal: requiredActivities.length,
+        study: studySummaryOf(data, child.id, today),
+        items: activities
+          .map((activity) => ({
+            emoji: activity.emoji,
+            name: activity.name,
+            done: doneIds.has(activity.id),
+            required: isRequiredOn(activity, holidays, today, now)
+          }))
+          .sort((a, b) => {
+            if (a.required !== b.required) return a.required ? -1 : 1
+            if (a.done !== b.done) return a.done ? 1 : -1
+            return 0
+          }),
         awards,
         goals
       }
     }
   })
-  // 当前选中的孩子优先，另一个按今日完成度排序
+  // 今天有打卡/勋章等动态的孩子优先，其次当前选中的孩子，再按完成度排序
   rows.sort((a, b) => {
+    const activeA = a.frame.todayCount > 0 || a.frame.awards.length > 0
+    const activeB = b.frame.todayCount > 0 || b.frame.awards.length > 0
+    if (activeA !== activeB) return activeA ? -1 : 1
     if (a.id === data.activeChildId) return -1
     if (b.id === data.activeChildId) return 1
     return b.frame.done - a.frame.done

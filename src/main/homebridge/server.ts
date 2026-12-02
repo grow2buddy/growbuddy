@@ -1,0 +1,428 @@
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { AppData } from '../../shared/types'
+import type { HardwareBridgeState, HardwareDevice, HardwareEvent } from '../../shared/hardware'
+import { parseHardwareEvent, publicDevice } from './events'
+import type { MainDataStore } from './store'
+
+const BODY_LIMIT = 1024
+const RATE_LIMIT = 30
+const PAIR_TTL_MS = 120_000
+const LOCK_MS = 10 * 60_000
+const MAX_FAILURES = 5
+const CAPS = new Set([
+  'light',
+  'sensor',
+  'display',
+  'actuator',
+  'mixed',
+  'climate',
+  'checkin',
+  'door_motion',
+  'focus',
+  'plant',
+  'button',
+  'story',
+  'voice',
+  'camera'
+])
+
+interface PairSession {
+  code: string
+  expiresAt: number
+}
+
+interface FailureState {
+  count: number
+  lockedUntil: number
+}
+
+export interface HomeBridgeServerOptions {
+  store: MainDataStore
+  getData: () => AppData | null
+  notify: (channel: string, payload: unknown) => void
+  onEvent?: (event: HardwareEvent) => void | Promise<void>
+  now?: () => number
+}
+
+class HttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+  }
+}
+
+function json(res: ServerResponse, status: number, body: unknown): void {
+  if (res.writableEnded) return
+  const text = JSON.stringify(body)
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(text),
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
+  })
+  res.end(text)
+}
+
+function addressOf(req: IncomingMessage): string {
+  return (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '').toLowerCase()
+}
+
+export function isPrivateAddress(address: string): boolean {
+  const ip = address.replace(/^::ffff:/, '').toLowerCase().split('%')[0]
+  if (ip === '::1' || ip === 'localhost') return true
+  if (ip.includes(':')) {
+    return ip.startsWith('fe8') || ip.startsWith('fe9') || ip.startsWith('fea') || ip.startsWith('feb') ||
+      ip.startsWith('fc') || ip.startsWith('fd')
+  }
+  const parts = ip.split('.').map(Number)
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
+    return false
+  }
+  const [a, b] = parts
+  return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) || (a === 169 && b === 254)
+}
+
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  const length = Number(req.headers['content-length'] ?? 0)
+  if (Number.isFinite(length) && length > BODY_LIMIT) {
+    req.resume()
+    throw new HttpError(413, '请求体超过 1KB')
+  }
+  const contentType = req.headers['content-type'] ?? ''
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) throw new HttpError(415, '只接受 JSON')
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    size += buffer.length
+    if (size > BODY_LIMIT) throw new HttpError(413, '请求体超过 1KB')
+    chunks.push(buffer)
+  }
+  if (size === 0) throw new HttpError(400, '请求体为空')
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  } catch {
+    throw new HttpError(400, 'JSON 格式不正确')
+  }
+}
+
+function hashToken(token: string): Buffer {
+  return createHash('sha256').update(token).digest()
+}
+
+function tokenMatches(token: string, expectedHex: string): boolean {
+  if (!/^[a-f0-9]{64}$/i.test(expectedHex)) return false
+  const actual = hashToken(token)
+  const expected = Buffer.from(expectedHex, 'hex')
+  return actual.length === expected.length && timingSafeEqual(actual, expected)
+}
+
+function exactPair(input: unknown): { code: string; deviceId: string; name: string; caps: string[] } {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new HttpError(400, '配对格式不正确')
+  const body = input as Record<string, unknown>
+  const allowed = new Set(['code', 'deviceId', 'name', 'caps'])
+  const keys = Object.keys(body)
+  if (keys.length !== 4 || keys.some((key) => !allowed.has(key))) {
+    throw new HttpError(400, '配对字段不正确')
+  }
+  if (typeof body.code !== 'string' || !/^\d{6}$/.test(body.code)) throw new HttpError(400, '配对码不正确')
+  if (typeof body.deviceId !== 'string' || !/^[A-Za-z0-9_.:-]{1,64}$/.test(body.deviceId)) {
+    throw new HttpError(400, '设备 ID 不正确')
+  }
+  if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 40) {
+    throw new HttpError(400, '设备名称不正确')
+  }
+  if (!Array.isArray(body.caps) || body.caps.length > 16 ||
+      body.caps.some((cap) => typeof cap !== 'string' || !CAPS.has(cap))) {
+    throw new HttpError(400, '设备能力不正确')
+  }
+  return {
+    code: body.code,
+    deviceId: body.deviceId,
+    name: body.name.trim(),
+    caps: [...new Set(body.caps as string[])]
+  }
+}
+
+function deviceKind(caps: string[]): HardwareDevice['kind'] {
+  const kinds = ['light', 'sensor', 'display', 'actuator'].filter((kind) => caps.includes(kind))
+  return kinds.length === 1 ? (kinds[0] as HardwareDevice['kind']) : 'mixed'
+}
+
+export class HomeBridgeServer {
+  private server: Server | null = null
+  private pairSession: PairSession | null = null
+  private lastError: string | undefined
+  private actualPort = 0
+  private readonly failures = new Map<string, FailureState>()
+  private readonly requests = new Map<string, number[]>()
+  private readonly seenEventIds = new Set<string>()
+  private eventQueue: Promise<unknown> = Promise.resolve()
+  private readonly now: () => number
+
+  constructor(private readonly options: HomeBridgeServerOptions) {
+    this.now = options.now ?? Date.now
+  }
+
+  private getData(): AppData | null {
+    return this.options.getData()
+  }
+
+  state(): HardwareBridgeState {
+    const hardware = this.getData()?.settings.hardware
+    const pair = this.pairSession && this.pairSession.expiresAt > this.now()
+      ? { code: this.pairSession.code, expiresAt: new Date(this.pairSession.expiresAt).toISOString() }
+      : undefined
+    return {
+      enabled: hardware?.bridgeEnabled ?? false,
+      running: Boolean(this.server?.listening),
+      port: this.actualPort || hardware?.port || 8787,
+      error: this.lastError,
+      devices: (hardware?.devices ?? []).map(publicDevice),
+      pair
+    }
+  }
+
+  private emitState(): void {
+    this.options.notify('hardware:state', this.state())
+  }
+
+  async start(port: number): Promise<HardwareBridgeState> {
+    if (this.server?.listening) return this.state()
+    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('家庭桥端口不正确')
+    const server = createServer((req, res) => void this.handle(req, res))
+    this.server = server
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const onError = (error: Error): void => reject(error)
+        server.once('error', onError)
+        server.listen(port, () => {
+          server.off('error', onError)
+          resolve()
+        })
+      })
+      const address = server.address()
+      this.actualPort = typeof address === 'object' && address ? address.port : port
+      this.lastError = undefined
+    } catch (error) {
+      this.server = null
+      this.lastError = error instanceof Error ? error.message : '家庭桥启动失败'
+    }
+    this.emitState()
+    return this.state()
+  }
+
+  async stop(): Promise<void> {
+    this.pairSession = null
+    const server = this.server
+    this.server = null
+    this.actualPort = 0
+    if (server) {
+      await new Promise<void>((resolve) => {
+        if (!server.listening) return resolve()
+        server.close(() => resolve())
+        server.closeAllConnections()
+      })
+    }
+    this.emitState()
+  }
+
+  async setEnabled(enabled: boolean): Promise<HardwareBridgeState> {
+    await this.options.store.mutate((data) => {
+      data.settings.hardware.bridgeEnabled = enabled
+    })
+    if (enabled) {
+      const port = this.getData()?.settings.hardware.port ?? 8787
+      return this.start(port)
+    }
+    await this.stop()
+    return this.state()
+  }
+
+  beginPair(): HardwareBridgeState {
+    if (!this.server?.listening) {
+      this.lastError = '请先开启家庭桥'
+      this.emitState()
+      return this.state()
+    }
+    this.pairSession = {
+      code: String(randomInt(0, 1_000_000)).padStart(6, '0'),
+      expiresAt: this.now() + PAIR_TTL_MS
+    }
+    this.lastError = undefined
+    this.emitState()
+    return this.state()
+  }
+
+  cancelPair(): HardwareBridgeState {
+    this.pairSession = null
+    this.emitState()
+    return this.state()
+  }
+
+  async setDeviceEnabled(id: string, enabled: boolean): Promise<HardwareBridgeState> {
+    await this.options.store.mutate((data) => {
+      const device = data.settings.hardware.devices.find((item) => item.id === id)
+      if (device) device.enabled = enabled
+    })
+    this.emitState()
+    return this.state()
+  }
+
+  async deleteDevice(id: string): Promise<HardwareBridgeState> {
+    await this.options.store.mutate((data) => {
+      data.settings.hardware.devices = data.settings.hardware.devices.filter((item) => item.id !== id)
+    })
+    this.emitState()
+    return this.state()
+  }
+
+  devices() {
+    return this.state().devices
+  }
+
+  private checkSource(req: IncomingMessage): string {
+    const address = addressOf(req)
+    if (!isPrivateAddress(address)) throw new HttpError(403, '只允许私网设备访问')
+    const now = this.now()
+    const failure = this.failures.get(address)
+    if (failure && failure.lockedUntil > now) throw new HttpError(423, '失败次数过多，请稍后重试')
+    if (failure && failure.lockedUntil > 0 && failure.lockedUntil <= now) this.failures.delete(address)
+    const recent = (this.requests.get(address) ?? []).filter((time) => now - time < 60_000)
+    if (recent.length >= RATE_LIMIT) throw new HttpError(429, '请求过于频繁')
+    recent.push(now)
+    this.requests.set(address, recent)
+    return address
+  }
+
+  private fail(address: string): never {
+    const current = this.failures.get(address) ?? { count: 0, lockedUntil: 0 }
+    current.count += 1
+    if (current.count >= MAX_FAILURES) current.lockedUntil = this.now() + LOCK_MS
+    this.failures.set(address, current)
+    if (current.lockedUntil > this.now()) throw new HttpError(423, '失败次数过多，设备已临时锁定')
+    throw new HttpError(401, '设备认证失败')
+  }
+
+  private authenticate(req: IncomingMessage, address: string): HardwareDevice {
+    const header = req.headers['x-device-token']
+    const token = typeof header === 'string' ? header.trim() : ''
+    if (!token || token.length > 256) this.fail(address)
+    const device = this.getData()?.settings.hardware.devices.find((item) => tokenMatches(token, item.tokenHash))
+    if (!device) this.fail(address)
+    if (!device.enabled) throw new HttpError(403, '设备已禁用')
+    this.failures.delete(address)
+    return device
+  }
+
+  private async pair(req: IncomingMessage, address: string): Promise<{ token: string }> {
+    const input = exactPair(await readJson(req))
+    const session = this.pairSession
+    if (!session || session.expiresAt <= this.now()) {
+      this.pairSession = null
+      throw new HttpError(410, '配对码已过期，请重新生成')
+    }
+    if (input.code !== session.code) this.fail(address)
+    const token = randomBytes(32).toString('base64url')
+    const tokenHash = hashToken(token).toString('hex')
+    const at = new Date(this.now()).toISOString()
+    const saved = await this.options.store.mutate((data) => {
+      const devices = data.settings.hardware.devices
+      const existing = devices.find((item) => item.id === input.deviceId)
+      const next: HardwareDevice = {
+        id: input.deviceId,
+        name: input.name,
+        kind: deviceKind(input.caps),
+        ip: address,
+        tokenHash,
+        caps: input.caps,
+        lastSeen: at,
+        enabled: true
+      }
+      if (existing) Object.assign(existing, next)
+      else devices.push(next)
+    })
+    if (!saved) throw new HttpError(503, '应用数据尚未就绪')
+    this.pairSession = null
+    this.failures.delete(address)
+    this.emitState()
+    return { token }
+  }
+
+  private async ping(device: HardwareDevice): Promise<void> {
+    const at = new Date(this.now()).toISOString()
+    await this.options.store.mutate((data) => {
+      const current = data.settings.hardware.devices.find((item) => item.id === device.id)
+      if (!current || !current.enabled) throw new HttpError(403, '设备已禁用或删除')
+      current.lastSeen = at
+    })
+    this.emitState()
+  }
+
+  private async acceptEvent(req: IncomingMessage, device: HardwareDevice): Promise<HardwareEvent> {
+    let parsed: Omit<HardwareEvent, 'deviceId'>
+    try {
+      parsed = parseHardwareEvent(await readJson(req), this.now())
+    } catch (error) {
+      if (error instanceof HttpError) throw error
+      throw new HttpError(400, error instanceof Error ? error.message : '事件格式不正确')
+    }
+    const task = this.eventQueue.then(async () => {
+      const currentDevice = this.getData()?.settings.hardware.devices.find((item) => item.id === device.id)
+      if (!currentDevice?.enabled) throw new HttpError(403, '设备已禁用或删除')
+      if (this.seenEventIds.has(parsed.id) ||
+          this.getData()?.hardwareEvents?.some((event) => event.id === parsed.id)) {
+        throw new HttpError(409, '重复事件已拒绝')
+      }
+      const event: HardwareEvent = { ...parsed, deviceId: device.id }
+      const at = new Date(this.now()).toISOString()
+      const saved = await this.options.store.mutate((data) => {
+        const current = data.settings.hardware.devices.find((item) => item.id === device.id)
+        if (!current?.enabled) throw new HttpError(403, '设备已禁用或删除')
+        data.hardwareEvents = [...(data.hardwareEvents ?? []), event].slice(-200)
+        current.lastSeen = at
+      })
+      if (!saved) throw new HttpError(503, '应用数据尚未就绪')
+      this.seenEventIds.add(event.id)
+      this.options.notify('hardware:event', event)
+      if (this.options.onEvent) {
+        void Promise.resolve().then(() => this.options.onEvent?.(event)).catch(() => undefined)
+      }
+      this.emitState()
+      return event
+    })
+    this.eventQueue = task.catch(() => undefined)
+    return task
+  }
+
+  private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    let address = ''
+    try {
+      address = this.checkSource(req)
+      const path = (req.url ?? '/').split('?')[0]
+      if (req.method === 'POST' && path === '/pair') {
+        const result = await this.pair(req, address)
+        json(res, 200, { ok: true, token: result.token, serverTime: new Date(this.now()).toISOString() })
+        return
+      }
+      const device = this.authenticate(req, address)
+      if (req.method === 'GET' && path === '/ping') {
+        await this.ping(device)
+        json(res, 200, { ok: true, serverTime: new Date(this.now()).toISOString() })
+        return
+      }
+      if (req.method === 'POST' && path === '/event') {
+        const event = await this.acceptEvent(req, device)
+        json(res, 200, { ok: true, id: event.id })
+        return
+      }
+      throw new HttpError(404, '接口不存在')
+    } catch (error) {
+      const status = error instanceof HttpError ? error.status : 500
+      const message = error instanceof HttpError ? error.message : '家庭桥处理失败'
+      if (status >= 500) this.lastError = message
+      json(res, status, { ok: false, error: message })
+    }
+  }
+}

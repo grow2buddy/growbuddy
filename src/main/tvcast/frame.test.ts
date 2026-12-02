@@ -89,6 +89,35 @@ describe('buildTvFrameHtml', () => {
     expect(html).toContain('另有 2 位宝贝')
   })
 
+  it('突出必达卡与学习概况', () => {
+    const html = buildTvFrameHtml({
+      now: new Date('2026-11-20T19:30:00'),
+      children: [
+        child({
+          requiredDone: 1,
+          requiredTotal: 2,
+          items: [
+            { emoji: '📚', name: '阅读', done: true, required: true },
+            { emoji: '⚽', name: '运动', done: false }
+          ],
+          study: {
+            total: 2,
+            done: 1,
+            subject: '数学',
+            title: '口算练习',
+            status: 'done',
+            comment: '计算又快又稳'
+          }
+        })
+      ]
+    })
+    expect(html).toContain('必达 1/2')
+    expect(html).toContain('item-tag')
+    expect(html).toContain('学习')
+    expect(html).toContain('数学 · 口算练习')
+    expect(html).toContain('计算又快又稳')
+  })
+
   it('没有计时时不渲染计时栏', () => {
     const html = buildTvFrameHtml({ now: new Date('2026-11-20T19:30:00'), children: [child()] })
     expect(html).not.toContain('正在计时')

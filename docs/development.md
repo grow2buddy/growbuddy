@@ -35,7 +35,7 @@ npm install
 | `npm run test:all` | 单元测试 + 端到端测试 |
 | `npm run icons` | 根据 SVG 重新生成全部图标尺寸与 ico |
 | `npm run demo:assets` | 驱动真实界面截图并生成 `docs/assets/demo/` 演示 GIF / MP4（需先 build、有图形会话） |
-| `npm run demo:epic` | 只生成三部史诗的 18 段关卡演示，写入 `docs/assets/demo/epic-*`；可用 `-- --only=epic-star-moon` 单独重录（需先 build、有图形会话） |
+| `npm run demo:epic` | 生成史诗关卡演示（目前古诗词/星空/Python 共 18 段，智能硬件暂未录制），写入 `docs/assets/demo/epic-*`；可用 `-- --only=epic-star-moon` 单独重录（需先 build、有图形会话） |
 | `npm run demo:pets` | 只生成养成小屋的 4 段演示，写入 `docs/assets/demo/pets-*`；可用 `-- --only=pets-care` 单独重录（需先 build、有图形会话） |
 | `npm run demo:study` | 只生成作业与学习的 5 段演示，写入 `docs/assets/demo/study-*`；可用 `-- --only=study-review` 单独重录（需先 build、有图形会话） |
 | `npm run demo:sync` | 本地起一台真实中继服务器并生成云端同步的 2 段演示，写入 `docs/assets/demo/sync-*`（需先 build 与 server:build、有图形会话） |

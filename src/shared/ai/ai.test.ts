@@ -287,6 +287,17 @@ describe('统计与项目健康度', () => {
           visionModel: '',
           temperature: 0.4,
           maxTokens: 1200
+        },
+        hardware: {
+          bridgeEnabled: false,
+          port: 8787,
+          devices: [],
+          allowAnnounce: true,
+          allowCamera: false,
+          allowCast: true,
+          cameraRetentionDays: 30,
+          rfidBindings: {},
+          ai: { enabled: true, dailyLimit: 20, allowStory: true, allowVision: false, allowAnalysis: true }
         }
       },
       activeChildId: 'c1',
