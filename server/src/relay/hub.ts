@@ -320,6 +320,22 @@ export class RelayHub {
     return Boolean(this.get(familyId))
   }
 
+  listOnline(): Array<{ familyId: string; deviceId: string }> {
+    const result: Array<{ familyId: string; deviceId: string }> = []
+    for (const [familyId, connection] of this.connections) {
+      if (connection.isOpen()) result.push({ familyId, deviceId: connection.deviceId })
+    }
+    return result
+  }
+
+  closeFamily(familyId: string): boolean {
+    const connection = this.connections.get(familyId)
+    if (!connection) return false
+    connection.close(4003, 'admin kicked')
+    this.connections.delete(familyId)
+    return true
+  }
+
   closeAll(): void {
     for (const connection of this.connections.values()) {
       connection.close(4002, 'shutdown')

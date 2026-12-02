@@ -1,6 +1,22 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { DeviceRow, FamilyRow, UserRow } from './index.js'
+import type { AdminActionRow, AdminRow, DeviceRow, FamilyRow, UserRow } from './index.js'
+
+export interface FamilySummary {
+  id: string
+  name: string
+  ownerEmail: string | null
+  deviceCount: number
+  primaryDesktopId: string | null
+  createdAt: string
+}
+
+export interface FamilyDetail {
+  family: FamilyRow
+  owner: { id: string; email: string; created_at: string } | null
+  devices: DeviceRow[]
+  activePairingCodes: { code: string; deviceKind: string; expiresAt: number; attempts: number }[]
+}
 
 export interface CreateFamilyInput {
   familyName: string
@@ -161,6 +177,175 @@ export class Repository {
 
   incrementPairingAttempts(code: string): void {
     this.db.prepare('UPDATE pairing_codes SET attempts = attempts + 1 WHERE code = ?').run(code)
+  }
+
+  // ---- 管理员 ----
+
+  findAdminByEmail(email: string): AdminRow | null {
+    const row = this.db.prepare('SELECT * FROM admins WHERE email = ?').get(email) as AdminRow | undefined
+    return row ?? null
+  }
+
+  getAdmin(id: string): AdminRow | null {
+    const row = this.db.prepare('SELECT * FROM admins WHERE id = ?').get(id) as AdminRow | undefined
+    return row ?? null
+  }
+
+  createAdmin(input: { email: string; passwordHash: string; passwordSalt: string }): AdminRow {
+    const id = `adm_${randomUUID()}`
+    const now = this.now()
+    this.db
+      .prepare(
+        'INSERT INTO admins (id, email, password_hash, password_salt, disabled, created_at, last_login_at) VALUES (?, ?, ?, ?, 0, ?, NULL)'
+      )
+      .run(id, input.email, input.passwordHash, input.passwordSalt, now)
+    return this.getAdmin(id)!
+  }
+
+  touchAdminLogin(id: string, at = this.now()): void {
+    this.db.prepare('UPDATE admins SET last_login_at = ? WHERE id = ?').run(at, id)
+  }
+
+  setAdminDisabled(id: string, disabled: boolean): void {
+    this.db.prepare('UPDATE admins SET disabled = ? WHERE id = ?').run(disabled ? 1 : 0, id)
+  }
+
+  // ---- 运行时配置 ----
+
+  getSetting(key: string, fallback: string): string {
+    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
+      | { value: string }
+      | undefined
+    return row ? row.value : fallback
+  }
+
+  setSetting(key: string, value: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+      )
+      .run(key, value, this.now())
+  }
+
+  // ---- 概览与家庭查询 ----
+
+  countOverview(): { families: number; users: number; devices: number; activePairingCodes: number } {
+    const scalar = (sql: string, ...params: unknown[]): number =>
+      (this.db.prepare(sql).get(...params) as { n: number }).n
+    return {
+      families: scalar('SELECT COUNT(*) AS n FROM families'),
+      users: scalar('SELECT COUNT(*) AS n FROM users'),
+      devices: scalar('SELECT COUNT(*) AS n FROM devices WHERE revoked = 0'),
+      activePairingCodes: scalar(
+        'SELECT COUNT(*) AS n FROM pairing_codes WHERE used = 0 AND expires_at > ?',
+        Date.now()
+      )
+    }
+  }
+
+  listFamilies(query: { page: number; pageSize: number; q: string }): { total: number; items: FamilySummary[] } {
+    const page = Math.max(1, Math.floor(query.page) || 1)
+    const pageSize = Math.min(100, Math.max(1, Math.floor(query.pageSize) || 20))
+    const like = `%${query.q.trim().toLowerCase()}%`
+    const hasQuery = query.q.trim().length > 0
+
+    const where = hasQuery
+      ? `WHERE LOWER(f.name) LIKE LOWER(?)
+         OR EXISTS (SELECT 1 FROM users u WHERE u.family_id = f.id AND LOWER(u.email) LIKE LOWER(?))`
+      : ''
+    const params = hasQuery ? [like, like] : []
+
+    const total = (
+      this.db.prepare(`SELECT COUNT(*) AS n FROM families f ${where}`).get(...params) as { n: number }
+    ).n
+
+    const rows = this.db
+      .prepare(
+        `SELECT f.id, f.name, f.created_at, f.primary_desktop_id,
+                (SELECT u.email FROM users u WHERE u.family_id = f.id ORDER BY u.created_at ASC LIMIT 1) AS owner_email,
+                (SELECT COUNT(*) FROM devices d WHERE d.family_id = f.id AND d.revoked = 0) AS device_count
+         FROM families f ${where}
+         ORDER BY f.created_at DESC
+         LIMIT ? OFFSET ?`
+      )
+      .all(...params, pageSize, (page - 1) * pageSize) as (FamilyRow & {
+      owner_email: string | null
+      device_count: number
+    })[]
+
+    return {
+      total,
+      items: rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        ownerEmail: row.owner_email,
+        deviceCount: row.device_count,
+        primaryDesktopId: row.primary_desktop_id,
+        createdAt: row.created_at
+      }))
+    }
+  }
+
+  getFamilyDetail(familyId: string): FamilyDetail | null {
+    const family = this.getFamily(familyId)
+    if (!family) return null
+    const owner = this.db
+      .prepare('SELECT id, email, created_at FROM users WHERE family_id = ? ORDER BY created_at ASC LIMIT 1')
+      .get(familyId) as { id: string; email: string; created_at: string } | undefined
+    const devices = this.listDevices(familyId)
+    const codes = this.db
+      .prepare(
+        'SELECT code, device_kind, expires_at, attempts FROM pairing_codes WHERE family_id = ? AND used = 0 AND expires_at > ? ORDER BY expires_at ASC'
+      )
+      .all(familyId, Date.now()) as { code: string; device_kind: string; expires_at: number; attempts: number }[]
+    return {
+      family,
+      owner: owner ?? null,
+      devices,
+      activePairingCodes: codes.map((code) => ({
+        code: code.code,
+        deviceKind: code.device_kind,
+        expiresAt: code.expires_at,
+        attempts: code.attempts
+      }))
+    }
+  }
+
+  // ---- 审计 ----
+
+  recordAdminAction(input: {
+    adminId: string
+    action: string
+    targetType: string
+    targetId?: string | null
+    detail?: string | null
+    ip?: string | null
+  }): void {
+    this.db
+      .prepare(
+        'INSERT INTO admin_actions (id, admin_id, action, target_type, target_id, detail, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      )
+      .run(
+        `act_${randomUUID()}`,
+        input.adminId,
+        input.action,
+        input.targetType,
+        input.targetId ?? null,
+        input.detail ? JSON.stringify(input.detail) : null,
+        input.ip ?? null,
+        this.now()
+      )
+  }
+
+  listAdminActions(query: { page: number; pageSize: number }): { total: number; items: AdminActionRow[] } {
+    const page = Math.max(1, Math.floor(query.page) || 1)
+    const pageSize = Math.min(100, Math.max(1, Math.floor(query.pageSize) || 20))
+    const total = (this.db.prepare('SELECT COUNT(*) AS n FROM admin_actions').get() as { n: number }).n
+    const items = this.db
+      .prepare('SELECT * FROM admin_actions ORDER BY created_at DESC LIMIT ? OFFSET ?')
+      .all(pageSize, (page - 1) * pageSize) as AdminActionRow[]
+    return { total, items }
   }
 
   cleanup(now = Date.now()): void {
