@@ -12,6 +12,12 @@ export interface DeviceRow {
   created_at: string
   last_seen_at: string | null
   revoked: number
+  /** 客户端上报的版本号（桌面端 / 手机端），老库为 NULL */
+  app_version: string | null
+  /** 客户端平台标识：windows / macos / android / ios / web */
+  platform: string | null
+  /** 最近一次请求或连接来源 IP */
+  last_ip: string | null
 }
 
 export interface UserRow {
@@ -75,7 +81,10 @@ CREATE TABLE IF NOT EXISTS devices (
   token_hash TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL,
   last_seen_at TEXT,
-  revoked INTEGER NOT NULL DEFAULT 0
+  revoked INTEGER NOT NULL DEFAULT 0,
+  app_version TEXT,
+  platform TEXT,
+  last_ip TEXT
 );
 CREATE TABLE IF NOT EXISTS pairing_codes (
   code TEXT PRIMARY KEY,
@@ -115,11 +124,31 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 `
 
+/** 老库补列：CREATE TABLE IF NOT EXISTS 不会给已存在的表加字段，这里按 PRAGMA 幂等补齐 */
+function ensureColumns(
+  db: Database.Database,
+  table: string,
+  columns: Record<string, string>
+): void {
+  const existing = new Set(
+    (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((row) => row.name)
+  )
+  for (const [name, type] of Object.entries(columns)) {
+    if (existing.has(name)) continue
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`)
+  }
+}
+
 export function openDatabase(path: string): Database.Database {
   mkdirSync(dirname(path), { recursive: true })
   const db = new Database(path)
   db.pragma('journal_mode = WAL')
   db.pragma('foreign_keys = ON')
   db.exec(SCHEMA)
+  ensureColumns(db, 'devices', {
+    app_version: 'TEXT',
+    platform: 'TEXT',
+    last_ip: 'TEXT'
+  })
   return db
 }

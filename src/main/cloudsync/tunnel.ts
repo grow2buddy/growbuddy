@@ -17,6 +17,9 @@ export interface TunnelOptions {
   serverUrl: string
   token: string
   deviceId: string
+  /** 本机应用版本与平台，随 WebSocket 握手一起上报，供管理后台展示 */
+  appVersion: string
+  platform: string
   onStatus: (status: ConnStatus, error?: string) => void
   onRequest: (method: string, payload: Record<string, unknown>) => Promise<SyncResult>
   onUpload: (stream: AsyncIterable<Buffer>, meta: { name: string; mime: string; size?: number }) => Promise<UploadedMedia>
@@ -72,7 +75,11 @@ export class CloudTunnel {
     if (this.stopped || this.connecting) return
     this.connecting = true
     this.options.onStatus('connecting')
-    const url = `${this.options.serverUrl.replace(/^http/i, 'ws')}/v1/desktop/ws`
+    const params = new URLSearchParams({
+      version: this.options.appVersion,
+      platform: this.options.platform
+    })
+    const url = `${this.options.serverUrl.replace(/^http/i, 'ws')}/v1/desktop/ws?${params.toString()}`
     try {
       const socket = new WebSocketImpl!(url, {
         headers: { Authorization: `Bearer ${this.options.token}` }

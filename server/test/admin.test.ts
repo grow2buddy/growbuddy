@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
+import WebSocket from 'ws'
+import Database from 'better-sqlite3'
 import { buildApp } from '../src/app.js'
 import type { ServerConfig } from '../src/config.js'
 import { openDatabase } from '../src/db/index.js'
@@ -72,11 +74,13 @@ afterEach(async () => {
 async function registerFamily(
   app: Awaited<ReturnType<typeof buildApp>>,
   email: string,
-  familyName = '测试家庭'
+  familyName = '测试家庭',
+  headers?: Record<string, string>
 ) {
   const response = await app.inject({
     method: 'POST',
     url: '/v1/auth/register',
+    headers,
     payload: {
       email,
       password: 'password123',
@@ -86,7 +90,7 @@ async function registerFamily(
     }
   })
   expect(response.statusCode).toBe(200)
-  return response.json() as { token: string; familyId: string }
+  return response.json() as { token: string; familyId: string; deviceId: string }
 }
 
 async function loginAdmin(
@@ -349,6 +353,289 @@ describe('admin 只读数据', () => {
       headers: { authorization: `Bearer ${token}` }
     })
     expect(missing.statusCode).toBe(404)
+  })
+})
+
+describe('admin 设备状态与版本', () => {
+  it('详情展示设备上报的版本、平台与来源 IP', async () => {
+    const { app } = await createApp()
+    const family = await registerFamily(app, 'device-meta@example.com', '元数据家庭', {
+      'x-client-version': '1.9.1',
+      'x-client-platform': 'windows'
+    })
+
+    // 手机配对时同样上报版本
+    const codeRes = await app.inject({
+      method: 'POST',
+      url: '/v1/family/pairing-code',
+      headers: { authorization: `Bearer ${family.token}` }
+    })
+    const code = (codeRes.json() as { code: string }).code
+    const pair = await app.inject({
+      method: 'POST',
+      url: '/v1/pair',
+      headers: { 'x-client-version': '1.0.0', 'x-client-platform': 'android' },
+      payload: { code, deviceName: '宝贝的手机' }
+    })
+    expect(pair.statusCode).toBe(200)
+
+    const login = await loginAdmin(app)
+    const auth = { authorization: `Bearer ${(login.json() as { token: string }).token}` }
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/admin/api/families/${family.familyId}`,
+      headers: auth
+    })
+    const body = detail.json() as {
+      family: {
+        devices: Array<{
+          kind: string
+          appVersion: string | null
+          platform: string | null
+          lastIp: string | null
+          online: boolean
+          connectedAt: string | null
+        }>
+      }
+    }
+    const desktop = body.family.devices.find((d) => d.kind === 'desktop')!
+    const mobile = body.family.devices.find((d) => d.kind === 'mobile')!
+    expect(desktop.appVersion).toBe('1.9.1')
+    expect(desktop.platform).toBe('windows')
+    expect(desktop.lastIp).toBeTruthy()
+    expect(desktop.connectedAt).toBeNull()
+    expect(mobile.appVersion).toBe('1.0.0')
+    expect(mobile.platform).toBe('android')
+    // 手机刚配对过，5 分钟窗口内视为在线
+    expect(mobile.online).toBe(true)
+  })
+
+  it('电脑建立 WebSocket 后显示在线与握手版本，断开后恢复离线', async () => {
+    const handle = await createApp()
+    const family = await registerFamily(handle.app, 'online@example.com', '在线家庭')
+    await handle.app.listen({ port: 0, host: '127.0.0.1' })
+    const address = handle.app.server.address()
+    const port = typeof address === 'object' && address ? address.port : 0
+
+    const ws = await new Promise<WebSocket>((resolvePromise, reject) => {
+      const socket = new WebSocket(
+        `ws://127.0.0.1:${port}/v1/desktop/ws?version=1.9.1&platform=windows`,
+        { headers: { Authorization: `Bearer ${family.token}` } }
+      )
+      const timer = setTimeout(() => reject(new Error('websocket open timeout')), 5000)
+      socket.on('open', () => {
+        clearTimeout(timer)
+        resolvePromise(socket)
+      })
+      socket.on('error', (error) => {
+        clearTimeout(timer)
+        reject(error)
+      })
+    })
+
+    const token = await authToken(handle)
+    const online = await handle.app.inject({
+      method: 'GET',
+      url: `/admin/api/families/${family.familyId}`,
+      headers: { authorization: `Bearer ${token}` }
+    })
+    const onlineBody = online.json() as {
+      family: { online: boolean; devices: Array<{ kind: string; online: boolean; connectedAt: string | null }> }
+    }
+    expect(onlineBody.family.online).toBe(true)
+    const desktop = onlineBody.family.devices.find((d) => d.kind === 'desktop')!
+    expect(desktop.online).toBe(true)
+    expect(desktop.connectedAt).toBeTruthy()
+
+    ws.close()
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, 200))
+
+    const offline = await handle.app.inject({
+      method: 'GET',
+      url: `/admin/api/families/${family.familyId}`,
+      headers: { authorization: `Bearer ${token}` }
+    })
+    const offlineBody = offline.json() as { family: { online: boolean } }
+    expect(offlineBody.family.online).toBe(false)
+  })
+})
+
+describe('admin 信息编辑', () => {
+  async function detailOf(
+    app: Awaited<ReturnType<typeof buildApp>>,
+    auth: Record<string, string>,
+    familyId: string
+  ) {
+    const response = await app.inject({
+      method: 'GET',
+      url: `/admin/api/families/${familyId}`,
+      headers: auth
+    })
+    return response.json() as {
+      family: {
+        name: string
+        owner: { id: string; email: string } | null
+        devices: Array<{ id: string; name: string; kind: string }>
+      }
+    }
+  }
+
+  it('可修改家庭名称、账号邮箱、设备名称，并写审计流水', async () => {
+    const handle = await createApp()
+    const family = await registerFamily(handle.app, 'edit@example.com', '旧家庭名')
+    const token = await authToken(handle)
+    const auth = { authorization: `Bearer ${token}` }
+    const before = await detailOf(handle.app, auth, family.familyId)
+    const deviceId = before.family.devices[0].id
+    const userId = before.family.owner!.id
+
+    const rename = await handle.app.inject({
+      method: 'PATCH',
+      url: `/admin/api/families/${family.familyId}`,
+      headers: auth,
+      payload: { name: '新家庭名' }
+    })
+    expect(rename.statusCode).toBe(200)
+
+    const deviceRename = await handle.app.inject({
+      method: 'PATCH',
+      url: `/admin/api/devices/${deviceId}`,
+      headers: auth,
+      payload: { name: '客厅电脑' }
+    })
+    expect(deviceRename.statusCode).toBe(200)
+
+    const emailChange = await handle.app.inject({
+      method: 'PATCH',
+      url: `/admin/api/users/${userId}`,
+      headers: auth,
+      payload: { email: 'new-parent@example.com' }
+    })
+    expect(emailChange.statusCode).toBe(200)
+
+    const after = await detailOf(handle.app, auth, family.familyId)
+    expect(after.family.name).toBe('新家庭名')
+    expect(after.family.owner?.email).toBe('new-parent@example.com')
+    expect(after.family.devices.find((d) => d.id === deviceId)?.name).toBe('客厅电脑')
+
+    // 改完邮箱可以用新邮箱登录同一台设备
+    const login = await handle.app.inject({
+      method: 'POST',
+      url: '/v1/auth/login',
+      payload: {
+        email: 'new-parent@example.com',
+        password: 'password123',
+        deviceName: '客厅电脑',
+        deviceId
+      }
+    })
+    expect(login.statusCode).toBe(200)
+
+    // 审计流水：三条写操作都留下记录，detail 不泄露敏感字段
+    const { db } = openRepo(handle.config)
+    const actions = db
+      .prepare('SELECT action, detail FROM admin_actions ORDER BY created_at ASC')
+      .all() as { action: string; detail: string | null }[]
+    db.close()
+    expect(actions.map((row) => row.action)).toEqual([
+      'update_family_name',
+      'update_device_name',
+      'update_user_email'
+    ])
+    expect(actions[0].detail).toContain('旧家庭名')
+    expect(actions[2].detail).toContain('new-parent@example.com')
+    expect(JSON.stringify(actions)).not.toContain('password')
+  })
+
+  it('参数校验：空名称 400、非法邮箱 400、重复邮箱 409、对象不存在 404', async () => {
+    const handle = await createApp()
+    await registerFamily(handle.app, 'used@example.com', '已占用家庭')
+    const family = await registerFamily(handle.app, 'check@example.com', '校验家庭')
+    const token = await authToken(handle)
+    const auth = { authorization: `Bearer ${token}` }
+    const detail = await detailOf(handle.app, auth, family.familyId)
+
+    const emptyName = await handle.app.inject({
+      method: 'PATCH',
+      url: `/admin/api/families/${family.familyId}`,
+      headers: auth,
+      payload: { name: '   ' }
+    })
+    expect(emptyName.statusCode).toBe(400)
+
+    const badEmail = await handle.app.inject({
+      method: 'PATCH',
+      url: `/admin/api/users/${detail.family.owner!.id}`,
+      headers: auth,
+      payload: { email: 'not-an-email' }
+    })
+    expect(badEmail.statusCode).toBe(400)
+
+    const duplicate = await handle.app.inject({
+      method: 'PATCH',
+      url: `/admin/api/users/${detail.family.owner!.id}`,
+      headers: auth,
+      payload: { email: 'used@example.com' }
+    })
+    expect(duplicate.statusCode).toBe(409)
+
+    const missingFamily = await handle.app.inject({
+      method: 'PATCH',
+      url: '/admin/api/families/fam_not_exist',
+      headers: auth,
+      payload: { name: '不存在' }
+    })
+    expect(missingFamily.statusCode).toBe(404)
+
+    const missingDevice = await handle.app.inject({
+      method: 'PATCH',
+      url: '/admin/api/devices/dev_not_exist',
+      headers: auth,
+      payload: { name: '不存在' }
+    })
+    expect(missingDevice.statusCode).toBe(404)
+
+    const unauthenticated = await handle.app.inject({
+      method: 'PATCH',
+      url: `/admin/api/families/${family.familyId}`,
+      payload: { name: '未登录' }
+    })
+    expect(unauthenticated.statusCode).toBe(401)
+  })
+})
+
+describe('数据库升级', () => {
+  it('老库缺少版本字段时自动补列且保留原数据', () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'growbuddy-migrate-'))
+    const dbPath = join(dataDir, 'legacy.db')
+    const legacy = new Database(dbPath)
+    legacy.exec(`
+      CREATE TABLE devices (
+        id TEXT PRIMARY KEY,
+        family_id TEXT NOT NULL,
+        user_id TEXT,
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT,
+        revoked INTEGER NOT NULL DEFAULT 0
+      );
+      INSERT INTO devices (id, family_id, user_id, kind, name, token_hash, created_at, last_seen_at, revoked)
+      VALUES ('dev_old', 'fam_old', NULL, 'desktop', '老电脑', 'hash', '2026-01-01T00:00:00.000Z', NULL, 0);
+    `)
+    legacy.close()
+
+    const db = openDatabase(dbPath)
+    const columns = (db.prepare('PRAGMA table_info(devices)').all() as { name: string }[]).map(
+      (row) => row.name
+    )
+    expect(columns).toEqual(expect.arrayContaining(['app_version', 'platform', 'last_ip']))
+    const row = db.prepare('SELECT * FROM devices WHERE id = ?').get('dev_old') as Record<string, unknown>
+    expect(row.name).toBe('老电脑')
+    expect(row.app_version).toBeNull()
+    db.close()
+    rmSync(dataDir, { recursive: true, force: true })
   })
 })
 

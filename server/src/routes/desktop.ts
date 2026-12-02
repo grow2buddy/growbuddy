@@ -4,6 +4,14 @@ import type { RelayHub } from '../relay/hub.js'
 import { authenticate, type AuthedDevice } from '../auth/middleware.js'
 import { deviceList } from './auth.js'
 
+function queryText(request: { query: unknown }, name: string): string | null {
+  const query = (request.query ?? {}) as Record<string, unknown>
+  const value = query[name]
+  if (typeof value !== 'string') return null
+  const text = value.trim().slice(0, 40)
+  return text || null
+}
+
 export function registerDesktop(app: FastifyInstance, repo: Repository, hub: RelayHub): void {
   app.get(
     '/v1/desktop/ws',
@@ -23,8 +31,14 @@ export function registerDesktop(app: FastifyInstance, repo: Repository, hub: Rel
         socket.close(4401, 'unauthorized')
         return
       }
-      const connection = hub.attach(auth.familyId, auth.device.id, socket)
+      const info = {
+        appVersion: queryText(request, 'version'),
+        platform: queryText(request, 'platform'),
+        ip: request.ip || null
+      }
+      const connection = hub.attach(auth.familyId, auth.device.id, socket, info)
       repo.setPrimaryDesktop(auth.familyId, auth.device.id)
+      repo.updateDeviceInfo(auth.device.id, info)
       connection.sendDevices(deviceList(repo, auth.familyId))
       try {
         socket.send(

@@ -23,24 +23,12 @@ function deviceLabel(device: CloudSyncDevice): string {
   return device.kind === 'desktop' ? '电脑' : '手机 / 平板'
 }
 
-export default function CloudSyncCard() {
+export default function CloudSyncCard({ onOpenRelay }: { onOpenRelay?: () => void }) {
   const api = window.babyAPI
   const cloud = useCloudSync()
   const state = cloud.state
 
-  const [mode, setMode] = useState<'login' | 'register'>('login')
-  const [serverUrl, setServerUrl] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [familyName, setFamilyName] = useState('')
-  const [inviteCode, setInviteCode] = useState('')
   const [now, setNow] = useState(Date.now())
-
-  useEffect(() => {
-    if (!state) return
-    setServerUrl((value) => value || state.serverUrl)
-    setEmail((value) => value || state.email)
-  }, [state])
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
@@ -75,23 +63,6 @@ export default function CloudSyncCard() {
   const percent = Math.min(100, Math.round((remain / 300) * 100))
   const badgeOk = state.status === 'connected' || state.lanRunning
 
-  const submitAuth = () => {
-    if (!serverUrl.trim() || !email.trim() || password.length < 8) {
-      return
-    }
-    if (mode === 'login') {
-      void cloud.login({ serverUrl, email, password })
-    } else {
-      void cloud.register({
-        serverUrl,
-        email,
-        password,
-        familyName: familyName.trim() || '我的家',
-        inviteCode: inviteCode.trim() || undefined
-      })
-    }
-  }
-
   return (
     <div className="settings-card mobile-link-card">
       <div className="settings-card-head">
@@ -104,103 +75,18 @@ export default function CloudSyncCard() {
       {!connected ? (
         <>
           <p className="hint">
-            手机与平板通过云端服务器同步数据，在家时优先走局域网直连。先在服务器部署好程序，再用同一账号登录这里和手机。
+            手机与平板通过中转服务器同步数据，在家时优先走局域网直连。先在「中转服务」里登录家庭账号，再用配对码把手机接进来。
           </p>
 
-          <div className="cloud-sync-tabs" role="tablist" aria-label="账号方式">
+          <div className="cloud-sync-actions">
             <button
               type="button"
-              role="tab"
-              aria-selected={mode === 'login'}
-              className={`cloud-sync-tab ${mode === 'login' ? 'active' : ''}`}
-              onClick={() => setMode('login')}
+              className="btn btn-primary small"
+              onClick={() => onOpenRelay?.()}
             >
-              登录已有家庭
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'register'}
-              className={`cloud-sync-tab ${mode === 'register' ? 'active' : ''}`}
-              onClick={() => setMode('register')}
-            >
-              注册新家庭
+              去中转服务登录
             </button>
           </div>
-
-          <form
-            className="cloud-sync-form"
-            onSubmit={(event) => {
-              event.preventDefault()
-              submitAuth()
-            }}
-          >
-            <label className="cloud-sync-field">
-              <span>服务器地址</span>
-              <input
-                type="url"
-                value={serverUrl}
-                onChange={(event) => setServerUrl(event.target.value)}
-                placeholder="https://sync.example.com"
-                spellCheck={false}
-                autoComplete="off"
-                inputMode="url"
-              />
-            </label>
-            <label className="cloud-sync-field">
-              <span>邮箱</span>
-              <input
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="parent@example.com"
-                spellCheck={false}
-                autoComplete="username"
-              />
-            </label>
-            <label className="cloud-sync-field">
-              <span>密码</span>
-              <input
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="至少 8 位"
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              />
-            </label>
-            {mode === 'register' && (
-              <>
-                <label className="cloud-sync-field">
-                  <span>家庭名称</span>
-                  <input
-                    type="text"
-                    value={familyName}
-                    onChange={(event) => setFamilyName(event.target.value)}
-                    placeholder="我的家"
-                    autoComplete="off"
-                  />
-                </label>
-                <label className="cloud-sync-field">
-                  <span>邀请码（可选）</span>
-                  <input
-                    type="text"
-                    value={inviteCode}
-                    onChange={(event) => setInviteCode(event.target.value)}
-                    placeholder="服务器开启注册限制时填写"
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                </label>
-              </>
-            )}
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={cloud.busy || !serverUrl.trim() || !email.trim() || password.length < 8}
-            >
-              {cloud.busy ? '请稍候…' : mode === 'login' ? '登录并上线' : '注册并上线'}
-            </button>
-          </form>
         </>
       ) : (
         <>

@@ -25,6 +25,11 @@ import { Icon, type IconName } from './components/Icon'
 
 type Tab = 'home' | 'timers' | 'goals' | 'epics' | 'study' | 'ledger' | 'works' | 'badges' | 'pets' | 'rewards'
 
+/** 启动后的静默期：刚打开程序先给用户看主窗口，不要立刻抢屏切到成长看板 */
+const BOOT_BOARD_GRACE_MS = 3 * 60 * 1000
+/** 开机静默自启（--hidden）再额外延长一点缓冲，避免一开机就弹看板 */
+const HIDDEN_LAUNCH_GRACE_MS = 2 * 60 * 1000
+
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'home', label: '打卡', icon: 'home' },
   { key: 'study', label: '学习', icon: 'book' },
@@ -50,7 +55,7 @@ export default function App() {
   const [displayMode, setDisplayMode] = useState(false)
   const [snoozeUntil, setSnoozeUntil] = useState(0)
   const lastActivity = useRef(Date.now())
-  const [bootGuardUntil, setBootGuardUntil] = useState(0)
+  const [bootGuardUntil, setBootGuardUntil] = useState(() => Date.now() + BOOT_BOARD_GRACE_MS)
   const activeChildRef = useRef(activeChild)
   const tabByChild = useRef<Record<string, Tab>>({})
   const prevChildIdRef = useRef<string | null>(activeChild?.id ?? null)
@@ -92,8 +97,10 @@ export default function App() {
     api
       .isHiddenLaunch()
       .then((hidden) => {
-        // 开机静默启动先给 2 分钟缓冲，避免一开机就弹看板；之后展示设置照常生效
-        if (alive && hidden) setBootGuardUntil(Date.now() + 2 * 60 * 1000)
+        // 开机静默启动再加一段缓冲，避免一开机就弹看板；之后展示设置照常生效
+        if (alive && hidden) {
+          setBootGuardUntil((prev) => Math.max(prev, Date.now() + HIDDEN_LAUNCH_GRACE_MS))
+        }
       })
       .catch(() => {})
     return () => {
@@ -131,6 +138,7 @@ export default function App() {
   useEffect(() => {
     if (!displaySettings?.enabled || displayMode || parentOpen || pinOpen) return
     const check = () => {
+      // 启动静默期内一律不抢屏：先让用户看到主窗口，之后按时间点/无操作规则照常进入看板
       if (Date.now() < bootGuardUntil) return
       if (Date.now() < snoozeUntil) return
       if (shouldShowBoard(displaySettings)) {

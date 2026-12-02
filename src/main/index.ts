@@ -155,6 +155,16 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
+/** ready-to-show 迟迟不来时的兜底显示定时器 */
+let showFallbackTimer: ReturnType<typeof setTimeout> | null = null
+/** 启动页窗口：比主界面先亮出来，负责“点开就有反应”的第一眼 */
+let splashWindow: BrowserWindow | null = null
+/** 启动页最长停留时间，超过就把主窗口放出来，避免一直转圈 */
+let splashGuardTimer: ReturnType<typeof setTimeout> | null = null
+const SPLASH_WIDTH = 400
+const SPLASH_HEIGHT = 360
+const MAIN_WINDOW_FALLBACK_MS = 6000
+const SPLASH_MAX_MS = 15000
 let displayBlockerId: number | null = null
 let quitting = false
 let hideHintShown = false
@@ -174,6 +184,7 @@ if (!gotLock) {
   app.on('before-quit', () => {
     logger.info('应用开始退出')
     quitting = true
+    closeSplashWindow()
     shutdownBackup()
     shutdownAssistant()
     shutdownAi()
@@ -200,6 +211,8 @@ if (!gotLock) {
     .then(async () => {
       logger.info('应用初始化开始')
       app.setAppUserModelId('com.growbuddy.app')
+      // 先把启动页亮出来，再跑数据库/备份/AI 等耗时初始化，避免这段时间里用户看不到任何画面
+      if (!isHiddenLaunch && !isTestUserData && !isDemoCapture) createSplashWindow()
 
       await initDatabase()
       latestData = await readData()
@@ -751,6 +764,107 @@ function toggleAutoLaunchFromTray(): void {
   sendToRenderer('auto-launch:changed', autoLaunchEnabled)
 }
 
+/** 原生启动页的 HTML（内联样式，几毫秒即可绘制，不依赖渲染层打包产物） */
+function splashHtml(): string {
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden;-webkit-user-select:none;user-select:none;
+    font-family:-apple-system,'Segoe UI','Microsoft YaHei','PingFang SC','Hiragino Sans GB',sans-serif}
+  .card{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:8px;border-radius:24px;
+    background:radial-gradient(120% 90% at 18% 8%, rgba(255,226,178,.55), transparent 60%),
+      radial-gradient(110% 90% at 86% 92%, rgba(206,236,214,.6), transparent 62%), #FFF7EC;
+    box-shadow:0 18px 46px rgba(120,90,50,.26)}
+  .glow{position:absolute;top:50%;left:50%;width:250px;height:250px;margin:-125px 0 0 -125px;border-radius:50%;
+    background:radial-gradient(circle, rgba(255,205,138,.42), rgba(255,205,138,0));animation:breathe 3.4s ease-in-out infinite}
+  .mark{position:relative;width:92px;height:92px;border-radius:50%;background:#fff;display:flex;align-items:center;
+    justify-content:center;font-size:52px;box-shadow:0 12px 28px rgba(198,148,92,.22);animation:float 2.6s ease-in-out infinite}
+  h1{position:relative;margin:8px 0 0;font-size:24px;font-weight:800;letter-spacing:2px;color:#4a3d2f}
+  p{position:relative;margin:0;font-size:12.5px;letter-spacing:1px;color:#a08c76}
+  .dots{position:relative;display:flex;gap:8px;margin-top:16px}
+  .dots i{width:9px;height:9px;border-radius:50%;background:#f2b25c;animation:bounce 1.1s ease-in-out infinite}
+  .dots i:nth-child(2){background:#8ccf9c;animation-delay:.16s}
+  .dots i:nth-child(3){background:#f2b25c;animation-delay:.32s}
+  @keyframes float{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-9px) rotate(3deg)}}
+  @keyframes breathe{0%,100%{transform:scale(.92);opacity:.75}50%{transform:scale(1.06);opacity:1}}
+  @keyframes bounce{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(-7px);opacity:1}}
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="glow"></div>
+    <div class="mark">&#127793;</div>
+    <h1>宝贝快长大</h1>
+    <p>每天一点点，长大一大步</p>
+    <div class="dots"><i></i><i></i><i></i></div>
+  </div>
+</body>
+</html>`
+}
+
+/**
+ * 启动页：独立的无边框小窗口，在主界面首帧画出来之前先把用户接住。
+ * 它是纯内联 HTML，不等待渲染层打包产物，所以点开图标几乎立刻就有画面。
+ */
+function createSplashWindow(): void {
+  if (splashWindow && !splashWindow.isDestroyed()) return
+  const area = screen.getPrimaryDisplay().workArea
+  const win = new BrowserWindow({
+    width: SPLASH_WIDTH,
+    height: SPLASH_HEIGHT,
+    x: Math.round(area.x + (area.width - SPLASH_WIDTH) / 2),
+    y: Math.round(area.y + (area.height - SPLASH_HEIGHT) / 2),
+    show: false,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: true,
+    backgroundColor: '#00000000',
+    title: PRODUCT_LABEL,
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  })
+  splashWindow = win
+  win.setMenuBarVisibility(false)
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed() && !win.isVisible()) win.show()
+  })
+  win.on('closed', () => {
+    if (splashWindow === win) splashWindow = null
+  })
+  void win
+    .loadURL(`data:text/html;charset=UTF-8,${encodeURIComponent(splashHtml())}`)
+    .catch((error) => logger.warn('启动页加载失败', error))
+  // 极端情况下 ready-to-show 也不来，300ms 后直接亮出来
+  setTimeout(() => {
+    if (win.isDestroyed() || win.isVisible()) return
+    win.show()
+  }, 300)
+  logger.info('启动页已创建')
+}
+
+function closeSplashWindow(): void {
+  if (splashGuardTimer) {
+    clearTimeout(splashGuardTimer)
+    splashGuardTimer = null
+  }
+  const win = splashWindow
+  splashWindow = null
+  if (win && !win.isDestroyed()) win.destroy()
+}
+
 function createWindow(showOnReady: boolean): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (showOnReady) showMainWindow()
@@ -800,6 +914,10 @@ function createWindow(showOnReady: boolean): void {
   })
 
   mainWindow.on('closed', () => {
+    if (showFallbackTimer) clearTimeout(showFallbackTimer)
+    showFallbackTimer = null
+    if (splashGuardTimer) clearTimeout(splashGuardTimer)
+    splashGuardTimer = null
     mainWindow = null
   })
 
@@ -810,8 +928,31 @@ function createWindow(showOnReady: boolean): void {
   }
 
   mainWindow.once('ready-to-show', () => {
+    if (showFallbackTimer) clearTimeout(showFallbackTimer)
+    showFallbackTimer = null
     if (showOnReady) mainWindow?.show()
+    // 主界面已经画出来了，启动页可以退场（渲染层内部还有一层启动页负责最后 0.5 秒的交接）
+    closeSplashWindow()
   })
+
+  // 兜底：首帧迟迟没画出来时也把窗口亮出来（里面是带兜底动画的启动页），
+  // 否则用户点了图标却什么都看不到，会被当成假死
+  showFallbackTimer = setTimeout(() => {
+    showFallbackTimer = null
+    if (!showOnReady || !mainWindow || mainWindow.isDestroyed() || mainWindow.isVisible()) return
+    logger.warn('ready-to-show 超时，提前显示主窗口')
+    mainWindow.show()
+  }, MAIN_WINDOW_FALLBACK_MS)
+
+  // 最后一道保险：首帧始终画不出来时，最迟 SPLASH_MAX_MS 后收起启动页并放出主窗口，避免无限转圈
+  if (showOnReady && splashWindow) {
+    splashGuardTimer = setTimeout(() => {
+      splashGuardTimer = null
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show()
+      closeSplashWindow()
+      logger.warn('启动页停留超时，已强制显示主窗口')
+    }, SPLASH_MAX_MS)
+  }
 }
 
 function registerIpc(): void {

@@ -2,10 +2,25 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { ServerConfig } from '../config.js'
 import type { DeviceRow } from '../db/index.js'
 import type { Repository } from '../db/repository.js'
-import type { RelayHub } from '../relay/hub.js'
+import type { OnlineInfo, RelayHub } from '../relay/hub.js'
 import { createAdminAuth } from '../auth/admin.js'
 
-function deviceView(device: DeviceRow) {
+/** 手机 / 平板没有长连接，最近一次同步在 5 分钟内即视为在线 */
+const MOBILE_ONLINE_WINDOW_MS = 5 * 60 * 1000
+
+interface AdminIdentity {
+  id: string
+  email: string
+}
+
+function adminOf(request: FastifyRequest): AdminIdentity {
+  return (request as unknown as { __admin: AdminIdentity }).__admin
+}
+
+function deviceView(device: DeviceRow, live: OnlineInfo | undefined, now: number) {
+  const lastSeen = device.last_seen_at ? Date.parse(device.last_seen_at) : NaN
+  const recentlyActive =
+    device.kind === 'mobile' && Number.isFinite(lastSeen) && now - lastSeen <= MOBILE_ONLINE_WINDOW_MS
   return {
     id: device.id,
     name: device.name,
@@ -13,6 +28,12 @@ function deviceView(device: DeviceRow) {
     pairedAt: device.created_at,
     lastSeenAt: device.last_seen_at,
     revoked: Boolean(device.revoked),
+    online: !device.revoked && (Boolean(live) || recentlyActive),
+    appVersion: live?.appVersion ?? device.app_version ?? null,
+    platform: live?.platform ?? device.platform ?? null,
+    lastIp: live?.ip ?? device.last_ip ?? null,
+    connectedAt: live?.connectedAt ?? null,
+    lastPongAt: live?.lastPongAt ?? null,
     tokenHashPrefix: device.token_hash.slice(0, 8)
   }
 }
@@ -23,6 +44,23 @@ function parseListQuery(request: FastifyRequest) {
   const pageSize = Number(query.pageSize) || 20
   const q = typeof query.q === 'string' ? query.q : ''
   return { page, pageSize, q }
+}
+
+function bodyOf(request: FastifyRequest): Record<string, unknown> {
+  return (request.body ?? {}) as Record<string, unknown>
+}
+
+function normalizeName(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  return value.trim().replace(/\s+/g, ' ').slice(0, 40)
+}
+
+function normalizeEmail(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toLowerCase() : ''
+}
+
+function validEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 120
 }
 
 export function registerAdminConsole(
@@ -38,15 +76,34 @@ export function registerAdminConsole(
     if (!auth) {
       return reply.code(401).send({ ok: false, error: '未登录或会话已过期' })
     }
-    ;(request as unknown as { __admin?: { id: string; email: string } }).__admin = {
+    ;(request as unknown as { __admin?: AdminIdentity }).__admin = {
       id: auth.admin.id,
       email: auth.admin.email
     }
   }
 
+  const audit = (
+    request: FastifyRequest,
+    action: string,
+    targetType: string,
+    targetId: string,
+    detail: unknown
+  ): void => {
+    const admin = adminOf(request)
+    repo.recordAdminAction({
+      adminId: admin.id,
+      action,
+      targetType,
+      targetId,
+      detail: detail === undefined ? null : detail,
+      ip: request.ip
+    })
+  }
+
   app.get('/admin/api/overview', { preHandler: [guard] }, async () => {
     const stats = repo.countOverview()
-    const onlineFamilies = new Set(hub.listOnline().map((entry) => entry.familyId))
+    const online = hub.listOnline()
+    const onlineFamilies = new Set(online.map((entry) => entry.familyId))
     const registrationOpen =
       repo.getSetting('allow_registration', config.allowRegistration ? '1' : '0') === '1'
     return {
@@ -54,6 +111,7 @@ export function registerAdminConsole(
       stats: {
         ...stats,
         onlineFamilies: onlineFamilies.size,
+        onlineDevices: online.length,
         registrationOpen
       }
     }
@@ -76,6 +134,8 @@ export function registerAdminConsole(
     const { id } = request.params as { id: string }
     const detail = repo.getFamilyDetail(id)
     if (!detail) return reply.code(404).send({ ok: false, error: '家庭不存在' })
+    const onlineByDevice = hub.onlineByDevice()
+    const now = Date.now()
     return {
       ok: true,
       family: {
@@ -87,9 +147,65 @@ export function registerAdminConsole(
         owner: detail.owner
           ? { id: detail.owner.id, email: detail.owner.email, createdAt: detail.owner.created_at }
           : null,
-        devices: detail.devices.map(deviceView),
+        devices: detail.devices.map((device) =>
+          deviceView(device, onlineByDevice.get(device.id), now)
+        ),
         activePairingCodes: detail.activePairingCodes
       }
     }
+  })
+
+  // ---- 编辑家庭名称 ----
+  app.patch('/admin/api/families/:id', { preHandler: [guard] }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const family = repo.getFamily(id)
+    if (!family) return reply.code(404).send({ ok: false, error: '家庭不存在' })
+
+    const name = normalizeName(bodyOf(request).name)
+    if (!name) return reply.code(400).send({ ok: false, error: '家庭名称不能为空，最多 40 个字符' })
+    if (name === family.name) return { ok: true, name }
+
+    repo.updateFamilyName(id, name)
+    audit(request, 'update_family_name', 'family', id, { before: family.name, after: name })
+    return { ok: true, name }
+  })
+
+  // ---- 编辑家庭主账号邮箱 ----
+  app.patch('/admin/api/users/:id', { preHandler: [guard] }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const user = repo.getUser(id)
+    if (!user) return reply.code(404).send({ ok: false, error: '账号不存在' })
+
+    const email = normalizeEmail(bodyOf(request).email)
+    if (!validEmail(email)) return reply.code(400).send({ ok: false, error: '邮箱格式不正确' })
+    if (email === user.email) return { ok: true, email }
+
+    const existing = repo.findUserByEmail(email)
+    if (existing && existing.id !== id) {
+      return reply.code(409).send({ ok: false, error: '这个邮箱已经被其他账号使用' })
+    }
+
+    repo.updateUserEmail(id, email)
+    audit(request, 'update_user_email', 'user', id, { before: user.email, after: email })
+    return { ok: true, email }
+  })
+
+  // ---- 编辑设备名称 ----
+  app.patch('/admin/api/devices/:id', { preHandler: [guard] }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const device = repo.getDevice(id)
+    if (!device) return reply.code(404).send({ ok: false, error: '设备不存在' })
+
+    const name = normalizeName(bodyOf(request).name)
+    if (!name) return reply.code(400).send({ ok: false, error: '设备名称不能为空，最多 40 个字符' })
+    if (name === device.name) return { ok: true, name }
+
+    repo.updateDeviceName(id, name)
+    audit(request, 'update_device_name', 'device', id, {
+      familyId: device.family_id,
+      before: device.name,
+      after: name
+    })
+    return { ok: true, name }
   })
 }

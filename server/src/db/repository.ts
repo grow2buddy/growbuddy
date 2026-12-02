@@ -72,6 +72,11 @@ export class Repository {
     return row ?? null
   }
 
+  getUser(id: string): UserRow | null {
+    const row = this.db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined
+    return row ?? null
+  }
+
   getDevice(id: string): DeviceRow | null {
     const row = this.db.prepare('SELECT * FROM devices WHERE id = ?').get(id) as DeviceRow | undefined
     return row ?? null
@@ -115,6 +120,43 @@ export class Repository {
 
   setPrimaryDesktop(familyId: string, deviceId: string): void {
     this.db.prepare('UPDATE families SET primary_desktop_id = ? WHERE id = ?').run(deviceId, familyId)
+  }
+
+  /** 后台编辑：家庭名称 */
+  updateFamilyName(familyId: string, name: string): void {
+    this.db.prepare('UPDATE families SET name = ? WHERE id = ?').run(name, familyId)
+  }
+
+  /** 后台编辑：家庭主账号邮箱（调用方需自行检查唯一性） */
+  updateUserEmail(userId: string, email: string): void {
+    this.db.prepare('UPDATE users SET email = ? WHERE id = ?').run(email, userId)
+  }
+
+  /** 后台编辑：设备显示名称 */
+  updateDeviceName(deviceId: string, name: string): void {
+    this.db.prepare('UPDATE devices SET name = ? WHERE id = ?').run(name, deviceId)
+  }
+
+  /** 记录客户端上报的版本 / 平台 / IP，值未变化时不写库 */
+  updateDeviceInfo(
+    deviceId: string,
+    info: { appVersion?: string | null; platform?: string | null; ip?: string | null }
+  ): void {
+    const device = this.getDevice(deviceId)
+    if (!device) return
+    const appVersion = info.appVersion === undefined ? device.app_version : info.appVersion
+    const platform = info.platform === undefined ? device.platform : info.platform
+    const lastIp = info.ip === undefined ? device.last_ip : info.ip
+    if (
+      appVersion === device.app_version &&
+      platform === device.platform &&
+      lastIp === device.last_ip
+    ) {
+      return
+    }
+    this.db
+      .prepare('UPDATE devices SET app_version = ?, platform = ?, last_ip = ? WHERE id = ?')
+      .run(appVersion, platform, lastIp, deviceId)
   }
 
   revokeDevice(deviceId: string, familyId: string): void {
@@ -319,7 +361,7 @@ export class Repository {
     action: string
     targetType: string
     targetId?: string | null
-    detail?: string | null
+    detail?: unknown
     ip?: string | null
   }): void {
     this.db

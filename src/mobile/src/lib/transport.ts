@@ -1,4 +1,6 @@
 import type { SyncManifest, SyncOp, SyncOpResult, SyncPartName } from '@shared/sync/types'
+import { platformLabel } from './native'
+import { mobileVersion } from './version'
 
 export type ChannelKind = 'lan' | 'cloud'
 
@@ -98,7 +100,11 @@ async function request(
 
 function createRestTransport(options: RestOptions): Transport {
   const base = options.baseUrl.replace(/\/+$/, '')
-  const authHeaders: Record<string, string> = { authorization: `Bearer ${options.token}` }
+  const authHeaders: Record<string, string> = {
+    authorization: `Bearer ${options.token}`,
+    'x-client-version': mobileVersion(),
+    'x-client-platform': platformLabel()
+  }
 
   return {
     kind: options.kind,

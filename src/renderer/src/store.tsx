@@ -576,9 +576,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let alive = true
     void (async () => {
-      const stored = await loadData()
+      let initial: AppData
+      try {
+        const stored = await loadData()
+        initial = stored ? normalizeData(stored) : createSeedData()
+      } catch (error) {
+        // 数据损坏时不能一直卡在加载页：退回空种子数据让界面先可用，再把错误报给主进程日志
+        console.error('初始化数据失败，已退回默认数据', error)
+        initial = createSeedData()
+      }
       if (!alive) return
-      const initial = stored ? normalizeData(stored) : createSeedData()
       const settled = settleAllowances(initial)
       commit(settled.data)
       setReady(true)
