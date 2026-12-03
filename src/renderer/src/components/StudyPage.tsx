@@ -734,7 +734,7 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
               </div>
             )}
 
-            <div className="study-filter-row">
+            <div className="study-filter-row study-filter-line">
               <div className="study-chips">
                 <button
                   type="button"
@@ -754,18 +754,19 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                   </button>
                 ))}
               </div>
-            </div>
-            <div className="study-chips">
-              {(['all', 'assigned', 'done', 'reviewed'] as const).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`study-chip ${statusFilter === key ? 'active' : ''}`}
-                  onClick={() => setStatusFilter(key)}
-                >
-                  {key === 'all' ? '全部' : STATUS_LABEL[key]}
-                </button>
-              ))}
+              <span className="study-filter-divider" aria-hidden="true" />
+              <div className="study-chips">
+                {(['all', 'assigned', 'done', 'reviewed'] as const).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`study-chip ${statusFilter === key ? 'active' : ''}`}
+                    onClick={() => setStatusFilter(key)}
+                  >
+                    {key === 'all' ? '全部' : STATUS_LABEL[key]}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
