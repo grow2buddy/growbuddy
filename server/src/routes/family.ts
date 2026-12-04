@@ -30,6 +30,20 @@ export function registerFamily(app: FastifyInstance, repo: Repository, hub: Rela
     return { ok: true, code, expiresAt: new Date(expiresAt).toISOString() }
   })
 
+  /** 家庭概况：手机 / 平板端用来刷新家庭名称等服务端可能被修改的信息 */
+  app.get('/v1/family/info', async (request, reply) => {
+    const auth = authenticate(repo, request)
+    if (!auth) return reply.code(401).send({ ok: false, error: '设备未配对' })
+    const family = repo.getFamily(auth.familyId)
+    if (!family) return reply.code(404).send({ ok: false, error: '家庭数据不存在' })
+    return {
+      ok: true,
+      familyId: family.id,
+      familyName: family.name,
+      deviceName: auth.device.name
+    }
+  })
+
   app.get('/v1/family/devices', async (request, reply) => {
     const auth = authenticate(repo, request, 'desktop')
     if (!auth) return reply.code(401).send({ ok: false, error: '电脑端未登录' })

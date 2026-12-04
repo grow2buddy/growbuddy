@@ -404,12 +404,22 @@ async function runEnsureMobileApk(onProgress?: ProgressFn): Promise<ArtifactEnsu
   }
   const meta = release?.manifest?.artifacts.mobileApk
 
-  if (existsSync(cached) && (!meta || (await fileMatches(cached, meta)))) {
+  // 缓存里若是本地新构建的、比发行版更新的安装包（比如给平板推送内测版），不能被发行版覆盖回旧版
+  const cachedCode = localMeta?.versionCode ?? 0
+  const releaseCode = meta?.versionCode ?? 0
+  const cachedNewer = existsSync(cached) && cachedCode > 0 && cachedCode >= releaseCode
+
+  if (
+    existsSync(cached) &&
+    (!meta || cachedNewer || (await fileMatches(cached, meta)))
+  ) {
     return {
       ok: true,
       path: cached,
       source: 'cache',
-      versionName: meta?.versionName ?? localMeta?.versionName
+      versionName: cachedNewer
+        ? localMeta?.versionName ?? meta?.versionName
+        : meta?.versionName ?? localMeta?.versionName
     }
   }
 

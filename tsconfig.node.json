@@ -24,7 +24,7 @@
     "e2e/**/*",
     "src/main/**/*",
     "src/preload/**/*",
-    "src/shared/**/*",
+    "src/shared/**/*.ts",
     "src/renderer/src/env.d.ts"
   ]
 }

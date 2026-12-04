@@ -274,14 +274,13 @@ describe('史诗 01 · 古诗词', () => {
         await restarted.page.locator('.settings-nav-item', { hasText: '史诗探险' }).click()
         const resetButton = restarted.page.getByTestId('reset-epic-poetry')
         await resetButton.waitFor({ state: 'visible', timeout: 15_000 })
-        let confirmText = ''
-        restarted.page.once('dialog', async (dialog) => {
-          confirmText = dialog.message()
-          await dialog.accept()
-        })
         await resetButton.click()
+        const confirmDialog = restarted.page.getByTestId('confirm-dialog')
+        await confirmDialog.waitFor({ state: 'visible', timeout: 10_000 })
+        const confirmTitle = (await confirmDialog.locator('.confirm-title').textContent()) ?? ''
+        expect(confirmTitle).toContain('重置《古诗词 · 诗境之旅》')
+        await restarted.page.getByTestId('confirm-accept').click()
         await settle(restarted.page, 500)
-        expect(confirmText).toContain('重置《古诗词 · 诗境之旅》')
 
         await restarted.page.getByRole('button', { name: '返回孩子界面' }).click()
         await restarted.page.getByTestId('epic-hero').waitFor({ state: 'visible', timeout: 15_000 })

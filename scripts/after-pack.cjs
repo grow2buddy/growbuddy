@@ -112,6 +112,12 @@ module.exports = async function afterPack(context) {
   if (!fs.existsSync(exe)) {
     throw new Error(`afterPack: 找不到主程序 ${exe}`)
   }
+  // 个别机器上打包期间 exe 会被系统/杀软短暂盯住，导致 rcedit 一直失败；
+  // 设置 SKIP_RCEDIT=1 可跳过后由 `npm run icon:apply` 单独补写。
+  if (process.env.SKIP_RCEDIT === '1') {
+    console.log('  • 已跳过图标与版本写入（SKIP_RCEDIT=1）')
+    return
+  }
   if (!rcedit) {
     console.log(
       '  • 跳过图标与版本写入：未找到 rcedit-x64.exe（可设置 RCEDIT_PATH 指定路径）'
