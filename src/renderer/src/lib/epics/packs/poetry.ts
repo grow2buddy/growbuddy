@@ -1,4 +1,5 @@
 import type { EpicPack } from '@shared/epic'
+import { PRIMARY_LIBRARY_STAGE_IDS, PRIMARY_LIBRARY_STAGES } from './poetryPrimary.generated'
 
 const ALL = ['lower', 'middle', 'upper', 'junior'] as const
 const MIDDLE_UP = ['middle', 'upper', 'junior'] as const
@@ -24,7 +25,7 @@ export const poetryPack: EpicPack = {
       title: '诗门',
       emoji: '🚪',
       summary: '推开诗门，先和诗句做朋友。',
-      stageIds: ['poem_open_1', 'poem_open_2', 'poem_open_3']
+      stageIds: ['poem_open_1', 'poem_open_2', 'poem_open_3', ...PRIMARY_LIBRARY_STAGE_IDS]
     },
     {
       id: 'land',
@@ -669,7 +670,7 @@ export const poetryPack: EpicPack = {
           poem: {
             title: '如梦令',
             author: '李清照',
-            lines: ['常记溪亭日暮', '沉醉不知归路', '兴尽晚回舟', '误入藕花深处', '争渡，争渡，惊起一滩鸥鹭']
+            lines: ['常记溪亭日暮', '沉醉不知归路', '兴尽晚回舟', '误入藕花深处', '争渡', '争渡', '惊起一滩鸥鹭']
           },
           targetCount: 5,
           hotspots: [
@@ -1240,7 +1241,10 @@ export const poetryPack: EpicPack = {
         win: { type: 'allFound', value: 4 },
         fx: { success: 'leaf-fall' }
       }
-    }
+    },
+
+    /* ---------- 小学 1–6 年级诗库（自动同步自故事猫） ---------- */
+    ...PRIMARY_LIBRARY_STAGES
   ],
   titles: [
     {

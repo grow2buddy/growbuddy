@@ -701,6 +701,12 @@
   gap: 8px;
 }
 
+.poem-panel-controls {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .poem-panel-head strong {
   color: #3b3227;
 }

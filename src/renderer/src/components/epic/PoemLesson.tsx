@@ -1,27 +1,61 @@
 import { useEffect, useState } from 'react'
 import type { EpicPoem } from '@shared/epic'
+import { playPoetryAudio, speak, stopPoetryAudio } from '../../lib/sound'
 import { PoetryText } from './PoetryText'
 
 interface StoryCardsProps {
   poem: EpicPoem
-  /** 每句诗的水彩场景图，undefined 的句子回退 emoji 展示 */
-  scenes: (string | undefined)[]
+  /** 每句诗的水彩场景图，null/undefined 的句子回退 emoji 展示 */
+  scenes: (string | null | undefined)[]
+  /** 每句诗的真人领读 MP3，缺句回退系统 TTS */
+  lineAudio?: (string | null | undefined)[]
   showPinyin: boolean
   rate: number
   /** 翻完最后一句（或点跳过）后进入闯关 */
   onDone: () => void
 }
 
-/** 诗句故事：每句诗一张水彩场景卡，看图讲诗，可逐句翻页 */
-export function StoryCards({ poem, scenes, showPinyin, rate, onDone }: StoryCardsProps) {
+/** 诗句故事：每句诗一张水彩场景卡，看图讲诗，可逐句翻页与听读 */
+export function StoryCards({ poem, scenes, lineAudio, showPinyin, rate, onDone }: StoryCardsProps) {
   const [index, setIndex] = useState(0)
+  const [playing, setPlaying] = useState(false)
   const total = poem.lines.length
   const isLast = index >= total - 1
   const scene = scenes[index]
+  const audioUrl = lineAudio?.[index]
 
   useEffect(() => {
     setIndex(0)
+    stopPoetryAudio()
+    setPlaying(false)
   }, [poem.title])
+
+  useEffect(() => {
+    stopPoetryAudio()
+    setPlaying(false)
+    return () => stopPoetryAudio()
+  }, [index])
+
+  async function playCurrentLine() {
+    if (playing) {
+      stopPoetryAudio()
+      setPlaying(false)
+      return
+    }
+    setPlaying(true)
+    if (audioUrl) {
+      const ok = await playPoetryAudio(audioUrl, { rate })
+      if (ok) {
+        setPlaying(false)
+        return
+      }
+    }
+    await new Promise<void>((resolve) => {
+      const ok = speak(poem.lines[index], { rate, onEnd: () => resolve() })
+      if (!ok) resolve()
+    })
+    setPlaying(false)
+  }
 
   return (
     <div className="poem-story" data-testid="poem-story">
@@ -59,6 +93,14 @@ export function StoryCards({ poem, scenes, showPinyin, rate, onDone }: StoryCard
         ))}
       </div>
       <div className="poem-story-actions">
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => void playCurrentLine()}
+          data-testid="story-listen"
+        >
+          {playing ? '⏹ 停止' : '🔊 听这句'}
+        </button>
         {index > 0 ? (
           <button type="button" className="btn ghost" onClick={() => setIndex((v) => v - 1)}>
             ← 上一句
@@ -83,7 +125,7 @@ export function StoryCards({ poem, scenes, showPinyin, rate, onDone }: StoryCard
 
 interface RecallBoardProps {
   poem: EpicPoem
-  scenes: (string | undefined)[]
+  scenes: (string | null | undefined)[]
   /** 背出来后进入收星 */
   onDone: () => void
 }
@@ -104,7 +146,7 @@ export function RecallBoard({ poem, scenes, onDone }: RecallBoardProps) {
             {scenes[index] ? (
               <img
                 className="poem-recall-image"
-                src={scenes[index]}
+                src={scenes[index] ?? undefined}
                 alt=""
                 onError={(event) => {
                   event.currentTarget.style.display = 'none'
