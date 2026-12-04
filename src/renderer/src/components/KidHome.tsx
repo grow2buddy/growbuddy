@@ -15,6 +15,12 @@ import {
 import { activeGoals, goalPercent, nextMilestone } from '../lib/goals'
 import { workImageSrc } from '../lib/image'
 import { childActivityRestriction } from '../lib/schedule'
+import { confirm } from '../lib/confirm'
+import {
+  planStreakRepair,
+  resolveStreakRepairSettings,
+  streakRepairSummary
+} from '../lib/streakRepair'
 import LedgerEntryModal from './LedgerEntryModal'
 import WorkCheckinModal from './WorkCheckinModal'
 import AssistantKidCard from './AssistantKidCard'
@@ -103,7 +109,7 @@ export default function KidHome({
   // 本周每一天的打卡数，用来画首页顶部的小节奏条
   const weekStrip = weekDates(startOfWeek(today)).map((day) => {
     const count = data.checkins.filter(
-      (c) => c.childId === activeChild.id && c.date === day
+      (c) => c.childId === activeChild.id && c.date === day && !c.repair
     ).length
     return {
       day,
@@ -118,12 +124,34 @@ export default function KidHome({
 
   const states = getBadgeProgress(data, activeChild.id)
   const { balance: medalBalance } = balanceOf(data, activeChild.id)
+  const repairSettings = resolveStreakRepairSettings(data.settings.checkin)
+  const repairPlan = repairSettings.enabled
+    ? planStreakRepair(data, activeChild.id, today, repairSettings)
+    : null
   const vouchers = screenVoucherSummary(data, activeChild.id)
   const voucherCount = vouchers.reduce((sum, item) => sum + item.count, 0)
   const nextBadges = states
     .filter((s) => (s.rule.repeat ? !s.earnedThisPeriod : !s.earned))
     .sort((a, b) => b.percent - a.percent)
     .slice(0, 3)
+
+  const handleRepair = async () => {
+    if (!repairPlan) return
+    const enough = medalBalance >= repairPlan.totalMedals
+    const ok = await confirm({
+      title: `补上断掉的 ${repairPlan.dates.length} 天？`,
+      message: streakRepairSummary(repairPlan),
+      detail: enough
+        ? `会花掉 ${repairPlan.totalMedals} 枚勋章。${
+            repairPlan.checkedToday ? '' : '补完后今天再打一个卡，连续天数就能接上。'
+          }补签只修连续天数，不算当天真实打卡，也不影响本周目标。`
+        : `勋章还差 ${repairPlan.totalMedals - medalBalance} 枚，先攒一攒再来吧。`,
+      confirmText: enough ? '用勋章补签' : '知道了',
+      tone: enough ? 'success' : 'warn'
+    })
+    if (!ok || !enough) return
+    actions.repairStreak()
+  }
 
   const activityMap = new Map(data.activities.map((activity) => [activity.id, activity]))
   const homeGoals = activeGoals(data, activeChild.id).slice(0, 2)
@@ -224,6 +252,15 @@ export default function KidHome({
               </span>
             )}
           </div>
+          {repairPlan && (
+            <button type="button" className="hero-repair" onClick={handleRepair}>
+              <span className="hero-repair-ico" aria-hidden="true">
+                🩹
+              </span>
+              <span className="hero-repair-text">{streakRepairSummary(repairPlan)}</span>
+              <span className="hero-repair-cost">{repairPlan.totalMedals} 枚勋章</span>
+            </button>
+          )}
         </div>
 
         <div className="hero-progress">

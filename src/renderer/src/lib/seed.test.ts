@@ -171,16 +171,16 @@ describe('种子账目', () => {
     }
   })
 
-  it('种子数据与空数据都标记为 schemaVersion 25', () => {
+  it('种子数据与空数据都标记为 schemaVersion 26', () => {
     const seed = createSeedData()
-    expect(seed.schemaVersion).toBe(25)
+    expect(seed.schemaVersion).toBe(26)
     expect(seed.ledger).toHaveLength(5)
     expect(seed.ledger.every((item) => seed.children.some((child) => child.id === item.childId))).toBe(
       true
     )
 
     const empty = createEmptyData()
-    expect(empty.schemaVersion).toBe(25)
+    expect(empty.schemaVersion).toBe(26)
     expect(empty.ledger).toEqual([])
   })
 })

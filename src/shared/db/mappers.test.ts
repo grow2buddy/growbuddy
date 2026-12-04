@@ -42,7 +42,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'abandonedAt',
     'history'
   ],
-  checkins: ['id', 'childId', 'activityId', 'date', 'at', 'by', 'note', 'images', 'shared', 'sharedAt'],
+  checkins: ['id', 'childId', 'activityId', 'date', 'at', 'by', 'note', 'images', 'shared', 'sharedAt', 'repair'],
   recordings: [
     'id',
     'childId',
@@ -351,7 +351,8 @@ const fullEntities: Record<string, Record<string, unknown>> = {
       { path: 'works/3.jpg', width: 100, height: 80, size: 3072, mime: 'image/jpeg' }
     ],
     shared: true,
-    sharedAt: '2026-01-05T13:00:00.000Z'
+    sharedAt: '2026-01-05T13:00:00.000Z',
+    repair: true
   },
   recordings: {
     id: 'rec1',

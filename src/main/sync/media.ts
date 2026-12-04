@@ -48,6 +48,11 @@ export function safeMediaName(value: string): boolean {
   return /^[a-zA-Z0-9._-]{1,80}$/.test(value) && !value.includes('..')
 }
 
+/** 兼容旧数据里可能带上的 works/ 前缀，统一成 works 目录内的文件名 */
+export function normalizeMediaName(value: string): string {
+  return value.trim().replace(/^works[\\/]/i, '')
+}
+
 function finalName(requested: string, mime: string): string {
   const ext = MIME_EXT[mime] || 'jpg'
   if (safeMediaName(requested)) {
@@ -118,11 +123,12 @@ export async function resolveMediaPath(
   name: string,
   variant: 'thumb' | 'full'
 ): Promise<{ path: string; mime: string; size: number } | null> {
-  if (!safeMediaName(name)) return null
+  const safe = normalizeMediaName(name)
+  if (!safeMediaName(safe)) return null
   const candidates =
     variant === 'thumb'
-      ? [join(worksDir, 'thumbs', name), join(worksDir, name)]
-      : [join(worksDir, name)]
+      ? [join(worksDir, 'thumbs', safe), join(worksDir, safe)]
+      : [join(worksDir, safe)]
   for (const candidate of candidates) {
     try {
       const stat = await fs.stat(candidate)

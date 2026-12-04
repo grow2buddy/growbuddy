@@ -48,12 +48,14 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
   const today = todayKey()
   const weekStart = weekStartKey()
   const childCheckins = (parts?.checkins ?? []).filter((item) => item.childId === childId)
+  // 补签记录只用于连续天数，不算当天真实打卡和周目标
+  const realCheckins = childCheckins.filter((item) => !item.repair)
 
   const doneToday = new Set(
-    childCheckins.filter((item) => item.date === today).map((item) => item.activityId)
+    realCheckins.filter((item) => item.date === today).map((item) => item.activityId)
   )
   const weekCount = new Map<string, number>()
-  for (const item of childCheckins) {
+  for (const item of realCheckins) {
     if (item.date < weekStart) continue
     weekCount.set(item.activityId, (weekCount.get(item.activityId) ?? 0) + 1)
   }
@@ -61,7 +63,7 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
   const total = activities.length
   const doneCount = activities.filter((item) => doneToday.has(item.id)).length
   const ratio = total ? doneCount / total : 0
-  const weekTotal = childCheckins.filter((item) => item.date >= weekStart).length
+  const weekTotal = realCheckins.filter((item) => item.date >= weekStart).length
   const streakDays = (() => {
     const dates = new Set(childCheckins.map((item) => item.date))
     const cursor = new Date()
@@ -93,11 +95,14 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
         id: item.id,
         at: item.at,
         date: item.date,
-        text: `${parts.meta.activities.find((activity) => activity.id === item.activityId)?.name ?? '打卡'}${
-          item.note ? ` · ${item.note}` : ''
-        }`,
-        emoji:
-          parts.meta.activities.find((activity) => activity.id === item.activityId)?.emoji ?? '✅'
+        text: item.repair
+          ? `补签 · 连续打卡${item.note ? ` · ${item.note}` : ''}`
+          : `${parts.meta.activities.find((activity) => activity.id === item.activityId)?.name ?? '打卡'}${
+              item.note ? ` · ${item.note}` : ''
+            }`,
+        emoji: item.repair
+          ? '🩹'
+          : parts.meta.activities.find((activity) => activity.id === item.activityId)?.emoji ?? '✅'
       }))
     const ledgerItems = parts.ledger.entries
       .filter((item) => item.childId === childId)

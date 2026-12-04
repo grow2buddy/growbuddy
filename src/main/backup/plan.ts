@@ -5,6 +5,8 @@ export const BACKUP_PREFIX = 'GrowBuddy-Backup-'
 export const MANIFEST_FILE = 'manifest.json'
 /** 自动备份失败后等待一小时再重试 */
 export const RETRY_COOLDOWN_MS = 60 * 60 * 1000
+/** 距上次成功备份超过这个间隔，启动或上次失败后补一次，不必等到当天设定时间 */
+export const OVERDUE_BACKUP_MS = 24 * 60 * 60 * 1000
 
 export const DEFAULT_BACKUP_CONFIG: BackupConfig = {
   enabled: false,
@@ -66,17 +68,27 @@ export function normalizeBackupConfig(input: unknown): BackupConfig {
   }
 }
 
-/** 当天到了设定时间、且当天还没有跑过自动备份时返回 true */
+/** 上次成功备份的时间（手动备份成功同样算数），没有成功记录时返回 null */
+function lastSuccessAt(status: BackupStatus): Date | null {
+  const raw = status.lastAutoAt ?? (status.lastResult === 'ok' ? status.lastAt : null)
+  if (!raw) return null
+  const date = new Date(raw)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+/**
+ * 是否应该跑一次自动备份。
+ * - 平时：当天到了设定时间、且当天还没有成功备份过；
+ * - 启动时（startup=true）：距上次成功备份超过 24 小时，就直接补一次，避免 22:00 前关机导致整天漏备；
+ * - 上次失败后：即使没到设定时间，只要距上次成功超过 24 小时，冷却一小时后继续重试。
+ */
 export function shouldRunAuto(
   config: BackupConfig,
   status: BackupStatus,
-  now: Date
+  now: Date,
+  options: { startup?: boolean } = {}
 ): boolean {
   if (!config.enabled || !config.dir) return false
-  if (status.lastAutoAt) {
-    const last = new Date(status.lastAutoAt)
-    if (!Number.isNaN(last.getTime()) && localDateKey(last) === localDateKey(now)) return false
-  }
   // 失败后冷却一小时再重试，避免目录不可用时每分钟刷一次失败
   if (status.lastResult === 'fail' && status.lastAt) {
     const lastFail = new Date(status.lastAt)
@@ -84,6 +96,14 @@ export function shouldRunAuto(
       return false
     }
   }
+
+  const lastSuccess = lastSuccessAt(status)
+  const overdue =
+    lastSuccess !== null && now.getTime() - lastSuccess.getTime() >= OVERDUE_BACKUP_MS
+  if (overdue && (options.startup || status.lastResult === 'fail')) return true
+
+  if (lastSuccess !== null && localDateKey(lastSuccess) === localDateKey(now)) return false
+
   const [hour, minute] = config.time.split(':').map(Number)
   return now.getHours() * 60 + now.getMinutes() >= hour * 60 + minute
 }

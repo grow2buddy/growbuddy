@@ -240,6 +240,8 @@ export interface Checkin {
   /** ISO 时间戳 */
   at: string
   by: 'child' | 'parent'
+  /** 用勋章补签出来的“打卡”：只修复连续天数，不算当天的真实打卡 */
+  repair?: boolean
   /** 作品型打卡：今天做了什么（必填） */
   note?: string
   /** 作品图片（可选，最多 3 张） */
@@ -544,8 +546,8 @@ export interface MedalAdjustment {
   amount: number
   reason: string
   at: string
-  /** parent 手动调整；system 必打卡自动扣减/退回 */
-  by: 'parent' | 'system'
+  /** parent 手动调整；system 必打卡自动扣减/退回；child 孩子用勋章补签 */
+  by: 'parent' | 'system' | 'child'
   /** 自动扣减/退回关联的打卡项目 */
   activityId?: string
   /** 自动记录归属的漏打日期 YYYY-MM-DD */
@@ -845,6 +847,17 @@ export interface CheckinSettings {
   enabled: boolean
   /** 工作日及调休上班日允许操作的起始时间 HH:mm */
   weekdayStart: string
+  /** 连续打卡断了以后，孩子可以用勋章补签；不填按默认开启 */
+  repair?: StreakRepairSettings
+}
+
+/** 连续打卡补签规则 */
+export interface StreakRepairSettings {
+  enabled: boolean
+  /** 每补一天消耗的勋章 */
+  medals: number
+  /** 一次最多补几天 */
+  maxDays: number
 }
 
 /** 兑换时段限制：仅限制孩子端兑换，家长登记不受限 */
@@ -1122,9 +1135,17 @@ export interface AssistantReminderEvent {
   key: string
 }
 
+/** 家长模式的安全策略 */
+export interface ParentSettings {
+  /** 家长端无操作多少分钟后自动退出回到孩子端；0 表示关闭 */
+  idleMinutes: number
+}
+
 export interface Settings {
   parentPin: string
   autoLaunch: boolean
+  /** 家长模式空闲自动退出 */
+  parent: ParentSettings
   checkin: CheckinSettings
   display: DisplaySettings
   /** 到点把打卡情况投屏到电视 */

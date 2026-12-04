@@ -28,6 +28,7 @@ function makeSettings(holidays: string[] = []): Settings {
   return {
     parentPin: '',
     autoLaunch: false,
+    parent: { idleMinutes: 0 },
     checkin: { enabled: false, weekdayStart: '18:00' },
     display: { holidays, enabled: false, weekdayStart: '18:00', holidayAllDay: true, idleMinutes: 0, carouselSeconds: 0, exitHoldSeconds: 0 },
     tvCast: { enabled: false, times: [], durationMinutes: 30, refreshSeconds: 30, rendererId: '', rendererName: '', rendererHost: '', rendererLocation: '', rendererControlUrl: '', powerOn: 'auto', powerOnSceneId: '', powerOnSceneName: '', powerOff: 'auto', powerOffSceneId: '', powerOffSceneName: '' },

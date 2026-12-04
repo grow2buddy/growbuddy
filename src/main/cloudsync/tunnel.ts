@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs'
 import { PassThrough } from 'node:stream'
 import log from '../logger'
 import { CHUNK_BYTES, FRAME_BEGIN, FRAME_CHUNK, FRAME_END, FRAME_ERROR, decodeFrame, encodeFrame } from './frames'
+import { downloadTransferId } from './transfer'
 import type { SyncResult } from '../sync/handlers'
 import type { UploadedMedia } from '../sync/media'
 
@@ -192,7 +193,10 @@ export class CloudTunnel {
       if (method === 'media:download') {
         const name = typeof message.name === 'string' ? message.name : ''
         const variant = message.variant === 'thumb' ? 'thumb' : 'full'
-        await this.streamDownload(name, variant)
+        // 服务端用 transferId 关联二进制帧，并在请求 id 里带了同一个序号（m_<id>）。
+        // 早期这里随机生成 transferId，服务端匹配不到，所有云端图片都会超时。
+        const transferId = downloadTransferId(id, message.transferId) ?? undefined
+        await this.streamDownload(name, variant, transferId)
         return
       }
       const result = await this.options.onRequest(method, message)
@@ -284,8 +288,11 @@ export class CloudTunnel {
     }
   }
 
-  private async streamDownload(name: string, variant: 'thumb' | 'full'): Promise<void> {
-    const transferId = Math.floor(Math.random() * 0xffffffff)
+  private async streamDownload(
+    name: string,
+    variant: 'thumb' | 'full',
+    transferId = Math.floor(Math.random() * 0xffffffff)
+  ): Promise<void> {
     const media = await this.options.onResolveMedia(name, variant)
     if (!media) {
       this.sendBinary(

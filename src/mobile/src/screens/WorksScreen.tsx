@@ -17,16 +17,19 @@ interface Props {
 function WorkThumb({
   image,
   variant,
+  reloadKey,
   onOpen
 }: {
   image: WorkImage
   variant: 'thumb' | 'full'
+  reloadKey?: string
   onOpen?: () => void
 }) {
   const [url, setUrl] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
+    setUrl(null)
     void (async () => {
       const next = image.path.startsWith('local:')
         ? await localImageUrl(image.path)
@@ -36,12 +39,20 @@ function WorkThumb({
     return () => {
       alive = false
     }
-  }, [image.path, variant])
+  }, [image.path, variant, reloadKey])
 
   if (!url) return <span className="thumb-placeholder" aria-hidden="true" />
   return (
     <button type="button" className="thumb" onClick={onOpen} aria-label="查看作品大图">
-      <img src={url} alt="作品照片" loading="lazy" />
+      <img
+        src={url}
+        alt="作品照片"
+        loading="lazy"
+        onError={() => {
+          // 缓存类型或文件损坏时退回占位，等下一次同步（reloadKey 变化）再拉一次
+          setUrl(null)
+        }}
+      />
     </button>
   )
 }
@@ -215,6 +226,7 @@ export default function WorksScreen({ initialActivityId, onConsumedInitial }: Pr
                             key={image.path}
                             image={image}
                             variant="thumb"
+                            reloadKey={state.lastSyncAt ?? undefined}
                             onOpen={() => void openPreview(image)}
                           />
                         ))}

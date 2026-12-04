@@ -602,9 +602,13 @@ export const DEFAULT_TIMER_PRESETS: TimerPreset[] = [
 export const DEFAULT_SETTINGS: AppData['settings'] = {
   parentPin: '1234',
   autoLaunch: false,
+  parent: {
+    idleMinutes: 10
+  },
   checkin: {
     enabled: true,
-    weekdayStart: '18:00'
+    weekdayStart: '18:00',
+    repair: { enabled: true, medals: 3, maxDays: 3 }
   },
   display: {
     enabled: true,
@@ -936,7 +940,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 25,
+    schemaVersion: 26,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -990,7 +994,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 25,
+    schemaVersion: 26,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],

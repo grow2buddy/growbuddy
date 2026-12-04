@@ -20,7 +20,7 @@ export function buildAssistantNudges(
   const child = data.children.find((item) => item.id === childId)
   const childName = child?.name ?? '孩子'
   const childCheckins = data.checkins
-    .filter((checkin) => checkin.childId === childId)
+    .filter((checkin) => checkin.childId === childId && checkin.repair !== true)
     .sort((a, b) => a.date.localeCompare(b.date))
   const lastDate = childCheckins.at(-1)?.date
 

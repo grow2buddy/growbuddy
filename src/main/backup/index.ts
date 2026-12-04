@@ -336,10 +336,10 @@ async function runBackup(mode: 'auto' | 'manual'): Promise<BackupRunResult> {
   }
 }
 
-async function maybeRunAuto(): Promise<void> {
+async function maybeRunAuto(startup = false): Promise<void> {
   if (running || !config.enabled || !config.dir) return
-  if (!shouldRunAuto(config, status, new Date())) return
-  logger.info('[backup] 到达每日备份时间，开始自动备份')
+  if (!shouldRunAuto(config, status, new Date(), { startup })) return
+  logger.info(startup ? '[backup] 距上次成功备份超过 24 小时，启动后补跑自动备份' : '[backup] 到达每日备份时间，开始自动备份')
   const result = await runBackup('auto')
   if (!result.ok) logger.warn('[backup] 自动备份失败', result.message)
 }
@@ -401,7 +401,7 @@ function startScheduler(): void {
     void maybeRunAuto()
   }, CHECK_INTERVAL_MS)
   startupTimer = setTimeout(() => {
-    void maybeRunAuto()
+    void maybeRunAuto(true)
   }, STARTUP_DELAY_MS)
 }
 

@@ -4,7 +4,7 @@ import type { DatabaseSync as DatabaseSyncType } from 'node:sqlite'
 import type { AppData, Checkin, LedgerEntry, Recording } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@renderer/lib/seed'
 import type { SqlDriver, SqlValue } from '@shared/db/driver'
-import { COLLECTIONS, SCHEMA_STATEMENTS } from '@shared/db/schema'
+import { COLLECTIONS, SCHEMA_STATEMENTS, ensureSchema } from '@shared/db/schema'
 import { loadAppData, saveAppData } from '@shared/db/repository'
 
 // vitest 的 vite 版本不认识 node:sqlite 内置模块，这里用 require 直接加载
@@ -440,6 +440,34 @@ describe('repository', () => {
     const broken: AppData = { ...data, children: [...data.children, { id: 'c3', name: '三宝', avatar: '🐤', color: '#000', createdAt: '2026-01-03' }] }
     await expect(saveAppData(faulty, broken)).rejects.toThrow('模拟写入失败')
     expect(await loadAppData(driver)).toEqual(expectedRoundTrip(data))
+  })
+
+  it('补签标记能落库并原样读回', async () => {
+    const driver = await freshDriver()
+    const data = makeData()
+    const repaired: AppData = {
+      ...data,
+      checkins: [{ ...data.checkins[0], repair: true }]
+    }
+    await saveAppData(driver, repaired)
+    expect((await loadAppData(driver))?.checkins[0].repair).toBe(true)
+  })
+
+  it('旧库缺 repair 列时会自动补上', async () => {
+    const driver = await freshDriver()
+    driver.db.exec(`
+      DROP TABLE checkins;
+      CREATE TABLE checkins (
+        id TEXT PRIMARY KEY, childId TEXT, activityId TEXT, date TEXT, at TEXT,
+        by TEXT, note TEXT, images TEXT, shared INTEGER, sharedAt TEXT
+      )
+    `)
+    const before = await driver.all<{ name: string }>('PRAGMA table_info("checkins")')
+    expect(before.some((column) => column.name === 'repair')).toBe(false)
+
+    await ensureSchema(driver)
+    const after = await driver.all<{ name: string }>('PRAGMA table_info("checkins")')
+    expect(after.some((column) => column.name === 'repair')).toBe(true)
   })
 
   it('批量数据：1200 条打卡与 600 条记账在分块删除下保持正确且不慢', async () => {

@@ -64,7 +64,11 @@ function countInWeek(data: AppData, childId: string, weekStart: string): Record<
 }
 
 function computeMetrics(data: AppData, childId: string): Metrics {
-  const checkins = data.checkins.filter((c) => c.childId === childId)
+  // 补签只修连续天数，不参与累计打卡、项目次数、周目标等真实统计
+  const checkins = data.checkins.filter((c) => c.childId === childId && !c.repair)
+  const streakDates = new Set(
+    data.checkins.filter((c) => c.childId === childId).map((c) => c.date)
+  )
   const byDate = new Map<string, number>()
   const activityCounts: Record<string, number> = {}
 
@@ -74,9 +78,9 @@ function computeMetrics(data: AppData, childId: string): Metrics {
   }
 
   const today = todayKey()
-  let cursor = byDate.has(today) ? today : addDays(today, -1)
+  let cursor = streakDates.has(today) ? today : addDays(today, -1)
   let streak = 0
-  while (byDate.has(cursor)) {
+  while (streakDates.has(cursor)) {
     streak += 1
     cursor = addDays(cursor, -1)
   }
@@ -202,6 +206,7 @@ function computePeriodStats(
 
   for (const checkin of data.checkins) {
     if (checkin.childId !== childId || checkin.date < start || checkin.date > end) continue
+    if (checkin.repair) continue
     total += 1
     days.add(checkin.date)
     activityCounts[checkin.activityId] = (activityCounts[checkin.activityId] ?? 0) + 1

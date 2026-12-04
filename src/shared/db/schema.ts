@@ -75,9 +75,9 @@ export const COLLECTIONS: CollectionSpec[] = [
     key: 'checkins',
     spec: {
       name: 'checkins',
-      columns: ['id', 'childId', 'activityId', 'date', 'at', 'by', 'note', 'images', 'shared', 'sharedAt'],
+      columns: ['id', 'childId', 'activityId', 'date', 'at', 'by', 'note', 'images', 'shared', 'sharedAt', 'repair'],
       jsonColumns: ['images'],
-      boolColumns: ['shared']
+      boolColumns: ['shared', 'repair']
     }
   },
   {
@@ -557,7 +557,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS "checkins" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "activityId" TEXT, "date" TEXT, "at" TEXT,
-    "by" TEXT, "note" TEXT, "images" TEXT, "shared" INTEGER, "sharedAt" TEXT
+    "by" TEXT, "note" TEXT, "images" TEXT, "shared" INTEGER, "sharedAt" TEXT, "repair" INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS "recordings" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "kind" TEXT, "activityId" TEXT, "epicId" TEXT,
@@ -773,4 +773,6 @@ export async function ensureSchema(driver: SqlDriver): Promise<void> {
   await ensureColumn(driver, 'children', 'birthday', 'TEXT')
   await ensureColumn(driver, 'children', 'grade', 'INTEGER')
   // v25：硬件事件、教程草稿新表由 CREATE TABLE IF NOT EXISTS 建立；旧记录字段保存在原 JSON 列
+  // v26：打卡记录支持勋章补签标记（只修连续天数，不计入真实打卡统计）
+  await ensureColumn(driver, 'checkins', 'repair', 'INTEGER')
 }

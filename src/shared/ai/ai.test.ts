@@ -251,6 +251,7 @@ describe('统计与项目健康度', () => {
       settings: {
         parentPin: '1234',
         autoLaunch: false,
+        parent: { idleMinutes: 0 },
         checkin: { enabled: false, weekdayStart: '18:00' },
         epic: { showPinyin: true, speakRate: 1 },
         display: { enabled: false, weekdayStart: '19:00', holidayAllDay: false, holidays: [], idleMinutes: 0, carouselSeconds: 0, exitHoldSeconds: 3 },

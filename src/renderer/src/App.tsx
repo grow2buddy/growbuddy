@@ -19,6 +19,7 @@ import TimerDock from './components/TimerDock'
 import RecorderDock from './components/RecorderDock'
 import TimerPage from './components/TimerPage'
 import { shouldShowBoard } from './lib/display'
+import { shouldExitParentMode } from './lib/parentIdle'
 import { onAndroidBack } from './lib/native'
 import { useAssistantEngine } from './lib/assistant/useAssistantEngine'
 import { Icon, type IconName } from './components/Icon'
@@ -55,6 +56,7 @@ export default function App() {
   const [displayMode, setDisplayMode] = useState(false)
   const [snoozeUntil, setSnoozeUntil] = useState(0)
   const lastActivity = useRef(Date.now())
+  const parentActiveAt = useRef(Date.now())
   const [bootGuardUntil, setBootGuardUntil] = useState(() => Date.now() + BOOT_BOARD_GRACE_MS)
   const activeChildRef = useRef(activeChild)
   const tabByChild = useRef<Record<string, Tab>>({})
@@ -134,6 +136,35 @@ export default function App() {
   }, [])
 
   const displaySettings = data?.settings.display
+  const parentIdleMinutes = data?.settings.parent?.idleMinutes ?? 0
+  const parentSurfaceOpen = parentOpen || pinOpen
+
+  // 家长端每次打开都从零开始计时；effect 因设置变化重启时不清零，避免后台数据刷新把计时一直往后推
+  useEffect(() => {
+    if (parentSurfaceOpen) parentActiveAt.current = Date.now()
+  }, [parentSurfaceOpen])
+
+  // 家长端长时间没人动：自动退出家长中心（含还没输完的 PIN 弹层），回到孩子端
+  useEffect(() => {
+    if (!parentSurfaceOpen) return
+    const mark = () => {
+      parentActiveAt.current = Date.now()
+    }
+    const events: (keyof WindowEventMap)[] = ['pointerdown', 'pointermove', 'keydown', 'wheel']
+    events.forEach((event) => window.addEventListener(event, mark, { passive: true }))
+    const check = () => {
+      if (!shouldExitParentMode(parentActiveAt.current, Date.now(), parentIdleMinutes)) return
+      setParentOpen(false)
+      setParentInitialTab(undefined)
+      setPinOpen(false)
+      actions.showToast(`家长端 ${parentIdleMinutes} 分钟无操作，已回到孩子端`)
+    }
+    const timer = window.setInterval(check, 15000)
+    return () => {
+      window.clearInterval(timer)
+      events.forEach((event) => window.removeEventListener(event, mark))
+    }
+  }, [parentSurfaceOpen, parentIdleMinutes, actions.showToast])
 
   useEffect(() => {
     if (!displaySettings?.enabled || displayMode || parentOpen || pinOpen) return

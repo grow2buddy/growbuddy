@@ -49,6 +49,50 @@ describe('backup plan', () => {
     expect(shouldRunAuto(config, failed, at(23, 10, 11))).toBe(true)
   })
 
+  it('启动时距上次成功超过 24 小时就补跑，不必等设定时间', () => {
+    const config = { ...DEFAULT_BACKUP_CONFIG, enabled: true, dir: 'D:\\backup', time: '22:00' }
+    const lastSuccess = {
+      ...EMPTY_BACKUP_STATUS,
+      lastAt: at(11, 0, 10).toISOString(),
+      lastAutoAt: at(11, 0, 10).toISOString(),
+      lastResult: 'ok' as const
+    }
+    // 距上次成功 24.5 小时，早上 11:30 启动就应该补跑
+    expect(shouldRunAuto(config, lastSuccess, at(11, 30, 11), { startup: true })).toBe(true)
+    // 不是启动检查、也没到 22:00 时，按原计划等待
+    expect(shouldRunAuto(config, lastSuccess, at(11, 30, 11))).toBe(false)
+  })
+
+  it('距上次成功不到 24 小时，启动时也不提前跑', () => {
+    const config = { ...DEFAULT_BACKUP_CONFIG, enabled: true, dir: 'D:\\backup', time: '22:00' }
+    const lastSuccess = {
+      ...EMPTY_BACKUP_STATUS,
+      lastAt: at(12, 0, 10).toISOString(),
+      lastAutoAt: at(12, 0, 10).toISOString(),
+      lastResult: 'ok' as const
+    }
+    expect(shouldRunAuto(config, lastSuccess, at(11, 0, 11), { startup: true })).toBe(false)
+  })
+
+  it('还没有成功备份过时，启动补跑仍然按设定时间', () => {
+    const config = { ...DEFAULT_BACKUP_CONFIG, enabled: true, dir: 'D:\\backup', time: '22:00' }
+    expect(shouldRunAuto(config, EMPTY_BACKUP_STATUS, at(15, 0), { startup: true })).toBe(false)
+  })
+
+  it('补跑失败后，超过 24 小时会按冷却间隔继续重试，而不是等到 22:00', () => {
+    const config = { ...DEFAULT_BACKUP_CONFIG, enabled: true, dir: 'D:\\backup', time: '22:00' }
+    const failed = {
+      ...EMPTY_BACKUP_STATUS,
+      lastAt: at(10, 30, 11).toISOString(),
+      lastAutoAt: at(10, 0, 9).toISOString(),
+      lastResult: 'fail' as const
+    }
+    // 失败后 50 分钟仍在冷却
+    expect(shouldRunAuto(config, failed, at(11, 20, 11))).toBe(false)
+    // 冷却满一小时后，虽然还没到 22:00，也允许重试
+    expect(shouldRunAuto(config, failed, at(11, 31, 11))).toBe(true)
+  })
+
   it('未启用或没选目录时不自动备份', () => {
     expect(
       shouldRunAuto({ ...DEFAULT_BACKUP_CONFIG, dir: 'D:\\backup' }, EMPTY_BACKUP_STATUS, at(23, 30))
