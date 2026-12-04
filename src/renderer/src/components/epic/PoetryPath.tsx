@@ -1,79 +1,179 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { ChildStage, EpicPack, EpicStage } from '@shared/epic'
-import { STAGE_LABELS, STAGE_ORDER, availability, stagesForBand } from '../../lib/epics/progress'
+import { availability } from '../../lib/epics/progress'
 import { poemAsset } from '../../lib/epics/poetryAssets'
 
 interface PoetryPathProps {
   pack: EpicPack
   completed: Set<string>
   pending: Set<string>
-  /** 开营学段：该分区的卡片带 stage-{id} testid（e2e 契约）并高亮「我的年级」 */
+  /** 开营学段：高亮「我的年级」 */
   displayBand: ChildStage
   templateLabels: Record<string, string>
   onPlay: (stage: EpicStage) => void
 }
 
+type SectionKey = 'lower' | 'middle' | 'upper' | 'extra'
+type ExtraFilter = 'all' | 'middleSchool' | 'highSchool'
+
 interface PathSection {
-  band: ChildStage
+  key: SectionKey
+  title: string
+  subtitlePrefix: string
+  unlockBand: ChildStage
   stages: EpicStage[]
-  /** 下一年级诗篇与本级完全相同（如高年级与初中），副标题合并标注 */
-  nextSame: boolean
 }
 
-/** 按年级划分的「诗路」主界面：每个年级列出该年级全部诗篇（跨年级重复，状态共享） */
+/** 原手编关卡中属于初中课本的篇目，统一归入「课外」区 */
+const EXTRA_MIDDLE_STAGE_IDS = new Set(['poem_song_1', 'poem_song_2', 'poem_fusion_2'])
+
+function isHighSchoolStage(stage: EpicStage): boolean {
+  return stage.id.startsWith('poem_h')
+}
+
+function isMiddleSchoolStage(stage: EpicStage): boolean {
+  return stage.id.startsWith('poem_m') || EXTRA_MIDDLE_STAGE_IDS.has(stage.id)
+}
+
+function sectionOf(stage: EpicStage): SectionKey {
+  if (isMiddleSchoolStage(stage) || isHighSchoolStage(stage)) return 'extra'
+  if (stage.ageBands.includes('lower')) return 'lower'
+  if (stage.ageBands.includes('middle')) return 'middle'
+  return 'upper'
+}
+
+/** 按年级划分的「诗路」主界面：小学低年级 / 小学中年级 / 小学高年级 / 课外（初中、高中） */
 export function PoetryPath({ pack, completed, pending, displayBand, templateLabels, onPlay }: PoetryPathProps) {
-  const sections = useMemo(() => {
-    const result: PathSection[] = []
-    let prevIds = ''
-    for (const band of STAGE_ORDER) {
-      const stages = stagesForBand(pack, band)
-      if (stages.length === 0) continue
-      const ids = stages.map((stage) => stage.id).join(',')
-      if (ids === prevIds) {
-        // 与上一分区诗篇完全相同：不重复渲染，标注到上一分区
-        result[result.length - 1].nextSame = true
-      } else {
-        result.push({ band, stages, nextSame: false })
-      }
-      prevIds = ids
+  const [extraFilter, setExtraFilter] = useState<ExtraFilter>('all')
+
+  const sections = useMemo<PathSection[]>(() => {
+    const buckets: Record<SectionKey, EpicStage[]> = {
+      lower: [],
+      middle: [],
+      upper: [],
+      extra: []
     }
-    return result
+    for (const stage of pack.stages) {
+      buckets[sectionOf(stage)].push(stage)
+    }
+    const list: PathSection[] = [
+      {
+        key: 'lower',
+        title: '小学低年级',
+        subtitlePrefix: '一、二年级',
+        unlockBand: 'lower',
+        stages: buckets.lower
+      },
+      {
+        key: 'middle',
+        title: '小学中年级',
+        subtitlePrefix: '三、四年级',
+        unlockBand: 'middle',
+        stages: buckets.middle
+      },
+      {
+        key: 'upper',
+        title: '小学高年级',
+        subtitlePrefix: '五、六年级',
+        unlockBand: 'upper',
+        stages: buckets.upper
+      },
+      {
+        key: 'extra',
+        title: '课外',
+        subtitlePrefix: '初中 · 高中拓展',
+        unlockBand: 'junior',
+        stages: buckets.extra
+      }
+    ]
+    return list.filter((sec) => sec.stages.length > 0)
   }, [pack])
+
+  const openByBand = useMemo(
+    () => ({
+      lower: availability(pack, 'lower', completed),
+      middle: availability(pack, 'middle', completed),
+      upper: availability(pack, 'upper', completed),
+      junior: availability(pack, 'junior', completed)
+    }),
+    [pack, completed]
+  )
+
+  const mineKey: SectionKey = displayBand === 'junior' ? 'extra' : displayBand
 
   return (
     <div className="poetry-path" data-testid="poetry-path">
       {sections.map((section) => {
-        const open = availability(pack, section.band, completed)
+        const open = openByBand[section.unlockBand]
         const litCount = section.stages.filter((stage) => completed.has(stage.id)).length
-        const isMine = section.band === displayBand
+        const isMine = section.key === mineKey
+        const middleCount =
+          section.key === 'extra' ? section.stages.filter(isMiddleSchoolStage).length : 0
+        const highCount =
+          section.key === 'extra' ? section.stages.filter(isHighSchoolStage).length : 0
+        const visibleStages =
+          section.key !== 'extra' || extraFilter === 'all'
+            ? section.stages
+            : extraFilter === 'middleSchool'
+              ? section.stages.filter(isMiddleSchoolStage)
+              : section.stages.filter(isHighSchoolStage)
+
         return (
           <section
-            key={section.band}
+            key={section.key}
             className={`path-section${isMine ? ' is-mine' : ''}`}
-            data-testid={`path-section-${section.band}`}
+            data-testid={`path-section-${section.key}`}
           >
             <header className="path-section-head">
               <div>
                 <strong className="path-section-title">
-                  {STAGE_LABELS[section.band]}
+                  {section.title}
                   {isMine ? <span className="path-section-mine">📌 我的年级</span> : null}
                 </strong>
                 <p className="path-section-sub">
-                  共 {section.stages.length} 首 · 已点亮 {litCount}
-                  {section.band !== 'lower' ? ' · 含基础篇' : ''}
-                  {section.nextSame ? ' · 初中同篇' : ''}
+                  {section.subtitlePrefix} · 共 {section.stages.length} 首 · 已点亮 {litCount}
                 </p>
               </div>
+              {section.key === 'extra' ? (
+                <div className="path-extra-filters" role="tablist" aria-label="课外学段筛选">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={extraFilter === 'all'}
+                    className={`path-filter-chip${extraFilter === 'all' ? ' is-active' : ''}`}
+                    onClick={() => setExtraFilter('all')}
+                  >
+                    全部 {section.stages.length}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={extraFilter === 'middleSchool'}
+                    className={`path-filter-chip${extraFilter === 'middleSchool' ? ' is-active' : ''}`}
+                    onClick={() => setExtraFilter('middleSchool')}
+                  >
+                    初中 {middleCount}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={extraFilter === 'highSchool'}
+                    className={`path-filter-chip${extraFilter === 'highSchool' ? ' is-active' : ''}`}
+                    onClick={() => setExtraFilter('highSchool')}
+                  >
+                    高中 {highCount}
+                  </button>
+                </div>
+              ) : null}
             </header>
             <div className="poem-path-grid">
-              {section.stages.map((stage) => (
+              {visibleStages.map((stage) => (
                 <PoemCard
-                  key={`${section.band}-${stage.id}`}
+                  key={stage.id}
                   stage={stage}
                   unlocked={open.get(stage.id) ?? false}
                   done={completed.has(stage.id)}
                   isPending={!completed.has(stage.id) && pending.has(stage.id)}
-                  canonical={isMine}
                   templateLabels={templateLabels}
                   onPlay={onPlay}
                 />
@@ -91,25 +191,33 @@ interface PoemCardProps {
   unlocked: boolean
   done: boolean
   isPending: boolean
-  /** 我的年级分区：携带 stage-{id} testid（e2e 契约） */
-  canonical: boolean
   templateLabels: Record<string, string>
   onPlay: (stage: EpicStage) => void
 }
 
-function PoemCard({ stage, unlocked, done, isPending, canonical, templateLabels, onPlay }: PoemCardProps) {
+function PoemCard({ stage, unlocked, done, isPending, templateLabels, onPlay }: PoemCardProps) {
   const icon = poemAsset(stage.id).icon
   const author = stage.game.data.poem?.author
   const status = done ? 'done' : isPending ? 'pending' : unlocked ? 'ready' : 'locked'
   const statusLabel = done ? '✓ 已点亮' : isPending ? '⏳ 待家人确认' : unlocked ? '可学习' : '🔒 待解锁'
   const action = done ? '再读一遍 ›' : unlocked ? '去学习 ›' : '待解锁'
-  const tag = stage.optional ? '支线' : stage.kind === 'fusion' ? '融合章' : stage.kind === 'boss' ? '飞花令' : null
+  const tag = isHighSchoolStage(stage)
+    ? '高中'
+    : isMiddleSchoolStage(stage)
+      ? '初中'
+      : stage.kind === 'fusion'
+        ? '融合章'
+        : stage.kind === 'boss'
+          ? '飞花令'
+          : stage.optional && !stage.id.startsWith('poem_g')
+            ? '支线'
+            : null
 
   return (
     <button
       type="button"
       className={`poem-path-card is-${status}${stage.kind === 'fusion' ? ' is-fusion' : ''}`}
-      {...(canonical ? { 'data-testid': `stage-${stage.id}` } : { 'data-stage': stage.id })}
+      data-testid={`stage-${stage.id}`}
       disabled={!unlocked}
       onClick={() => onPlay(stage)}
       title={stage.summary}

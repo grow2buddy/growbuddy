@@ -1,8 +1,9 @@
 /*
- * 从「故事猫」项目同步小学 1–6 年级全部 122 首古诗词到 GrowBuddy：
- *   - 自动跳过 src/renderer/src/lib/epics/packs/poetry.ts 中已有的 19 首小学诗
- *   - 为其余 103 首生成标准 EpicStage，归属 `library`（小学诗库，optional: true，开营即可自由学习）
- *   - 注入经审校的小学统编教材古诗多音字注音覆盖表
+ * 从「故事猫」项目同步小学 1–6 年级（122 首）+ 初中 1–3 年级（90 首）+ 高中 1–3 年级（54 首）古诗词到 GrowBuddy：
+ *   - 自动跳过 src/renderer/src/lib/epics/packs/poetry.ts 中已有的 22 首单篇古诗
+ *   - 小学 1–6 年级其余 103 首按低/中/高年级分档
+ *   - 初中（87 首）+ 高中（54 首）共 141 首归入「课外」拓展（id 前缀 poem_m* / poem_h*），全学段可自由选学
+ *   - 注入经审校的多音字注音覆盖表
  *   - 生成 src/renderer/src/lib/epics/packs/poetryPrimary.generated.ts
  *
  * 运行：node scripts/sync-primary-poems.mjs
@@ -319,11 +320,12 @@ function buildGame(poem, index, curated) {
   }
 }
 
-/* ---------- 生成 103 首小学古诗关卡 ---------- */
+/* ---------- 生成小学 1–6 年级 + 初中 1–3 年级 + 高中 1–3 年级诗库关卡 ---------- */
 const stages = []
 const skipped = []
 const curatedMap = lessonMod.CURATED_CONTENT_BY_ID ?? {}
 
+const ALL_BANDS = ['lower', 'middle', 'upper', 'junior']
 const BANDS_BY_GRADE = {
   1: ['lower', 'middle', 'upper', 'junior'],
   2: ['lower', 'middle', 'upper', 'junior'],
@@ -333,46 +335,101 @@ const BANDS_BY_GRADE = {
   6: ['upper', 'junior']
 }
 
+const seenPoemIds = new Set(existingPoemIds)
 let genIndex = 0
+let primaryAdded = 0
+let middleAdded = 0
+let highAdded = 0
+
+function pushPoemStage({ poemId, stageId, ageBands, label }) {
+  const raw = poemById.get(poemId)
+  if (!raw) throw new Error(`找不到诗篇：${poemId}`)
+  if (seenPoemIds.has(poemId)) {
+    skipped.push(`${label} ${poemId} 《${raw.t}》(${raw.a})`)
+    return false
+  }
+  seenPoemIds.add(poemId)
+  const num = String(raw.legacyIndex).padStart(3, '0')
+  const curated = curatedMap[poemId]
+  const pinyin = buildPinyinOverrides(raw.lines)
+  const poem = { ...raw, title: raw.t, pinyin }
+  const emoji = pickEmoji(raw.t, raw.lines)
+  const summary =
+    curated?.hook ??
+    `读懂${raw.d}代${raw.a}的《${raw.t}》，把诗句和画面记在心里。`
+
+  stages.push({
+    id: stageId,
+    chapterId: 'open',
+    title: raw.t,
+    emoji,
+    ageBands,
+    kind: 'game',
+    verify: 'game',
+    primarySubject: 'chinese',
+    optional: true,
+    summary,
+    collectibleId: `poem_lib_${num}`,
+    game: buildGame(poem, genIndex, curated)
+  })
+  genIndex += 1
+  return true
+}
+
 for (const grade of [1, 2, 3, 4, 5, 6]) {
   for (const poemId of gradeMod.PRIMARY_IDS_BY_GRADE[grade]) {
     const raw = poemById.get(poemId)
-    if (!raw) throw new Error(`找不到诗篇：${poemId}`)
-    if (existingPoemIds.has(poemId)) {
-      skipped.push(`G${grade} ${poemId} 《${raw.t}》(${raw.a})`)
-      continue
-    }
     const num = String(raw.legacyIndex).padStart(3, '0')
-    const stageId = `poem_g${grade}_${num}`
-    const curated = curatedMap[poemId]
-    const pinyin = buildPinyinOverrides(raw.lines)
-    const poem = { ...raw, title: raw.t, pinyin }
-    const emoji = pickEmoji(raw.t, raw.lines)
-    const summary =
-      curated?.hook ??
-      `读懂${raw.d}代${raw.a}的《${raw.t}》，把诗句和画面记在心里。`
+    if (
+      pushPoemStage({
+        poemId,
+        stageId: `poem_g${grade}_${num}`,
+        ageBands: BANDS_BY_GRADE[grade],
+        label: `小学G${grade}`
+      })
+    ) {
+      primaryAdded += 1
+    }
+  }
+}
 
-    stages.push({
-      id: stageId,
-      chapterId: 'open',
-      title: raw.t,
-      emoji,
-      ageBands: BANDS_BY_GRADE[grade],
-      kind: 'game',
-      verify: 'game',
-      primarySubject: 'chinese',
-      optional: true,
-      summary,
-      collectibleId: `poem_lib_${num}`,
-      game: buildGame(poem, genIndex, curated)
-    })
-    genIndex += 1
+for (const grade of [1, 2, 3]) {
+  for (const poemId of gradeMod.MIDDLE_IDS_BY_GRADE[grade]) {
+    const raw = poemById.get(poemId)
+    const num = String(raw.legacyIndex).padStart(3, '0')
+    if (
+      pushPoemStage({
+        poemId,
+        stageId: `poem_m${grade}_${num}`,
+        ageBands: ALL_BANDS,
+        label: `初中G${grade}`
+      })
+    ) {
+      middleAdded += 1
+    }
+  }
+}
+
+for (const grade of [1, 2, 3]) {
+  for (const poemId of gradeMod.HIGH_IDS_BY_GRADE[grade]) {
+    const raw = poemById.get(poemId)
+    const num = String(raw.legacyIndex).padStart(3, '0')
+    if (
+      pushPoemStage({
+        poemId,
+        stageId: `poem_h${grade}_${num}`,
+        ageBands: ALL_BANDS,
+        label: `高中G${grade}`
+      })
+    ) {
+      highAdded += 1
+    }
   }
 }
 
 const header = `/**
- * 由 \`node scripts/sync-primary-poems.mjs\` 从「故事猫」小学 1–6 年级诗库自动生成；请勿手改。
- * 覆盖小学 1–6 年级除手编主线外的其余 ${stages.length} 首古诗词（合计覆盖全部 122 首小学古诗）。
+ * 由 \`node scripts/sync-primary-poems.mjs\` 从「故事猫」诗库自动生成；请勿手改。
+ * 包含小学（${primaryAdded} 首）+ 初中（${middleAdded} 首）+ 高中（${highAdded} 首）共 ${stages.length} 首古诗词关卡。
  */
 import type { EpicStage } from '@shared/epic'
 
@@ -383,11 +440,7 @@ export const PRIMARY_LIBRARY_STAGE_IDS: string[] = PRIMARY_LIBRARY_STAGES.map((s
 
 writeFileSync(OUT_TS, header, 'utf8')
 
-console.log(`✓ 已生成 ${stages.length} 首小学古诗关卡 → ${OUT_TS}`)
-console.log(`✓ 已跳过 poetry.ts 既有小学诗 ${skipped.length} 首`)
-const byBand = {
-  lower: stages.filter((s) => s.ageBands.includes('lower')).length,
-  middle: stages.filter((s) => s.ageBands.includes('middle')).length,
-  upper: stages.filter((s) => s.ageBands.includes('upper')).length
-}
-console.log('新增关卡学段覆盖：', byBand)
+console.log(
+  `✓ 已生成 ${stages.length} 首古诗关卡（小学 ${primaryAdded} + 初中 ${middleAdded} + 高中 ${highAdded}）→ ${OUT_TS}`
+)
+console.log(`✓ 已跳过既有/重复诗 ${skipped.length} 首`)

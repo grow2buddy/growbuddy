@@ -951,7 +951,43 @@
 }
 
 .path-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   margin-bottom: 14px;
+}
+
+.path-extra-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.path-filter-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(166, 58, 43, 0.22);
+  background: #fffdf7;
+  color: #7c674f;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.path-filter-chip:hover {
+  border-color: rgba(166, 58, 43, 0.45);
+  color: #8c3b2e;
+}
+
+.path-filter-chip.is-active {
+  background: linear-gradient(180deg, #c14b38, #a63a2b);
+  border-color: rgba(255, 243, 210, 0.85);
+  color: #fff;
+  box-shadow: 0 2px 0 #7e2d20;
 }
 
 .path-section-title {
