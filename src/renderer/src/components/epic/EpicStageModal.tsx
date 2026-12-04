@@ -234,7 +234,14 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
               <p>{isInk ? stage.game.taskCard : <GlossaryText text={stage.game.taskCard} />}</p>
             </div>
             {poem ? (
-              <PoemPanel poem={poem} showPinyin={showPinyin} rate={rate} iconUrl={asset.icon} />
+              <PoemPanel
+                poem={poem}
+                showPinyin={showPinyin}
+                rate={rate}
+                iconUrl={asset.icon}
+                audioUrl={asset.audio}
+                lineAudioUrls={asset.lineAudio}
+              />
             ) : null}
             <button
               type="button"
@@ -255,6 +262,7 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
             <StoryCards
               poem={poem}
               scenes={scenes}
+              lineAudio={asset.lineAudio}
               showPinyin={showPinyin}
               rate={rate}
               onDone={() => setPhase('play')}

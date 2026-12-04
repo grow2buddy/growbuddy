@@ -28,7 +28,30 @@ export const POETS: Poet[] = [
   { id: 'zhangji', name: '张继', dynasty: '唐', emoji: '🛶', blurb: '夜半钟声到客船' },
   { id: 'baijuyi', name: '白居易', dynasty: '唐', emoji: '🌿', blurb: '江南春色与人间烟火' },
   { id: 'mengjiao', name: '孟郊', dynasty: '唐', emoji: '🧵', blurb: '写尽游子与母亲的牵挂' },
-  { id: 'zhengxie', name: '郑燮', dynasty: '清', emoji: '🎋', blurb: '咬定青山不放松' }
+  { id: 'zhengxie', name: '郑燮', dynasty: '清', emoji: '🎋', blurb: '咬定青山不放松' },
+  { id: 'wanganshi', name: '王安石', dynasty: '宋', emoji: '🌸', blurb: '春风又绿江南岸' },
+  { id: 'yangwanli', name: '杨万里', dynasty: '宋', emoji: '🪷', blurb: '小荷才露尖尖角' },
+  { id: 'liuyuxi', name: '刘禹锡', dynasty: '唐', emoji: '🌊', blurb: '九曲黄河万里沙' },
+  { id: 'hezhizhang', name: '贺知章', dynasty: '唐', emoji: '🌿', blurb: '二月春风似剪刀' },
+  { id: 'luyou', name: '陆游', dynasty: '宋', emoji: '🏔️', blurb: '铁马冰河入梦来' },
+  { id: 'xinqiji', name: '辛弃疾', dynasty: '宋', emoji: '🌾', blurb: '稻花香里说丰年' },
+  { id: 'fanchengda', name: '范成大', dynasty: '宋', emoji: '🏡', blurb: '田园四季皆入诗' },
+  { id: 'yeshaoweng', name: '叶绍翁', dynasty: '宋', emoji: '🌺', blurb: '一枝红杏出墙来' },
+  { id: 'zhuxi', name: '朱熹', dynasty: '宋', emoji: '💧', blurb: '为有源头活水来' },
+  { id: 'lishen', name: '李绅', dynasty: '唐', emoji: '🌾', blurb: '粒粒皆辛苦' },
+  { id: 'gaoshi', name: '高适', dynasty: '唐', emoji: '❄️', blurb: '天下谁人不识君' },
+  { id: 'wanghan', name: '王翰', dynasty: '唐', emoji: '🍷', blurb: '葡萄美酒夜光杯' },
+  { id: 'lishangyin', name: '李商隐', dynasty: '唐', emoji: '🌙', blurb: '云母屏风烛影深' },
+  { id: 'lihe', name: '李贺', dynasty: '唐', emoji: '🐎', blurb: '大漠沙如雪，燕山月似钩' },
+  { id: 'yuqian', name: '于谦', dynasty: '明', emoji: '🪨', blurb: '要留清白在人间' },
+  { id: 'hanyu', name: '韩愈', dynasty: '唐', emoji: '🌧️', blurb: '天街小雨润如酥' },
+  { id: 'fanzhongyan', name: '范仲淹', dynasty: '宋', emoji: '🛶', blurb: '君看一叶舟，出没风波里' },
+  { id: 'gongzizhen', name: '龚自珍', dynasty: '清', emoji: '⚡', blurb: '我劝天公重抖擞' },
+  { id: 'nalanxingde', name: '纳兰性德', dynasty: '清', emoji: '❄️', blurb: '风一更，雪一更' },
+  { id: 'yuanmei', name: '袁枚', dynasty: '清', emoji: '🐂', blurb: '牧童骑黄牛，歌声振林樾' },
+  { id: 'jiadao', name: '贾岛', dynasty: '唐', emoji: '🌲', blurb: '只在此山中，云深不知处' },
+  { id: 'weiyingwu', name: '韦应物', dynasty: '唐', emoji: '🚤', blurb: '野渡无人舟自横' },
+  { id: 'wangmian', name: '王冕', dynasty: '元', emoji: '🌸', blurb: '只留清气满乾坤' }
 ]
 
 export interface PoetCardState {

@@ -124,6 +124,60 @@ export function playPoemWinSound(): void {
   playPoemSound('win.wav', playEpicSuccessSound)
 }
 
+/* ---------- 古诗词朗读音频：同一时刻只播放一段，支持取消与回退 TTS ---------- */
+
+let activeReciteAudio: HTMLAudioElement | null = null
+
+/** 停止当前正在播放的诗词真人朗读音频与系统语音 */
+export function stopPoetryAudio(): void {
+  if (activeReciteAudio) {
+    try {
+      activeReciteAudio.pause()
+      activeReciteAudio.currentTime = 0
+    } catch {
+      /* 忽略停止异常 */
+    }
+    activeReciteAudio = null
+  }
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    window.speechSynthesis.cancel()
+  }
+}
+
+/**
+ * 播放一段诗词朗读 MP3，播完返回 true，加载/播放失败返回 false（供调用方回退 TTS）。
+ * 外部调用 stopPoetryAudio() 时也会立即结束并返回 true。
+ */
+export function playPoetryAudio(url: string, options: { rate?: number } = {}): Promise<boolean> {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined' || !url) {
+    return Promise.resolve(false)
+  }
+  stopPoetryAudio()
+  return new Promise<boolean>((resolve) => {
+    let settled = false
+    const done = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      if (activeReciteAudio === audio) activeReciteAudio = null
+      resolve(ok)
+    }
+    let audio: HTMLAudioElement
+    try {
+      const href = new URL(url, window.location.origin).href
+      audio = new Audio(href)
+      audio.playbackRate = Math.min(1.4, Math.max(0.6, options.rate ?? 1))
+    } catch {
+      resolve(false)
+      return
+    }
+    activeReciteAudio = audio
+    audio.addEventListener('ended', () => done(true), { once: true })
+    audio.addEventListener('pause', () => done(true), { once: true })
+    audio.addEventListener('error', () => done(false), { once: true })
+    void audio.play().catch(() => done(false))
+  })
+}
+
 export interface SpeakOptions {
   rate?: number
   lang?: string
