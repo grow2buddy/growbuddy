@@ -2217,3 +2217,44 @@ body::after {
     font-size: 2.9vmin;
   }
 }
+
+/* 今日一句：电视离得远，字号要够大，署名弱化 */
+.today-quote {
+  display: flex;
+  align-items: baseline;
+  gap: 1.4vmin;
+  margin-top: 1.6vmin;
+  padding: 1.7vmin 3vmin;
+  border-radius: 2.6vmin;
+  border: 1px solid var(--line);
+  background: linear-gradient(100deg, var(--card-soft), #fffdf8);
+  box-shadow: var(--shadow);
+}
+
+.today-quote-mark {
+  flex: none;
+  font-family: "Songti SC", "SimSun", serif;
+  font-size: 4.2vmin;
+  line-height: 1;
+  color: rgba(217, 119, 6, 0.62);
+}
+
+.today-quote-text {
+  flex: 1;
+  min-width: 0;
+  font-family: "Songti SC", "SimSun", serif;
+  font-size: 2.9vmin;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: 0.2vmin;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.today-quote-source {
+  flex: none;
+  font-size: 1.7vmin;
+  color: var(--muted);
+}

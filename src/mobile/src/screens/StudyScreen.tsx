@@ -36,6 +36,7 @@ import PhotoPicker from '../components/PhotoPicker'
 import EmptyState from '../components/EmptyState'
 import ConnectionBadge from '../components/ConnectionBadge'
 import ChildSwitch from '../components/ChildSwitch'
+import MobileDailyQuote from '../components/MobileDailyQuote'
 import { syncEngine, useMobileStore } from '../lib/store'
 import { dayLabel, nowISO, todayKey, uid } from '../lib/format'
 import { localImageUrl } from '../lib/image'
@@ -316,6 +317,8 @@ export default function StudyScreen() {
         activeId={childId}
         onChange={(id) => void syncEngine.setActiveChild(id)}
       />
+
+      <MobileDailyQuote childId={childId} slot={0} />
 
       <div className="study-segmented segmented">
         <button type="button" className={view === 'homework' ? 'active' : ''} onClick={() => setView('homework')}>

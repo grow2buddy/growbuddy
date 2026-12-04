@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { surfaceQuote } from '../../shared/quotes'
 import { buildTvFrameHtml, escapeHtml, type TvFrameChild } from './frame'
 
 function child(overrides: Partial<TvFrameChild> = {}): TvFrameChild {
@@ -41,6 +42,14 @@ describe('buildTvFrameHtml', () => {
     expect(html).toContain('本周打卡')
     expect(html).toContain('最近打卡 19:05')
     expect(html).toContain('还有 1 项待完成')
+  })
+
+  it('页脚带今日一句和出处，且注明是 TV 那份顺序', () => {
+    const html = buildTvFrameHtml({ now: new Date('2026-11-20T19:30:00'), children: [child()] })
+    expect(html).toContain('class="quote-text"')
+    expect(html).toContain('class="quote-source"')
+    const expected = surfaceQuote('family', '2026-11-20', 'tv')
+    expect(html).toContain(escapeHtml(expected.text))
   })
 
   it('孩子名字中的 HTML 会被转义', () => {

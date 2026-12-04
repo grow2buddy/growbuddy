@@ -1033,3 +1033,60 @@
 }
 
 
+
+/* 今日一句：与桌面共用句库，手机端用暖色小卡片，避免和学习列表抢注意力 */
+.mobile-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 12px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: linear-gradient(150deg, #fffdfa, #fff6e9);
+  box-shadow: var(--shadow-sm);
+}
+
+.mobile-quote-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mobile-quote-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--ink-soft);
+}
+
+.mobile-quote-swap {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px dashed var(--line-strong);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mobile-quote-swap:active {
+  transform: scale(0.96);
+}
+
+.mobile-quote-text {
+  margin: 0;
+  font-family: 'Songti SC', 'Noto Serif SC', 'STSong', serif;
+  font-size: 16px;
+  line-height: 1.7;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.mobile-quote-source {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ink-soft);
+  text-align: right;
+}

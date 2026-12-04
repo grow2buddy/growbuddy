@@ -122,15 +122,21 @@ async function closeParent(page: Page): Promise<void> {
   await page.getByTestId('parent-panel').waitFor({ state: 'detached', timeout: 10_000 })
 }
 
-async function toggleSettingRow(page: Page, text: RegExp, confirm = false): Promise<void> {
+async function toggleSettingRow(page: Page, text: RegExp, needsConfirm = false): Promise<void> {
   const input = page
     .locator('.settings-row', { hasText: text })
     .locator('input[type=checkbox]')
     .first()
   await input.waitFor({ state: 'visible', timeout: 10_000 })
   if (await input.isChecked()) return
-  if (confirm) page.once('dialog', (dialog) => void dialog.accept())
-  await input.check()
+  // 开关是受控组件：点击后先弹自定义确认框，确认后才真正切换，不能用 check() 校验状态
+  await input.click()
+  if (needsConfirm) {
+    const accept = page.getByTestId('confirm-accept')
+    await accept.waitFor({ state: 'visible', timeout: 5_000 })
+    await accept.click()
+    await page.getByTestId('confirm-dialog').waitFor({ state: 'detached', timeout: 5_000 })
+  }
 }
 
 /** 在家长中心开启「启用 AI」与「图片上送」，与本机已配置的模型配合 */
@@ -161,10 +167,21 @@ async function createHomework(page: Page, subject: string, title: string, conten
   await page.locator('.study-modal textarea').first().fill(content)
   await page.locator('.modal').getByRole('button', { name: '保存' }).click()
   await page.locator('.study-modal').waitFor({ state: 'detached', timeout: 10_000 })
+  await closeDetailModal(page)
   await settle(page)
 }
 
+/** 保存后应用会自动打开「作业详情」层，先关掉再操作列表里的按钮 */
+async function closeDetailModal(page: Page): Promise<void> {
+  const backdrop = page.locator('.modal-backdrop')
+  if ((await backdrop.count()) === 0) return
+  await page.keyboard.press('Escape')
+  await backdrop.waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
+  await settle(page, 200)
+}
+
 async function completeHomework(page: Page, title: string, knowledge: string): Promise<void> {
+  await closeDetailModal(page)
   const card = page.locator('.study-card', { hasText: title })
   await card.getByRole('button', { name: '完成' }).click()
   await page.locator('.study-modal').waitFor({ state: 'visible', timeout: 10_000 })
@@ -175,6 +192,7 @@ async function completeHomework(page: Page, title: string, knowledge: string): P
   await page.locator('.study-modal').waitFor({ state: 'detached', timeout: 10_000 })
   await settle(page)
   await dismissCelebration(page)
+  await closeDetailModal(page)
 }
 
 async function makeScoreCardPng(page: Page, filePath: string): Promise<void> {
@@ -226,9 +244,28 @@ describe('学习模块 · UI 验证（真实 Electron + 本机已配置模型）
     const logs = attachLogger(page, 'child-study')
     try {
       await waitForHome(page)
+      const homeQuote = page.locator('.daily-quote--home')
+      await homeQuote.waitFor({ state: 'visible', timeout: 10_000 })
+      const homeQuoteText = await homeQuote.locator('.daily-quote-text').textContent()
+      expect(homeQuoteText).toBeTruthy()
+      await shot(page, '00-home-quote')
       await gotoChildStudy(page)
       await shot(page, '10-child-study-empty')
       expect(await page.locator('.study-page h2').textContent()).toContain('学习')
+
+      // 每日一句：默认有内容，点「换一句」会换成另一句（尽量不重复）
+      const quote = page.locator('.daily-quote')
+      await quote.waitFor({ state: 'visible', timeout: 10_000 })
+      const firstQuote = await quote.locator('.daily-quote-text').textContent()
+      expect(firstQuote?.trim().length ?? 0).toBeGreaterThan(3)
+      expect(await quote.locator('.daily-quote-source').textContent()).toContain('—')
+      await quote.getByRole('button', { name: /换一句/ }).click()
+      await settle(page, 200)
+      const nextQuote = await quote.locator('.daily-quote-text').textContent()
+      expect(nextQuote).not.toBe(firstQuote)
+      // 换一句也不能撞到打卡首页正在显示的那句
+      expect(nextQuote).not.toBe(homeQuoteText)
+      await shot(page, '10b-daily-quote')
 
       const title = '[UI验证] 数学口算'
       await createHomework(page, '数学', title, '第 12 页全部口算题，注意进位。')
@@ -306,7 +343,7 @@ describe('学习模块 · UI 验证（真实 Electron + 本机已配置模型）
       await shot(page, '20-parent-study-empty')
 
       await page.locator('.study-segmented button', { hasText: '成绩' }).click()
-      await page.getByRole('button', { name: /手动录入/ }).click()
+      await page.getByRole('button', { name: /手动录入/ }).first().click()
       await page.locator('.study-modal').waitFor({ state: 'visible', timeout: 10_000 })
       await page.locator('.study-modal .study-chip', { hasText: '语文' }).first().click()
       await page.locator('.study-modal input[placeholder*="期中考试"]').fill('[UI验证] 单元测验')
@@ -319,9 +356,10 @@ describe('学习模块 · UI 验证（真实 Electron + 本机已配置模型）
       expect(await scoreCard.textContent()).toContain('90')
       await shot(page, '21-score-saved')
 
-      // 删除成绩 → 列表清空
-      page.once('dialog', (dialog) => void dialog.accept())
+      // 删除成绩 → 列表清空（自定义确认框）
       await scoreCard.getByRole('button', { name: '删除' }).click()
+      await page.getByTestId('confirm-accept').click()
+      await page.getByTestId('confirm-dialog').waitFor({ state: 'detached', timeout: 5_000 })
       await settle(page)
       expect(await scoreCard.count()).toBe(0)
       await shot(page, '22-score-deleted')
@@ -361,13 +399,13 @@ describe('学习模块 · UI 验证（真实 Electron + 本机已配置模型）
       const card = page.locator('.study-card', { hasText: title })
       await card.getByRole('button', { name: 'AI 点评' }).click()
 
-      // 真实 LLM 调用：成功后「看点评」按钮出现，且点评详情会自动打开
+      // 真实 LLM 调用：成功后卡片出现「看点评」，详情弹层里出现「作业点评」段落
       let reviewed = false
       const deadline = Date.now() + 150_000
       while (Date.now() < deadline) {
         if (
           (await card.getByRole('button', { name: '看点评' }).count()) > 0 ||
-          (await page.locator('.study-review').count()) > 0
+          (await page.locator('.study-review-scorebox').count()) > 0
         ) {
           reviewed = true
           break
@@ -381,12 +419,13 @@ describe('学习模块 · UI 验证（真实 Electron + 本机已配置模型）
       }
 
       await shot(page, '30-ai-review-ready')
-      // 点评详情通常已自动打开；若未打开则点「看点评」
-      if ((await page.locator('.study-review').count()) === 0) {
-        await card.getByRole('button', { name: '看点评' }).click()
-      }
-      await page.locator('.study-review').waitFor({ state: 'visible', timeout: 10_000 })
-      const reviewText = (await page.locator('.study-review').textContent()) ?? ''
+      // 点评结果在「作业详情」弹层里；先关掉可能残留的弹层，再点「看点评」打开
+      await closeDetailModal(page)
+      const lookReview = card.getByRole('button', { name: '看点评' })
+      if ((await lookReview.count()) > 0) await lookReview.click()
+      const reviewSection = page.locator('.study-detail-section', { hasText: '作业点评' })
+      await reviewSection.first().waitFor({ state: 'visible', timeout: 15_000 })
+      const reviewText = (await reviewSection.first().textContent()) ?? ''
       expect(reviewText.length).toBeGreaterThan(10)
       await shot(page, '31-ai-review-detail')
       await page.locator('.modal .icon-btn[aria-label="关闭"]').click()
@@ -433,7 +472,7 @@ describe('学习模块 · UI 验证（真实 Electron + 本机已配置模型）
       await gotoParentStudy(page)
       await page.locator('.study-segmented button', { hasText: '成绩' }).click()
 
-      await page.getByRole('button', { name: /拍成绩单导入/ }).click()
+      await page.getByRole('button', { name: /拍成绩单导入/ }).first().click()
       await page.locator('.study-scan').waitFor({ state: 'visible', timeout: 10_000 })
       await makeScoreCardPng(page, pngPath)
       await page.locator('.study-scan-actions input[type=file]').setInputFiles(pngPath)
