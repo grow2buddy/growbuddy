@@ -138,9 +138,9 @@ describe('内置游戏端到端', () => {
       // 游戏打开期间，全局计时浮条必须隐藏，避免遮挡游戏
       expect(await page.locator('.timer-dock').count()).toBe(0)
 
-      // 退出需确认（时间不退还）；自动接受对话框
-      page.on('dialog', (dialog) => dialog.accept())
+      // 退出需确认（时间不退还）
       await page.locator('.game-exit').click()
+      await page.getByTestId('confirm-accept').click()
       await page.getByTestId('game-stage').waitFor({ state: 'detached', timeout: 10_000 })
 
       // 关闭游戏后，计时浮条应恢复显示，且游戏计时器仍在后台运行

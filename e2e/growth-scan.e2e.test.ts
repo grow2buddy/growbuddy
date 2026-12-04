@@ -23,15 +23,21 @@ async function openParentPanel(page: Page): Promise<void> {
   await page.getByTestId('parent-panel').waitFor({ state: 'visible', timeout: 15_000 })
 }
 
-async function toggleSettingRow(page: Page, text: RegExp, confirm = false): Promise<void> {
+async function toggleSettingRow(page: Page, text: RegExp, needsConfirm = false): Promise<void> {
   const input = page
     .locator('.settings-row', { hasText: text })
     .locator('input[type=checkbox]')
     .first()
   await input.waitFor({ state: 'visible', timeout: 10_000 })
   if (await input.isChecked()) return
-  if (confirm) page.once('dialog', (dialog) => void dialog.accept())
-  await input.check()
+  // 开关是受控组件：点击后先弹自定义确认框，确认后才真正切换，不能用 check() 校验状态
+  await input.click()
+  if (needsConfirm) {
+    const accept = page.getByTestId('confirm-accept')
+    await accept.waitFor({ state: 'visible', timeout: 5_000 })
+    await accept.click()
+    await page.getByTestId('confirm-dialog').waitFor({ state: 'detached', timeout: 5_000 })
+  }
 }
 
 /** 在家长中心打开「启用 AI」与「图片上送」，让拍照识别具备前置条件 */
