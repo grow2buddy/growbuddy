@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 
 export type TabKey = 'home' | 'works' | 'study' | 'ledger' | 'feed' | 'settings'
 
@@ -66,12 +66,19 @@ export default function TabBar({ tab, onChange }: TabBarProps) {
     TABS.findIndex((item) => item.key === tab)
   )
   return (
-    <nav className="tabbar" role="tablist" aria-label="主导航">
-      <span
-        className="tabbar-pill"
-        aria-hidden="true"
-        style={{ transform: `translateX(${index * 100}%)` }}
-      />
+    <nav
+      className="tabbar"
+      role="tablist"
+      aria-label="主导航"
+      // 胶囊宽度按标签数量折算，避免新增底部标签后高亮块与实际格子错位
+      style={
+        {
+          '--tab-count': String(TABS.length),
+          '--tab-index': String(index)
+        } as CSSProperties
+      }
+    >
+      <span className="tabbar-pill" aria-hidden="true" />
       {TABS.map((item) => (
         <button
           key={item.key}

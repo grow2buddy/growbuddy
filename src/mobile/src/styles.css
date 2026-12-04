@@ -2089,7 +2089,8 @@ img {
   top: 7px;
   bottom: 7px;
   left: 7px;
-  width: calc((100% - 14px) / 5);
+  width: calc((100% - 14px) / var(--tab-count, 6));
+  transform: translateX(calc(var(--tab-index, 0) * 100%));
   border-radius: 20px;
   background: linear-gradient(140deg, #fff3e0, #ffe2c3);
   box-shadow: 0 4px 14px rgba(223, 122, 46, 0.18);
@@ -2295,6 +2296,82 @@ img {
   color: var(--ink);
   font-size: 13px;
   font-weight: 700;
+}
+
+/* ------------------------- 电脑端计时同步到手机/平板 ---------------------- */
+
+.timer-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.timer-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, #fff9f0 0%, #fff2dd 100%);
+  border: 1px solid rgba(244, 162, 89, 0.24);
+  box-shadow: var(--shadow-sm);
+  animation: card-rise 0.4s var(--spring) both;
+}
+
+.timer-row.is-ended {
+  background: linear-gradient(135deg, #fff2ef 0%, #ffe3d9 100%);
+  border-color: rgba(240, 138, 106, 0.32);
+}
+
+.timer-emoji {
+  flex: none;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.timer-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.timer-copy strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timer-copy small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.timer-clock {
+  flex: none;
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--orange-deep);
+}
+
+.timer-row.is-ended .timer-clock {
+  font-size: 13px;
+  color: #d4653f;
+}
+
+@media (prefers-color-scheme: dark) {
+  .timer-row {
+    background: linear-gradient(135deg, #33281c 0%, #3d2c1b 100%);
+    border-color: rgba(244, 162, 89, 0.26);
+  }
+
+  .timer-row.is-ended {
+    background: linear-gradient(135deg, #3a2620 0%, #452a22 100%);
+  }
 }
 
 .settings-grant {

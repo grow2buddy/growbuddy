@@ -13,6 +13,7 @@ import {
 } from '../lib/overlay'
 import { useScreenTimeTarget } from '../lib/useScreenTime'
 import { mobileVersion } from '../lib/version'
+import { confirm } from '../lib/confirm'
 import {
   checkAppUpdate,
   downloadAppUpdate,
@@ -56,6 +57,11 @@ export default function SettingsScreen() {
     return off
   }, [refreshOverlay])
 
+  // 打开设置页就向服务端核对一次家庭名称，服务端改名后不用等下一次周期同步
+  useEffect(() => {
+    void syncEngine.refreshFamilyInfo(true)
+  }, [])
+
   if (!config) {
     return (
       <div className="screen">
@@ -64,8 +70,16 @@ export default function SettingsScreen() {
     )
   }
 
-  const unpair = () => {
-    if (!window.confirm('退出配对后需要重新输入配对码，手机上的缓存也会清空。确定吗？')) return
+  const unpair = async () => {
+    const ok = await confirm({
+      title: '退出与电脑的配对？',
+      message: '退出后需要重新输入配对码，手机上的缓存也会清空。',
+      confirmText: '退出配对',
+      cancelText: '留在配对',
+      tone: 'danger',
+      icon: '🔗'
+    })
+    if (!ok) return
     void syncEngine.unpair()
   }
 
