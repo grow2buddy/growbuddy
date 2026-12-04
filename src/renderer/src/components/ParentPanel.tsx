@@ -99,6 +99,7 @@ import { workImageSrc, prepareImage, persistChildPhoto, childPhotoSrc } from '..
 import { enhanceImage, framePortrait } from '../lib/imaging'
 import { formatRemaining, isTimerEnded, timerRemainingMs } from '../lib/timer'
 import { isDesktop } from '../lib/storage'
+import { confirm } from '../lib/confirm'
 import { isAndroid } from '../lib/native'
 import { BADGE_TEMPLATES, REWARD_TEMPLATES, type BadgeTemplate } from '../lib/seed'
 import { CHANGELOG } from '../lib/changelog'
@@ -1132,7 +1133,7 @@ export default function ParentPanel({
     setChildDraft(null)
   }
 
-  const tryDeleteChild = (child: Child) => {
+  const tryDeleteChild = async (child: Child) => {
     const checkins = data.checkins.filter((c) => c.childId === child.id).length
     const awards = data.awards.filter((a) => a.childId === child.id).length
     const redemptions = data.redemptions.filter((r) => r.childId === child.id).length
@@ -1142,9 +1143,13 @@ export default function ParentPanel({
         checkin.childId === child.id &&
         data.activities.find((activity) => activity.id === checkin.activityId)?.type === 'work'
     ).length
-    const confirmed = window.confirm(
-      `确定删除「${child.name}」的档案吗？\n将同时移除 ${checkins} 条打卡记录（含 ${worksCount} 个作品及截图文件）、${awards} 枚勋章、${redemptions} 条兑换记录、${adjustmentsCount} 条勋章调整记录，且不可恢复。`
-    )
+    const confirmed = await confirm({
+      title: `删除「${child.name}」的档案？`,
+      message: `将同时移除 ${checkins} 条打卡记录（含 ${worksCount} 个作品及截图文件）、${awards} 枚勋章、${redemptions} 条兑换记录、${adjustmentsCount} 条勋章调整记录。`,
+      detail: '删除后不可恢复，重要照片请先备份。',
+      confirmText: '删除档案',
+      tone: 'danger'
+    })
     if (confirmed) actions.deleteChild(child.id)
   }
 
@@ -1277,13 +1282,20 @@ export default function ParentPanel({
     setRuleDraft(null)
   }
 
-  const tryDeleteRule = (rule: BadgeRule) => {
+  const tryDeleteRule = async (rule: BadgeRule) => {
     const awarded = data.awards.some((a) => a.ruleId === rule.id)
     if (awarded) {
       actions.showToast('已经有宝贝获得这枚勋章了，可以先停用它')
       return
     }
-    if (window.confirm(`确定删除勋章「${rule.name}」吗？`)) {
+    const ok = await confirm({
+      title: `删除勋章「${rule.name}」？`,
+      message: '这枚勋章会从勋章墙移除，之后不再自动发放。',
+      confirmText: '删除勋章',
+      tone: 'danger',
+      icon: '🏅'
+    })
+    if (ok) {
       actions.deleteRule(rule.id)
     }
   }
@@ -1524,17 +1536,26 @@ export default function ParentPanel({
     setGoalDraft(null)
   }
 
-  const tryAbandonGoal = (goal: Goal) => {
-    const confirmed = window.confirm(
-      `确定放弃「${goal.name}」吗？\n放弃后不再出现在孩子的进行中目标里，进度记录会保留。`
-    )
+  const tryAbandonGoal = async (goal: Goal) => {
+    const confirmed = await confirm({
+      title: `放弃「${goal.name}」？`,
+      message: '放弃后不再出现在孩子的进行中目标里，进度记录会保留。',
+      confirmText: '放弃目标',
+      tone: 'warn',
+      icon: '🚩'
+    })
     if (confirmed) actions.abandonGoal(goal.id)
   }
 
-  const tryDeleteGoal = (goal: Goal) => {
-    const confirmed = window.confirm(
-      `确定删除目标「${goal.name}」吗？\n进度记录和它的专属勋章会一起删除，且不可恢复。`
-    )
+  const tryDeleteGoal = async (goal: Goal) => {
+    const confirmed = await confirm({
+      title: `删除目标「${goal.name}」？`,
+      message: '进度记录和它的专属勋章会一起删除。',
+      detail: '删除后不可恢复。',
+      confirmText: '删除目标',
+      tone: 'danger',
+      icon: '🎯'
+    })
     if (confirmed) actions.deleteGoal(goal.id)
   }
 
@@ -2390,13 +2411,16 @@ export default function ParentPanel({
                           type="button"
                           className="btn btn-ghost small"
                           data-testid={`checkin-action-${activity.id}`}
-                          onClick={() => {
+                          onClick={async () => {
                             const extra = record.images?.length ? '作品图片会一起清理。' : ''
-                            if (
-                              window.confirm(
-                                `确定撤销「${activity.name}」在 ${formatCN(date)} 的打卡吗？${extra}因此不再满足条件的勋章会同步收回。`
-                              )
-                            ) {
+                            const ok = await confirm({
+                              title: `撤销 ${formatCN(date)} 的打卡？`,
+                              message: `「${activity.name}」的这次打卡会被撤销。${extra}因此不再满足条件的勋章会同步收回。`,
+                              confirmText: '撤销打卡',
+                              tone: 'warn',
+                              icon: '↩️'
+                            })
+                            if (ok) {
                               actions.undoCheckin(record.id)
                             }
                           }}
@@ -2651,14 +2675,17 @@ export default function ParentPanel({
                               type="button"
                               className="btn btn-danger small"
                               aria-label={`删除账目：${entry.note}`}
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    `删除「${entry.note}」这笔账吗？${
-                                      entry.checkinId ? '对应的自动打卡也会同步撤销。' : ''
-                                    }`
-                                  )
-                                ) {
+                              onClick={async () => {
+                                const ok = await confirm({
+                                  title: `删除「${entry.note}」这笔账？`,
+                                  message: entry.checkinId
+                                    ? '对应的自动打卡也会同步撤销。'
+                                    : '这笔收支会从账本里移除。',
+                                  confirmText: '删除账目',
+                                  tone: 'danger',
+                                  icon: '🧾'
+                                })
+                                if (ok) {
                                   actions.undoLedgerEntry(entry.id)
                                 }
                               }}
@@ -2843,8 +2870,15 @@ export default function ParentPanel({
                     <button
                       type="button"
                       className="btn btn-danger small"
-                      onClick={() => {
-                        if (window.confirm(`删除「${activity.name}」？历史打卡记录会保留。`)) {
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: `删除打卡项目「${activity.name}」？`,
+                          message: '项目会从打卡列表里移除，历史打卡记录会保留。',
+                          confirmText: '删除项目',
+                          tone: 'warn',
+                          icon: '🗂️'
+                        })
+                        if (ok) {
                           actions.archiveActivity(activity.id)
                         }
                       }}
@@ -3223,8 +3257,15 @@ export default function ParentPanel({
                         <button
                           type="button"
                           className="btn btn-danger small"
-                          onClick={() => {
-                            if (window.confirm(`删除奖励「${reward.name}」？历史兑换记录会保留。`)) {
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: `删除奖励「${reward.name}」？`,
+                              message: '奖励会从商店下架，历史兑换记录会保留。',
+                              confirmText: '删除奖励',
+                              tone: 'warn',
+                              icon: '🎁'
+                            })
+                            if (ok) {
                               actions.archiveReward(reward.id)
                             }
                           }}
@@ -4379,8 +4420,16 @@ export default function ParentPanel({
                   <button
                     type="button"
                     className="btn btn-secondary small"
-                    onClick={() => {
-                      if (window.confirm('恢复示例数据会覆盖当前所有记录，确定吗？')) actions.resetDemo()
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: '恢复示例数据？',
+                        message: '当前的宝贝档案与打卡记录会被示例数据覆盖。',
+                        detail: '原有数据不会自动备份，请先导出备份。',
+                        confirmText: '恢复示例',
+                        tone: 'warn',
+                        icon: '🌱'
+                      })
+                      if (ok) actions.resetDemo()
                     }}
                   >
                     恢复示例
@@ -4388,8 +4437,16 @@ export default function ParentPanel({
                   <button
                     type="button"
                     className="btn btn-danger small"
-                    onClick={() => {
-                      if (window.confirm('确定清空所有孩子和打卡记录吗？此操作不可撤销。')) actions.clearAll()
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: '清空所有孩子和打卡记录？',
+                        message: '所有宝贝档案、打卡、勋章、账目和作品都会被删除。',
+                        detail: '此操作不可撤销。',
+                        confirmText: '全部清空',
+                        tone: 'danger',
+                        icon: '🧨'
+                      })
+                      if (ok) actions.clearAll()
                     }}
                   >
                     一键清空
@@ -5048,10 +5105,15 @@ export default function ParentPanel({
                               <button
                                 type="button"
                                 className="btn btn-ghost small"
-                                onClick={() => {
-                                  if (!window.confirm('断开后电视端需要重新连接才能使用，确定断开吗？')) {
-                                    return
-                                  }
+                                onClick={async () => {
+                                  const ok = await confirm({
+                                    title: '断开电视端连接？',
+                                    message: '断开后电视端需要重新连接才能继续使用。',
+                                    confirmText: '断开连接',
+                                    tone: 'warn',
+                                    icon: '📺'
+                                  })
+                                  if (!ok) return
                                   actions.updateTvClient({
                                     deviceId: '',
                                     deviceName: '',
@@ -5162,10 +5224,15 @@ export default function ParentPanel({
                       className="btn btn-danger small"
                       data-testid={`reset-epic-${pack.id}`}
                       disabled={!enrollment && records.length === 0 && medals === 0}
-                      onClick={() => {
-                        const ok = window.confirm(
-                          `重置《${pack.title}》？\n\n会清空 ${activeChild.name} 在这部史诗里的关卡进度、称号、诗人卡和亲子任务，并收回本史诗产出的 ${medals} 枚勋章；已经兑换的奖励不受影响。\n\n确定重置吗？`
-                        )
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: `重置《${pack.title}》？`,
+                          message: `会清空 ${activeChild.name} 在这部史诗里的关卡进度、称号、诗人卡和亲子任务，并收回本史诗产出的 ${medals} 枚勋章。`,
+                          detail: '已经兑换的奖励不受影响，重置后不可恢复。',
+                          confirmText: '重置进度',
+                          tone: 'danger',
+                          icon: '🧭'
+                        })
                         if (ok) actions.resetEpic(pack.id, activeChild.id)
                       }}
                     >

@@ -5,6 +5,7 @@ import { useApp } from '../store'
 import { formatCN, timeLabel } from '../lib/date'
 import { recordingSrc } from '../lib/recorder'
 import Modal from './Modal'
+import { confirm } from '../lib/confirm'
 
 export default function VideoGallery({ mode }: { mode: 'child' | 'parent' }) {
   const { data, activeChild, actions } = useApp()
@@ -21,8 +22,15 @@ export default function VideoGallery({ mode }: { mode: 'child' | 'parent' }) {
 
   const selected = selectedId ? recordings.find((item) => item.id === selectedId) ?? null : null
 
-  const remove = (recording: Recording) => {
-    if (!window.confirm('确定删除这段视频吗？视频文件也会一起清理，且不可恢复。')) return
+  const remove = async (recording: Recording) => {
+    const ok = await confirm({
+      title: '删除这段视频？',
+      message: '视频文件会一起清理。',
+      confirmText: '删除视频',
+      tone: 'danger',
+      icon: '🎬'
+    })
+    if (!ok) return
     actions.deleteRecording(recording.id)
     setSelectedId(null)
   }

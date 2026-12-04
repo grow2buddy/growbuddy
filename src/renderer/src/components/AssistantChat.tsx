@@ -5,6 +5,7 @@ import { aiAvailable } from '../lib/assistant/engine'
 import { sendAssistantChat, undoAssistantChatAction } from '../lib/assistant/chat'
 import { nowISO, uid } from '../lib/date'
 import { isDesktop } from '../lib/storage'
+import { confirm } from '../lib/confirm'
 
 interface AssistantChatProps {
   onOpenModels: () => void
@@ -135,8 +136,15 @@ export default function AssistantChat({
     actions.updateAssistantSettings({ chatMessages: next })
   }
 
-  const clearChat = (): void => {
-    if (!window.confirm('清空和小芽的全部对话记录？已创建的提醒、任务和记忆不会被删除。')) return
+  const clearChat = async (): Promise<void> => {
+    const ok = await confirm({
+      title: '清空和小芽的全部对话？',
+      message: '已创建的提醒、任务和记忆不会被删除。',
+      confirmText: '清空',
+      tone: 'danger',
+      icon: '🧹'
+    })
+    if (!ok) return
     actions.updateAssistantSettings({ chatMessages: [] })
   }
 

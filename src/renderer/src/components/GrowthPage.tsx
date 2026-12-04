@@ -21,6 +21,7 @@ import GrowthMeasurementModal from './GrowthMeasurementModal'
 import GrowthMomentModal from './GrowthMomentModal'
 import GrowthScanModal from './GrowthScanModal'
 import Modal from './Modal'
+import { confirm } from '../lib/confirm'
 
 const RECENT_LIMIT = 5
 
@@ -114,14 +115,27 @@ export default function GrowthPage() {
     : ''
   const detailNoteVisible = detailNote && detailNote !== detailTitle ? detailNote : ''
 
-  const deleteItem = (item: GrowthTimelineItem) => {
+  const deleteItem = async (item: GrowthTimelineItem) => {
     if (item.source === 'moment' && item.refId) {
-      if (!window.confirm('删除这条成长记录？照片也会一起清理。')) return
+      const ok = await confirm({
+        title: '删除这条成长记录？',
+        message: '记录里的照片会一起清理。',
+        confirmText: '删除',
+        tone: 'danger'
+      })
+      if (!ok) return
       actions.deleteGrowthMoment(item.refId)
       return
     }
     if (item.source === 'measurement' && item.refId) {
-      if (!window.confirm('删除这条身体数据？')) return
+      const ok = await confirm({
+        title: '删除这条身体数据？',
+        message: '删除后这条记录不会出现在成长曲线里。',
+        confirmText: '删除',
+        tone: 'danger',
+        icon: '📏'
+      })
+      if (!ok) return
       actions.deleteGrowthMeasurement(item.refId)
     }
   }
@@ -249,8 +263,15 @@ export default function GrowthPage() {
                     <button
                       type="button"
                       className="btn btn-ghost small"
-                      onClick={() => {
-                        if (window.confirm('删除这条身体数据？')) {
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: '删除这条身体数据？',
+                          message: '删除后这条记录不会出现在成长曲线里。',
+                          confirmText: '删除',
+                          tone: 'danger',
+                          icon: '📏'
+                        })
+                        if (ok) {
                           actions.deleteGrowthMeasurement(item.id)
                         }
                       }}
@@ -457,8 +478,15 @@ export default function GrowthPage() {
                     <button
                       type="button"
                       className="btn btn-ghost small"
-                      onClick={() => {
-                        if (window.confirm(`删除指标「${item.label}」及它的所有记录？`)) {
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: `删除指标「${item.label}」？`,
+                          message: '这个指标下的所有记录会一起删除。',
+                          confirmText: '删除指标',
+                          tone: 'danger',
+                          icon: '📐'
+                        })
+                        if (ok) {
                           actions.deleteGrowthMetric(item.id)
                         }
                       }}

@@ -5,6 +5,7 @@ import { formatRemaining, isTimerEnded, timerRemainingMs } from '../../lib/timer
 import { getGameMeta } from '../../lib/games/catalog'
 import type { GameController, GameRoundResult } from '../../lib/games/types'
 import { playEpicRetrySound, playEpicSuccessSound, playTimerEndSound } from '../../lib/sound'
+import { confirm } from '../../lib/confirm'
 import PhaserGame from './PhaserGame'
 
 interface Props {
@@ -92,9 +93,17 @@ export default function GamePlayModal({ redemptionId, onClose }: Props) {
     controller?.restart()
   }
 
-  const handleExit = () => {
+  const handleExit = async () => {
     if (mode === 'time' && running && !timeUp) {
-      if (!window.confirm('剩余游戏时间不会保留，确定退出吗？')) return
+      const ok = await confirm({
+        title: '现在退出游戏？',
+        message: '剩余的游戏时间不会保留，下次需要重新兑换。',
+        confirmText: '退出游戏',
+        cancelText: '再玩一会',
+        tone: 'warn',
+        icon: '⏳'
+      })
+      if (!ok) return
     }
     onClose()
   }

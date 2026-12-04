@@ -5,6 +5,7 @@ import { CATEGORIES } from '../lib/constants'
 import { formatCN, dateKey, todayKey } from '../lib/date'
 import { activeGoals, daysLeft, doneGoals, goalPercent, isGoalFull, nextMilestone } from '../lib/goals'
 import Modal from './Modal'
+import { confirm } from '../lib/confirm'
 
 const SOURCE_LABEL: Record<string, string> = {
   checkin: '打卡自动',
@@ -47,8 +48,15 @@ export default function GoalsPage() {
     setNote('')
   }
 
-  const tryComplete = (goal: Goal) => {
-    if (window.confirm(`把「${goal.name}」标记为完成吗？完成后会发专属勋章。`)) {
+  const tryComplete = async (goal: Goal) => {
+    const ok = await confirm({
+      title: `把「${goal.name}」标记为完成？`,
+      message: '完成后会发一枚专属勋章，并记录进成长档案。',
+      confirmText: '标记完成',
+      tone: 'success',
+      icon: '🏁'
+    })
+    if (ok) {
       actions.completeGoal(goal.id, 'child')
     }
   }

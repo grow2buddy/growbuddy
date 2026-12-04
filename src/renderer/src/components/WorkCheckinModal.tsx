@@ -6,6 +6,7 @@ import { prepareImage, persistWorkImage, workImageSrc, type PreparedImage } from
 import CameraCapture from './CameraCapture'
 import Modal from './Modal'
 import { requestRecording } from '../lib/recorder'
+import { confirm } from '../lib/confirm'
 
 const NOTE_LIMIT = 100
 const MAX_IMAGES = 3
@@ -123,8 +124,16 @@ export default function WorkCheckinModal({
     const saved: WorkImage[] = []
     try {
       const duplicate = await findDuplicate()
-      if (duplicate && !window.confirm(`这张作品和 ${duplicate.date} 的作品很像，仍要再提交一次吗？`)) {
-        return
+      if (duplicate) {
+        const again = await confirm({
+          title: '这张作品好像提交过了',
+          message: `它和 ${duplicate.date} 的作品很像，仍要再提交一次吗？`,
+          confirmText: '仍然提交',
+          cancelText: '换一张',
+          tone: 'warn',
+          icon: '🔍'
+        })
+        if (!again) return
       }
       setPhase('save')
       for (const preview of previews) {
