@@ -5,6 +5,7 @@ import type { Child } from '@shared/types'
 import { useApp } from '../store'
 import { formatCN, localDayKey, todayKey, weekdayShort } from '../lib/date'
 import { workImageSrc } from '../lib/image'
+import { confirm } from '../lib/confirm'
 import {
   homeworkDayStats,
   homeworkInPeriod,
@@ -38,6 +39,7 @@ import StudyHomeworkDetail from './StudyHomeworkDetail'
 import StudyScoreDetail from './StudyScoreDetail'
 import StudyScoreModal from './StudyScoreModal'
 import ScoreCardImportModal from './ScoreCardImportModal'
+import DailyQuote from './DailyQuote'
 
 type View = 'homework' | 'scores' | 'stats'
 type HomeworkMode = 'create' | 'edit' | 'complete' | 'review'
@@ -500,8 +502,15 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
     }
   }
 
-  const removeHomework = (item: StudyHomework) => {
-    if (!window.confirm(`删除「${item.title}」？相关图片也会一起清理。`)) return
+  const removeHomework = async (item: StudyHomework) => {
+    const ok = await confirm({
+      title: `删除「${item.title}」？`,
+      message: '这项作业的相关图片会一起清理。',
+      confirmText: '删除作业',
+      tone: 'danger',
+      icon: '📚'
+    })
+    if (!ok) return
     actions.deleteStudyHomework(item.id)
   }
 
@@ -512,8 +521,15 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
     setPeriodAnchor(date)
   }
 
-  const removeScore = (item: StudyScore) => {
-    if (!window.confirm(`删除「${item.examName} · ${item.subject}」的成绩？`)) return
+  const removeScore = async (item: StudyScore) => {
+    const ok = await confirm({
+      title: `删除「${item.examName} · ${item.subject}」的成绩？`,
+      message: '删除后这门成绩不再计入统计和曲线。',
+      confirmText: '删除成绩',
+      tone: 'danger',
+      icon: '📊'
+    })
+    if (!ok) return
     actions.deleteStudyScore(item.id)
   }
 
@@ -574,6 +590,8 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
           </button>
         </div>
       </header>
+
+      <DailyQuote childId={activeChild.id} slot={0} variant="study" />
 
       {needsProfile && (
         <div className="study-profile-tip">

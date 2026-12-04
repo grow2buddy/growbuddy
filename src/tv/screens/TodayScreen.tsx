@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { TvBoardChild, TvBoardFamily, TvBoardHighlight, TvBoardTimer, TvTrendDay } from '@shared/tv'
+import { todayKey } from '@shared/date'
+import { quoteSourceLine, surfaceQuote } from '@shared/quotes'
 import { fetchBoard } from '../api'
 import { ProgressRing } from '../components/ProgressRing'
 import { usePolling, useTick } from '../usePolling'
@@ -314,6 +316,8 @@ export function TodayScreen() {
     return !Number.isFinite(endsAt) || endsAt > tick
   })
   const extraChildren = Math.max(0, data.totalChildren - data.children.length)
+  // 电视大屏的今日一句，与投屏画面同一份顺序（family）
+  const quote = surfaceQuote('family', todayKey(), 'tv')
 
   return (
     <div className="screen today-screen">
@@ -361,6 +365,13 @@ export function TodayScreen() {
           </div>
         </div>
       )}
+      <div className="today-quote" aria-label="今日一句">
+        <span className="today-quote-mark" aria-hidden="true">
+          “
+        </span>
+        <span className="today-quote-text">{quote.text}</span>
+        <span className="today-quote-source">— {quoteSourceLine(quote)}</span>
+      </div>
       {timers.length > 0 ? (
         <div className="timer-bar">
           <div className="timer-bar-head">

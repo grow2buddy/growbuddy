@@ -4,15 +4,8 @@ import { currentStreak, getBadgeProgress } from '../lib/badges'
 import { clockText } from '../lib/display'
 import { formatFullCN, dateKey, startOfWeek, todayKey, weekDates, weekdayCN } from '../lib/date'
 import { activeGoals, goalPercent } from '../lib/goals'
+import { surfaceQuote, quoteSourceLine } from '@shared/quotes'
 import ChildAvatar from './ChildAvatar'
-
-const CHEERS = [
-  '你今天认真努力的样子，闪闪发光。',
-  '小小的坚持，正在悄悄变成大本领。',
-  '每一次打卡，都是给自己的一份礼物。',
-  '慢慢来，你一直在往前长大。',
-  '今天的你，比昨天更棒一点点。'
-]
 
 export default function DisplayBoard({ onExit }: { onExit: () => void }) {
   const { data, activeChild } = useApp()
@@ -135,6 +128,7 @@ export default function DisplayBoard({ onExit }: { onExit: () => void }) {
       dateKey(new Date(goal.completedAt)) === today
   )
   const multiChild = data.children.length > 1
+  const boardQuote = surfaceQuote(boardChild.id, today, 'board')
   const fadeStyle = { opacity: fadeOut ? 0 : 1, transition: 'opacity 200ms ease' }
 
   const cheer =
@@ -213,9 +207,14 @@ export default function DisplayBoard({ onExit }: { onExit: () => void }) {
         <section className="board-greet">
           <ChildAvatar child={boardChild} className="board-avatar" />
           <h1>
-            {boardChild.name}，{CHEERS[new Date(today).getDate() % CHEERS.length]}
+            {boardChild.name}，今天也在一点点长大
           </h1>
           <p className="board-cheer">{cheer}</p>
+
+          <blockquote className="board-quote">
+            <p className="board-quote-text">{boardQuote.text}</p>
+            <cite className="board-quote-source">— {quoteSourceLine(boardQuote)}</cite>
+          </blockquote>
 
           <div className="board-stats">
             <div className="board-stat">

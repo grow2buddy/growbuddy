@@ -125,6 +125,35 @@
   letter-spacing: 0.5px;
 }
 
+/* 大屏今日一句：名人名句/格言，和孩子电脑上的句子不同 */
+.board-quote {
+  margin-top: clamp(14px, 2.2vh, 26px);
+  padding: 14px 22px 14px 20px;
+  border-left: 3px solid rgba(255, 209, 102, 0.55);
+  border-radius: 0 18px 18px 0;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02));
+  /* 宽度跟着句子走：短句一行读完，长句最多两行，避免出现「人。」这种孤字成行 */
+  width: fit-content;
+  max-width: min(880px, 74vw);
+}
+
+.board-quote-text {
+  margin: 0;
+  font-family: 'Songti SC', 'Noto Serif SC', 'STSong', serif;
+  font-size: clamp(18px, 1.8vw, 32px);
+  line-height: 1.6;
+  letter-spacing: 1px;
+  color: #fff;
+}
+
+.board-quote-source {
+  display: block;
+  margin-top: 6px;
+  font-style: normal;
+  font-size: clamp(12px, 0.95vw, 17px);
+  color: rgba(255, 255, 255, 0.58);
+}
+
 .board-stats {
   display: flex;
   gap: clamp(20px, 3vw, 46px);

@@ -1,6 +1,8 @@
 /** 生成投屏到电视的今日打卡看板 HTML，由离屏窗口截图后以图片形式推送 */
 
 import type { TvTrendDay } from '../../shared/tv'
+import { dateKey } from '../../shared/date'
+import { quoteSourceLine, surfaceQuote } from '../../shared/quotes'
 
 export interface TvFrameItem {
   emoji: string
@@ -85,12 +87,6 @@ export interface TvFrameData {
 }
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
-const CHEERS = [
-  '每一份坚持，都值得被看见。',
-  '小小的坚持，正在悄悄变成大本领。',
-  '今天的你，比昨天更棒一点点。',
-  '慢慢来，你一直在往前长大。'
-]
 
 export function escapeHtml(value: string): string {
   return value
@@ -322,7 +318,8 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   const count = data.children.length
   const maxItems = count <= 1 ? 10 : 6
   const gridClass = count <= 1 ? 'count-1' : 'count-2'
-  const cheer = CHEERS[data.now.getDate() % CHEERS.length]
+  // 电视上的今日一句：用 family 单独一份顺序，避免和孩子电脑上看到的重句
+  const quote = surfaceQuote('family', dateKey(data.now), 'tv')
   const timers = data.timers ?? []
   const hasTimers = timers.length > 0
   const extraKids = Math.max(0, (data.totalChildren ?? count) - count)
@@ -617,11 +614,25 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   main.empty-state p { font-size: 22px; color: #a16207; }
   footer {
     position: absolute; left: 64px; right: 64px; bottom: 22px;
-    display: flex; align-items: center; justify-content: space-between;
+    display: flex; align-items: center; justify-content: space-between; gap: 30px;
     font-size: 18px; color: #92400e; z-index: 2;
   }
-  footer .cheer { letter-spacing: 1px; }
-  footer .updated { font-variant-numeric: tabular-nums; opacity: .85; }
+  footer .quote {
+    display: flex; align-items: baseline; gap: 10px; min-width: 0; flex: 1;
+  }
+  footer .quote-mark {
+    font-family: "Songti SC", "SimSun", serif; font-size: 40px; line-height: 1;
+    color: rgba(217, 119, 6, .65); flex: none;
+  }
+  footer .quote-text {
+    font-family: "Songti SC", "SimSun", serif; font-size: 30px; line-height: 1.35;
+    letter-spacing: 1.5px; color: #7c2d12; font-weight: 600;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  footer .quote-source {
+    flex: none; font-size: 17px; color: #a16207; opacity: .9;
+  }
+  footer .updated { font-variant-numeric: tabular-nums; opacity: .85; flex: none; }
 </style>
 </head>
 <body>
@@ -640,7 +651,11 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   ${body}
   ${hasTimers ? renderTimerBar(timers) : ''}
   <footer>
-    <span class="cheer">${cheer}</span>
+    <div class="quote">
+      <span class="quote-mark">“</span>
+      <span class="quote-text">${escapeHtml(quote.text)}</span>
+      <span class="quote-source">— ${escapeHtml(quoteSourceLine(quote))}</span>
+    </div>
     <span class="updated">${
       extraKids > 0 ? `另有 ${extraKids} 位宝贝 · ` : ''
     }数据已同步 · 宝贝快长大</span>

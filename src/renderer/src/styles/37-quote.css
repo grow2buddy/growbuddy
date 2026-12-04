@@ -1,0 +1,162 @@
+/* ============================================================
+   每日一句（名人名句 / 格言）
+   学习页顶部一张，打卡首页侧栏一张，共用同一套语义色。
+   ============================================================ */
+
+.daily-quote {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px 20px 16px 18px;
+  border-radius: 22px;
+  border: 1px solid #ece7f3;
+  background:
+    radial-gradient(120% 150% at 100% 0%, rgba(255, 201, 74, 0.16), transparent 58%),
+    radial-gradient(120% 160% at 0% 100%, rgba(63, 201, 174, 0.14), transparent 60%),
+    linear-gradient(135deg, #fffdf8, #f9fbf7);
+  box-shadow:
+    0 6px 0 rgba(59, 51, 85, 0.04),
+    0 18px 32px -28px rgba(59, 51, 85, 0.38);
+}
+
+.daily-quote-mark {
+  font-family: 'Songti SC', 'Noto Serif SC', 'STSong', serif;
+  font-size: 44px;
+  line-height: 1;
+  color: rgba(63, 201, 174, 0.5);
+  transform: translateY(-2px);
+}
+
+.daily-quote-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.daily-quote-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.daily-quote-swap {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px dashed rgba(59, 51, 85, 0.2);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    transform 0.18s ease;
+}
+
+.daily-quote-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--ink-faint);
+}
+
+.daily-quote-theme {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #2f9d86;
+  background: rgba(63, 201, 174, 0.14);
+  border: 1px solid rgba(63, 201, 174, 0.22);
+}
+
+.daily-quote-text {
+  margin: 0;
+  font-family: 'Songti SC', 'Noto Serif SC', 'STSong', serif;
+  font-size: 21px;
+  line-height: 1.7;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.daily-quote-source {
+  display: block;
+  align-self: flex-start;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.daily-quote-swap:hover {
+  background: #fff;
+  border-color: rgba(63, 201, 174, 0.5);
+  color: var(--ink);
+}
+
+.daily-quote-swap:active {
+  transform: scale(0.96);
+}
+
+.daily-quote-swap:focus-visible {
+  outline: 3px solid var(--sky);
+  outline-offset: 2px;
+}
+
+/* ---------- 打卡首页侧栏：竖向紧凑版 ---------- */
+.daily-quote--home {
+  padding: 14px 14px 12px;
+  border-radius: 18px;
+  gap: 8px;
+  background:
+    radial-gradient(130% 140% at 0% 0%, rgba(90, 169, 255, 0.12), transparent 62%),
+    linear-gradient(150deg, #fffdf8, #f8f7ff);
+}
+
+.daily-quote--home .daily-quote-mark {
+  display: none;
+}
+
+.daily-quote--home .daily-quote-text {
+  font-size: 15px;
+  line-height: 1.7;
+  letter-spacing: 0.4px;
+}
+
+.daily-quote--home .daily-quote-source {
+  align-self: flex-start;
+  font-size: 11px;
+}
+
+.daily-quote--home .daily-quote-swap {
+  padding: 4px 9px;
+  font-size: 11px;
+}
+
+/* ---------- 窄屏 ---------- */
+@media (max-width: 720px) {
+  .daily-quote {
+    padding: 14px 14px 14px 12px;
+    gap: 10px;
+  }
+
+  .daily-quote-mark {
+    font-size: 32px;
+  }
+
+  .daily-quote-text {
+    font-size: 17px;
+    line-height: 1.6;
+    letter-spacing: 0.3px;
+  }
+}

@@ -19,15 +19,8 @@ import LedgerEntryModal from './LedgerEntryModal'
 import WorkCheckinModal from './WorkCheckinModal'
 import AssistantKidCard from './AssistantKidCard'
 import ChildAvatar from './ChildAvatar'
+import DailyQuote from './DailyQuote'
 import { Icon } from './Icon'
-
-const CHEERS = [
-  '每一小步，都是长大的证明 🌱',
-  '坚持的样子最帅啦 ✨',
-  '今天也要开开心心地打卡哦 🎈',
-  '小小的坚持，会变成大大的本领 💪',
-  '慢慢来，你已经在变厉害了 🌈'
-]
 
 type TaskFilter = 'all' | 'todo' | 'done'
 
@@ -138,9 +131,6 @@ export default function KidHome({
     .filter((c) => c.childId === activeChild.id && activityMap.get(c.activityId)?.type === 'work')
     .sort((a, b) => (a.date === b.date ? (a.at < b.at ? 1 : -1) : a.date < b.date ? 1 : -1))
     .slice(0, 3)
-
-  const dayIndex = Math.floor(new Date(today).getTime() / 86400000)
-  const cheer = CHEERS[dayIndex % CHEERS.length]
 
   const allDone = totalCount > 0 && doneCount >= totalCount
   const remaining = Math.max(0, totalCount - doneCount)
@@ -575,11 +565,7 @@ export default function KidHome({
             </section>
           )}
 
-          <p className="cheer">
-            <span aria-hidden="true">🌈</span>
-            {cheer}
-            <span aria-hidden="true">🌈</span>
-          </p>
+          <DailyQuote childId={activeChild.id} slot={1} variant="home" className="home-quote" />
         </aside>
       </div>
 
