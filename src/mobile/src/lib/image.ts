@@ -1,4 +1,5 @@
 import { readBase64, deleteFile, fileUri, writeBase64 } from './storage'
+import { mediaMime, normalizeMediaName } from './mediaName'
 import { uid } from './format'
 import type { Transport } from './transport'
 
@@ -104,7 +105,7 @@ export async function localImageUrl(localPath: string): Promise<string | null> {
   }
   const base64 = await readBase64(name)
   if (!base64) return null
-  const url = URL.createObjectURL(base64ToBlob(base64, 'image/jpeg'))
+  const url = URL.createObjectURL(base64ToBlob(base64, mediaMime(name)))
   objectUrls.set(`local:${name}`, url)
   return url
 }
@@ -143,21 +144,25 @@ export async function loadMedia(
   name: string,
   variant: 'thumb' | 'full'
 ): Promise<string | null> {
-  const key = `${transport.kind}:${cacheName(name, variant)}`
+  // 兼容旧同步数据：path 可能带 works/ 前缀，而远端接口只认纯文件名
+  const mediaName = normalizeMediaName(name)
+  // 缓存只按文件名区分：同一张图无论从局域网还是云端取回，内容都一样，
+  // 换网络后仍应命中已有缓存，不能因为通道变了就重新下载。
+  const key = cacheName(mediaName, variant)
   const cached = objectUrls.get(key)
   if (cached) return cached
 
-  const stored = await readBase64(cacheName(name, variant))
+  const stored = await readBase64(cacheName(mediaName, variant))
   if (stored) {
-    const url = URL.createObjectURL(base64ToBlob(stored, 'image/jpeg'))
+    const url = URL.createObjectURL(base64ToBlob(stored, mediaMime(mediaName)))
     objectUrls.set(key, url)
     return url
   }
 
   try {
-    const blob = await transport.fetchMedia(name, variant)
+    const blob = await transport.fetchMedia(mediaName, variant)
     const base64 = await blobToBase64(blob)
-    await writeBase64(cacheName(name, variant), base64)
+    await writeBase64(cacheName(mediaName, variant), base64)
     const url = URL.createObjectURL(blob)
     objectUrls.set(key, url)
     return url

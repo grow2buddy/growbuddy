@@ -23,6 +23,7 @@ import { normalizeRecording } from '@shared/recordings'
 import { deviceEmoji, rewardCategoryOf } from './constants'
 import { todayKey } from './date'
 import { isAndroid } from './native'
+import { resolveStreakRepairSettings } from './streakRepair'
 import { normalizePenalty } from './penalties'
 import {
   DEFAULT_REWARDS,
@@ -1053,7 +1054,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
 
   const data: AppData = {
     ...input,
-    schemaVersion: 25,
+    schemaVersion: 26,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -1233,9 +1234,20 @@ export function normalizeData(input: AppData): AppData {  const version = input.
     settings: {
       parentPin: input.settings?.parentPin ?? DEFAULT_SETTINGS.parentPin,
       autoLaunch: input.settings?.autoLaunch ?? DEFAULT_SETTINGS.autoLaunch,
+      parent: {
+        ...DEFAULT_SETTINGS.parent,
+        ...(input.settings?.parent ?? {}),
+        idleMinutes: clampNumber(
+          input.settings?.parent?.idleMinutes,
+          0,
+          120,
+          DEFAULT_SETTINGS.parent.idleMinutes
+        )
+      },
       checkin: {
         ...DEFAULT_SETTINGS.checkin,
-        ...(input.settings?.checkin ?? {})
+        ...(input.settings?.checkin ?? {}),
+        repair: resolveStreakRepairSettings(input.settings?.checkin)
       },
       display: {
         ...DEFAULT_SETTINGS.display,

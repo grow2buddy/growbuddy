@@ -171,14 +171,17 @@ export function buildFrameChildren(data: AppData | null, limit = 2): TvFrameChil
   )
   const rows = data.children.map((child) => {
     const todays = data.checkins.filter(
-      (item) => item.childId === child.id && item.date === today
+      (item) => item.childId === child.id && item.date === today && !item.repair
     )
     const doneIds = new Set(todays.map((item) => item.activityId))
     const done = activities.filter((activity) => doneIds.has(activity.id)).length
     const total = activities.length
     const weekCount = data.checkins.filter(
       (item) =>
-        item.childId === child.id && item.date >= weekStart && item.date <= today
+        item.childId === child.id &&
+        item.date >= weekStart &&
+        item.date <= today &&
+        !item.repair
     ).length
     const lastCheckin = todays.reduce<Checkin | null>((latest, item) => {
       if (!latest) return item
@@ -190,7 +193,7 @@ export function buildFrameChildren(data: AppData | null, limit = 2): TvFrameChil
     }, null)
     const trendCounts = new Map<string, number>()
     for (const item of data.checkins) {
-      if (item.childId === child.id) {
+      if (item.childId === child.id && !item.repair) {
         trendCounts.set(item.date, (trendCounts.get(item.date) ?? 0) + 1)
       }
     }

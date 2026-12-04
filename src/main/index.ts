@@ -458,7 +458,9 @@ function registerMediaProtocol(): void {
   protocol.handle('app-media', async (request) => {
     try {
       const url = new URL(request.url)
-      const name = decodeURIComponent(url.pathname).replace(/^\/+/, '')
+      const name = decodeURIComponent(url.pathname)
+        .replace(/^\/+/, '')
+        .replace(/^works[\\/]/i, '')
       if (!name || name.includes('..') || name.includes('/') || name.includes('\\')) {
         return new Response('Not found', { status: 404 })
       }

@@ -100,6 +100,7 @@ import { enhanceImage, framePortrait } from '../lib/imaging'
 import { formatRemaining, isTimerEnded, timerRemainingMs } from '../lib/timer'
 import { isDesktop } from '../lib/storage'
 import { confirm } from '../lib/confirm'
+import { resolveStreakRepairSettings } from '../lib/streakRepair'
 import { isAndroid } from '../lib/native'
 import { BADGE_TEMPLATES, REWARD_TEMPLATES, type BadgeTemplate } from '../lib/seed'
 import { CHANGELOG } from '../lib/changelog'
@@ -222,10 +223,14 @@ const SETTINGS_SEARCH_INDEX: {
   keywords: string
 }[] = [
   { group: 'basic', key: 'pin', label: '家长 PIN', keywords: 'pin 密码 家长中心 进入 1234' },
+  { group: 'basic', key: 'parent-idle', label: '家长端自动退出', keywords: '家长 自动 退出 无操作 闲置 孩子端 防误入' },
   { group: 'basic', key: 'auto-launch', label: '开机自启', keywords: '自启 开机 启动 托盘 静默' },
   { group: 'basic', key: 'quit', label: '退出程序', keywords: '退出 关闭 程序 结束' },
   { group: 'checkin', key: 'checkin-enabled', label: '孩子端打卡时段', keywords: '打卡 时段 限制 时间 开放' },
   { group: 'checkin', key: 'checkin-start', label: '工作日开放时间', keywords: '工作日 打卡 开放 时间' },
+  { group: 'checkin', key: 'checkin-repair', label: '连续打卡补签', keywords: '连续 打卡 断了 补签 勋章 修复' },
+  { group: 'checkin', key: 'checkin-repair-medals', label: '补签每天消耗勋章', keywords: '补签 勋章 消耗 价格' },
+  { group: 'checkin', key: 'checkin-repair-days', label: '补签最多天数', keywords: '补签 天数 上限 缺口' },
   { group: 'checkin', key: 'redeem-enabled', label: '孩子端兑换时段', keywords: '兑换 时段 限制 奖励' },
   { group: 'checkin', key: 'redeem-window', label: '工作日兑换时间窗', keywords: '兑换 时间窗 工作日' },
   { group: 'display', key: 'display-enabled', label: '展示模式 / 成长看板', keywords: '看板 展示 大屏 自动' },
@@ -255,6 +260,8 @@ const SETTINGS_SEARCH_INDEX: {
 const SETTINGS_ANCHOR_FALLBACK: Record<string, string> = {
   'auto-launch': 'pin',
   'checkin-start': 'checkin-enabled',
+  'checkin-repair-medals': 'checkin-repair',
+  'checkin-repair-days': 'checkin-repair',
   'redeem-window': 'redeem-enabled',
   'display-start': 'display-enabled',
   'display-holiday': 'display-enabled',
@@ -609,8 +616,10 @@ export default function ParentPanel({
   const activities = data.activities.filter((a) => !a.archived)
   const isoToday = todayKey()
   const checkin = data.settings.checkin
+  const repairSettings = resolveStreakRepairSettings(checkin)
   const redeem = data.settings.redeem
   const display = data.settings.display
+  const parentIdleMinutes = data.settings.parent?.idleMinutes ?? 0
   const tvCast = data.settings.tvCast
   const timerSettings = data.settings.timer
   const tvCandidates = [...miAllDevices].sort(
@@ -1728,6 +1737,9 @@ export default function ParentPanel({
         </nav>
 
         <div className="sidebar-foot">
+          {parentIdleMinutes > 0 && (
+            <div className="sidebar-tip">家长端 {parentIdleMinutes} 分钟无操作会自动返回孩子端</div>
+          )}
           <div className="sidebar-tip">长按孩子端右上角「家长模式」可再次进入</div>
           <span className="sidebar-version">v{packageInfo.version}</span>
         </div>
@@ -3367,7 +3379,9 @@ export default function ParentPanel({
                           ? item.amount >= 0
                             ? '补卡自动退回'
                             : '漏打自动扣减'
-                          : '操作人：家长'}
+                          : item.by === 'child'
+                            ? '孩子用勋章补签'
+                            : '操作人：家长'}
                       </span>
                     </div>
                     <span className="adjust-child">{activeChild.avatar}</span>
@@ -3762,6 +3776,25 @@ export default function ParentPanel({
                 </div>
               </div>
 
+              <div className="settings-row" id="set-parent-idle">
+                <div>
+                  <strong>家长端自动退出</strong>
+                  <p>家长中心这么多分钟没人操作就自动回到孩子端，防止孩子单独留在家长面板；0 表示关闭</p>
+                </div>
+                <input
+                  type="number"
+                  className="num-input"
+                  min={0}
+                  max={120}
+                  value={data.settings.parent?.idleMinutes ?? 0}
+                  onChange={(e) =>
+                    actions.updateParentSettings({
+                      idleMinutes: Math.min(120, Math.max(0, Number(e.target.value) || 0))
+                    })
+                  }
+                />
+              </div>
+
               {isDesktop() && (
                 <div className="settings-row" id="set-auto-launch">
                   <div>
@@ -3813,6 +3846,77 @@ export default function ParentPanel({
                     onChange={(e) => actions.updateCheckin({ weekdayStart: e.target.value || '18:00' })}
                   />
                 </div>
+              )}
+
+              <div className="settings-row" id="set-checkin-repair">
+                <div>
+                  <strong>连续打卡补签</strong>
+                  <p>断了以后孩子可以花勋章补上；补签只修连续天数，不算真实打卡，也不影响周目标</p>
+                </div>
+                <button
+                  type="button"
+                  className={`switch ${repairSettings.enabled ? 'on' : ''}`}
+                  role="switch"
+                  aria-checked={repairSettings.enabled}
+                  onClick={() =>
+                    actions.updateCheckin({
+                      repair: { ...repairSettings, enabled: !repairSettings.enabled }
+                    })
+                  }
+                >
+                  <span />
+                </button>
+              </div>
+
+              {repairSettings.enabled && (
+                <>
+                  <div className="settings-row sub" id="set-checkin-repair-medals">
+                    <div>
+                      <strong>每天消耗勋章</strong>
+                      <p>补一天扣几枚勋章，1–20</p>
+                    </div>
+                    <input
+                      type="number"
+                      className="num-input"
+                      min={1}
+                      max={20}
+                      value={repairSettings.medals}
+                      onChange={(e) => {
+                        const value = Number(e.target.value)
+                        if (!Number.isFinite(value)) return
+                        actions.updateCheckin({
+                          repair: {
+                            ...repairSettings,
+                            medals: Math.min(20, Math.max(1, Math.round(value)))
+                          }
+                        })
+                      }}
+                    />
+                  </div>
+                  <div className="settings-row sub" id="set-checkin-repair-days">
+                    <div>
+                      <strong>一次最多补几天</strong>
+                      <p>缺口超过这个天数就不让补了，1–7</p>
+                    </div>
+                    <input
+                      type="number"
+                      className="num-input"
+                      min={1}
+                      max={7}
+                      value={repairSettings.maxDays}
+                      onChange={(e) => {
+                        const value = Number(e.target.value)
+                        if (!Number.isFinite(value)) return
+                        actions.updateCheckin({
+                          repair: {
+                            ...repairSettings,
+                            maxDays: Math.min(7, Math.max(1, Math.round(value)))
+                          }
+                        })
+                      }}
+                    />
+                  </div>
+                </>
               )}
 
               <div className="settings-row" id="set-redeem-enabled">

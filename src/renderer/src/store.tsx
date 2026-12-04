@@ -25,6 +25,7 @@ import type {
   MemoryItem,
   MemoryKind,
   MiSettings,
+  ParentSettings,
   RedeemSettings,
   Redemption,
   Recording,
@@ -75,6 +76,11 @@ import {
   type AllowanceGrant
 } from './lib/allowance'
 import { nowISO, todayKey, uid } from './lib/date'
+import {
+  applyStreakRepair,
+  planStreakRepair,
+  resolveStreakRepairSettings
+} from './lib/streakRepair'
 import { findLedgerTriggerActivity, formatMoneyCN } from './lib/ledger'
 import { goalCoversDate, pushGoalProgress } from './lib/goals'
 import { clampGameMinutes, clampGamePlays, getGameMeta } from './lib/games/catalog'
@@ -282,6 +288,8 @@ function allowanceGrantMessage(grants: AllowanceGrant[], children: Child[]): str
 
 interface Actions {
   checkin: (activityId: string, date?: string, by?: 'child' | 'parent') => void
+  /** 用勋章把断掉的连续打卡接回来；成功返回 true，失败会自己 toast */
+  repairStreak: () => boolean
   checkinWork: (input: {
     activityId: string
     note: string
@@ -382,6 +390,7 @@ interface Actions {
   carePet: (petId: string, action: CareAction) => void
   adjustMedals: (input: { amount: number; reason: string }) => boolean
   updateSettings: (patch: Partial<Settings>) => void
+  updateParentSettings: (patch: Partial<ParentSettings>) => void
   updateCheckin: (patch: Partial<CheckinSettings>) => void
   updateRedeemSettings: (patch: Partial<RedeemSettings>) => void
   updateDisplay: (patch: Partial<DisplaySettings>) => void
@@ -1244,6 +1253,44 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [commit, childActivityBlocked]
   )
+
+  const repairStreak = useCallback(() => {
+    const current = dataRef.current
+    const childId = current?.activeChildId
+    if (!current || !childId) return false
+    if (childActivityBlocked(current.settings)) return false
+    const settings = resolveStreakRepairSettings(current.settings.checkin)
+    if (!settings.enabled) {
+      setToast('家长还没有开启勋章补签')
+      return false
+    }
+    const plan = planStreakRepair(current, childId, todayKey(), settings)
+    if (!plan) {
+      setToast('现在没有可以补签的断点')
+      return false
+    }
+    const { balance } = balanceOf(current, childId)
+    if (balance < plan.totalMedals) {
+      setToast(`勋章不够啦，补签需要 ${plan.totalMedals} 枚，现在只有 ${balance} 枚`)
+      return false
+    }
+
+    const repaired = applyStreakRepair(current, childId, plan)
+    const synced = syncAwards(repaired)
+    commit(synced.data)
+    const badgeRules = uniqueAwardRules(
+      synced.newAwards.filter((award) => award.childId === childId),
+      current.rules
+    )
+    setToast(
+      badgeRules.length > 0
+        ? `补签成功，连续打卡回来了！还获得新勋章：${badgeRules.map((rule) => rule.name).join('、')}`
+        : plan.checkedToday
+          ? `补签成功，连续打卡回到 ${plan.restoredStreak} 天`
+          : `补签成功，连续打卡接上了！今天再打一个卡，就能到 ${plan.restoredStreak + 1} 天`
+    )
+    return true
+  }, [commit, childActivityBlocked])
 
   const checkinWork = useCallback(
     (input: {
@@ -2848,6 +2895,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     commit({ ...current, settings: { ...current.settings, ...patch } })
   }, [commit])
 
+  const updateParentSettings = useCallback(
+    (patch: Partial<ParentSettings>) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        settings: { ...current.settings, parent: { ...current.settings.parent, ...patch } }
+      })
+    },
+    [commit]
+  )
+
   const updateCheckin = useCallback(
     (patch: Partial<CheckinSettings>) => {
       const current = dataRef.current
@@ -3294,6 +3353,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const actions = useMemo(
     () => ({
       checkin,
+      repairStreak,
       checkinWork,
       deleteWorkCheckin,
       addRecording,
@@ -3337,6 +3397,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       carePet,
       adjustMedals,
       updateSettings,
+      updateParentSettings,
       updateCheckin,
       updateRedeemSettings,
       updateDisplay,
@@ -3385,6 +3446,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     [
       checkin,
+      repairStreak,
       checkinWork,
       deleteWorkCheckin,
       addRecording,
@@ -3428,6 +3490,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       carePet,
       adjustMedals,
       updateSettings,
+      updateParentSettings,
       updateCheckin,
       updateRedeemSettings,
       updateDisplay,

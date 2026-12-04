@@ -298,7 +298,7 @@ export function buildGrowthTimeline(data: AppData, childId: string): GrowthTimel
   }
 
   const checkinDates = data.checkins
-    .filter((checkin) => checkin.childId === childId)
+    .filter((checkin) => checkin.childId === childId && !checkin.repair)
     .map((checkin) => checkin.date)
   for (const milestone of buildCheckinMilestones(checkinDates)) {
     items.push({

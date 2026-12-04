@@ -152,6 +152,7 @@ function makeData(overrides: Partial<AppData> = {}): AppData {
     settings: {
       parentPin: '1234',
       autoLaunch: false,
+      parent: { idleMinutes: 0 },
       checkin: { enabled: false, weekdayStart: '18:00' },
       epic: { showPinyin: true, speakRate: 0.9 },
       display: {

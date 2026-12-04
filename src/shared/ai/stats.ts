@@ -70,7 +70,9 @@ export function buildDigestComparison(
   const currentStart = addDays(today, -(days - 1))
   const previousEnd = addDays(currentStart, -1)
   const previousStart = addDays(previousEnd, -(days - 1))
-  const childCheckins = data.checkins.filter((checkin) => checkin.childId === childId)
+  const childCheckins = data.checkins.filter(
+    (checkin) => checkin.childId === childId && checkin.repair !== true
+  )
   const current = childCheckins.filter(
     (checkin) => checkin.date >= currentStart && checkin.date <= today
   )
@@ -124,7 +126,9 @@ export function collectDigestMetrics(
     createdAt: new Date().toISOString()
   }
   const startDate = addDays(today, -(days - 1))
-  const childCheckins = data.checkins.filter((checkin) => checkin.childId === childId)
+  const childCheckins = data.checkins.filter(
+    (checkin) => checkin.childId === childId && checkin.repair !== true
+  )
   const windowCheckins = childCheckins.filter(
     (checkin) => checkin.date >= startDate && checkin.date <= today
   )
@@ -195,7 +199,9 @@ export function projectHealth(
   today: string
 ): HealthCandidate[] {
   const candidates: HealthCandidate[] = []
-  const childCheckins = data.checkins.filter((checkin) => checkin.childId === childId)
+  const childCheckins = data.checkins.filter(
+    (checkin) => checkin.childId === childId && checkin.repair !== true
+  )
   const previousWeekStart = addDays(startOfWeekKey(today), -7)
   const thisWeekStart = startOfWeekKey(today)
   const nextWeekStart = addDays(thisWeekStart, 7)

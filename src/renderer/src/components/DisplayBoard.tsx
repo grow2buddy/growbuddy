@@ -310,7 +310,9 @@ export default function DisplayBoard({ onExit }: { onExit: () => void }) {
             <span className="board-week-label">本周</span>
             <div className="board-week-days">
               {days.map((day, index) => {
-                const touched = data.checkins.some((c) => c.childId === boardChild.id && c.date === day)
+                const touched = data.checkins.some(
+                  (c) => c.childId === boardChild.id && c.date === day && !c.repair
+                )
                 return (
                   <span key={day} className={touched ? 'touched' : ''}>
                     <em>{weekLabel[index]}</em>

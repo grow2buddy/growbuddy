@@ -90,8 +90,10 @@ export default function MobileDevicePreview() {
       .map((c) => ({
         id: c.id,
         at: c.at,
-        emoji: activityById.get(c.activityId)?.emoji ?? '✅',
-        text: `${activityById.get(c.activityId)?.name ?? '打卡'}${c.note ? ` · ${c.note}` : ''}`
+        emoji: c.repair ? '🩹' : activityById.get(c.activityId)?.emoji ?? '✅',
+        text: c.repair
+          ? `补签 · 连续打卡${c.note ? ` · ${c.note}` : ''}`
+          : `${activityById.get(c.activityId)?.name ?? '打卡'}${c.note ? ` · ${c.note}` : ''}`
       }))
     const ledgerItems: { id: string; at: string; emoji: string; text: string }[] = (
       data.ledger ?? []

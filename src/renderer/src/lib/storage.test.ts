@@ -128,7 +128,7 @@ describe('normalizeData - 记账本', () => {
     expect(expense?.ledgerTrigger).toBe('expense')
     expect(normalized.rules.some((rule) => rule.type === 'ledgerCount')).toBe(true)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerStreak')).toBe(true)
-    expect(normalized.schemaVersion).toBe(25)
+    expect(normalized.schemaVersion).toBe(26)
     expect(normalized.ledger).toEqual([])
   })
 
@@ -432,7 +432,11 @@ describe('normalizeData - 孩子端打卡时段', () => {
     const normalized = normalizeData(
       baseData({ settings: legacySettings as AppData['settings'] })
     )
-    expect(normalized.settings.checkin).toEqual({ enabled: true, weekdayStart: '18:00' })
+    expect(normalized.settings.checkin).toEqual({
+      enabled: true,
+      weekdayStart: '18:00',
+      repair: { enabled: true, medals: 3, maxDays: 3 }
+    })
   })
 
   it('保留家长已有的开关与开放时间', () => {
@@ -444,7 +448,31 @@ describe('normalizeData - 孩子端打卡时段', () => {
         }
       })
     )
-    expect(normalized.settings.checkin).toEqual({ enabled: false, weekdayStart: '20:00' })
+    expect(normalized.settings.checkin).toEqual({
+      enabled: false,
+      weekdayStart: '20:00',
+      repair: { enabled: true, medals: 3, maxDays: 3 }
+    })
+  })
+
+  it('保留家长改过的补签配置，并把异常数字夹回合理范围', () => {
+    const normalized = normalizeData(
+      baseData({
+        settings: {
+          ...DEFAULT_SETTINGS,
+          checkin: {
+            enabled: true,
+            weekdayStart: '19:00',
+            repair: { enabled: false, medals: 0, maxDays: 99 }
+          }
+        }
+      })
+    )
+    expect(normalized.settings.checkin.repair).toEqual({
+      enabled: false,
+      medals: 1,
+      maxDays: 7
+    })
   })
 })
 
@@ -502,7 +530,7 @@ describe('normalizeData - v25 智能硬件', () => {
     const legacySettings = { ...DEFAULT_SETTINGS } as Partial<AppData['settings']>
     delete legacySettings.hardware
     const normalized = normalizeData(baseData({ settings: legacySettings as AppData['settings'] }))
-    expect(normalized.schemaVersion).toBe(25)
+    expect(normalized.schemaVersion).toBe(26)
     expect(normalized.settings.hardware?.bridgeEnabled).toBe(false)
     expect(normalized.settings.hardware?.port).toBe(8787)
     expect(normalized.settings.hardware?.ai.dailyLimit).toBe(20)

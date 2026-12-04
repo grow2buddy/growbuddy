@@ -78,6 +78,41 @@
   color: #d95b38;
 }
 
+.hero-repair {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 14px;
+  border: 1.5px dashed rgba(217, 91, 56, 0.45);
+  border-radius: 999px;
+  background: rgba(255, 248, 242, 0.96);
+  color: #b34a2b;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.hero-repair:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(217, 91, 56, 0.18);
+}
+
+.hero-repair-ico {
+  font-size: 15px;
+}
+
+.hero-repair-cost {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff;
+  color: #8a6a3a;
+  font-size: 12px;
+}
+
 .ring-wrap {
   position: relative;
   width: 164px;
