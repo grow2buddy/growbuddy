@@ -111,7 +111,12 @@ function createRestTransport(options: RestOptions): Transport {
     label: options.label,
 
     async manifest() {
-      const response = await request(`${base}${options.paths.manifest}`, { headers: authHeaders }, 10_000)
+      const response = await request(
+        `${base}${options.paths.manifest}`,
+        // 计时等分区随时可能变化，禁用系统/WebView 的 HTTP 缓存，保证每次都拿到最新 manifest
+        { headers: authHeaders, cache: 'no-store' },
+        10_000
+      )
       const data = (await response.json()) as { manifest?: SyncManifest }
       if (!data.manifest) throw new TransportError('电脑端返回的数据不完整')
       return data.manifest
@@ -122,7 +127,7 @@ function createRestTransport(options: RestOptions): Transport {
       if (etag) headers['if-none-match'] = etag
       const response = await request(
         `${base}${options.paths.part(encodeURIComponent(name))}`,
-        { headers },
+        { headers, cache: 'no-store' },
         12_000
       )
       if (response.status === 304) {

@@ -31,6 +31,9 @@ import { loadMobileVersion, mobileVersion } from './version'
 
 export type ChannelState = 'lan' | 'cloud' | 'offline' | 'none'
 
+/** 家庭名称等概况信息的刷新间隔：5 分钟，打开设置页时会强制刷新 */
+const FAMILY_INFO_TTL_MS = 5 * 60 * 1000
+
 export interface MobileState {
   ready: boolean
   config: MobileConfig | null
@@ -112,6 +115,9 @@ export class SyncEngine {
   private retryDelay = 5000
   private lanBlockedUntil = 0
   private interval: ReturnType<typeof setInterval> | null = null
+  /** 家庭概况（名称等）最近一次向服务端刷新的时间，避免每次同步都多打一次请求 */
+  private familyInfoAt = 0
+  private familyInfoBusy = false
 
   getSnapshot = (): MobileState => this.state
 
@@ -236,6 +242,7 @@ export class SyncEngine {
       }
       this.config = config
       await saveConfig(config)
+      this.familyInfoAt = Date.now()
       this.setState({ config, channel: 'cloud', channelLabel: '云端同步', error: null })
       await this.pullInitial()
       void this.sync()
@@ -440,6 +447,8 @@ export class SyncEngine {
 
   async sync(): Promise<void> {
     if (!this.config?.deviceToken || this.syncing) return
+    // 家庭名称这类服务端信息不在同步分区里，单独刷新；失败不影响正常同步
+    void this.refreshFamilyInfo()
     this.syncing = true
     this.setState({ syncing: true, error: null })
     try {
@@ -493,6 +502,55 @@ export class SyncEngine {
     } finally {
       this.syncing = false
       this.setState({ syncing: false })
+    }
+  }
+
+  /**
+   * 刷新服务端维护的家庭信息（家庭名称）。
+   * 配对时的名称会一直留在本地配置里，服务端改名后（后台/另一端注册）必须主动拉一次才会更新。
+   */
+  async refreshFamilyInfo(force = false): Promise<void> {
+    const config = this.config
+    if (!config?.deviceToken) return
+    const now = Date.now()
+    if (!force && (this.familyInfoBusy || now - this.familyInfoAt < FAMILY_INFO_TTL_MS)) return
+    this.familyInfoAt = now
+    this.familyInfoBusy = true
+    try {
+      const response = await fetchWithTimeout(
+        `${normalizeServerUrl(config.serverUrl)}/v1/family/info`,
+        {
+          headers: {
+            authorization: `Bearer ${config.deviceToken}`,
+            'x-client-version': mobileVersion(),
+            'x-client-platform': platformLabel()
+          }
+        },
+        10_000
+      )
+      if (!response.ok) return
+      const data = (await response.json().catch(() => ({}))) as {
+        ok?: boolean
+        familyId?: string
+        familyName?: string
+        deviceName?: string
+      }
+      if (!data.ok) return
+      const familyName = typeof data.familyName === 'string' ? data.familyName.trim() : ''
+      const deviceName = typeof data.deviceName === 'string' ? data.deviceName.trim() : ''
+      const current = this.config
+      if (!current || current !== config) return
+      const patch: Partial<MobileConfig> = {}
+      if (familyName && familyName !== current.familyName) patch.familyName = familyName
+      if (deviceName && deviceName !== current.deviceName) patch.deviceName = deviceName
+      if (!Object.keys(patch).length) return
+      Object.assign(current, patch)
+      await saveConfig(current)
+      this.setState({ config: { ...current } })
+    } catch {
+      // 服务端不可达或旧版服务端没有这个接口时静默跳过，下次同步再试
+    } finally {
+      this.familyInfoBusy = false
     }
   }
 

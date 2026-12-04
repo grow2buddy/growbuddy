@@ -6,6 +6,7 @@ import ConnectionBadge from '../components/ConnectionBadge'
 import EmptyState from '../components/EmptyState'
 import ProgressRing from '../components/ProgressRing'
 import ScreenTimeBanner from '../components/ScreenTimeBanner'
+import DesktopTimers from '../components/DesktopTimers'
 import { useMobileStore, syncEngine } from '../lib/store'
 import { celebrateFeedback, tapFeedback } from '../lib/native'
 import { dayLabel, formatMoney, formatTime, todayKey } from '../lib/format'
@@ -143,6 +144,7 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
       />
 
       <ScreenTimeBanner />
+      <DesktopTimers />
 
       <section className="today-card card">
         <ProgressRing value={ratio} size={116} stroke={11}>
