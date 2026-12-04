@@ -19,6 +19,7 @@ import {
   weekCount
 } from '../lib/ledger'
 import LedgerEntryModal from './LedgerEntryModal'
+import { confirm } from '../lib/confirm'
 
 type Filter = 'all' | LedgerDirection
 
@@ -61,12 +62,15 @@ export default function LedgerPage() {
     .filter((item) => item.rule.type === 'ledgerCount' && item.rule.repeat)
     .slice(0, 2)
 
-  const removeEntry = (id: string, note: string) => {
-    if (
-      window.confirm(
-        `撤销「${note}」这笔账吗？如果它是自动打卡生成的，会同步撤销当天打卡并回退相关勋章。`
-      )
-    ) {
+  const removeEntry = async (id: string, note: string) => {
+    const ok = await confirm({
+      title: `撤销「${note}」这笔账？`,
+      message: '如果它是自动打卡生成的，会同步撤销当天打卡并回退相关勋章。',
+      confirmText: '撤销账目',
+      tone: 'danger',
+      icon: '🧾'
+    })
+    if (ok) {
       actions.undoLedgerEntry(id)
     }
   }

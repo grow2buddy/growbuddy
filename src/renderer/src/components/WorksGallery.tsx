@@ -8,6 +8,7 @@ import { requestWorkReview } from '../lib/assistant/review'
 import { aiAvailable } from '../lib/assistant/engine'
 import Modal from './Modal'
 import VideoGallery from './VideoGallery'
+import { confirm } from '../lib/confirm'
 
 type Filter = WorkGroup | 'all'
 
@@ -113,8 +114,15 @@ export default function WorksGallery({
     if (data.settings.assistant.autoWorkReview && aiAvailable(data)) void runReview(work)
   }
 
-  const remove = (work: Checkin) => {
-    if (window.confirm('确定删除这个作品吗？对应的图片文件也会一起清理，且不可恢复。')) {
+  const remove = async (work: Checkin) => {
+    const ok = await confirm({
+      title: '删除这个作品？',
+      message: '作品照片会一起清理，删除后不可恢复。',
+      confirmText: '删除作品',
+      tone: 'danger',
+      icon: '🖼️'
+    })
+    if (ok) {
       actions.deleteWorkCheckin(work.id)
       closeDetail()
     }

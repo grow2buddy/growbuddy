@@ -1,0 +1,239 @@
+/* ============================================================
+   统一确认框（手机端）
+   与桌面端共用结构，按手机端的设计语言调整质感
+   ============================================================ */
+
+.confirm-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.confirm-layer[data-tone='default'] {
+  --tone: #f08a6a;
+  --tone-deep: #c4643f;
+  --tone-ink: #a65236;
+  --tone-glow: rgba(240, 138, 106, 0.35);
+}
+
+.confirm-layer[data-tone='warn'] {
+  --tone: #e29a2b;
+  --tone-deep: #b47814;
+  --tone-ink: #8c5c05;
+  --tone-glow: rgba(226, 154, 43, 0.35);
+}
+
+.confirm-layer[data-tone='danger'] {
+  --tone: #e4584a;
+  --tone-deep: #b53a2c;
+  --tone-ink: #a83a2d;
+  --tone-glow: rgba(228, 88, 74, 0.35);
+}
+
+.confirm-layer[data-tone='success'] {
+  --tone: #4aa87a;
+  --tone-deep: #2f7d55;
+  --tone-ink: #2b7350;
+  --tone-glow: rgba(74, 168, 122, 0.32);
+}
+
+.confirm-backdrop {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 62% at 50% 0%, color-mix(in srgb, var(--tone) 11%, transparent), transparent 58%),
+    rgba(26, 19, 15, 0.6);
+  backdrop-filter: blur(8px);
+  animation: confirmFade 0.2s ease both;
+}
+
+.confirm-card {
+  position: relative;
+  z-index: 1;
+  width: min(336px, calc(100vw - 40px));
+  padding: 28px 0 0;
+  border-radius: 26px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+  overflow: hidden;
+  animation: confirmPop 0.26s var(--spring) both;
+}
+
+.confirm-glow {
+  position: absolute;
+  top: -120px;
+  left: 50%;
+  width: 320px;
+  height: 240px;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--tone) 24%, var(--card)), transparent 76%);
+  pointer-events: none;
+}
+
+.confirm-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', var(--font);
+  font-size: 26px;
+  line-height: 1;
+  background: radial-gradient(circle at 50% 32%, var(--card) 0%, color-mix(in srgb, var(--tone) 18%, var(--card)) 80%);
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--card) 90%, #fff),
+    0 0 0 1.5px color-mix(in srgb, var(--tone) 40%, var(--card)),
+    0 10px 22px -14px var(--tone-glow);
+  animation: confirmIconIn 0.4s var(--spring) both 0.04s;
+}
+
+.confirm-title {
+  position: relative;
+  margin: 0;
+  padding: 0 22px;
+  font-family: var(--font);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.confirm-message {
+  position: relative;
+  margin: 7px auto 0;
+  padding: 0 24px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--ink-soft);
+  white-space: pre-line;
+}
+
+.confirm-detail {
+  position: relative;
+  margin: 12px 22px 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--tone) 32%, var(--line));
+  background: color-mix(in srgb, var(--tone) 8%, var(--card));
+  color: var(--tone-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+  text-align: left;
+  white-space: pre-line;
+}
+
+.confirm-actions {
+  position: relative;
+  display: flex;
+  gap: 9px;
+  margin-top: 20px;
+  padding: 14px 22px 18px;
+  border-top: 1px dashed var(--line);
+}
+
+.confirm-btn {
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 14px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  transition:
+    transform 0.14s var(--spring),
+    box-shadow 0.14s ease,
+    background 0.2s ease;
+}
+
+.confirm-btn.ghost {
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+}
+
+.confirm-btn.ghost:active {
+  transform: scale(0.97);
+}
+
+.confirm-btn.primary {
+  color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 72%, #fff), var(--tone));
+  box-shadow:
+    0 3px 0 var(--tone-deep),
+    0 10px 20px -12px var(--tone-glow);
+}
+
+.confirm-btn.primary:active {
+  transform: translateY(2px) scale(0.99);
+  box-shadow: 0 1px 0 var(--tone-deep);
+}
+
+.confirm-layer.leaving .confirm-card {
+  animation: confirmOut 0.16s ease forwards;
+}
+
+.confirm-layer.leaving .confirm-backdrop {
+  animation: confirmFadeOut 0.16s ease forwards;
+}
+
+@keyframes confirmFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes confirmFadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes confirmPop {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes confirmOut {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+@keyframes confirmIconIn {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-8deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confirm-backdrop,
+  .confirm-card,
+  .confirm-icon {
+    animation: none !important;
+  }
+}

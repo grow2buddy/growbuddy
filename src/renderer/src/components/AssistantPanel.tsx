@@ -24,6 +24,7 @@ import { AI_PROVIDER_PRESETS, findProviderPreset } from '@shared/ai/providers'
 import { taskScheduleLabel, taskStepsForDate } from '@shared/ai/task'
 import { addDays } from '@shared/ai/time'
 import { isDesktop } from '../lib/storage'
+import { confirm } from '../lib/confirm'
 import { todayKey, uid } from '../lib/date'
 import { enhanceImage } from '../lib/imaging'
 import { prepareImage } from '../lib/image'
@@ -553,7 +554,13 @@ export default function AssistantPanel() {
 
   const removeProvider = async (id: string): Promise<void> => {
     if (!window.babyAPI?.aiDeleteProvider) return
-    if (!window.confirm('删除这个模型配置？已加密的 API Key 也会一并移除。')) return
+    const ok = await confirm({
+      title: '删除这个模型配置？',
+      message: '已加密保存的 API Key 会一并移除。',
+      confirmText: '删除配置',
+      tone: 'danger'
+    })
+    if (!ok) return
     await window.babyAPI.aiDeleteProvider(id)
     if (ai.activeProviderId === id) actions.updateAiSettings({ activeProviderId: '' })
     await refreshProviders()
@@ -695,7 +702,13 @@ export default function AssistantPanel() {
   const removeCamera = async (id: string): Promise<void> => {
     const api = window.babyAPI
     if (!api?.cameraDeleteDevice) return
-    if (!window.confirm('删除这个摄像头配置？已加密的密码也会一并移除。')) return
+    const ok = await confirm({
+      title: '删除这个摄像头配置？',
+      message: '已加密保存的密码会一并移除。',
+      confirmText: '删除配置',
+      tone: 'danger'
+    })
+    if (!ok) return
     await api.cameraDeleteDevice(id)
     await refreshCameras()
     if (deviceId === id) selectDevice('')
@@ -1294,14 +1307,23 @@ export default function AssistantPanel() {
                   type="checkbox"
                   checked={assistant.allowImageToCloud}
                   disabled={!desktop}
-                  onChange={(event) => {
-                    if (
-                      event.target.checked &&
-                      !window.confirm('开启后，作品与成长档案图片会发送到所选模型厂商，仅用于本次识别。确定开启吗？')
-                    ) {
-                      return
+                  onChange={async (event) => {
+                    const checked = event.target.checked
+                    if (checked) {
+                      const ok = await confirm({
+                        title: '开启图片上送？',
+                        message: '作品与成长档案图片会发送到所选模型厂商，仅用于本次识别。',
+                        detail: '可以随时在这里关闭。',
+                        confirmText: '确认开启',
+                        tone: 'warn',
+                        icon: '📤'
+                      })
+                      if (!ok) {
+                        event.target.checked = false
+                        return
+                      }
                     }
-                    actions.updateAssistantSettings({ allowImageToCloud: event.target.checked })
+                    actions.updateAssistantSettings({ allowImageToCloud: checked })
                   }}
                 />
               </label>

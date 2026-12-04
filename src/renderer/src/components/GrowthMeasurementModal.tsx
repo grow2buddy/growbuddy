@@ -4,6 +4,7 @@ import { useApp } from '../store'
 import { allMetrics, BUILTIN_METRIC_IDS, metricById } from '../lib/growth'
 import { nowISO, todayKey, uid } from '../lib/date'
 import Modal from './Modal'
+import { confirm } from '../lib/confirm'
 
 const RANGES: Record<string, [number, number]> = {
   height: [30, 250],
@@ -43,7 +44,7 @@ export default function GrowthMeasurementModal({
 
   const metric = metricById(customMetrics, metricId) ?? metrics[0]
 
-  const submit = () => {
+  const submit = async () => {
     if (!metric) {
       setError('先选择一个指标')
       return
@@ -94,13 +95,18 @@ export default function GrowthMeasurementModal({
             (item) =>
               item.childId === childId && item.metricId === targetMetricId && item.date === date
           )
-    if (
-      existing &&
-      existing.id !== initial?.id &&
-      !window.confirm(`这一天已经有${metric.label}记录了，要用新数值覆盖吗？`)
-    ) {
-      setBusy(false)
-      return
+    if (existing && existing.id !== initial?.id) {
+      const overwrite = await confirm({
+        title: '覆盖这一天的记录？',
+        message: `这一天已经有${metric.label}记录了，要用新数值覆盖吗？`,
+        confirmText: '覆盖',
+        tone: 'warn',
+        icon: '✏️'
+      })
+      if (!overwrite) {
+        setBusy(false)
+        return
+      }
     }
 
     const measurement: GrowthMeasurement = {
