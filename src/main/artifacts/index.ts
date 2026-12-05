@@ -16,7 +16,13 @@ import type { ArtifactFileMeta } from './manifest'
 import log from '../logger'
 import { invalidateAdbPathCache, resolveAdbPath } from '../tvsetup/adb'
 import { downloadToFile } from './download'
-import { getLatestRelease, RELEASES_PAGE, type LatestRelease } from './gitee'
+import {
+  getLatestRelease,
+  getResourceRelease,
+  RELEASES_PAGE,
+  type LatestRelease,
+  type ReleaseAsset
+} from './gitee'
 import { pickAsset } from './manifest'
 
 const APK_ASSET = 'GrowBuddyMobile.apk'
@@ -64,6 +70,20 @@ function matchingMeta(
   file: string
 ): ArtifactFileMeta | undefined {
   return meta && meta.file === file ? meta : undefined
+}
+
+/**
+ * 公共资源（adb / go2rtc / ffmpeg / 模型 / 诗词）先在最新版本版附件里找，
+ * 找不到再兜底到固定代际号的公共资源发行版；两处都没有时返回 null。
+ */
+async function resolveCommonAsset(
+  release: LatestRelease,
+  name: string
+): Promise<ReleaseAsset | null> {
+  const direct = pickAsset(release.assets, name)
+  if (direct) return direct
+  const resource = await getResourceRelease()
+  return resource ? pickAsset(resource.assets, name) : null
 }
 
 const GOOGLE_PLATFORM_TOOLS: Partial<Record<NodeJS.Platform, string>> = {
@@ -335,8 +355,8 @@ async function runEnsureAdb(onProgress?: ProgressFn): Promise<ArtifactEnsureResu
   try {
     const release = await getLatestRelease()
     const assetName = adbAssetName()
-    const asset = pickAsset(release.assets, assetName)
-    if (!asset) throw new Error(`最新发行版里没有找到 ${assetName}`)
+    const asset = await resolveCommonAsset(release, assetName)
+    if (!asset) throw new Error(`版本版与资源版里都没有找到 ${assetName}`)
     const meta = matchingMeta(release.manifest?.artifacts.adb, assetName)
     const zipPath = join(tmpdir(), `growbuddy-adb-${Date.now()}.zip`)
     emit({
@@ -565,8 +585,8 @@ async function runEnsureGo2rtc(onProgress?: ProgressFn): Promise<ArtifactEnsureR
   try {
     const release = await getLatestRelease()
     const assetName = go2rtcAssetName()
-    const asset = pickAsset(release.assets, assetName)
-    if (!asset) throw new Error(`最新发行版里没有找到 ${assetName}`)
+    const asset = await resolveCommonAsset(release, assetName)
+    if (!asset) throw new Error(`版本版与资源版里都没有找到 ${assetName}`)
     const meta = matchingMeta(release.manifest?.artifacts.go2rtc, assetName)
     emit({
       kind: 'go2rtc',
@@ -612,8 +632,8 @@ async function runEnsurePets(onProgress?: ProgressFn): Promise<ArtifactEnsureRes
 
   try {
     const release = await getLatestRelease()
-    const asset = pickAsset(release.assets, PETS_ASSET)
-    if (!asset) throw new Error(`最新发行版里没有找到 ${PETS_ASSET}`)
+    const asset = await resolveCommonAsset(release, PETS_ASSET)
+    if (!asset) throw new Error(`版本版与资源版里都没有找到 ${PETS_ASSET}`)
     const meta = release.manifest?.artifacts.pets
     const zipPath = join(tmpdir(), `growbuddy-pets-${Date.now()}.zip`)
     emit({
@@ -686,8 +706,8 @@ async function runEnsureFfmpeg(onProgress?: ProgressFn): Promise<ArtifactEnsureR
   try {
     const release = await getLatestRelease()
     const assetName = ffmpegAssetName()
-    const asset = pickAsset(release.assets, assetName)
-    if (!asset) throw new Error(`最新发行版里没有找到 ${assetName}`)
+    const asset = await resolveCommonAsset(release, assetName)
+    if (!asset) throw new Error(`版本版与资源版里都没有找到 ${assetName}`)
     const meta = matchingMeta(release.manifest?.artifacts.ffmpeg, assetName)
     emit({
       kind: 'ffmpeg',
@@ -756,8 +776,8 @@ async function downloadPoetryPiece(
   emit: ProgressFn
 ): Promise<void> {
   const meta = release.manifest?.artifacts.poetry?.[piece.key]
-  const asset = pickAsset(release.assets, piece.file)
-  if (!asset) throw new Error(`最新发行版里没有找到 ${piece.file}`)
+  const asset = await resolveCommonAsset(release, piece.file)
+  if (!asset) throw new Error(`版本版与资源版里都没有找到 ${piece.file}`)
   const zipPath = join(tmpdir(), `growbuddy-poetry-${piece.key}-${Date.now()}.zip`)
   emit({
     kind: 'poetry',
