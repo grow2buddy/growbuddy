@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../store'
 import { currentStreak, getBadgeProgress } from '../lib/badges'
+import { civilCount, habitSettings } from '@shared/habits'
 import { clockText } from '../lib/display'
 import { formatFullCN, dateKey, startOfWeek, todayKey, weekDates, weekdayCN } from '../lib/date'
 import { activeGoals, goalPercent } from '../lib/goals'
@@ -130,6 +131,24 @@ export default function DisplayBoard({ onExit }: { onExit: () => void }) {
   const multiChild = data.children.length > 1
   const boardQuote = surfaceQuote(boardChild.id, today, 'board')
   const fadeStyle = { opacity: fadeOut ? 0 : 1, transition: 'opacity 200ms ease' }
+  // 大屏也提醒：还有几件要收拾、今天看见了几次好行为（不给分数，只给方向）
+  const habitOn = habitSettings(data).enabled
+  const habitPending = habitOn
+    ? (data.habitObservations ?? [])
+        .filter(
+          (item) =>
+            item.childId === boardChild.id &&
+            item.status === 'pending_repair' &&
+            item.repairDeadline > new Date().toISOString()
+        )
+        .sort((a, b) => a.repairDeadline.localeCompare(b.repairDeadline))
+    : []
+  const habitCivilToday = habitOn
+    ? (data.habitObservations ?? []).filter(
+        (item) => item.childId === boardChild.id && item.kind === 'civil' && item.date === today
+      ).length
+    : 0
+  const habitCivilTotal = habitOn ? civilCount(data, boardChild.id) : 0
 
   const cheer =
     total === 0
@@ -230,6 +249,31 @@ export default function DisplayBoard({ onExit }: { onExit: () => void }) {
               <span>收集的勋章</span>
             </div>
           </div>
+
+          {(habitPending.length > 0 || habitOn) && (
+            <div className="board-habits">
+              {habitPending.length > 0 ? (
+                <>
+                  <span>🧺 还有 {habitPending.length} 件要收拾</span>
+                  <div>
+                    {habitPending.slice(0, 3).map((item) => (
+                      <b key={item.id}>
+                        {item.title}
+                        {item.location ? ` · ${item.location}` : ''}
+                      </b>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <span>🧺 没有待收拾的，家里很整齐</span>
+              )}
+              {habitCivilTotal > 0 && (
+                <em>
+                  ✨ 今天看见 {habitCivilToday} 次好行为 · 累计 {habitCivilTotal} 次
+                </em>
+              )}
+            </div>
+          )}
 
           {boardGoals.length > 0 && (
             <div className="board-goals">

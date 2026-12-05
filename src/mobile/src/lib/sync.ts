@@ -1,8 +1,9 @@
-import type { Checkin, LedgerDirection, LedgerEntry, WorkImage } from '@shared/types'
+import type { Checkin, HabitWeight, LedgerDirection, LedgerEntry, WorkImage } from '@shared/types'
 import type { StudyHomework, StudyRating } from '@shared/study'
 import type { SyncManifest, SyncOp, SyncPartName, SyncParts } from '@shared/sync/types'
 import { SYNC_PART_NAMES } from '@shared/sync/types'
 import { applyParts, emptyParts } from '@shared/sync/merge'
+import { HABIT_DEFAULT_SETTINGS, HABIT_LIMITS, buildHabitObservation } from '@shared/habits'
 import {
   createCloudTransport,
   createLanTransport,
@@ -24,7 +25,7 @@ import {
   type MobileConfig,
   type PartCache
 } from './storage'
-import { deleteLocalImage, loadMedia } from './image'
+import { deleteLocalImage, loadMedia, uploadLocalImage } from './image'
 import { nowISO, todayKey, uid } from './format'
 import { isNative, platformLabel } from './native'
 import { loadMobileVersion, mobileVersion } from './version'
@@ -754,6 +755,108 @@ export class SyncEngine {
         await this.enqueue({ id: uid('op'), kind: 'checkin.create', payload: checkin })
       }
     }
+    return true
+  }
+
+  /* -------------------------------- 习惯提醒 ------------------------------- */
+
+  /** 上传定位照到电脑端（走既有媒体链路，落 works 目录），返回远程文件名 */
+  async uploadHabitPhoto(localPath: string, mime: string): Promise<string | null> {
+    const transport =
+      this.transport ??
+      (this.config?.deviceToken
+        ? createCloudTransport(this.config.serverUrl, this.config.deviceToken)
+        : null)
+    if (!transport) return null
+    try {
+      return await uploadLocalImage(transport, localPath, mime)
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * 孩子端记录一条不文明行为或文明瞬间；结算由电脑端做，这里只入队。
+   * 照片是可选项：手机先压缩上传，上传失败或离线时退化为"只记文字+位置"。
+   */
+  async recordHabit(input: {
+    ruleId?: string
+    kind?: 'reminder' | 'civil'
+    title?: string
+    expectedAction?: string
+    weight?: HabitWeight
+    location?: string
+    note?: string
+    photoName?: string
+  }): Promise<boolean> {
+    const parts = this.cache.parts
+    const childId = this.state.activeChildId
+    if (!parts || !childId) return false
+    const settings = { ...HABIT_DEFAULT_SETTINGS, ...(parts.habits.settings ?? {}) }
+    if (!settings.enabled) return false
+    const kind = input.kind === 'civil' ? 'civil' : 'reminder'
+    const today = todayKey()
+    if (kind === 'reminder') {
+      const used = parts.habits.observations.filter(
+        (item) =>
+          item.childId === childId && item.kind === 'reminder' && item.date === today && item.status !== 'revoked'
+      ).length
+      if (used >= settings.dailyLimit) return false
+    }
+    const rule = input.ruleId ? parts.habits.rules.find((item) => item.id === input.ruleId) : undefined
+    const at = nowISO()
+    // 30 分钟合并：同孩子同规则不重复记
+    const mergeSince = new Date(Date.now() - HABIT_LIMITS.mergeMinutes * 60000).toISOString()
+    const duplicated = parts.habits.observations.some(
+      (item) =>
+        item.childId === childId &&
+        item.kind === kind &&
+        (rule ? item.ruleId === rule.id : item.title === (input.title ?? '')) &&
+        item.at >= mergeSince &&
+        item.status !== 'revoked'
+    )
+    if (duplicated) return false
+    const observation = buildHabitObservation({
+      childId,
+      rule,
+      kind,
+      title: input.title,
+      expectedAction: input.expectedAction,
+      weight: input.weight,
+      location: input.location,
+      note: input.note,
+      photoName: input.photoName,
+      at,
+      source: isTabletFormFactor() ? 'tablet' : 'mobile'
+    })
+    await this.enqueue({ id: uid('op'), kind: 'habit.create', payload: observation })
+    return true
+  }
+
+  /** 手机端临时写的位置并进共享「家庭空间」，电脑端与其它设备随后都能看到 */
+  async addHabitRoom(name: string): Promise<void> {
+    const room = name.trim()
+    if (!room) return
+    await this.enqueue({ id: uid('op'), kind: 'habit.room', payload: { name: room } })
+  }
+
+  async repairHabit(id: string): Promise<boolean> {
+    const autoApprove = this.cache.parts?.habits.settings.autoApproveProof !== false
+    await this.enqueue({
+      id: uid('op'),
+      kind: 'habit.repair',
+      payload: { id, at: nowISO(), autoApprove }
+    })
+    return true
+  }
+
+  async requestHabitHelp(id: string): Promise<boolean> {
+    await this.enqueue({ id: uid('op'), kind: 'habit.help', payload: { id, at: nowISO() } })
+    return true
+  }
+
+  async disputeHabit(id: string): Promise<boolean> {
+    await this.enqueue({ id: uid('op'), kind: 'habit.dispute', payload: { id, at: nowISO() } })
     return true
   }
 

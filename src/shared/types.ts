@@ -46,6 +46,8 @@ export type RuleType =
   | 'goalDone'
   | 'ledgerCount'
   | 'ledgerStreak'
+  /** 文明瞬间累计（习惯提醒的正向记录），与"不文明行为"无关，只数好的 */
+  | 'habitCivil'
 
 /** 目标状态：进行中 / 已完成 / 已放弃 */
 export type GoalStatus = 'active' | 'done' | 'abandoned'
@@ -552,10 +554,111 @@ export interface MedalAdjustment {
   activityId?: string
   /** 自动记录归属的漏打日期 YYYY-MM-DD */
   date?: string
-  /** penalty=漏打扣减；refund=补卡退回 */
-  kind?: 'penalty' | 'refund'
+  /** penalty=漏打扣减；refund=补卡退回；habit=习惯提醒超时扣减；habit_refund=补修/撤销退回 */
+  kind?: 'penalty' | 'refund' | 'habit' | 'habit_refund'
   /** refund 记录对应的 penalty 记录 id，用于幂等与撤销 */
   refundOf?: string
+  /** 习惯提醒：扣减/退回关联的observation id */
+  habitObservationId?: string
+}
+
+/** 习惯提醒的场景权重：1 轻 / 2 中 / 3 重 */
+export type HabitWeight = 1 | 2 | 3
+
+/** 家庭公约条目：一条规则对应一个"什么事要怎么做" */
+export interface HabitRule {
+  id: string
+  /** 空表示家庭共用，适用于全部孩子 */
+  childId?: string
+  /** socks | shoes | trash | toys | desk | dishes | custom */
+  sceneId: string
+  icon: string
+  title: string
+  expectedAction: string
+  weight: HabitWeight
+  /** 7 天内第 N 次起才扣章，默认 3（可 1–9） */
+  repeatThreshold: number
+  /** 超时扣减勋章数，默认等于 weight（可 1–99） */
+  deductMedals: number
+  /** 修复窗口小时，默认 12（可 2 / 12 / 24） */
+  repairWindowHours: number
+  enabled: boolean
+  sort?: number
+  createdAt: string
+  updatedAt: string
+}
+
+/** 习惯记录状态；pending_* 与 disputed 一律跳过结算，宁可漏扣不可错扣 */
+export type HabitObservationStatus =
+  | 'pending_repair'
+  | 'repaired'
+  | 'pending_confirm'
+  | 'pending_help'
+  | 'disputed'
+  | 'expired_deducted'
+  | 'expired_no_deduct'
+  | 'revoked'
+  | 'excused'
+  /** 文明瞬间只记录正向，不进修复与结算流程 */
+  | 'logged'
+
+/** 一条习惯记录，永远一人一行；多选孩子时同批共用 batchId，但互不联动 */
+export interface HabitObservation {
+  id: string
+  childId: string
+  ruleId?: string
+  /** 一次多选操作生成的批次标记，仅用于整批撤销与重复提示 */
+  batchId?: string
+  kind: 'reminder' | 'civil'
+  sceneId: string
+  /** 创建时快照，后续改规则不影响历史记录 */
+  title: string
+  expectedAction: string
+  weight: HabitWeight
+  at: string
+  date: string
+  /** 玄关 | 客厅 | 卧室 | 书桌 | 卫生间 | 厨房 | 自定义 */
+  location?: string
+  /** ≤60 字 */
+  note?: string
+  /** 定位照相对文件名；同批多人共用一份 */
+  photoName?: string
+  status: HabitObservationStatus
+  /** at + repairWindowHours */
+  repairDeadline: string
+  repairedAt?: string
+  repairedBy?: 'child' | 'parent'
+  /** 扣减对应 medal_adjustments.id */
+  deductionId?: string
+  /** 余额不足时实际扣除数 */
+  actualDeducted?: number
+  /** 孩子端可见，默认 true */
+  childVisible?: boolean
+  source?: 'desktop' | 'mobile' | 'tablet'
+  /** 手机端离线队列幂等键；同批各行共用一个 */
+  clientOpId?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface HabitSettings {
+  /** 模块总开关，关闭后孩子端卡片与家长端页签同时隐藏 */
+  enabled: boolean
+  /** 每人每天提醒记录上限，默认 3（可 1–9） */
+  dailyLimit: number
+  /** 文明瞬间每人每天上限，默认 9 */
+  civilDailyLimit: number
+  /** 自证即通过：孩子点"我修好了"直接转已修复，默认开启 */
+  autoApproveProof: boolean
+  /** 定位照保留天数，0 表示永久 */
+  photoRetentionDays: number
+  /** 孩子端是否展示定位照 */
+  showPhotoToChild: boolean
+  /**
+   * 家庭空间清单（记录时「在哪儿」的候选）。全端共享，随 habits 分区同步到手机 / 平板。
+   * 首次由米家家庭房间自动导入，之后可在设置页增删；手机端自定义位置也会回写到这里。
+   */
+  rooms?: string[]
 }
 
 /** 目标里程碑：进度达到 at 时点亮 */
@@ -1163,6 +1266,8 @@ export interface Settings {
   ai: AiSettings
   /** 智能硬件家庭桥、设备与 AI 限额 */
   hardware: HardwareSettings
+  /** 习惯提醒（家庭公约与修复闭环），缺失时按默认值处理 */
+  habit?: HabitSettings
 }
 
 export interface AppData {
@@ -1223,6 +1328,10 @@ export interface AppData {
   studyKnowledge?: StudyKnowledgeCard[]
   /** 养成物：孩子领养的宠物与植物 */
   pets?: Pet[]
+  /** 习惯提醒：家庭公约条目 */
+  habitRules?: HabitRule[]
+  /** 习惯提醒：提醒与文明瞬间记录，永远一人一行 */
+  habitObservations?: HabitObservation[]
   settings: Settings
   activeChildId: string | null
 }
@@ -1374,6 +1483,13 @@ export interface BabyAPI {
   saveWorkImage: (dataUrl: string) => Promise<{ path: string; size: number; mime: string } | null>
   deleteWorkImage: (relativePath: string) => Promise<boolean>
   clearWorkImages: () => Promise<boolean>
+  /** 习惯提醒定位照：保存到 habit-photos 目录，返回文件名 */
+  saveHabitPhoto?: (dataUrl: string) => Promise<{ path: string; size: number } | null>
+  deleteHabitPhoto?: (name: string) => Promise<boolean>
+  /** 按保留期清理定位照；keep 为仍被记录引用的文件名，drop 为已过保留期该删的（含手机上传到 works 的） */
+  pruneHabitPhotos?: (days: number, keep: string[], drop?: string[]) => Promise<number>
+  /** 把渲染层算好的史诗摘要推给主进程，投屏看板据此展示史诗进度 */
+  pushTvEpicSummary?: (summary: Record<string, import('./tv').TvEpicCard[]>) => void
   /** 保存孩子照片，返回 child-photos 目录下的文件名 */
   saveChildPhoto?: (dataUrl: string) => Promise<{ path: string; size: number } | null>
   recorderListSources: () => Promise<CaptureSource[]>

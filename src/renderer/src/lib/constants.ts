@@ -59,7 +59,8 @@ export const RULE_TYPE_LABEL: Record<BadgeRule['type'], string> = {
   goalTotal: '累计完成目标',
   goalDone: '完成指定目标',
   ledgerCount: '累计记账',
-  ledgerStreak: '连续记账'
+  ledgerStreak: '连续记账',
+  habitCivil: '文明瞬间累计'
 }
 
 /** 记账方向展示文案 */

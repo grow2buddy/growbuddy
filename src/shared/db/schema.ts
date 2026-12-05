@@ -532,6 +532,65 @@ export const COLLECTIONS: CollectionSpec[] = [
       jsonColumns: [],
       boolColumns: []
     }
+  },
+  {
+    key: 'habitRules',
+    spec: {
+      name: 'habit_rules',
+      columns: [
+        'id',
+        'childId',
+        'sceneId',
+        'icon',
+        'title',
+        'expectedAction',
+        'weight',
+        'repeatThreshold',
+        'deductMedals',
+        'repairWindowHours',
+        'enabled',
+        'sort',
+        'createdAt',
+        'updatedAt'
+      ],
+      jsonColumns: [],
+      boolColumns: ['enabled']
+    }
+  },
+  {
+    key: 'habitObservations',
+    spec: {
+      name: 'habit_observations',
+      columns: [
+        'id',
+        'childId',
+        'ruleId',
+        'batchId',
+        'kind',
+        'sceneId',
+        'title',
+        'expectedAction',
+        'weight',
+        'at',
+        'date',
+        'location',
+        'note',
+        'photoName',
+        'status',
+        'repairDeadline',
+        'repairedAt',
+        'repairedBy',
+        'deductionId',
+        'actualDeducted',
+        'childVisible',
+        'source',
+        'clientOpId',
+        'createdAt',
+        'updatedAt'
+      ],
+      jsonColumns: [],
+      boolColumns: ['childVisible']
+    }
   }
 ]
 
@@ -715,7 +774,27 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS "idx_study_scores_child_subject" ON "study_scores" ("childId", "subject")`,
   `CREATE INDEX IF NOT EXISTS "idx_study_knowledge_child_subject" ON "study_knowledge" ("childId", "subject")`,
   `CREATE INDEX IF NOT EXISTS "idx_study_knowledge_child_due" ON "study_knowledge" ("childId", "due")`,
-  `CREATE INDEX IF NOT EXISTS "idx_token_usage_at" ON "token_usage" ("at")`
+  `CREATE INDEX IF NOT EXISTS "idx_token_usage_at" ON "token_usage" ("at")`,
+  `CREATE TABLE IF NOT EXISTS "habit_rules" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "sceneId" TEXT, "icon" TEXT, "title" TEXT,
+    "expectedAction" TEXT, "weight" INTEGER, "repeatThreshold" INTEGER,
+    "deductMedals" INTEGER, "repairWindowHours" INTEGER, "enabled" INTEGER,
+    "sort" INTEGER, "createdAt" TEXT, "updatedAt" TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS "idx_habit_rules_child_sort" ON "habit_rules" ("childId", "sort")`,
+  `CREATE TABLE IF NOT EXISTS "habit_observations" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "ruleId" TEXT, "batchId" TEXT, "kind" TEXT,
+    "sceneId" TEXT, "title" TEXT, "expectedAction" TEXT, "weight" INTEGER, "at" TEXT,
+    "date" TEXT, "location" TEXT, "note" TEXT, "photoName" TEXT, "status" TEXT,
+    "repairDeadline" TEXT, "repairedAt" TEXT, "repairedBy" TEXT, "deductionId" TEXT,
+    "actualDeducted" INTEGER, "childVisible" INTEGER, "source" TEXT, "clientOpId" TEXT,
+    "createdAt" TEXT, "updatedAt" TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS "idx_habit_obs_child_date" ON "habit_observations" ("childId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_habit_obs_child_kind_date" ON "habit_observations" ("childId", "kind", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_habit_obs_status_deadline" ON "habit_observations" ("status", "repairDeadline")`,
+  `CREATE INDEX IF NOT EXISTS "idx_habit_obs_rule_at" ON "habit_observations" ("ruleId", "at")`,
+  `CREATE INDEX IF NOT EXISTS "idx_habit_obs_batch" ON "habit_observations" ("batchId")`
 ]
 
 /** 给已存在的表补列：老库升级时 CREATE TABLE IF NOT EXISTS 不会加列，用 PRAGMA 判断后再 ALTER */

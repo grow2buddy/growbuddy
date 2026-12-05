@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import type { AppData, TvCastDevice, TvCastState } from '../../shared/types'
-import { isPrivateIPv4 } from '../../shared/tv'
+import { isPrivateIPv4, type TvEpicCard } from '../../shared/tv'
 import {
   castImage,
   castVideo,
@@ -51,6 +51,8 @@ const SEGMENT_KEEP = 3
 
 interface TvCastOptions {
   getData: () => AppData | null
+  /** 渲染层算好的史诗摘要（按孩子 id），主进程只缓存不入库 */
+  getEpicSummary?: () => Record<string, TvEpicCard[]>
   notify: (channel: string, payload: unknown) => void
 }
 
@@ -218,9 +220,10 @@ function frameSignature(data: TvFrameData): string {
 async function captureFrame(): Promise<RenderedFrame> {
   const now = new Date()
   const current = options?.getData() ?? null
+  const epicSummary = options?.getEpicSummary?.() ?? {}
   const data: TvFrameData = {
     now,
-    children: buildFrameChildren(current),
+    children: buildFrameChildren(current, 2, (childId) => epicSummary[childId]),
     timers: buildFrameTimers(current, now),
     totalChildren: current?.children.length ?? 0
   }

@@ -184,6 +184,40 @@
   color: rgba(255, 255, 255, 0.7);
 }
 
+/* 习惯提醒：大屏上只提示"要收拾什么"和"今天看见几次好行为" */
+.board-habits {
+  margin-top: clamp(16px, 2.4vh, 26px);
+  padding: clamp(10px, 1.4vh, 16px) clamp(14px, 1.6vw, 22px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: clamp(13px, 1.2vw, 17px);
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.board-habits > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+
+.board-habits b {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 209, 102, 0.16);
+  color: #ffd166;
+  font-weight: 600;
+}
+
+.board-habits em {
+  display: block;
+  margin-top: 6px;
+  font-style: normal;
+  font-size: 12.5px;
+  color: rgba(126, 240, 208, 0.85);
+}
+
 .board-new > div {
   display: flex;
   flex-wrap: wrap;

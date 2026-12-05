@@ -13,7 +13,13 @@ export const MOBILE_OP_KINDS = [
   'ledger.create',
   'ledger.delete',
   'study.homework.upsert',
-  'study.knowledge.review'
+  'study.knowledge.review',
+  'habit.create',
+  'habit.room',
+  'habit.repair',
+  'habit.help',
+  'habit.dispute',
+  'habit.revoke'
 ] as const
 
 export type MobileOpKind = (typeof MOBILE_OP_KINDS)[number]

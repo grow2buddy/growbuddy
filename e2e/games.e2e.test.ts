@@ -36,6 +36,9 @@ async function redeemAndStart(page: Page, rewardId: string): Promise<void> {
   await page.getByTestId(`redeem-${rewardId}`).click()
   await page.getByTestId('redeem-confirm').waitFor({ state: 'visible', timeout: 15_000 })
   await page.getByTestId('redeem-confirm').click()
+  await page.getByTestId('confirm-dialog').waitFor({ state: 'visible', timeout: 15_000 })
+  await page.getByTestId('confirm-accept').click()
+  await page.getByTestId('confirm-dialog').waitFor({ state: 'detached', timeout: 5_000 })
 
   await page.getByTestId('game-stage').waitFor({ state: 'visible', timeout: 15_000 })
   await page

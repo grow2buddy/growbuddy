@@ -13,6 +13,7 @@ import {
   weekdayShort
 } from '../lib/date'
 import { activeGoals, goalPercent, nextMilestone } from '../lib/goals'
+import { habitChecklist, habitSettings } from '@shared/habits'
 import { workImageSrc } from '../lib/image'
 import { childActivityRestriction } from '../lib/schedule'
 import { confirm } from '../lib/confirm'
@@ -97,6 +98,8 @@ export default function KidHome({
   const doneCount = activities.filter((a) => doneIds.has(a.id)).length
   const totalCount = activities.length
   const streak = currentStreak(data, activeChild.id)
+  // 孩子端"习惯小清单"：只显示本人可见、还没到期的待修复项
+  const habitItems = habitSettings(data).enabled ? habitChecklist(data, activeChild.id) : []
 
   const daysOfWeek = new Set(weekDates(startOfWeek(today)))
   const weekCounts = new Map<string, number>()
@@ -300,6 +303,69 @@ export default function KidHome({
           </div>
         </div>
       </section>
+
+      {habitItems.length > 0 && (
+        <section className="section habit-kid-section">
+          <div className="section-head row">
+            <div className="sec-title">
+              <span className="sec-icon tone-amber" aria-hidden="true">
+                <Icon name="target" size={22} />
+              </span>
+              <div>
+                <h3>需要我收拾一下</h3>
+                <p>看看是哪里，收好了点一下；弄不了也可以告诉我</p>
+              </div>
+            </div>
+            <span className="habit-kid-count">{habitItems.length} 件</span>
+          </div>
+          <ul className="habit-kid-list">
+            {habitItems.map((item) => {
+              const scene = item.location || '家里'
+              const showPhoto = habitSettings(data).showPhotoToChild && item.photoName
+              return (
+                <li key={item.id} className="habit-kid-card">
+                  <div className="habit-kid-main">
+                    {showPhoto ? (
+                      <img
+                        className="habit-kid-photo"
+                        src={`app-media://habits/${encodeURIComponent(item.photoName!)}`}
+                        alt={`${scene}的定位照`}
+                      />
+                    ) : (
+                      <span className="habit-kid-emoji">🧹</span>
+                    )}
+                    <div className="habit-kid-text">
+                      <strong>{item.title}</strong>
+                      <span className="habit-kid-where">📍 {scene}</span>
+                      <span className="habit-kid-do">要做的是：{item.expectedAction}</span>
+                      <em className="habit-kid-deadline">
+                        {(() => {
+                          const diff = new Date(item.repairDeadline).getTime() - Date.now()
+                          if (diff <= 0) return '时间到了，等家长结算'
+                          const hours = Math.floor(diff / 3600000)
+                          const minutes = Math.floor((diff % 3600000) / 60000)
+                          return hours >= 1 ? `还有 ${hours} 小时` : `还有 ${minutes} 分钟`
+                        })()}
+                      </em>
+                    </div>
+                  </div>
+                  <div className="habit-kid-actions">
+                    <button className="btn btn-primary btn-sm" onClick={() => actions.repairHabit(item.id, 'child')}>
+                      我修好了
+                    </button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => actions.requestHabitHelp(item.id)}>
+                      这个我弄不了
+                    </button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => actions.disputeHabit(item.id)}>
+                      我觉得不是我的
+                    </button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
 
       <div className="home-layout">
         <div className="home-main">

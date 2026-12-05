@@ -50,7 +50,7 @@ renderer store
                                         → SQLite（唯一权威数据源）
 ```
 
-- 数据按 6 个分区传输：`meta`（孩子/项目/目标/勋章规则/奖励/设置）、`checkins`、`ledger`、`awards`、`redemptions`、`medalAdjustments`。每区带 ETag，未变化返回 304。
+- 数据按 9 个分区传输：`meta`（孩子/项目/目标/勋章规则/奖励/设置）、`checkins`、`ledger`、`awards`、`redemptions`、`medalAdjustments`、`timers`、`study`、`habits`（公约 / 记录 / 习惯设置）。每区带 ETag，未变化返回 304。
 - 手机本地修改先立即生效，同时进入 `ops-queue`；桌面按记录 id 幂等写入，删除也会同步到其他设备。
 - 云端服务器只保存账号、家庭、设备令牌哈希与配对码，转发请求与图片二进制，不落盘任何业务数据。
 - 作品照片先压缩上传，成功后再提交带远程文件名的打卡记录；上传成功后删除手机本地原图。
@@ -58,7 +58,7 @@ renderer store
 
 ## 数据库表
 
-共 31 张表（`src/shared/db/schema.ts`）：
+共 33 张表（`src/shared/db/schema.ts`）：
 
 | 分类 | 表 |
 | --- | --- |
@@ -72,6 +72,7 @@ renderer store
 | 计时器 | `timers`、`timer_presets` |
 | 史诗 | `epic_enrollments`、`epic_stage_records` |
 | 录屏 | `recordings` |
+| 习惯提醒 | `habit_rules`、`habit_observations` |
 | 成长档案 | `growth_metrics`、`growth_measurements`、`growth_moments` |
 | 作业与学习 | `study_homework`、`study_scores`、`study_knowledge` |
 | 智能助手 | `memories`、`assistant_tasks`、`task_runs`、`insights` |
@@ -104,7 +105,8 @@ renderer store
 作品图片与录屏视频在数据库中只保存相对路径与元信息，本体分别在 `works/`、`recordings/` 目录，通过主进程注册的 `app-media://` 协议读取：
 
 - `app-media://works/<name>`：作品图片与成长档案照片；
-- `app-media://recordings/<name>`：录屏视频与封面，支持 HTTP Range（返回 `206 Partial Content`），保证视频可拖动进度。
+- `app-media://recordings/<name>`：录屏视频与封面，支持 HTTP Range（返回 `206 Partial Content`），保证视频可拖动进度；
+- `app-media://habits/<name>`：习惯提醒的定位照。电脑端拍照存于 `habit-photos/`，手机/平板上传存于 `works/`（复用既有媒体上行链路，不另开目录）；协议先查 `habit-photos/`，未命中再回退 `works/`。按设置里的保留天数（默认 7 天）清理，仍被记录引用的文件不删。
 
 ## 自动备份
 

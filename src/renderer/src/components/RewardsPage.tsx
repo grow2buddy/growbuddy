@@ -17,6 +17,7 @@ import {
   isRewardSoldOut
 } from '../lib/rewards'
 import { redeemRestriction } from '../lib/redeem'
+import { confirm } from '../lib/confirm'
 import { formatRemaining, timerProgress, timerRemainingMs } from '../lib/timer'
 import { getGameMeta } from '../lib/games/catalog'
 import { gameEmoji, gameRewardSummary } from '../lib/games/labels'
@@ -200,7 +201,17 @@ export default function RewardsPage() {
     setPinOpen(true)
   }
 
-  const submit = () => {
+  const redeemSummary = () => {
+    if (type === 'screen') return `${device || '屏幕设备'} · ${minutes} 分钟`
+    if (type === 'game') {
+      return `${gameMeta?.name ?? '内置游戏'} · ${
+        playMode === 'rounds' ? `${plays} 局` : `${minutes} 分钟`
+      }`
+    }
+    return '实物 / 活动奖励'
+  }
+
+  const submit = async () => {
     if (!reward.trim()) {
       actions.showToast('先写下想兑换的奖励吧')
       return
@@ -213,9 +224,23 @@ export default function RewardsPage() {
       actions.showToast('请选择一个内置游戏')
       return
     }
+    const costValue = Number(cost)
+    const ok = await confirm({
+      title: `确认让 ${activeChild.avatar} ${activeChild.name} 兑换？`,
+      message: `${reward.trim()}（${redeemSummary()}）`,
+      detail: `本次消耗 🏅 ${costValue} 枚，当前余额 ${stats.balance} 枚，兑换后剩余 ${Math.max(
+        0,
+        stats.balance - costValue
+      )} 枚。`,
+      confirmText: '确认兑换',
+      cancelText: '再想想',
+      tone: 'success',
+      icon: '🎁'
+    })
+    if (!ok) return
     const id = actions.redeem({
       reward: reward.trim(),
-      cost: Number(cost),
+      cost: costValue,
       note: note.trim() || undefined,
       date,
       type,
@@ -768,11 +793,28 @@ export default function RewardsPage() {
                             type="button"
                             data-testid={`adopt-${sp.id}`}
                             className={`shop-item ${affordable ? '' : 'locked'}`}
-                            onClick={() => {
+                            onClick={async () => {
                               if (redeemBlockedMsg) {
                                 actions.showToast(redeemBlockedMsg)
                                 return
                               }
+                              if (!affordable) {
+                                actions.showToast(`勋章还差 ${sp.cost - stats.balance} 枚，先攒一攒再来吧`)
+                                return
+                              }
+                              const ok = await confirm({
+                                title: `确认让 ${activeChild.avatar} ${activeChild.name} 领养？`,
+                                message: `领养${sp.name}（${sp.stages.length} 个成长阶段）`,
+                                detail: `本次消耗 🏅 ${sp.cost} 枚，当前余额 ${stats.balance} 枚，领养后剩余 ${Math.max(
+                                  0,
+                                  stats.balance - sp.cost
+                                )} 枚。`,
+                                confirmText: '确认领养',
+                                cancelText: '再想想',
+                                tone: 'success',
+                                icon: sp.stages[sp.stages.length - 1].emoji
+                              })
+                              if (!ok) return
                               actions.adoptCompanion(sp.id)
                             }}
                           >
@@ -867,6 +909,20 @@ export default function RewardsPage() {
             </>
           }
         >
+          <div className="redeem-child-strip">
+            <span className="redeem-child-avatar" aria-hidden="true">
+              {activeChild.avatar}
+            </span>
+            <div className="redeem-child-body">
+              <span className="redeem-child-label">正在为谁兑换</span>
+              <strong>
+                {activeChild.name}
+                <small>（当前孩子）</small>
+              </strong>
+            </div>
+            <em>🏅 {stats.balance} 枚可用</em>
+          </div>
+
           <div className="game-redeem-card">
             <span className="game-redeem-emoji" aria-hidden="true">
               {type === 'game' ? gameMeta?.emoji ?? '🎮' : type === 'screen' ? deviceEmoji(device) : '🎁'}

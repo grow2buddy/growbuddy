@@ -1,4 +1,5 @@
 import type { AppData } from '../types'
+import { habitSettings, isClosedHabitStatus } from '../habits'
 import type {
   SyncManifest,
   SyncMeta,
@@ -102,6 +103,16 @@ export function buildPart(data: AppData, name: SyncPartName): SyncPartPayload {
         .slice(-200)
     }
   }
+  if (name === 'habits') {
+    const since = isoBefore(30)
+    return {
+      rules: data.habitRules ?? [],
+      settings: habitSettings(data),
+      observations: (data.habitObservations ?? [])
+        .filter((item) => item.at >= since || !isClosedHabitStatus(item.status))
+        .sort((a, b) => b.at.localeCompare(a.at))
+    }
+  }
   const since = isoBefore(AWARD_DAYS)
   return (data.medalAdjustments ?? []).filter((item) => !item.at || item.at >= since)
 }
@@ -127,6 +138,7 @@ export function buildAllParts(data: AppData): SyncParts {
     redemptions: buildPart(data, 'redemptions') as SyncParts['redemptions'],
     medalAdjustments: buildPart(data, 'medalAdjustments') as SyncParts['medalAdjustments'],
     timers: buildPart(data, 'timers') as SyncParts['timers'],
-    study: buildPart(data, 'study') as SyncParts['study']
+    study: buildPart(data, 'study') as SyncParts['study'],
+    habits: buildPart(data, 'habits') as SyncParts['habits']
   }
 }

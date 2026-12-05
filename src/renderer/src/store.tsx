@@ -43,7 +43,11 @@ import type {
   MobileOpResult,
   WorkImage,
   CareAction,
-  Pet
+  Pet,
+  HabitObservation,
+  HabitRule,
+  HabitSettings,
+  HabitWeight
 } from '@shared/types'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '@shared/study'
 import type { StudyRating } from '@shared/study'
@@ -65,6 +69,7 @@ import {
   startEpicInData
 } from './lib/epics/progress'
 import { getEpicPack } from './lib/epics'
+import { epicCastSummary } from './lib/epics/cast'
 import { balanceOf, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './lib/badges'
 import { undoCheckinInData } from './lib/checkins'
 import { deviceEmoji, LEDGER_DIRECTIONS, LEDGER_NOTE_LIMIT } from './lib/constants'
@@ -110,6 +115,27 @@ import { isDesktop, loadData, normalizeData, saveData } from './lib/storage'
 import { buildTimer, isTimerEnded, type NewTimerInput } from './lib/timer'
 import { reviewKnowledgeCard } from './lib/studySchedule'
 import { applyStudyHomeworkOp, applyStudyKnowledgeReviewOp } from '@shared/sync/applyStudyOp'
+import { applyHabitCreateOp, applyHabitRoomOp, applyHabitSignalOp } from '@shared/sync/applyHabitOp'
+import {
+  autoExcuseStaleDisputes,
+  civilCount,
+  confirmHabitRepair,
+  disputeHabit as disputeHabitInData,
+  excuseHabit as excuseHabitInData,
+  habitSettings,
+  isClosedHabitStatus,
+  normalizeHabitRooms,
+  recordHabits,
+  rejectHabitProof as rejectHabitProofInData,
+  repairExpiredHabit,
+  repairHabitByChild,
+  requestHabitHelp as requestHabitHelpInData,
+  resolveHabitDispute as resolveHabitDisputeInData,
+  revokeHabit as revokeHabitInData,
+  revokeHabitBatch as revokeHabitBatchInData,
+  settleHabitObservations,
+  type HabitRecordSkip
+} from '@shared/habits'
 import { aiAvailable } from './lib/assistant/engine'
 import { requestStudyHomeworkReview } from './lib/studyReview'
 import { mergeMemories } from '@shared/ai/memory'
@@ -275,6 +301,20 @@ function applyIncomingOp(
       }
     )
   }
+  if (op.kind === 'habit.create') {
+    return applyHabitCreateOp(data, op.payload as HabitObservation)
+  }
+  if (op.kind === 'habit.room') {
+    return applyHabitRoomOp(data, op.payload as { name?: string })
+  }
+  if (
+    op.kind === 'habit.repair' ||
+    op.kind === 'habit.help' ||
+    op.kind === 'habit.dispute' ||
+    op.kind === 'habit.revoke'
+  ) {
+    return applyHabitSignalOp(data, op.kind, op.payload as { id?: string; at?: string })
+  }
   throw new Error('不支持的操作类型')
 }
 
@@ -389,6 +429,47 @@ interface Actions {
   /** 照顾一只养成物（喂食/浇水/玩耍），每日限次、免费 */
   carePet: (petId: string, action: CareAction) => void
   adjustMedals: (input: { amount: number; reason: string }) => boolean
+  /** 习惯提醒：记一条（或一次记多个孩子），返回创建结果；全部被跳过时返回 null */
+  recordHabit: (input: {
+    childIds: string[]
+    ruleId?: string
+    kind?: 'reminder' | 'civil'
+    title?: string
+    expectedAction?: string
+    weight?: HabitWeight
+    sceneId?: string
+    location?: string
+    note?: string
+    photoName?: string
+    source?: HabitObservation['source']
+    at?: string
+  }) => { created: HabitObservation[]; skipped: HabitRecordSkip[]; batchId?: string } | null
+  repairHabit: (id: string, by?: 'child' | 'parent') => void
+  /** 超时后补修（7 天内，每周 3 次），成功提示退回 */
+  makeupHabit: (id: string) => void
+  confirmHabitProof: (id: string) => void
+  rejectHabitProof: (id: string) => void
+  requestHabitHelp: (id: string) => void
+  disputeHabit: (id: string) => void
+  resolveHabitDispute: (id: string, decision: 'keep' | 'excuse') => void
+  excuseHabit: (id: string) => void
+  revokeHabit: (id: string) => void
+  revokeHabitBatch: (batchId: string) => void
+  saveHabitRule: (input: {
+    id?: string
+    childId?: string
+    icon: string
+    title: string
+    expectedAction: string
+    weight: HabitWeight
+    deductMedals?: number
+    repairWindowHours?: number
+    repeatThreshold?: number
+    enabled?: boolean
+  }) => boolean
+  deleteHabitRule: (id: string) => void
+  toggleHabitRule: (id: string, enabled: boolean) => void
+  updateHabitSettings: (patch: Partial<HabitSettings>) => void
   updateSettings: (patch: Partial<Settings>) => void
   updateParentSettings: (patch: Partial<ParentSettings>) => void
   updateCheckin: (patch: Partial<CheckinSettings>) => void
@@ -622,6 +703,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
       alive = false
     }
   }, [commit])
+
+  // 家庭空间：仅首次从米家房间自动导入一次，之后全端共用同一份清单（不再每次打开弹窗读米家）
+  const roomsImported = useRef(false)
+  useEffect(() => {
+    if (!ready || roomsImported.current) return
+    roomsImported.current = true
+    const api = window.babyAPI
+    if (!api?.miListHomes) return
+    const current = dataRef.current
+    if (!current) return
+    if (normalizeHabitRooms(habitSettings(current).rooms).length > 0) return
+    void api
+      .miListHomes()
+      .then((homes) => {
+        const names: string[] = []
+        for (const home of homes ?? []) {
+          for (const room of home.rooms ?? []) names.push(room.name ?? '')
+        }
+        const rooms = normalizeHabitRooms(names)
+        if (rooms.length === 0) return
+        const latest = dataRef.current
+        if (!latest) return
+        const base = habitSettings(latest)
+        // 期间用户可能已经手动加了空间，有则不再覆盖，避免自动导入把手工内容挤掉
+        if (normalizeHabitRooms(base.rooms).length > 0) return
+        commit({ ...latest, settings: { ...latest.settings, habit: { ...base, rooms } } })
+      })
+      .catch(() => {
+        /* 未登录米家或网络异常：保持空，弹窗自动退回常用位置 */
+      })
+  }, [ready, commit])
 
   // 跨天或应用恢复可见时补结算漏打（当天不结算，次日生效）
   useEffect(() => {
@@ -2889,6 +3001,401 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
+  /**
+   * 习惯结算：只处理超时且仍在 pending_repair 的记录。
+   * 放在渲染层跑（与必打卡 penalty 同一处），不新增主进程定时器；
+   * 启动补跑 + 每分钟巡检，保证关掉窗口再打开也能补上。
+   */
+  const settleHabitsNow = useCallback(() => {
+    const current = dataRef.current
+    if (!current) return
+    const excused = autoExcuseStaleDisputes(current)
+    const settled = settleHabitObservations(excused.data)
+    if (settled.outcomes.length === 0 && excused.data === current) return
+    if (settled.outcomes.length > 0) {
+      const deducted = settled.outcomes.filter((item) => item.deducted > 0)
+      if (deducted.length > 0) {
+        const total = deducted.reduce((sum, item) => sum + item.deducted, 0)
+        setToast(`习惯提醒超时 ${deducted.length} 条，扣减 ${total} 枚勋章`)
+      }
+    }
+    commit(settled.data)
+  }, [commit])
+
+  const habitReady = Boolean(data)
+  useEffect(() => {
+    if (!habitReady) return
+    settleHabitsNow()
+    const timer = window.setInterval(settleHabitsNow, 60 * 1000)
+    return () => window.clearInterval(timer)
+  }, [settleHabitsNow, habitReady])
+
+  // 定位照按保留期清理：仍被记录引用的照片不删
+  useEffect(() => {
+    const api = window.babyAPI
+    if (!data || !api?.pruneHabitPhotos) return
+    const keep = (data.habitObservations ?? [])
+      .map((item) => item.photoName)
+      .filter((name): name is string => Boolean(name))
+    // 过了保留期的照片即使记录还在引用也要删（手机上传的落在 works 目录，靠 drop 指名删除）
+    const days = habitSettings(data).photoRetentionDays
+    const limit = Date.now() - (days > 0 ? days : 1) * 24 * 60 * 60 * 1000
+    const freshNames = new Set(
+      (data.habitObservations ?? [])
+        .filter((item) => item.photoName && new Date(item.at).getTime() >= limit)
+        .map((item) => item.photoName as string)
+    )
+    const drop = (data.habitObservations ?? [])
+      .filter(
+        (item) =>
+          item.photoName && new Date(item.at).getTime() < limit && !freshNames.has(item.photoName)
+      )
+      .map((item) => item.photoName as string)
+    void api.pruneHabitPhotos(days, keep, drop)
+  }, [data])
+
+  // 投屏看板上的史诗进度：渲染层算好摘要推给主进程（不落库，不同步）
+  useEffect(() => {
+    if (!data) return
+    const timer = window.setTimeout(() => {
+      window.babyAPI?.pushTvEpicSummary?.(epicCastSummary(data))
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [data])
+
+  const recordHabit = useCallback(
+    (input: {
+      childIds: string[]
+      ruleId?: string
+      kind?: 'reminder' | 'civil'
+      title?: string
+      expectedAction?: string
+      weight?: HabitWeight
+      sceneId?: string
+      location?: string
+      note?: string
+      photoName?: string
+      source?: HabitObservation['source']
+      at?: string
+    }) => {
+      const current = dataRef.current
+      if (!current) return null
+      if (!habitSettings(current).enabled) {
+        setToast('习惯提醒已关闭，先去设置里打开')
+        return null
+      }
+      const result = recordHabits(current, {
+        childIds: input.childIds,
+        ruleId: input.ruleId,
+        kind: input.kind,
+        title: input.title,
+        expectedAction: input.expectedAction,
+        weight: input.weight,
+        sceneId: input.sceneId,
+        location: input.location,
+        note: input.note,
+        photoName: input.photoName,
+        source: input.source ?? 'desktop',
+        at: input.at
+      })
+      if (result.created.length > 0) {
+        // 文明瞬间累计到 20 次会解锁「文明小标兵」，这里顺手结算一次勋章
+        const civilCreated = result.created.filter((item) => item.kind === 'civil')
+        if (civilCreated.length > 0) {
+          const synced = syncAwards(result.data)
+          commit(synced.data)
+          const badgeRules = uniqueAwardRules(
+            synced.newAwards.filter((award) => award.childId === civilCreated[0].childId),
+            current.rules
+          )
+          if (badgeRules.length > 0) {
+            setToast(`获得新勋章：${badgeRules.map((rule) => rule.name).join('、')}`)
+            setCelebration({ activityName: '文明瞬间', activityEmoji: '✨', badgeRules })
+          }
+        } else {
+          commit(result.data)
+        }
+      }
+      if (result.skipped.length > 0 && result.created.length === 0) {
+        const reason = result.skipped[0].reason
+        setToast(
+          reason === 'daily_limit'
+            ? '今天的习惯提醒已到上限，明天再记'
+            : reason === 'duplicate'
+              ? '30 分钟内刚记过同一条，先不重复扣'
+              : '没有找到这个孩子'
+        )
+      } else if (result.created.length > 0) {
+        const windowHours =
+          (current.habitRules ?? []).find((rule) => rule.id === input.ruleId)?.repairWindowHours ?? 12
+        setToast(
+          result.created[0].kind === 'civil'
+            ? '文明瞬间已记录，做得好就要被看见'
+            : `已记录 ${result.created.length} 条，${windowHours} 小时内收拾好就不扣章`
+        )
+      }
+      return result
+    },
+    [commit]
+  )
+
+  /** 统一处理"结果里有 reason"的动作，避免每个 action 重复写 toast */
+  const runHabitAction = useCallback(
+    (
+      run: (data: AppData) => { data: AppData; reason?: string; adjustment?: MedalAdjustment },
+      successText: string
+    ) => {
+      const current = dataRef.current
+      if (!current) return
+      const result = run(current)
+      if (result.reason) {
+        const text: Record<string, string> = {
+          not_found: '这条记录已经不在了',
+          invalid_status: '这条记录的状态已经变了，刷新后再看',
+          outside_cooloff: '超过 30 分钟冷静期，不能再撤销了',
+          makeup_window_over: '超过 7 天补修期，不能再退回了',
+          makeup_quota_exhausted: '本周补修退回已满 3 次'
+        }
+        setToast(text[result.reason] ?? '操作没成功')
+        return
+      }
+      commit(result.data)
+      setToast(
+        result.adjustment && result.adjustment.amount > 0
+          ? `${successText}，退回 ${result.adjustment.amount} 枚勋章`
+          : successText
+      )
+    },
+    [commit]
+  )
+
+  const repairHabit = useCallback(
+    (id: string, by: 'child' | 'parent' = 'parent') => {
+      const current = dataRef.current
+      if (!current) return
+      const result =
+        by === 'parent'
+          ? confirmHabitRepair(current, id, 'parent', nowISO())
+          : repairHabitByChild(current, id, nowISO())
+      if (result.reason) return
+      commit(result.data)
+      setToast(by === 'parent' ? '已确认收拾好了，不扣章' : '已提交，等家长确认')
+    },
+    [commit]
+  )
+
+  const makeupHabit = useCallback(
+    (id: string) => {
+      runHabitAction((data) => repairExpiredHabit(data, id, nowISO()), '补修完成')
+    },
+    [runHabitAction]
+  )
+
+  const confirmHabitProof = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const result = confirmHabitRepair(current, id, 'child', nowISO())
+      if (result.reason) return
+      commit(result.data)
+      setToast('已确认，这次不扣章')
+    },
+    [commit]
+  )
+
+  const rejectHabitProof = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const result = rejectHabitProofInData(current, id, nowISO())
+      if (result.reason) return
+      commit(result.data)
+      setToast('已驳回，记录回到待修复')
+    },
+    [commit]
+  )
+
+  const requestHabitHelp = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const result = requestHabitHelpInData(current, id, nowISO())
+      if (result.reason) return
+      commit(result.data)
+      setToast('已告诉家长"这个我弄不了"，先不扣章')
+    },
+    [commit]
+  )
+
+  const disputeHabit = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const result = disputeHabitInData(current, id, nowISO())
+      if (result.reason) return
+      commit(result.data)
+      setToast('已提交申诉，等家长裁定')
+    },
+    [commit]
+  )
+
+  const resolveHabitDispute = useCallback(
+    (id: string, decision: 'keep' | 'excuse') => {
+      const current = dataRef.current
+      if (!current) return
+      const result = resolveHabitDisputeInData(current, id, decision, nowISO())
+      if (result.reason) return
+      commit(result.data)
+      setToast(decision === 'keep' ? '已保留记录，继续修复' : '已免除，不算这次')
+    },
+    [commit]
+  )
+
+  const excuseHabit = useCallback(
+    (id: string) => {
+      runHabitAction((data) => excuseHabitInData(data, id, nowISO()), '已免除这次')
+    },
+    [runHabitAction]
+  )
+
+  const revokeHabit = useCallback(
+    (id: string) => {
+      runHabitAction((data) => revokeHabitInData(data, id, nowISO()), '已撤销这条记录')
+    },
+    [runHabitAction]
+  )
+
+  const revokeHabitBatch = useCallback(
+    (batchId: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const result = revokeHabitBatchInData(current, batchId, nowISO())
+      if (result.revoked.length === 0) {
+        setToast(result.blocked.length > 0 ? '超过 30 分钟冷静期，不能再整批撤销' : '没有可撤销的记录')
+        return
+      }
+      commit(result.data)
+      setToast(
+        result.blocked.length > 0
+          ? `已撤销 ${result.revoked.length} 条，${result.blocked.length} 条超时未撤`
+          : `已撤销 ${result.revoked.length} 条`
+      )
+    },
+    [commit]
+  )
+
+  const saveHabitRule = useCallback(
+    (input: {
+      id?: string
+      childId?: string
+      icon: string
+      title: string
+      expectedAction: string
+      weight: HabitWeight
+      deductMedals?: number
+      repairWindowHours?: number
+      repeatThreshold?: number
+      enabled?: boolean
+    }) => {
+      const current = dataRef.current
+      if (!current) return false
+      const title = input.title.trim()
+      const expectedAction = input.expectedAction.trim()
+      if (!title) {
+        setToast('请填写这条公约的名字')
+        return false
+      }
+      if (!expectedAction) {
+        setToast('请写清"应该怎么做"，孩子才知道怎么改')
+        return false
+      }
+      const at = nowISO()
+      const existing = input.id
+        ? (current.habitRules ?? []).find((rule) => rule.id === input.id)
+        : undefined
+      const rule: HabitRule = {
+        id: existing?.id ?? uid('hrule'),
+        childId: input.childId || undefined,
+        sceneId: existing?.sceneId ?? input.id ?? uid('scene'),
+        icon: input.icon || '✨',
+        title,
+        expectedAction,
+        weight: input.weight,
+        repeatThreshold: input.repeatThreshold ?? existing?.repeatThreshold ?? 3,
+        deductMedals: input.deductMedals ?? existing?.deductMedals ?? 1,
+        repairWindowHours: input.repairWindowHours ?? existing?.repairWindowHours ?? 12,
+        enabled: input.enabled ?? existing?.enabled ?? true,
+        sort: existing?.sort ?? (current.habitRules ?? []).length,
+        createdAt: existing?.createdAt ?? at,
+        updatedAt: at
+      }
+      commit({
+        ...current,
+        habitRules: existing
+          ? (current.habitRules ?? []).map((item) => (item.id === rule.id ? rule : item))
+          : [...(current.habitRules ?? []), rule]
+      })
+      setToast(existing ? '公约已更新' : '公约已添加')
+      return true
+    },
+    [commit]
+  )
+
+  const deleteHabitRule = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const used = (current.habitObservations ?? []).some(
+        (item) => item.ruleId === id && !isClosedHabitStatus(item.status)
+      )
+      if (used) {
+        setToast('这条公约还有没处理完的记录，先处理完再删（也可以选择停用）')
+        return
+      }
+      commit({ ...current, habitRules: (current.habitRules ?? []).filter((rule) => rule.id !== id) })
+      setToast('公约已删除')
+    },
+    [commit]
+  )
+
+  const toggleHabitRule = useCallback(
+    (id: string, enabled: boolean) => {
+      const current = dataRef.current
+      if (!current) return
+      commit({
+        ...current,
+        habitRules: (current.habitRules ?? []).map((rule) =>
+          rule.id === id ? { ...rule, enabled, updatedAt: nowISO() } : rule
+        )
+      })
+    },
+    [commit]
+  )
+
+  const updateHabitSettings = useCallback(
+    (patch: Partial<HabitSettings>) => {
+      const current = dataRef.current
+      if (!current) return
+      const base = habitSettings(current)
+      const next: HabitSettings = {
+        ...base,
+        ...patch,
+        dailyLimit: Math.min(9, Math.max(1, Math.round(patch.dailyLimit ?? base.dailyLimit))),
+        civilDailyLimit: Math.min(
+          9,
+          Math.max(1, Math.round(patch.civilDailyLimit ?? base.civilDailyLimit))
+        ),
+        photoRetentionDays: Math.min(
+          30,
+          Math.max(0, Math.round(patch.photoRetentionDays ?? base.photoRetentionDays))
+        ),
+        rooms: normalizeHabitRooms(patch.rooms ?? base.rooms)
+      }
+      commit({ ...current, settings: { ...current.settings, habit: next } })
+    },
+    [commit]
+  )
+
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     const current = dataRef.current
     if (!current) return
@@ -3396,6 +3903,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       adoptCompanion,
       carePet,
       adjustMedals,
+      recordHabit,
+      repairHabit,
+      makeupHabit,
+      confirmHabitProof,
+      rejectHabitProof,
+      requestHabitHelp,
+      disputeHabit,
+      resolveHabitDispute,
+      excuseHabit,
+      revokeHabit,
+      revokeHabitBatch,
+      saveHabitRule,
+      deleteHabitRule,
+      toggleHabitRule,
+      updateHabitSettings,
       updateSettings,
       updateParentSettings,
       updateCheckin,
@@ -3489,6 +4011,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       adoptCompanion,
       carePet,
       adjustMedals,
+      recordHabit,
+      repairHabit,
+      makeupHabit,
+      confirmHabitProof,
+      rejectHabitProof,
+      requestHabitHelp,
+      disputeHabit,
+      resolveHabitDispute,
+      excuseHabit,
+      revokeHabit,
+      revokeHabitBatch,
+      saveHabitRule,
+      deleteHabitRule,
+      toggleHabitRule,
+      updateHabitSettings,
       updateSettings,
       updateParentSettings,
       updateCheckin,

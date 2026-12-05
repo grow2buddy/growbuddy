@@ -1,6 +1,7 @@
 import type { Activity, AppData, BadgeAward, BadgeRound, BadgeRule, BadgeTier, WorkGroup } from '@shared/types'
 import { TIER_MEDALS, TIER_ORDER } from './constants'
 import { addDays, endOfMonth, monthKey, startOfMonth, startOfWeek, todayKey, uid, weekDates } from './date'
+import { civilCount } from '@shared/habits'
 
 export interface BadgeProgress {
   rule: BadgeRule
@@ -36,6 +37,8 @@ interface Metrics {
   workGroupCounts: Record<string, number>
   goalsDone: number
   goalDoneIds: Set<string>
+  /** 累计文明瞬间（习惯提醒里正向记录的总数） */
+  civilCount: number
 }
 
 interface PeriodStats {
@@ -164,7 +167,8 @@ function computeMetrics(data: AppData, childId: string): Metrics {
     workShared: workCheckins.filter((c) => c.shared).length,
     workGroupCounts,
     goalsDone: doneGoals.length,
-    goalDoneIds: new Set(doneGoals.map((g) => g.id))
+    goalDoneIds: new Set(doneGoals.map((g) => g.id)),
+    civilCount: civilCount(data, childId)
   }
 }
 
@@ -392,6 +396,8 @@ function ruleValue(rule: BadgeRule, metrics: Metrics, periodStats?: PeriodStats)
       return metrics.ledgerCount
     case 'ledgerStreak':
       return metrics.ledgerStreak
+    case 'habitCivil':
+      return metrics.civilCount
   }
 }
 
@@ -432,6 +438,8 @@ function barFor(
       return { current: metrics.ledgerCount, target: rule.threshold }
     case 'ledgerStreak':
       return { current: metrics.ledgerStreak, target: rule.threshold }
+    case 'habitCivil':
+      return { current: metrics.civilCount, target: rule.threshold }
   }
 }
 
@@ -533,6 +541,10 @@ function hintFor(
         : metrics.ledgerStreak > 0
           ? `已连续记账 ${metrics.ledgerStreak} 天，再坚持 ${rule.threshold - metrics.ledgerStreak} 天`
           : `连续记账 ${rule.threshold} 天`
+    case 'habitCivil':
+      return metrics.civilCount >= rule.threshold
+        ? `已经收集 ${metrics.civilCount} 个文明瞬间`
+        : `还差 ${rule.threshold - metrics.civilCount} 个文明瞬间`
   }
 }
 

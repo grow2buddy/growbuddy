@@ -116,6 +116,7 @@ import ChildAvatar from './ChildAvatar'
 import DevicesPage from './DevicesPage'
 import GrowthPage from './GrowthPage'
 import StudyPage from './StudyPage'
+import HabitsPage from './HabitsPage'
 import RelayServicePage from './RelayServicePage'
 import { Icon, type IconName } from './Icon'
 
@@ -133,6 +134,7 @@ type PanelTab =
   | 'ledger'
   | 'works'
   | 'badges'
+  | 'habits'
   | 'rewards'
   | 'medals'
   | 'relay'
@@ -145,13 +147,14 @@ const TABS: { key: PanelTab; label: string; icon: IconName }[] = [
   { key: 'timers', label: '计时器', icon: 'timer' },
   { key: 'devices', label: '设备', icon: 'router' },
   { key: 'children', label: '孩子档案', icon: 'child' },
-  { key: 'growth', label: '成长档案', icon: 'book' },
+  { key: 'growth', label: '成长档案', icon: 'growth' },
   { key: 'study', label: '学习管理', icon: 'book' },
   { key: 'activities', label: '打卡项目', icon: 'target' },
   { key: 'goals', label: '目标管理', icon: 'flag' },
   { key: 'ledger', label: '记账本', icon: 'wallet' },
   { key: 'works', label: '作品集', icon: 'image' },
   { key: 'badges', label: '勋章规则', icon: 'medal' },
+  { key: 'habits', label: '习惯提醒', icon: 'target' },
   { key: 'rewards', label: '奖励库', icon: 'gift' },
   { key: 'medals', label: '勋章调整', icon: 'coin' },
   { key: 'relay', label: '中转服务', icon: 'cloud' },
@@ -192,7 +195,7 @@ const TAB_GROUPS: {
     label: '激励体系',
     hint: '勋章 · 奖励 · 调整',
     blurb: '让勋章有来源、奖励有库存、每一次调整都有记录',
-    tabs: ['badges', 'rewards', 'medals']
+    tabs: ['badges', 'habits', 'rewards', 'medals']
   },
   {
     key: 'system',
@@ -203,14 +206,15 @@ const TAB_GROUPS: {
   }
 ]
 
-type SettingsGroup = 'basic' | 'checkin' | 'display' | 'smart' | 'mobile' | 'epic' | 'about'
+type SettingsGroup = 'basic' | 'checkin' | 'display' | 'tvcast' | 'smart' | 'mobile' | 'epic' | 'about'
 
 
 const SETTINGS_GROUPS: { key: SettingsGroup; label: string; icon: IconName; desc: string }[] = [
   { key: 'basic', label: '常用与安全', icon: 'lock', desc: '家长 PIN 与开机自启' },
   { key: 'checkin', label: '打卡与兑换', icon: 'checkCircle', desc: '孩子端可用时段' },
   { key: 'display', label: '成长看板', icon: 'monitor', desc: '自动展示与节假日' },
-  { key: 'smart', label: '智能家居', icon: 'home', desc: '音箱、摄像头与电视投屏' },
+  { key: 'tvcast', label: '电视投屏', icon: 'tv', desc: 'DLNA 投屏与家庭电视大屏' },
+  { key: 'smart', label: '智能家居', icon: 'home', desc: '米家小爱音箱与计时播报' },
   { key: 'mobile', label: '手机与平板', icon: 'phone', desc: '无线安装与界面预览' },
   { key: 'epic', label: '史诗探险', icon: 'compass', desc: '单独重置史诗进度' },
   { key: 'about', label: '数据与关于', icon: 'database', desc: '本地数据与版本信息' }
@@ -242,9 +246,9 @@ const SETTINGS_SEARCH_INDEX: {
   { group: 'display', key: 'holidays', label: '额外假期日期', keywords: '假期 寒假 暑假 法定 节假日' },
   { group: 'smart', key: 'mi-speaker', label: '米家小爱音箱', keywords: '小爱 音箱 播报 米家 小米 登录 提醒' },
   { group: 'smart', key: 'timer-reminder', label: '计时器提醒', keywords: '计时 提醒 提前 播报 自动投屏 关电视' },
-  { group: 'smart', key: 'tvcast', label: '电视投屏', keywords: '投屏 电视 小米 红米 4k 开关机 场景' },
-  { group: 'smart', key: 'tvcast-screen', label: '投屏电视与操作', keywords: '扫描 测试 投屏 停止 预览 防火墙' },
-  { group: 'smart', key: 'tvclient', label: '家庭电视大屏', keywords: '电视 大屏 连接 安装 adb 电视端 打卡 看板 点亮 作品展厅 遥控器' },
+  { group: 'tvcast', key: 'tvcast', label: '电视投屏', keywords: '投屏 电视 小米 红米 4k 开关机 场景' },
+  { group: 'tvcast', key: 'tvcast-screen', label: '投屏电视与操作', keywords: '扫描 测试 投屏 停止 预览 防火墙' },
+  { group: 'tvcast', key: 'tvclient', label: '家庭电视大屏', keywords: '电视 大屏 连接 安装 adb 电视端 打卡 看板 点亮 作品展厅 遥控器' },
   { group: 'mobile', key: 'mobile-link', label: '手机与平板同步', keywords: '手机 平板 配对 配对码 同步 云端 局域网 服务器 登录 注册 解绑 apk 安装' },
   { group: 'mobile', key: 'mobile-install', label: '无线安装与更新', keywords: '手机 平板 无线安装 adb 调试 安装包 apk 配对码 ip 端口 更新 重装 usb 安装' },
   { group: 'mobile', key: 'mobile-preview', label: '手机平板界面预览', keywords: '手机 平板 预览 界面 竖屏 横屏 布局 打卡 小花园' },
@@ -269,8 +273,8 @@ const SETTINGS_ANCHOR_FALLBACK: Record<string, string> = {
   'display-carousel': 'display-enabled',
   'display-exit': 'display-enabled',
   'tvcast-screen': 'tvcast',
-  'mi-speaker': 'tvcast',
-  'timer-reminder': 'tvcast',
+  'mi-speaker': 'timer-reminder',
+  'timer-reminder': 'timer-reminder',
   quit: 'storage'
 }
 
@@ -301,7 +305,8 @@ const RULE_TYPES: RuleType[] = [
   'workGroup',
   'goalTotal',
   'ledgerCount',
-  'ledgerStreak'
+  'ledgerStreak',
+  'habitCivil'
 ]
 const TIERS: { key: BadgeTier; label: string }[] = [
   { key: 'bronze', label: '铜章' },
@@ -383,6 +388,8 @@ export default function ParentPanel({
   const [miAllDevices, setMiAllDevices] = useState<MiDevice[]>([])
   const [miScenes, setMiScenes] = useState<MiScene[]>([])
   const [miScenesBusy, setMiScenesBusy] = useState(false)
+  const [powerOnSceneQuery, setPowerOnSceneQuery] = useState('')
+  const [powerOffSceneQuery, setPowerOffSceneQuery] = useState('')
   const [miBusy, setMiBusy] = useState(false)
   const [tvCastState, setTvCastState] = useState<TvCastState | null>(null)
   const [tvCastDevices, setTvCastDevices] = useState<TvCastDevice[]>([])
@@ -1080,6 +1087,14 @@ export default function ParentPanel({
     }
   }
 
+  const filterMiScenes = (list: MiScene[], query: string) => {
+    const keyword = query.trim().toLowerCase()
+    if (!keyword) return list
+    return list.filter((scene) =>
+      `${scene.homeName} ${scene.name}`.toLowerCase().includes(keyword)
+    )
+  }
+
   const testMiScene = async (sceneId: string) => {
     const api = window.babyAPI
     if (!api?.miRunScene) return
@@ -1659,7 +1674,8 @@ export default function ParentPanel({
   const settingsGroupActive = (key: SettingsGroup): boolean | null => {
     if (key === 'checkin') return checkin.enabled || redeem.enabled
     if (key === 'display') return display.enabled
-    if (key === 'smart') return Boolean(miState?.loggedIn || tvCast.enabled)
+    if (key === 'tvcast') return Boolean(tvCast.enabled || data.settings.tvClient.host)
+    if (key === 'smart') return Boolean(miState?.loggedIn)
     if (key === 'epic') {
       return EPIC_PACKS.some((pack) => Boolean(getEnrollment(data, activeChild.id, pack.id)))
     }
@@ -3392,6 +3408,8 @@ export default function ParentPanel({
           </section>
         )}
 
+        {tab === 'habits' && <HabitsPage />}
+
         {tab === 'timers' && (
           <section className="panel-section">
             <div className="panel-section-head">
@@ -4426,7 +4444,7 @@ export default function ParentPanel({
               {!tvCast.rendererControlUrl && (
                 <div className="settings-row sub">
                   <div>
-                    <p>先在下方「电视投屏」里扫描并选择电视，才能启用计时自动投屏。</p>
+                    <p>先在「设置 → 电视投屏」里扫描并选择电视，才能启用计时自动投屏。</p>
                   </div>
                 </div>
               )}
@@ -4582,7 +4600,7 @@ export default function ParentPanel({
 
                 {settingsGroup === 'about' && <BackupCard />}
 
-                {settingsGroup === 'smart' && (
+                {settingsGroup === 'tvcast' && (
                   <>
                   <div className="settings-card tvcast-studio" data-testid="tvcast-card" id="set-tvcast">
               <div className="tvcast-hero">
@@ -4955,6 +4973,14 @@ export default function ParentPanel({
                             <p>在米家 App 里通过「添加 → 手动控制」创建「打开电视」场景</p>
                           </div>
                           <div className="settings-inline">
+                            <input
+                              type="search"
+                              className="scene-search"
+                              placeholder="搜索场景或家庭…"
+                              value={powerOnSceneQuery}
+                              disabled={!miState?.loggedIn}
+                              onChange={(e) => setPowerOnSceneQuery(e.target.value)}
+                            />
                             <select
                               className="num-input"
                               value={tvCast.powerOnSceneId}
@@ -4974,7 +5000,7 @@ export default function ParentPanel({
                                     ? '不使用场景'
                                     : '请选择场景'}
                               </option>
-                              {miScenes.map((scene) => (
+                              {filterMiScenes(miScenes, powerOnSceneQuery).map((scene) => (
                                 <option key={scene.id} value={scene.id}>
                                   {scene.homeName ? `${scene.homeName} · ${scene.name}` : scene.name}
                                 </option>
@@ -5037,6 +5063,14 @@ export default function ParentPanel({
                             <p>在米家 App 里创建「关闭电视」场景后，在这里选择</p>
                           </div>
                           <div className="settings-inline">
+                            <input
+                              type="search"
+                              className="scene-search"
+                              placeholder="搜索场景或家庭…"
+                              value={powerOffSceneQuery}
+                              disabled={!miState?.loggedIn}
+                              onChange={(e) => setPowerOffSceneQuery(e.target.value)}
+                            />
                             <select
                               className="num-input"
                               value={tvCast.powerOffSceneId}
@@ -5056,7 +5090,7 @@ export default function ParentPanel({
                                     ? '不使用场景'
                                     : '请选择场景'}
                               </option>
-                              {miScenes.map((scene) => (
+                              {filterMiScenes(miScenes, powerOffSceneQuery).map((scene) => (
                                 <option key={scene.id} value={scene.id}>
                                   {scene.homeName ? `${scene.homeName} · ${scene.name}` : scene.name}
                                 </option>

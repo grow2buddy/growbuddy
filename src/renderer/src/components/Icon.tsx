@@ -114,6 +114,16 @@ const PATHS = {
       <path d="M11 12h3" />
     </>
   ),
+  growth: (
+    <>
+      <path d="M3 17h18" />
+      <path d="M5 17v-4" />
+      <path d="M10 17V8" />
+      <path d="M15 17v-7" />
+      <path d="M15 5h4v4" />
+      <path d="M15.5 5.5 19 9" />
+    </>
+  ),
   flag: (
     <>
       <path d="M5 21V4" />

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import TabBar, { type TabKey } from './components/TabBar'
 import EmptyState from './components/EmptyState'
 import HomeScreen from './screens/HomeScreen'
+import HabitsScreen from './screens/HabitsScreen'
 import WorksScreen from './screens/WorksScreen'
 import StudyScreen from './screens/StudyScreen'
 import LedgerScreen from './screens/LedgerScreen'
@@ -91,6 +92,7 @@ export default function App() {
             onOpenFeed={() => setTab('feed')}
           />
         )}
+        {tab === 'habits' && <HabitsScreen />}
         {tab === 'works' && (
           <WorksScreen
             initialActivityId={workPrefill}

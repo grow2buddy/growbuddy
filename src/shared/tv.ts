@@ -189,6 +189,28 @@ export interface TvGalleryPayload {
   recordings: TvGalleryRecording[]
 }
 
+/**
+ * 投屏看板上每个孩子的史诗摘要。史诗包定义与进度计算都在渲染层，
+ * 由渲染层算好后经 IPC 推给主进程，不落库、不同步。
+ */
+export interface TvEpicCard {
+  packId: string
+  title: string
+  emoji: string
+  /** 本学段必达关卡完成数 */
+  done: number
+  /** 本学段必达关卡总数 */
+  total: number
+  /** 当前推进到的章节名，全部通关后为空 */
+  chapter?: string
+  /** 待家长确认的关卡数（只统计本学段必达关） */
+  pending?: number
+  /** 今天新确认通关的关卡数 */
+  todayDone?: number
+  /** 本学段必达关是否全部通关 */
+  finished?: boolean
+}
+
 export interface TvEpicPendingItem {
   recordId: string
   childId: string

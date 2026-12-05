@@ -58,6 +58,14 @@ const api: BabyAPI = {
       size: number
     } | null>,
   deleteWorkImage: (relativePath: string) => ipcRenderer.invoke('work:delete-image', relativePath),
+  saveHabitPhoto: (dataUrl: string) =>
+    ipcRenderer.invoke('habit:save-photo', dataUrl) as Promise<{
+      path: string
+      size: number
+    } | null>,
+  deleteHabitPhoto: (name: string) => ipcRenderer.invoke('habit:delete-photo', name),
+  pruneHabitPhotos: (days: number, keep: string[], drop: string[] = []) =>
+    ipcRenderer.invoke('habit:prune-photos', days, keep, drop) as Promise<number>,
   clearWorkImages: () => ipcRenderer.invoke('work:clear-images'),
   recorderListSources: () =>
     ipcRenderer.invoke('recorder:list-sources') as Promise<CaptureSource[]>,
@@ -321,6 +329,8 @@ const api: BabyAPI = {
   aiTokenUsage: (since?: string) =>
     ipcRenderer.invoke('ai:token-usage', since) as Promise<TokenUsageRecord[]>,
   assistantNotify: (input) => ipcRenderer.send('assistant:notify', input),
+  /** 把渲染层算好的史诗摘要推给主进程，供投屏看板渲染（不落库、不同步） */
+  pushTvEpicSummary: (summary) => ipcRenderer.send('tvcast:epic-summary', summary),
   onAssistantReminder: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, event: AssistantReminderEvent) =>
       callback(event)

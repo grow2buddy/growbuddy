@@ -9,6 +9,10 @@ import type {
   GrowthMetric,
   GrowthMoment,
   GrowthMomentKind,
+  HabitObservation,
+  HabitObservationStatus,
+  HabitRule,
+  HabitWeight,
   LedgerAllowance,
   LedgerEntry,
   Pet,
@@ -20,6 +24,11 @@ import type { ChildStage } from '@shared/epic'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '@shared/study'
 import { normalizeKnowledgePoints } from '@shared/study'
 import { normalizeRecording } from '@shared/recordings'
+import {
+  HABIT_DEFAULT_SETTINGS,
+  createPresetRules,
+  normalizeHabitRooms
+} from '@shared/habits'
 import { deviceEmoji, rewardCategoryOf } from './constants'
 import { todayKey } from './date'
 import { isAndroid } from './native'
@@ -32,6 +41,7 @@ import {
   DEFAULT_HARDWARE_SETTINGS,
   DEFAULT_TIMER_PRESETS,
   GOAL_RULES,
+  HABIT_RULES,
   LEDGER_ACTIVITIES,
   LEDGER_RULES,
   LONG_TERM_RULES,
@@ -766,6 +776,114 @@ function normalizePets(input: unknown): Pet[] {
   return pets
 }
 
+const HABIT_STATUS = new Set<HabitObservationStatus>([
+  'pending_repair',
+  'repaired',
+  'pending_confirm',
+  'pending_help',
+  'disputed',
+  'expired_deducted',
+  'expired_no_deduct',
+  'revoked',
+  'excused',
+  'logged'
+])
+
+/** 公约规则：旧数据没有时补 6 条预设，保证开箱即用 */
+function normalizeHabitRules(input: unknown): HabitRule[] {
+  if (!Array.isArray(input) || input.length === 0) return createPresetRules()
+  const rules: HabitRule[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<HabitRule>
+    if (typeof raw.id !== 'string' || typeof raw.sceneId !== 'string') continue
+    const weight = Math.max(1, Math.min(3, Math.floor(Number(raw.weight) || 1))) as HabitWeight
+    rules.push({
+      id: raw.id,
+      childId: typeof raw.childId === 'string' && raw.childId ? raw.childId : undefined,
+      sceneId: raw.sceneId,
+      icon: typeof raw.icon === 'string' && raw.icon ? raw.icon : '📌',
+      title: typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim().slice(0, 20) : '需要改进',
+      expectedAction:
+        typeof raw.expectedAction === 'string' && raw.expectedAction.trim()
+          ? raw.expectedAction.trim().slice(0, 40)
+          : '收拾好',
+      weight,
+      repeatThreshold: Math.max(1, Math.min(9, Math.floor(Number(raw.repeatThreshold) || 3))),
+      deductMedals: Math.max(1, Math.min(99, Math.floor(Number(raw.deductMedals) || weight))),
+      repairWindowHours: [2, 12, 24].includes(Number(raw.repairWindowHours))
+        ? Number(raw.repairWindowHours)
+        : 12,
+      enabled: raw.enabled !== false,
+      sort: Math.floor(Number(raw.sort) || 0),
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString()
+    })
+  }
+  // 已有自定义规则时也要补齐缺失的预设，避免用户删库后丢模板
+  const existingIds = new Set(rules.map((rule) => rule.id))
+  for (const preset of createPresetRules()) if (!existingIds.has(preset.id)) rules.push(preset)
+  return rules
+}
+
+function normalizeHabitObservations(input: unknown): HabitObservation[] {
+  if (!Array.isArray(input)) return []
+  const observations: HabitObservation[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<HabitObservation>
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.childId !== 'string' ||
+      typeof raw.at !== 'string' ||
+      !HABIT_STATUS.has(raw.status as HabitObservationStatus)
+    ) {
+      continue
+    }
+    const weight = Math.max(1, Math.min(3, Math.floor(Number(raw.weight) || 1))) as HabitWeight
+    observations.push({
+      id: raw.id,
+      childId: raw.childId,
+      ruleId: typeof raw.ruleId === 'string' ? raw.ruleId : undefined,
+      batchId: typeof raw.batchId === 'string' ? raw.batchId : undefined,
+      kind: raw.kind === 'civil' ? 'civil' : 'reminder',
+      sceneId: typeof raw.sceneId === 'string' && raw.sceneId ? raw.sceneId : 'custom',
+      title: typeof raw.title === 'string' && raw.title ? raw.title : '需要改进',
+      expectedAction: typeof raw.expectedAction === 'string' ? raw.expectedAction : '收拾好',
+      weight,
+      at: raw.at,
+      date:
+        typeof raw.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.date)
+          ? raw.date
+          : raw.at.slice(0, 10),
+      location: typeof raw.location === 'string' && raw.location ? raw.location : undefined,
+      note: typeof raw.note === 'string' ? raw.note.slice(0, 60) : undefined,
+      photoName: typeof raw.photoName === 'string' && raw.photoName ? raw.photoName : undefined,
+      status: raw.status as HabitObservationStatus,
+      repairDeadline:
+        typeof raw.repairDeadline === 'string'
+          ? raw.repairDeadline
+          : new Date(new Date(raw.at).getTime() + 12 * 3600_000).toISOString(),
+      repairedAt: typeof raw.repairedAt === 'string' ? raw.repairedAt : undefined,
+      repairedBy:
+        raw.repairedBy === 'child' || raw.repairedBy === 'parent' ? raw.repairedBy : undefined,
+      deductionId: typeof raw.deductionId === 'string' ? raw.deductionId : undefined,
+      actualDeducted: Number.isFinite(Number(raw.actualDeducted))
+        ? Math.max(0, Math.floor(Number(raw.actualDeducted)))
+        : undefined,
+      childVisible: raw.childVisible !== false,
+      source:
+        raw.source === 'desktop' || raw.source === 'mobile' || raw.source === 'tablet'
+          ? raw.source
+          : undefined,
+      clientOpId: typeof raw.clientOpId === 'string' ? raw.clientOpId : undefined,
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : raw.at,
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : raw.at
+    })
+  }
+  return observations
+}
+
 const STUDY_STAGES = new Set<ChildStage>(['lower', 'middle', 'upper', 'junior'])
 const STUDY_HOMEWORK_STATUS = new Set(['assigned', 'done', 'reviewed'])
 const STUDY_TEACHER_GRADES = new Set(['excellent', 'good', 'pass', 'improve'])
@@ -1035,6 +1153,10 @@ export function normalizeData(input: AppData): AppData {  const version = input.
       if (!rules.some((rule) => rule.id === template.id)) rules.push({ ...template })
     }
   }
+  // 文明瞬间勋章不需要版本标记：缺就补，用户手动删掉后也会回来（可在勋章页停用）
+  for (const template of HABIT_RULES) {
+    if (!rules.some((rule) => rule.id === template.id)) rules.push({ ...template })
+  }
 
   const goals: Goal[] = (input.goals ?? []).map((goal) => ({
     ...goal,
@@ -1231,6 +1353,8 @@ export function normalizeData(input: AppData): AppData {  const version = input.
     studyScores: normalizeStudyScores(input.studyScores, stageOf),
     studyKnowledge: normalizeStudyKnowledge(input.studyKnowledge),
     pets: normalizePets(input.pets),
+    habitRules: normalizeHabitRules(input.habitRules),
+    habitObservations: normalizeHabitObservations(input.habitObservations),
     settings: {
       parentPin: input.settings?.parentPin ?? DEFAULT_SETTINGS.parentPin,
       autoLaunch: input.settings?.autoLaunch ?? DEFAULT_SETTINGS.autoLaunch,
@@ -1385,6 +1509,29 @@ export function normalizeData(input: AppData): AppData {  const version = input.
             DEFAULT_HARDWARE_SETTINGS.ai.dailyLimit
           )
         }
+      },
+      habit: {
+        ...HABIT_DEFAULT_SETTINGS,
+        ...(input.settings?.habit ?? {}),
+        dailyLimit: clampNumber(
+          input.settings?.habit?.dailyLimit,
+          1,
+          9,
+          HABIT_DEFAULT_SETTINGS.dailyLimit
+        ),
+        civilDailyLimit: clampNumber(
+          input.settings?.habit?.civilDailyLimit,
+          1,
+          9,
+          HABIT_DEFAULT_SETTINGS.civilDailyLimit
+        ),
+        photoRetentionDays: clampNumber(
+          input.settings?.habit?.photoRetentionDays,
+          0,
+          30,
+          HABIT_DEFAULT_SETTINGS.photoRetentionDays
+        ),
+        rooms: normalizeHabitRooms(input.settings?.habit?.rooms)
       }
     }
   }
