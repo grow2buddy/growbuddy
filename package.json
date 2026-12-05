@@ -107,6 +107,7 @@
     "files": [
       "out/**/*",
       "!out/renderer/pets/**",
+      "!out/renderer/poetry/**",
       "package.json"
     ],
     "extraResources": [

@@ -191,6 +191,109 @@ function zipDirectory(sourceDir, target) {
   return target
 }
 
+/** 递归复制目录（诗词场景图按关卡目录拆分时使用）。 */
+function copyTree(src, dest) {
+  mkdirSync(dest, { recursive: true })
+  for (const entry of readdirSync(src, { withFileTypes: true })) {
+    const from = join(src, entry.name)
+    const to = join(dest, entry.name)
+    if (entry.isDirectory()) copyTree(from, to)
+    else copyFileSync(from, to)
+  }
+}
+
+/** 诗词关卡前缀 → 分片。按年级与实测体积均衡拆 6 包，单包控制在 100MB 内；core 内置关卡归入 a 包。 */
+const POETRY_PIECES = [
+  { key: 'a', file: 'poetry-a.zip', prefixes: ['g1', 'g2', 'g3'] },
+  { key: 'b', file: 'poetry-b.zip', prefixes: ['g4', 'g5', 'g6'] },
+  { key: 'c', file: 'poetry-c.zip', prefixes: ['m1', 'm2'] },
+  { key: 'd', file: 'poetry-d.zip', prefixes: ['m3'] },
+  { key: 'e', file: 'poetry-e.zip', prefixes: ['h1', 'h2'] },
+  { key: 'f', file: 'poetry-f.zip', prefixes: ['h3'] }
+]
+
+function stagePrefix(stageId) {
+  const match = /^poem_([a-z]+\d?)_/.exec(stageId)
+  return match ? match[1] : null
+}
+
+/** 把诗词素材按学段前缀拆到临时目录后分别压缩；core 内置关卡归入 upper 包。 */
+function zipPoetryPieces() {
+  const sourceRoot = join(ROOT, 'src', 'renderer', 'public', 'poetry')
+  const tmpRoot = join(ROOT, 'release', '.poetry-split')
+  rmSync(tmpRoot, { recursive: true, force: true })
+
+  const groups = Object.fromEntries(POETRY_PIECES.map((piece) => [piece.key, []]))
+  groups.a.push('open', 'land', 'home', 'frontier', 'song', 'fusion', 'boss', 'opt')
+
+  // 收集每首诗对应的关卡目录名（scenes 下按 stageId 建目录）与音频文件名前缀
+  const sceneDirs = existsSync(join(sourceRoot, 'scenes'))
+    ? readdirSync(join(sourceRoot, 'scenes'), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+    : []
+  const pieceOfStage = (stageId) => {
+    const prefix = stagePrefix(stageId)
+    if (!prefix) return 'a'
+    return POETRY_PIECES.find((item) => item.prefixes.some((p) => prefix === p || prefix.startsWith(p)))?.key ?? 'a'
+  }
+  for (const dir of sceneDirs) {
+    groups[pieceOfStage(dir)].push(dir)
+  }
+
+  const outputs = []
+  for (const piece of POETRY_PIECES) {
+    const stageIds = groups[piece.key]
+    console.log(`DEBUG ${piece.key}: ${stageIds.length} 首`, stageIds.slice(0, 4), '| sample prefix=', stageIds[0] ? stagePrefix(stageIds[0]) : '-')
+    const stageSet = new Set(stageIds)
+    const pieceDir = join(tmpRoot, piece.key)
+    mkdirSync(pieceDir, { recursive: true })
+
+    const copyMatching = (subDir, matchStageDir, isTree) => {
+      const src = join(sourceRoot, subDir)
+      if (!existsSync(src)) return
+      const dest = join(pieceDir, subDir)
+      mkdirSync(dest, { recursive: true })
+      for (const entry of readdirSync(src, { withFileTypes: true })) {
+        if (!matchStageDir(entry.name, entry.isDirectory())) continue
+        const from = join(src, entry.name)
+        const to = join(dest, entry.name)
+        if (isTree && entry.isDirectory()) copyTree(from, to)
+        else copyFileSync(from, to)
+      }
+    }
+
+    copyMatching('scenes', (name, isDir) => isDir && stageSet.has(name), true)
+    copyMatching('audio', (name) => {
+      const stem = name.replace(/\.mp3$/, '')
+      return stageSet.has(stem)
+    })
+    copyMatching('audio-lines', (name, isDir) => isDir && stageSet.has(name), true)
+    copyMatching('icons', (name) => {
+      const stem = name.replace(/\.(png|webp|jpg)$/, '')
+      return stageSet.has(stem)
+    })
+
+    // 吉祥物与通用音效随任意分片都带一份，保证各端离线可用
+    for (const coreFile of ['cat-peek.png', 'cat-study.webp']) {
+      const src = join(sourceRoot, coreFile)
+      if (existsSync(src)) copyFileSync(src, join(pieceDir, coreFile))
+    }
+    const soundsSrc = join(sourceRoot, 'sounds')
+    if (existsSync(soundsSrc)) {
+      const soundsDest = join(pieceDir, 'sounds')
+      mkdirSync(soundsDest, { recursive: true })
+      for (const file of readdirSync(soundsSrc)) copyFileSync(join(soundsSrc, file), join(soundsDest, file))
+    }
+
+    const out = join(ROOT, 'release', piece.file)
+    outputs.push({ file: zipDirectory(pieceDir, out), role: `古诗词素材（${piece.key}）` })
+  }
+
+  rmSync(tmpRoot, { recursive: true, force: true })
+  return outputs
+}
+
 function zipAdb(adbDir) {
   const outDir = join(ROOT, 'release')
   mkdirSync(outDir, { recursive: true })
@@ -263,6 +366,8 @@ async function buildArtifacts() {
   zipDirectory(join(ROOT, 'src', 'renderer', 'public', 'pets'), petsOut)
   files.push({ file: petsOut, role: '养成物 3D 模型' })
 
+  files.push(...zipPoetryPieces())
+
   for (const item of files) {
     const size = statSync(item.file).size
     item.size = size
@@ -290,6 +395,12 @@ async function buildArtifacts() {
   const go2rtcMeta = files.find((item) => item.name === 'go2rtc-win-x64.exe')
   const ffmpegMeta = files.find((item) => item.name === 'ffmpeg-win-x64.exe')
   const petsMeta = files.find((item) => item.name === 'pets-models.zip')
+  const poetryMeta = Object.fromEntries(
+    POETRY_PIECES.map((piece) => {
+      const item = files.find((entry) => entry.name === piece.file)
+      return [piece.key, item]
+    })
+  )
   const manifest = {
     appVersion: VERSION,
     generatedAt: new Date().toISOString(),
@@ -321,7 +432,18 @@ async function buildArtifacts() {
         file: 'pets-models.zip',
         size: petsMeta.size,
         sha256: await sha256File(petsMeta.file)
-      }
+      },
+      poetry: Object.fromEntries(
+        await Promise.all(
+          POETRY_PIECES.map(async (piece) => {
+            const item = poetryMeta[piece.key]
+            return [
+              piece.key,
+              { file: piece.file, size: item.size, sha256: await sha256File(item.file) }
+            ]
+          })
+        )
+      )
     }
   }
   const manifestPath = join(ROOT, 'release', 'artifacts.json')
@@ -345,7 +467,7 @@ function buildReleaseBody(files) {
   lines.push(
     '',
     '> 应用更新会优先读取本发行版并校验安装包：Windows 确认后重启安装，Android 由系统确认安装，macOS 打开对应架构的 DMG 后按提示替换。',
-    '> 桌面端会按需下载 APK、adb、go2rtc、ffmpeg 与 3D 模型到本地缓存，之后离线可用。'
+    '> 桌面端会按需下载 APK、adb、go2rtc、ffmpeg、3D 模型与古诗词素材到本地缓存，之后离线可用。'
   )
   if (files.some((item) => /\.dmg$/i.test(item.name) || (/mac/i.test(item.name) && /\.zip$/i.test(item.name)))) {
     lines.push(

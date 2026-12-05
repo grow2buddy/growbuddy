@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS } from '../seed'
 import { poetryPack } from './packs/poetry'
 import { requiredStageIds, startEpicInData } from './progress'
 import { epicCardsOf, epicCastSummary } from './cast'
+import { todayKey } from '../date'
 
 const CHILD_ID = 'child_1'
 
@@ -71,8 +72,9 @@ describe('epicCardsOf', () => {
 
   it('按学段统计必达关完成数、待确认关数与当前章节', () => {
     const required = requiredStageIds(poetryPack, 'lower')
+    const today = todayKey()
     const data = startEpicInData(makeData(), CHILD_ID, poetryPack.id, 'lower')
-    data.epicStageRecords = [record(required[0], '2026-12-05', true), record(required[1], '2026-12-05', false)]
+    data.epicStageRecords = [record(required[0], today, true), record(required[1], today, false)]
 
     const cards = epicCardsOf(data, CHILD_ID)
     expect(cards).toHaveLength(1)

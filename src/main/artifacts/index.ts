@@ -21,6 +21,15 @@ import { pickAsset } from './manifest'
 
 const APK_ASSET = 'GrowBuddyMobile.apk'
 const PETS_ASSET = 'pets-models.zip'
+/** 诗词素材按年级拆包，避免单个附件超过 Gitee 100MB 上限 */
+const POETRY_ASSETS: ReadonlyArray<{ key: string; file: string }> = [
+  { key: 'a', file: 'poetry-a.zip' },
+  { key: 'b', file: 'poetry-b.zip' },
+  { key: 'c', file: 'poetry-c.zip' },
+  { key: 'd', file: 'poetry-d.zip' },
+  { key: 'e', file: 'poetry-e.zip' },
+  { key: 'f', file: 'poetry-f.zip' }
+]
 
 /**
  * 发行版附件统一按 `名称-平台-架构` 命名（Windows 额外带 .exe）。
@@ -113,6 +122,39 @@ function petsDir(): string {
 
 function petsReady(): boolean {
   return existsSync(join(petsDir(), 'pets', 'cat', 'animal-cat.glb'))
+}
+
+function poetryDir(): string {
+  return join(artifactsRoot(), 'poetry')
+}
+
+/** 各分片各自就绪标记；下载过的分片写入分片标记，避免重复下载。 */
+function poetryMarkPath(key: string): string {
+  return join(poetryDir(), `.${key}.done`)
+}
+
+function poetryPieceReady(key: string): boolean {
+  return existsSync(poetryMarkPath(key))
+}
+
+function markPoetryPiece(key: string): void {
+  try {
+    mkdirSync(poetryDir(), { recursive: true })
+    writeFileSync(poetryMarkPath(key), new Date().toISOString(), 'utf8')
+  } catch (error) {
+    log.warn('写入诗词分片标记失败', error)
+  }
+}
+
+/** 开发态或已解压内容存在即视为可用；分片下载由 ensurePoetry 逐个补齐。 */
+function poetryReady(): boolean {
+  const root = poetryDir()
+  return (
+    existsSync(join(root, 'scenes')) &&
+    existsSync(join(root, 'icons')) &&
+    existsSync(join(root, 'audio')) &&
+    existsSync(join(root, 'audio-lines'))
+  )
 }
 
 function ffmpegDir(): string {
@@ -258,10 +300,25 @@ function devPetsReady(): boolean {
   return existsSync(join(devPublicPetsDir(), 'pets', 'cat', 'animal-cat.glb'))
 }
 
+function devPublicPoetryDir(): string {
+  return join(app.getAppPath(), '..', '..', 'src', 'renderer', 'public', 'poetry')
+}
+
+function devPoetryReady(): boolean {
+  const root = devPublicPoetryDir()
+  return (
+    existsSync(join(root, 'scenes')) &&
+    existsSync(join(root, 'icons')) &&
+    existsSync(join(root, 'audio')) &&
+    existsSync(join(root, 'audio-lines'))
+  )
+}
+
 let adbTask: Promise<ArtifactEnsureResult> | null = null
 let mobileTask: Promise<ArtifactEnsureResult> | null = null
 let go2rtcTask: Promise<ArtifactEnsureResult> | null = null
 let petsTask: Promise<ArtifactEnsureResult> | null = null
+let poetryTask: Promise<ArtifactEnsureResult> | null = null
 let ffmpegTask: Promise<ArtifactEnsureResult> | null = null
 
 async function runEnsureAdb(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
@@ -693,6 +750,88 @@ export function ensurePets(onProgress?: ProgressFn): Promise<ArtifactEnsureResul
   return petsTask
 }
 
+async function downloadPoetryPiece(
+  release: LatestRelease,
+  piece: { key: string; file: string },
+  emit: ProgressFn
+): Promise<void> {
+  const meta = release.manifest?.artifacts.poetry?.[piece.key]
+  const asset = pickAsset(release.assets, piece.file)
+  if (!asset) throw new Error(`最新发行版里没有找到 ${piece.file}`)
+  const zipPath = join(tmpdir(), `growbuddy-poetry-${piece.key}-${Date.now()}.zip`)
+  emit({
+    kind: 'poetry',
+    phase: 'resolving',
+    received: 0,
+    total: asset.size,
+    source: 'gitee',
+    message: `正在准备古诗词素材（${piece.key}）`
+  })
+  try {
+    await downloadToFile(asset.url, zipPath, {
+      expectedSha256: meta?.sha256,
+      expectedSize: meta?.size ?? asset.size,
+      onProgress: (p) =>
+        emit({
+          kind: 'poetry',
+          phase: 'downloading',
+          received: p.received,
+          total: p.total,
+          source: 'gitee'
+        })
+    })
+    emit({
+      kind: 'poetry',
+      phase: 'extracting',
+      received: 0,
+      total: null,
+      source: 'gitee',
+      message: `正在解压古诗词素材（${piece.key}）`
+    })
+    await extractZipTo(zipPath, poetryDir())
+    markPoetryPiece(piece.key)
+  } finally {
+    await rm(zipPath, { force: true })
+  }
+}
+
+async function runEnsurePoetry(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
+  const emit: ProgressFn = (progress) => report(emit, onProgress, progress)
+  if (POETRY_ASSETS.every((piece) => poetryPieceReady(piece.key))) {
+    return { ok: true, path: poetryDir(), source: 'cache' }
+  }
+  if (!app.isPackaged && devPoetryReady()) return { ok: true, path: poetryDir(), source: 'local' }
+
+  try {
+    const release = await getLatestRelease()
+    const pending = POETRY_ASSETS.filter((piece) => !poetryPieceReady(piece.key))
+    for (const piece of pending) {
+      await downloadPoetryPiece(release, piece, emit)
+    }
+    if (!poetryReady()) throw new Error('古诗词素材解压后不完整')
+    writeMeta(poetryDir(), { tag: release.tag, downloadedAt: new Date().toISOString() })
+    emit({ kind: 'poetry', phase: 'done', received: 0, total: null, source: 'gitee' })
+    return { ok: true, path: poetryDir(), source: 'gitee' }
+  } catch (error) {
+    log.warn('古诗词素材下载失败', error)
+    const files = POETRY_ASSETS.map((piece) => piece.file).join('、')
+    return {
+      ok: false,
+      error: `古诗词素材下载失败：${errorMessage(error)}。可打开 ${RELEASES_PAGE} 手动下载 ${files}。`
+    }
+  }
+}
+
+/** 确保古诗词素材可用：本地已存在直接复用，否则从 Gitee 发行版下载并解压。 */
+export function ensurePoetry(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
+  if (!poetryTask) {
+    poetryTask = runEnsurePoetry(onProgress).finally(() => {
+      poetryTask = null
+    })
+  }
+  return poetryTask
+}
+
 export function artifactsStatus(): ArtifactStatus {
   const adbPath = resolveAdbPath()
   const cached = mobileApkPath()
@@ -712,6 +851,10 @@ export function artifactsStatus(): ArtifactStatus {
       ready: petsReady() || (!app.isPackaged && devPetsReady()),
       path: petsReady() ? petsDir() : undefined
     },
+    poetry: {
+      ready: poetryReady() || (!app.isPackaged && devPoetryReady()),
+      path: poetryReady() ? poetryDir() : undefined
+    },
     ffmpeg: { ready: Boolean(ffmpegPath), path: ffmpegPath ?? undefined },
     releaseUrl: RELEASES_PAGE
   }
@@ -726,35 +869,60 @@ const PETS_MIME: Record<string, string> = {
   '.webp': 'image/webp'
 }
 
-/** 养成物模型独立协议：读取用户数据目录，开发态回退到 public/pets。 */
-function registerPetsProtocol(): void {
-  protocol.handle('app-pets', async (request) => {
-    try {
-      const url = new URL(request.url)
-      const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '')
-      if (!relative || relative.includes('..')) {
-        return new Response('Not found', { status: 404 })
-      }
-      let target = join(petsDir(), relative)
-      const cached = existsSync(target)
-      if (!cached && !app.isPackaged) {
-        target = join(devPublicPetsDir(), relative)
-      }
-      if (!existsSync(target)) return new Response('Not found', { status: 404 })
-      const data = await readFile(target)
-      return new Response(data, {
-        status: 200,
-        headers: {
-          'Content-Type': PETS_MIME[extname(target).toLowerCase()] ?? 'application/octet-stream',
-          'Access-Control-Allow-Origin': '*',
-          'Cache-Control': 'public, max-age=31536000'
-        }
-      })
-    } catch (error) {
-      log.warn('读取养成物模型失败', error)
+const POETRY_MIME: Record<string, string> = {
+  '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav'
+}
+
+/** 通用静态资源协议：优先用户数据缓存目录，开发态回退到 public 对应目录。 */
+async function serveArtifact(
+  request: Request,
+  cacheDir: string,
+  devDir: string,
+  mime: Record<string, string>
+): Promise<Response> {
+  try {
+    const url = new URL(request.url)
+    const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '')
+    if (!relative || relative.includes('..')) {
       return new Response('Not found', { status: 404 })
     }
-  })
+    let target = join(cacheDir, relative)
+    if (!existsSync(target) && !app.isPackaged) {
+      target = join(devDir, relative)
+    }
+    if (!existsSync(target)) return new Response('Not found', { status: 404 })
+    const data = await readFile(target)
+    return new Response(data, {
+      status: 200,
+      headers: {
+        'Content-Type': mime[extname(target).toLowerCase()] ?? 'application/octet-stream',
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'public, max-age=31536000'
+      }
+    })
+  } catch (error) {
+    log.warn('读取附加资源失败', error)
+    return new Response('Not found', { status: 404 })
+  }
+}
+
+/** 养成物模型独立协议：读取用户数据目录，开发态回退到 public/pets。 */
+function registerPetsProtocol(): void {
+  protocol.handle('app-pets', async (request) =>
+    serveArtifact(request, petsDir(), devPublicPetsDir(), PETS_MIME)
+  )
+}
+
+/** 古诗词素材独立协议：读取用户数据目录，开发态回退到 public/poetry。 */
+function registerPoetryProtocol(): void {
+  protocol.handle('app-poetry', async (request) =>
+    serveArtifact(request, poetryDir(), devPublicPoetryDir(), POETRY_MIME)
+  )
 }
 
 let registered = false
@@ -763,10 +931,12 @@ export function registerArtifactsIpc(): void {
   if (registered) return
   registered = true
   registerPetsProtocol()
+  registerPoetryProtocol()
   ipcMain.handle('artifacts:status', () => artifactsStatus())
   ipcMain.handle('artifacts:ensure-adb', () => ensureAdb())
   ipcMain.handle('artifacts:ensure-mobile-apk', () => ensureMobileApk())
   ipcMain.handle('artifacts:ensure-pets', () => ensurePets())
+  ipcMain.handle('artifacts:ensure-poetry', () => ensurePoetry())
   ipcMain.handle('artifacts:open-release-page', async () => {
     await shell.openExternal(RELEASES_PAGE)
   })

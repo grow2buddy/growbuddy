@@ -4,24 +4,47 @@ export type { PoetryAssetEntry }
 
 const EMPTY: PoetryAssetEntry = {}
 
+/**
+ * 桌面端通过 app-poetry 协议读取按需下载到用户目录的诗词素材；
+ * Web / Android 端仍走静态资源。去掉开头的 /poetry/ 前缀后按相对路径取文件。
+ */
+function poetryUrl(assetPath: string): string {
+  const relative = assetPath.replace(/^\/+/, '').replace(/^poetry\//, '')
+  const api = typeof window !== 'undefined' ? window.babyAPI : undefined
+  if (api) return `app-poetry://${relative}`
+  const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '')
+  return `${base}/poetry/${relative}`
+}
+
+/** 把映射表里的静态路径统一改写成当前端可用的资源地址。 */
+function resolveEntry(entry: PoetryAssetEntry): PoetryAssetEntry {
+  return {
+    icon: entry.icon ? poetryUrl(entry.icon) : undefined,
+    scenes: entry.scenes?.map((item) => (item ? poetryUrl(item) : undefined)),
+    audio: entry.audio ? poetryUrl(entry.audio) : undefined,
+    lineAudio: entry.lineAudio?.map((item) => (item ? poetryUrl(item) : undefined))
+  }
+}
+
 /** 诗词关卡资产：图标 + 逐句场景图 + 全文/逐句朗读音频；未收录的关卡返回空对象（UI 回退 emoji / TTS） */
 export function poemAsset(stageId: string): PoetryAssetEntry {
-  return POETRY_ASSETS[stageId] ?? EMPTY
+  return resolveEntry(POETRY_ASSETS[stageId] ?? EMPTY)
 }
 
 /** 某一句诗的场景图；句下标越界或未收录时返回 undefined */
 export function poemSceneImage(stageId: string, lineIndex: number): string | undefined {
-  return POETRY_ASSETS[stageId]?.scenes?.[lineIndex] ?? undefined
+  const raw = POETRY_ASSETS[stageId]?.scenes?.[lineIndex]
+  return raw ? poetryUrl(raw) : undefined
 }
 
 /** 吉祥物与音效路径（复制自「故事猫」，缺文件时由调用方回退） */
 export const POETRY_MASCOT = {
-  peek: '/poetry/cat-peek.png',
-  study: '/poetry/cat-study.webp'
+  peek: poetryUrl('/poetry/cat-peek.png'),
+  study: poetryUrl('/poetry/cat-study.webp')
 } as const
 
 export const POETRY_SOUNDS = {
-  place: '/poetry/sounds/correct.wav',
-  retry: '/poetry/sounds/wrong.wav',
-  win: '/poetry/sounds/win.wav'
+  place: poetryUrl('/poetry/sounds/correct.wav'),
+  retry: poetryUrl('/poetry/sounds/wrong.wav'),
+  win: poetryUrl('/poetry/sounds/win.wav')
 } as const

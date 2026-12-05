@@ -128,12 +128,14 @@ describe('记录创建', () => {
 
   it('每人每天默认 3 条上限，超出的孩子被跳过', () => {
     let data = makeData()
-    for (const ruleId of ['habit_rule_socks', 'habit_rule_shoes', 'habit_rule_trash']) {
-      data = recordHabits(data, { childIds: ['c1'], ruleId, at: T }).data
-    }
-    expect(habitDailyUsed(data, 'c1')).toBe(3)
+    const stamps = ['2026-12-05T10:00:00.000Z', '2026-12-05T10:40:00.000Z', '2026-12-05T11:20:00.000Z']
+    const used = ['habit_rule_socks', 'habit_rule_shoes', 'habit_rule_trash']
+    used.forEach((ruleId, index) => {
+      data = recordHabits(data, { childIds: ['c1'], ruleId, at: stamps[index] }).data
+    })
+    expect(habitDailyUsed(data, 'c1', '2026-12-05')).toBe(3)
 
-    const blocked = recordHabits(data, { childIds: ['c1', 'c2'], ruleId: 'habit_rule_toys', at: T })
+    const blocked = recordHabits(data, { childIds: ['c1', 'c2'], ruleId: 'habit_rule_toys', at: stamps[2] })
     expect(blocked.created).toHaveLength(1)
     expect(blocked.created[0].childId).toBe('c2')
     expect(blocked.skipped).toEqual([{ childId: 'c1', reason: 'daily_limit' }])
