@@ -24,6 +24,8 @@ const REPO = 'growbuddy'
 const API = `https://gitee.com/api/v5/repos/${OWNER}/${REPO}`
 const RELEASES_PAGE = `https://gitee.com/${OWNER}/${REPO}/releases`
 const MAX_ATTACHMENT = 100 * 1024 * 1024
+/** 公共资源独立存放的资源发行版代际号，与客户端 RESOURCE_TAG 保持一致 */
+const RESOURCE_TAG = 'resources-1'
 
 const PKG = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const PRODUCT_NAME = PKG.build?.productName ?? '宝贝快长大'
@@ -318,6 +320,7 @@ async function buildArtifacts() {
   if (!skipInstaller) {
     const installer = findInstaller()
     files.push({
+      group: 'version',
       file: installer,
       role: 'Windows 安装包',
       desktopUpdate: { platform: 'win32', arch: 'x64', format: 'nsis' }
@@ -327,7 +330,7 @@ async function buildArtifacts() {
   const macPackages = findMacPackages()
   for (const file of macPackages) {
     const name = basename(file)
-    const item = { file, role: `macOS 安装包（${macArchLabel(name)}）` }
+    const item = { group: 'version', file, role: `macOS 安装包（${macArchLabel(name)}）` }
     if (/\.dmg$/i.test(name)) {
       const arch = macArch(name)
       if (!arch) fail(`macOS DMG 文件名必须显式包含 arm64 或 x64：${name}`)
@@ -344,29 +347,29 @@ async function buildArtifacts() {
 
   const apk = join(ROOT, 'resources', 'mobile', 'GrowBuddyMobile.apk')
   if (!existsSync(apk)) fail('找不到手机安装包，请先运行 npm run android:apk')
-  files.push({ file: apk, role: '手机 / 平板 APK' })
+  files.push({ group: 'version', file: apk, role: '手机 / 平板 APK' })
 
   const adbDir = ensureAdbFiles()
   const adbZip = zipAdb(adbDir)
-  files.push({ file: adbZip, role: 'adb 调试工具' })
+  files.push({ group: 'resource', file: adbZip, role: 'adb 调试工具' })
 
   const go2rtcSrc = join(ROOT, 'resources', 'go2rtc', 'go2rtc.exe')
   if (!existsSync(go2rtcSrc)) fail('找不到 resources/go2rtc/go2rtc.exe，请先恢复摄像头组件')
   const go2rtcOut = join(ROOT, 'release', 'go2rtc-win-x64.exe')
   copyFileSync(go2rtcSrc, go2rtcOut)
-  files.push({ file: go2rtcOut, role: 'go2rtc 摄像头组件' })
+  files.push({ group: 'resource', file: go2rtcOut, role: 'go2rtc 摄像头组件' })
 
   const ffmpegSrc = join(ROOT, 'resources', 'ffmpeg', 'ffmpeg.exe')
   if (!existsSync(ffmpegSrc)) fail('找不到 resources/ffmpeg/ffmpeg.exe，请先运行 npm run fetch:ffmpeg')
   const ffmpegOut = join(ROOT, 'release', 'ffmpeg-win-x64.exe')
   copyFileSync(ffmpegSrc, ffmpegOut)
-  files.push({ file: ffmpegOut, role: 'ffmpeg 视频组件' })
+  files.push({ group: 'resource', file: ffmpegOut, role: 'ffmpeg 视频组件' })
 
   const petsOut = join(ROOT, 'release', 'pets-models.zip')
   zipDirectory(join(ROOT, 'src', 'renderer', 'public', 'pets'), petsOut)
-  files.push({ file: petsOut, role: '养成物 3D 模型' })
+  files.push({ group: 'resource', file: petsOut, role: '养成物 3D 模型' })
 
-  files.push(...zipPoetryPieces())
+  files.push(...zipPoetryPieces().map((item) => ({ ...item, group: 'resource' })))
 
   for (const item of files) {
     const size = statSync(item.file).size
@@ -449,6 +452,7 @@ async function buildArtifacts() {
   const manifestPath = join(ROOT, 'release', 'artifacts.json')
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf8')
   files.push({
+    group: 'version',
     file: manifestPath,
     name: 'artifacts.json',
     role: '客户端校验清单',
@@ -477,6 +481,26 @@ function buildReleaseBody(files) {
   return lines.join('\n')
 }
 
+/** 公共资源发行版说明：列出跨版本复用的组件与素材。 */
+function buildResourceBody(files) {
+  const lines = [
+    `## ${PRODUCT_NAME} 公共资源包（${RESOURCE_TAG}）`,
+    '',
+    '本发行版存放跨版本复用的公共组件与素材，不随 App 版本重复上传；内容不变更时不会重新占用附件配额。',
+    '',
+    '### 附件',
+    ''
+  ]
+  for (const item of files) {
+    lines.push(`- \`${item.name}\`（${formatSize(item.size)}）：${item.role}`)
+  }
+  lines.push(
+    '',
+    '> 客户端优先从最新版本发行版取用对应附件，缺失时兜底到本资源版；文件大小与哈希校验以版本版 artifacts.json 为准。'
+  )
+  return lines.join('\n')
+}
+
 async function apiRequest(path, init = {}) {
   const separator = path.includes('?') ? '&' : '?'
   const url = `${API}${path}${separator}access_token=${encodeURIComponent(token)}`
@@ -498,22 +522,22 @@ async function apiRequest(path, init = {}) {
   return json
 }
 
-async function findRelease() {
+async function findRelease(tagName) {
   try {
-    return await apiRequest(`/releases/tags/${encodeURIComponent(tag)}`)
+    return await apiRequest(`/releases/tags/${encodeURIComponent(tagName)}`)
   } catch (error) {
     if (/HTTP 404/.test(error.message)) return null
     throw error
   }
 }
 
-async function createRelease(body) {
+async function createRelease(tagName, name, body) {
   return apiRequest('/releases', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      tag_name: tag,
-      name: `${PRODUCT_NAME} ${tag}`,
+      tag_name: tagName,
+      name,
       body,
       target_commitish: 'main',
       prerelease
@@ -540,15 +564,15 @@ async function removeExistingAssets(release, names) {
 }
 
 /** 追加附件后同步发行说明里的「本次附件」清单（失败不阻塞发布） */
-async function updateReleaseBody(releaseId, body) {
+async function updateReleaseBody(releaseId, tagName, name, body) {
   try {
     // Gitee 的 PATCH 要求同时带 tag_name 与 name，否则 400 tag_name is missing
     await apiRequest(`/releases/${releaseId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        tag_name: tag,
-        name: `${PRODUCT_NAME} ${tag}`,
+        tag_name: tagName,
+        name,
         body,
         prerelease
       })
@@ -578,36 +602,22 @@ async function uploadAsset(releaseId, file) {
   }
 }
 
-async function main() {
-  if (process.platform !== 'win32') fail('发布脚本目前只支持 Windows')
-  log(`📦 ${PRODUCT_NAME} ${VERSION} → Gitee 发行版 ${tag}`)
+/** 公共资源附件名规则：从版本版迁移到资源版后，版本版里残留的这类附件需要清理。 */
+const RESOURCE_NAME_RE = /^(adb-|go2rtc-|ffmpeg-|pets-models\.zip|poetry-)/
 
-  const files = await buildArtifacts()
-  log('\n待上传附件：')
-  for (const item of files) log(`  - ${item.name}  ${formatSize(item.size)}  ${item.role}`)
-
-  const body = buildReleaseBody(files)
-
-  if (dryRun) {
-    log('\n🧪 dry-run：未调用 Gitee API')
-    log('\n发行说明预览：\n')
-    log(body)
-    return
+/** 删除版本发行版里残留、已归入资源版的公共资源附件（不影响安装包 / APK / 清单）。 */
+async function pruneVersionResources(release, keepNames) {
+  const attachments = await listAttachments(release.id)
+  for (const asset of attachments) {
+    if (keepNames.includes(asset.name)) continue
+    if (!RESOURCE_NAME_RE.test(asset.name)) continue
+    log(`  版本版残留公共资源已迁入资源版，删除：${asset.name}`)
+    await apiRequest(`/releases/${release.id}/attach_files/${asset.id}`, { method: 'DELETE' })
   }
+}
 
-  if (!token) {
-    fail('缺少 GITEE_TOKEN。请在 Gitee「设置 → 私人令牌」创建带 projects 权限的令牌后重试')
-  }
-
-  let release = await findRelease()
-  if (release) {
-    log(`\n复用已有发行版：${release.name ?? tag}`)
-  } else {
-    log('\n创建发行版…')
-    release = await createRelease(body)
-    log(`已创建：${release.name ?? tag}`)
-  }
-
+/** 上传某发行版的一组附件；同名且大小一致则跳过，--force 时先删旧附件再重传。 */
+async function uploadReleaseAssets(release, files) {
   if (force) await removeExistingAssets(release, files.map((item) => item.name))
 
   const existing = force ? [] : await listAttachments(release.id)
@@ -630,10 +640,74 @@ async function main() {
     log(`上传 ${item.name}（${formatSize(item.size)}）…`)
     await uploadAsset(release.id, item.file)
   }
+  return skipped
+}
 
-  if (skipped > 0) await updateReleaseBody(release.id, body)
+async function main() {
+  if (process.platform !== 'win32') fail('发布脚本目前只支持 Windows')
+  log(`📦 ${PRODUCT_NAME} ${VERSION} → Gitee 发行版 ${tag}（公共资源归入 ${RESOURCE_TAG}）`)
+
+  const files = await buildArtifacts()
+  const versionFiles = files.filter((item) => item.group === 'version')
+  const resourceFiles = files.filter((item) => item.group === 'resource')
+
+  log('\n【版本发行版】' + tag)
+  for (const item of versionFiles) log(`  - ${item.name}  ${formatSize(item.size)}  ${item.role}`)
+  log('\n【公共资源发行版】' + RESOURCE_TAG)
+  for (const item of resourceFiles) log(`  - ${item.name}  ${formatSize(item.size)}  ${item.role}`)
+
+  const versionBody = buildReleaseBody(versionFiles)
+  const resourceBody = buildResourceBody(resourceFiles)
+
+  if (dryRun) {
+    log('\n🧪 dry-run：未调用 Gitee API')
+    log('\n版本发行说明预览：\n')
+    log(versionBody)
+    log('\n公共资源发行说明预览：\n')
+    log(resourceBody)
+    return
+  }
+
+  if (!token) {
+    fail('缺少 GITEE_TOKEN。请在 Gitee「设置 → 私人令牌」创建带 projects 权限的令牌后重试')
+  }
+
+  // 1) 版本发行版：安装包、APK、校验清单
+  let release = await findRelease(tag)
+  if (release) {
+    log(`\n复用已有版本发行版：${release.name ?? tag}`)
+  } else {
+    log('\n创建版本发行版…')
+    release = await createRelease(tag, `${PRODUCT_NAME} ${tag}`, versionBody)
+    log(`已创建：${release.name ?? tag}`)
+  }
+  await uploadReleaseAssets(release, versionFiles)
+  await pruneVersionResources(release, versionFiles.map((item) => item.name))
+  await updateReleaseBody(release.id, tag, `${PRODUCT_NAME} ${tag}`, versionBody)
+
+  // 2) 公共资源发行版：adb / go2rtc / ffmpeg / 模型 / 诗词分片
+  let resourceRelease = await findRelease(RESOURCE_TAG)
+  if (resourceRelease) {
+    log(`\n复用已有公共资源发行版：${resourceRelease.name ?? RESOURCE_TAG}`)
+  } else {
+    log('\n创建公共资源发行版…')
+    resourceRelease = await createRelease(
+      RESOURCE_TAG,
+      `${PRODUCT_NAME} 公共资源包 ${RESOURCE_TAG}`,
+      resourceBody
+    )
+    log(`已创建：${resourceRelease.name ?? RESOURCE_TAG}`)
+  }
+  await uploadReleaseAssets(resourceRelease, resourceFiles)
+  await updateReleaseBody(
+    resourceRelease.id,
+    RESOURCE_TAG,
+    `${PRODUCT_NAME} 公共资源包 ${RESOURCE_TAG}`,
+    resourceBody
+  )
 
   log(`\n✅ 发布完成：${RELEASES_PAGE}/tag/${encodeURIComponent(tag)}`)
+  log(`   公共资源：${RELEASES_PAGE}/tag/${encodeURIComponent(RESOURCE_TAG)}`)
 }
 
 main().catch((error) => {

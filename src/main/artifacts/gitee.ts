@@ -8,6 +8,13 @@ export const GITEE_OWNER = 'xl_wenqiang'
 export const GITEE_REPO = 'growbuddy'
 export const RELEASES_PAGE = `https://gitee.com/${GITEE_OWNER}/${GITEE_REPO}/releases`
 
+/**
+ * 公共资源（adb / go2rtc / ffmpeg / 养成物模型 / 诗词素材）独立存放的资源发行版代际号。
+ * 版本发行版只挂安装包与 APK；公共资源不变更时不随版本重复上传。
+ * 资源内容出现不兼容的大改版时，递增代际号并同步更新此处。
+ */
+export const RESOURCE_TAG = 'resources-1'
+
 const API_BASE = `https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}`
 const MANIFEST_ASSET = 'artifacts.json'
 const TIMEOUT_MS = 10_000
@@ -29,6 +36,7 @@ export interface LatestRelease {
 }
 
 let memoryCache: LatestRelease | null = null
+let resourceCache: LatestRelease | null = null
 
 function releaseCachePath(): string {
   return join(app.getPath('userData'), 'artifacts', 'release.json')
@@ -156,7 +164,26 @@ export async function getLatestRelease(options?: { force?: boolean }): Promise<L
   }
 }
 
+/** 拉取固定代际号的公共资源发行版；失败时返回 null，由调用方降级到最新版本版附件。 */
+export async function getResourceRelease(): Promise<LatestRelease | null> {
+  if (resourceCache && Date.now() - resourceCache.fetchedAt < CACHE_TTL_MS) {
+    return resourceCache
+  }
+  try {
+    const release = normalizeRelease(
+      await fetchJson(`${API_BASE}/releases/tags/${encodeURIComponent(RESOURCE_TAG)}`)
+    )
+    resourceCache = release
+    return release
+  } catch (error) {
+    log.warn('获取公共资源发行版失败，将仅使用最新版本版附件', error)
+    resourceCache = null
+    return null
+  }
+}
+
 /** 仅测试与排障使用：清空内存缓存。 */
 export function resetReleaseCache(): void {
   memoryCache = null
+  resourceCache = null
 }
