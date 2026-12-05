@@ -686,7 +686,8 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
   },
   epic: {
     showPinyin: true,
-    speakRate: 0.9
+    speakRate: 0.9,
+    autoCast: true
   },
   assistant: {
     enabled: true,

@@ -400,4 +400,6 @@ export interface EpicSettings {
   showPinyin: boolean
   /** 朗读语速 0.6–1.4 */
   speakRate: number
+  /** 开始闯关时自动打开电视并投屏（画面含当前关卡）；缺省视为开启 */
+  autoCast?: boolean
 }

@@ -211,6 +211,19 @@ export interface TvEpicCard {
   finished?: boolean
 }
 
+/** 投屏看板上正在进行的史诗闯关；渲染层进入/退出关卡时推送，不落库、不同步 */
+export interface TvActiveEpic {
+  childId: string
+  childName: string
+  packId: string
+  packTitle: string
+  packEmoji: string
+  stageId: string
+  stageTitle: string
+  stageEmoji: string
+  startedAt: string
+}
+
 export interface TvEpicPendingItem {
   recordId: string
   childId: string

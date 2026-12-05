@@ -7,6 +7,14 @@ export interface ChangelogRelease {
 /** 版本更新日志，新的版本追加在数组最前面 */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.13.1',
+    date: '2026-12-06',
+    items: [
+      '史诗闯关支持自动投屏：孩子打开关卡后自动把含当前关卡的看板推到电视，关闭关卡后自动停止；默认开启，可在电视投屏设置中关闭',
+      '投屏看板新增「正在闯关」直播条，突出展示当前孩子、史诗与关卡；计时与闯关投屏互不抢占，均独立于到点投屏开关'
+    ]
+  },
+  {
     version: '1.13.0',
     date: '2026-12-05',
     items: [

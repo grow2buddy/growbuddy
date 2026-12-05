@@ -629,6 +629,7 @@ export default function ParentPanel({
   const parentIdleMinutes = data.settings.parent?.idleMinutes ?? 0
   const tvCast = data.settings.tvCast
   const timerSettings = data.settings.timer
+  const epicSettings = data.settings.epic
   const tvCandidates = [...miAllDevices].sort(
     (a, b) => Number(Boolean(b.isTv)) - Number(Boolean(a.isTv))
   )
@@ -4436,6 +4437,25 @@ export default function ParentPanel({
                   aria-checked={timerSettings.autoCast}
                   disabled={!tvCast.rendererControlUrl}
                   onClick={() => actions.updateTimerSettings({ autoCast: !timerSettings.autoCast })}
+                >
+                  <span />
+                </button>
+              </div>
+
+              <div className="settings-row sub">
+                <div>
+                  <strong>闯关开始时自动投屏</strong>
+                  <p>孩子打开史诗关卡后自动推送含当前关卡的看板；关闭关卡后自动停止，并按投屏设置关闭电视</p>
+                </div>
+                <button
+                  type="button"
+                  className={`switch ${epicSettings.autoCast !== false ? 'on' : ''}`}
+                  role="switch"
+                  aria-checked={epicSettings.autoCast !== false}
+                  disabled={!tvCast.rendererControlUrl}
+                  onClick={() =>
+                    actions.updateEpicSettings({ autoCast: !(epicSettings.autoCast !== false) })
+                  }
                 >
                   <span />
                 </button>

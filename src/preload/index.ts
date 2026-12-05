@@ -333,6 +333,8 @@ const api: BabyAPI = {
   assistantNotify: (input) => ipcRenderer.send('assistant:notify', input),
   /** 把渲染层算好的史诗摘要推给主进程，供投屏看板渲染（不落库、不同步） */
   pushTvEpicSummary: (summary) => ipcRenderer.send('tvcast:epic-summary', summary),
+  /** 上报当前进行中的史诗闯关（null 表示已退出），供主进程自动开关投屏 */
+  pushTvEpicActive: (active) => ipcRenderer.send('tvcast:epic-active', active),
   onAssistantReminder: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, event: AssistantReminderEvent) =>
       callback(event)

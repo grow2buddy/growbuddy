@@ -69,6 +69,29 @@ export function EpicsPage() {
   useEffect(() => {
     setPickedBand(supportedBands.includes(band) ? band : supportedBands[0] ?? band)
   }, [band, packId, supportedBands])
+  // 闯关开始/退出时上报当前关卡，主进程据此自动开关电视投屏
+  useEffect(() => {
+    const api = window.babyAPI
+    if (!api?.pushTvEpicActive) return
+    if (playing && child) {
+      api.pushTvEpicActive({
+        childId: child.id,
+        childName: child.name,
+        packId: PACK.id,
+        packTitle: PACK.title,
+        packEmoji: PACK.emoji,
+        stageId: playing.id,
+        stageTitle: playing.title,
+        stageEmoji: playing.emoji,
+        startedAt: new Date().toISOString()
+      })
+    } else {
+      api.pushTvEpicActive(null)
+    }
+    return () => api.pushTvEpicActive?.(null)
+    // 闯关期间孩子与史诗包不会切换，仅跟随关卡弹窗开关即可
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing])
   const completed = useMemo(
     () => (data && child ? completedStageIds(data, child.id, PACK.id) : new Set<string>()),
     [data, child, PACK]

@@ -374,7 +374,7 @@ describe('史诗打卡数据归一化', () => {
     })
     const normalized = normalizeData(data)
     expect(normalized.children[0].stage).toBe('middle')
-    expect(normalized.settings.epic).toEqual({ showPinyin: false, speakRate: 1.1 })
+    expect(normalized.settings.epic).toEqual({ showPinyin: false, speakRate: 1.1, autoCast: true })
   })
 
   it('过滤掉缺少关键字段的史诗开营与通关记录', () => {
