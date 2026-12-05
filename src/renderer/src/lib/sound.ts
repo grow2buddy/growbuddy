@@ -91,7 +91,10 @@ function playPoemSound(file: string, fallback: () => void): void {
   }
   let url = poemSoundFiles[file]
   if (!url) {
-    url = new URL(`/poetry/sounds/${file}`, window.location.origin).href
+    const api = typeof window !== 'undefined' ? window.babyAPI : undefined
+    url = api
+      ? `app-poetry://sounds/${file}`
+      : new URL(`/poetry/sounds/${file}`, window.location.origin).href
     poemSoundFiles[file] = url
   }
   try {
@@ -163,7 +166,9 @@ export function playPoetryAudio(url: string, options: { rate?: number } = {}): P
     }
     let audio: HTMLAudioElement
     try {
-      const href = new URL(url, window.location.origin).href
+      const href = /^app-poetry:\/\//.test(url)
+        ? url
+        : new URL(url, window.location.origin).href
       audio = new Audio(href)
       audio.playbackRate = Math.min(1.4, Math.max(0.6, options.rate ?? 1))
     } catch {

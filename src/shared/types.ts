@@ -1365,8 +1365,8 @@ export interface MobileOpsRequest {
   ops: MobileOp[]
 }
 
-/** 需要按需下载的附加资源：手机安装包、adb、go2rtc 与养成物 3D 模型 */
-export type ArtifactKind = 'adb' | 'mobile-apk' | 'go2rtc' | 'pets' | 'ffmpeg'
+/** 需要按需下载的附加资源：手机安装包、adb、go2rtc、养成物 3D 模型与古诗词素材包 */
+export type ArtifactKind = 'adb' | 'mobile-apk' | 'go2rtc' | 'pets' | 'ffmpeg' | 'poetry'
 
 export type ArtifactPhase = 'resolving' | 'downloading' | 'extracting' | 'verifying' | 'done'
 
@@ -1387,6 +1387,7 @@ export interface ArtifactStatus {
   mobileApk: { ready: boolean; path?: string; versionName?: string }
   go2rtc: { ready: boolean; path?: string }
   pets: { ready: boolean; path?: string }
+  poetry: { ready: boolean; path?: string }
   ffmpeg: { ready: boolean; path?: string }
   releaseUrl: string
 }
@@ -1634,6 +1635,7 @@ export interface BabyAPI {
   artifactsEnsureAdb?: () => Promise<ArtifactEnsureResult>
   artifactsEnsureMobileApk?: () => Promise<ArtifactEnsureResult>
   artifactsEnsurePets?: () => Promise<ArtifactEnsureResult>
+  artifactsEnsurePoetry?: () => Promise<ArtifactEnsureResult>
   artifactsOpenReleasePage?: () => Promise<void>
   onArtifactsProgress?: (callback: (progress: ArtifactProgress) => void) => () => void
   onTimer: (callback: (event: TimerEvent) => void) => () => void

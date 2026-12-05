@@ -49,6 +49,19 @@ export function EpicsPage() {
   const enrollment = child && data ? getEnrollment(data, child.id, PACK.id) : undefined
   const band: ChildStage = enrollment?.stageBand ?? child?.stage ?? 'lower'
   const [pickedBand, setPickedBand] = useState<ChildStage>(band)
+  // 桌面端首次进入史诗页时按需下载古诗词素材包；下载完成后刷新视图，让插画/音频走协议地址
+  useEffect(() => {
+    const api = window.babyAPI
+    if (!api?.artifactsEnsurePoetry) return
+    let alive = true
+    void api.artifactsEnsurePoetry().then((result) => {
+      if (alive && result.ok) setPreviewTick((value) => value + 1)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  const [previewTick, setPreviewTick] = useState(0)
   const supportedBands = useMemo(
     () => STAGE_ORDER.filter((item) => stagesForBand(PACK, item).length > 0),
     [PACK]
@@ -66,7 +79,12 @@ export function EpicsPage() {
   )
   const displayBand: ChildStage = supportedBands.includes(band) ? band : supportedBands[0] ?? band
   const views = useMemo(() => chapterViews(PACK, displayBand, completed, records), [PACK, displayBand, completed, records])
-  const previewViews = chapterViews(PACK, pickedBand, completed, records)
+  const previewViews = useMemo(
+    () => chapterViews(PACK, pickedBand, completed, records),
+    // previewTick 用于在素材包下载完成后重算视图
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [PACK, pickedBand, completed, records, previewTick]
+  )
   const pending = useMemo(
     () => (data && child ? pendingStageIds(data, child.id, PACK.id) : new Set<string>()),
     [data, child, PACK]

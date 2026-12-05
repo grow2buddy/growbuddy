@@ -24,6 +24,7 @@ export interface ArtifactManifest {
     adb?: ArtifactFileMeta
     go2rtc?: ArtifactFileMeta
     pets?: ArtifactFileMeta
+    poetry?: Record<string, ArtifactFileMeta>
     ffmpeg?: ArtifactFileMeta
     desktopInstallers?: DesktopInstallerMeta[]
   }
@@ -81,9 +82,27 @@ export function parseManifest(raw: unknown): ArtifactManifest | null {
   const adb = parseFileMeta(raw.artifacts.adb)
   const go2rtc = parseFileMeta(raw.artifacts.go2rtc)
   const pets = parseFileMeta(raw.artifacts.pets)
+  const poetry: Record<string, ArtifactFileMeta> = {}
+  if (isRecord(raw.artifacts.poetry)) {
+    for (const [key, value] of Object.entries(raw.artifacts.poetry)) {
+      const meta = parseFileMeta(value)
+      if (meta) poetry[key] = meta
+    }
+  }
   const ffmpeg = parseFileMeta(raw.artifacts.ffmpeg)
   const desktopInstallers = parseDesktopInstallers(raw.artifacts.desktopInstallers)
-  if (!mobileApk && !adb && !go2rtc && !pets && !ffmpeg && desktopInstallers.length === 0) return null
+  const poetryEmpty = Object.keys(poetry).length === 0
+  if (
+    !mobileApk &&
+    !adb &&
+    !go2rtc &&
+    !pets &&
+    poetryEmpty &&
+    !ffmpeg &&
+    desktopInstallers.length === 0
+  ) {
+    return null
+  }
   return {
     appVersion,
     generatedAt: typeof raw.generatedAt === 'string' ? raw.generatedAt : undefined,
@@ -92,6 +111,7 @@ export function parseManifest(raw: unknown): ArtifactManifest | null {
       ...(adb ? { adb } : {}),
       ...(go2rtc ? { go2rtc } : {}),
       ...(pets ? { pets } : {}),
+      ...(poetryEmpty ? {} : { poetry }),
       ...(ffmpeg ? { ffmpeg } : {}),
       ...(desktopInstallers.length > 0 ? { desktopInstallers } : {})
     }
