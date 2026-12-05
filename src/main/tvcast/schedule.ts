@@ -102,3 +102,23 @@ export function shouldStopTimerCast(input: {
 }): boolean {
   return input.timerTriggered && input.runningTimerIds.length === 0
 }
+
+/** 有正在进行的闯关、且没有被家长手动关闭过，才自动开始投屏 */
+export function shouldStartEpicCast(input: {
+  autoCast: boolean
+  hasRenderer: boolean
+  casting: boolean
+  activeEpic: boolean
+  dismissed: boolean
+}): boolean {
+  if (!input.autoCast || !input.hasRenderer || input.casting) return false
+  return input.activeEpic && !input.dismissed
+}
+
+/** 由闯关触发的投屏，在关卡关闭后自动停止 */
+export function shouldStopEpicCast(input: {
+  epicTriggered: boolean
+  activeEpic: boolean
+}): boolean {
+  return input.epicTriggered && !input.activeEpic
+}

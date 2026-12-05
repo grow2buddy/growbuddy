@@ -7,8 +7,10 @@ import {
   MAX_CAST_FAILURE_STREAK,
   minutesOfTime,
   sessionEndsAt,
+  shouldStartEpicCast,
   shouldStartTimerCast,
   shouldStopCastAfterFailures,
+  shouldStopEpicCast,
   shouldStopTimerCast,
   videoRefreshSeconds,
   videoSegmentSeconds,
@@ -128,6 +130,65 @@ describe('计时自动投屏', () => {
     expect(shouldStopTimerCast({ timerTriggered: true, runningTimerIds: [] })).toBe(true)
     expect(shouldStopTimerCast({ timerTriggered: true, runningTimerIds: ['t1'] })).toBe(false)
     expect(shouldStopTimerCast({ timerTriggered: false, runningTimerIds: [] })).toBe(false)
+  })
+})
+
+describe('闯关自动投屏', () => {
+  it('开启自动投屏且有进行中的关卡时才启动', () => {
+    expect(
+      shouldStartEpicCast({
+        autoCast: true,
+        hasRenderer: true,
+        casting: false,
+        activeEpic: true,
+        dismissed: false
+      })
+    ).toBe(true)
+    expect(
+      shouldStartEpicCast({
+        autoCast: false,
+        hasRenderer: true,
+        casting: false,
+        activeEpic: true,
+        dismissed: false
+      })
+    ).toBe(false)
+    expect(
+      shouldStartEpicCast({
+        autoCast: true,
+        hasRenderer: false,
+        casting: false,
+        activeEpic: true,
+        dismissed: false
+      })
+    ).toBe(false)
+    expect(
+      shouldStartEpicCast({
+        autoCast: true,
+        hasRenderer: true,
+        casting: false,
+        activeEpic: false,
+        dismissed: false
+      })
+    ).toBe(false)
+  })
+
+  it('家长手动关闭后本轮关卡不再自动重开', () => {
+    expect(
+      shouldStartEpicCast({
+        autoCast: true,
+        hasRenderer: true,
+        casting: false,
+        activeEpic: true,
+        dismissed: true
+      })
+    ).toBe(false)
+  })
+
+  it('闯关触发的投屏在关卡关闭后自动停止', () => {
+    expect(shouldStopEpicCast({ epicTriggered: true, activeEpic: false })).toBe(true)
+    expect(shouldStopEpicCast({ epicTriggered: true, activeEpic: true })).toBe(false)
+    expect(shouldStopEpicCast({ epicTriggered: false, activeEpic: false })).toBe(false)
   })
 })
 

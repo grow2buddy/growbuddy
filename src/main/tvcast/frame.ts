@@ -1,6 +1,6 @@
 /** 生成投屏到电视的今日打卡看板 HTML，由离屏窗口截图后以图片形式推送 */
 
-import type { TvEpicCard, TvTrendDay } from '../../shared/tv'
+import type { TvActiveEpic, TvEpicCard, TvTrendDay } from '../../shared/tv'
 import { dateKey } from '../../shared/date'
 import { quoteSourceLine, surfaceQuote } from '../../shared/quotes'
 
@@ -84,6 +84,8 @@ export interface TvFrameData {
   now: Date
   children: TvFrameChild[]
   timers?: TvFrameTimer[]
+  /** 当前正在进行的史诗闯关（有则在看板底部突出展示） */
+  activeEpic?: TvActiveEpic
   /** 全部孩子数量，用于提示看板只展示其中两位 */
   totalChildren?: number
 }
@@ -349,6 +351,15 @@ function renderTimerBar(timers: TvFrameTimer[]): string {
   return `<section class="timer-bar"><span class="timer-bar-label">⏱️ 正在计时</span><div class="timer-chips">${chips}</div></section>`
 }
 
+function renderEpicBar(active: TvActiveEpic): string {
+  const emoji = active.stageEmoji || active.packEmoji || '📜'
+  return `<section class="epic-bar"><span class="epic-bar-label">🗺️ 正在闯关</span><div class="epic-bar-chip">
+    <span class="epic-bar-emoji">${escapeHtml(emoji)}</span>
+    <strong>${escapeHtml(active.stageTitle)}</strong>
+    <em>${escapeHtml(active.childName)} · ${escapeHtml(active.packTitle)}</em>
+  </div></section>`
+}
+
 export function buildTvFrameHtml(data: TvFrameData): string {
   const count = data.children.length
   const maxItems = count <= 1 ? 10 : 6
@@ -357,6 +368,8 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   const quote = surfaceQuote('family', dateKey(data.now), 'tv')
   const timers = data.timers ?? []
   const hasTimers = timers.length > 0
+  const activeEpic = data.activeEpic
+  const hasActiveEpic = Boolean(activeEpic)
   const extraKids = Math.max(0, (data.totalChildren ?? count) - count)
   const family = summarizeFamily(data.children)
   const familyHtml =
@@ -370,7 +383,9 @@ export function buildTvFrameHtml(data: TvFrameData): string {
         </div>`
       : ''
   const body = count
-    ? `<main class="grid ${gridClass}${hasTimers ? ' with-timers' : ''}">${data.children
+    ? `<main class="grid ${gridClass}${hasTimers ? ' with-timers' : ''}${
+        hasActiveEpic ? ' with-epic' : ''
+      }">${data.children
         .map((child, index) => renderChild(child, index, maxItems))
         .join('')}</main>`
     : `<main class="empty-state"><div class="empty-emoji">🌱</div><h1>还没有添加孩子档案</h1><p>请爸爸妈妈在家长中心添加宝贝后，再来电视上看今日打卡。</p></main>`
@@ -456,6 +471,10 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   main.grid.count-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
   main.grid.with-timers { height: 780px; }
   main.grid.with-timers.count-1 { height: 780px; }
+  main.grid.with-epic { height: 780px; }
+  main.grid.with-epic.count-1 { height: 780px; }
+  main.grid.with-timers.with-epic { height: 716px; }
+  main.grid.with-timers.with-epic.count-1 { height: 716px; }
   .timer-bar {
     position: relative; z-index: 2;
     margin: 6px 70px 0; height: 86px;
@@ -485,6 +504,31 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   .timer-end {
     flex: none; font-size: 16px; color: #b45309;
     background: #ffedd5; border-radius: 999px; padding: 4px 10px;
+  }
+  .epic-bar {
+    position: relative; z-index: 2;
+    margin: 6px 70px 0; height: 86px;
+    display: flex; align-items: center; gap: 18px;
+    background: linear-gradient(120deg, rgba(245, 243, 255, .95), rgba(237, 233, 254, .92));
+    border: 2px solid rgba(167, 139, 250, .45);
+    border-radius: 28px; padding: 0 26px;
+    box-shadow: 0 16px 36px rgba(76, 29, 149, .12);
+  }
+  .epic-bar-label { flex: none; font-size: 22px; font-weight: 800; color: #6d28d9; letter-spacing: 1px; }
+  .epic-bar-chip {
+    flex: 1; min-width: 0; height: 60px;
+    display: flex; align-items: center; gap: 10px;
+    background: #fff; border: 1.5px solid #ede9fe; border-radius: 18px; padding: 0 16px;
+    box-shadow: 0 6px 16px rgba(76, 29, 149, .06);
+  }
+  .epic-bar-emoji { font-size: 28px; flex: none; }
+  .epic-bar-chip strong {
+    font-size: 24px; color: #4c1d95; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .epic-bar-chip em {
+    margin-left: auto; font-style: normal; font-size: 18px; color: #7c3aed;
+    white-space: nowrap; font-variant-numeric: tabular-nums;
   }
   .kid {
     position: relative;
@@ -716,6 +760,7 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   </header>
   ${body}
   ${hasTimers ? renderTimerBar(timers) : ''}
+  ${hasActiveEpic && activeEpic ? renderEpicBar(activeEpic) : ''}
   <footer>
     <div class="quote">
       <span class="quote-mark">“</span>

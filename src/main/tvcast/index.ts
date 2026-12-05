@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import type { AppData, TvCastDevice, TvCastState } from '../../shared/types'
-import { isPrivateIPv4, type TvEpicCard } from '../../shared/tv'
+import { isPrivateIPv4, type TvActiveEpic, type TvEpicCard } from '../../shared/tv'
 import {
   castImage,
   castVideo,
@@ -24,8 +24,10 @@ import {
   dueCastSlot,
   localDateKey,
   sessionEndsAt,
+  shouldStartEpicCast,
   shouldStartTimerCast,
   shouldStopCastAfterFailures,
+  shouldStopEpicCast,
   shouldStopTimerCast,
   videoRefreshSeconds,
   videoSegmentSeconds
@@ -61,6 +63,8 @@ interface CastSession {
   auto: boolean
   /** 由计时开始自动触发的投屏，所有计时结束后自动停止 */
   timerTriggered: boolean
+  /** 由史诗闯关自动触发的投屏，关闭关卡后自动停止 */
+  epicTriggered: boolean
   token: string
   refreshSeconds: number
   videoSeconds: number
@@ -101,9 +105,14 @@ let starting = false
 let dataDebounce: NodeJS.Timeout | null = null
 let lastAutoAttemptAt = 0
 let lastTimerCastAttemptAt = 0
+let lastEpicCastAttemptAt = 0
 const firedSlots = new Set<string>()
 /** 家长手动停止计时投屏后，本轮计时不再自动重开 */
 const dismissedTimerCastIds = new Set<string>()
+/** 渲染层推送的当前闯关上下文（不落库）；null 表示没有进行中的关卡 */
+let activeEpic: TvActiveEpic | null = null
+/** 家长手动停止闯关投屏后，本轮关卡会话不再自动重开 */
+let dismissedEpicCast = false
 
 let state: TvCastState = {
   phase: 'idle',
@@ -211,7 +220,8 @@ function frameSignature(data: TvFrameData): string {
         date: dateKeyOf(data.now),
         total: data.totalChildren ?? data.children.length,
         children: data.children,
-        timers: data.timers ?? []
+        timers: data.timers ?? [],
+        activeEpic: data.activeEpic
       })
     )
     .digest('hex')
@@ -225,6 +235,7 @@ async function captureFrame(): Promise<RenderedFrame> {
     now,
     children: buildFrameChildren(current, 2, (childId) => epicSummary[childId]),
     timers: buildFrameTimers(current, now),
+    activeEpic: activeEpic ?? undefined,
     totalChildren: current?.children.length ?? 0
   }
   const html = buildTvFrameHtml(data)
@@ -825,7 +836,7 @@ async function stopSession(notifyTv: boolean, powerOff = false): Promise<void> {
 export async function startTvCast(
   auto: boolean,
   preferred?: TvCastDevice,
-  trigger: 'auto' | 'timer' = 'auto'
+  trigger: 'auto' | 'timer' | 'epic' = 'auto'
 ): Promise<{ ok: boolean; error?: string }> {
   if (session) return { ok: false, error: '正在投屏中，请先停止当前投屏' }
   if (starting) return { ok: false, error: '正在准备投屏，请稍候' }
@@ -847,9 +858,9 @@ export async function startTvCast(
     const startedAt = Date.now()
     const refreshSeconds = videoRefreshSeconds(config?.refreshSeconds)
     const videoSeconds = videoSegmentSeconds(config?.refreshSeconds)
-    // 计时投屏跟随计时本身，不受「每次投屏时长」限制
+    // 计时/闯关投屏跟随各自活动本身，不受「每次投屏时长」限制
     const endsAt =
-      trigger === 'timer'
+      trigger === 'timer' || trigger === 'epic'
         ? null
         : sessionEndsAt(startedAt, clampDurationMinutes(config?.durationMinutes))
 
@@ -857,6 +868,7 @@ export async function startTvCast(
       device,
       auto,
       timerTriggered: trigger === 'timer',
+      epicTriggered: trigger === 'epic',
       token,
       refreshSeconds,
       videoSeconds,
@@ -914,6 +926,8 @@ export async function stopTvCast(): Promise<void> {
   if (session?.timerTriggered) {
     for (const id of runningTimerIds(options?.getData() ?? null)) dismissedTimerCastIds.add(id)
   }
+  // 闯关投屏同理：本轮关卡会话内不再自动重开，等退出关卡后重置
+  if (session?.epicTriggered) dismissedEpicCast = true
   await stopSession(true, true)
 }
 
@@ -966,8 +980,10 @@ function tickScheduler(): void {
       if (!key.startsWith(today)) firedSlots.delete(key)
     }
     if (!config?.enabled) {
-      // 计时投屏独立于「到点投屏」开关，不在这里停掉
-      if (session?.auto && !session.timerTriggered) void stopSession(true, true)
+      // 计时/闯关投屏独立于「到点投屏」开关，不在这里停掉
+      if (session?.auto && !session.timerTriggered && !session.epicTriggered) {
+        void stopSession(true, true)
+      }
       return
     }
     if (!config.rendererId && !config.rendererName) return
@@ -1041,12 +1057,54 @@ function syncTimerCast(data: AppData | null): void {
   })
 }
 
+/** 闯关开始/关闭时自动开关投屏，与计时、到点投屏互不抢占 */
+function syncEpicCast(data: AppData | null): void {
+  if (!options) return
+  const settings = data?.settings
+  const autoCast = settings?.epic?.autoCast !== false
+  if (session) {
+    const ended = shouldStopEpicCast({
+      epicTriggered: session.epicTriggered,
+      activeEpic: Boolean(activeEpic)
+    })
+    const disabled = session.epicTriggered && !autoCast
+    if (ended || disabled) void stopSession(true, true)
+    return
+  }
+  if (starting) return
+  const start = shouldStartEpicCast({
+    autoCast,
+    hasRenderer: Boolean(settings?.tvCast?.rendererControlUrl),
+    casting: false,
+    activeEpic: Boolean(activeEpic),
+    dismissed: dismissedEpicCast
+  })
+  if (!start) {
+    if (!activeEpic) lastEpicCastAttemptAt = 0
+    return
+  }
+  if (Date.now() - lastEpicCastAttemptAt < AUTO_RETRY_MS) return
+  lastEpicCastAttemptAt = Date.now()
+  void startTvCast(true, undefined, 'epic').then((result) => {
+    if (!result.ok) {
+      logger.warn(`闯关自动投屏失败：${result.error ?? ''}`)
+      return
+    }
+    // 投屏准备期间关卡可能已经关闭，启动后补一次检查
+    const latest = options?.getData() ?? null
+    if (!latest?.settings.epic || latest.settings.epic.autoCast === false || !activeEpic) {
+      void stopSession(true, true)
+    }
+  })
+}
+
 /** 渲染层每次保存数据后调用：投屏中会尽快刷新画面 */
 export function notifyTvCastDataChanged(data: AppData | null): void {
   syncTimerCast(data)
+  syncEpicCast(data)
   if (!session) return
   const config = data?.settings?.tvCast
-  if (session.auto && !session.timerTriggered && !config?.enabled) {
+  if (session.auto && !session.timerTriggered && !session.epicTriggered && !config?.enabled) {
     void stopSession(true, true)
     return
   }
@@ -1064,6 +1122,14 @@ export function notifyTvCastDataChanged(data: AppData | null): void {
     dataDebounce = null
     void pushFrame(true)
   }, 1800)
+}
+
+/** 渲染层上报当前闯关上下文（进入关卡 / 退出关卡），主进程据此自动开关投屏 */
+export function setActiveEpic(active: TvActiveEpic | null): void {
+  activeEpic = active
+  // 退出关卡后重置手动关闭标记，下一次闯关可以再次自动投屏
+  if (!active) dismissedEpicCast = false
+  notifyTvCastDataChanged(options?.getData() ?? null)
 }
 
 function registerIpc(): void {
@@ -1084,6 +1150,9 @@ function registerIpc(): void {
   ipcMain.handle('tvcast:preview', () => previewTvCast())
   ipcMain.handle('tvcast:firewall-status', () => getTvCastFirewallStatus())
   ipcMain.handle('tvcast:firewall-authorize', () => authorizeTvCastFirewall())
+  ipcMain.on('tvcast:epic-active', (_event, active: unknown) => {
+    setActiveEpic(active as TvActiveEpic | null)
+  })
 }
 
 /** 供电视端安装向导复用投屏 HTTP 服务，不新增端口与防火墙规则 */

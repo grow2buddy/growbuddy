@@ -1491,6 +1491,8 @@ export interface BabyAPI {
   pruneHabitPhotos?: (days: number, keep: string[], drop?: string[]) => Promise<number>
   /** 把渲染层算好的史诗摘要推给主进程，投屏看板据此展示史诗进度 */
   pushTvEpicSummary?: (summary: Record<string, import('./tv').TvEpicCard[]>) => void
+  /** 上报当前进行中的史诗闯关（null 表示已退出），主进程据此自动开关投屏 */
+  pushTvEpicActive?: (active: import('./tv').TvActiveEpic | null) => void
   /** 保存孩子照片，返回 child-photos 目录下的文件名 */
   saveChildPhoto?: (dataUrl: string) => Promise<{ path: string; size: number } | null>
   recorderListSources: () => Promise<CaptureSource[]>
