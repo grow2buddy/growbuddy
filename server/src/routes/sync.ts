@@ -13,7 +13,8 @@ const PART_NAMES = new Set([
   'redemptions',
   'medalAdjustments',
   'timers',
-  'study'
+  'study',
+  'habits'
 ])
 
 function sanitizeOps(value: unknown): { id: string; kind: string; payload: unknown }[] {

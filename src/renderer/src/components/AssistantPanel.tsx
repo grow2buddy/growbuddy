@@ -1069,6 +1069,14 @@ export default function AssistantPanel() {
                       >
                         问问小芽
                       </button>
+                    ) : nudge.id === 'city_missing' ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        onClick={() => setSub('insights')}
+                      >
+                        去设置
+                      </button>
                     ) : (
                       <button
                         type="button"

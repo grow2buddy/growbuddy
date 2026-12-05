@@ -406,6 +406,16 @@ export const DEFAULT_RULES: BadgeRule[] = [
     threshold: 30,
     tier: 'gold',
     enabled: true
+  },
+  {
+    id: 'rule_habit_civil_20',
+    name: '文明小标兵',
+    emoji: '🌟',
+    description: '累计 20 个文明瞬间',
+    type: 'habitCivil',
+    threshold: 20,
+    tier: 'bronze',
+    enabled: true
   }
 ]
 
@@ -431,6 +441,9 @@ export const LEDGER_ACTIVITIES: Activity[] = DEFAULT_ACTIVITIES.filter(
 export const LEDGER_RULES: BadgeRule[] = DEFAULT_RULES.filter(
   (rule) => rule.type === 'ledgerCount' || rule.type === 'ledgerStreak'
 )
+
+/** 习惯提醒里的「文明瞬间累计」勋章（升级时按需补发） */
+export const HABIT_RULES: BadgeRule[] = DEFAULT_RULES.filter((rule) => rule.type === 'habitCivil')
 
 /** 旧版本升级时追加的周期重复勋章，保证长期都有新目标 */
 export const LONG_TERM_RULES: BadgeRule[] = DEFAULT_RULES.filter((rule) => Boolean(rule.repeat))

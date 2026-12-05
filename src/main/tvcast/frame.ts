@@ -1,6 +1,6 @@
 /** 生成投屏到电视的今日打卡看板 HTML，由离屏窗口截图后以图片形式推送 */
 
-import type { TvTrendDay } from '../../shared/tv'
+import type { TvEpicCard, TvTrendDay } from '../../shared/tv'
 import { dateKey } from '../../shared/date'
 import { quoteSourceLine, surfaceQuote } from '../../shared/quotes'
 
@@ -62,6 +62,8 @@ export interface TvFrameChild {
     status: 'assigned' | 'done' | 'reviewed'
     comment?: string
   }
+  /** 已开营的史诗：当前进度与状态（最多展示 2 个） */
+  epic?: TvEpicCard[]
   items: TvFrameItem[]
   awards: TvFrameAward[]
   goals: TvFrameGoal[]
@@ -249,6 +251,8 @@ function renderChild(child: TvFrameChild, index: number, maxItems: number): stri
         .join('')}</div>`
     : ''
 
+  const epicHtml = renderEpic(child.epic)
+
   return `
     <section class="kid" style="--accent:${accent}; animation-delay:${index * 80}ms">
       <header class="kid-head">
@@ -285,6 +289,7 @@ function renderChild(child: TvFrameChild, index: number, maxItems: number): stri
         <div><b>${child.badgeTotal ?? child.awards.length}</b><span>累计勋章</span></div>
         <div><b>${child.workCount ?? 0}</b><span>作品数量</span></div>
       </div>
+      ${epicHtml}
       <div class="insight-row">
         ${renderTrend(child.trend, accent)}
         ${renderStudy(child.study, accent)}
@@ -293,6 +298,36 @@ function renderChild(child: TvFrameChild, index: number, maxItems: number): stri
       ${awardsHtml}
       ${goalsHtml}
     </section>`
+}
+
+function renderEpic(cards: TvEpicCard[] | undefined): string {
+  const list = (cards ?? []).filter((card) => card && card.title).slice(0, 2)
+  if (!list.length) return ''
+  const chips = list
+    .map((card) => {
+      const total = Math.max(0, card.total)
+      const done = Math.max(0, Math.min(card.done, total || card.done))
+      const pct = total > 0 ? percentText((done / total) * 100) : 0
+      const status = card.finished
+        ? '全部通关'
+        : card.pending && card.pending > 0
+          ? `待确认 ${card.pending} 关`
+          : card.todayDone && card.todayDone > 0
+            ? `今日 +${card.todayDone}`
+            : ''
+      const state = [status, card.finished ? '' : card.chapter]
+        .filter((part): part is string => Boolean(part))
+        .join(' · ')
+      return `<div class="epic-chip">
+        <span class="epic-emoji">${escapeHtml(card.emoji)}</span>
+        <span class="epic-name">${escapeHtml(card.title)}</span>
+        <span class="epic-done">${done}/${total}</span>
+        <div class="epic-bar"><i style="width:${pct}%"></i></div>
+        ${state ? ` <em>${escapeHtml(state)}</em>` : ''}
+      </div>`
+    })
+    .join('')
+  return `<div class="epic-row"><span class="epic-label">🗺️ 史诗</span>${chips}</div>`
 }
 
 function renderTimerBar(timers: TvFrameTimer[]): string {
@@ -473,23 +508,24 @@ export function buildTvFrameHtml(data: TvFrameData): string {
     pointer-events: none; z-index: 0;
   }
   .kid > * { position: relative; z-index: 1; }
-  .count-1 .kid { padding: 46px 56px 34px; }
-  .count-1 .avatar { width: 120px; height: 120px; font-size: 66px; border-radius: 34px; }
-  .count-1 .kid-name h2 { font-size: 52px; }
-  .count-1 .kid-name em { font-size: 22px; }
-  .count-1 .percent strong { font-size: 72px; }
-  .count-1 .percent span { font-size: 20px; }
-  .count-1 .bar { height: 22px; margin-top: 24px; }
-  .count-1 .stats { margin-top: 24px; }
-  .count-1 .stats b { font-size: 40px; }
-  .count-1 .stats span { font-size: 19px; }
-  .count-1 .items { margin-top: 26px; gap: 14px 20px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .count-1 .items li { font-size: 26px; padding: 14px 18px; border-radius: 18px; }
-  .count-1 .item-emoji { font-size: 30px; }
-  .count-1 .item-state { font-size: 19px; }
-  .count-1 .award-row { font-size: 21px; padding: 14px 18px; margin-top: 24px; }
-  .count-1 .goal { font-size: 20px; }
-  .count-1 .goal-name { width: 320px; }
+  .count-1 .kid { padding: 34px 56px 24px; }
+  .count-1 .avatar { width: 104px; height: 104px; font-size: 58px; border-radius: 30px; }
+  .count-1 .kid-name h2 { font-size: 44px; }
+  .count-1 .kid-name em { font-size: 20px; }
+  .count-1 .percent strong { font-size: 58px; }
+  .count-1 .percent span { font-size: 19px; }
+  .count-1 .bar { height: 20px; margin-top: 16px; }
+  .count-1 .stats { margin-top: 16px; }
+  .count-1 .stats b { font-size: 34px; }
+  .count-1 .stats span { font-size: 18px; }
+  .count-1 .items { margin-top: 16px; gap: 12px 18px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .count-1 .items li { font-size: 22px; padding: 10px 16px; border-radius: 16px; }
+  .count-1 .item-emoji { font-size: 26px; }
+  .count-1 .item-state { font-size: 17px; }
+  .count-1 .award-row { font-size: 19px; padding: 10px 16px; margin-top: 12px; }
+  .count-1 .goal-row { margin-top: 8px; gap: 8px; }
+  .count-1 .goal { font-size: 17px; }
+  .count-1 .goal-name { width: 280px; }
 
   .kid-head { display: flex; align-items: center; gap: 20px; position: relative; z-index: 1; }
   .avatar {
@@ -527,6 +563,36 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   }
   .stats b { font-size: 30px; color: #7c2d12; }
   .stats span { font-size: 15px; color: #a16207; white-space: nowrap; }
+  .epic-row { margin-top: 8px; display: flex; align-items: center; gap: 8px; }
+  .epic-label {
+    flex: none; font-size: 14px; font-weight: 800; color: #6d28d9;
+    background: #f3e8ff; border: 1.5px solid #e9d5ff; border-radius: 999px; padding: 3px 10px;
+  }
+  .epic-chip {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px;
+    background: #faf5ff; border: 1.5px solid #ede9fe; border-radius: 14px; padding: 5px 10px;
+  }
+  .epic-emoji { font-size: 18px; flex: none; }
+  .epic-name {
+    font-size: 15.5px; font-weight: 700; color: #5b21b6; flex: none;
+    max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .epic-done { font-size: 14.5px; color: #7c3aed; flex: none; font-variant-numeric: tabular-nums; }
+  .epic-bar { flex: 1; min-width: 28px; height: 7px; border-radius: 999px; background: #ede9fe; overflow: hidden; }
+  .epic-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #8b5cf6, #c084fc); }
+  .epic-chip em {
+    flex: none; font-style: normal; font-size: 13px; color: #7c3aed; background: #f3e8ff;
+    border-radius: 999px; padding: 2px 8px; max-width: 168px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .count-1 .epic-row { margin-top: 14px; gap: 12px; }
+  .count-1 .epic-label { font-size: 18px; padding: 5px 14px; }
+  .count-1 .epic-chip { padding: 8px 14px; gap: 10px; }
+  .count-1 .epic-emoji { font-size: 24px; }
+  .count-1 .epic-name { font-size: 21px; max-width: 190px; }
+  .count-1 .epic-done { font-size: 19px; }
+  .count-1 .epic-bar { height: 10px; }
+  .count-1 .epic-chip em { font-size: 16px; }
   .item-tag {
     flex: none; font-size: 12px; font-weight: 700; color: #b91c1c;
     background: #fee2e2; border: 1px solid #fecaca; border-radius: 999px; padding: 2px 7px;
@@ -556,7 +622,7 @@ export function buildTvFrameHtml(data: TvFrameData): string {
     overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   }
   .study-note.muted { color: #94a3b8; }
-  .count-1 .insight-row { margin-top: 20px; }
+  .count-1 .insight-row { margin-top: 12px; }
   .trend {
     margin-top: 0; display: flex; align-items: flex-end; gap: 8px;
     background: #fffdf8; border: 1.5px solid #f6e3c8; border-radius: 16px; padding: 6px 14px 5px;
@@ -573,9 +639,9 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   .trend-col em { font-style: normal; font-size: 11px; color: #a16207; line-height: 1.1; }
   .trend-col b { font-size: 11px; color: #7c2d12; font-variant-numeric: tabular-nums; line-height: 1.1; }
   .trend-col.today em, .trend-col.today b { color: #c2410c; font-weight: 700; }
-  .count-1 .trend { margin-top: 0; padding: 10px 16px 8px; }
-  .count-1 .trend-bar { height: 48px; }
-  .count-1 .trend-col em, .count-1 .trend-col b { font-size: 14px; }
+  .count-1 .trend { margin-top: 0; padding: 6px 16px 4px; }
+  .count-1 .trend-bar { height: 36px; }
+  .count-1 .trend-col em, .count-1 .trend-col b { font-size: 13px; }
   .items {
     list-style: none; margin-top: 10px;
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));

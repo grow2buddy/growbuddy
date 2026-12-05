@@ -324,7 +324,87 @@ function makeData(): AppData {
         updatedAt: '2026-01-05T19:00:00.000Z'
       }
     ],
-    pets: []
+    pets: [],
+    habitRules: [
+      {
+        id: 'habit_rule_socks',
+        sceneId: 'socks',
+        icon: '🧦',
+        title: '袜子乱丢',
+        expectedAction: '把袜子放进脏衣篮',
+        weight: 1,
+        repeatThreshold: 3,
+        deductMedals: 1,
+        repairWindowHours: 12,
+        enabled: true,
+        sort: 0,
+        createdAt: '2026-01-05T00:00:00.000Z',
+        updatedAt: '2026-01-05T00:00:00.000Z'
+      },
+      {
+        id: 'habit_rule_trash',
+        childId: 'c2',
+        sceneId: 'trash',
+        icon: '🗑️',
+        title: '垃圾没进桶',
+        expectedAction: '捡起来丢进垃圾桶',
+        weight: 2,
+        repeatThreshold: 2,
+        deductMedals: 2,
+        repairWindowHours: 24,
+        enabled: false,
+        sort: 1,
+        createdAt: '2026-01-05T00:00:00.000Z',
+        updatedAt: '2026-01-05T00:00:00.000Z'
+      }
+    ],
+    habitObservations: [
+      {
+        id: 'habit_1',
+        childId: 'c1',
+        ruleId: 'habit_rule_socks',
+        batchId: 'habatch_1',
+        kind: 'reminder',
+        sceneId: 'socks',
+        title: '袜子乱丢',
+        expectedAction: '把袜子放进脏衣篮',
+        weight: 1,
+        at: '2026-01-05T08:00:00.000Z',
+        date: '2026-01-05',
+        location: '玄关',
+        note: '两只袜子分别在沙发和门口',
+        photoName: 'habits/20260105.jpg',
+        status: 'expired_deducted',
+        repairDeadline: '2026-01-05T20:00:00.000Z',
+        repairedAt: '2026-01-06T09:00:00.000Z',
+        repairedBy: 'child',
+        deductionId: 'ma2',
+        actualDeducted: 1,
+        childVisible: true,
+        source: 'mobile',
+        clientOpId: 'op_habit_1',
+        createdAt: '2026-01-05T08:00:00.000Z',
+        updatedAt: '2026-01-06T09:00:00.000Z'
+      },
+      {
+        id: 'habit_2',
+        childId: 'c2',
+        ruleId: 'habit_rule_trash',
+        kind: 'reminder',
+        sceneId: 'trash',
+        title: '垃圾没进桶',
+        expectedAction: '捡起来丢进垃圾桶',
+        weight: 2,
+        at: '2026-01-05T09:00:00.000Z',
+        date: '2026-01-05',
+        status: 'pending_repair',
+        repairDeadline: '2026-01-06T09:00:00.000Z',
+        childVisible: false,
+        source: 'tablet',
+        createdAt: '2026-01-05T09:00:00.000Z',
+        updatedAt: '2026-01-05T09:00:00.000Z'
+      }
+    ]
   }
 }
 
@@ -501,5 +581,68 @@ describe('repository', () => {
     expect(driver.count('SELECT COUNT(*) AS "count" FROM "meta" WHERE "key" = \'activeChildId\'')).toBe(1)
     expect((await loadAppData(driver))?.activeChildId).toBe('c2')
     expect(driver.count('SELECT COUNT(*) AS "count" FROM "children"')).toBe(2)
+  })
+
+  it('习惯提醒：公约、多选批次与扣章关联都能落库并原样读回', async () => {
+    const driver = await freshDriver()
+    const data = makeData()
+    await saveAppData(driver, data)
+
+    const loaded = await loadAppData(driver)
+    expect(loaded?.habitRules).toHaveLength(2)
+    expect(loaded?.habitObservations).toHaveLength(2)
+    const socks = loaded?.habitRules?.find((rule) => rule.id === 'habit_rule_socks')
+    expect(socks?.enabled).toBe(true)
+    const trash = loaded?.habitRules?.find((rule) => rule.id === 'habit_rule_trash')
+    expect(trash?.enabled).toBe(false)
+    expect(trash?.childId).toBe('c2')
+
+    const deducted = loaded?.habitObservations?.find((item) => item.id === 'habit_1')
+    expect(deducted?.status).toBe('expired_deducted')
+    expect(deducted?.actualDeducted).toBe(1)
+    expect(deducted?.deductionId).toBe('ma2')
+    expect(deducted?.batchId).toBe('habatch_1')
+    expect(deducted?.childVisible).toBe(true)
+    expect(deducted?.clientOpId).toBe('op_habit_1')
+
+    const pending = loaded?.habitObservations?.find((item) => item.id === 'habit_2')
+    expect(pending?.status).toBe('pending_repair')
+    expect(pending?.childVisible).toBe(false)
+    expect(pending?.photoName).toBeUndefined()
+  })
+
+  it('习惯提醒：撤销只改状态，删除才减行', async () => {
+    const driver = await freshDriver()
+    const data = makeData()
+    await saveAppData(driver, data)
+
+    const revoked: AppData = {
+      ...data,
+      habitObservations: data.habitObservations!.map((item) =>
+        item.id === 'habit_2' ? { ...item, status: 'revoked' as const, updatedAt: '2026-01-05T09:20:00.000Z' } : item
+      )
+    }
+    await saveAppData(driver, revoked)
+    expect(driver.count('SELECT COUNT(*) AS "count" FROM "habit_observations"')).toBe(2)
+    const reread = await loadAppData(driver)
+    expect(reread?.habitObservations?.find((item) => item.id === 'habit_2')?.status).toBe('revoked')
+
+    const removed: AppData = {
+      ...revoked,
+      habitObservations: revoked.habitObservations!.filter((item) => item.id !== 'habit_2')
+    }
+    await saveAppData(driver, removed)
+    expect(driver.count('SELECT COUNT(*) AS "count" FROM "habit_observations"')).toBe(1)
+  })
+
+  it('旧库缺习惯提醒表时会自动建表', async () => {
+    const driver = await freshDriver()
+    driver.db.exec('DROP TABLE habit_observations; DROP TABLE habit_rules')
+    await ensureSchema(driver)
+    const tables = await driver.all<{ name: string }>(
+      'SELECT "name" FROM "sqlite_master" WHERE "type" = \'table\' AND "name" IN (\'habit_rules\', \'habit_observations\')'
+    )
+    expect(tables.map((table) => table.name).sort()).toEqual(['habit_observations', 'habit_rules'])
+    expect(await loadAppData(driver)).toBeNull()
   })
 })

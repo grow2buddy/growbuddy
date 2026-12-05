@@ -304,8 +304,17 @@ describe('normalizeData - 记账本', () => {
   })
 })
 
-describe('数据库读回后的归一化', () => {
-  it('数据库省略的 NULL 字段被还原，数据不丢字段', () => {
+describe('文明瞬间勋章规则', () => {
+  it('旧数据补齐文明小标兵勋章，且只补一次', () => {
+    const once = normalizeData(baseData())
+    const twice = normalizeData(once)
+    expect(once.rules.filter((rule) => rule.id === 'rule_habit_civil_20')).toHaveLength(1)
+    expect(twice.rules.filter((rule) => rule.id === 'rule_habit_civil_20')).toHaveLength(1)
+    expect(once.rules.find((rule) => rule.id === 'rule_habit_civil_20')?.type).toBe('habitCivil')
+  })
+})
+
+describe('数据库读回后的归一化', () => {  it('数据库省略的 NULL 字段被还原，数据不丢字段', () => {
     const now = new Date()
     const endedAt = new Date(now.getTime() - 60_000).toISOString()
     const startedAt = new Date(now.getTime() - 31 * 60_000).toISOString()

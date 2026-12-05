@@ -18,6 +18,7 @@ import { randomBytes } from 'crypto'
 import { copyFileSync, cpSync, createReadStream, existsSync, mkdirSync, promises as fs } from 'fs'
 import { Readable } from 'stream'
 import type { AppData, RendererErrorReport, RtspSaveInput } from '../shared/types'
+import type { TvEpicCard } from '../shared/tv'
 import log, {
   getCrashDumpsDir,
   getLogsDir,
@@ -178,6 +179,8 @@ let quitting = false
 let hideHintShown = false
 let pendingShow = false
 let latestData: AppData | null = null
+/** 渲染层算好并推送的史诗摘要（投屏看板用，不落库） */
+let epicSummary: Record<string, TvEpicCard[]> = {}
 const mainDataStore = new MainDataStore({
   getData: () => latestData,
   readData,
@@ -255,6 +258,7 @@ if (!gotLock) {
       })
       initTvCast({
         getData: () => latestData,
+        getEpicSummary: () => epicSummary,
         notify: (channel, payload) => sendToRenderer(channel, payload)
       })
       initTvLink({
@@ -354,6 +358,17 @@ function worksDir(): string {
 /** 孩子人脸照片存放目录：<userData>/child-photos */
 function childPhotosDir(): string {
   return join(app.getPath('userData'), 'child-photos')
+}
+
+/** 习惯提醒定位照目录：<userData>/habit-photos，按保留期自动清理 */
+function habitPhotosDir(): string {
+  return join(app.getPath('userData'), 'habit-photos')
+}
+
+function insideHabitPhotos(target: string): boolean {
+  const base = normalize(habitPhotosDir()).toLowerCase()
+  const resolved = normalize(target).toLowerCase()
+  return resolved.startsWith(base + sep)
 }
 
 function insideWorks(target: string): boolean {
@@ -473,6 +488,13 @@ function registerMediaProtocol(): void {
       if (url.hostname === 'recordings') {
         return await serveMediaFile(recordingsDir(), insideRecordings, name, request)
       }
+      if (url.hostname === 'habits') {
+        // 手机 / 平板上传的定位照落在 works 目录（走既有媒体上行链路），
+        // 电脑端拍的落在 habit-photos；这里先找 habit-photos，再回退 works。
+        const inHabit = await serveMediaFile(habitPhotosDir(), insideHabitPhotos, name, request)
+        if (inHabit.status !== 404) return inHabit
+        return await serveMediaFile(worksDir(), insideWorks, name, request)
+      }
       return new Response('Not found', { status: 404 })
     } catch (error) {
       logger.warn('读取媒体文件失败', error)
@@ -541,6 +563,93 @@ async function saveChildPhotoFile(
     logger.error('保存孩子照片失败', error)
     return null
   }
+}
+
+/** 习惯定位照：压缩后由渲染层传入，仅存本地，随记录保留期清理 */
+async function saveHabitPhotoFile(
+  dataUrl: string
+): Promise<{ path: string; size: number } | null> {
+  if (typeof dataUrl !== 'string') return null
+  const comma = dataUrl.indexOf(',')
+  if (comma < 0) return null
+  const header = dataUrl.slice(0, comma)
+  const match = /^data:(image\/(?:png|jpeg|jpg|webp));base64$/i.exec(header.trim())
+  if (!match) return null
+  const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase()
+  let buffer: Buffer
+  try {
+    buffer = Buffer.from(dataUrl.slice(comma + 1), 'base64')
+  } catch {
+    return null
+  }
+  if (buffer.byteLength === 0 || buffer.byteLength > 6 * 1024 * 1024) return null
+  const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg'
+  const name = `${Date.now()}-${randomBytes(6).toString('hex')}.${ext}`
+  const dir = habitPhotosDir()
+  try {
+    await fs.mkdir(dir, { recursive: true })
+    await fs.writeFile(join(dir, name), buffer)
+    return { path: name, size: buffer.byteLength }
+  } catch (error) {
+    logger.error('保存习惯定位照失败', error)
+    return null
+  }
+}
+
+async function deleteHabitPhotoFile(name: string): Promise<boolean> {
+  if (typeof name !== 'string' || !name) return false
+  if (name.includes('..') || name.includes('/') || name.includes('\\')) return false
+  const target = join(habitPhotosDir(), name)
+  if (insideHabitPhotos(target)) {
+    try {
+      await fs.unlink(target)
+      return true
+    } catch {
+      // 不在 habit-photos 时继续找 works：手机上传的照片落在那
+    }
+  }
+  const mobileTarget = join(worksDir(), name)
+  if (!insideWorks(mobileTarget)) return false
+  try {
+    await fs.unlink(mobileTarget)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 按保留期清理，keepNames 是仍被记录引用的文件名；dropNames 是过期该删的（含手机上传到 works 的） */
+async function pruneHabitPhotos(days: number, keepNames: string[], dropNames: string[] = []): Promise<number> {
+  const keep = new Set(keepNames.filter((name) => typeof name === 'string' && name))
+  const drop = new Set(
+    dropNames.filter((name) => typeof name === 'string' && name && !name.includes('..') && !name.includes('/') && !name.includes('\\'))
+  )
+  if (!Number.isFinite(days) || days <= 0) days = 0
+  const deadline = Date.now() - days * 24 * 60 * 60 * 1000
+  let removed = 0
+  for (const name of drop) {
+    if (await deleteHabitPhotoFile(name)) removed += 1
+  }
+  try {
+    const files = await fs.readdir(habitPhotosDir())
+    for (const name of files) {
+      if (keep.has(name)) continue
+      const target = join(habitPhotosDir(), name)
+      try {
+        const stat = await fs.stat(target)
+        // 保留期 0 表示"跟着记录走"：只删没有引用且超过 1 天的
+        const limit = days > 0 ? deadline : Date.now() - 24 * 60 * 60 * 1000
+        if (stat.mtimeMs > limit) continue
+        await fs.unlink(target)
+        removed += 1
+      } catch {
+        // 单个文件失败不耽误其它文件
+      }
+    }
+  } catch {
+    return removed
+  }
+  return removed
 }
 
 async function deleteWorkImageFile(relativePath: string): Promise<boolean> {
@@ -1042,8 +1151,13 @@ function registerIpc(): void {
   ipcMain.handle('work:delete-image', (_event, relativePath: string) =>
     deleteWorkImageFile(relativePath)
   )
-  ipcMain.handle('work:clear-images', async () => {
-    try {
+  ipcMain.handle('habit:save-photo', (_event, dataUrl: string) => saveHabitPhotoFile(dataUrl))
+  ipcMain.handle('habit:delete-photo', (_event, name: string) => deleteHabitPhotoFile(name))
+  ipcMain.handle('habit:prune-photos', (_event, days: number, keep: string[], drop?: string[]) =>
+    pruneHabitPhotos(days, Array.isArray(keep) ? keep : [], Array.isArray(drop) ? drop : [])
+  )
+
+  ipcMain.handle('work:clear-images', async () => {    try {
       await fs.rm(worksDir(), { recursive: true, force: true })
       return true
     } catch (error) {
@@ -1064,6 +1178,13 @@ function registerIpc(): void {
   ipcMain.handle('app:is-hidden-launch', () => isHiddenLaunch)
 
   ipcMain.on('app:quit', () => quitApp())
+
+  // 投屏看板上的史诗摘要由渲染层计算（史诗包定义与进度逻辑都在渲染层），这里只缓存
+  ipcMain.on('tvcast:epic-summary', (_event, summary: unknown) => {
+    if (!summary || typeof summary !== 'object') return
+    epicSummary = summary as Record<string, TvEpicCard[]>
+    notifyTvCastDataChanged(latestData)
+  })
 
   ipcMain.on('assistant:notify', (_event, input: { title?: string; body?: string }) => {
     const title = input?.title || '小芽助手'

@@ -134,6 +134,9 @@ describe('核心功能端到端', () => {
       await page.getByTestId('redeem-rw_screen').click()
       await page.getByTestId('redeem-confirm').waitFor({ state: 'visible', timeout: 15_000 })
       await page.getByTestId('redeem-confirm').click()
+      await page.getByTestId('confirm-dialog').waitFor({ state: 'visible', timeout: 15_000 })
+      await page.getByTestId('confirm-accept').click()
+      await page.getByTestId('confirm-dialog').waitFor({ state: 'detached', timeout: 5_000 })
 
       await page.getByTestId('shop-records').click()
       await page.getByTestId('redemption-list').waitFor({ state: 'visible', timeout: 15_000 })

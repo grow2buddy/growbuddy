@@ -531,6 +531,29 @@
   max-width: none;
 }
 
+.tvcast-config .settings-inline .scene-search {
+  flex: 0 0 150px;
+  min-width: 0;
+  width: auto;
+  max-width: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line, #e6dccb);
+  border-radius: 14px;
+  background: var(--cream, #fffaf2);
+  color: var(--ink, #3b3355);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.tvcast-config .settings-inline .scene-search::placeholder {
+  color: var(--ink-soft, #a1846d);
+}
+
+.tvcast-config .settings-inline .scene-search:disabled {
+  opacity: 0.55;
+}
+
 .tvcast-config .settings-row > select {
   width: 100%;
   min-width: 0;
@@ -855,6 +878,10 @@
   .tvcast-config select {
     flex: 1;
     min-width: 0;
+  }
+
+  .tvcast-config .settings-inline .scene-search {
+    flex: 1 1 100%;
   }
 
   .tvcast-empty {

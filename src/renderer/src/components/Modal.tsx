@@ -9,8 +9,8 @@ interface ModalProps {
   wide?: boolean
   /** 更大的弹窗，用于详情或图片查看 */
   large?: boolean
-  /** 视觉变体，用于局部换肤（目前只有学习板块使用） */
-  variant?: 'study'
+  /** 视觉变体，用于局部换肤（学习板块、习惯提醒） */
+  variant?: 'study' | 'habit'
   /** 标题左侧的图标气泡 */
   icon?: ReactNode
   /** 标题下方的说明文字 */

@@ -127,6 +127,48 @@ describe('buildTvFrameHtml', () => {
     expect(html).toContain('计算又快又稳')
   })
 
+  it('已开营的史诗展示关卡进度、章节与待确认状态', () => {
+    const html = buildTvFrameHtml({
+      now: new Date('2026-11-20T19:30:00'),
+      children: [
+        child({
+          epic: [
+            {
+              packId: 'poetry',
+              title: '诗境之旅',
+              emoji: '📜',
+              done: 8,
+              total: 20,
+              chapter: '山水卷',
+              pending: 2
+            },
+            {
+              packId: 'star',
+              title: '星空探索',
+              emoji: '🌌',
+              done: 3,
+              total: 12,
+              finished: false,
+              todayDone: 1
+            }
+          ]
+        })
+      ]
+    })
+    expect(html).toContain('class="epic-row"')
+    expect(html).toContain('诗境之旅')
+    expect(html).toContain('8/20')
+    expect(html).toContain('山水卷')
+    expect(html).toContain('待确认 2 关')
+    expect(html).toContain('星空探索')
+    expect(html).toContain('今日 +1')
+  })
+
+  it('没有开营史诗时不渲染史诗块', () => {
+    const html = buildTvFrameHtml({ now: new Date('2026-11-20T19:30:00'), children: [child()] })
+    expect(html).not.toContain('class="epic-row"')
+  })
+
   it('没有计时时不渲染计时栏', () => {
     const html = buildTvFrameHtml({ now: new Date('2026-11-20T19:30:00'), children: [child()] })
     expect(html).not.toContain('正在计时')

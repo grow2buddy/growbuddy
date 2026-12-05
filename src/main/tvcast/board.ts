@@ -1,5 +1,5 @@
 import type { AppData, Checkin } from '../../shared/types'
-import type { TvTrendDay } from '../../shared/tv'
+import type { TvEpicCard, TvTrendDay } from '../../shared/tv'
 import type { TvFrameChild, TvFrameTimer } from './frame'
 
 const STAGE_LABELS: Record<string, string> = {
@@ -159,7 +159,11 @@ export function buildFrameTimers(data: AppData | null, now: Date): TvFrameTimer[
  * 今日看板内容。投屏截图与电视端 JSON 共用，默认最多两个孩子，
  * 电视端传 3 以适配宽屏三列布局。
  */
-export function buildFrameChildren(data: AppData | null, limit = 2): TvFrameChild[] {
+export function buildFrameChildren(
+  data: AppData | null,
+  limit = 2,
+  epicOf?: (childId: string) => TvEpicCard[] | undefined
+): TvFrameChild[] {
   if (!data) return []
   const today = dateKeyOf(new Date())
   const now = new Date()
@@ -252,7 +256,8 @@ export function buildFrameChildren(data: AppData | null, limit = 2): TvFrameChil
             return 0
           }),
         awards,
-        goals
+        goals,
+        epic: epicOf?.(child.id)
       }
     }
   })

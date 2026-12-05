@@ -6,6 +6,9 @@ import type {
   CheckinSettings,
   Child,
   Goal,
+  HabitObservation,
+  HabitRule,
+  HabitSettings,
   Insight,
   LedgerAllowance,
   LedgerEntry,
@@ -29,6 +32,7 @@ export type SyncPartName =
   | 'medalAdjustments'
   | 'timers'
   | 'study'
+  | 'habits'
 
 export const SYNC_PART_NAMES: SyncPartName[] = [
   'meta',
@@ -38,7 +42,8 @@ export const SYNC_PART_NAMES: SyncPartName[] = [
   'redemptions',
   'medalAdjustments',
   'timers',
-  'study'
+  'study',
+  'habits'
 ]
 
 export interface SyncSettings {
@@ -72,6 +77,13 @@ export interface SyncStudyPart {
   insights?: Insight[]
 }
 
+/** 习惯提醒分区：公约、记录与设置，手机端只做记录与修复，不做结算 */
+export interface SyncHabitsPart {
+  rules: HabitRule[]
+  observations: HabitObservation[]
+  settings: HabitSettings
+}
+
 export interface SyncParts {
   meta: SyncMeta
   checkins: Checkin[]
@@ -81,6 +93,7 @@ export interface SyncParts {
   medalAdjustments: MedalAdjustment[]
   timers: Timer[]
   study: SyncStudyPart
+  habits: SyncHabitsPart
 }
 
 export type SyncPartPayload = SyncParts[SyncPartName]

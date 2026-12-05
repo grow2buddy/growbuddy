@@ -1,5 +1,6 @@
-import type { Checkin, LedgerEntry, MobileOp } from '../types'
+import type { Checkin, HabitObservation, LedgerEntry, MobileOp } from '../types'
 import type { StudyHomework, StudyRating } from '../study'
+import { HABIT_DEFAULT_SETTINGS, addHabitRoom, childRepairPatch, isClosedHabitStatus } from '../habits'
 import { reviewKnowledgeCard } from '../study-logic'
 import type { SyncParts } from './types'
 
@@ -28,7 +29,8 @@ function defaultParts(): SyncParts {
     redemptions: [],
     medalAdjustments: [],
     timers: [],
-    study: { homework: [], scores: [], knowledge: [], insights: [] }
+    study: { homework: [], scores: [], knowledge: [], insights: [] },
+    habits: { rules: [], observations: [], settings: HABIT_DEFAULT_SETTINGS }
   }
 }
 
@@ -103,6 +105,57 @@ function replayOp(parts: SyncParts, op: MobileOp): SyncParts {
       : [...parts.study.knowledge, card]
     return { ...parts, study: { ...parts.study, knowledge } }
   }
+  if (op.kind === 'habit.room') {
+    const rooms = addHabitRoom(parts.habits.settings.rooms, String((op.payload as { name?: string })?.name ?? ''))
+    if (!rooms) return parts
+    return { ...parts, habits: { ...parts.habits, settings: { ...parts.habits.settings, rooms } } }
+  }
+  if (op.kind === 'habit.create') {
+    const record = op.payload as HabitObservation
+    if (!record?.id) return parts
+    if (parts.habits.observations.some((item) => item.id === record.id)) return parts
+    return {
+      ...parts,
+      habits: { ...parts.habits, observations: [record, ...parts.habits.observations] }
+    }
+  }
+  if (
+    op.kind === 'habit.repair' ||
+    op.kind === 'habit.help' ||
+    op.kind === 'habit.dispute' ||
+    op.kind === 'habit.revoke'
+  ) {
+    const payload = op.payload as { id?: string; at?: string; autoApprove?: boolean }
+    const id = payload?.id
+    if (!id) return parts
+    const existing = parts.habits.observations.find((item) => item.id === id)
+    if (!existing) return parts
+    const at = payload.at ?? new Date().toISOString()
+    let patched: HabitObservation | null = null
+    if (op.kind === 'habit.repair') {
+      patched = childRepairPatch(existing, at, payload.autoApprove !== false)
+    } else if (op.kind === 'habit.help') {
+      patched = existing.status === 'pending_repair' ? { ...existing, status: 'pending_help', updatedAt: at } : null
+    } else if (op.kind === 'habit.dispute') {
+      patched =
+        existing.status === 'pending_repair'
+          ? { ...existing, status: 'disputed', updatedAt: at }
+          : null
+    } else {
+      patched =
+        !isClosedHabitStatus(existing.status) && existing.status !== 'repaired'
+          ? { ...existing, status: 'revoked', updatedAt: at }
+          : null
+    }
+    if (!patched) return parts
+    return {
+      ...parts,
+      habits: {
+        ...parts.habits,
+        observations: parts.habits.observations.map((item) => (item.id === id ? patched! : item))
+      }
+    }
+  }
   return parts
 }
 
@@ -125,7 +178,8 @@ export function applyParts(
     ...(next.redemptions ? { redemptions: next.redemptions } : {}),
     ...(next.medalAdjustments ? { medalAdjustments: next.medalAdjustments } : {}),
     ...(next.timers ? { timers: next.timers } : {}),
-    ...(next.study ? { study: next.study } : {})
+    ...(next.study ? { study: next.study } : {}),
+    ...(next.habits ? { habits: next.habits } : {})
   }
   return pending.reduce(replayOp, merged)
 }
