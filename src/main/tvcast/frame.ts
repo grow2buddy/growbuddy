@@ -350,7 +350,7 @@ function renderEpic(cards: TvEpicCard[] | undefined): string {
           <span class="epic-done">${done}/${total}</span>
           ${state ? `<em>${escapeHtml(state)}</em>` : ''}
         </div>
-        <div class="epic-bar"><i style="width:${pct}%"></i></div>
+        <div class="epic-progress"><i style="width:${pct}%"></i></div>
       </div>`
     })
     .join('')
@@ -655,6 +655,7 @@ export function buildTvFrameHtml(data: TvFrameData): string {
     box-shadow: 0 24px 54px rgba(146, 64, 14, .12);
     display: flex;
     flex-direction: column;
+    min-width: 0;
     min-height: 0;
     overflow: hidden;
   }
@@ -723,13 +724,13 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   }
   .stats b { font-size: 30px; color: #7c2d12; }
   .stats span { font-size: 15px; color: #a16207; white-space: nowrap; }
-  .epic-row { margin-top: 8px; display: flex; align-items: center; gap: 8px; }
+  .epic-row { margin-top: 8px; display: grid; grid-template-columns: auto 1fr 1fr; align-items: center; gap: 8px; min-width: 0; }
   .epic-label {
     flex: none; font-size: 14px; font-weight: 800; color: #6d28d9;
     background: #f3e8ff; border: 1.5px solid #e9d5ff; border-radius: 999px; padding: 3px 10px;
   }
   .epic-chip {
-    flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px;
+    flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px;
     background: #faf5ff; border: 1.5px solid #ede9fe; border-radius: 14px; padding: 7px 10px;
   }
   .epic-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
@@ -739,14 +740,14 @@ export function buildTvFrameHtml(data: TvFrameData): string {
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .epic-done { font-size: 14.5px; color: #7c3aed; flex: none; font-variant-numeric: tabular-nums; }
-  .epic-bar { width: 100%; height: 7px; border-radius: 999px; background: #ede9fe; overflow: hidden; }
-  .epic-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #8b5cf6, #c084fc); }
+  .epic-progress { width: 100%; height: 7px; border-radius: 999px; background: #ede9fe; overflow: hidden; }
+  .epic-progress i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #8b5cf6, #c084fc); }
   .epic-chip em {
     flex: none; font-style: normal; font-size: 13px; color: #7c3aed; background: #f3e8ff;
     border-radius: 999px; padding: 2px 8px; max-width: 168px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .wallet-row { margin-top: 8px; display: flex; gap: 10px; }
+  .wallet-row { margin-top: 8px; display: flex; gap: 10px; min-width: 0; }
   .wallet {
     flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
     background: #fffdf8; border: 1.5px solid #f6e3c8; border-radius: 14px; padding: 7px 12px;
@@ -771,13 +772,13 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   .count-1 .epic-emoji { font-size: 24px; }
   .count-1 .epic-name { font-size: 21px; max-width: 190px; }
   .count-1 .epic-done { font-size: 19px; }
-  .count-1 .epic-bar { height: 10px; }
+  .count-1 .epic-progress { height: 10px; }
   .count-1 .epic-chip em { font-size: 16px; }
   .item-tag {
     flex: none; font-size: 12px; font-weight: 700; color: #b91c1c;
     background: #fee2e2; border: 1px solid #fecaca; border-radius: 999px; padding: 2px 7px;
   }
-  .insight-row { margin-top: 8px; display: flex; gap: 10px; align-items: stretch; }
+  .insight-row { margin-top: 8px; display: flex; gap: 10px; align-items: stretch; min-width: 0; }
   .insight-row .trend { flex: 1.2; min-width: 0; margin-top: 0; }
   .study-card {
     flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;
@@ -823,7 +824,7 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   .count-1 .trend-bar { height: 36px; }
   .count-1 .trend-col em, .count-1 .trend-col b { font-size: 13px; }
   .items {
-    list-style: none; margin-top: 8px;
+    list-style: none; margin-top: 8px; min-width: 0;
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px 12px; align-content: start;
   }
@@ -839,17 +840,17 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   .items li.done .item-state { color: #15803d; font-weight: 700; }
   .items li.empty, .items li.more { justify-content: center; color: #a16207; font-size: 16px; }
   .award-row {
-    margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0;
     background: linear-gradient(120deg, #fff7ed, #fffbeb);
     border: 1.5px solid #fde9cf; border-radius: 16px; padding: 8px 14px; font-size: 16px;
   }
   .award-label { color: #b45309; font-weight: 700; }
   .award-row b { background: #ffedd5; color: #9a3412; border-radius: 999px; padding: 5px 13px; font-weight: 700; }
   .award-row em { color: #b45309; font-style: normal; }
-  .goal-row { margin-top: 6px; display: flex; flex-direction: column; gap: 10px; }
-  .goal { display: flex; align-items: center; gap: 12px; font-size: 18px; }
-  .goal-name { width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #7c2d12; }
-  .goal-bar { flex: 1; height: 10px; border-radius: 999px; background: #fde9cf; overflow: hidden; }
+  .goal-row { margin-top: 6px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .goal { display: flex; align-items: center; gap: 12px; font-size: 18px; min-width: 0; }
+  .goal-name { width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #7c2d12; }
+  .goal-bar { flex: 1; min-width: 0; height: 10px; border-radius: 999px; background: #fde9cf; overflow: hidden; }
   .goal-bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
   .goal em { font-style: normal; color: #a16207; font-variant-numeric: tabular-nums; }
   main.empty-state {
