@@ -1,3 +1,5 @@
+import type { SlimProfile } from './profile'
+
 export interface TvBoardItem {
   emoji: string
   name: string
@@ -163,6 +165,7 @@ export interface TvGrowthPayload {
   metrics: TvGrowthMetric[]
   awards: TvGrowthAward[]
   moments: TvGrowthMoment[]
+  profile?: SlimProfile
 }
 
 export interface TvGalleryWork {

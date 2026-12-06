@@ -13,6 +13,19 @@ const KIND_EMOJI: Record<string, string> = {
   family: '🏡'
 }
 
+const PROFILE_LEVEL_LABEL: Record<string, string> = {
+  stable: '状态稳定',
+  okay: '节奏尚可',
+  shaky: '需要坚持',
+  insufficient: '数据积累中'
+}
+
+const PROFILE_TREND_ICON: Record<string, string> = {
+  up: '↑',
+  down: '↓',
+  flat: '→'
+}
+
 function displayValue(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1)
 }
@@ -233,6 +246,65 @@ export function GrowthScreen() {
           )}
         </section>
       </div>
+
+      {data.profile ? (
+        <section className="panel tv-profile">
+          <div className="panel-head">
+            <div>
+              <div className="panel-title">🧭 成长画像</div>
+              <div className="panel-sub">
+                {PROFILE_LEVEL_LABEL[data.profile.stability.level] ?? '数据积累中'}
+                {data.profile.stability.score !== null
+                  ? ` · 稳定性 ${data.profile.stability.score} 分`
+                  : ''}
+                {` · 连续打卡 ${data.profile.stability.streak} 天`}
+              </div>
+            </div>
+          </div>
+          <div className="tv-profile-grid">
+            <div className="tv-profile-col">
+              <div className="tv-profile-col-title">🎯 薄弱项</div>
+              {data.profile.weaknesses.length === 0 ? (
+                <div className="empty-text">暂未发现明显短板，继续保持。</div>
+              ) : (
+                <ul className="tv-profile-weak">
+                  {data.profile.weaknesses.map((item) => (
+                    <li key={item.label}>
+                      <b>{item.label}</b>
+                      <span>{item.detail}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="tv-profile-col">
+              <div className="tv-profile-col-title">⭐ 兴趣偏好</div>
+              {data.profile.interests.length === 0 ? (
+                <div className="empty-text">记录打卡与作品后呈现兴趣方向。</div>
+              ) : (
+                <div className="tv-profile-tags">
+                  {data.profile.interests.map((item) => (
+                    <span className="tv-profile-tag" key={`${item.label}-${item.emoji}`}>
+                      <span>{item.emoji}</span>
+                      {item.label}
+                      <em>×{item.count}</em>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="tv-profile-col">
+              <div className="tv-profile-col-title">📈 近期变化</div>
+              <div className="tv-profile-trend">
+                <span className="tv-profile-trend-icon">
+                  {PROFILE_TREND_ICON[data.profile.recent.overall] ?? '→'}
+                </span>
+                <span>{data.profile.recent.summary}</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       <section className="panel moments-panel">
         <div className="panel-head">

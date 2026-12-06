@@ -14,12 +14,14 @@ import {
   type GrowthCategory,
   type GrowthTimelineItem
 } from '../lib/growth'
-import { formatCN } from '../lib/date'
+import { formatCN, todayKey } from '../lib/date'
 import { workImageSrc } from '../lib/image'
+import { buildChildProfile } from '@shared/profile'
 import GrowthChart from './GrowthChart'
 import GrowthMeasurementModal from './GrowthMeasurementModal'
 import GrowthMomentModal from './GrowthMomentModal'
 import GrowthScanModal from './GrowthScanModal'
+import ProfilePanel from './ProfilePanel'
 import Modal from './Modal'
 import { confirm } from '../lib/confirm'
 
@@ -61,6 +63,11 @@ export default function GrowthPage() {
 
   const timeline = useMemo(
     () => (data && childId ? buildGrowthTimeline(data, childId) : []),
+    [data, childId]
+  )
+
+  const profile = useMemo(
+    () => (data && childId ? buildChildProfile(data, childId, todayKey()) : null),
     [data, childId]
   )
 
@@ -196,6 +203,8 @@ export default function GrowthPage() {
           <em className="growth-delta">点击查看全部 · 另有 {worksCount} 条作品在时间线</em>
         </button>
       </div>
+
+      {profile && <ProfilePanel profile={profile} />}
 
       <section className="growth-body">
         <div className="growth-metrics">
