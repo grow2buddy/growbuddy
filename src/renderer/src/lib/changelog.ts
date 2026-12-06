@@ -7,6 +7,14 @@ export interface ChangelogRelease {
 /** 版本更新日志，新的版本追加在数组最前面 */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.15.5',
+    date: '2026-12-06',
+    items: [
+      '修复电视看板史诗进度条横向溢出卡片右侧、被裁切的问题：进度条样式与「正在闯关」栏类名分离，卡片内各区块补齐收缩约束，进度条整宽收在卡片内',
+      '收紧卡片底部勋章行与目标进度条间距，今日目标进度完整可见，不再贴住卡片底边被遮挡'
+    ]
+  },
+  {
     version: '1.15.4',
     date: '2026-12-06',
     items: [
