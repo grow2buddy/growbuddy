@@ -169,6 +169,29 @@ describe('buildTvFrameHtml', () => {
     expect(html).not.toContain('class="epic-row"')
   })
 
+  it('展示今日兑换与记账概览', () => {
+    const html = buildTvFrameHtml({
+      now: new Date('2026-11-20T19:30:00'),
+      children: [
+        child({
+          redeem: { count: 2, items: [{ emoji: '🎮', name: '玩平板', cost: 5 }] },
+          ledger: { balance: 325, incomeToday: 100, expenseToday: 50 }
+        })
+      ]
+    })
+    expect(html).toContain('兑换 2 次')
+    expect(html).toContain('玩平板')
+    expect(html).toContain('−5 勋章')
+    expect(html).toContain('余额 ¥3.25')
+    expect(html).toContain('收 +1.00')
+    expect(html).toContain('支 −0.50')
+  })
+
+  it('没有兑换与记账时不渲染钱包行', () => {
+    const html = buildTvFrameHtml({ now: new Date('2026-11-20T19:30:00'), children: [child()] })
+    expect(html).not.toContain('class="wallet-row"')
+  })
+
   it('没有计时时不渲染计时栏', () => {
     const html = buildTvFrameHtml({ now: new Date('2026-11-20T19:30:00'), children: [child()] })
     expect(html).not.toContain('正在计时')
