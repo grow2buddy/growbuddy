@@ -6,6 +6,7 @@ import { clockText } from '../lib/display'
 import { formatFullCN, dateKey, startOfWeek, todayKey, weekDates, weekdayCN } from '../lib/date'
 import { activeGoals, goalPercent } from '../lib/goals'
 import { surfaceQuote, quoteSourceLine } from '@shared/quotes'
+import { buildChildProfile } from '@shared/profile'
 import ChildAvatar from './ChildAvatar'
 
 export default function DisplayBoard({ onExit }: { onExit: () => void }) {
@@ -150,6 +151,16 @@ export default function DisplayBoard({ onExit }: { onExit: () => void }) {
     : 0
   const habitCivilTotal = habitOn ? civilCount(data, boardChild.id) : 0
 
+  const boardProfile = buildChildProfile(data, boardChild.id, today)
+  const profileLevel =
+    boardProfile.stability.level === 'stable'
+      ? { label: '状态稳定', tone: 'good' }
+      : boardProfile.stability.level === 'okay'
+        ? { label: '节奏尚可', tone: 'ok' }
+        : boardProfile.stability.level === 'shaky'
+          ? { label: '需要坚持', tone: 'warn' }
+          : { label: '积累中', tone: 'muted' }
+
   const cheer =
     total === 0
       ? '先请爸爸妈妈添加几个打卡项目吧。'
@@ -248,6 +259,29 @@ export default function DisplayBoard({ onExit }: { onExit: () => void }) {
               <strong>{earnedBadges.length}</strong>
               <span>收集的勋章</span>
             </div>
+          </div>
+
+          <div className="board-profile">
+            <div className="board-profile-line">
+              <span className={`board-profile-level tone-${profileLevel.tone}`}>
+                {profileLevel.label}
+              </span>
+              <span className="board-profile-summary">{boardProfile.recent.summary}</span>
+            </div>
+            {(boardProfile.weaknesses.length > 0 || boardProfile.interests.length > 0) && (
+              <div className="board-profile-tags">
+                {boardProfile.weaknesses.slice(0, 2).map((w) => (
+                  <span className="board-profile-tag weak" key={w.label}>
+                    {w.label}
+                  </span>
+                ))}
+                {boardProfile.interests.slice(0, 3).map((i) => (
+                  <span className="board-profile-tag" key={`${i.source}-${i.label}`}>
+                    {i.emoji} {i.label}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {(habitPending.length > 0 || habitOn) && (

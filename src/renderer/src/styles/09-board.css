@@ -591,3 +591,55 @@
   color: #c99a6b;
 }
 
+/* 大屏看板 · 成长画像概要 */
+.board-profile {
+  margin-top: clamp(14px, 2vh, 22px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.board-profile-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.board-profile-level {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.board-profile-level.tone-good { color: #7ef0d0; background: rgba(126, 240, 208, 0.14); }
+.board-profile-level.tone-ok { color: #8fc6f5; background: rgba(143, 198, 245, 0.14); }
+.board-profile-level.tone-warn { color: #ffd166; background: rgba(255, 209, 102, 0.16); }
+.board-profile-level.tone-muted { color: rgba(255, 255, 255, 0.6); background: rgba(255, 255, 255, 0.1); }
+
+.board-profile-summary {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.board-profile-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.board-profile-tag {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 12.5px;
+}
+
+.board-profile-tag.weak {
+  background: rgba(255, 95, 95, 0.16);
+  color: #ffb3b3;
+}
+

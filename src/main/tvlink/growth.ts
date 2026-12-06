@@ -1,5 +1,6 @@
 import type { AppData, Child, GrowthMetric } from '../../shared/types'
 import { GROWTH_BUILTIN_METRICS } from '../../shared/growth'
+import { buildChildProfile, slimProfile } from '../../shared/profile'
 import type { TvGrowthAward, TvGrowthMetric, TvGrowthMoment, TvGrowthPayload } from '../../shared/tv'
 import { dateKeyOf, streakOf } from '../tvcast/board'
 
@@ -104,6 +105,9 @@ export function buildGrowthPayload(
     (recording) => recording.childId === child.id
   ).length
 
+  const today = dateKeyOf(new Date())
+  const profile = slimProfile(buildChildProfile(data, child.id, today))
+
   return {
     child: {
       id: child.id,
@@ -125,10 +129,11 @@ export function buildGrowthPayload(
       badgeCount: awards.length,
       workCount,
       recordingCount,
-      streak: streakOf(data, child.id, dateKeyOf(new Date()))
+      streak: streakOf(data, child.id, today)
     },
     metrics,
     awards,
-    moments
+    moments,
+    profile
   }
 }
