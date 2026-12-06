@@ -35,6 +35,7 @@ import {
   type UsageRange
 } from '../lib/tokenUsage'
 import { runDigestForAll } from '../lib/assistant/engine'
+import { insightClosure } from '../lib/insightPolicy'
 import {
   requestDeskCheck,
   requestHomeworkReview,
@@ -451,6 +452,21 @@ export default function AssistantPanel() {
         .sort((a, b) => b.at.localeCompare(a.at)),
     [data?.insights, insightKind]
   )
+
+  const closure = useMemo(
+    () => insightClosure(data?.insights ?? [], data?.assistantTasks ?? [], data?.taskRuns ?? []),
+    [data?.insights, data?.assistantTasks, data?.taskRuns]
+  )
+  const doneTaskIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const task of data?.assistantTasks ?? []) {
+      if (task.status === 'done' || task.doneAt) ids.add(task.id)
+    }
+    for (const run of data?.taskRuns ?? []) {
+      if (run.status === 'done') ids.add(run.taskId)
+    }
+    return ids
+  }, [data?.assistantTasks, data?.taskRuns])
 
   const allCameras = useMemo(
     () => [
@@ -903,13 +919,12 @@ export default function AssistantPanel() {
       | { title?: string; reason?: string; steps?: string[]; schedule?: TaskSchedule }
       | undefined
     if (!idea?.title) return
-    actions.adoptTaskIdea({
+    actions.adoptInsightIdea(insight.id, {
       title: idea.title,
       reason: idea.reason,
       steps: idea.steps ?? [],
       schedule: idea.schedule ?? { type: 'daily', time: '19:00' }
     })
-    actions.dismissInsight(insight.id)
   }
 
   const homeworkToTask = (insight: Insight): void => {
@@ -917,26 +932,24 @@ export default function AssistantPanel() {
     if (!review) return
     const subject = insight.title.replace(/^作业检查：/, '').trim() || '作业'
     const steps = (review.tips?.length ? review.tips : review.mistakes ?? []).slice(0, 3)
-    actions.adoptTaskIdea({
+    actions.adoptInsightIdea(insight.id, {
       title: `练习：${subject}`,
       reason: review.mistakes?.length ? review.mistakes.join('；') : '根据作业检查结果安排的练习',
       steps: steps.length > 0 ? steps : ['完成一次练习'],
       schedule: { type: 'once', date: todayKey(), time: '19:00' }
     })
-    actions.dismissInsight(insight.id)
   }
 
   const deskToTask = (insight: Insight): void => {
     const check = insight.data as { missing?: string[] } | undefined
     const missing = check?.missing ?? []
     if (missing.length === 0) return
-    actions.adoptTaskIdea({
+    actions.adoptInsightIdea(insight.id, {
       title: '整理书桌',
       reason: '书桌检查中还有物品没有出现在画面里',
       steps: missing.map((item) => `把${item}放回原位`).slice(0, 5),
       schedule: { type: 'once', date: todayKey(), time: '19:00' }
     })
-    actions.dismissInsight(insight.id)
   }
 
   const schoolToReminder = (): void => {
@@ -2347,6 +2360,9 @@ export default function AssistantPanel() {
 
           <div className="assistant-filter">
             <strong>成长洞察</strong>
+            <span className="assistant-closure">
+              已采纳 {closure.adopted}/{closure.total} · 已完成 {closure.completed}
+            </span>
             <select
               value={insightKind}
               onChange={(event) => setInsightKind(event.target.value as InsightKind | 'all')}
@@ -2378,35 +2394,47 @@ export default function AssistantPanel() {
                   </p>
                 </div>
                 <div className="assistant-actions">
-                  {insight.kind === 'taskPlan' && (
-                    <button
-                      type="button"
-                      className="btn btn-primary small"
-                      onClick={() => adoptIdea(insight)}
+                  {insight.adoptedTaskId ? (
+                    <span
+                      className={`assistant-insight-state${
+                        doneTaskIds.has(insight.adoptedTaskId) ? ' done' : ''
+                      }`}
                     >
-                      采纳为任务
-                    </button>
+                      {doneTaskIds.has(insight.adoptedTaskId) ? '✓ 任务已完成' : '已采纳为任务'}
+                    </span>
+                  ) : (
+                    <>
+                      {insight.kind === 'taskPlan' && (
+                        <button
+                          type="button"
+                          className="btn btn-primary small"
+                          onClick={() => adoptIdea(insight)}
+                        >
+                          采纳为任务
+                        </button>
+                      )}
+                      {insight.kind === 'homeworkReview' && (
+                        <button
+                          type="button"
+                          className="btn btn-primary small"
+                          onClick={() => homeworkToTask(insight)}
+                        >
+                          转为练习任务
+                        </button>
+                      )}
+                      {insight.kind === 'deskCheck' &&
+                        ((insight.data as { missing?: string[] } | undefined)?.missing?.length ?? 0) >
+                          0 && (
+                          <button
+                            type="button"
+                            className="btn btn-primary small"
+                            onClick={() => deskToTask(insight)}
+                          >
+                            建立整理任务
+                          </button>
+                        )}
+                    </>
                   )}
-                  {insight.kind === 'homeworkReview' && (
-                    <button
-                      type="button"
-                      className="btn btn-primary small"
-                      onClick={() => homeworkToTask(insight)}
-                    >
-                      转为练习任务
-                    </button>
-                  )}
-                  {insight.kind === 'deskCheck' &&
-                    ((insight.data as { missing?: string[] } | undefined)?.missing?.length ?? 0) >
-                      0 && (
-                      <button
-                        type="button"
-                        className="btn btn-primary small"
-                        onClick={() => deskToTask(insight)}
-                      >
-                        建立整理任务
-                      </button>
-                    )}
                   {insight.kind === 'schoolReminder' && (
                     <button
                       type="button"

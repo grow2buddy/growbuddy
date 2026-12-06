@@ -280,6 +280,10 @@
   box-shadow: 0 4px 0 rgba(59, 51, 85, 0.04), 0 12px 22px -18px rgba(59, 51, 85, 0.3);
 }
 
+.study-stat-tile.clickable { cursor: pointer; }
+.study-stat-tile.clickable:hover { border-color: var(--sun, #e8b64c); }
+.study-stat-tile.clickable:focus-visible { outline: 2px solid var(--lavender); outline-offset: 2px; }
+
 .study-stat-tile::after {
   content: '';
   position: absolute;

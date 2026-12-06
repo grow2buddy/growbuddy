@@ -1028,6 +1028,8 @@ export interface AssistantTask {
   steps: TaskStep[]
   source: 'parent' | 'agent'
   tags: string[]
+  /** 来源 AI 建议（洞察）id，用于闭环追溯 */
+  sourceInsightId?: string
   createdAt: string
   updatedAt: string
   lastRunAt?: string
@@ -1069,6 +1071,8 @@ export interface Insight {
   data?: unknown
   /** 关联 checkin / activity / goal / task */
   refId?: string
+  /** 已采纳为任务时关联的任务 id，形成「建议→采纳→完成」闭环 */
+  adoptedTaskId?: string
   date: string
   at: string
   read: boolean

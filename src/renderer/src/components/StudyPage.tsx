@@ -28,7 +28,7 @@ import {
   type HomeworkTimeView
 } from '../lib/study'
 import { createPortal } from 'react-dom'
-import { masteryLevel, reviewKnowledgeCard } from '../lib/studySchedule'
+import { isKnowledgeDue, masteryLevel, reviewKnowledgeCard } from '../lib/studySchedule'
 import { requestStudyHomeworkBrief, requestStudyHomeworkReview } from '../lib/studyReview'
 import { mergeReviewKnowledgePoints } from '@shared/ai/study'
 import { aiAvailable } from '../lib/assistant/engine'
@@ -366,6 +366,10 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
       ),
     [data, childId, today]
   )
+  const dueCards = useMemo(
+    () => cards.filter((card) => isKnowledgeDue(card, today)),
+    [cards, today]
+  )
 
   if (!data || !activeChild) return null
 
@@ -417,6 +421,12 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
       source: 'manual',
       createdBy: mode === 'child' ? 'child' : 'parent'
     })
+  }
+
+  const openFirstDueReview = () => {
+    const first = dueCards[0]
+    if (!first) return
+    setReviewTarget({ subject: first.subject, name: first.name, card: first })
   }
 
   const runReview = async (
@@ -678,7 +688,18 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                 <i style={{ width: `${avgRate ?? 0}%` }} />
               </div>
             </div>
-            <div className="study-stat-tile tone-sun">
+            <div
+              className={`study-stat-tile tone-sun${dueCards.length > 0 ? ' clickable' : ''}`}
+              role={dueCards.length > 0 ? 'button' : undefined}
+              tabIndex={dueCards.length > 0 ? 0 : undefined}
+              onClick={openFirstDueReview}
+              onKeyDown={(event) => {
+                if (dueCards.length > 0 && (event.key === 'Enter' || event.key === ' ')) {
+                  event.preventDefault()
+                  openFirstDueReview()
+                }
+              }}
+            >
               <span className="study-stat-emoji" aria-hidden="true">
                 🌱
               </span>
@@ -690,7 +711,7 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
                 <span>待复习知识点</span>
               </div>
               <span className="study-stat-note">
-                {summary.dueCount > 0 ? '今天先复习一点点' : '今天没有到期的复习'}
+                {dueCards.length > 0 ? '点此开始复习' : '今天没有到期的复习'}
               </span>
             </div>
           </div>

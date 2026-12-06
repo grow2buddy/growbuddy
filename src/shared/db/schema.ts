@@ -369,6 +369,7 @@ export const COLLECTIONS: CollectionSpec[] = [
         'steps',
         'source',
         'tags',
+        'sourceInsightId',
         'createdAt',
         'updatedAt',
         'lastRunAt',
@@ -400,6 +401,7 @@ export const COLLECTIONS: CollectionSpec[] = [
         'content',
         'data',
         'refId',
+        'adoptedTaskId',
         'date',
         'at',
         'read',
@@ -702,7 +704,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS "assistant_tasks" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "title" TEXT, "description" TEXT, "kind" TEXT,
     "status" TEXT, "schedule" TEXT, "steps" TEXT, "source" TEXT, "tags" TEXT,
-    "createdAt" TEXT, "updatedAt" TEXT, "lastRunAt" TEXT, "doneAt" TEXT
+    "sourceInsightId" TEXT, "createdAt" TEXT, "updatedAt" TEXT, "lastRunAt" TEXT, "doneAt" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "task_runs" (
     "id" TEXT PRIMARY KEY, "taskId" TEXT, "childId" TEXT, "date" TEXT, "at" TEXT,
@@ -710,7 +712,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS "insights" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "kind" TEXT, "audience" TEXT, "title" TEXT,
-    "content" TEXT, "data" TEXT, "refId" TEXT, "date" TEXT, "at" TEXT,
+    "content" TEXT, "data" TEXT, "refId" TEXT, "adoptedTaskId" TEXT, "date" TEXT, "at" TEXT,
     "read" INTEGER, "dismissed" INTEGER, "model" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "growth_metrics" (
@@ -854,4 +856,7 @@ export async function ensureSchema(driver: SqlDriver): Promise<void> {
   // v25：硬件事件、教程草稿新表由 CREATE TABLE IF NOT EXISTS 建立；旧记录字段保存在原 JSON 列
   // v26：打卡记录支持勋章补签标记（只修连续天数，不计入真实打卡统计）
   await ensureColumn(driver, 'checkins', 'repair', 'INTEGER')
+  // v27：建议与任务互相挂接，形成「建议→采纳→完成」闭环追溯
+  await ensureColumn(driver, 'assistant_tasks', 'sourceInsightId', 'TEXT')
+  await ensureColumn(driver, 'insights', 'adoptedTaskId', 'TEXT')
 }

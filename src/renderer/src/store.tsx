@@ -114,6 +114,7 @@ import { createEmptyData, createSeedData } from './lib/seed'
 import { isDesktop, loadData, normalizeData, saveData } from './lib/storage'
 import { buildTimer, isTimerEnded, type NewTimerInput } from './lib/timer'
 import { reviewKnowledgeCard } from './lib/studySchedule'
+import { filterFreshInsights } from './lib/insightPolicy'
 import { applyStudyHomeworkOp, applyStudyKnowledgeReviewOp } from '@shared/sync/applyStudyOp'
 import { applyHabitCreateOp, applyHabitRoomOp, applyHabitSignalOp } from '@shared/sync/applyHabitOp'
 import {
@@ -520,7 +521,12 @@ interface Actions {
     reason?: string
     steps: string[]
     schedule: TaskSchedule
-  }) => void
+  }) => string | void
+  /** 把一条建议采纳为任务并回写闭环关联；可由组件传入构造好的任务想法 */
+  adoptInsightIdea: (
+    insightId: string,
+    idea?: { title: string; reason?: string; steps: string[]; schedule: TaskSchedule }
+  ) => void
   recordDigestResult: (outcome: DigestOutcome) => void
   saveInsight: (insight: Insight) => void
   dismissInsight: (id: string) => void
@@ -655,6 +661,32 @@ function advanceBoundGoals(
     return advanced.goal
   })
   return { goals, reachedNames }
+}
+
+/** 由一条任务想法构造助手任务；可关联来源建议以形成闭环追溯 */
+function buildTaskFromIdea(
+  current: AppData,
+  idea: { title: string; reason?: string; steps: string[]; schedule: TaskSchedule },
+  sourceInsightId?: string
+): AssistantTask {
+  const at = nowISO()
+  return {
+    id: uid('task'),
+    childId: current.activeChildId,
+    title: idea.title.trim().slice(0, 40) || '新任务',
+    description: idea.reason,
+    kind: 'smart',
+    status: 'active',
+    schedule: idea.schedule,
+    steps: (idea.steps.length > 0 ? idea.steps : ['完成一次'])
+      .slice(0, 5)
+      .map((title) => ({ id: uid('step'), title: title.slice(0, 40), done: false })),
+    source: 'agent',
+    sourceInsightId,
+    tags: sourceInsightId ? ['AI 建议', '来自建议'] : ['AI 建议'],
+    createdAt: at,
+    updatedAt: at
+  }
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -1082,25 +1114,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (idea: { title: string; reason?: string; steps: string[]; schedule: TaskSchedule }) => {
       const current = dataRef.current
       if (!current) return
-      const at = nowISO()
-      const task: AssistantTask = {
-        id: uid('task'),
-        childId: current.activeChildId,
-        title: idea.title.trim().slice(0, 40) || '新任务',
-        description: idea.reason,
-        kind: 'smart',
-        status: 'active',
-        schedule: idea.schedule,
-        steps: (idea.steps.length > 0 ? idea.steps : ['完成一次'])
-          .slice(0, 5)
-          .map((title) => ({ id: uid('step'), title: title.slice(0, 40), done: false })),
-        source: 'agent',
-        tags: ['AI 建议'],
-        createdAt: at,
-        updatedAt: at
-      }
+      const task = buildTaskFromIdea(current, idea)
       commit({ ...current, assistantTasks: [...current.assistantTasks, task] })
       setToast(`已采纳任务「${task.title}」`)
+      return task.id
+    },
+    [commit]
+  )
+
+  /** 把一条 AI 建议采纳为任务，并回写关联，形成「建议→采纳→完成」闭环 */
+  const adoptInsightIdea = useCallback(
+    (
+      insightId: string,
+      idea?: { title: string; reason?: string; steps: string[]; schedule: TaskSchedule }
+    ) => {
+      const current = dataRef.current
+      if (!current) return
+      const insight = current.insights.find((item) => item.id === insightId)
+      if (!insight || insight.adoptedTaskId) return
+      const source = insight.data as
+        | { title?: string; reason?: string; steps?: string[]; schedule?: TaskSchedule }
+        | undefined
+      const resolved = idea ?? {
+        title: source?.title ?? (insight.title.replace(/^任务建议：/, '').trim() || '跟进建议'),
+        reason: source?.reason ?? insight.content,
+        steps: source?.steps ?? [],
+        schedule: source?.schedule ?? { type: 'once', date: todayKey(), time: '19:00' }
+      }
+      const task = buildTaskFromIdea(current, resolved, insight.id)
+      commit({
+        ...current,
+        assistantTasks: [...current.assistantTasks, task],
+        insights: current.insights.map((item) =>
+          item.id === insight.id ? { ...item, adoptedTaskId: task.id, read: true } : item
+        )
+      })
+      setToast(`已采纳为任务「${task.title}」`)
     },
     [commit]
   )
@@ -1169,15 +1218,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
           content: outcome.encouragement
         })
       }
-      // 同一天同一孩子的总结只保留最新一条，其余洞察按内容去重
+      // 降噪去重：未读同主题不叠加，家长向每日限量；同日同孩子的总结只留最新
+      const filtered = filterFreshInsights(fresh, current.insights, {
+        today: outcome.date,
+        maxParentPerDay: 2
+      })
       const keep = current.insights.filter((insight) => {
         if (insight.childId !== outcome.childId || insight.date !== outcome.date) return true
         if (insight.kind === 'habitSummary') return false
-        return !fresh.some(
+        return !filtered.some(
           (item) => item.kind === insight.kind && item.content === insight.content
         )
       })
-      commit({ ...current, memories, insights: [...keep, ...fresh] })
+      commit({ ...current, memories, insights: [...keep, ...filtered] })
     },
     [commit]
   )
@@ -3946,6 +3999,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toggleTaskStep,
       recordTaskRun,
       adoptTaskIdea,
+      adoptInsightIdea,
       recordDigestResult,
       saveInsight,
       dismissInsight,
@@ -4054,6 +4108,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toggleTaskStep,
       recordTaskRun,
       adoptTaskIdea,
+      adoptInsightIdea,
       recordDigestResult,
       saveInsight,
       dismissInsight,
