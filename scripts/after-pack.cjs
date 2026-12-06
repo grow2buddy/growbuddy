@@ -5,6 +5,7 @@
  */
 const { execFileSync } = require('child_process')
 const fs = require('fs')
+const os = require('os')
 const path = require('path')
 
 const ROOT = path.resolve(__dirname, '..')
@@ -125,10 +126,19 @@ module.exports = async function afterPack(context) {
     return
   }
 
+  // rcedit 按 ANSI 解析命令行路径，仓库目录含中文（宝贝快长大）会导致
+  // 图标或主程序加载失败；先把 exe 与图标复制到纯 ASCII 临时目录，
+  // 写入成功后再把主程序拷回产物目录。
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gb-rcedit-'))
+  const exeCopy = path.join(workDir, EXE_NAME)
+  const iconCopy = path.join(workDir, 'app.ico')
+  fs.copyFileSync(exe, exeCopy)
+  fs.copyFileSync(icon, iconCopy)
+
   const args = [
-    exe,
+    exeCopy,
     '--set-icon',
-    icon,
+    iconCopy,
     '--set-file-version',
     PKG.version,
     '--set-product-version',
@@ -154,16 +164,21 @@ module.exports = async function afterPack(context) {
   ]
 
   // 新复制出的 exe 可能被系统短暂占用，逐步延长间隔重试
-  for (let attempt = 1; attempt <= 6; attempt += 1) {
-    try {
-      execFileSync(rcedit, args, { stdio: 'pipe' })
-      console.log(`  • 已写入应用图标与版本信息（第 ${attempt} 次尝试）`)
-      return
-    } catch (error) {
-      const detail = error.stderr ? error.stderr.toString().trim() : error.message
-      console.log(`  • 写入图标失败（第 ${attempt} 次）：${detail}`)
-      if (attempt === 6) throw error
-      await sleep(attempt * 3000)
+  try {
+    for (let attempt = 1; attempt <= 6; attempt += 1) {
+      try {
+        execFileSync(rcedit, args, { stdio: 'pipe' })
+        fs.copyFileSync(exeCopy, exe)
+        console.log('  • 已写入应用图标与版本信息')
+        return
+      } catch (error) {
+        const detail = error.stderr ? error.stderr.toString().trim() : error.message
+        console.log(`  • 写入图标失败（第 ${attempt} 次）：${detail}`)
+        if (attempt === 6) throw error
+        await sleep(attempt * 3000)
+      }
     }
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true })
   }
 }

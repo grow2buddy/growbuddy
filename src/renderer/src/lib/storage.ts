@@ -532,6 +532,8 @@ function normalizeAssistantTasks(input: unknown): AppData['assistantTasks'] {
             }))
         : [],
       source: raw.source === 'agent' ? 'agent' : 'parent',
+      sourceInsightId:
+        typeof raw.sourceInsightId === 'string' ? raw.sourceInsightId : undefined,
       tags: Array.isArray(raw.tags)
         ? raw.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 6)
         : [],
@@ -601,6 +603,8 @@ function normalizeInsights(input: unknown): AppData['insights'] {
       content: raw.content.slice(0, 2000),
       data: raw.data,
       refId: typeof raw.refId === 'string' ? raw.refId : undefined,
+      adoptedTaskId:
+        typeof raw.adoptedTaskId === 'string' ? raw.adoptedTaskId : undefined,
       date: typeof raw.date === 'string' ? raw.date : new Date().toISOString().slice(0, 10),
       at: typeof raw.at === 'string' ? raw.at : new Date().toISOString(),
       read: Boolean(raw.read),

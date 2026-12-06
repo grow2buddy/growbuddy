@@ -119,6 +119,9 @@
 .assistant-insight-kind { padding: 2px 9px; border-radius: 999px; background: var(--sky-soft); color: #2569b8; font-size: 11.5px; font-weight: 700; }
 .assistant-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 .assistant-filter select { padding: 8px 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--white); font: inherit; color: var(--ink); }
+.assistant-closure { color: var(--ink-faint); font-size: 13px; font-weight: 600; }
+.assistant-insight-state { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 999px; background: var(--lavender-soft); color: var(--ink-soft); font-size: 13px; font-weight: 600; }
+.assistant-insight-state.done { background: rgba(63, 201, 174, 0.14); color: var(--mint); }
 .assistant-list > li .assistant-actions { margin-top: 0; justify-content: flex-end; }
 
 /* ---------- 小芽对话与本地建议 ---------- */
