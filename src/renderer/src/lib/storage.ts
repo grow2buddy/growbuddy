@@ -1264,6 +1264,14 @@ export function normalizeData(input: AppData): AppData {  const version = input.
         allowedDays:
           reward.allowedDays === 'rest' || reward.allowedDays === 'weekday'
             ? reward.allowedDays
+            : null,
+        dailyLimit:
+          typeof reward.dailyLimit === 'number' && reward.dailyLimit > 0
+            ? Math.floor(reward.dailyLimit)
+            : null,
+        perChildLimit:
+          typeof reward.perChildLimit === 'number' && reward.perChildLimit > 0
+            ? Math.floor(reward.perChildLimit)
             : null
       }
     }),

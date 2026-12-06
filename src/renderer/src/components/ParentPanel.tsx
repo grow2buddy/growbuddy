@@ -1420,6 +1420,14 @@ export default function ParentPanel({
       rewardDraft.allowedDays === 'rest' || rewardDraft.allowedDays === 'weekday'
         ? rewardDraft.allowedDays
         : null
+    const normalizeOptionalCount = (v: unknown): number | null => {
+      if (v === null || v === undefined || v === '') return null
+      const n = Number(v)
+      if (Number.isNaN(n) || n <= 0) return null
+      return Math.max(1, Math.min(999, Math.round(n)))
+    }
+    const dailyLimit = normalizeOptionalCount(rewardDraft.dailyLimit)
+    const perChildLimit = normalizeOptionalCount(rewardDraft.perChildLimit)
     actions.saveReward({
       ...rewardDraft,
       id: rewardDraft.id || uid('reward'),
@@ -1436,7 +1444,9 @@ export default function ParentPanel({
       stockReset,
       stockPeriod,
       allowedMonths,
-      allowedDays
+      allowedDays,
+      dailyLimit,
+      perChildLimit
     })
     if (cost !== requestedCost && rewardDraft.type === 'item') {
       actions.showToast(`所需勋章需在 1～99 枚之间，已调整为 ${cost} 枚`)
@@ -3339,7 +3349,13 @@ export default function ParentPanel({
                       : reward.allowedDays === 'weekday'
                         ? '仅工作日'
                         : ''
-                  const limitTags = [seasonLabel, dayLabel].filter(Boolean).join(' · ')
+                  const dailyLabel = reward.dailyLimit ? `每日全家 ${reward.dailyLimit} 次` : ''
+                  const perChildLabel = reward.perChildLimit
+                    ? `每人累计 ${reward.perChildLimit} 次`
+                    : ''
+                  const limitTags = [seasonLabel, dayLabel, dailyLabel, perChildLabel]
+                    .filter(Boolean)
+                    .join(' · ')
                   return (
                     <li key={reward.id} className="manage-row">
                       <span className="manage-emoji">{reward.emoji}</span>
@@ -7070,10 +7086,48 @@ export default function ParentPanel({
             </div>
           </div>
 
+          <div className="form-field">
+            <label htmlFor="reward-daily-limit">每日全家上限（次，留空不限）</label>
+            <input
+              id="reward-daily-limit"
+              type="number"
+              min={1}
+              max={999}
+              value={rewardDraft.dailyLimit ?? ''}
+              onChange={(e) =>
+                setRewardDraft({
+                  ...rewardDraft,
+                  dailyLimit: e.target.value === '' ? null : Math.max(1, Number(e.target.value))
+                })
+              }
+              placeholder="不限，例如 1"
+            />
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="reward-per-child-limit">每人累计上限（次，留空不限）</label>
+            <input
+              id="reward-per-child-limit"
+              type="number"
+              min={1}
+              max={999}
+              value={rewardDraft.perChildLimit ?? ''}
+              onChange={(e) =>
+                setRewardDraft({
+                  ...rewardDraft,
+                  perChildLimit:
+                    e.target.value === '' ? null : Math.max(1, Number(e.target.value))
+                })
+              }
+              placeholder="不限，例如 3"
+            />
+          </div>
+
           <p className="form-hint">
             屏幕时间奖励兑换后会生成一张待使用额度券，家长在兑换记录里核销后才算用完。
             设置可兑换次数后，兑完会自动对孩子隐藏，撤销兑换会自动回补次数。
             周期限量（每周/每月/每年）到期后自动恢复次数；月份与日期限制用于季节性奖励（如冰激凌仅夏季、电玩仅节假日）。
+            每日全家上限按当天所有孩子合计计算，次日自动重置；每人累计上限统计单个孩子的全部历史兑换次数，撤销兑换会释放额度。
           </p>
         </Modal>
       )}
