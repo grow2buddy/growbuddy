@@ -105,6 +105,7 @@ import {
   isRewardDayBlocked,
   isRewardSeasonBlocked,
   isRewardSoldOut,
+  redeemFrequencyBlock,
   redeemStock,
   restoreStock
 } from './lib/rewards'
@@ -2636,6 +2637,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       if (linkedReward && isRewardSoldOut(linkedReward, today)) {
         setToast('这个奖励已经兑完啦')
+        return null
+      }
+      const frequencyBlock = linkedReward
+        ? redeemFrequencyBlock(linkedReward, current.redemptions, today, childId)
+        : null
+      if (frequencyBlock && linkedReward) {
+        setToast(`「${linkedReward.name}」${frequencyBlock.message}`)
         return null
       }
       const consumed =

@@ -1,4 +1,4 @@
-import type { Reward, Settings, StockReset } from '@shared/types'
+import type { Reward, Redemption, Settings, StockReset } from '@shared/types'
 import { monthKey, startOfWeek, yearKey } from './date'
 import { isRestDay } from './schedule'
 
@@ -113,4 +113,66 @@ export function restoreStock(rewards: Reward[], rewardId: string, today: string)
     if (nextStock >= limit) return { ...reward, stockPeriod: nextPeriod }
     return { ...reward, stock: nextStock + 1, stockPeriod: nextPeriod }
   })
+}
+
+/** 某奖励在指定日期被全家（所有孩子合计）兑换的次数 */
+export function countRedeemedOn(
+  redemptions: Redemption[],
+  rewardId: string,
+  date: string
+): number {
+  return redemptions.filter((r) => r.rewardId === rewardId && r.date === date).length
+}
+
+/** 某奖励被指定孩子累计兑换的次数（不限日期，含历史全部记录） */
+export function countRedeemedByChild(
+  redemptions: Redemption[],
+  rewardId: string,
+  childId: string
+): number {
+  return redemptions.filter((r) => r.rewardId === rewardId && r.childId === childId).length
+}
+
+/** 全家当日剩余可兑次数；不限每日上限时返回 null */
+export function dailyRemaining(
+  reward: Reward,
+  redemptions: Redemption[],
+  today: string
+): number | null {
+  if (reward.dailyLimit === null || reward.dailyLimit === undefined) return null
+  return Math.max(0, reward.dailyLimit - countRedeemedOn(redemptions, reward.id, today))
+}
+
+/** 单人累计剩余可兑次数；不限单人上限时返回 null */
+export function perChildRemaining(
+  reward: Reward,
+  redemptions: Redemption[],
+  childId: string
+): number | null {
+  if (reward.perChildLimit === null || reward.perChildLimit === undefined) return null
+  return Math.max(0, reward.perChildLimit - countRedeemedByChild(redemptions, reward.id, childId))
+}
+
+export interface FrequencyBlock {
+  reason: 'daily' | 'perChild'
+  message: string
+}
+
+/**
+ * 频次限制校验：先校验全家每日合计上限，再校验单人累计上限。
+ * 未受限返回 null；命中限制返回拦截文案。
+ */
+export function redeemFrequencyBlock(
+  reward: Reward,
+  redemptions: Redemption[],
+  today: string,
+  childId: string
+): FrequencyBlock | null {
+  if (dailyRemaining(reward, redemptions, today) === 0) {
+    return { reason: 'daily', message: `今天全家最多兑 ${reward.dailyLimit} 次，已兑满` }
+  }
+  if (perChildRemaining(reward, redemptions, childId) === 0) {
+    return { reason: 'perChild', message: `累计最多兑 ${reward.perChildLimit} 次，你已兑满` }
+  }
+  return null
 }

@@ -11,10 +11,12 @@ import {
 } from '../lib/constants'
 import { addDays, monthKey, startOfWeek, todayKey } from '../lib/date'
 import {
+  dailyRemaining,
   getRewardStock,
   isRewardDayBlocked,
   isRewardSeasonBlocked,
-  isRewardSoldOut
+  isRewardSoldOut,
+  perChildRemaining
 } from '../lib/rewards'
 import { redeemRestriction } from '../lib/redeem'
 import { confirm } from '../lib/confirm'
@@ -119,11 +121,20 @@ export default function RewardsPage() {
     const soldOut = isRewardSoldOut(idea, today)
     const seasonBlocked = isRewardSeasonBlocked(idea, today)
     const dayBlocked = isRewardDayBlocked(idea, data.settings, today)
+    const dailyLeft = dailyRemaining(idea, data.redemptions, today)
+    const childLeft = perChildRemaining(idea, data.redemptions, activeChild.id)
+    const dailyBlocked = dailyLeft === 0
+    const childBlocked = childLeft === 0
     return {
       soldOut,
       seasonBlocked,
       dayBlocked,
       blocked: seasonBlocked || dayBlocked,
+      dailyBlocked,
+      childBlocked,
+      frequencyBlocked: dailyBlocked || childBlocked,
+      dailyLeft,
+      childLeft,
       affordable: stats.balance >= idea.cost,
       remaining: getRewardStock(idea, today)
     }
@@ -135,9 +146,10 @@ export default function RewardsPage() {
     if (activeCat !== 'all' && cat !== activeCat) return false
     if (keyword && !`${idea.name} ${idea.device ?? ''}`.toLowerCase().includes(keyword)) return false
     const state = rewardStateOf(idea)
-    if (stockFilter === 'ready') return !state.soldOut && !state.blocked && state.affordable
-    if (stockFilter === 'short') return !state.soldOut && !state.blocked && !state.affordable
-    if (stockFilter === 'blocked') return state.soldOut || state.blocked
+    if (stockFilter === 'ready')
+      return !state.soldOut && !state.blocked && !state.frequencyBlocked && state.affordable
+    if (stockFilter === 'short') return !state.soldOut && !state.blocked && !state.frequencyBlocked && !state.affordable
+    if (stockFilter === 'blocked') return state.soldOut || state.blocked || state.frequencyBlocked
     return true
   })
   const sortedLibrary = [...filteredLibrary].sort((a, b) => {
@@ -274,15 +286,16 @@ export default function RewardsPage() {
           ? '仅工作日'
           : ''
     const blockedHint = state.seasonBlocked ? seasonHint : state.dayBlocked ? dayHint : ''
+    const freqHint = state.dailyBlocked ? '今日已兑满' : state.childBlocked ? '累计已兑满' : ''
     const itemCat = idea.category ?? rewardCategoryOf(idea.cost)
     const catMeta = REWARD_CATEGORIES[itemCat]
     const className = [
       'shop-item',
       `tone-${catMeta.color}`,
       state.soldOut ? 'sold-out' : '',
-      state.blocked ? 'season-blocked' : '',
-      !state.soldOut && !state.blocked && !state.affordable ? 'locked' : '',
-      !state.soldOut && !state.blocked && state.affordable ? 'is-ready' : ''
+      state.blocked || state.frequencyBlocked ? 'season-blocked' : '',
+      !state.soldOut && !state.blocked && !state.frequencyBlocked && !state.affordable ? 'locked' : '',
+      !state.soldOut && !state.blocked && !state.frequencyBlocked && state.affordable ? 'is-ready' : ''
     ]
       .filter(Boolean)
       .join(' ')
@@ -299,9 +312,9 @@ export default function RewardsPage() {
         type="button"
         data-testid={`redeem-${idea.id}`}
         className={className}
-        disabled={state.soldOut || state.blocked}
+        disabled={state.soldOut || state.blocked || state.frequencyBlocked}
         onClick={() => {
-          if (state.soldOut || state.blocked) return
+          if (state.soldOut || state.blocked || state.frequencyBlocked) return
           pickReward(idea)
         }}
       >
@@ -314,6 +327,8 @@ export default function RewardsPage() {
               <em className="tag-state">{blockedHint}开放</em>
             ) : state.soldOut ? (
               <em className="tag-state">{periodLabel ? `${periodLabel}已兑完` : '已兑完'}</em>
+            ) : state.frequencyBlocked ? (
+              <em className="tag-state">{freqHint}</em>
             ) : !state.affordable ? (
               <em className="tag-state">还差 {idea.cost - stats.balance} 枚</em>
             ) : (
@@ -329,12 +344,17 @@ export default function RewardsPage() {
           <span className="shop-item-cat">
             {catMeta.emoji} {catMeta.label}
           </span>
-          {stockLimited && !state.soldOut && !state.blocked && state.remaining !== null ? (
-            <span className="shop-item-stock">
-              {periodLabel ? `${periodLabel}剩 ` : '剩 '}
-              {state.remaining}
-            </span>
-          ) : null}
+          <span className="shop-item-stock">
+            {stockLimited && !state.soldOut && !state.blocked && !state.frequencyBlocked && state.remaining !== null
+              ? `${periodLabel ? `${periodLabel}剩 ` : '剩 '}${state.remaining}`
+              : null}
+            {state.dailyLeft !== null && !state.blocked && !state.soldOut
+              ? (stockLimited ? ' · ' : '') + `今日剩 ${state.dailyLeft}`
+              : null}
+            {state.childLeft !== null && !state.blocked && !state.soldOut
+              ? ` · 累计剩 ${state.childLeft}`
+              : null}
+          </span>
         </div>
       </button>
     )
