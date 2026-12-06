@@ -26,6 +26,7 @@ import {
   duePushSlot,
   isWeekend,
   localDateKey,
+  presenceGate,
   sessionEndsAt,
   shouldStartEpicCast,
   shouldStartTimerCast,
@@ -1020,9 +1021,12 @@ function tickScheduler(): void {
     if (!wp?.enabled) return
     if (wp.weekendsOnly && !isWeekend(new Date())) return
     if (wp.requirePresent) {
-      // 在场检测信号源尚未接入：开启后先不推送，避免空屋打扰
-      logger.info('在场检测尚未接入，本次分时段引导推送已跳过')
-      return
+      // TODO: 接入米家人体传感器/摄像头在场判断后，把 null 换成真实在场布尔；
+      // 信号源未接入前传 null，闸门视为在家，不拦截到点推送。
+      if (!presenceGate(true, null)) {
+        logger.info('检测到家中无人，本次分时段引导推送已跳过')
+        return
+      }
     }
     const duePush = duePushSlot(new Date(), wp.slots, firedSlots)
     if (!duePush) return
