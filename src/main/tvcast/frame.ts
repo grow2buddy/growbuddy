@@ -64,6 +64,17 @@ export interface TvFrameChild {
   }
   /** 已开营的史诗：当前进度与状态（最多展示 2 个） */
   epic?: TvEpicCard[]
+  /** 今日兑换概览：奖励名与消耗勋章数 */
+  redeem?: {
+    count: number
+    items: { emoji: string; name: string; cost: number }[]
+  }
+  /** 记账概览，金额单位：分 */
+  ledger?: {
+    balance: number
+    incomeToday: number
+    expenseToday: number
+  }
   items: TvFrameItem[]
   awards: TvFrameAward[]
   goals: TvFrameGoal[]
@@ -112,6 +123,13 @@ function weekdayText(now: Date): string {
 function percentText(percent: number): number {
   if (!Number.isFinite(percent)) return 0
   return Math.max(0, Math.min(100, Math.round(percent)))
+}
+
+/** 分 -> "5.00"，负数保留负号 */
+function fenText(cents: number): string {
+  const value = Number.isFinite(cents) ? Math.round(cents) : 0
+  const sign = value < 0 ? '-' : ''
+  return `${sign}${(Math.abs(value) / 100).toFixed(2)}`
 }
 
 function safeColor(color: string): string {
@@ -254,6 +272,7 @@ function renderChild(child: TvFrameChild, index: number, maxItems: number): stri
     : ''
 
   const epicHtml = renderEpic(child.epic)
+  const walletHtml = renderWallet(child)
 
   return `
     <section class="kid" style="--accent:${accent}; animation-delay:${index * 80}ms">
@@ -292,6 +311,7 @@ function renderChild(child: TvFrameChild, index: number, maxItems: number): stri
         <div><b>${child.workCount ?? 0}</b><span>作品数量</span></div>
       </div>
       ${epicHtml}
+      ${walletHtml}
       <div class="insight-row">
         ${renderTrend(child.trend, accent)}
         ${renderStudy(child.study, accent)}
@@ -321,15 +341,46 @@ function renderEpic(cards: TvEpicCard[] | undefined): string {
         .filter((part): part is string => Boolean(part))
         .join(' · ')
       return `<div class="epic-chip">
-        <span class="epic-emoji">${escapeHtml(card.emoji)}</span>
-        <span class="epic-name">${escapeHtml(card.title)}</span>
-        <span class="epic-done">${done}/${total}</span>
+        <div class="epic-top">
+          <span class="epic-emoji">${escapeHtml(card.emoji)}</span>
+          <span class="epic-name">${escapeHtml(card.title)}</span>
+          <span class="epic-done">${done}/${total}</span>
+          ${state ? `<em>${escapeHtml(state)}</em>` : ''}
+        </div>
         <div class="epic-bar"><i style="width:${pct}%"></i></div>
-        ${state ? ` <em>${escapeHtml(state)}</em>` : ''}
       </div>`
     })
     .join('')
   return `<div class="epic-row"><span class="epic-label">🗺️ 史诗</span>${chips}</div>`
+}
+
+function renderWallet(child: TvFrameChild): string {
+  const parts: string[] = []
+  if (child.redeem && child.redeem.items.length > 0) {
+    const first = child.redeem.items[0]
+    const more = Math.max(0, child.redeem.count - child.redeem.items.length)
+    const label = child.redeem.count > 1 ? `兑换 ${child.redeem.count} 次` : '今日兑换'
+    parts.push(`<div class="wallet redeem">
+      <span class="wallet-emoji">🎁</span>
+      <span class="wallet-label">${label}</span>
+      <span class="wallet-main">${escapeHtml(first.emoji)} ${escapeHtml(first.name)}</span>
+      <span class="wallet-cost">−${Math.max(0, first.cost)} 勋章${more > 0 ? ` +${more}` : ''}</span>
+    </div>`)
+  }
+  if (child.ledger) {
+    const hasToday = child.ledger.incomeToday > 0 || child.ledger.expenseToday > 0
+    const todayPart = hasToday
+      ? `<span class="wallet-today">收 +${fenText(child.ledger.incomeToday)} · 支 −${fenText(child.ledger.expenseToday)}</span>`
+      : ''
+    parts.push(`<div class="wallet cash">
+      <span class="wallet-emoji">💰</span>
+      <span class="wallet-label">零花钱</span>
+      <span class="wallet-main">余额 ¥${fenText(child.ledger.balance)}</span>
+      ${todayPart}
+    </div>`)
+  }
+  if (!parts.length) return ''
+  return `<div class="wallet-row">${parts.join('')}</div>`
 }
 
 function renderTimerBar(timers: TvFrameTimer[]): string {
@@ -613,22 +664,42 @@ export function buildTvFrameHtml(data: TvFrameData): string {
     background: #f3e8ff; border: 1.5px solid #e9d5ff; border-radius: 999px; padding: 3px 10px;
   }
   .epic-chip {
-    flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px;
-    background: #faf5ff; border: 1.5px solid #ede9fe; border-radius: 14px; padding: 5px 10px;
+    flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px;
+    background: #faf5ff; border: 1.5px solid #ede9fe; border-radius: 14px; padding: 7px 10px;
   }
+  .epic-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
   .epic-emoji { font-size: 18px; flex: none; }
   .epic-name {
-    font-size: 15.5px; font-weight: 700; color: #5b21b6; flex: none;
-    max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 15.5px; font-weight: 700; color: #5b21b6; flex: 1; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .epic-done { font-size: 14.5px; color: #7c3aed; flex: none; font-variant-numeric: tabular-nums; }
-  .epic-bar { flex: 1; min-width: 28px; height: 7px; border-radius: 999px; background: #ede9fe; overflow: hidden; }
+  .epic-bar { width: 100%; height: 7px; border-radius: 999px; background: #ede9fe; overflow: hidden; }
   .epic-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #8b5cf6, #c084fc); }
   .epic-chip em {
     flex: none; font-style: normal; font-size: 13px; color: #7c3aed; background: #f3e8ff;
     border-radius: 999px; padding: 2px 8px; max-width: 168px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
+  .wallet-row { margin-top: 8px; display: flex; gap: 10px; }
+  .wallet {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+    background: #fffdf8; border: 1.5px solid #f6e3c8; border-radius: 14px; padding: 7px 12px;
+  }
+  .wallet.redeem { background: #fff7ed; border-color: #fed7aa; }
+  .wallet.cash { background: #f0fdfa; border-color: #99f6e4; }
+  .wallet-emoji { font-size: 17px; flex: none; }
+  .wallet-label { flex: none; font-size: 13.5px; font-weight: 700; color: #a16207; white-space: nowrap; }
+  .wallet-main {
+    flex: 1; min-width: 0; font-size: 15px; color: #7c2d12;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .wallet.cash .wallet-main { color: #115e59; }
+  .wallet-cost {
+    flex: none; font-size: 13px; color: #b45309; background: #ffedd5;
+    border-radius: 999px; padding: 2px 9px; white-space: nowrap;
+  }
+  .wallet-today { flex: none; font-size: 12.5px; color: #0f766e; white-space: nowrap; }
   .count-1 .epic-row { margin-top: 14px; gap: 12px; }
   .count-1 .epic-label { font-size: 18px; padding: 5px 14px; }
   .count-1 .epic-chip { padding: 8px 14px; gap: 10px; }
@@ -687,21 +758,21 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   .count-1 .trend-bar { height: 36px; }
   .count-1 .trend-col em, .count-1 .trend-col b { font-size: 13px; }
   .items {
-    list-style: none; margin-top: 10px;
+    list-style: none; margin-top: 8px;
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 16px; align-content: start;
+    gap: 8px 12px; align-content: start;
   }
   .items li {
-    display: flex; align-items: center; gap: 10px;
-    background: #fffdf8; border: 1.5px solid #f6e3c8; border-radius: 16px;
-    padding: 11px 14px; font-size: 22px; min-width: 0;
+    display: flex; align-items: center; gap: 8px;
+    background: #fffdf8; border: 1.5px solid #f6e3c8; border-radius: 13px;
+    padding: 7px 12px; font-size: 17px; min-width: 0;
   }
   .items li.done { background: #f0fdf4; border-color: #bbf7d0; }
-  .item-emoji { font-size: 26px; flex: none; }
+  .item-emoji { font-size: 20px; flex: none; }
   .item-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .item-state { font-size: 16px; color: #b45309; flex: none; }
+  .item-state { font-size: 13.5px; color: #b45309; flex: none; }
   .items li.done .item-state { color: #15803d; font-weight: 700; }
-  .items li.empty, .items li.more { justify-content: center; color: #a16207; font-size: 18px; }
+  .items li.empty, .items li.more { justify-content: center; color: #a16207; font-size: 16px; }
   .award-row {
     margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
     background: linear-gradient(120deg, #fff7ed, #fffbeb);

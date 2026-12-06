@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest'
+import type { AppData } from '../../shared/types'
+import { buildFrameChildren, dateKeyOf } from './board'
+
+const CHILD = 'c1'
+const today = dateKeyOf(new Date())
+
+function makeData(over: Partial<AppData> = {}): AppData {
+  return {
+    children: [
+      { id: CHILD, name: '小星', avatar: '🦊', color: '#ff9f43', createdAt: '2026-01-01' }
+    ],
+    activities: [],
+    goals: [],
+    checkins: [],
+    ledger: [],
+    rules: [],
+    awards: [],
+    rewards: [],
+    redemptions: [],
+    ...over
+  } as AppData
+}
+
+describe('buildFrameChildren 兑换与记账概览', () => {
+  it('汇总今日兑换并回查奖励图标，非今日与倒序排列不计入今日', () => {
+    const data = makeData({
+      rewards: [{ id: 'r1', name: '玩平板', emoji: '🎮', type: 'item', cost: 5 }],
+      redemptions: [
+        {
+          id: 'x1',
+          childId: CHILD,
+          reward: '玩平板',
+          cost: 5,
+          date: today,
+          at: `${today}T10:00:00`,
+          rewardId: 'r1'
+        },
+        {
+          id: 'x2',
+          childId: CHILD,
+          reward: '自由阅读',
+          cost: 2,
+          date: today,
+          at: `${today}T11:00:00`
+        },
+        {
+          id: 'x3',
+          childId: CHILD,
+          reward: '昨日奖励',
+          cost: 1,
+          date: '2026-01-01',
+          at: '2026-01-01T10:00:00'
+        }
+      ]
+    })
+    const [child] = buildFrameChildren(data)
+    expect(child.redeem?.count).toBe(2)
+    // 按兑换时间倒序，最新的「自由阅读」在前，且无 rewardId 时回退默认图标
+    expect(child.redeem?.items[0]).toEqual({ emoji: '🎁', name: '自由阅读', cost: 2 })
+    expect(child.redeem?.items[1]).toEqual({ emoji: '🎮', name: '玩平板', cost: 5 })
+  })
+
+  it('计算零花钱余额与今日收支，其他孩子与非今日账目不计入今日', () => {
+    const data = makeData({
+      ledger: [
+        {
+          id: 'l1',
+          childId: CHILD,
+          direction: 'income',
+          amount: 300,
+          note: '本周零花钱',
+          date: today,
+          at: `${today}T09:00:00`,
+          by: 'parent'
+        },
+        {
+          id: 'l2',
+          childId: CHILD,
+          direction: 'expense',
+          amount: 100,
+          note: '买文具',
+          date: today,
+          at: `${today}T12:00:00`,
+          by: 'child'
+        },
+        {
+          id: 'l3',
+          childId: CHILD,
+          direction: 'income',
+          amount: 500,
+          note: '上周补发',
+          date: '2026-01-01',
+          at: '2026-01-01T09:00:00',
+          by: 'parent'
+        },
+        {
+          id: 'l4',
+          childId: 'other',
+          direction: 'income',
+          amount: 999,
+          note: '他人零花钱',
+          date: today,
+          at: `${today}T09:00:00`,
+          by: 'parent'
+        }
+      ]
+    })
+    const [child] = buildFrameChildren(data)
+    expect(child.ledger).toEqual({ balance: 700, incomeToday: 300, expenseToday: 100 })
+  })
+})

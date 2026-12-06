@@ -68,6 +68,50 @@ function pad2(value: number): string {
   return String(value).padStart(2, '0')
 }
 
+/** 今日兑换概览：最近两项奖励名与消耗勋章数 */
+function redeemSummaryOf(
+  data: AppData,
+  childId: string,
+  today: string
+): TvFrameChild['redeem'] {
+  const items = (data.redemptions ?? [])
+    .filter((item) => item.childId === childId && item.date === today)
+    .sort((a, b) => b.at.localeCompare(a.at))
+  if (!items.length) return undefined
+  const rewards = data.rewards ?? []
+  const mapped = items.slice(0, 2).map((item) => {
+    const reward = rewards.find((rule) => rule.id === item.rewardId)
+    return {
+      emoji: reward?.emoji ?? '🎁',
+      name: item.reward,
+      cost: item.cost
+    }
+  })
+  return { count: items.length, items: mapped }
+}
+
+/** 记账概览：当前零花钱余额与今日收支，金额单位：分 */
+function ledgerSummaryOf(
+  data: AppData,
+  childId: string,
+  today: string
+): TvFrameChild['ledger'] {
+  let balance = 0
+  let incomeToday = 0
+  let expenseToday = 0
+  for (const entry of data.ledger ?? []) {
+    if (entry.childId !== childId) continue
+    if (entry.direction === 'income') {
+      balance += entry.amount
+      if (entry.date === today) incomeToday += entry.amount
+    } else {
+      balance -= entry.amount
+      if (entry.date === today) expenseToday += entry.amount
+    }
+  }
+  return { balance, incomeToday, expenseToday }
+}
+
 export function dateKeyOf(now: Date): string {
   return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`
 }
@@ -243,6 +287,8 @@ export function buildFrameChildren(
         requiredDone: requiredActivities.filter((activity) => doneIds.has(activity.id)).length,
         requiredTotal: requiredActivities.length,
         study: studySummaryOf(data, child.id, today),
+        redeem: redeemSummaryOf(data, child.id, today),
+        ledger: ledgerSummaryOf(data, child.id, today),
         items: activities
           .map((activity) => ({
             emoji: activity.emoji,
