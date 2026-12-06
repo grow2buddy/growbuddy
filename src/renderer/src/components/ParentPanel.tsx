@@ -24,6 +24,8 @@ import type {
   TvCastFirewallStatus,
   TvCastPowerAction,
   TvCastState,
+  TvPushSlot,
+  TvPushSlotKind,
   WorkGroup
 } from '@shared/types'
 import { CHILD_GRADE_LABELS, stageFromGrade } from '@shared/study'
@@ -1009,6 +1011,23 @@ export default function ParentPanel({
 
   const removeTvTime = (time: string) => {
     actions.updateTvCast({ times: tvCast.times.filter((item) => item !== time) })
+  }
+
+  const weekendPush = tvCast.weekendPush
+  const updateWeekendPush = (patch: Partial<typeof weekendPush>) => {
+    actions.updateTvCast({ weekendPush: { ...weekendPush, ...patch } })
+  }
+  const updatePushSlot = (kind: TvPushSlotKind, patch: Partial<TvPushSlot>) => {
+    updateWeekendPush({
+      slots: weekendPush.slots.map((slot) =>
+        slot.kind === kind ? { ...slot, ...patch } : slot
+      )
+    })
+  }
+  const PUSH_SLOT_META: Record<TvPushSlotKind, { emoji: string; title: string; hint: string }> = {
+    morning: { emoji: '☀️', title: '晨间引导', hint: '先完成必达任务，安排阅读与户外运动' },
+    afternoon: { emoji: '📚', title: '闯关与学习', hint: '查看史诗关卡进度与待完成作业' },
+    evening: { emoji: '🌙', title: '习惯与奖励', hint: '留意刷牙就寝，盘点勋章与可兑换奖励' }
   }
 
   const startTvCast = async () => {
@@ -5065,6 +5084,90 @@ export default function ParentPanel({
                           <option value="180">3 分钟</option>
                         </select>
                       </div>
+
+                      <div className="settings-row sub">
+                        <div>
+                          <strong>分时段成长引导</strong>
+                          <p>晨间、下午、傍晚分别推送打卡、闯关学习与习惯奖励引导；不打断正在进行的计时和闯关</p>
+                        </div>
+                        <button
+                          type="button"
+                          className={`switch ${weekendPush.enabled ? 'on' : ''}`}
+                          role="switch"
+                          aria-checked={weekendPush.enabled}
+                          onClick={() => updateWeekendPush({ enabled: !weekendPush.enabled })}
+                        >
+                          <span />
+                        </button>
+                      </div>
+
+                      {weekendPush.enabled && (
+                        <>
+                          <div className="settings-row sub">
+                            <div>
+                              <strong>只在周末推送</strong>
+                              <p>关闭后周一到周五也会按时段推送</p>
+                            </div>
+                            <button
+                              type="button"
+                              className={`switch ${weekendPush.weekendsOnly ? 'on' : ''}`}
+                              role="switch"
+                              aria-checked={weekendPush.weekendsOnly}
+                              onClick={() => updateWeekendPush({ weekendsOnly: !weekendPush.weekendsOnly })}
+                            >
+                              <span />
+                            </button>
+                          </div>
+
+                          <div className="settings-row sub">
+                            <div>
+                              <strong>仅检测到有人在家时推送</strong>
+                              <p>接入人体传感器后按在场状态拦截；当前未接入，开启也不会挡住推送</p>
+                            </div>
+                            <button
+                              type="button"
+                              className={`switch ${weekendPush.requirePresent ? 'on' : ''}`}
+                              role="switch"
+                              aria-checked={weekendPush.requirePresent}
+                              onClick={() => updateWeekendPush({ requirePresent: !weekendPush.requirePresent })}
+                            >
+                              <span />
+                            </button>
+                          </div>
+
+                          {weekendPush.slots.map((slot) => {
+                            const meta = PUSH_SLOT_META[slot.kind]
+                            return (
+                              <div className="settings-row sub push-slot-row" key={slot.kind}>
+                                <div className="settings-inline push-slot-copy">
+                                  <span className="push-slot-emoji">{meta.emoji}</span>
+                                  <div>
+                                    <strong>{meta.title}</strong>
+                                    <p>{meta.hint}</p>
+                                  </div>
+                                </div>
+                                <div className="settings-inline">
+                                  <input
+                                    type="time"
+                                    className="num-input"
+                                    value={slot.time}
+                                    onChange={(e) => updatePushSlot(slot.kind, { time: e.target.value })}
+                                  />
+                                  <button
+                                    type="button"
+                                    className={`switch ${slot.enabled ? 'on' : ''}`}
+                                    role="switch"
+                                    aria-checked={slot.enabled}
+                                    onClick={() => updatePushSlot(slot.kind, { enabled: !slot.enabled })}
+                                  >
+                                    <span />
+                                  </button>
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </>
+                      )}
 
                       <div className="settings-row sub">
                         <div>

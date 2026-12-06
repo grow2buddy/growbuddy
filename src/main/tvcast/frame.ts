@@ -1,6 +1,7 @@
 /** 生成投屏到电视的今日打卡看板 HTML，由离屏窗口截图后以图片形式推送 */
 
 import type { TvActiveEpic, TvEpicCard, TvTrendDay } from '../../shared/tv'
+import type { TvPushSlotKind } from '../../shared/types'
 import { dateKey } from '../../shared/date'
 import { quoteSourceLine, surfaceQuote } from '../../shared/quotes'
 
@@ -99,6 +100,8 @@ export interface TvFrameData {
   activeEpic?: TvActiveEpic
   /** 全部孩子数量，用于提示看板只展示其中两位 */
   totalChildren?: number
+  /** 分时段引导推送所属时段；普通到点/计时/闯关投屏为空 */
+  segment?: TvPushSlotKind
 }
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
@@ -411,6 +414,42 @@ function renderEpicBar(active: TvActiveEpic): string {
   </div></section>`
 }
 
+const SEGMENT_GUIDE: Record<
+  TvPushSlotKind,
+  { emoji: string; title: string; hint: string; accent: string }
+> = {
+  morning: {
+    emoji: '☀️',
+    title: '晨间引导',
+    hint: '先完成今天的必达小任务，再安排一段阅读和户外运动',
+    accent: '#f59e0b'
+  },
+  afternoon: {
+    emoji: '📚',
+    title: '闯关与学习',
+    hint: '看看史诗关卡进度和待完成作业，趁热完成复习',
+    accent: '#5aa9ff'
+  },
+  evening: {
+    emoji: '🌙',
+    title: '习惯与奖励',
+    hint: '留意刷牙和就寝预告，盘点今日勋章与可兑换奖励',
+    accent: '#3fc9ae'
+  }
+}
+
+function renderSegmentGuide(segment: TvPushSlotKind | undefined): string {
+  const guide = segment ? SEGMENT_GUIDE[segment] : undefined
+  if (!guide) return ''
+  return `<section class="segment-guide" style="--seg:${guide.accent}">
+    <span class="segment-emoji">${guide.emoji}</span>
+    <div class="segment-copy">
+      <strong>${escapeHtml(guide.title)}</strong>
+      <p>${escapeHtml(guide.hint)}</p>
+    </div>
+  </section>`
+}
+
 export function buildTvFrameHtml(data: TvFrameData): string {
   const count = data.children.length
   const maxItems = count <= 1 ? 10 : 6
@@ -433,8 +472,10 @@ export function buildTvFrameHtml(data: TvFrameData): string {
           <span><b>${family.works}</b> 件作品</span>
         </div>`
       : ''
+  const guideHtml = renderSegmentGuide(data.segment)
+  const guideClass = guideHtml ? ' with-guide' : ''
   const body = count
-    ? `<main class="grid ${gridClass}${hasTimers ? ' with-timers' : ''}${
+    ? `<main class="grid ${gridClass}${guideClass}${hasTimers ? ' with-timers' : ''}${
         hasActiveEpic ? ' with-epic' : ''
       }">${data.children
         .map((child, index) => renderChild(child, index, maxItems))
@@ -526,6 +567,30 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   main.grid.with-epic.count-1 { height: 780px; }
   main.grid.with-timers.with-epic { height: 716px; }
   main.grid.with-timers.with-epic.count-1 { height: 716px; }
+  main.grid.with-guide { height: 774px; }
+  main.grid.with-guide.count-1 { height: 774px; }
+  main.grid.with-guide.with-timers, main.grid.with-guide.with-epic { height: 708px; }
+  main.grid.with-guide.with-timers.count-1, main.grid.with-guide.with-epic.count-1 { height: 708px; }
+  main.grid.with-guide.with-timers.with-epic { height: 644px; }
+  main.grid.with-guide.with-timers.with-epic.count-1 { height: 644px; }
+  .segment-guide {
+    position: relative; z-index: 2;
+    margin: 2px 70px 0; height: 72px;
+    display: flex; align-items: center; gap: 18px;
+    padding: 0 28px; border-radius: 22px;
+    background: linear-gradient(120deg, rgba(255, 255, 255, .94), rgba(255, 247, 237, .92));
+    border: 1.5px solid color-mix(in srgb, var(--seg) 32%, transparent);
+    box-shadow: 0 10px 24px rgba(146, 64, 14, .08);
+  }
+  .segment-emoji {
+    flex: none; width: 46px; height: 46px; border-radius: 16px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 26px; background: color-mix(in srgb, var(--seg) 16%, #fff);
+  }
+  .segment-copy strong {
+    display: block; font-size: 22px; color: var(--seg); letter-spacing: 1px;
+  }
+  .segment-copy p { margin-top: 3px; font-size: 17px; color: #7c5a3a; }
   .timer-bar {
     position: relative; z-index: 2;
     margin: 6px 70px 0; height: 86px;
@@ -829,6 +894,7 @@ export function buildTvFrameHtml(data: TvFrameData): string {
       <span>${weekdayText(data.now)}</span>
     </div>
   </header>
+  ${guideHtml}
   ${body}
   ${hasTimers ? renderTimerBar(timers) : ''}
   ${hasActiveEpic && activeEpic ? renderEpicBar(activeEpic) : ''}

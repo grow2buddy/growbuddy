@@ -1,5 +1,7 @@
 /** 电视投屏的纯函数：时间匹配与数值约束，便于单元测试 */
 
+import type { TvPushSlot, TvPushSlotKind } from '../../shared/types'
+
 export const TV_CAST_GRACE_MINUTES = 10
 export const TV_CAST_MIN_REFRESH_SECONDS = 10
 export const TV_CAST_MAX_REFRESH_SECONDS = 300
@@ -59,6 +61,45 @@ export function clampRefreshSeconds(value: unknown): number {
     TV_CAST_MAX_REFRESH_SECONDS,
     Math.max(TV_CAST_MIN_REFRESH_SECONDS, Math.round(num))
   )
+}
+
+/** 是否为周六或周日 */
+export function isWeekend(now: Date): boolean {
+  const day = now.getDay()
+  return day === 0 || day === 6
+}
+
+/**
+ * 找出此刻应当触发的分时段引导推送。
+ * 仅识别启用的时段，允许迟到 graceMinutes 分钟内补投，当天同一段只触发一次。
+ */
+export function duePushSlot(
+  now: Date,
+  slots: TvPushSlot[],
+  fired: Set<string>,
+  graceMinutes = TV_CAST_GRACE_MINUTES
+): { key: string; slot: TvPushSlot } | null {
+  const nowMinutes = now.getHours() * 60 + now.getMinutes()
+  for (const slot of slots) {
+    if (!slot.enabled) continue
+    const target = minutesOfTime(slot.time)
+    if (target === null) continue
+    const diff = nowMinutes - target
+    if (diff < 0 || diff > graceMinutes) continue
+    const key = `push:${localDateKey(now)} ${slot.kind}`
+    if (fired.has(key)) continue
+    return { key, slot }
+  }
+  return null
+}
+
+/** 按当前时刻兜底判断所属引导时段；不在覆盖区间返回 null */
+export function pushSegmentOf(now: Date): TvPushSlotKind | null {
+  const minutes = now.getHours() * 60 + now.getMinutes()
+  if (minutes >= 6 * 60 && minutes < 11 * 60) return 'morning'
+  if (minutes >= 11 * 60 && minutes < 17 * 60) return 'afternoon'
+  if (minutes >= 17 * 60 && minutes < 22 * 60) return 'evening'
+  return null
 }
 
 /** 视频模式实际使用的刷新周期 */

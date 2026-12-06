@@ -734,6 +734,26 @@ export interface DisplaySettings {
 /** 电视电源处理方式：auto 米家电视直连，scene 米家手动场景，none 不处理 */
 export type TvCastPowerAction = 'auto' | 'scene' | 'none'
 
+/** 分时段引导推送的时段：晨间 / 下午闯关学习 / 傍晚习惯奖励 */
+export type TvPushSlotKind = 'morning' | 'afternoon' | 'evening'
+
+export interface TvPushSlot {
+  kind: TvPushSlotKind
+  /** 触发时间 HH:mm */
+  time: string
+  enabled: boolean
+}
+
+/** 周末（可选每天）分时段把成长引导推送到电视 */
+export interface TvWeekendPushSettings {
+  enabled: boolean
+  /** 仅周六周日推送；关闭则每天按时段推送 */
+  weekendsOnly: boolean
+  /** 仅检测到有人在家时推送；未接入人体传感器时关闭即不拦截 */
+  requirePresent: boolean
+  slots: TvPushSlot[]
+}
+
 export interface TvCastSettings {
   enabled: boolean
   /** 每天自动投屏的时间点 HH:mm，去重排序 */
@@ -761,6 +781,8 @@ export interface TvCastSettings {
   /** powerOff=scene 时要执行的米家场景 */
   powerOffSceneId: string
   powerOffSceneName: string
+  /** 周末分时段成长引导推送 */
+  weekendPush: TvWeekendPushSettings
 }
 
 /** 已安装的电视端（WebView 壳 + 电视 Web）连接信息 */
