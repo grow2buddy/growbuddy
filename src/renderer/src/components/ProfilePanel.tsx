@@ -39,7 +39,7 @@ export default function ProfilePanel({ profile, compact = false }: ProfilePanelP
   return (
     <section className={`profile-panel${compact ? ' compact' : ''}`} aria-label="成长画像">
       <header className="profile-head">
-        <div>
+        <div className="profile-head-copy">
           <h4>成长画像</h4>
           <p>打卡、习惯、学习、闯关与作品的综合归纳</p>
         </div>
@@ -47,8 +47,11 @@ export default function ProfilePanel({ profile, compact = false }: ProfilePanelP
       </header>
 
       <div className="profile-grid">
-        <article className="profile-card profile-stability">
-          <div className="profile-card-title">🧭 稳定性</div>
+        <article className={`profile-card profile-stability tone-card-${level.tone}`}>
+          <div className="profile-card-title">
+            <span className="profile-title-icon">🧭</span>
+            <span>稳定性</span>
+          </div>
           <div className="profile-score-row">
             <strong className="profile-score">{scoreText}</strong>
             <div className="profile-score-bar" aria-hidden="true">
@@ -83,7 +86,10 @@ export default function ProfilePanel({ profile, compact = false }: ProfilePanelP
         </article>
 
         <article className="profile-card">
-          <div className="profile-card-title">🎯 薄弱项</div>
+          <div className="profile-card-title">
+            <span className="profile-title-icon">🎯</span>
+            <span>薄弱项</span>
+          </div>
           {weaknesses.length === 0 ? (
             <p className="profile-empty">暂未发现明显短板，继续保持。</p>
           ) : (
@@ -91,8 +97,8 @@ export default function ProfilePanel({ profile, compact = false }: ProfilePanelP
               {weaknesses.slice(0, compact ? 3 : 5).map((item) => {
                 const sev = SEVERITY_META[item.severity]
                 return (
-                  <li key={`${item.kind}-${item.label}`} className="profile-weak">
-                    <span className={`profile-weak-dot sev-${sev.tone}`} />
+                  <li key={`${item.kind}-${item.label}`} className={`profile-weak sev-${sev.tone}`}>
+                    <span className="profile-weak-bar" />
                     <div className="profile-weak-main">
                       <b>{item.label}</b>
                       <em>{item.detail}</em>
@@ -106,7 +112,10 @@ export default function ProfilePanel({ profile, compact = false }: ProfilePanelP
         </article>
 
         <article className="profile-card">
-          <div className="profile-card-title">⭐ 兴趣偏好</div>
+          <div className="profile-card-title">
+            <span className="profile-title-icon">⭐</span>
+            <span>兴趣偏好</span>
+          </div>
           {interests.length === 0 ? (
             <p className="profile-empty">多记录打卡与作品后，这里会呈现兴趣方向。</p>
           ) : (
@@ -114,7 +123,7 @@ export default function ProfilePanel({ profile, compact = false }: ProfilePanelP
               {interests.map((item) => (
                 <span key={`${item.source}-${item.label}`} className="profile-interest">
                   <span className="profile-interest-emoji">{item.emoji}</span>
-                  {item.label}
+                  <span className="profile-interest-label">{item.label}</span>
                   <em>×{item.count}</em>
                 </span>
               ))}
@@ -122,14 +131,15 @@ export default function ProfilePanel({ profile, compact = false }: ProfilePanelP
           )}
         </article>
 
-        <article className="profile-card">
-          <div className="profile-card-title">📈 近期变化</div>
-          <div className="profile-recent-head">
+        <article className="profile-card profile-recent">
+          <div className="profile-card-title">
+            <span className="profile-title-icon">📈</span>
+            <span>近期变化</span>
             <span className={`profile-trend tone-${trend.tone}`}>
               {trend.icon} {trend.label}
             </span>
-            <span className="profile-recent-summary">{recent.summary}</span>
           </div>
+          <p className="profile-recent-summary">{recent.summary}</p>
           <ul className="profile-delta-row">
             <li>
               <span>打卡</span>

@@ -15,7 +15,6 @@ import type {
   TokenUsageRecord
 } from '@shared/types'
 import Modal from './Modal'
-import CameraCapture from './CameraCapture'
 import AssistantChat from './AssistantChat'
 import { useApp } from '../store'
 import { memoryKindLabel } from '@shared/ai/memory'
@@ -26,8 +25,6 @@ import { addDays } from '@shared/ai/time'
 import { isDesktop } from '../lib/storage'
 import { confirm } from '../lib/confirm'
 import { todayKey, uid } from '../lib/date'
-import { enhanceImage } from '../lib/imaging'
-import { prepareImage } from '../lib/image'
 import {
   USAGE_RANGES,
   formatTokens,
@@ -38,7 +35,6 @@ import { runDigestForAll } from '../lib/assistant/engine'
 import { insightClosure } from '../lib/insightPolicy'
 import {
   requestDeskCheck,
-  requestHomeworkReview,
   requestSchoolReminder
 } from '../lib/assistant/phase2'
 
@@ -325,15 +321,8 @@ export default function AssistantPanel() {
   const [insightKind, setInsightKind] = useState<InsightKind | 'all'>('all')
   const [busy, setBusy] = useState(false)
   const [digestError, setDigestError] = useState('')
-  const [toolBusy, setToolBusy] = useState<'' | 'homework' | 'desk' | 'school'>('')
+  const [toolBusy, setToolBusy] = useState<'' | 'desk' | 'school'>('')
   const [toolMsg, setToolMsg] = useState('')
-  const [homework, setHomework] = useState({
-    subject: '语文',
-    grade: '',
-    note: '',
-    images: [] as string[]
-  })
-  const [homeworkCameraOpen, setHomeworkCameraOpen] = useState(false)
   const [cameraDevices, setCameraDevices] = useState<RtspPublic[]>([])
   const [miCameras, setMiCameras] = useState<MiCameraDevice[]>([])
   const [miCameraError, setMiCameraError] = useState('')
@@ -611,42 +600,6 @@ export default function AssistantPanel() {
     setBusy(false)
     if (result.error) setDigestError(result.error)
     else actions.showToast(result.usedAI ? '成长总结已生成' : '已生成本地统计总结')
-  }
-
-  const pickHomeworkImages = async (files: FileList | null): Promise<void> => {
-    if (!files || files.length === 0) return
-    try {
-      const images: string[] = []
-      for (const file of Array.from(files).slice(0, 2)) {
-        const prepared = await enhanceImage(await prepareImage(file), 'document')
-        images.push(prepared.dataUrl)
-      }
-      setHomework((draft) => ({ ...draft, images }))
-    } catch (error) {
-      setToolMsg(error instanceof Error ? error.message : '图片处理失败，请换一张试试')
-    }
-  }
-
-  const runHomework = async (): Promise<void> => {
-    if (!homework.subject.trim()) {
-      setToolMsg('请填写学科')
-      return
-    }
-    setToolBusy('homework')
-    setToolMsg('')
-    const result = await requestHomeworkReview(
-      data,
-      {
-        subject: homework.subject.trim(),
-        grade: homework.grade.trim() || undefined,
-        note: homework.note.trim() || undefined,
-        imageDataUrls: homework.images
-      },
-      actions.saveInsight
-    )
-    setToolBusy('')
-    setToolMsg(result.ok ? '作业检查已生成，可在下方洞察中查看' : result.error ?? '检查失败')
-    if (result.ok) setHomework({ subject: '语文', grade: '', note: '', images: [] })
   }
 
   const runDeskCheck = async (): Promise<void> => {
@@ -1118,7 +1071,7 @@ export default function AssistantPanel() {
               📊 立即生成总结
             </button>
             <button type="button" className="btn btn-ghost small" onClick={() => setSub('insights')}>
-              🎒 上学提醒 / 作业检查
+              🎒 书桌检查 / 上学提醒
             </button>
           </div>
 
@@ -2142,81 +2095,11 @@ export default function AssistantPanel() {
             icon="🛠️"
             tone="sky"
             title="AI 工具"
-            desc="作业与书桌画面会上送模型，需先开启「图片上送」"
+            desc="书桌画面会上送模型，需先开启「图片上送」"
           >
             {!desktop && (
-              <p className="assistant-note">作业检查、书桌检查与天气提醒仅桌面端可用。</p>
+              <p className="assistant-note">书桌检查与天气提醒仅桌面端可用。</p>
             )}
-
-            <div className="assistant-tool">
-              <div className="assistant-tool-head">
-                <span className="assistant-card-icon tone-pink">📚</span>
-                <div>
-                  <h5>作业检查</h5>
-                  <p>上传作业照片，AI 给出鼓励式批改与改进建议</p>
-                </div>
-              </div>
-              <div className="assistant-grid">
-                <label>
-                  学科
-                  <input
-                    value={homework.subject}
-                    placeholder="如 语文"
-                    onChange={(event) =>
-                      setHomework((draft) => ({ ...draft, subject: event.target.value }))
-                    }
-                  />
-                </label>
-                <label>
-                  年级（可选）
-                  <input
-                    value={homework.grade}
-                    placeholder="如 二年级"
-                    onChange={(event) =>
-                      setHomework((draft) => ({ ...draft, grade: event.target.value }))
-                    }
-                  />
-                </label>
-                <label>
-                  作业照片（最多 2 张）
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    onChange={(event) => void pickHomeworkImages(event.target.files)}
-                  />
-                </label>
-              </div>
-              <textarea
-                rows={2}
-                value={homework.note}
-                placeholder="孩子的一句话说明（可选）"
-                onChange={(event) =>
-                  setHomework((draft) => ({ ...draft, note: event.target.value }))
-                }
-              />
-              <div className="assistant-actions">
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  disabled={!desktop || toolBusy !== '' || homework.images.length >= 2}
-                  onClick={() => setHomeworkCameraOpen(true)}
-                >
-                  📷 用摄像头拍照
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={!desktop || toolBusy !== ''}
-                  onClick={() => void runHomework()}
-                >
-                  {toolBusy === 'homework' ? '检查中…' : '开始检查'}
-                </button>
-                {homework.images.length > 0 && (
-                  <span className="assistant-hint">已选择 {homework.images.length} 张图片</span>
-                )}
-              </div>
-            </div>
 
             <div className="assistant-tool">
               <div className="assistant-tool-head">
@@ -2470,23 +2353,6 @@ export default function AssistantPanel() {
             )}
           </ul>
         </div>
-      )}
-
-      {homeworkCameraOpen && (
-        <CameraCapture
-          title="拍下作业照片"
-          hint="把作业本放平、光线亮一点，字迹拍清楚再保存"
-          guide="document"
-          enhance="document"
-          onClose={() => setHomeworkCameraOpen(false)}
-          onCapture={(image) => {
-            setHomework((draft) => ({
-              ...draft,
-              images: [...draft.images, image.dataUrl].slice(0, 2)
-            }))
-            setHomeworkCameraOpen(false)
-          }}
-        />
       )}
 
       {sub === 'cameras' && (
