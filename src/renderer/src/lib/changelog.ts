@@ -7,6 +7,14 @@ export interface ChangelogRelease {
 /** 版本更新日志，新的版本追加在数组最前面 */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.15.4',
+    date: '2026-12-06',
+    items: [
+      '修复分时段引导投屏到点未触发的问题：在场检测信号源尚未接入时，「仅有人在家时推送」不再拦截到点推送，避免傍晚等时段到点后电视无反应',
+      '去除在场占位拦截造成的调度日志刷屏；接入人体传感器后再按真实在场状态决定是否推送'
+    ]
+  },
+  {
     version: '1.15.3',
     date: '2026-12-06',
     items: [

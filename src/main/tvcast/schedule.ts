@@ -93,6 +93,18 @@ export function duePushSlot(
   return null
 }
 
+/**
+ * 在场校验闸门。
+ * requirePresent 关闭时不校验；开启后按真实在场状态决定是否拦截。
+ * 在场信号源尚未接入（present === null）时不拦截：既不把无信号误判为有人，
+ * 也避免在没有传感器时把到点推送全部挡掉。接入人体传感器后传入真实布尔即可。
+ */
+export function presenceGate(requirePresent: boolean, present: boolean | null): boolean {
+  if (!requirePresent) return true
+  if (present === null) return true
+  return present
+}
+
 /** 按当前时刻兜底判断所属引导时段；不在覆盖区间返回 null */
 export function pushSegmentOf(now: Date): TvPushSlotKind | null {
   const minutes = now.getHours() * 60 + now.getMinutes()

@@ -8,6 +8,7 @@ import {
   localDateKey,
   MAX_CAST_FAILURE_STREAK,
   minutesOfTime,
+  presenceGate,
   pushSegmentOf,
   sessionEndsAt,
   shouldStartEpicCast,
@@ -253,5 +254,12 @@ describe('分时段引导推送', () => {
     expect(pushSegmentOf(at(13, 0))).toBe('afternoon')
     expect(pushSegmentOf(at(19, 0))).toBe('evening')
     expect(pushSegmentOf(at(23, 0))).toBeNull()
+  })
+
+  it('在场闸门：未开启校验、信号缺失或有人在家都放行，无人时拦截', () => {
+    expect(presenceGate(false, null)).toBe(true)
+    expect(presenceGate(true, null)).toBe(true)
+    expect(presenceGate(true, true)).toBe(true)
+    expect(presenceGate(true, false)).toBe(false)
   })
 })
