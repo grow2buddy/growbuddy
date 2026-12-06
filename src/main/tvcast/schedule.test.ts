@@ -3,9 +3,12 @@ import {
   clampDurationMinutes,
   clampRefreshSeconds,
   dueCastSlot,
+  duePushSlot,
+  isWeekend,
   localDateKey,
   MAX_CAST_FAILURE_STREAK,
   minutesOfTime,
+  pushSegmentOf,
   sessionEndsAt,
   shouldStartEpicCast,
   shouldStartTimerCast,
@@ -17,6 +20,7 @@ import {
   VIDEO_EXTRA_SECONDS,
   VIDEO_MIN_REFRESH_SECONDS
 } from './schedule'
+import type { TvPushSlot } from '../../shared/types'
 
 function at(hour: number, minute: number, date = '2026-11-20'): Date {
   return new Date(`${date}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00`)
@@ -207,5 +211,47 @@ describe('视频通道周期', () => {
   it('连续失败达到阈值后停止投屏', () => {
     expect(shouldStopCastAfterFailures(MAX_CAST_FAILURE_STREAK - 1)).toBe(false)
     expect(shouldStopCastAfterFailures(MAX_CAST_FAILURE_STREAK)).toBe(true)
+  })
+})
+
+describe('分时段引导推送', () => {
+  const weekendSlots: TvPushSlot[] = [
+    { kind: 'morning', time: '09:00', enabled: true },
+    { kind: 'afternoon', time: '15:00', enabled: true },
+    { kind: 'evening', time: '18:30', enabled: false }
+  ]
+
+  it('周六周日判定为周末，工作日不是', () => {
+    expect(isWeekend(at(9, 0, '2026-11-21'))).toBe(true)
+    expect(isWeekend(at(9, 0, '2026-11-22'))).toBe(true)
+    expect(isWeekend(at(9, 0, '2026-11-20'))).toBe(false)
+    expect(isWeekend(at(9, 0, '2026-11-23'))).toBe(false)
+  })
+
+  it('命中启用时段，允许 10 分钟内补投', () => {
+    expect(duePushSlot(at(9, 0, '2026-11-21'), weekendSlots, new Set())?.slot.kind).toBe('morning')
+    expect(duePushSlot(at(9, 9, '2026-11-21'), weekendSlots, new Set())?.slot.time).toBe('09:00')
+  })
+
+  it('时间未到或超过宽限期不触发', () => {
+    expect(duePushSlot(at(8, 59, '2026-11-21'), weekendSlots, new Set())).toBeNull()
+    expect(duePushSlot(at(9, 11, '2026-11-21'), weekendSlots, new Set())).toBeNull()
+  })
+
+  it('禁用的时段不参与触发', () => {
+    expect(duePushSlot(at(18, 30, '2026-11-21'), weekendSlots, new Set())).toBeNull()
+  })
+
+  it('同一天同一段只触发一次', () => {
+    const now = at(9, 2, '2026-11-21')
+    const key = `push:${localDateKey(now)} morning`
+    expect(duePushSlot(now, weekendSlots, new Set([key]))).toBeNull()
+  })
+
+  it('按当前时刻兜底判断所属时段', () => {
+    expect(pushSegmentOf(at(8, 30))).toBe('morning')
+    expect(pushSegmentOf(at(13, 0))).toBe('afternoon')
+    expect(pushSegmentOf(at(19, 0))).toBe('evening')
+    expect(pushSegmentOf(at(23, 0))).toBeNull()
   })
 })

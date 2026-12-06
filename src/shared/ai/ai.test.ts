@@ -255,7 +255,7 @@ describe('统计与项目健康度', () => {
         checkin: { enabled: false, weekdayStart: '18:00' },
         epic: { showPinyin: true, speakRate: 1 },
         display: { enabled: false, weekdayStart: '19:00', holidayAllDay: false, holidays: [], idleMinutes: 0, carouselSeconds: 0, exitHoldSeconds: 3 },
-        tvCast: { enabled: false, times: [], durationMinutes: 30, refreshSeconds: 30, rendererId: '', rendererName: '', rendererHost: '', rendererLocation: '', rendererControlUrl: '', powerOn: 'auto', powerOnSceneId: '', powerOnSceneName: '', powerOff: 'auto', powerOffSceneId: '', powerOffSceneName: '' },
+        tvCast: { enabled: false, times: [], durationMinutes: 30, refreshSeconds: 30, rendererId: '', rendererName: '', rendererHost: '', rendererLocation: '', rendererControlUrl: '', powerOn: 'auto', powerOnSceneId: '', powerOnSceneName: '', powerOff: 'auto', powerOffSceneId: '', powerOffSceneName: '', weekendPush: { enabled: false, weekendsOnly: true, requirePresent: false, slots: [{ kind: 'morning', time: '09:00', enabled: true }, { kind: 'afternoon', time: '15:00', enabled: true }, { kind: 'evening', time: '18:30', enabled: true }] } },
         tvClient: { deviceId: '', deviceName: '', host: '', port: 5555, token: '', appVersion: '', installedAt: null, lastSeenAt: null, epicRequirePin: true },
         mi: { enabled: false, deviceId: '', deviceName: '', reminderEnabled: false, reminderTimes: [], announceCheckin: false, announceBadge: false, announceGoal: false, announceRedeem: false },
         timer: { warnMinutes: 3, announce: false, autoOffTv: false, autoCast: false, tvDeviceId: '', tvDeviceName: '' },

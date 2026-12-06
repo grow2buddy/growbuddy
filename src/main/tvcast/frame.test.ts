@@ -197,4 +197,37 @@ describe('buildTvFrameHtml', () => {
     expect(html).not.toContain('正在计时')
     expect(html).not.toContain('class="grid count-1 with-timers"')
   })
+
+  it('分时段引导按时段渲染对应标题与建议', () => {
+    const morning = buildTvFrameHtml({
+      now: new Date('2026-11-21T09:10:00'),
+      children: [child()],
+      segment: 'morning'
+    })
+    expect(morning).toContain('晨间引导')
+    expect(morning).toContain('阅读和户外运动')
+    expect(morning).toContain('<section class="segment-guide"')
+
+    const afternoon = buildTvFrameHtml({
+      now: new Date('2026-11-21T15:10:00'),
+      children: [child()],
+      segment: 'afternoon'
+    })
+    expect(afternoon).toContain('闯关与学习')
+    expect(afternoon).toContain('史诗关卡进度')
+
+    const evening = buildTvFrameHtml({
+      now: new Date('2026-11-21T18:40:00'),
+      children: [child()],
+      segment: 'evening'
+    })
+    expect(evening).toContain('习惯与奖励')
+    expect(evening).toContain('可兑换奖励')
+  })
+
+  it('普通投屏不传时段时不渲染引导条', () => {
+    const html = buildTvFrameHtml({ now: new Date('2026-11-20T19:30:00'), children: [child()] })
+    expect(html).not.toContain('<section class="segment-guide"')
+    expect(html).not.toContain('grid count-1 with-guide')
+  })
 })

@@ -647,7 +647,17 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
     powerOnSceneName: '',
     powerOff: 'auto',
     powerOffSceneId: '',
-    powerOffSceneName: ''
+    powerOffSceneName: '',
+    weekendPush: {
+      enabled: false,
+      weekendsOnly: true,
+      requirePresent: false,
+      slots: [
+        { kind: 'morning', time: '09:00', enabled: true },
+        { kind: 'afternoon', time: '15:00', enabled: true },
+        { kind: 'evening', time: '18:30', enabled: true }
+      ]
+    }
   },
   tvClient: {
     deviceId: '',

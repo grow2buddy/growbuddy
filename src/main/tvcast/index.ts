@@ -5,6 +5,7 @@ import { createServer, type Server } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import type { AppData, TvCastDevice, TvCastState } from '../../shared/types'
+import type { TvPushSlotKind } from '../../shared/types'
 import { isPrivateIPv4, type TvActiveEpic, type TvEpicCard } from '../../shared/tv'
 import {
   castImage,
@@ -22,6 +23,8 @@ import { runMiScene, turnOffTv, turnOnTv } from '../mi/tv'
 import {
   clampDurationMinutes,
   dueCastSlot,
+  duePushSlot,
+  isWeekend,
   localDateKey,
   sessionEndsAt,
   shouldStartEpicCast,
@@ -113,6 +116,8 @@ const dismissedTimerCastIds = new Set<string>()
 let activeEpic: TvActiveEpic | null = null
 /** 家长手动停止闯关投屏后，本轮关卡会话不再自动重开 */
 let dismissedEpicCast = false
+/** 当前由分时段引导推送触发的时段；普通到点/计时/闯关投屏为空 */
+let activeSegment: TvPushSlotKind | null = null
 
 let state: TvCastState = {
   phase: 'idle',
@@ -236,7 +241,8 @@ async function captureFrame(): Promise<RenderedFrame> {
     children: buildFrameChildren(current, 2, (childId) => epicSummary[childId]),
     timers: buildFrameTimers(current, now),
     activeEpic: activeEpic ?? undefined,
-    totalChildren: current?.children.length ?? 0
+    totalChildren: current?.children.length ?? 0,
+    segment: activeSegment ?? undefined
   }
   const html = buildTvFrameHtml(data)
   const file = await writeFrameHtml(html)
@@ -802,6 +808,7 @@ async function pushFrame(force = false): Promise<void> {
 async function stopSession(notifyTv: boolean, powerOff = false): Promise<void> {
   const current = session
   session = null
+  activeSegment = null
   if (dataDebounce) {
     clearTimeout(dataDebounce)
     dataDebounce = null
@@ -988,18 +995,46 @@ function tickScheduler(): void {
     }
     if (!config.rendererId && !config.rendererName) return
     if (session || starting) return
-    if (!Array.isArray(config.times) || config.times.length === 0) return
 
-    const due = dueCastSlot(new Date(), config.times, firedSlots)
-    if (!due) return
+    // 普通到点投屏：命中一个时间点就直接返回，本轮不再叠加分时段推送
+    if (Array.isArray(config.times) && config.times.length > 0) {
+      const due = dueCastSlot(new Date(), config.times, firedSlots)
+      if (due) {
+        if (Date.now() - lastAutoAttemptAt < AUTO_RETRY_MS) return
+        lastAutoAttemptAt = Date.now()
+        void startTvCast(true).then((result) => {
+          if (result.ok) {
+            activeSegment = null
+            firedSlots.add(due.key)
+            logger.info(`到点投屏已开始：${due.time}`)
+          } else {
+            logger.warn(`到点投屏失败：${due.time} ${result.error ?? ''}`)
+          }
+        })
+        return
+      }
+    }
+
+    // 周末（可选每天）分时段成长引导推送
+    const wp = config.weekendPush
+    if (!wp?.enabled) return
+    if (wp.weekendsOnly && !isWeekend(new Date())) return
+    if (wp.requirePresent) {
+      // 在场检测信号源尚未接入：开启后先不推送，避免空屋打扰
+      logger.info('在场检测尚未接入，本次分时段引导推送已跳过')
+      return
+    }
+    const duePush = duePushSlot(new Date(), wp.slots, firedSlots)
+    if (!duePush) return
     if (Date.now() - lastAutoAttemptAt < AUTO_RETRY_MS) return
     lastAutoAttemptAt = Date.now()
     void startTvCast(true).then((result) => {
       if (result.ok) {
-        firedSlots.add(due.key)
-        logger.info(`到点投屏已开始：${due.time}`)
+        activeSegment = duePush.slot.kind
+        firedSlots.add(duePush.key)
+        logger.info(`分时段引导投屏已开始：${duePush.slot.kind} ${duePush.slot.time}`)
       } else {
-        logger.warn(`到点投屏失败：${due.time} ${result.error ?? ''}`)
+        logger.warn(`分时段引导推送失败：${duePush.slot.time} ${result.error ?? ''}`)
       }
     })
   } catch (error) {

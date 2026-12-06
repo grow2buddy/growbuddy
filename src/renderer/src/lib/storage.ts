@@ -18,6 +18,7 @@ import type {
   Pet,
   Timer,
   TimerPreset,
+  TvPushSlotKind,
   WorkImage
 } from '@shared/types'
 import type { ChildStage } from '@shared/epic'
@@ -311,6 +312,34 @@ function normalizePowerAction(
   fallback: AppData['settings']['tvCast']['powerOn']
 ): AppData['settings']['tvCast']['powerOn'] {
   return value === 'auto' || value === 'scene' || value === 'none' ? value : fallback
+}
+
+const PUSH_SLOT_KINDS: TvPushSlotKind[] = ['morning', 'afternoon', 'evening']
+
+function normalizeWeekendPush(
+  input: unknown
+): AppData['settings']['tvCast']['weekendPush'] {
+  const base = DEFAULT_SETTINGS.tvCast.weekendPush
+  const raw = (input && typeof input === 'object' ? input : {}) as Partial<
+    AppData['settings']['tvCast']['weekendPush']
+  >
+  const slots = PUSH_SLOT_KINDS.map((kind) => {
+    const fallback = base.slots.find((slot) => slot.kind === kind) ?? base.slots[0]
+    const found = Array.isArray(raw.slots)
+      ? raw.slots.find((slot) => slot && slot.kind === kind)
+      : undefined
+    return {
+      kind,
+      time: normalizeClock(found?.time, fallback.time),
+      enabled: found ? Boolean(found.enabled) : true
+    }
+  })
+  return {
+    enabled: Boolean(raw.enabled),
+    weekendsOnly: raw.weekendsOnly !== false,
+    requirePresent: Boolean(raw.requirePresent),
+    slots
+  }
 }
 
 function normalizeClock(value: unknown, fallback: string): string {
@@ -1409,7 +1438,8 @@ export function normalizeData(input: AppData): AppData {  const version = input.
           DEFAULT_SETTINGS.tvCast.powerOff
         ),
         powerOffSceneId: input.settings?.tvCast?.powerOffSceneId ?? '',
-        powerOffSceneName: input.settings?.tvCast?.powerOffSceneName ?? ''
+        powerOffSceneName: input.settings?.tvCast?.powerOffSceneName ?? '',
+        weekendPush: normalizeWeekendPush(input.settings?.tvCast?.weekendPush)
       },
       tvClient: {
         ...DEFAULT_SETTINGS.tvClient,
