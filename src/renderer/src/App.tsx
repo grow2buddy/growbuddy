@@ -18,8 +18,9 @@ import DisplayBoard from './components/DisplayBoard'
 import TimerDock from './components/TimerDock'
 import RecorderDock from './components/RecorderDock'
 import TimerPage from './components/TimerPage'
-import { shouldShowBoard } from './lib/display'
+import { shouldShowBoard, isIdleTimeout, hasActiveTask } from './lib/display'
 import { shouldExitParentMode } from './lib/parentIdle'
+import { visibleTimers, isTimerEnded } from './lib/timer'
 import { onAndroidBack } from './lib/native'
 import { useAssistantEngine } from './lib/assistant/useAssistantEngine'
 import { Icon, type IconName } from './components/Icon'
@@ -45,7 +46,7 @@ const TABS: { key: Tab; label: string; icon: IconName }[] = [
 ]
 
 export default function App() {
-  const { data, ready, activeChild, toast, actions } = useApp()
+  const { data, ready, activeChild, toast, actions, gameOpen } = useApp()
   const [tab, setTab] = useState<Tab>('home')
   const [pinOpen, setPinOpen] = useState(false)
   const [parentOpen, setParentOpen] = useState(false)
@@ -130,7 +131,22 @@ export default function App() {
     const mark = () => {
       lastActivity.current = Date.now()
     }
-    const events: (keyof WindowEventMap)[] = ['pointerdown', 'pointermove', 'keydown', 'wheel']
+    const events = [
+      'pointerdown',
+      'pointerup',
+      'pointermove',
+      'click',
+      'mousedown',
+      'mousemove',
+      'keydown',
+      'keypress',
+      'touchstart',
+      'touchmove',
+      'wheel',
+      'scroll',
+      'input',
+      'focus'
+    ] as const
     events.forEach((event) => window.addEventListener(event, mark, { passive: true }))
     return () => events.forEach((event) => window.removeEventListener(event, mark))
   }, [])
@@ -141,7 +157,12 @@ export default function App() {
 
   // 家长端每次打开都从零开始计时；effect 因设置变化重启时不清零，避免后台数据刷新把计时一直往后推
   useEffect(() => {
-    if (parentSurfaceOpen) parentActiveAt.current = Date.now()
+    if (parentSurfaceOpen) {
+      parentActiveAt.current = Date.now()
+    } else {
+      // 从家长端/PIN 退回孩子端时刷新活跃时间，避免旧记录立刻触发空闲看板
+      lastActivity.current = Date.now()
+    }
   }, [parentSurfaceOpen])
 
   // 家长端长时间没人动：自动退出家长中心（含还没输完的 PIN 弹层），回到孩子端
@@ -169,24 +190,27 @@ export default function App() {
   useEffect(() => {
     if (!displaySettings?.enabled || displayMode || parentOpen || pinOpen) return
     const check = () => {
+      const now = Date.now()
       // 启动静默期内一律不抢屏：先让用户看到主窗口，之后按时间点/无操作规则照常进入看板
-      if (Date.now() < bootGuardUntil) return
-      if (Date.now() < snoozeUntil) return
+      if (now < bootGuardUntil) return
+      if (now < snoozeUntil) return
+      const runningTimerCount = visibleTimers(data, now).filter(
+        (timer) => timer.status === 'running' && !isTimerEnded(timer, now)
+      ).length
+      // 游戏对局、进行中的专注计时属于主动任务，不被看板打断
+      if (hasActiveTask({ gameOpen, runningTimerCount })) return
       if (shouldShowBoard(displaySettings)) {
         setDisplayMode(true)
         return
       }
-      if (
-        displaySettings.idleMinutes > 0 &&
-        Date.now() - lastActivity.current >= displaySettings.idleMinutes * 60000
-      ) {
+      if (isIdleTimeout(lastActivity.current, now, displaySettings.idleMinutes)) {
         setDisplayMode(true)
       }
     }
     check()
     const timer = window.setInterval(check, 20000)
     return () => window.clearInterval(timer)
-  }, [displaySettings, displayMode, parentOpen, pinOpen, snoozeUntil, bootGuardUntil])
+  }, [displaySettings, displayMode, parentOpen, pinOpen, snoozeUntil, bootGuardUntil, data, gameOpen])
 
   useEffect(() => {
     if (displayMode) void window.babyAPI?.enterDisplayMode()

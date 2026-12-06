@@ -29,6 +29,7 @@ import type {
 import { CHILD_GRADE_LABELS, stageFromGrade } from '@shared/study'
 import { useApp } from '../store'
 import { balanceOf, getBadgeProgress } from '../lib/badges'
+import { summarizeManualAdjustments, ADJUST_QUICK_AMOUNTS } from '../lib/medalAdjust'
 import {
   clampGameMinutes,
   clampGamePlays,
@@ -92,6 +93,7 @@ import {
 } from '../lib/goals'
 import type { CommonGoalGroup } from '../lib/goals'
 import { HABIT_TEMPLATE_GROUPS } from '../lib/habitTemplate'
+import { buildGuideSuggestions, type GuideTarget } from '../lib/parentGuide'
 import { dailySummaryOf } from '../lib/daily'
 import { EPIC_PACKS } from '../lib/epics'
 import { epicMedalsEarned, getEnrollment, recordsOf } from '../lib/epics/progress'
@@ -349,6 +351,7 @@ export default function ParentPanel({
   const [settingHighlight, setSettingHighlight] = useState<{ key: string; at: number } | null>(null)
   const [date, setDate] = useState(todayKey())
   const [dailyDate, setDailyDate] = useState(todayKey())
+  const [guideDismissed, setGuideDismissed] = useState(false)
   const [ledgerMonth, setLedgerMonth] = useState(() => monthKey(todayKey()))
   const [ledgerOpen, setLedgerOpen] = useState(false)
   const [allowanceEnabled, setAllowanceEnabled] = useState(false)
@@ -644,6 +647,10 @@ export default function ParentPanel({
   const adjustments = data.medalAdjustments
     .filter((item) => item.childId === activeChild.id)
     .sort((a, b) => (a.at < b.at ? 1 : -1))
+  const adjustSummary = summarizeManualAdjustments(adjustments)
+  const guideSuggestions = guideDismissed
+    ? []
+    : buildGuideSuggestions(data, activeChild?.id ?? null)
   const existingGoalNames = new Set(childGoals.map((goal) => goal.name))
   const ruleRepeatSupported = Boolean(
     ruleDraft &&
@@ -1620,6 +1627,18 @@ export default function ParentPanel({
     setCommonPicked([])
   }
 
+  const pickQuickAmount = (amount: number) => setAdjustAmount(amount)
+
+  const pickAdjustReason = (reason: string) => setAdjustReason(reason)
+
+  const applyLastAdjustment = () => {
+    const last = adjustSummary.last
+    if (!last) return
+    setAdjustMode(last.amount >= 0 ? 'plus' : 'minus')
+    setAdjustAmount(Math.abs(last.amount))
+    setAdjustReason(last.reason)
+  }
+
   const submitAdjust = () => {
     const amount = Math.abs(Math.round(Number(adjustAmount) || 0))
     if (amount <= 0) {
@@ -1796,7 +1815,7 @@ export default function ParentPanel({
               </div>
             </div>
             <button type="button" className="btn btn-ghost topbar-exit" onClick={onClose}>
-              <span aria-hidden="true">←</span>
+              <span className="exit-arrow" aria-hidden="true">←</span>
               返回孩子界面
             </button>
           </div>
@@ -1846,6 +1865,49 @@ export default function ParentPanel({
               {formatCN(dailyDate)} · {weekdayCN(dailyDate)}
               {dailyDate === isoToday ? ' · 今天' : ' · 历史记录'}
             </p>
+
+            {guideSuggestions.length > 0 && (
+              <section className="guide-card" aria-label="使用引导">
+                <div className="guide-card-head">
+                  <span className="guide-card-icon">🧭</span>
+                  <div className="guide-card-copy">
+                    <h4>使用引导</h4>
+                    <p>根据当前使用情况，优先完善这些环节</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-btn guide-dismiss"
+                    aria-label="收起引导"
+                    onClick={() => setGuideDismissed(true)}
+                  >
+                    ✕
+                  </button>
+                </div>
+                <ul className="guide-list">
+                  {guideSuggestions.map((item) => {
+                    const tab = TABS.find((entry) => entry.key === item.target)
+                    return (
+                      <li key={item.target} className="guide-item">
+                        <span className="guide-item-icon">
+                          {tab ? <Icon name={tab.icon} size={18} /> : '✨'}
+                        </span>
+                        <div className="guide-item-body">
+                          <strong>{item.title}</strong>
+                          <span>{item.detail}</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-ghost small guide-action"
+                          onClick={() => setTab(item.target as PanelTab)}
+                        >
+                          去{tab?.label ?? '看看'} ›
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            )}
 
             <div className="daily-hero">
               <div
@@ -3350,6 +3412,22 @@ export default function ParentPanel({
                     value={adjustAmount}
                     onChange={(e) => setAdjustAmount(Number(e.target.value))}
                   />
+                  <div className="adjust-quick-amounts" role="group" aria-label="快捷数量">
+                    {ADJUST_QUICK_AMOUNTS.map((n) => {
+                      const disabled = adjustMode === 'minus' && n > medalStats.balance
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          className={`quick-amount ${adjustMode} ${adjustAmount === n ? 'active' : ''}`}
+                          disabled={disabled}
+                          onClick={() => pickQuickAmount(n)}
+                        >
+                          {adjustMode === 'minus' ? `-${n}` : `+${n}`}
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
                 <div className="form-field">
                   <label htmlFor="adjust-reason">原因</label>
@@ -3364,6 +3442,21 @@ export default function ParentPanel({
                     }
                     onChange={(e) => setAdjustReason(e.target.value)}
                   />
+                  <div className="adjust-quick-reasons" role="group" aria-label="常用原因">
+                    {(adjustMode === 'minus' ? adjustSummary.minus : adjustSummary.plus).map(
+                      (item) => (
+                        <button
+                          key={item.reason}
+                          type="button"
+                          className={`quick-reason ${adjustReason === item.reason ? 'active' : ''}`}
+                          onClick={() => pickAdjustReason(item.reason)}
+                        >
+                          {item.reason}
+                          {item.count > 0 && <em>×{item.count}</em>}
+                        </button>
+                      )
+                    )}
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -3373,6 +3466,17 @@ export default function ParentPanel({
                   {adjustMode === 'minus' ? '确认扣减' : '确认奖励'}
                 </button>
               </div>
+
+              {adjustSummary.last && (
+                <button type="button" className="adjust-last" onClick={applyLastAdjustment}>
+                  ↩ 上次：
+                  {adjustSummary.last.amount >= 0
+                    ? `+${adjustSummary.last.amount}`
+                    : adjustSummary.last.amount}{' '}
+                  {adjustSummary.last.reason || '（未填原因）'}
+                </button>
+              )}
+
               <p className="form-hint">
                 当前余额 {medalStats.balance} 枚，手动扣减不能超过余额。必打卡漏打由系统自动扣减，允许扣成负数；家长补记后会自动退回。此操作在家长 PIN 验证后可进入。
               </p>
