@@ -652,6 +652,27 @@ img {
   }
 }
 
+.today-medal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(244, 162, 89, 0.14);
+  border: 1px solid rgba(244, 162, 89, 0.28);
+  color: var(--orange-deep);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+@media (prefers-color-scheme: dark) {
+  .today-medal-pill {
+    background: rgba(255, 200, 130, 0.12);
+    border-color: rgba(255, 200, 130, 0.24);
+  }
+}
+
 .today-text h2 {
   font-size: 18px;
   font-weight: 800;

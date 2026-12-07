@@ -10,6 +10,7 @@ import FeedScreen from './screens/FeedScreen'
 import SettingsScreen from './screens/SettingsScreen'
 import PairScreen from './screens/PairScreen'
 import ScreenTimeWatcher from './components/ScreenTimeWatcher'
+import ErrorBoundary from './components/ErrorBoundary'
 import { syncEngine, useMobileStore } from './lib/store'
 import { onAppResume, onSystemBack, setupNative } from './lib/native'
 
@@ -83,26 +84,28 @@ export default function App() {
         <span className="blob blob-b" />
       </div>
       <main className="app-main" key={tab}>
-        {tab === 'home' && (
-          <HomeScreen
-            onOpenWorks={(activityId) => {
-              setWorkPrefill(activityId)
-              setTab('works')
-            }}
-            onOpenFeed={() => setTab('feed')}
-          />
-        )}
-        {tab === 'habits' && <HabitsScreen />}
-        {tab === 'works' && (
-          <WorksScreen
-            initialActivityId={workPrefill}
-            onConsumedInitial={() => setWorkPrefill(null)}
-          />
-        )}
-        {tab === 'study' && <StudyScreen />}
-        {tab === 'ledger' && <LedgerScreen />}
-        {tab === 'feed' && <FeedScreen />}
-        {tab === 'settings' && <SettingsScreen />}
+        <ErrorBoundary>
+          {tab === 'home' && (
+            <HomeScreen
+              onOpenWorks={(activityId) => {
+                setWorkPrefill(activityId)
+                setTab('works')
+              }}
+              onOpenFeed={() => setTab('feed')}
+            />
+          )}
+          {tab === 'habits' && <HabitsScreen />}
+          {tab === 'works' && (
+            <WorksScreen
+              initialActivityId={workPrefill}
+              onConsumedInitial={() => setWorkPrefill(null)}
+            />
+          )}
+          {tab === 'study' && <StudyScreen />}
+          {tab === 'ledger' && <LedgerScreen />}
+          {tab === 'feed' && <FeedScreen />}
+          {tab === 'settings' && <SettingsScreen />}
+        </ErrorBoundary>
       </main>
       <TabBar tab={tab} onChange={setTab} />
     </div>

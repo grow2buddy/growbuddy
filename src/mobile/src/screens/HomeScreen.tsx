@@ -10,6 +10,7 @@ import DesktopTimers from '../components/DesktopTimers'
 import { useMobileStore, syncEngine } from '../lib/store'
 import { celebrateFeedback, tapFeedback } from '../lib/native'
 import { dayLabel, formatMoney, formatTime, todayKey } from '../lib/format'
+import { medalBalanceOf } from '@shared/habits'
 
 interface Props {
   onOpenWorks: (activityId: string) => void
@@ -74,6 +75,14 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
     }
     return days
   })()
+  const medalBalance = childId
+    ? medalBalanceOf(
+        parts?.awards ?? [],
+        parts?.medalAdjustments ?? [],
+        parts?.redemptions ?? [],
+        childId
+      )
+    : 0
 
   useEffect(() => {
     const previous = prevDone.current
@@ -169,8 +178,11 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
                 ? '给自己一个大大的拥抱，明天继续。'
                 : `还有 ${total - doneCount} 项没完成，点一下卡片就能打卡。`}
           </p>
+          <span className="today-medal-pill" aria-label="当前勋章余额">
+            🏅 {medalBalance} 枚勋章
+          </span>
         </div>
-        <div className="today-side" aria-label="本周成长概览">
+        <div className="today-side" aria-label="成长概览">
           <p>本周成长</p>
           <div className="today-side-row">
             <strong>{weekTotal}</strong>
@@ -179,6 +191,10 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
           <div className="today-side-row">
             <strong>{streakDays}</strong>
             <span>天连续</span>
+          </div>
+          <div className="today-side-row">
+            <strong>{medalBalance}</strong>
+            <span>枚勋章</span>
           </div>
           <small>每一次小坚持，都在这里留下痕迹</small>
         </div>

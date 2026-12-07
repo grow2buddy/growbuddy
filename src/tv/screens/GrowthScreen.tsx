@@ -105,7 +105,7 @@ export function GrowthScreen() {
           <span className="screen-kicker">成长频道 · 一点一点变厉害</span>
           <div className="screen-title">{data.child.name}的成长看板</div>
           <div className="screen-sub">
-            {data.child.stageLabel} · 已经收获 {data.stats.badgeCount} 枚勋章
+            {data.child.stageLabel} · 当前持有 {data.stats.badgeBalance} 枚勋章
           </div>
         </div>
         <div className="child-tabs">
@@ -141,7 +141,7 @@ export function GrowthScreen() {
           tone="mint"
           hint={data.stats.weight?.date ? `最近测量 ${data.stats.weight.date}` : '还没有测量记录'}
         />
-        <StatCard emoji="🏅" label="勋章" value={data.stats.badgeCount} unit="枚" tone="gold" hint="每一次坚持的纪念" />
+        <StatCard emoji="🏅" label="勋章" value={data.stats.badgeBalance} unit="枚" tone="gold" hint="当前可兑换的勋章" />
         <StatCard emoji="🎨" label="作品" value={data.stats.workCount} unit="件" tone="rose" hint="都收在作品展厅" />
         <StatCard
           emoji="🌱"

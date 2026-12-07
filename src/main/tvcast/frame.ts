@@ -44,8 +44,8 @@ export interface TvFrameChild {
   todayCount?: number
   /** 今天最早一次打卡时间 HH:mm */
   firstCheckinLabel?: string
-  /** 累计勋章数 */
-  badgeTotal?: number
+  /** 当前持有勋章余额（累计获得 + 调整 − 已兑换） */
+  badgeBalance?: number
   /** 累计作品件数 */
   workCount?: number
   /** 近 7 天打卡趋势 */
@@ -310,7 +310,7 @@ function renderChild(child: TvFrameChild, index: number, maxItems: number): stri
         <div><b>${child.todayCount ?? 0}</b><span>今日打卡</span></div>
         <div><b>${child.streak}</b><span>连续打卡</span></div>
         <div><b>${child.weekCount}</b><span>本周打卡</span></div>
-        <div><b>${child.badgeTotal ?? child.awards.length}</b><span>累计勋章</span></div>
+        <div><b>${child.badgeBalance ?? 0}</b><span>当前勋章</span></div>
         <div><b>${child.workCount ?? 0}</b><span>作品数量</span></div>
       </div>
       ${epicHtml}

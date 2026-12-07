@@ -464,3 +464,106 @@
   padding: 10px 14px;
 }
 
+/* ---------- 勋章收支与结余 ---------- */
+.medal-finance {
+  border: 2px solid #f4ead9;
+  border-radius: 18px;
+  background: #fffcf6;
+  padding: 16px 18px;
+  margin-bottom: 20px;
+}
+
+.medal-finance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.medal-finance-head h4 {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.medal-finance-stats {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.mfs-stat {
+  flex: 1;
+  min-width: 120px;
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--white);
+  border: 1px solid #f4ead9;
+}
+
+.mfs-stat span {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.mfs-stat strong {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+
+.mfs-stat em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.mfs-stat.income strong {
+  color: #168a72;
+}
+
+.mfs-stat.expense strong {
+  color: #b4543f;
+}
+
+.mfs-stat.balance strong {
+  color: var(--ink);
+}
+
+.medal-finance svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.mfs-axis {
+  stroke: #e8dcc9;
+  stroke-width: 1.5;
+}
+
+.mfs-line {
+  fill: none;
+  stroke: var(--mint);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mfs-point {
+  fill: var(--white);
+  stroke: var(--mint);
+  stroke-width: 2.5;
+}
+
+.mfs-label {
+  font-size: 9px;
+  fill: var(--ink-faint);
+  font-family: var(--font-body);
+}
+
