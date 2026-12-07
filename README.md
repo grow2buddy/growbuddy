@@ -76,6 +76,11 @@
 | [![记作业演示](docs/assets/demo/study-homework.gif)](docs/assets/demo/study-homework.mp4) | [![学情复习演示](docs/assets/demo/study-stats.gif)](docs/assets/demo/study-stats.mp4) | [![云端配对演示](docs/assets/demo/sync-connect.gif)](docs/assets/demo/sync-connect.mp4) |
 | 记作业、完成打卡与 AI 点评连成一条学习记录 | 知识点按 FSRS 复习，掌握度与下次日期即时更新 | 电脑登录云端上线，手机配对后设备出现在列表 |
 
+| 习惯提醒 · 孩子端 | 手机端打卡 | 手机端收拾 |
+| --- | --- | --- |
+| [![习惯修复演示](docs/assets/demo/habits-repair.gif)](docs/assets/demo/habits-repair.mp4) | [![手机打卡演示](docs/assets/demo/mobile-home.gif)](docs/assets/demo/mobile-home.mp4) | [![手机收拾演示](docs/assets/demo/mobile-habits.gif)](docs/assets/demo/mobile-habits.mp4) |
+| 袜子乱丢、玩具没收先给孩子时间自己收拾 | 手机上一点就完成，进度与电脑同步 | 位置、该做什么、剩余时间都在手机清单里 |
+
 > GIF 为静音预览，点击任意一张可播放完整 MP4。
 
 ## 功能亮点

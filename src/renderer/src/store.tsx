@@ -2640,7 +2640,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return null
       }
       const frequencyBlock = linkedReward
-        ? redeemFrequencyBlock(linkedReward, current.redemptions, today, childId)
+        ? redeemFrequencyBlock(
+            linkedReward,
+            current.redemptions,
+            today,
+            childId,
+            current.settings
+          )
         : null
       if (frequencyBlock && linkedReward) {
         setToast(`「${linkedReward.name}」${frequencyBlock.message}`)

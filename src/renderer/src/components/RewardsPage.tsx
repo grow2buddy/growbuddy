@@ -121,7 +121,7 @@ export default function RewardsPage() {
     const soldOut = isRewardSoldOut(idea, today)
     const seasonBlocked = isRewardSeasonBlocked(idea, today)
     const dayBlocked = isRewardDayBlocked(idea, data.settings, today)
-    const dailyLeft = dailyRemaining(idea, data.redemptions, today)
+    const dailyLeft = dailyRemaining(idea, data.redemptions, today, activeChild.id, data.settings)
     const childLeft = perChildRemaining(idea, data.redemptions, activeChild.id)
     const dailyBlocked = dailyLeft === 0
     const childBlocked = childLeft === 0

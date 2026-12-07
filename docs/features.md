@@ -32,6 +32,37 @@ GrowBuddy（宝贝快长大）是面向小学生家庭的「课外打卡 + 勋�
 
 孩子端底部共 9 个页签：今日打卡、计时器、我的目标、史诗、记账本、我的作品、勋章墙、养成、勋章兑换。
 
+## 功能演示
+
+以下 10 段演示录自真实桌面端，与下文各功能章节一一对应。
+
+| 打卡与庆祝 | 多孩子切换 |
+| --- | --- |
+| [![打卡演示](assets/demo/checkin.gif)](assets/demo/checkin.mp4) | [![多孩子演示](assets/demo/children.gif)](assets/demo/children.mp4) |
+| 一键打卡，彩带和勋章一起到来 | 小满、小月各自独立的打卡与勋章 |
+
+| 我的目标 | 记账本 |
+| --- | --- |
+| [![目标演示](assets/demo/goals.gif)](assets/demo/goals.mp4) | [![记账演示](assets/demo/ledger.gif)](assets/demo/ledger.mp4) |
+| 长周期目标推进一格，自动算里程碑 | 收入和支出记一笔，零花钱清清楚楚 |
+
+| 勋章墙 | 勋章兑换 |
+| --- | --- |
+| [![勋章演示](assets/demo/badges.gif)](assets/demo/badges.mp4) | [![兑换演示](assets/demo/rewards.gif)](assets/demo/rewards.mp4) |
+| 已获得和未获得勋章一目了然 | 勋章换屏幕时间、内置游戏，家长验证后生效 |
+
+| 我的作品与视频 | 作品 AI 点评 |
+| --- | --- |
+| [![作品演示](assets/demo/works.gif)](assets/demo/works.mp4) | [![作品 AI 点评演示](assets/demo/review.gif)](assets/demo/review.mp4) |
+| 作品照片和制作视频一起收藏 | AI 看懂作品，给出亮点和下一步建议 |
+
+| 计时器 | 成长看板 |
+| --- | --- |
+| [![计时器演示](assets/demo/timers.gif)](assets/demo/timers.mp4) | [![看板演示](assets/demo/board.gif)](assets/demo/board.mp4) |
+| 阅读、练琴、兑换电视平板都能倒计时 | 工作日到点全屏展示今日清单 |
+
+> GIF 为静音预览，点击任意画面可播放完整 MP4。成长档案、智能助手、养成小屋、史诗闯关与作业学习的演示分别见[成长档案](growth.md)、[智能助手](assistant.md)、[养成小屋](pets.md)、[史诗探险](epics.md)、[作业与学习](study.md)。
+
 ## 孩子档案与课外打卡
 
 - **多孩子档案**：添加、编辑、切换孩子；每个孩子拥有独立的打卡、目标、作品、勋章、兑换与记账数据。头像与主题色可选，照片会默认优化并在检测到人脸时自动对准取景；学段（低/中/高年级、初中）用于推荐史诗关卡。
@@ -69,6 +100,11 @@ GrowBuddy（宝贝快长大）是面向小学生家庭的「课外打卡 + 勋�
 - **保存与格式**：视频保存到本机 `<userData>/recordings`，并自动生成封面；优先用内置 ffmpeg 转为 MP4（H.264），转码不可用时保留 WebM，Chromium 可直接播放。
 - **回看与管理**：「我的作品」顶部切换「作品 / 视频」，按时间倒序查看与播放（支持拖动进度）；孩子可「展示给家人」，家长端可删除视频。
 - **隐私与统计**：视频只保存在本机，不上传网络、不送 AI；不参与任何勋章统计，删除孩子或清空数据时会一并清理。
+
+| 录屏与回看演示 |
+| --- |
+| [![录屏演示](assets/demo/recorder.gif)](assets/demo/recorder.mp4) |
+| 整个屏幕或窗口一键录制，自动转 MP4 后进入「我的作品 · 视频」回看 |
 
 ## 成长档案
 

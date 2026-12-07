@@ -3,7 +3,9 @@ import type { Redemption, Reward, Settings } from '@shared/types'
 import { DEFAULT_SETTINGS } from './seed'
 import {
   countRedeemedByChild,
+  countRedeemedByChildOn,
   countRedeemedOn,
+  dailyLimitFor,
   dailyRemaining,
   getRewardStock,
   hasLimitedStock,
@@ -16,7 +18,8 @@ import {
   restoreStock
 } from './rewards'
 
-const TODAY = '2026-06-15' // 周一
+const TODAY = '2026-06-15' // 周一（工作日）
+const REST = '2026-06-14' // 周日（节假日）
 
 function makeReward(overrides: Partial<Reward> = {}): Reward {
   return {
@@ -310,6 +313,16 @@ describe('频次限制统计', () => {
     expect(countRedeemedOn(records, 'reward_test', TODAY)).toBe(2)
   })
 
+  it('countRedeemedByChildOn 按孩子统计当日次数，不含其他孩子、不跨日', () => {
+    const records = [
+      makeRecord({ id: 'r1' }),
+      makeRecord({ id: 'r2', childId: 'c2' }),
+      makeRecord({ id: 'r3', date: '2026-06-14' }),
+      makeRecord({ id: 'r4', rewardId: 'other' })
+    ]
+    expect(countRedeemedByChildOn(records, 'reward_test', 'c1', TODAY)).toBe(1)
+  })
+
   it('countRedeemedByChild 统计单人全部历史，跨日期累计，不含其他孩子', () => {
     const records = [
       makeRecord({ id: 'r1' }),
@@ -320,22 +333,45 @@ describe('频次限制统计', () => {
     expect(countRedeemedByChild(records, 'reward_test', 'c1')).toBe(2)
   })
 
-  it('dailyRemaining 未设置每日上限时返回 null', () => {
-    expect(dailyRemaining(makeReward(), [], TODAY)).toBeNull()
-    expect(dailyRemaining(makeReward({ dailyLimit: null }), [], TODAY)).toBeNull()
+  it('dailyLimitFor 专属字段优先于通用兜底，都未设置返回 null', () => {
+    expect(dailyLimitFor(makeReward(), false)).toBeNull()
+    expect(dailyLimitFor(makeReward({ dailyLimit: 3 }), false)).toBe(3)
+    expect(dailyLimitFor(makeReward({ dailyLimit: 3, weekdayDailyLimit: 1 }), false)).toBe(1)
+    expect(dailyLimitFor(makeReward({ dailyLimit: 3, restDailyLimit: 2 }), true)).toBe(2)
+    // 工作日取工作日专属，节假日取节假日专属，互不串档
+    expect(dailyLimitFor(makeReward({ weekdayDailyLimit: 1, restDailyLimit: 2 }), false)).toBe(1)
+    expect(dailyLimitFor(makeReward({ weekdayDailyLimit: 1, restDailyLimit: 2 }), true)).toBe(2)
   })
 
-  it('dailyRemaining 按全家当日次数扣减，兑满返回 0', () => {
+  it('dailyRemaining 未设置每日上限时返回 null', () => {
+    const settings = makeSettings()
+    expect(dailyRemaining(makeReward(), [], TODAY, 'c1', settings)).toBeNull()
+    expect(dailyRemaining(makeReward({ dailyLimit: null }), [], TODAY, 'c1', settings)).toBeNull()
+  })
+
+  it('dailyRemaining 按孩子各自扣减，其他孩子的记录不占用本人额度', () => {
     const reward = makeReward({ dailyLimit: 2 })
-    expect(dailyRemaining(reward, [], TODAY)).toBe(2)
-    expect(dailyRemaining(reward, [makeRecord({ id: 'r1' })], TODAY)).toBe(1)
+    const settings = makeSettings()
+    expect(dailyRemaining(reward, [], TODAY, 'c1', settings)).toBe(2)
+    expect(dailyRemaining(reward, [makeRecord({ id: 'r1' })], TODAY, 'c1', settings)).toBe(1)
     expect(
-      dailyRemaining(
-        reward,
-        [makeRecord({ id: 'r1' }), makeRecord({ id: 'r2', childId: 'c2' })],
-        TODAY
-      )
-    ).toBe(0)
+      dailyRemaining(reward, [makeRecord({ id: 'r2', childId: 'c2' })], TODAY, 'c1', settings)
+    ).toBe(2)
+  })
+
+  it('dailyRemaining 工作日专属在工作日生效，节假日专属在休息日生效', () => {
+    const settings = makeSettings()
+    const weekdayReward = makeReward({ weekdayDailyLimit: 1 })
+    expect(dailyRemaining(weekdayReward, [], TODAY, 'c1', settings)).toBe(1)
+    expect(dailyRemaining(weekdayReward, [], REST, 'c1', settings)).toBeNull()
+    const restReward = makeReward({ restDailyLimit: 2 })
+    expect(dailyRemaining(restReward, [], REST, 'c1', settings)).toBe(2)
+    expect(dailyRemaining(restReward, [], TODAY, 'c1', settings)).toBeNull()
+  })
+
+  it('dailyRemaining 专属上限优先于通用兜底', () => {
+    const reward = makeReward({ dailyLimit: 5, weekdayDailyLimit: 1 })
+    expect(dailyRemaining(reward, [], TODAY, 'c1', makeSettings())).toBe(1)
   })
 
   it('perChildRemaining 未设置每人上限时返回 null', () => {
@@ -366,26 +402,67 @@ describe('频次限制统计', () => {
 describe('redeemFrequencyBlock', () => {
   it('两类上限均未命中时返回 null', () => {
     const reward = makeReward({ dailyLimit: 2, perChildLimit: 3 })
-    expect(redeemFrequencyBlock(reward, [], TODAY, 'c1')).toBeNull()
+    expect(redeemFrequencyBlock(reward, [], TODAY, 'c1', makeSettings())).toBeNull()
   })
 
-  it('全家当日兑满时优先返回 daily 拦截', () => {
+  it('本人当日兑满时优先返回 daily 拦截，其他孩子记录不占用', () => {
     const reward = makeReward({ dailyLimit: 1, perChildLimit: 1 })
-    const block = redeemFrequencyBlock(reward, [makeRecord({ id: 'r1' })], TODAY, 'c1')
+    const block = redeemFrequencyBlock(
+      reward,
+      [makeRecord({ id: 'r1' })],
+      TODAY,
+      'c1',
+      makeSettings()
+    )
     expect(block?.reason).toBe('daily')
+    // c2 的记录不应拦截 c1
+    const otherBlock = redeemFrequencyBlock(
+      reward,
+      [makeRecord({ id: 'r2', childId: 'c2' })],
+      TODAY,
+      'c1',
+      makeSettings()
+    )
+    expect(otherBlock).toBeNull()
   })
 
   it('每日未满但单人累计兑满时返回 perChild 拦截', () => {
     const reward = makeReward({ dailyLimit: 5, perChildLimit: 1 })
-    const block = redeemFrequencyBlock(reward, [makeRecord({ id: 'r1' })], TODAY, 'c1')
+    const block = redeemFrequencyBlock(
+      reward,
+      [makeRecord({ id: 'r1' })],
+      TODAY,
+      'c1',
+      makeSettings()
+    )
     expect(block?.reason).toBe('perChild')
+  })
+
+  it('工作日专属上限在工作日兑满时拦截，节假日专属在休息日兑满时拦截', () => {
+    const weekdayReward = makeReward({ weekdayDailyLimit: 1 })
+    expect(
+      redeemFrequencyBlock(weekdayReward, [makeRecord({ id: 'r1' })], TODAY, 'c1', makeSettings())
+        ?.reason
+    ).toBe('daily')
+    const restReward = makeReward({ restDailyLimit: 2 })
+    expect(
+      redeemFrequencyBlock(
+        restReward,
+        [makeRecord({ id: 'r1', date: REST }), makeRecord({ id: 'r2', date: REST })],
+        REST,
+        'c1',
+        makeSettings()
+      )?.reason
+    ).toBe('daily')
   })
 
   it('撤销兑换移除记录后额度自动释放', () => {
     const reward = makeReward({ dailyLimit: 1, perChildLimit: 1 })
     const records = [makeRecord({ id: 'r1' })]
-    expect(redeemFrequencyBlock(reward, records, TODAY, 'c1')?.reason).toBe('daily')
+    expect(
+      redeemFrequencyBlock(reward, records, TODAY, 'c1', makeSettings())?.reason
+    ).toBe('daily')
     const restored = records.filter((r) => r.id !== 'r1')
-    expect(redeemFrequencyBlock(reward, restored, TODAY, 'c1')).toBeNull()
+    expect(redeemFrequencyBlock(reward, restored, TODAY, 'c1', makeSettings())).toBeNull()
   })
 })

@@ -96,6 +96,11 @@
 | 亲子点亮 | Enter 确认 → PIN 输入 → 点亮庆祝 |
 | 作品展厅 | ←→ 切孩子/tab；Enter 打开全屏，→ 翻页/快进，Esc 关闭 |
 
+| 今日打卡看板演示 | 作品展厅演示 |
+| --- | --- |
+| [![电视看板演示](assets/demo/tv-today.gif)](assets/demo/tv-today.mp4) | [![作品展厅演示](assets/demo/tv-gallery.gif)](assets/demo/tv-gallery.mp4) |
+| 同一份清单投到电视，双孩子进度与阅读倒计时 | 遥控器翻看作品照片与视频，点击画面播放完整 MP4 |
+
 ### 要点
 
 - 电脑端 `/tv-link` 提供数据与媒体流，电视每 5 秒轮询一次，打卡后约 10 秒更新。
@@ -114,6 +119,8 @@
 - 电脑离线时记录保留在手机队列，重新连上后自动补传，不会丢数据。
 - 安装：`npm run android:apk` 生成 APK 并复制到 `resources/mobile/`，随 Gitee 发行版发布；也可用 `npm run android:install` 通过 USB 安装。
 - 局域网内为明文 HTTP，仅依赖家庭内网 + 配对令牌；公共 Wi-Fi 上建议只走云端。
+
+配对演示见 [手机与平板端](mobile.md#配对与家庭信息)，手机端打卡与「收拾」页演示见同一文档。
 
 ## 摄像头与书桌检查
 
