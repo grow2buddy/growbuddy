@@ -129,14 +129,26 @@ function parseArgs(argv) {
 
 function killApp() {
   log('\n🛑 结束正在运行的应用进程...')
-  try {
-    execSync(`taskkill /F /IM ${EXE_NAME}`, { stdio: 'pipe' })
+  let killed = false
+  // 最多重试 5 次，确保所有 Electron 子进程都被结束并释放文件句柄
+  for (let i = 0; i < 5; i += 1) {
+    if (!isAppRunning()) break
+    try {
+      execSync(`taskkill /F /IM ${EXE_NAME}`, { stdio: 'pipe' })
+      killed = true
+    } catch {
+      // 继续循环，直到 isAppRunning 返回 false
+    }
+    // 给系统一点时间释放文件句柄
+    execSync('ping -n 2 127.0.0.1 >nul', { stdio: 'pipe' })
+  }
+  if (isAppRunning()) {
+    log(`  ⚠️ 仍有 ${EXE_NAME} 进程残留，后续将尝试通过单实例锁激活窗口`)
+  } else if (killed) {
     log(`  已结束 ${EXE_NAME}`)
-  } catch {
+  } else {
     log('  应用未在运行，跳过')
   }
-  // 给系统一点时间释放文件句柄
-  execSync('ping -n 2 127.0.0.1 >nul', { stdio: 'pipe' })
 }
 
 function findInstaller() {
@@ -319,21 +331,23 @@ function launchApp() {
     log(`\n⚠️ 未找到 ${exe || '应用可执行文件'}，跳过自动启动`)
     return false
   }
-  if (isAppRunning()) {
-    log(`\n🚀 应用已在运行：${exe}`)
-    return true
+  const wasRunning = isAppRunning()
+  if (wasRunning) {
+    log(`\n🚀 应用已在运行，尝试激活窗口：${exe}`)
+  } else {
+    log(`\n🚀 启动应用：${exe}`)
   }
-
-  log(`\n🚀 启动应用：${exe}`)
   // 优先通过资源管理器启动：应用挂在 explorer 下，
-  // 即使脚本运行在受限终端或作业对象中，也不会随终端退出被一起结束
+  // 即使脚本运行在受限终端或作业对象中，也不会随终端退出被一起结束。
+  // 若应用已在运行，启动第二个实例会触发 Electron 单实例锁的 second-instance 事件，
+  // 从而激活已有窗口（主进程会调用 showMainWindow）。
   try {
     spawn('explorer.exe', [exe], { detached: true, stdio: 'ignore' }).unref()
   } catch (error) {
     log(`  通过资源管理器启动失败：${error.message}`)
   }
   if (waitForApp()) {
-    log('  应用已启动')
+    log(wasRunning ? '  应用窗口已激活' : '  应用已启动')
     return true
   }
 
@@ -350,7 +364,7 @@ function launchApp() {
     log(`  启动失败：${error.message}`)
   }
   if (waitForApp()) {
-    log('  应用已启动')
+    log(wasRunning ? '  应用窗口已激活' : '  应用已启动')
     return true
   }
 

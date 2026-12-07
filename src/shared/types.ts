@@ -372,8 +372,12 @@ export interface Reward {
   allowedMonths?: number[] | null
   /** 允许兑换的日期类型；null/缺省 = 任意日期 */
   allowedDays?: AllowedDays | null
-  /** 全家每日合计可兑次数上限；null/缺省 = 不限，当天 0 点重置 */
+  /** 每个孩子每日可兑次数的通用兜底上限（不分工作日/节假日）；null/缺省 = 不限。专属字段优先于本字段 */
   dailyLimit?: number | null
+  /** 工作日（学习日）每个孩子每日可兑次数上限；null/缺省 = 不限，回退 dailyLimit */
+  weekdayDailyLimit?: number | null
+  /** 节假日每个孩子每日可兑次数上限；null/缺省 = 不限，回退 dailyLimit */
+  restDailyLimit?: number | null
   /** 每个孩子累计可兑次数上限（不按天重置）；null/缺省 = 不限 */
   perChildLimit?: number | null
   archived?: boolean

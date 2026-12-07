@@ -1810,6 +1810,269 @@ async function mainPets() {
   console.log(`[demo] 养成小屋演示已输出到 ${OUT_DIR}`)
 }
 
+/** 习惯提醒 3 段演示；使用 `npm run demo:habits` 单独生成 */
+const HABIT_SCENES = ['habits-repair', 'habits-record', 'habits-rules']
+
+/** 6 条预设公约 + 当日待修复/文明瞬间 + 一条昨日已结算记录，供孩子端与家长端演示 */
+function buildHabitsSeedData(base) {
+  const now = Date.now()
+  const today = todayKey()
+  const iso = (ms) => new Date(ms).toISOString()
+  const presets = [
+    ['habit_rule_socks', 'socks', '🧦', '袜子乱丢', '把袜子放进脏衣篮', 1],
+    ['habit_rule_shoes', 'shoes', '👟', '鞋子乱放', '把鞋摆回鞋架', 1],
+    ['habit_rule_trash', 'trash', '🗑️', '垃圾没进桶', '捡起来丢进垃圾桶', 2],
+    ['habit_rule_toys', 'toys', '🧸', '玩具没收', '收进玩具箱', 1],
+    ['habit_rule_desk', 'desk', '📚', '桌面凌乱', '清空桌面，只留学习用品', 2],
+    ['habit_rule_dishes', 'dishes', '🍚', '碗筷不收', '把碗放进水槽', 1]
+  ]
+  base.settings = {
+    ...base.settings,
+    display: { ...(base.settings.display ?? {}), enabled: false },
+    habit: {
+      enabled: true,
+      dailyLimit: 3,
+      civilDailyLimit: 9,
+      autoApproveProof: true,
+      photoRetentionDays: 7,
+      showPhotoToChild: true,
+      rooms: ['玄关', '客厅', '卧室', '书桌', '卫生间', '厨房']
+    }
+  }
+  base.habitRules = presets.map(([id, sceneId, icon, title, expectedAction, weight], index) => ({
+    id,
+    sceneId,
+    icon,
+    title,
+    expectedAction,
+    weight,
+    deductMedals: weight,
+    repeatThreshold: 3,
+    repairWindowHours: 12,
+    enabled: true,
+    sort: index,
+    createdAt: iso(now - 30 * 86_400_000),
+    updatedAt: iso(now - 30 * 86_400_000)
+  }))
+  const observation = (fields) => ({
+    kind: 'reminder',
+    weight: 1,
+    childVisible: true,
+    source: 'desktop',
+    createdAt: iso(now - 3_600_000),
+    updatedAt: iso(now - 3_600_000),
+    ...fields
+  })
+  base.habitObservations = [
+    observation({
+      id: 'h_demo_socks',
+      childId: 'c1',
+      ruleId: 'habit_rule_socks',
+      sceneId: 'socks',
+      title: '袜子乱丢',
+      expectedAction: '把袜子放进脏衣篮',
+      at: iso(now - 25 * 60_000),
+      date: today,
+      location: '客厅',
+      note: '沙发下面一双',
+      status: 'pending_repair',
+      repairDeadline: iso(now + 11 * 3_600_000)
+    }),
+    observation({
+      id: 'h_demo_toys',
+      childId: 'c1',
+      ruleId: 'habit_rule_toys',
+      sceneId: 'toys',
+      title: '玩具没收',
+      expectedAction: '收进玩具箱',
+      at: iso(now - 15 * 60_000),
+      date: today,
+      location: '客厅',
+      status: 'pending_repair',
+      repairDeadline: iso(now + 11 * 3_600_000)
+    }),
+    observation({
+      id: 'h_demo_civil',
+      childId: 'c1',
+      kind: 'civil',
+      sceneId: 'custom',
+      title: '主动把鞋摆整齐',
+      expectedAction: '摆回鞋架',
+      at: iso(now - 50 * 60_000),
+      date: today,
+      location: '玄关',
+      status: 'logged',
+      repairDeadline: iso(now - 50 * 60_000)
+    }),
+    observation({
+      id: 'h_demo_history',
+      childId: 'c1',
+      ruleId: 'habit_rule_desk',
+      sceneId: 'desk',
+      title: '桌面凌乱',
+      expectedAction: '清空桌面，只留学习用品',
+      weight: 2,
+      at: iso(now - 86_400_000),
+      date: dateKey(-1),
+      location: '书桌',
+      status: 'expired_deducted',
+      actualDeducted: 2,
+      repairDeadline: iso(now - 86_400_000 + 12 * 3_600_000)
+    })
+  ]
+  return base
+}
+
+async function mainHabits() {
+  if (!existsSync(join(ROOT, 'out', 'main', 'index.js'))) {
+    throw new Error('缺少 out/main/index.js，请先执行 npm run build')
+  }
+  await mkdir(OUT_DIR, { recursive: true })
+  const onlyArg = process.argv.find((item) => item.startsWith('--only='))
+  const only = onlyArg ? onlyArg.slice('--only='.length).split(',') : null
+  const recorded = new Set()
+
+  const userDataDir = await mkdtemp(join(tmpdir(), 'gb-habits-demo-'))
+  const framesRoot = join(userDataDir, 'frames')
+  const scenes = {}
+  for (const name of HABIT_SCENES) {
+    scenes[name] = join(framesRoot, name)
+    await mkdir(scenes[name], { recursive: true })
+  }
+
+  const durations = {}
+  let app = null
+  try {
+    const seed = buildHabitsSeedData(await buildSeedData(0, 0))
+    await writeFile(join(userDataDir, 'data.json'), JSON.stringify(seed), 'utf8')
+
+    app = await _electron.launch({
+      args: [join(ROOT, 'out', 'main', 'index.js')],
+      env: {
+        ...process.env,
+        BKHZD_USER_DATA: userDataDir,
+        BKHZD_DEMO_CAPTURE: '1',
+        ELECTRON_DISABLE_SECURITY_WARNINGS: '1'
+      }
+    })
+    const page = await app.firstWindow()
+    await page.waitForLoadState('domcontentloaded')
+    await page.bringToFront().catch(() => undefined)
+    page.on('pageerror', (error) => console.log('[demo] 页面错误：', error.message))
+
+    const recordScene = async (name, actions) => {
+      if (only && !only.includes(name)) return
+      console.log(`[demo] 录制 ${name}`)
+      const capture = startCapture(page, scenes[name])
+      try {
+        await actions()
+      } finally {
+        durations[name] = await capture.stop()
+        recorded.add(name)
+      }
+    }
+
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await waitForHome(page)
+    await page.waitForTimeout(900)
+
+    // 场景一：孩子端「需要我收拾一下」，两个出口各演示一次
+    await recordScene('habits-repair', async () => {
+      const section = page.locator('.habit-kid-section').first()
+      await section.waitFor({ state: 'visible', timeout: 15_000 })
+      await section.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(1400)
+      const socks = page.locator('.habit-kid-card').filter({ hasText: '袜子乱丢' }).first()
+      await socks.getByRole('button', { name: '我修好了' }).click()
+      await page.waitForTimeout(1500)
+      await dismissCelebration(page)
+      const toys = page.locator('.habit-kid-card').filter({ hasText: '玩具没收' }).first()
+      await toys.scrollIntoViewIfNeeded().catch(() => undefined)
+      await toys.getByRole('button', { name: '这个我弄不了' }).click()
+      await page.waitForTimeout(1600)
+      await section.scrollIntoViewIfNeeded().catch(() => undefined)
+      await page.waitForTimeout(1200)
+    })
+
+    // 进入家长中心 → 习惯提醒
+    const entry = page.locator('.parent-entry')
+    const entryBox = await entry.boundingBox()
+    if (entryBox) {
+      await page.mouse.move(entryBox.x + entryBox.width / 2, entryBox.y + entryBox.height / 2)
+      await page.mouse.down()
+      await page.waitForTimeout(1200)
+      await page.mouse.up()
+    }
+    await page.locator('.pin-panel').waitFor({ state: 'visible', timeout: 8000 })
+    for (const digit of ['1', '2', '3', '4']) await page.getByTestId(`pin-key-${digit}`).click()
+    await page.getByTestId('parent-panel').waitFor({ state: 'visible', timeout: 10_000 })
+    await page.waitForTimeout(600)
+    await page.locator('.sidebar-tab').filter({ hasText: '习惯提醒' }).first().click()
+    await page.locator('.habits-page').waitFor({ state: 'visible', timeout: 10_000 })
+    await page.waitForTimeout(900)
+
+    // 场景二：记一条（场景宫格 + 多选孩子 + 家庭空间位置 + 备注），提交后回到今日时间线
+    await recordScene('habits-record', async () => {
+      await page.waitForTimeout(700)
+      await page.locator('.habits-head-actions .btn-primary').first().click()
+      await page.locator('.habit-form').waitFor({ state: 'visible', timeout: 10_000 })
+      await page.waitForTimeout(700)
+      await page.locator('.habit-scene-grid button').filter({ hasText: '桌面凌乱' }).first().click()
+      await page.waitForTimeout(500)
+      const kidChip = page.locator('.habit-kid-chips .habit-kid').filter({ hasText: '小月' }).first()
+      await kidChip.scrollIntoViewIfNeeded()
+      await kidChip.click()
+      await page.waitForTimeout(700)
+      const loc = page.locator('.habit-loc-chips .habit-loc').filter({ hasText: '书桌' }).first()
+      await loc.scrollIntoViewIfNeeded()
+      await loc.click()
+      await page.waitForTimeout(500)
+      await page.locator('.modal-backdrop input[placeholder="不写也可以"]').fill('数学书摊了一桌')
+      await page.waitForTimeout(600)
+      const submit = page.locator('.habit-form-foot .btn-primary').first()
+      await submit.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(400)
+      await submit.click()
+      await page.locator('.modal-backdrop').waitFor({ state: 'detached', timeout: 15_000 }).catch(() => undefined)
+      await page.waitForTimeout(1200)
+      const deskItem = page.locator('.habit-item').filter({ hasText: '桌面凌乱' }).first()
+      await deskItem.scrollIntoViewIfNeeded().catch(() => undefined)
+      await page.waitForTimeout(1500)
+    })
+
+    // 场景三：公约 → 周报 → 设置
+    await recordScene('habits-rules', async () => {
+      await page.locator('.habits-page').scrollIntoViewIfNeeded().catch(() => undefined)
+      await page.locator('.habits-tab').filter({ hasText: '公约' }).first().click()
+      await page.waitForTimeout(1400)
+      await page.locator('.habit-rule-list').scrollIntoViewIfNeeded().catch(() => undefined)
+      await page.waitForTimeout(1200)
+      await page.locator('.habits-tab').filter({ hasText: '周报' }).first().click()
+      await page.waitForTimeout(1600)
+      await page.locator('.habits-weekly').scrollIntoViewIfNeeded().catch(() => undefined)
+      await page.waitForTimeout(1200)
+      await page.locator('.habits-tab').filter({ hasText: '设置' }).first().click()
+      await page.waitForTimeout(1400)
+      await page.locator('.habits-settings').scrollIntoViewIfNeeded().catch(() => undefined)
+      await page.waitForTimeout(1400)
+    })
+  } finally {
+    if (app) await app.close().catch(() => undefined)
+  }
+
+  for (const name of HABIT_SCENES) {
+    if (only && !recorded.has(name)) continue
+    const result = await encodeScene(scenes[name], name, durations[name] ?? 1)
+    console.log(
+      `[demo] ${name}.gif ${(result.gifSize / 1024).toFixed(0)} KB · ${name}.mp4 ${(
+        result.mp4Size / 1024
+      ).toFixed(0)} KB（${result.count} 帧 / ${result.fps}fps）`
+    )
+  }
+  await rm(userDataDir, { recursive: true, force: true }).catch(() => undefined)
+  console.log(`[demo] 习惯提醒演示已输出到 ${OUT_DIR}`)
+}
+
 async function mainStudy() {
   if (!existsSync(join(ROOT, 'out', 'main', 'index.js'))) {
     throw new Error('缺少 out/main/index.js，请先执行 npm run build')
@@ -2019,6 +2282,7 @@ async function main() {
   if (process.argv.includes('--epic')) return mainEpic()
   if (process.argv.includes('--pets')) return mainPets()
   if (process.argv.includes('--study')) return mainStudy()
+  if (process.argv.includes('--habits')) return mainHabits()
   return mainFeatures()
 }
 

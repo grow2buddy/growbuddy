@@ -124,6 +124,18 @@ export function countRedeemedOn(
   return redemptions.filter((r) => r.rewardId === rewardId && r.date === date).length
 }
 
+/** 某奖励在指定日期被指定孩子兑换的次数（按孩子各自统计） */
+export function countRedeemedByChildOn(
+  redemptions: Redemption[],
+  rewardId: string,
+  childId: string,
+  date: string
+): number {
+  return redemptions.filter(
+    (r) => r.rewardId === rewardId && r.childId === childId && r.date === date
+  ).length
+}
+
 /** 某奖励被指定孩子累计兑换的次数（不限日期，含历史全部记录） */
 export function countRedeemedByChild(
   redemptions: Redemption[],
@@ -133,14 +145,25 @@ export function countRedeemedByChild(
   return redemptions.filter((r) => r.rewardId === rewardId && r.childId === childId).length
 }
 
-/** 全家当日剩余可兑次数；不限每日上限时返回 null */
+/** 取指定日期类型对应的每人每日上限；专属字段优先，缺省回退通用 dailyLimit；都未设置返回 null（不限） */
+export function dailyLimitFor(reward: Reward, isRest: boolean): number | null {
+  const specific = isRest ? reward.restDailyLimit : reward.weekdayDailyLimit
+  const limit = specific ?? reward.dailyLimit
+  return limit === null || limit === undefined ? null : limit
+}
+
+/** 某孩子当日剩余可兑次数；不限每日上限时返回 null */
 export function dailyRemaining(
   reward: Reward,
   redemptions: Redemption[],
-  today: string
+  today: string,
+  childId: string,
+  settings: Pick<Settings, 'display'>
 ): number | null {
-  if (reward.dailyLimit === null || reward.dailyLimit === undefined) return null
-  return Math.max(0, reward.dailyLimit - countRedeemedOn(redemptions, reward.id, today))
+  const isRest = isRestDay(settings.display.holidays, new Date(`${today}T12:00:00`))
+  const limit = dailyLimitFor(reward, isRest)
+  if (limit === null) return null
+  return Math.max(0, limit - countRedeemedByChildOn(redemptions, reward.id, childId, today))
 }
 
 /** 单人累计剩余可兑次数；不限单人上限时返回 null */
@@ -159,17 +182,24 @@ export interface FrequencyBlock {
 }
 
 /**
- * 频次限制校验：先校验全家每日合计上限，再校验单人累计上限。
+ * 频次限制校验：先校验该孩子当日（按工作日/节假日取上限）次数，再校验单人累计上限。
  * 未受限返回 null；命中限制返回拦截文案。
  */
 export function redeemFrequencyBlock(
   reward: Reward,
   redemptions: Redemption[],
   today: string,
-  childId: string
+  childId: string,
+  settings: Pick<Settings, 'display'>
 ): FrequencyBlock | null {
-  if (dailyRemaining(reward, redemptions, today) === 0) {
-    return { reason: 'daily', message: `今天全家最多兑 ${reward.dailyLimit} 次，已兑满` }
+  const isRest = isRestDay(settings.display.holidays, new Date(`${today}T12:00:00`))
+  const dayLimit = dailyLimitFor(reward, isRest)
+  const dayUsed = countRedeemedByChildOn(redemptions, reward.id, childId, today)
+  if (dayLimit !== null && dayUsed >= dayLimit) {
+    return {
+      reason: 'daily',
+      message: `${isRest ? '节假日' : '学习日'}你今天最多兑 ${dayLimit} 次，已兑满`
+    }
   }
   if (perChildRemaining(reward, redemptions, childId) === 0) {
     return { reason: 'perChild', message: `累计最多兑 ${reward.perChildLimit} 次，你已兑满` }

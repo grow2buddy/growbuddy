@@ -254,24 +254,31 @@ async function main() {
     }
     await page.waitForTimeout(700)
 
-    // 进入家长中心 → 设置 → 手机与平板
+    // 进入家长中心 → 中转服务
     const entry = page.locator('.parent-entry')
-    const entryBox = await entry.boundingBox()
-    if (entryBox) {
-      await page.mouse.move(entryBox.x + entryBox.width / 2, entryBox.y + entryBox.height / 2)
-      await page.mouse.down()
-      await page.waitForTimeout(1200)
-      await page.mouse.up()
+    await page.waitForTimeout(2500)
+    let pinVisible = false
+    for (let attempt = 0; attempt < 3 && !pinVisible; attempt += 1) {
+      const entryBox = await entry.boundingBox()
+      if (entryBox) {
+        await page.mouse.move(entryBox.x + entryBox.width / 2, entryBox.y + entryBox.height / 2)
+        await page.waitForTimeout(200)
+        await page.mouse.down()
+        await page.waitForTimeout(2000)
+        await page.mouse.up()
+      }
+      pinVisible = await page
+        .locator('.pin-panel')
+        .waitFor({ state: 'visible', timeout: 3000 })
+        .then(() => true)
+        .catch(() => false)
     }
-    await page.locator('.pin-panel').waitFor({ state: 'visible', timeout: 8000 })
+    if (!pinVisible) throw new Error('家长模式 PIN 面板未出现')
     for (const digit of ['1', '2', '3', '4']) await page.getByTestId(`pin-key-${digit}`).click()
     await page.getByTestId('parent-panel').waitFor({ state: 'visible', timeout: 10_000 })
     await page.waitForTimeout(600)
-    await page.locator('.sidebar-tab').filter({ hasText: '设置' }).first().click()
-    await page.waitForTimeout(700)
-    await page.locator('.settings-nav-list button').filter({ hasText: '手机与平板' }).first().click()
-    await page.locator('.mobile-link-card').first().waitFor({ state: 'visible', timeout: 10_000 })
-    await page.locator('.mobile-link-card').first().scrollIntoViewIfNeeded()
+    await page.locator('.sidebar-tab').filter({ hasText: '中转服务' }).first().click()
+    await page.locator('.cloud-sync-tabs').waitFor({ state: 'visible', timeout: 10_000 })
     await page.waitForTimeout(900)
 
     // 场景一：注册家庭并让电脑上线
@@ -290,9 +297,15 @@ async function main() {
       await page.locator('.cloud-sync-form button[type="submit"]').click()
       await page
         .locator('.settings-badge.ok')
+        .first()
         .waitFor({ state: 'visible', timeout: 20_000 })
         .catch(() => undefined)
-      await page.waitForTimeout(900)
+      await page.waitForTimeout(1500)
+      await page.locator('.sidebar-tab').filter({ hasText: '设置' }).first().click()
+      await page.waitForTimeout(700)
+      await page.locator('.settings-nav-list button').filter({ hasText: '手机与平板' }).first().click()
+      await page.locator('.mobile-link-card').first().waitFor({ state: 'visible', timeout: 10_000 })
+      await page.waitForTimeout(700)
       await page.locator('.mobile-link-code').scrollIntoViewIfNeeded().catch(() => undefined)
       await page.waitForTimeout(1700)
     })

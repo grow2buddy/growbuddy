@@ -124,6 +124,13 @@ body:has(.timer-dock) .toast {
   gap: 10px;
 }
 
+.active-timer-head strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
 .active-timer-count {
   font-size: 22px;
   font-weight: 900;

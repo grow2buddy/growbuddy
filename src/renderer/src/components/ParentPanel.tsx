@@ -337,6 +337,26 @@ function appUpdateStatusText(state: AppUpdateState | null): string {
   return state.lastCheckedAt ? '当前已是最新版本' : '启动后自动检查，每 6 小时再次检查'
 }
 
+/** 频次上限输入规整：空/非法 → null（不限），否则取 1–999 的整数 */
+function clampLimitCount(raw: string): number | null {
+  const text = raw.trim()
+  if (text === '') return null
+  const n = Number(text)
+  if (Number.isNaN(n)) return null
+  return Math.min(999, Math.max(1, Math.round(n)))
+}
+
+/** 频次上限快捷档位 */
+const LIMIT_PRESETS = [1, 2, 3, 5]
+
+/** 一键快捷方案：点选后一次性回填工作日/节假日每人每日次数 */
+const QUICK_DAY_PRESETS: Array<{
+  key: string
+  label: string
+  weekday: number
+  rest: number
+}> = [{ key: 'tablet', label: '📱 平板档：学习日 1 次 · 节假日 2 次', weekday: 1, rest: 2 }]
+
 export default function ParentPanel({
   onClose,
   onPreviewDisplay,
@@ -1426,7 +1446,13 @@ export default function ParentPanel({
       if (Number.isNaN(n) || n <= 0) return null
       return Math.max(1, Math.min(999, Math.round(n)))
     }
-    const dailyLimit = normalizeOptionalCount(rewardDraft.dailyLimit)
+    const weekdayDailyLimit = normalizeOptionalCount(rewardDraft.weekdayDailyLimit)
+    const restDailyLimit = normalizeOptionalCount(rewardDraft.restDailyLimit)
+    // 一旦设置了分日类型的专属上限，就不再保留通用兜底，避免两套口径互相覆盖
+    const dailyLimit =
+      weekdayDailyLimit !== null || restDailyLimit !== null
+        ? null
+        : normalizeOptionalCount(rewardDraft.dailyLimit)
     const perChildLimit = normalizeOptionalCount(rewardDraft.perChildLimit)
     actions.saveReward({
       ...rewardDraft,
@@ -1446,6 +1472,8 @@ export default function ParentPanel({
       allowedMonths,
       allowedDays,
       dailyLimit,
+      weekdayDailyLimit,
+      restDailyLimit,
       perChildLimit
     })
     if (cost !== requestedCost && rewardDraft.type === 'item') {
@@ -3349,7 +3377,13 @@ export default function ParentPanel({
                       : reward.allowedDays === 'weekday'
                         ? '仅工作日'
                         : ''
-                  const dailyLabel = reward.dailyLimit ? `每日全家 ${reward.dailyLimit} 次` : ''
+                  const dailyParts: string[] = []
+                  if (reward.weekdayDailyLimit != null) dailyParts.push(`学习日 ${reward.weekdayDailyLimit} 次`)
+                  if (reward.restDailyLimit != null) dailyParts.push(`节假日 ${reward.restDailyLimit} 次`)
+                  if (dailyParts.length === 0 && reward.dailyLimit != null) {
+                    dailyParts.push(`每日 ${reward.dailyLimit} 次`)
+                  }
+                  const dailyLabel = dailyParts.length ? `每人每日 ${dailyParts.join(' · ')}` : ''
                   const perChildLabel = reward.perChildLimit
                     ? `每人累计 ${reward.perChildLimit} 次`
                     : ''
@@ -6925,8 +6959,18 @@ export default function ParentPanel({
             </div>
           )}
 
-          <div className="form-field">
-            <label htmlFor="reward-stock-reset">库存限制方式</label>
+          <div className="form-block">
+            <div className="form-block-head">
+              <span className="form-block-icon">
+                <Icon name="wallet" size={18} />
+              </span>
+              <div>
+                <strong>总量库存</strong>
+                <span>全家一共能兑多少次；终身限量不恢复，每周/每月/每年限量到期自动补满</span>
+              </div>
+            </div>
+            <div className="form-field">
+              <label htmlFor="reward-stock-reset">库存限制方式</label>
             <select
               id="reward-stock-reset"
               value={
@@ -6994,9 +7038,18 @@ export default function ParentPanel({
               />
             </div>
           )}
+          </div>
 
-          <div className="form-field">
-            <label>可兑换月份</label>
+          <div className="form-block">
+            <div className="form-block-head">
+              <span className="form-block-icon">📅</span>
+              <div>
+                <strong>开放时间</strong>
+                <span>限定在哪些月份、工作日或节假日开放兑换，不设限则全年全天可兑</span>
+              </div>
+            </div>
+            <div className="form-field">
+              <label>可兑换月份</label>
             <div className="chip-row">
               {MONTH_PRESETS.map((preset) => {
                 const active =
@@ -7085,49 +7138,171 @@ export default function ParentPanel({
               })}
             </div>
           </div>
-
-          <div className="form-field">
-            <label htmlFor="reward-daily-limit">每日全家上限（次，留空不限）</label>
-            <input
-              id="reward-daily-limit"
-              type="number"
-              min={1}
-              max={999}
-              value={rewardDraft.dailyLimit ?? ''}
-              onChange={(e) =>
-                setRewardDraft({
-                  ...rewardDraft,
-                  dailyLimit: e.target.value === '' ? null : Math.max(1, Number(e.target.value))
-                })
-              }
-              placeholder="不限，例如 1"
-            />
           </div>
 
-          <div className="form-field">
-            <label htmlFor="reward-per-child-limit">每人累计上限（次，留空不限）</label>
-            <input
-              id="reward-per-child-limit"
-              type="number"
-              min={1}
-              max={999}
-              value={rewardDraft.perChildLimit ?? ''}
-              onChange={(e) =>
-                setRewardDraft({
-                  ...rewardDraft,
-                  perChildLimit:
-                    e.target.value === '' ? null : Math.max(1, Number(e.target.value))
-                })
-              }
-              placeholder="不限，例如 3"
-            />
+          <div className="form-block">
+            <div className="form-block-head">
+              <span className="form-block-icon">🔢</span>
+              <div>
+                <strong>频次限制</strong>
+                <span>按孩子各自、按天、按人限制兑换次数；留空表示不限，撤销兑换会释放额度</span>
+              </div>
+            </div>
+            <div className="chip-row">
+              {QUICK_DAY_PRESETS.map((preset) => {
+                const active =
+                  rewardDraft.weekdayDailyLimit === preset.weekday &&
+                  rewardDraft.restDailyLimit === preset.rest
+                return (
+                  <button
+                    key={preset.key}
+                    type="button"
+                    className={`chip ${active ? 'chip-active' : ''}`}
+                    onClick={() =>
+                      setRewardDraft({
+                        ...rewardDraft,
+                        dailyLimit: null,
+                        weekdayDailyLimit: preset.weekday,
+                        restDailyLimit: preset.rest
+                      })
+                    }
+                  >
+                    {preset.label}
+                  </button>
+                )
+              })}
+            </div>
+            <div className="form-row">
+              <div className="form-field">
+                <label htmlFor="reward-weekday-daily">学习日每人每日（次 / 天）</label>
+                <div className="chip-row">
+                  <button
+                    type="button"
+                    className={`chip ${rewardDraft.weekdayDailyLimit == null ? 'chip-active' : ''}`}
+                    onClick={() => setRewardDraft({ ...rewardDraft, weekdayDailyLimit: null })}
+                  >
+                    不限
+                  </button>
+                  {LIMIT_PRESETS.map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      className={`chip ${rewardDraft.weekdayDailyLimit === n ? 'chip-active' : ''}`}
+                      onClick={() =>
+                        setRewardDraft({
+                          ...rewardDraft,
+                          weekdayDailyLimit: rewardDraft.weekdayDailyLimit === n ? null : n
+                        })
+                      }
+                    >
+                      {n} 次
+                    </button>
+                  ))}
+                </div>
+                <input
+                  id="reward-weekday-daily"
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={rewardDraft.weekdayDailyLimit ?? ''}
+                  onChange={(e) =>
+                    setRewardDraft({
+                      ...rewardDraft,
+                      weekdayDailyLimit: clampLimitCount(e.target.value)
+                    })
+                  }
+                  placeholder="不限"
+                />
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="reward-rest-daily">节假日每人每日（次 / 天）</label>
+                <div className="chip-row">
+                  <button
+                    type="button"
+                    className={`chip ${rewardDraft.restDailyLimit == null ? 'chip-active' : ''}`}
+                    onClick={() => setRewardDraft({ ...rewardDraft, restDailyLimit: null })}
+                  >
+                    不限
+                  </button>
+                  {LIMIT_PRESETS.map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      className={`chip ${rewardDraft.restDailyLimit === n ? 'chip-active' : ''}`}
+                      onClick={() =>
+                        setRewardDraft({
+                          ...rewardDraft,
+                          restDailyLimit: rewardDraft.restDailyLimit === n ? null : n
+                        })
+                      }
+                    >
+                      {n} 次
+                    </button>
+                  ))}
+                </div>
+                <input
+                  id="reward-rest-daily"
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={rewardDraft.restDailyLimit ?? ''}
+                  onChange={(e) =>
+                    setRewardDraft({
+                      ...rewardDraft,
+                      restDailyLimit: clampLimitCount(e.target.value)
+                    })
+                  }
+                  placeholder="不限"
+                />
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="reward-per-child-limit">每人累计上限（次）</label>
+                <div className="chip-row">
+                  <button
+                    type="button"
+                    className={`chip ${rewardDraft.perChildLimit == null ? 'chip-active' : ''}`}
+                    onClick={() => setRewardDraft({ ...rewardDraft, perChildLimit: null })}
+                  >
+                    不限
+                  </button>
+                  {LIMIT_PRESETS.map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      className={`chip ${rewardDraft.perChildLimit === n ? 'chip-active' : ''}`}
+                      onClick={() =>
+                        setRewardDraft({
+                          ...rewardDraft,
+                          perChildLimit: rewardDraft.perChildLimit === n ? null : n
+                        })
+                      }
+                    >
+                      {n} 次
+                    </button>
+                  ))}
+                </div>
+                <input
+                  id="reward-per-child-limit"
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={rewardDraft.perChildLimit ?? ''}
+                  onChange={(e) =>
+                    setRewardDraft({
+                      ...rewardDraft,
+                      perChildLimit: clampLimitCount(e.target.value)
+                    })
+                  }
+                  placeholder="不限"
+                />
+              </div>
+            </div>
           </div>
 
           <p className="form-hint">
-            屏幕时间奖励兑换后会生成一张待使用额度券，家长在兑换记录里核销后才算用完。
-            设置可兑换次数后，兑完会自动对孩子隐藏，撤销兑换会自动回补次数。
-            周期限量（每周/每月/每年）到期后自动恢复次数；月份与日期限制用于季节性奖励（如冰激凌仅夏季、电玩仅节假日）。
-            每日全家上限按当天所有孩子合计计算，次日自动重置；每人累计上限统计单个孩子的全部历史兑换次数，撤销兑换会释放额度。
+            屏幕时间奖励兑换后生成待使用额度券，在兑换记录里核销后才算用完；撤销兑换会自动回补库存与频次额度。
           </p>
         </Modal>
       )}
