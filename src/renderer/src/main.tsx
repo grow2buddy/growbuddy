@@ -5,6 +5,7 @@ import App from './App'
 import AppUpdatePrompt from './components/AppUpdatePrompt'
 import { AppProvider } from './store'
 import { initNativeBridge } from './lib/native'
+import { initRum, RUM_REPORT_IDS } from '@shared/rum'
 import './styles.css'
 import './styles/theme.css'
 
@@ -23,6 +24,13 @@ function reportError(source: RendererErrorReport['source'], error: unknown): voi
       : { source, message: typeof error === 'string' ? error : String(error) }
   window.babyAPI?.reportError?.(report)
 }
+
+initRum({
+  reportId: RUM_REPORT_IDS.desktop,
+  channel: 'desktop',
+  platform: navigator.platform || 'desktop-web',
+  version: '1.15.7'
+})
 
 window.addEventListener('error', (event) => {
   reportError('error', event.error ?? event.message)
