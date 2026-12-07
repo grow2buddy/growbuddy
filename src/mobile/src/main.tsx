@@ -1,10 +1,22 @@
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import AppUpdatePrompt from './components/AppUpdatePrompt'
+import { initRum, RUM_REPORT_IDS } from '@shared/rum'
+import { platformLabel } from './lib/native'
+import { loadMobileVersion } from './lib/version'
 import './styles.css'
 import './styles/polish.css'
 import './styles/confirm.css'
 import './habits.css'
+
+void loadMobileVersion().then((version) => {
+  initRum({
+    reportId: RUM_REPORT_IDS.mobile,
+    channel: 'mobile',
+    platform: platformLabel(),
+    version
+  })
+})
 
 const container = document.getElementById('root')
 if (container) {

@@ -153,6 +153,7 @@ npm test
 - **新增数据表**：在 `src/shared/db/schema.ts` 增加建表语句，并同步 `mappers.ts`、`repository.ts` 与 `src/shared/types.ts`。
 - **新增主进程能力**：在 `src/main/` 实现，通过 `src/preload/index.ts` 暴露方法，并在 `src/shared/types.ts` 声明 `babyAPI`。
 - **新增页面**：孩子端页签在 `App.tsx` 的 `TABS` 注册；家长端页签在 `ParentPanel.tsx` 的 `PANEL_TABS` 注册。
+- **可观测接入**：服务端 APM、客户端 RUM、日志主题、埋点标签、隐私脱敏与分批验收见 [可观测接入方案](observability.md)。
 
 ## 常见问题
 
