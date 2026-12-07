@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import type { SyncOp, SyncPartName, SyncParts } from '@shared/sync/types'
+import { emptyParts } from '@shared/sync/merge'
 
 const ROOT = 'growbuddy-mobile'
 const KV_DIR = `${ROOT}/kv`
@@ -210,10 +211,14 @@ export function clearConfig(): Promise<void> {
 
 export async function loadPartCache(): Promise<PartCache> {
   const cache = await readJson<PartCache>(CACHE_KEY)
+  const base = cache?.parts ?? null
+  // 旧版本缓存可能缺少后续新增的分区（如 habits / study / medalAdjustments），
+  // 以空数据为底合并，避免页面直接解引用 undefined 导致整页崩溃。
+  const parts = base
+    ? { ...emptyParts(), ...base, timers: base.timers ?? [] }
+    : null
   return {
-    parts: cache?.parts
-      ? { ...cache.parts, timers: cache.parts.timers ?? [] }
-      : null,
+    parts,
     etags: cache?.etags ?? {},
     savedAt: cache?.savedAt ?? null
   }

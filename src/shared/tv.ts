@@ -42,8 +42,8 @@ export interface TvBoardChild {
   todayCount?: number
   /** 今天最早一次打卡时间 HH:mm */
   firstCheckinLabel?: string
-  /** 累计获得的勋章数 */
-  badgeTotal?: number
+  /** 当前持有勋章余额（累计获得 + 调整 − 已兑换） */
+  badgeBalance?: number
   /** 累计作品件数（带照片的打卡） */
   workCount?: number
   /** 近 7 天打卡趋势，今天在最后一位 */
@@ -157,7 +157,7 @@ export interface TvGrowthPayload {
     weight?: { value: number; unit: string; date: string }
     visionLeft?: { value: number; unit: string; date: string }
     visionRight?: { value: number; unit: string; date: string }
-    badgeCount: number
+    badgeBalance: number
     workCount: number
     recordingCount: number
     streak: number

@@ -47,8 +47,9 @@ export default function HabitsScreen() {
   const state = useMobileStore()
   const parts = state.parts
   const childId = state.activeChildId
-  const settings = parts?.habits.settings
-  const rules = parts?.habits.rules ?? []
+  const habits = parts?.habits
+  const settings = habits?.settings
+  const rules = habits?.rules ?? []
 
   const [showRecord, setShowRecord] = useState(false)
   const [showCivil, setShowCivil] = useState(false)
@@ -67,13 +68,13 @@ export default function HabitsScreen() {
     return <div className="empty-card">家长还没开启习惯提醒。</div>
   }
 
-  const mine = parts.habits.observations.filter((item) => item.childId === childId)
+  const mine = (habits?.observations ?? []).filter((item) => item.childId === childId)
   const pending = mine
     .filter((item) => item.status === 'pending_repair' && item.repairDeadline > new Date().toISOString())
-    .sort((a, b) => a.repairDeadline.localeCompare(b.repairDeadline))
+    .sort((a, b) => (a.repairDeadline ?? '').localeCompare(b.repairDeadline ?? ''))
   const todayRows = mine
     .filter((item) => item.date === todayKey() || !['repaired', 'expired_deducted', 'expired_no_deduct'].includes(item.status))
-    .sort((a, b) => b.at.localeCompare(a.at))
+    .sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
     .slice(0, 8)
   const civilToday = mine.filter((item) => item.kind === 'civil' && item.date === todayKey()).length
   /** 家庭空间与电脑端共享：优先米家房间/手工空间，没有时退回常用位置 */

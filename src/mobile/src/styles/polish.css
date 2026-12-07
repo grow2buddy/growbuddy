@@ -187,6 +187,10 @@
     min-width: 0;
   }
 
+  .today-medal-pill {
+    display: none;
+  }
+
   .today-side {
     display: flex;
     flex: none;

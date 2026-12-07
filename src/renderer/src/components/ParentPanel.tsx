@@ -122,6 +122,7 @@ import GrowthPage from './GrowthPage'
 import StudyPage from './StudyPage'
 import HabitsPage from './HabitsPage'
 import RelayServicePage from './RelayServicePage'
+import MedalFinancePanel from './MedalFinancePanel'
 import { Icon, type IconName } from './Icon'
 
 type PanelTab =
@@ -3550,6 +3551,8 @@ export default function ParentPanel({
                 当前余额 {medalStats.balance} 枚，手动扣减不能超过余额。必打卡漏打由系统自动扣减，允许扣成负数；家长补记后会自动退回。此操作在家长 PIN 验证后可进入。
               </p>
             </div>
+
+            <MedalFinancePanel data={data} childId={activeChild.id} />
 
             <h4 className="adjust-log-title">调整记录 · {activeChild.name}</h4>
             {adjustments.length === 0 ? (

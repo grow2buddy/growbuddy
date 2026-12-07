@@ -237,18 +237,32 @@ export function childRuleIds(data: AppData, childId: string): string[] {
     .map((rule) => rule.id)
 }
 
-/** 勋章余额：与 renderer/lib/badges.ts 的 balanceOf 保持同一公式 */
-export function habitMedalBalance(data: AppData, childId: string): number {
-  const earned = (data.awards ?? [])
+/**
+ * 勋章余额：累计获得 + 勋章调整 − 已兑换。
+ * 与 renderer/lib/badges.ts 的 balanceOf 保持同一公式。
+ * 入参拆成三个数组，便于手机端 SyncParts 等子集结构直接复用。
+ */
+export function medalBalanceOf(
+  awards: readonly AppData['awards'][number][],
+  adjustments: readonly AppData['medalAdjustments'][number][],
+  redemptions: readonly AppData['redemptions'][number][],
+  childId: string
+): number {
+  const earned = awards
     .filter((award) => award.childId === childId)
     .reduce((sum, award) => sum + (award.medals ?? 1), 0)
-  const adjusted = (data.medalAdjustments ?? [])
+  const adjusted = adjustments
     .filter((item) => item.childId === childId)
     .reduce((sum, item) => sum + item.amount, 0)
-  const spent = (data.redemptions ?? [])
+  const spent = redemptions
     .filter((record) => record.childId === childId)
     .reduce((sum, record) => sum + record.cost, 0)
   return earned + adjusted - spent
+}
+
+/** 勋章余额：与 renderer/lib/badges.ts 的 balanceOf 保持同一公式 */
+export function habitMedalBalance(data: AppData, childId: string): number {
+  return medalBalanceOf(data.awards ?? [], data.medalAdjustments ?? [], data.redemptions ?? [], childId)
 }
 
 function shiftIso(iso: string, ms: number): string {

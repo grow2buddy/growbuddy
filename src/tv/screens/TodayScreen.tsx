@@ -248,10 +248,10 @@ function ChildCard({ child }: { child: TvBoardChild }) {
               <span>今天还没有打卡</span>
             </>
           )}
-          {child.badgeTotal ? (
+          {child.badgeBalance != null ? (
             <>
               <span className="stat-dot" />
-              <span>累计 {child.badgeTotal} 枚勋章</span>
+              <span>当前 {child.badgeBalance} 枚勋章</span>
             </>
           ) : null}
         </div>

@@ -1,4 +1,5 @@
 import type { AppData, Checkin } from '../../shared/types'
+import { habitMedalBalance } from '../../shared/habits'
 import type { TvEpicCard, TvTrendDay } from '../../shared/tv'
 import type { TvFrameChild, TvFrameTimer } from './frame'
 
@@ -245,7 +246,7 @@ export function buildFrameChildren(
         trendCounts.set(item.date, (trendCounts.get(item.date) ?? 0) + 1)
       }
     }
-    const badgeTotal = data.awards.filter((award) => award.childId === child.id).length
+    const badgeBalance = habitMedalBalance(data, child.id)
     const workCount = data.checkins.filter(
       (item) => item.childId === child.id && (item.images?.length ?? 0) > 0
     ).length
@@ -281,7 +282,7 @@ export function buildFrameChildren(
         lastCheckinLabel: lastCheckin ? timeLabelOf(lastCheckin.at) : '',
         todayCount: todays.length,
         firstCheckinLabel: firstCheckin ? timeLabelOf(firstCheckin.at) : '',
-        badgeTotal,
+        badgeBalance,
         workCount,
         trend: buildTrend(trendCounts, today),
         requiredDone: requiredActivities.filter((activity) => doneIds.has(activity.id)).length,

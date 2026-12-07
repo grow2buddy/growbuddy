@@ -1,5 +1,6 @@
 import type { AppData, Child, GrowthMetric } from '../../shared/types'
 import { GROWTH_BUILTIN_METRICS } from '../../shared/growth'
+import { habitMedalBalance } from '../../shared/habits'
 import { buildChildProfile, slimProfile } from '../../shared/profile'
 import type { TvGrowthAward, TvGrowthMetric, TvGrowthMoment, TvGrowthPayload } from '../../shared/tv'
 import { dateKeyOf, streakOf } from '../tvcast/board'
@@ -126,7 +127,7 @@ export function buildGrowthPayload(
       ...(weight ? { weight } : {}),
       ...(visionLeft ? { visionLeft } : {}),
       ...(visionRight ? { visionRight } : {}),
-      badgeCount: awards.length,
+      badgeBalance: habitMedalBalance(data, child.id),
       workCount,
       recordingCount,
       streak: streakOf(data, child.id, today)
