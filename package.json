@@ -188,7 +188,7 @@
       ]
     },
     "dmg": {
-      "title": "宝贝快长大 ${version}"
+      "title": "GrowBuddy ${version}"
     }
   }
 }
