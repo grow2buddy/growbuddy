@@ -1,12 +1,19 @@
 name: macOS Release
 
-# 在 GitHub 的 macOS runner 上打 macOS 包（arm64 + x64 dmg/zip），
-# 打完直接回传 Gitee 发行版，避免本地 Windows 无法产出 dmg 的问题。
+# 在 GitHub 的 macOS runner 上打 macOS 包（arm64 + x64 的 dmg/zip），
+# 打完直连回传 Gitee 发行版，解决本地 Windows 无法产出 dmg 的问题。
+#
+# 说明：GitHub 侧仓库只放这一个工作流（thin repo），源码统一从 Gitee 拉，
+# 这样每次同步只需要推几百字节，不必把 450MB 的仓库历史搬过去。
 on:
   workflow_dispatch:
     inputs:
+      ref:
+        description: '要打包的 ref：main 或标签（如 v1.15.8）'
+        required: false
+        default: 'main'
       tag:
-        description: '发行版标签，例如 v1.15.8；留空则按 package.json 版本自动拼 v<version>'
+        description: '回传的发行版标签，留空则按 package.json 版本自动拼 v<version>'
         required: false
         default: ''
   push:
@@ -24,29 +31,52 @@ jobs:
     env:
       GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
     steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
+      - name: 解析目标 ref
+        id: target
+        run: |
+          REF="${{ inputs.ref }}"
+          if [ -z "$REF" ]; then REF="${GITHUB_REF_NAME}"; fi
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "本次打包 ref：$REF"
+
+      - name: 从 Gitee 克隆源码
+        env:
+          REF: ${{ steps.target.outputs.ref }}
+        run: |
+          if [ -n "$GITEE_TOKEN" ]; then
+            URL="https://oauth2:${GITEE_TOKEN}@gitee.com/xl_wenqiang/growbuddy.git"
+          else
+            URL="https://gitee.com/xl_wenqiang/growbuddy.git"
+          fi
+          git clone --depth 1 --branch "$REF" "$URL" src
+          rm -rf src/.git
+          echo "源码体积：$(du -sh src | cut -f1)"
 
       - name: 准备 Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: src/package-lock.json
 
       - name: 安装依赖
+        working-directory: src
         run: npm ci
 
       - name: 类型检查与单元测试
+        working-directory: src
         run: |
           npm run typecheck
           npm test
 
       - name: 打包 macOS（不签名）
+        working-directory: src
         run: npm run dist:mac
 
       - name: 列出产物
-        run: ls -lh release
+        run: ls -lh src/release
 
       - name: 上传流水线产物（可手动下载）
         uses: actions/upload-artifact@v4
@@ -54,11 +84,12 @@ jobs:
           name: macos-dmg
           if-no-files-found: error
           path: |
-            release/*.dmg
-            release/*.zip
+            src/release/*.dmg
+            src/release/*.zip
 
       - name: 回传 Gitee 发行版
         if: ${{ env.GITEE_TOKEN != '' }}
+        working-directory: src
         run: |
           TAG="${{ inputs.tag }}"
           if [ -z "$TAG" ]; then TAG="v$(node -p "require('./package.json').version")"; fi
