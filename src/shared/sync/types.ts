@@ -50,6 +50,11 @@ export interface SyncSettings {
   checkin: CheckinSettings
   redeem: RedeemSettings
   epic: EpicSettings
+  /**
+   * 节假日清单：手机 / 平板据此判断「工作日 / 节假日」与兑换时段限制。
+   * 旧版桌面端没有这个字段，读取方按空数组处理。
+   */
+  display?: { holidays: string[] }
 }
 
 export interface SyncMeta {

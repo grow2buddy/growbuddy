@@ -8,6 +8,7 @@ import './styles.css'
 import './styles/polish.css'
 import './styles/confirm.css'
 import './habits.css'
+import './badges.css'
 
 void loadMobileVersion().then((version) => {
   initRum({

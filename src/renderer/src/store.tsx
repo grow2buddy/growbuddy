@@ -117,6 +117,7 @@ import { buildTimer, isTimerEnded, type NewTimerInput } from './lib/timer'
 import { reviewKnowledgeCard } from './lib/studySchedule'
 import { filterFreshInsights } from './lib/insightPolicy'
 import { applyStudyHomeworkOp, applyStudyKnowledgeReviewOp } from '@shared/sync/applyStudyOp'
+import { applyRedemptionOp } from '@shared/sync/applyRedemptionOp'
 import { applyHabitCreateOp, applyHabitRoomOp, applyHabitSignalOp } from '@shared/sync/applyHabitOp'
 import {
   autoExcuseStaleDisputes,
@@ -283,6 +284,30 @@ function applyIncomingOp(
         checkins: linkedCheckinId
           ? data.checkins.filter((item) => item.id !== linkedCheckinId)
           : data.checkins
+      },
+      changed: true,
+      duplicate: false
+    }
+  }
+  if (op.kind === 'redemption.create') {
+    const outcome = applyRedemptionOp(data, op.payload, {
+      today: todayKey(),
+      nowISO: nowISO(),
+      now: new Date()
+    })
+    if (!outcome.ok) throw new Error(outcome.error)
+    if (outcome.duplicate) return { data, changed: false, duplicate: true }
+    const { record, rewards, redemptions, startTimer } = outcome.applied
+    return {
+      data: {
+        ...data,
+        rewards,
+        redemptions,
+        // 屏幕时间兑换立即开始计时：和桌面端「立即开始」走同一条计时器链路，
+        // 计时会随 timers 分区同步回手机 / 平板
+        timers: startTimer
+          ? [...(data.timers ?? []), buildRewardTimer(record, data.settings)]
+          : data.timers
       },
       changed: true,
       duplicate: false
@@ -3805,13 +3830,54 @@ export function AppProvider({ children }: { children: ReactNode }) {
           results.push({
             id: op.id,
             ok: false,
-            error: error instanceof Error ? error.message : '同步失败'
+            error: error instanceof Error ? error.message : '同步失败',
+            // 兑换是业务校验失败（勋章、库存、次数、时段），重试不会变好，让手机端丢弃这条操作
+            fatal: op.kind === 'redemption.create' ? true : undefined
           })
         }
       }
       if (changed) {
         commit(syncAwards(next).data)
         await saveData(dataRef.current ?? next)
+      }
+      // 手机 / 平板完成的兑换：电脑端给出提示，并按设置让小爱播报
+      if (changed) {
+        const redeemed: Redemption[] = []
+        for (const op of ops) {
+          if (op.kind !== 'redemption.create') continue
+          if (!results.some((result) => result.id === op.id && result.ok && !result.duplicate)) {
+            continue
+          }
+          const payload = op.payload as { id?: string }
+          const record = next.redemptions.find((item) => item.id === payload.id)
+          if (record) redeemed.push(record)
+        }
+        if (redeemed.length === 1) {
+          const record = redeemed[0]
+          const childName =
+            next.children.find((child) => child.id === record.childId)?.name ?? '宝贝'
+          setToast(
+            `🎁 ${childName}在手机 / 平板上兑换了「${record.reward}」，花了 ${record.cost} 枚勋章`
+          )
+          window.babyAPI?.miAnnounce({
+            kind: 'redeem',
+            childName,
+            rewardName: record.reward,
+            cost: record.cost
+          })
+        } else if (redeemed.length > 1) {
+          const spent = redeemed.reduce((sum, record) => sum + record.cost, 0)
+          setToast(`🎁 收到 ${redeemed.length} 笔手机兑换，共花了 ${spent} 枚勋章`)
+          for (const record of redeemed) {
+            window.babyAPI?.miAnnounce({
+              kind: 'redeem',
+              childName:
+                next.children.find((child) => child.id === record.childId)?.name ?? '宝贝',
+              rewardName: record.reward,
+              cost: record.cost
+            })
+          }
+        }
       }
       reply(requestId, results)
       // 手机 / 平板完成的作业同步过来后，电脑端自动补一次 AI 点评

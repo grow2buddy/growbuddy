@@ -2,6 +2,8 @@ import type { Checkin, HabitObservation, LedgerEntry, MobileOp } from '../types'
 import type { StudyHomework, StudyRating } from '../study'
 import { HABIT_DEFAULT_SETTINGS, addHabitRoom, childRepairPatch, isClosedHabitStatus } from '../habits'
 import { reviewKnowledgeCard } from '../study-logic'
+import { nowISO, todayKey } from '../date'
+import { applyRedemptionOp } from './applyRedemptionOp'
 import type { SyncParts } from './types'
 
 function defaultParts(): SyncParts {
@@ -18,7 +20,8 @@ function defaultParts(): SyncParts {
         epic: {
           showPinyin: true,
           speakRate: 1
-        }
+        },
+        display: { holidays: [] }
       },
       hasParentPin: false,
       activeChildId: null
@@ -66,6 +69,27 @@ function replayOp(parts: SyncParts, op: MobileOp): SyncParts {
         ...parts.ledger,
         entries: parts.ledger.entries.filter((item) => item.id !== id)
       }
+    }
+  }
+  if (op.kind === 'redemption.create') {
+    const outcome = applyRedemptionOp(
+      {
+        children: parts.meta.children,
+        rewards: parts.meta.rewards,
+        redemptions: parts.redemptions,
+        awards: parts.awards,
+        medalAdjustments: parts.medalAdjustments,
+        timers: parts.timers,
+        settings: parts.meta.settings
+      },
+      op.payload,
+      { today: todayKey(), nowISO: nowISO() }
+    )
+    if (!outcome.ok || outcome.duplicate) return parts
+    return {
+      ...parts,
+      redemptions: outcome.applied.redemptions,
+      meta: { ...parts.meta, rewards: outcome.applied.rewards }
     }
   }
   if (op.kind === 'study.homework.upsert') {

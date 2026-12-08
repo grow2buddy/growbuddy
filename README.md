@@ -118,7 +118,7 @@ Electron 下载较慢时可先设置 `$env:ELECTRON_MIRROR="https://npmmirror.co
 
 首次启动自带示例孩子、打卡记录与勋章规则；家长 PIN 默认 `1234`，进入家长中心后可在「设置」中修改。完整命令、测试、目录结构与 Android 构建见 [开发与构建](docs/development.md)。
 
-> 技术栈：Electron + React + TypeScript，数据保存在本机 SQLite（`growup.db`），可打包 Windows 与 macOS 安装包。手机 / 平板使用独立的轻量应用（打卡、作品、记账、动态），通过局域网直连或自建云端中继和电脑同步。
+> 技术栈：Electron + React + TypeScript，数据保存在本机 SQLite（`growup.db`），可打包 Windows 与 macOS 安装包。手机 / 平板使用独立的轻量应用（打卡、作品、记账、勋章兑换、动态），通过局域网直连或自建云端中继和电脑同步。
 
 ## 文档
 

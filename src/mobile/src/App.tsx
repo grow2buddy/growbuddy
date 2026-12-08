@@ -6,6 +6,7 @@ import HabitsScreen from './screens/HabitsScreen'
 import WorksScreen from './screens/WorksScreen'
 import StudyScreen from './screens/StudyScreen'
 import LedgerScreen from './screens/LedgerScreen'
+import BadgesScreen from './screens/BadgesScreen'
 import FeedScreen from './screens/FeedScreen'
 import SettingsScreen from './screens/SettingsScreen'
 import PairScreen from './screens/PairScreen'
@@ -103,6 +104,7 @@ export default function App() {
           )}
           {tab === 'study' && <StudyScreen />}
           {tab === 'ledger' && <LedgerScreen />}
+          {tab === 'badges' && <BadgesScreen />}
           {tab === 'feed' && <FeedScreen />}
           {tab === 'settings' && <SettingsScreen />}
         </ErrorBoundary>

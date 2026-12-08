@@ -341,7 +341,7 @@ export default function SettingsScreen() {
           <p className="settings-footnote">
             宝贝快长大 · 手机版 v{mobileVersion()}
             <br />
-            勋章、目标、兑换等完整能力请在电脑端使用。
+            目标、养成物、游戏和史诗通关请在电脑端使用。
           </p>
         </div>
       </div>

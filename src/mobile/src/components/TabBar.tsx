@@ -1,6 +1,14 @@
 import type { CSSProperties, ReactNode } from 'react'
 
-export type TabKey = 'home' | 'habits' | 'works' | 'study' | 'ledger' | 'feed' | 'settings'
+export type TabKey =
+  | 'home'
+  | 'habits'
+  | 'works'
+  | 'study'
+  | 'ledger'
+  | 'badges'
+  | 'feed'
+  | 'settings'
 
 interface TabItem {
   key: TabKey
@@ -45,6 +53,11 @@ const TABS: TabItem[] = [
     key: 'ledger',
     label: '记账',
     icon: <Icon path="M5 6.5h13a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17V8A1.5 1.5 0 0 1 5 6.5Zm10 5h4.5M5 6.5 15 4" />
+  },
+  {
+    key: 'badges',
+    label: '勋章',
+    icon: <Icon path="M12 14.2a4.2 4.2 0 1 0 0-8.4 4.2 4.2 0 0 0 0 8.4ZM9.6 13.6 8 21l4-2 4 2-1.6-7.4" />
   },
   {
     key: 'feed',

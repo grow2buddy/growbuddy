@@ -1392,6 +1392,8 @@ export interface MobileOpResult {
   error?: string
   /** 电脑端已存在同 id 记录 */
   duplicate?: boolean
+  /** 业务规则拒绝（如勋章不足、库存已空），重试也不会成功，手机端应丢弃该操作 */
+  fatal?: boolean
 }
 
 export interface MobileOpsRequest {
