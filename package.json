@@ -42,6 +42,8 @@
     "android:tv": "node scripts/build-tv-apk.mjs",
     "fetch:adb": "node scripts/fetch-adb.mjs",
     "release:gitee": "node scripts/gitee-release.mjs",
+    "release:github": "node scripts/github-release.mjs",
+    "release:all": "npm run release:gitee && npm run release:github",
     "server:dev": "npm --prefix server run dev",
     "server:test": "npm --prefix server test",
     "server:loadtest": "npm --prefix server run loadtest",
