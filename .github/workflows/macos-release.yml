@@ -90,7 +90,18 @@ jobs:
 
       - name: 打包 macOS（不签名）
         working-directory: src
-        run: npm run dist:mac
+        # dmg 制作偶发 hdiutil detach 失败（runner 上卷被占用），失败后卸载卷并重试一次
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          for i in 1 2 3; do
+            if npm run dist:mac; then echo "第 $i 次打包成功"; exit 0; fi
+            echo "第 $i 次打包失败，尝试卸载残留卷后重试"
+            hdiutil detach -force "/Volumes/GrowBuddy $VERSION" >/dev/null 2>&1 || true
+            rm -rf release
+            sleep 20
+          done
+          echo "连续 3 次打包失败" >&2
+          exit 1
 
       - name: 列出产物
         run: ls -lh src/release
