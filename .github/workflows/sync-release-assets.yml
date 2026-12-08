@@ -28,6 +28,8 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ secrets.MIRROR_TOKEN || secrets.GITHUB_TOKEN }}
+      # 本工作流不 checkout 仓库，gh 需要显式知道目标仓库
+      GH_REPO: ${{ github.repository }}
       GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
       TAG: ${{ inputs.tag }}
       INCLUDE_RESOURCES: ${{ inputs.include_resources }}
