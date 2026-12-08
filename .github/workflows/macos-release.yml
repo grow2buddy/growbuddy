@@ -143,10 +143,12 @@ jobs:
         run: |
           TAG="${{ inputs.tag }}"
           if [ -z "$TAG" ]; then TAG="v$(node -p "require('./src/package.json').version")"; fi
+          TITLE="宝贝快长大 ${TAG} (macOS)"
           echo "GitHub Release 标签：$TAG"
+          echo "GitHub Release 标题：$TITLE"
           gh release create "$TAG" \
             src/release/*.dmg src/release/*.zip \
             --repo "$GITHUB_REPOSITORY" \
-            --title "宝贝快长大 $TAG（macOS）" \
+            --title "$TITLE" \
             --notes "macOS 安装包：arm64（Apple Silicon）与 x64（Intel）各一份 dmg，另有 zip 免安装版。未签名、未公证，首次打开需右键 →「打开」，或执行 xattr -dr com.apple.quarantine 后再打开。" \
             || gh release upload "$TAG" src/release/*.dmg src/release/*.zip --repo "$GITHUB_REPOSITORY" --clobber
