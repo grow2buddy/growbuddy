@@ -162,7 +162,7 @@
     },
     "mac": {
       "icon": "build/icons/icon-1024.png",
-      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "artifactName": "GrowBuddy-mac-${version}-${arch}.${ext}",
       "category": "public.app-category.education",
       "darkModeSupport": true,
       "extendInfo": {
