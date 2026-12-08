@@ -535,6 +535,43 @@
   background: #e2f8f0;
 }
 
+.mobile-link-card .settings-badge.warn,
+.relay-section .settings-badge.warn {
+  color: #a4481f;
+  background: #ffe7d8;
+}
+
+.cloud-sync-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  line-height: 1.55;
+}
+
+.cloud-sync-alert strong {
+  font-size: 13.5px;
+}
+
+.cloud-sync-alert p {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.cloud-sync-alert.warn {
+  color: #8a5415;
+  background: #fff3df;
+  border-color: #ffd9a3;
+}
+
+.cloud-sync-alert.danger {
+  color: #9f321d;
+  background: #ffe9e3;
+  border-color: #ffc1b3;
+}
+
 .mobile-link-card .hint {
   font-size: 12.5px;
   line-height: 1.6;

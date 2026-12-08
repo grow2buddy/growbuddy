@@ -104,6 +104,10 @@
   color: #a46420;
 }
 
+.settings-alert-row strong {
+  color: #a46420;
+}
+
 .settings-lan-note {
   padding-top: 4px;
   padding-bottom: 15px;

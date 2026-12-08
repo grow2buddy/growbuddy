@@ -142,6 +142,14 @@ export default function SettingsScreen() {
             <span>待同步</span>
             <strong>{state.pending} 条</strong>
           </div>
+          {!state.desktopOnline && (
+            <div className="settings-row settings-alert-row">
+              <span>状态说明</span>
+              <strong className="ellipsis">
+                {state.error || '电脑未连接，记录已保存在手机，电脑上线后会自动同步'}
+              </strong>
+            </div>
+          )}
         </section>
 
         <div className="settings-side">
