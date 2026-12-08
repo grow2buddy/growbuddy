@@ -75,6 +75,11 @@ jobs:
           test -f node_modules/better-sqlite3/prebuilds/darwin-arm64.node
           test -f node_modules/better-sqlite3/prebuilds/darwin-x64.node
 
+      - name: 补装 Electron 运行时
+        working-directory: src
+        # --ignore-scripts 同时也跳过了 electron 包的 postinstall，单测里会用到这个二进制
+        run: node node_modules/electron/install.js
+
       - name: 类型检查与单元测试
         working-directory: src
         run: |
