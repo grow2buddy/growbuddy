@@ -46,7 +46,8 @@ function buildMeta(data: AppData): SyncMeta {
     settings: {
       checkin: data.settings.checkin,
       redeem: data.settings.redeem,
-      epic: data.settings.epic
+      epic: data.settings.epic,
+      display: { holidays: data.settings.display?.holidays ?? [] }
     },
     hasParentPin: Boolean(data.settings.parentPin),
     activeChildId: data.activeChildId

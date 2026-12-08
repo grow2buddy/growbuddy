@@ -3,6 +3,7 @@ import type { Checkin, LedgerEntry, MobileOp, Timer } from '../types'
 import type { StudyHomework } from '../study'
 import { applyParts, emptyParts } from './merge'
 import type { SyncParts } from './types'
+import { nowISO, todayKey } from '../date'
 
 function baseParts(): SyncParts {
   const parts = emptyParts()
@@ -130,6 +131,70 @@ function homeworkRecord(id: string, updatedAt: string): StudyHomework {
     updatedAt
   }
 }
+
+describe('勋章兑换同步', () => {
+  it('重放兑换：本地立即出现记录并按奖励库价格扣减库存', () => {
+    const current = baseParts()
+    current.awards = [
+      {
+        id: 'aw1',
+        childId: 'c1',
+        ruleId: 'r1',
+        date: todayKey(),
+        at: nowISO(),
+        medals: 6
+      }
+    ]
+    current.meta.rewards = [
+      { id: 'r1', name: '一张贴纸', emoji: '✨', type: 'item', cost: 2, stock: 1 }
+    ]
+    const pending: MobileOp[] = [
+      {
+        id: 'op1',
+        kind: 'redemption.create',
+        payload: {
+          id: 'rd1',
+          childId: 'c1',
+          rewardId: 'r1',
+          // 客户端传来的名称和价格不作数，以奖励库为准
+          reward: '乱写的',
+          cost: 0,
+          date: todayKey(),
+          at: nowISO(),
+          type: 'item'
+        }
+      }
+    ]
+    const merged = applyParts(current, {}, pending)
+    expect(merged.redemptions).toHaveLength(1)
+    expect(merged.redemptions[0].reward).toBe('一张贴纸')
+    expect(merged.redemptions[0].cost).toBe(2)
+    expect(merged.meta.rewards[0].stock).toBe(0)
+  })
+
+  it('勋章不够时不重放，避免本地余额被扣成负数', () => {
+    const current = baseParts()
+    current.meta.rewards = [{ id: 'r1', name: '一张贴纸', emoji: '✨', type: 'item', cost: 9 }]
+    const pending: MobileOp[] = [
+      {
+        id: 'op1',
+        kind: 'redemption.create',
+        payload: {
+          id: 'rd1',
+          childId: 'c1',
+          rewardId: 'r1',
+          reward: '一张贴纸',
+          cost: 9,
+          date: todayKey(),
+          at: nowISO(),
+          type: 'item'
+        }
+      }
+    ]
+    const merged = applyParts(current, {}, pending)
+    expect(merged.redemptions).toHaveLength(0)
+  })
+})
 
 describe('study 分区同步', () => {
   it('study 分区整体替换，未提供时保留本地学习数据', () => {

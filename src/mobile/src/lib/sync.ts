@@ -1,9 +1,10 @@
-import type { Checkin, HabitWeight, LedgerDirection, LedgerEntry, WorkImage } from '@shared/types'
+import type { Checkin, HabitWeight, LedgerDirection, LedgerEntry, Redemption, WorkImage } from '@shared/types'
 import type { StudyHomework, StudyRating } from '@shared/study'
 import type { SyncManifest, SyncOp, SyncPartName, SyncParts } from '@shared/sync/types'
 import { SYNC_PART_NAMES } from '@shared/sync/types'
 import { applyParts, emptyParts } from '@shared/sync/merge'
 import { HABIT_DEFAULT_SETTINGS, HABIT_LIMITS, buildHabitObservation } from '@shared/habits'
+import { redemptionBlockReason } from '@shared/sync/applyRedemptionOp'
 import {
   createCloudTransport,
   createLanTransport,
@@ -423,7 +424,11 @@ export class SyncEngine {
     await saveQueue(this.queue)
     const results = await transport.ops(batch)
     const okIds = new Set(results.filter((result) => result.ok).map((result) => result.id))
-    const failed = results.find((result) => !result.ok)
+    // 电脑端明确判定不会成功的操作（如兑换时勋章不足）直接丢弃，避免一直重试并让本地一直显示乐观结果
+    const fatalIds = new Set(
+      results.filter((result) => !result.ok && result.fatal).map((result) => result.id)
+    )
+    const failed = results.find((result) => !result.ok && !result.fatal)
 
     for (const op of batch) {
       if (!okIds.has(op.id)) continue
@@ -431,17 +436,39 @@ export class SyncEngine {
       for (const local of locals) await deleteLocalImage(local)
     }
 
-    this.queue = this.queue.filter((op) => !okIds.has(op.id))
+    this.queue = this.queue.filter((op) => !okIds.has(op.id) && !fatalIds.has(op.id))
+    if (fatalIds.size) {
+      // 丢弃被拒操作后必须整份重拉：服务端分区没变化时原本会返回 304，
+      // 本地会一直保留乐观扣减的余额和记录。
+      this.cache.etags = {}
+    }
     if (!okIds.size) {
+      if (fatalIds.size) {
+        const rejected = results.find((result) => fatalIds.has(result.id))
+        await saveQueue(this.queue)
+        // 连同清空的 etag 一起落盘：即使接下来的重拉失败，重启后也会走整份拉取纠正乐观结果
+        await savePartCache(this.cache)
+        this.setState({
+          pending: this.queue.length,
+          error: rejected?.error ?? '这次操作没有通过电脑端校验'
+        })
+        // 返回 true 让调用方重新拉取分区，把本地的乐观结果显示回电脑端的真实数据
+        return true
+      }
       // 全部失败：保留队列并给出原因
       this.setState({ error: failed?.error ?? '同步暂时失败，稍后会再试' })
       return false
     }
     await saveQueue(this.queue)
     await savePartCache(this.cache)
+    const rejectedFatal = results.find((result) => !result.ok && result.fatal)
     this.setState({
       pending: this.queue.length,
-      error: failed ? failed.error ?? '部分记录未同步' : null
+      error: failed
+        ? failed.error ?? '部分记录未同步'
+        : rejectedFatal
+          ? rejectedFatal.error ?? '有操作没有通过电脑端校验'
+          : null
     })
     return true
   }
@@ -682,6 +709,51 @@ export class SyncEngine {
 
   async deleteLedger(id: string): Promise<void> {
     await this.enqueue({ id: uid('op'), kind: 'ledger.delete', payload: { id } })
+  }
+
+  /**
+   * 用勋章兑换奖励：先按电脑端同一套规则预检（余额、库存、可兑月份 / 日期、次数上限、计时冲突），
+   * 通过后进入待同步队列，由电脑端做最终裁决并落库。
+   * 屏幕时间兑换会在电脑端自动开始计时，计时随同步回到本机。
+   */
+  async redeemReward(input: {
+    rewardId: string
+    note?: string
+  }): Promise<{ ok: boolean; error?: string }> {
+    const parts = this.cache.parts
+    const childId = this.state.activeChildId
+    if (!parts || !childId) return { ok: false, error: '请先选择孩子' }
+    const reward = parts.meta.rewards.find((item) => item.id === input.rewardId)
+    if (!reward) return { ok: false, error: '奖励已经不在货架上啦' }
+    const reason = redemptionBlockReason(
+      {
+        children: parts.meta.children,
+        rewards: parts.meta.rewards,
+        redemptions: parts.redemptions,
+        awards: parts.awards,
+        medalAdjustments: parts.medalAdjustments,
+        timers: parts.timers,
+        settings: parts.meta.settings
+      },
+      reward,
+      childId,
+      todayKey()
+    )
+    if (reason) return { ok: false, error: reason }
+
+    const record: Redemption = {
+      id: uid('redeem'),
+      childId,
+      reward: reward.name,
+      cost: Math.round(Number(reward.cost) || 0),
+      note: input.note?.trim() ? input.note.trim().slice(0, 40) : undefined,
+      date: todayKey(),
+      at: nowISO(),
+      rewardId: reward.id,
+      type: reward.type
+    }
+    await this.enqueue({ id: uid('op'), kind: 'redemption.create', payload: record })
+    return { ok: true }
   }
 
   async saveStudyHomework(record: StudyHomework): Promise<boolean> {
