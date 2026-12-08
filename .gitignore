@@ -69,3 +69,6 @@ tools/
 .screenshots/
 e2e/report/
 videos/
+
+# 硬件实验区（hardware/）
+hardware/
