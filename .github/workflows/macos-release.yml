@@ -63,7 +63,17 @@ jobs:
 
       - name: 安装依赖
         working-directory: src
-        run: npm ci
+        # better-sqlite3 v13 自带各平台预编译 N-API 产物（prebuilds/darwin-*.node），
+        # 但包内带 binding.gyp 会让 npm 自动跑 node-gyp 重建，runner 上的 Python 3.15
+        # 已移除 distutils 导致编译失败，这里跳过脚本直接用预编译产物。
+        run: npm ci --ignore-scripts
+
+      - name: 校验原生模块预编译产物
+        working-directory: src
+        run: |
+          ls -1 node_modules/better-sqlite3/prebuilds
+          test -f node_modules/better-sqlite3/prebuilds/darwin-arm64.node
+          test -f node_modules/better-sqlite3/prebuilds/darwin-x64.node
 
       - name: 类型检查与单元测试
         working-directory: src
