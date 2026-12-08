@@ -1,0 +1,66 @@
+name: macOS Release
+
+# 在 GitHub 的 macOS runner 上打 macOS 包（arm64 + x64 dmg/zip），
+# 打完直接回传 Gitee 发行版，避免本地 Windows 无法产出 dmg 的问题。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '发行版标签，例如 v1.15.8；留空则按 package.json 版本自动拼 v<version>'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: macos-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 60
+    env:
+      GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 准备 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 类型检查与单元测试
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: 打包 macOS（不签名）
+        run: npm run dist:mac
+
+      - name: 列出产物
+        run: ls -lh release
+
+      - name: 上传流水线产物（可手动下载）
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          if-no-files-found: error
+          path: |
+            release/*.dmg
+            release/*.zip
+
+      - name: 回传 Gitee 发行版
+        if: ${{ env.GITEE_TOKEN != '' }}
+        run: |
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ]; then TAG="v$(node -p "require('./package.json').version")"; fi
+          echo "目标标签：$TAG"
+          npm run release:gitee -- --tag "$TAG" --force
