@@ -3,6 +3,7 @@ name: Mirror from Gitee
 # 把 Gitee 仓库（xl_wenqiang/growbuddy）全量镜像到本 GitHub 仓库。
 # 由 runner 侧完成 457MB 的传输，本地网络不需要推任何大包。
 # 触发：每天北京时间 00:00 自动同步一次，或 Actions 页面手动 Run workflow。
+# 推送凭证优先用 MIRROR_TOKEN（PAT，可推工作流文件），缺失时回退 GITHUB_TOKEN。
 on:
   schedule:
     - cron: '0 16 * * *'
