@@ -8,9 +8,29 @@ import type { UploadedMedia } from '../sync/media'
 
 const logger = log.scope('cloudsync')
 
-const WebSocketImpl = (globalThis as unknown as {
-  WebSocket?: new (url: string, options?: unknown) => any
-}).WebSocket
+type NodeWebSocketConstructor = new (
+  url: string,
+  options?: { headers?: Record<string, string> }
+) => {
+  readyState: number
+  onopen: (() => void) | null
+  onmessage: ((event: { data: unknown }) => void) | null
+  onclose: ((event?: { code?: number; reason?: string }) => void) | null
+  onerror: ((event?: { message?: string; error?: unknown }) => void) | null
+  send: (data: string | Buffer) => void
+  close: () => void
+}
+
+function resolveWebSocketConstructor(): NodeWebSocketConstructor | null {
+  try {
+    // Electron / Node 主进程固定使用独立 ws 实现；浏览器 WebSocket 构造器在主进程里不一定支持自定义握手头。
+    return require('ws').WebSocket as NodeWebSocketConstructor
+  } catch {
+    return null
+  }
+}
+
+const WebSocketImpl = resolveWebSocketConstructor()
 
 type ConnStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
 
@@ -52,10 +72,12 @@ export class CloudTunnel {
 
   start(): void {
     if (!WebSocketImpl) {
+      logger.error('当前环境不支持 WebSocket，云端隧道无法启动')
       this.options.onStatus('error', '当前环境不支持 WebSocket')
       return
     }
     this.stopped = false
+    logger.info('云端隧道开始启动', { serverUrl: this.options.serverUrl, deviceId: this.options.deviceId })
     this.connect()
   }
 
@@ -81,6 +103,7 @@ export class CloudTunnel {
       platform: this.options.platform
     })
     const url = `${this.options.serverUrl.replace(/^http/i, 'ws')}/v1/desktop/ws?${params.toString()}`
+    logger.info('正在连接云端中继', { url, platform: this.options.platform, appVersion: this.options.appVersion })
     try {
       const socket = new WebSocketImpl!(url, {
         headers: { Authorization: `Bearer ${this.options.token}` }
@@ -89,26 +112,35 @@ export class CloudTunnel {
       socket.onopen = () => {
         this.connecting = false
         this.backoff = 1000
+        logger.info('云端中继连接成功')
         this.options.onStatus('connected')
       }
       socket.onmessage = (event: { data: unknown }) => {
         void this.handleMessage(event.data)
       }
-      socket.onclose = () => {
+      socket.onclose = (event?: { code?: number; reason?: string }) => {
         this.connecting = false
         this.socket = null
-        if (this.stopped) return
+        if (this.stopped) {
+          logger.info('云端隧道已主动停止')
+          return
+        }
+        logger.warn('云端中继连接关闭', { code: event?.code, reason: event?.reason })
         this.options.onStatus('disconnected')
         this.scheduleReconnect()
       }
-      socket.onerror = () => {
+      socket.onerror = (event?: { message?: string; error?: unknown }) => {
         this.connecting = false
         if (this.stopped) return
-        this.options.onStatus('error', '云端连接失败')
+        const message = event?.message || (event?.error instanceof Error ? event.error.message : '') || '云端连接失败'
+        logger.error('云端中继连接错误', event?.error ?? new Error(message))
+        this.options.onStatus('error', message)
       }
     } catch (error) {
       this.connecting = false
-      this.options.onStatus('error', error instanceof Error ? error.message : '云端连接失败')
+      const message = error instanceof Error ? error.message : '云端连接失败'
+      logger.error('创建云端 WebSocket 失败', error)
+      this.options.onStatus('error', message)
       this.scheduleReconnect()
     }
   }
@@ -119,6 +151,7 @@ export class CloudTunnel {
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null
       this.backoff = Math.min(this.backoff * 2, 30_000)
+      logger.info('准备重连云端中继', { retryInMs: this.backoff })
       this.connect()
     }, this.backoff)
   }

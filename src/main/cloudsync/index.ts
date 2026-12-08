@@ -108,8 +108,18 @@ export class CloudSync {
     await this.lanAuth.load()
     await this.lan.setEnabled(this.config.enabled && this.config.lanEnabled)
     if (this.config.enabled && this.config.deviceToken) {
+      logger.info('初始化云端同步', {
+        serverUrl: this.config.serverUrl,
+        familyId: this.config.familyId,
+        deviceId: this.config.deviceId,
+        deviceName: this.config.deviceName
+      })
       this.startTunnel()
     } else {
+      logger.warn('云端同步未启动', {
+        enabled: this.config.enabled,
+        hasToken: Boolean(this.config.deviceToken)
+      })
       this.status = this.config.enabled ? 'disconnected' : 'disabled'
     }
     this.registerIpc()
