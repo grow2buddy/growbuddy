@@ -1,10 +1,10 @@
 name: macOS Release
 
 # 在 GitHub 的 macOS runner 上打 macOS 包（arm64 + x64 的 dmg/zip），
-# 打完直连回传 Gitee 发行版，解决本地 Windows 无法产出 dmg 的问题。
+# 打完发布到 GitHub Release，解决本地 Windows 无法产出 dmg 的问题。
 #
-# 说明：GitHub 侧仓库只放这一个工作流（thin repo），源码统一从 Gitee 拉，
-# 这样每次同步只需要推几百字节，不必把 450MB 的仓库历史搬过去。
+# 源码来源：镜像仓库自带源码（由 Mirror from Gitee 工作流同步）；
+# 若当前 ref 上还没有源码（镜像尚未首次同步），自动回退为从 Gitee 浅克隆。
 on:
   workflow_dispatch:
     inputs:
@@ -13,12 +13,9 @@ on:
         required: false
         default: 'main'
       tag:
-        description: '回传的发行版标签，留空则按 package.json 版本自动拼 v<version>'
+        description: '发行版标签，留空则按 package.json 版本自动拼 v<version>'
         required: false
         default: ''
-  push:
-    tags:
-      - 'v*'
 
 concurrency:
   group: macos-release-${{ github.ref }}
@@ -43,10 +40,24 @@ jobs:
           echo "ref=$REF" >> "$GITHUB_OUTPUT"
           echo "本次打包 ref：$REF"
 
-      - name: 从 Gitee 克隆源码
+      - name: 检出镜像仓库源码
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: ${{ steps.target.outputs.ref }}
+          path: src
+          fetch-depth: 1
+
+      - name: 源码缺失时回退到 Gitee
         env:
           REF: ${{ steps.target.outputs.ref }}
         run: |
+          if [ -f src/package.json ]; then
+            echo "使用镜像仓库自带源码"
+            exit 0
+          fi
+          echo "镜像仓库暂无源码，改为从 Gitee 克隆"
+          rm -rf src
           if [ -n "$GITEE_TOKEN" ]; then
             URL="https://oauth2:${GITEE_TOKEN}@gitee.com/xl_wenqiang/growbuddy.git"
           else
@@ -90,7 +101,7 @@ jobs:
 
       - name: 打包 macOS（不签名）
         working-directory: src
-        # dmg 制作偶发 hdiutil detach 失败（runner 上卷被占用），失败后卸载卷并重试一次
+        # dmg 制作偶发 hdiutil detach 失败（runner 上卷被占用），失败后卸载卷并重试
         run: |
           VERSION=$(node -p "require('./package.json').version")
           for i in 1 2 3; do
