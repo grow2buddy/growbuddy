@@ -28,6 +28,8 @@ jobs:
   build:
     runs-on: macos-latest
     timeout-minutes: 60
+    permissions:
+      contents: write
     env:
       GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -105,8 +107,24 @@ jobs:
       - name: 回传 Gitee 发行版
         if: ${{ env.GITEE_TOKEN != '' }}
         working-directory: src
+        # Gitee 单个附件上限 100MB，macOS 的 dmg/zip 都在 115MB 以上，必然被拒；
+        # 这里只补传清单类小文件，真正的 dmg 走下面的 GitHub Release。
         run: |
           TAG="${{ inputs.tag }}"
           if [ -z "$TAG" ]; then TAG="v$(node -p "require('./package.json').version")"; fi
           echo "目标标签：$TAG"
-          npm run release:gitee -- --tag "$TAG" --force
+          npm run release:gitee -- --tag "$TAG" --force || echo "Gitee 回传跳过（附件超限或配额不足）"
+
+      - name: 发布到 GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ]; then TAG="v$(node -p "require('./src/package.json').version")"; fi
+          echo "GitHub Release 标签：$TAG"
+          gh release create "$TAG" \
+            src/release/*.dmg src/release/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "宝贝快长大 $TAG（macOS）" \
+            --notes "macOS 安装包：arm64（Apple Silicon）与 x64（Intel）各一份 dmg，另有 zip 免安装版。未签名、未公证，首次打开需右键 →「打开」，或执行 xattr -dr com.apple.quarantine 后再打开。" \
+            || gh release upload "$TAG" src/release/*.dmg src/release/*.zip --repo "$GITHUB_REPOSITORY" --clobber
