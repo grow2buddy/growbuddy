@@ -37,24 +37,28 @@ jobs:
         run: |
           set -euo pipefail
           API="https://gitee.com/api/v5/repos/xl_wenqiang/growbuddy"
-          curl -sfL "$API/releases/tags/$TAG?access_token=$GITEE_TOKEN" -o release.json
-          RID=$(node -p "require('./release.json').id")
-          curl -sfL "$API/releases/$RID/attach_files?access_token=$GITEE_TOKEN" -o files.json
+          # 公开仓库匿名即可读取；GITEE_TOKEN 未配置时照样能用（有令牌则带上，避免限流）
+          QS=""
+          if [ -n "${GITEE_TOKEN:-}" ]; then QS="?access_token=$GITEE_TOKEN"; fi
+          curl -sfL "$API/releases/tags/$TAG$QS" -o release.json
           cat > plan.mjs <<'EOF'
           import fs from 'node:fs'
-          const files = JSON.parse(fs.readFileSync('files.json', 'utf8'))
+          const release = JSON.parse(fs.readFileSync('release.json', 'utf8'))
           const includeResources = process.env.INCLUDE_RESOURCES === 'true'
-          // 安装包类：版本发行版里的 Windows 安装包、APK、校验清单
+          // 排除 Gitee 自动附带的源码压缩包
+          const isSourceArchive = (n) => /\.(zip|tar\.gz)$/i.test(n) && /^v?[0-9].*\.(zip|tar\.gz)$/i.test(n)
           const isVersion = (n) => /Setup.*\.exe$/i.test(n) || /\.apk$/i.test(n) || n === 'artifacts.json'
-          // 公共资源：跨版本复用的组件与素材
           const isResource = (n) => /^(adb-|go2rtc-|ffmpeg-|pets-models\.zip|poetry-)/.test(n)
           // GitHub 附件名统一 ASCII，避免中文文件名在下载链接里被编码
           const asciiName = (n) => n.replace(/^.*Setup\s*([0-9][0-9.]*)\.exe$/i, 'GrowBuddy-Setup-$1.exe')
-          const picked = files.filter((f) => isVersion(f.name) || (includeResources && isResource(f.name)))
-          const lines = picked.map((f) => [asciiName(f.name), f.name, f.browser_download_url].join('\t'))
+          const assets = Array.isArray(release.assets) ? release.assets : []
+          const picked = assets.filter(
+            (a) => !isSourceArchive(a.name) && (isVersion(a.name) || (includeResources && isResource(a.name)))
+          )
+          const lines = picked.map((a) => [asciiName(a.name), a.name, a.browser_download_url].join('\t'))
           fs.writeFileSync('download.tsv', lines.join('\n') + '\n')
           console.log(`待同步 ${picked.length} 个附件（公共资源 ${includeResources ? '含' : '不含'}）`)
-          for (const f of picked) console.log(`  - ${f.name}  ${(f.size / 1024 / 1024).toFixed(1)} MB`)
+          for (const a of picked) console.log(`  - ${a.name}`)
           EOF
           node plan.mjs
           test -s download.tsv
