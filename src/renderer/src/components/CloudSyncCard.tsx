@@ -62,12 +62,13 @@ export default function CloudSyncCard({ onOpenRelay }: { onOpenRelay?: () => voi
   const remain = codeExpires > now ? Math.max(0, Math.ceil((codeExpires - now) / 1000)) : 0
   const percent = Math.min(100, Math.round((remain / 300) * 100))
   const badgeOk = state.status === 'connected' || state.lanRunning
+  const badgeTone = state.status === 'error' || (!state.lanRunning && state.status === 'disconnected') ? 'warn' : badgeOk ? 'ok' : ''
 
   return (
     <div className="settings-card mobile-link-card">
       <div className="settings-card-head">
         <h4>手机与平板</h4>
-        <span className={`settings-badge ${badgeOk ? 'ok' : ''}`}>
+        <span className={`settings-badge ${badgeTone}`}>
           {state.lanRunning ? '局域网直连中' : STATUS_TEXT[state.status]}
         </span>
       </div>

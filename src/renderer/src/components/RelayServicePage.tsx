@@ -50,6 +50,7 @@ export default function RelayServicePage() {
   const badgeOk = Boolean(
     state && (state.status === 'connected' || state.lanRunning)
   )
+  const badgeTone = state && (state.status === 'error' || (!state.lanRunning && state.status === 'disconnected')) ? 'warn' : badgeOk ? 'ok' : ''
 
   const submitAuth = async () => {
     if (!serverUrl.trim() || !email.trim() || password.length < 8) return
@@ -125,7 +126,7 @@ export default function RelayServicePage() {
         <div className="settings-card">
           <div className="settings-card-head">
             <h4>家庭账号</h4>
-            <span className={`settings-badge ${badgeOk ? 'ok' : ''}`}>
+            <span className={`settings-badge ${badgeTone}`}>
               {state.lanRunning ? '局域网直连中' : STATUS_TEXT[state.status]}
             </span>
           </div>
