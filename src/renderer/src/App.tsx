@@ -24,6 +24,10 @@ import { visibleTimers, isTimerEnded } from './lib/timer'
 import { onAndroidBack } from './lib/native'
 import { useAssistantEngine } from './lib/assistant/useAssistantEngine'
 import { Icon, type IconName } from './components/Icon'
+import { PixelIcon, hasPixelIcon } from './components/PixelIcon'
+import { ThemeProvider, useTheme } from './theme/ThemeProvider'
+import { effectiveThemeId } from '@shared/fragments'
+import type { TermKey } from '@shared/theme'
 
 type Tab = 'home' | 'timers' | 'goals' | 'epics' | 'study' | 'ledger' | 'works' | 'badges' | 'pets' | 'rewards'
 
@@ -32,17 +36,17 @@ const BOOT_BOARD_GRACE_MS = 3 * 60 * 1000
 /** 开机静默自启（--hidden）再额外延长一点缓冲，避免一开机就弹看板 */
 const HIDDEN_LAUNCH_GRACE_MS = 2 * 60 * 1000
 
-const TABS: { key: Tab; label: string; icon: IconName }[] = [
-  { key: 'home', label: '打卡', icon: 'home' },
+const TABS: { key: Tab; label: string; icon: IconName; term?: TermKey }[] = [
+  { key: 'home', label: '打卡', icon: 'home', term: 'checkin' },
   { key: 'study', label: '学习', icon: 'book' },
   { key: 'timers', label: '计时', icon: 'timer' },
-  { key: 'goals', label: '目标', icon: 'target' },
+  { key: 'goals', label: '目标', icon: 'target', term: 'quest' },
   { key: 'epics', label: '史诗', icon: 'map' },
-  { key: 'ledger', label: '记账', icon: 'wallet' },
+  { key: 'ledger', label: '记账', icon: 'wallet', term: 'pocketMoney' },
   { key: 'works', label: '作品', icon: 'image' },
-  { key: 'badges', label: '勋章', icon: 'medal' },
-  { key: 'pets', label: '养成', icon: 'paw' },
-  { key: 'rewards', label: '商店', icon: 'cart' }
+  { key: 'badges', label: '勋章', icon: 'medal', term: 'medal' },
+  { key: 'pets', label: '养成', icon: 'paw', term: 'pet' },
+  { key: 'rewards', label: '商店', icon: 'cart', term: 'shop' }
 ]
 
 export default function App() {
@@ -56,6 +60,8 @@ export default function App() {
   const holdTimer = useRef<number | null>(null)
   const [displayMode, setDisplayMode] = useState(false)
   const [snoozeUntil, setSnoozeUntil] = useState(0)
+  // 主题试穿到期需要一个时间基准，30 秒足够精确到分钟级
+  const [nowTick, setNowTick] = useState(() => Date.now())
   const lastActivity = useRef(Date.now())
   const parentActiveAt = useRef(Date.now())
   const [bootGuardUntil, setBootGuardUntil] = useState(() => Date.now() + BOOT_BOARD_GRACE_MS)
@@ -92,6 +98,11 @@ export default function App() {
   }, [])
 
   useAssistantEngine({ onOpenAssistant: openAssistant })
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowTick(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     const api = window.babyAPI
@@ -298,6 +309,11 @@ export default function App() {
     )
   }
 
+  // 当前孩子的碎片状态决定用哪套主题；试穿到期由定时器驱动回退
+  const fragmentState = (data.fragmentStates ?? []).find((item) => item?.childId === activeChild?.id)
+  const activeThemeId = fragmentState ? effectiveThemeId(fragmentState, nowTick) : 'default'
+  const termMode: 'theme' | 'plain' = fragmentState?.termMode === 'plain' ? 'plain' : 'theme'
+
   if (!activeChild) {
     return (
       <div className="app-shell">
@@ -318,6 +334,7 @@ export default function App() {
 
   return (
     <div className={`app-shell ${tab === 'home' ? 'home-mode' : ''}`}>
+      <ThemeProvider themeId={activeThemeId} enabled={!parentOpen} termMode={termMode}>
       <div className="bg-deco" aria-hidden="true">
         <span className="blob blob-a" />
         <span className="blob blob-b" />
@@ -387,23 +404,7 @@ export default function App() {
         {tab === 'rewards' && <RewardsPage />}
       </main>
 
-      <nav className="tabbar" aria-label="主导航">
-        {TABS.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            data-testid={`tab-${item.key}`}
-            className={`tab-item ${tab === item.key ? 'active' : ''}`}
-            onClick={() => setTab(item.key)}
-            aria-current={tab === item.key}
-          >
-            <span className="tab-icon" aria-hidden="true">
-              <Icon name={item.icon} size={19} />
-            </span>
-            <span className="tab-label">{item.label}</span>
-          </button>
-        ))}
-      </nav>
+      <TabBar tab={tab} onPick={setTab} />
 
       <TimerDock />
       <RecorderDock />
@@ -436,6 +437,40 @@ export default function App() {
           }}
         />
       )}
+      </ThemeProvider>
     </div>
+  )
+}
+
+/**
+ * 底部导航：单独抽出来，是为了能在 ThemeProvider 内部取到主题术语。
+ * 主题换了词（打卡→采集）后，导航会跟着变，家长端在 ParentPanel 里看不到这些词。
+ */
+function TabBar({ tab, onPick }: { tab: Tab; onPick: (tab: Tab) => void }) {
+  const { t, theme } = useTheme()
+  // 方块大陆换成手绘像素图标；其它主题仍用细线矢量图标
+  const pixel = theme.id === 'block-world'
+  return (
+    <nav className="tabbar" aria-label="主导航">
+      {TABS.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          data-testid={`tab-${item.key}`}
+          className={`tab-item ${tab === item.key ? 'active' : ''}`}
+          onClick={() => onPick(item.key)}
+          aria-current={tab === item.key}
+        >
+          <span className="tab-icon" aria-hidden="true">
+            {pixel && hasPixelIcon(item.icon) ? (
+              <PixelIcon name={item.icon} size={24} />
+            ) : (
+              <Icon name={item.icon} size={19} />
+            )}
+          </span>
+          <span className="tab-label">{item.term ? t(item.term) : item.label}</span>
+        </button>
+      ))}
+    </nav>
   )
 }

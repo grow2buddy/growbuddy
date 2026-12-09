@@ -124,6 +124,8 @@ import HabitsPage from './HabitsPage'
 import RelayServicePage from './RelayServicePage'
 import MedalFinancePanel from './MedalFinancePanel'
 import { Icon, type IconName } from './Icon'
+import { PixelIcon } from './PixelIcon'
+import { ACTIVITY_ICON_OPTIONS } from './ActivityIcon'
 
 type PanelTab =
   | 'assistant'
@@ -6065,6 +6067,30 @@ export default function ParentPanel({
                     onClick={() => setActivityDraft({ ...activityDraft, emoji: item })}
                   >
                     {item}
+                  </button>
+                ))}
+              </div>
+              {/* 方块大陆主题下孩子端会用这组像素图标；不选就继续用上面的 emoji */}
+              <p className="icon-picker-hint">
+                方块大陆主题下的像素图标（可选，不选则用上面的表情）
+              </p>
+              <div className="emoji-row pixel-icon-row">
+                {ACTIVITY_ICON_OPTIONS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={item.label}
+                    aria-label={item.label}
+                    aria-pressed={activityDraft.icon === item.id}
+                    className={`emoji-chip pixel-chip ${activityDraft.icon === item.id ? 'active' : ''}`}
+                    onClick={() =>
+                      setActivityDraft({
+                        ...activityDraft,
+                        icon: activityDraft.icon === item.id ? undefined : item.id
+                      })
+                    }
+                  >
+                    <PixelIcon name={item.id} size={24} />
                   </button>
                 ))}
               </div>

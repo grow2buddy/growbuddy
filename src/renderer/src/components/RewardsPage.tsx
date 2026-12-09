@@ -27,6 +27,7 @@ import Modal from './Modal'
 import PinGate from './PinGate'
 import GamePlayModal from './game/GamePlayModal'
 import ShopRecordsPage from './ShopRecordsPage'
+import FragmentShopPage from './FragmentShopPage'
 import { COMPANION_SPECIES } from '../lib/pets/catalog'
 
 export default function RewardsPage() {
@@ -50,7 +51,7 @@ export default function RewardsPage() {
   const [date, setDate] = useState(todayKey())
   const [rewardId, setRewardId] = useState<string | undefined>(undefined)
   const [activeCat, setActiveCat] = useState<'all' | RewardCategory>('all')
-  const [view, setView] = useState<'shop' | 'records'>('shop')
+  const [view, setView] = useState<'shop' | 'records' | 'fragments'>('shop')
   const [query, setQuery] = useState('')
   const [stockFilter, setStockFilter] = useState<'all' | 'ready' | 'short' | 'blocked'>('all')
   const [sortBy, setSortBy] = useState<'default' | 'price-asc' | 'price-desc'>('default')
@@ -362,7 +363,9 @@ export default function RewardsPage() {
 
   return (
     <div className="rewards shop">
-      {view === 'records' ? (
+      {view === 'fragments' ? (
+        <FragmentShopPage onBack={() => setView('shop')} />
+      ) : view === 'records' ? (
         <ShopRecordsPage
           childName={activeChild.name}
           history={history}
@@ -398,6 +401,14 @@ export default function RewardsPage() {
             <span>枚可用</span>
           </div>
           <div className="shop-header-actions">
+            <button
+              type="button"
+              className="btn shop-records-btn"
+              data-testid="shop-theme-world"
+              onClick={() => setView('fragments')}
+            >
+              🧩 主题世界
+            </button>
             <button
               type="button"
               className="btn shop-records-btn"

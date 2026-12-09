@@ -128,7 +128,7 @@ describe('normalizeData - 记账本', () => {
     expect(expense?.ledgerTrigger).toBe('expense')
     expect(normalized.rules.some((rule) => rule.type === 'ledgerCount')).toBe(true)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerStreak')).toBe(true)
-    expect(normalized.schemaVersion).toBe(26)
+    expect(normalized.schemaVersion).toBe(27)
     expect(normalized.ledger).toEqual([])
   })
 
@@ -539,7 +539,7 @@ describe('normalizeData - v25 智能硬件', () => {
     const legacySettings = { ...DEFAULT_SETTINGS } as Partial<AppData['settings']>
     delete legacySettings.hardware
     const normalized = normalizeData(baseData({ settings: legacySettings as AppData['settings'] }))
-    expect(normalized.schemaVersion).toBe(26)
+    expect(normalized.schemaVersion).toBe(27)
     expect(normalized.settings.hardware?.bridgeEnabled).toBe(false)
     expect(normalized.settings.hardware?.port).toBe(8787)
     expect(normalized.settings.hardware?.ai.dailyLimit).toBe(20)

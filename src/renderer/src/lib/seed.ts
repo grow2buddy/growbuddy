@@ -17,12 +17,12 @@ export { DEFAULT_HARDWARE_SETTINGS }
 import { addDays, todayKey, uid } from './date'
 
 export const DEFAULT_ACTIVITIES: Activity[] = [
-  { id: 'act_read', name: '亲子阅读', emoji: '📚', category: 'reading', type: 'behavior', weeklyGoal: 5 },
-  { id: 'act_sport', name: '户外运动', emoji: '⚽', category: 'sport', type: 'behavior', weeklyGoal: 4 },
-  { id: 'act_habit', name: '睡前刷牙', emoji: '🪥', category: 'habit', type: 'behavior', weeklyGoal: 7 },
-  { id: 'act_chores', name: '整理房间', emoji: '🧹', category: 'chores', type: 'behavior', weeklyGoal: 3 },
-  { id: 'act_talent', name: '练习才艺', emoji: '🎨', category: 'talent', type: 'behavior', weeklyGoal: 4 },
-  { id: 'act_homework', name: '写作业', emoji: '✍️', category: 'habit', type: 'behavior', weeklyGoal: 5 },
+  { id: 'act_read', name: '亲子阅读', emoji: '📚', icon: 'book', category: 'reading', type: 'behavior', weeklyGoal: 5 },
+  { id: 'act_sport', name: '户外运动', emoji: '⚽', icon: 'ball', category: 'sport', type: 'behavior', weeklyGoal: 4 },
+  { id: 'act_habit', name: '睡前刷牙', emoji: '🪥', icon: 'brush', category: 'habit', type: 'behavior', weeklyGoal: 7 },
+  { id: 'act_chores', name: '整理房间', emoji: '🧹', icon: 'broom', category: 'chores', type: 'behavior', weeklyGoal: 3 },
+  { id: 'act_talent', name: '练习才艺', emoji: '🎨', icon: 'palette', category: 'talent', type: 'behavior', weeklyGoal: 4 },
+  { id: 'act_homework', name: '写作业', emoji: '✍️', icon: 'pencil', category: 'habit', type: 'behavior', weeklyGoal: 5 },
   {
     id: 'act_ledger_income',
     name: '记一笔收入',

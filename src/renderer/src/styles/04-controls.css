@@ -208,6 +208,31 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap; /* 表情行与像素图标行各占一整行 */
+}
+
+.form-field .icon-picker .pixel-icon-row,
+.form-field .icon-picker .icon-picker-hint {
+  flex-basis: 100%;
+}
+
+.icon-picker-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #9a8f7d;
+}
+
+/* 像素图标按钮：和表情按钮同尺寸，图标按 12 格整数倍渲染才不糊 */
+.emoji-chip.pixel-chip {
+  padding: 0;
+  background: #fffdf6;
+}
+
+.emoji-chip.pixel-chip svg {
+  width: 24px;
+  height: 24px;
+  shape-rendering: crispEdges;
 }
 
 .form-field .icon-preview {

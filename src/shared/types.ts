@@ -1,4 +1,5 @@
 import type { ChildStage, EpicEnrollment, EpicSettings, EpicStageRecord } from './epic'
+import type { FragmentState } from './fragments/types'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from './study'
 import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from './sync/types'
 import type { MobileOpKind } from './sync/opKinds'
@@ -89,6 +90,11 @@ export interface Activity {
   id: string
   name: string
   emoji: string
+  /**
+   * 方块大陆主题下的像素图标 id（见 PixelIcon 的画稿表）。
+   * 缺省时仍用 emoji——emoji 是跨主题的兜底，不删。
+   */
+  icon?: string
   category: Category
   /** 缺省或 behavior 视为行为型；work 为作品型 */
   type: ActivityType
@@ -1366,6 +1372,8 @@ export interface AppData {
   habitRules?: HabitRule[]
   /** 习惯提醒：提醒与文明瞬间记录，永远一人一行 */
   habitObservations?: HabitObservation[]
+  /** 主题碎片：每个孩子一条，记录碎片、矿能与已装备主题 */
+  fragmentStates?: FragmentState[]
   settings: Settings
   activeChildId: string | null
 }
@@ -1666,6 +1674,7 @@ export interface BabyAPI {
   appUpdateCheck?: () => Promise<AppUpdateState>
   appUpdateDownload?: () => Promise<AppUpdateState>
   appUpdateInstall?: () => Promise<AppUpdateState>
+  appUpdateOpenInstaller?: () => Promise<AppUpdateState>
   appUpdateOpenReleasePage?: () => Promise<void>
   onAppUpdateState?: (callback: (state: AppUpdateState) => void) => () => void
   /** 按需下载的附加资源：adb 与手机安装包（仅桌面端提供） */
