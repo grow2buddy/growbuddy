@@ -1,7 +1,8 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
+import { appendFileSync } from 'node:fs'
 import { rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AppUpdateState } from '../../shared/types'
@@ -12,6 +13,10 @@ import { selectDesktopUpdate, type DesktopUpdateSelection } from './policy'
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 const STARTUP_DELAY_MS = 5 * 1000
+/** 等待主进程及其 Electron 子进程退出的最长时间（毫秒） */
+const QUIT_WAIT_MS = 15_000
+/** 主进程退出后，留给系统释放安装目录文件句柄的时间（毫秒） */
+const HANDLE_RELEASE_MS = 1_500
 const logger = log.scope('update')
 
 interface UpdateTask {
@@ -190,19 +195,38 @@ export function downloadUpdate(): Promise<AppUpdateState> {
 }
 
 const WINDOWS_UPDATE_SCRIPT = String.raw`
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'
 $targetPid = [int]$env:GROWBUDDY_UPDATE_PID
 $installer = $env:GROWBUDDY_UPDATE_INSTALLER
 $executable = $env:GROWBUDDY_UPDATE_EXECUTABLE
 $logFile = $env:GROWBUDDY_UPDATE_LOG
+$productExe = 'GrowBuddy.exe'
 function Write-UpdateLog([string]$message) {
-  Add-Content -LiteralPath $logFile -Value ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $message) -Encoding UTF8
+  try {
+    Add-Content -LiteralPath $logFile -Value ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $message) -Encoding UTF8
+  } catch {}
+}
+function Stop-RemainingApp() {
+  # 主进程退出后，崩溃收集 / GPU / 网络 / 渲染等 Electron 子进程可能残留并占用安装目录句柄，
+  # 静默安装器在文件被占用时会写不进去，因此这里按映像名强制结束所有残留实例。
+  try {
+    Get-Process -Name 'GrowBuddy' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  } catch {}
 }
 try {
-  Wait-Process -Id $targetPid -ErrorAction SilentlyContinue
-  Write-UpdateLog "开始执行已校验的 NSIS 安装包"
+  Write-UpdateLog "更新脚本启动：PID=$targetPid 安装包=$installer"
+  Stop-RemainingApp
+  if ($targetPid -gt 0) {
+    Wait-Process -Id $targetPid -Timeout 10 -ErrorAction SilentlyContinue
+  }
+  Stop-RemainingApp
+  Start-Sleep -Milliseconds 1500
+  Write-UpdateLog "开始执行已校验的 NSIS 安装包（静默）"
   $process = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
-  if ($process.ExitCode -ne 0) { throw "安装器退出码：$($process.ExitCode)" }
+  $code = if ($null -ne $process) { $process.ExitCode } else { -1 }
+  Write-UpdateLog ("安装器退出码：{0}" -f $code)
+  if ($code -ne 0) { throw "安装器退出码：$code" }
+  Start-Sleep -Milliseconds 500
   Start-Process -FilePath $executable
   Write-UpdateLog "安装完成，已启动新版本"
 } catch {
@@ -216,8 +240,36 @@ try {
 }
 `
 
+function updateLogPath(): string {
+  return join(getLogsDir(), 'update.log')
+}
+
+/** 在派生安装脚本前，先落一条启动记录，便于事后确认脚本是否被拉起。 */
+function recordUpdateStart(installer: string): void {
+  try {
+    appendFileSync(
+      updateLogPath(),
+      `[${new Date().toISOString()}] 准备安装更新：${installer}\r\n`,
+      'utf8'
+    )
+  } catch (error) {
+    logger.warn('写入更新启动记录失败', errorMessage(error))
+  }
+}
+
+/** 安装前主动结束本机所有 GrowBuddy 实例（含 Electron 子进程），释放安装目录句柄。 */
+function killAllAppInstances(): void {
+  try {
+    execFileSync('taskkill', ['/F', '/IM', 'GrowBuddy.exe'], { stdio: 'ignore', windowsHide: true })
+  } catch {
+    // 没有残留进程时 taskkill 会报错，属正常
+  }
+}
+
 async function installWindows(filePath: string): Promise<void> {
+  recordUpdateStart(filePath)
   await new Promise<void>((resolve, reject) => {
+    let spawned = false
     const child = spawn(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-Command', WINDOWS_UPDATE_SCRIPT],
@@ -230,15 +282,20 @@ async function installWindows(filePath: string): Promise<void> {
           GROWBUDDY_UPDATE_PID: String(process.pid),
           GROWBUDDY_UPDATE_INSTALLER: filePath,
           GROWBUDDY_UPDATE_EXECUTABLE: process.execPath,
-          GROWBUDDY_UPDATE_LOG: join(getLogsDir(), 'update.log')
+          GROWBUDDY_UPDATE_LOG: updateLogPath()
         }
       }
     )
     child.once('error', reject)
     child.once('spawn', () => {
+      spawned = true
       child.unref()
       resolve()
     })
+    // 派生失败且没走到 spawn 时，避免 Promise 永久挂起
+    setTimeout(() => {
+      if (!spawned) resolve()
+    }, 2000)
   })
 }
 
@@ -261,7 +318,11 @@ export async function installUpdate(): Promise<AppUpdateState> {
       })
     }
     if (process.platform === 'win32') {
+      // 派生静默安装脚本；脚本会在主进程退出后结束残留子进程、跑安装器并回拉新版本。
       await installWindows(current.filePath)
+      // 主进程先退出，给安装脚本留出来操作安装目录的窗口。
+      // 若静默安装被安全软件拦截，脚本自身会尝试回拉旧版本；用户下次点更新时可走兜底。
+      killAllAppInstances()
     } else {
       const result = await shell.openPath(current.filePath)
       if (result) throw new Error(result)
@@ -271,8 +332,22 @@ export async function installUpdate(): Promise<AppUpdateState> {
   } catch (error) {
     installing = false
     logger.error('启动应用安装失败', error)
-    return updateState({ status: 'ready', error: `无法启动安装：${publicError(error)}` })
+    return updateState({
+      status: 'ready',
+      error: `无法启动安装：${publicError(error)}。可尝试退出托盘后重新打开，或手动运行已下载的安装包。`
+    })
   }
+}
+
+/** 兜底：静默安装未能自动完成时，直接打开已校验的安装包，由用户在可见界面确认安装。 */
+export async function openInstallerManually(): Promise<AppUpdateState> {
+  const current = task
+  if (!current) return updateState({ status: 'error', error: '没有可安装的更新' })
+  const result = await shell.openPath(current.filePath)
+  if (result) {
+    return updateState({ status: 'error', error: `打开安装包失败：${result}` })
+  }
+  return snapshot()
 }
 
 export function getAppUpdateState(): AppUpdateState {
@@ -304,6 +379,7 @@ export function registerAppUpdateIpc(): void {
   ipcMain.handle('app-update:check', () => checkForUpdates(true))
   ipcMain.handle('app-update:download', () => downloadUpdate())
   ipcMain.handle('app-update:install', () => installUpdate())
+  ipcMain.handle('app-update:open-installer', () => openInstallerManually())
   ipcMain.handle('app-update:open-release-page', async () => {
     await shell.openExternal(RELEASES_PAGE)
   })
