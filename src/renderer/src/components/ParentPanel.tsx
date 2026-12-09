@@ -4474,7 +4474,7 @@ export default function ParentPanel({
                           <div className="settings-row sub">
                             <div>
                               <strong>打卡成功播报</strong>
-                              <p>孩子本人打卡或提交作品时立即播报</p>
+                              <p>孩子在电脑或手机上打卡、提交作品时立即播报</p>
                             </div>
                             <button
                               type="button"
