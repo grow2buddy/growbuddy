@@ -20,6 +20,7 @@ import { poemAsset, poemSceneImage } from '../../lib/epics/poetryAssets'
 import { PoemPanel } from './PoetryText'
 import { CodeBlocksGame } from './CodeBlocksGame'
 import { FlowWireGame } from './FlowWireGame'
+import { LinkBoardGame } from './LinkBoardGame'
 import { StoryGame } from './StoryGame'
 
 export interface EpicGameProps {
@@ -1578,6 +1579,21 @@ export function EpicGame(props: EpicGameProps) {
       return <SimulateGame {...props} />
     case 'puzzleArt':
       return <PuzzleArtGame {...props} />
+    case 'linkChars':
+      return props.spec.data.poem ? (
+        <LinkBoardGame
+          poem={props.spec.data.poem}
+          stageId={props.stageId}
+          showPinyin={props.showPinyin}
+          rate={props.rate}
+          onWin={props.onWin}
+          onProgress={props.onProgress}
+        />
+      ) : (
+        <div className="game game-unsupported">
+          <p>这一关暂时没有可连字的诗句。</p>
+        </div>
+      )
     default:
       return (
         <div className="game game-unsupported">

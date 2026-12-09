@@ -43,6 +43,7 @@ export type EpicTemplateId =
   | 'flowWire'
   | 'codeBlocks'
   | 'puzzleArt'
+  | 'linkChars'
 
 /** 通关条件类型 */
 export type EpicWinType =
@@ -59,6 +60,7 @@ export type EpicWinType =
   | 'flowComplete'
   | 'outputMatched'
   | 'artSaved'
+  | 'allLinked'
 
 export interface EpicStoryboardLine {
   speaker: string

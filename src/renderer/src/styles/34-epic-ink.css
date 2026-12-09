@@ -1547,3 +1547,133 @@
   opacity: 0.72;
   cursor: default;
 }
+
+
+/* ============================================================
+ * 连字游戏（参考故事猫 link-board 水墨纸感样式）
+ * ============================================================ */
+
+.skin-ink .epic-task-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.skin-ink .epic-task-bar .epic-task-card {
+  flex: 1;
+  margin: 0;
+}
+
+.skin-ink .epic-mode-switch {
+  flex: none;
+  border-color: rgba(166, 58, 43, 0.28);
+  color: #8c3b2e;
+  background: #fff9eb;
+}
+
+.skin-ink .game-link-board {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.skin-ink .lb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  max-width: 560px;
+  font-size: 13px;
+  color: #7c674f;
+}
+
+.skin-ink .lb-count {
+  font-weight: 800;
+  color: #a63a2b;
+}
+
+.skin-ink .lb-progress {
+  width: 100%;
+  max-width: 560px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(122, 95, 63, 0.14);
+  overflow: hidden;
+}
+
+.skin-ink .lb-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #b08a3e, #d4a64a);
+  transition: width 0.25s ease;
+}
+
+.skin-ink .lb-board-wrap {
+  width: 100%;
+  max-width: 560px;
+  padding: 10px 8px;
+  border-radius: 20px;
+  border: 1.5px solid rgba(166, 58, 43, 0.18);
+  background:
+    radial-gradient(80% 45% at 50% 0%, rgba(239, 182, 91, 0.14), transparent 65%),
+    rgba(255, 253, 245, 0.86);
+  box-shadow:
+    0 4px 0 rgba(122, 95, 63, 0.16),
+    0 10px 24px rgba(122, 95, 63, 0.1);
+  display: flex;
+  justify-content: center;
+}
+
+.skin-ink .lb-canvas {
+  display: block;
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.skin-ink .lb-canvas.is-completed {
+  cursor: default;
+}
+
+.skin-ink .lb-hint {
+  margin: 0;
+  min-height: 20px;
+  font-size: 13px;
+  color: #8d582a;
+  text-align: center;
+}
+
+.skin-ink .lb-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.skin-ink .lb-complete {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #e9f7ef;
+  color: #2f7958;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.skin-ink .lb-complete-mark {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #2f7958;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+}

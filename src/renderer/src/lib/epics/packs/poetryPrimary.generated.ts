@@ -91,9 +91,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "跟着小船去采莲，再沿着水面的痕迹找到结尾。",
     "collectibleId": "poem_lib_002",
     "game": {
-      "template": "sortLine",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "把《池上》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "《池上》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「小娃撑小艇」。",
         "这首诗写的是「小娃采莲」，最后一句是「浮萍一道开」。"
@@ -110,31 +110,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           ],
           "hint": "跟着小船去采莲，再沿着水面的痕迹找到结尾。"
         },
-        "cards": [
+        "slots": [
           {
-            "id": "l1",
-            "label": "小娃撑小艇",
-            "emoji": "📜"
+            "id": "s1",
+            "accept": "p1"
           },
           {
-            "id": "l2",
-            "label": "偷采白莲回",
-            "emoji": "🌿"
+            "id": "s2",
+            "accept": "p2"
           },
           {
-            "id": "l3",
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p3",
             "label": "不解藏踪迹",
-            "emoji": "🌙"
+            "slot": "s3"
           },
           {
-            "id": "l4",
+            "id": "p2",
+            "label": "偷采白莲回",
+            "slot": "s2"
+          },
+          {
+            "id": "p1",
+            "label": "小娃撑小艇",
+            "slot": "s1"
+          },
+          {
+            "id": "p4",
             "label": "浮萍一道开",
-            "emoji": "⛰️"
+            "slot": "s4"
           }
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "allPlaced"
       },
       "fx": {
         "success": "petal-storm"
@@ -159,9 +177,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "跟着一阵看不见的风，看它吹落叶、催开花、掀巨浪、斜竹林。",
     "collectibleId": "poem_lib_006",
     "game": {
-      "template": "rhythmTap",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《风》一句句点亮。",
+      "taskCard": "把《风》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「解落三秋叶」。",
         "这首诗写的是「看不见的风本领大」，最后一句是「入竹万竿斜」。"
@@ -178,17 +196,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           ],
           "hint": "跟着一阵看不见的风，看它吹落叶、催开花、掀巨浪、斜竹林。"
         },
-        "bpm": 94,
-        "sequence": [
-          "解落三秋叶",
-          "能开二月花",
-          "过江千尺浪",
-          "入竹万竿斜"
+        "cards": [
+          {
+            "id": "l1",
+            "label": "解落三秋叶",
+            "emoji": "📜"
+          },
+          {
+            "id": "l2",
+            "label": "能开二月花",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "过江千尺浪",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "入竹万竿斜",
+            "emoji": "⛰️"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allSorted"
       },
       "fx": {
         "success": "water-flow"
@@ -213,9 +245,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代王维的《画》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_008",
     "game": {
-      "template": "assemble",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "《画》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "跟着节奏鼓点，把《画》一句句点亮。",
       "hints": [
         "第一句是「远看山有色」。",
         "最后一句是「人来鸟不惊」。"
@@ -231,49 +263,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "人来鸟不惊"
           ]
         },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p3",
-            "label": "春去花还在",
-            "slot": "s3"
-          },
-          {
-            "id": "p4",
-            "label": "人来鸟不惊",
-            "slot": "s4"
-          },
-          {
-            "id": "p1",
-            "label": "远看山有色",
-            "slot": "s1"
-          },
-          {
-            "id": "p2",
-            "label": "近听水无声",
-            "slot": "s2"
-          }
+        "bpm": 94,
+        "sequence": [
+          "远看山有色",
+          "近听水无声",
+          "春去花还在",
+          "人来鸟不惊"
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "ink-ripple"
@@ -298,9 +298,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "从细细泉水看到尖尖小荷，最后找到停落的蜻蜓。",
     "collectibleId": "poem_lib_080",
     "game": {
-      "template": "sortLine",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "把《小池》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "按住并滑过相邻汉字，把《小池》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「泉眼无声惜细流」。",
         "这首诗写的是「初夏小池」，最后一句是「早有蜻蜓立上头」。"
@@ -316,32 +316,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "早有蜻蜓立上头"
           ],
           "hint": "从细细泉水看到尖尖小荷，最后找到停落的蜻蜓。"
-        },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "泉眼无声惜细流",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "树阴照水爱晴柔",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "小荷才露尖尖角",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "早有蜻蜓立上头",
-            "emoji": "⛰️"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allSorted"
+        "type": "allLinked"
       },
       "fx": {
         "success": "moon-glow"
@@ -366,9 +344,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代李白的《古朗月行(节选)》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_007",
     "game": {
-      "template": "rhythmTap",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《古朗月行(节选)》一句句点亮。",
+      "taskCard": "《古朗月行(节选)》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「小时不识月」。",
         "最后一句是「飞在青云端」。"
@@ -384,17 +362,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "飞在青云端"
           ]
         },
-        "bpm": 94,
-        "sequence": [
-          "小时不识月",
-          "呼作白玉盘",
-          "又疑瑶台镜",
-          "飞在青云端"
+        "slots": [
+          {
+            "id": "s1",
+            "accept": "p1"
+          },
+          {
+            "id": "s2",
+            "accept": "p2"
+          },
+          {
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p2",
+            "label": "呼作白玉盘",
+            "slot": "s2"
+          },
+          {
+            "id": "p4",
+            "label": "飞在青云端",
+            "slot": "s4"
+          },
+          {
+            "id": "p3",
+            "label": "又疑瑶台镜",
+            "slot": "s3"
+          },
+          {
+            "id": "p1",
+            "label": "小时不识月",
+            "slot": "s1"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allPlaced"
       },
       "fx": {
         "success": "leaf-fall"
@@ -419,9 +429,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "从田里的汗水一路想到碗里的每一粒米。",
     "collectibleId": "poem_lib_016",
     "game": {
-      "template": "assemble",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "《悯农二首·其二》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "把《悯农二首·其二》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「锄禾日当午」。",
         "这首诗写的是「烈日耕作」，最后一句是「粒粒皆辛苦」。"
@@ -438,49 +448,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           ],
           "hint": "从田里的汗水一路想到碗里的每一粒米。"
         },
-        "slots": [
+        "cards": [
           {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p1",
+            "id": "l1",
             "label": "锄禾日当午",
-            "slot": "s1"
+            "emoji": "📜"
           },
           {
-            "id": "p4",
-            "label": "粒粒皆辛苦",
-            "slot": "s4"
-          },
-          {
-            "id": "p3",
-            "label": "谁知盘中餐",
-            "slot": "s3"
-          },
-          {
-            "id": "p2",
+            "id": "l2",
             "label": "汗滴禾下土",
-            "slot": "s2"
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "谁知盘中餐",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "粒粒皆辛苦",
+            "emoji": "⛰️"
           }
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allSorted"
       },
       "fx": {
         "success": "river-glow"
@@ -561,9 +553,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代贾岛的《寻隐者不遇》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_023",
     "game": {
-      "template": "rhythmTap",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《寻隐者不遇》一句句点亮。",
+      "taskCard": "按住并滑过相邻汉字，把《寻隐者不遇》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「松下问童子」。",
         "最后一句是「云深不知处」。"
@@ -578,18 +570,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "只在此山中",
             "云深不知处"
           ]
-        },
-        "bpm": 94,
-        "sequence": [
-          "松下问童子",
-          "言师采药去",
-          "只在此山中",
-          "云深不知处"
-        ]
+        }
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allLinked"
       },
       "fx": {
         "success": "ink-glow"
@@ -911,9 +895,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "把柳树想成一件碧玉衣裳，猜猜是谁裁出了细叶。",
     "collectibleId": "poem_lib_086",
     "game": {
-      "template": "sortLine",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "把《咏柳》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "《咏柳》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「碧玉妆成一树高」。",
         "这首诗写的是「春风裁柳」，最后一句是「二月春风似剪刀」。"
@@ -933,31 +917,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           },
           "hint": "把柳树想成一件碧玉衣裳，猜猜是谁裁出了细叶。"
         },
-        "cards": [
+        "slots": [
           {
-            "id": "l1",
-            "label": "碧玉妆成一树高",
-            "emoji": "📜"
+            "id": "s1",
+            "accept": "p1"
           },
           {
-            "id": "l2",
-            "label": "万条垂下绿丝绦",
-            "emoji": "🌿"
+            "id": "s2",
+            "accept": "p2"
           },
           {
-            "id": "l3",
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p3",
             "label": "不知细叶谁裁出",
-            "emoji": "🌙"
+            "slot": "s3"
           },
           {
-            "id": "l4",
+            "id": "p2",
+            "label": "万条垂下绿丝绦",
+            "slot": "s2"
+          },
+          {
+            "id": "p1",
+            "label": "碧玉妆成一树高",
+            "slot": "s1"
+          },
+          {
+            "id": "p4",
             "label": "二月春风似剪刀",
-            "emoji": "⛰️"
+            "slot": "s4"
           }
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "allPlaced"
       },
       "fx": {
         "success": "leaf-fall"
@@ -982,9 +984,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "一行一句像四扇窗：黄鹂、白鹭、雪山和船。",
     "collectibleId": "poem_lib_053",
     "game": {
-      "template": "rhythmTap",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《绝句》一句句点亮。",
+      "taskCard": "把《绝句》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「两个黄鹂鸣翠柳」。",
         "这首诗写的是「窗含四季山水」，最后一句是「门泊东吴万里船」。"
@@ -1004,17 +1006,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           },
           "hint": "一行一句像四扇窗：黄鹂、白鹭、雪山和船。"
         },
-        "bpm": 94,
-        "sequence": [
-          "两个黄鹂鸣翠柳",
-          "一行白鹭上青天",
-          "窗含西岭千秋雪",
-          "门泊东吴万里船"
+        "cards": [
+          {
+            "id": "l1",
+            "label": "两个黄鹂鸣翠柳",
+            "emoji": "📜"
+          },
+          {
+            "id": "l2",
+            "label": "一行白鹭上青天",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "窗含西岭千秋雪",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "门泊东吴万里船",
+            "emoji": "⛰️"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allSorted"
       },
       "fx": {
         "success": "river-glow"
@@ -1039,9 +1055,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代杨万里的《晓出净慈寺送林子方》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_082",
     "game": {
-      "template": "assemble",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "《晓出净慈寺送林子方》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "跟着节奏鼓点，把《晓出净慈寺送林子方》一句句点亮。",
       "hints": [
         "第一句是「毕竟西湖六月中」。",
         "最后一句是「映日荷花别样红」。"
@@ -1057,49 +1073,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "映日荷花别样红"
           ]
         },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p2",
-            "label": "风光不与四时同",
-            "slot": "s2"
-          },
-          {
-            "id": "p1",
-            "label": "毕竟西湖六月中",
-            "slot": "s1"
-          },
-          {
-            "id": "p3",
-            "label": "接天莲叶无穷碧",
-            "slot": "s3"
-          },
-          {
-            "id": "p4",
-            "label": "映日荷花别样红",
-            "slot": "s4"
-          }
+        "bpm": 94,
+        "sequence": [
+          "毕竟西湖六月中",
+          "风光不与四时同",
+          "接天莲叶无穷碧",
+          "映日荷花别样红"
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "sunset-glow"
@@ -1124,9 +1108,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "跟着想象越爬越高，再轻轻收住声音。",
     "collectibleId": "poem_lib_024",
     "game": {
-      "template": "sortLine",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "把《夜宿山寺》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "按住并滑过相邻汉字，把《夜宿山寺》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「危楼高百尺」。",
         "这首诗写的是「高楼摘星」，最后一句是「恐惊天上人」。"
@@ -1142,32 +1126,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "恐惊天上人"
           ],
           "hint": "跟着想象越爬越高，再轻轻收住声音。"
-        },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "危楼高百尺",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "手可摘星辰",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "不敢高声语",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "恐惊天上人",
-            "emoji": "⛰️"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allSorted"
+        "type": "allLinked"
       },
       "fx": {
         "success": "ink-glow"
@@ -1249,9 +1211,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代李绅的《悯农二首·其一》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_017",
     "game": {
-      "template": "assemble",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "《悯农二首·其一》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "把《悯农二首·其一》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「春种一粒粟」。",
         "最后一句是「农夫犹饿死」。"
@@ -1270,49 +1232,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "春种": "chūn zhòng"
           }
         },
-        "slots": [
+        "cards": [
           {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p2",
-            "label": "秋收万颗子",
-            "slot": "s2"
-          },
-          {
-            "id": "p4",
-            "label": "农夫犹饿死",
-            "slot": "s4"
-          },
-          {
-            "id": "p1",
+            "id": "l1",
             "label": "春种一粒粟",
-            "slot": "s1"
+            "emoji": "📜"
           },
           {
-            "id": "p3",
+            "id": "l2",
+            "label": "秋收万颗子",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
             "label": "四海无闲田",
-            "slot": "s3"
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "农夫犹饿死",
+            "emoji": "⛰️"
           }
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allSorted"
       },
       "fx": {
         "success": "water-flow"
@@ -1337,9 +1281,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂清代查慎行的《舟夜书所见》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_025",
     "game": {
-      "template": "sortLine",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "把《舟夜书所见》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "跟着节奏鼓点，把《舟夜书所见》一句句点亮。",
       "hints": [
         "第一句是「月黑见渔灯」。",
         "最后一句是「散作满河星」。"
@@ -1355,31 +1299,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "散作满河星"
           ]
         },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "月黑见渔灯",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "孤光一点萤",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "微微风簇浪",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "散作满河星",
-            "emoji": "⛰️"
-          }
+        "bpm": 94,
+        "sequence": [
+          "月黑见渔灯",
+          "孤光一点萤",
+          "微微风簇浪",
+          "散作满河星"
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "ink-ripple"
@@ -1403,9 +1333,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代苏轼的《赠刘景文》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_091",
     "game": {
-      "template": "rhythmTap",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《赠刘景文》一句句点亮。",
+      "taskCard": "按住并滑过相邻汉字，把《赠刘景文》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「荷尽已无擎雨盖」。",
         "最后一句是「最是橙黄橘绿时」。"
@@ -1420,18 +1350,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "一年好景君须记",
             "最是橙黄橘绿时"
           ]
-        },
-        "bpm": 94,
-        "sequence": [
-          "荷尽已无擎雨盖",
-          "菊残犹有傲霜枝",
-          "一年好景君须记",
-          "最是橙黄橘绿时"
-        ]
+        }
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allLinked"
       },
       "fx": {
         "success": "moon-glow"
@@ -1657,9 +1579,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代刘禹锡的《望洞庭》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_076",
     "game": {
-      "template": "assemble",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "《望洞庭》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "按住并滑过相邻汉字，把《望洞庭》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「湖光秋月两相和」。",
         "最后一句是「白银盘里一青螺」。"
@@ -1674,50 +1596,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "遥望洞庭山水翠",
             "白银盘里一青螺"
           ]
-        },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p1",
-            "label": "湖光秋月两相和",
-            "slot": "s1"
-          },
-          {
-            "id": "p4",
-            "label": "白银盘里一青螺",
-            "slot": "s4"
-          },
-          {
-            "id": "p3",
-            "label": "遥望洞庭山水翠",
-            "slot": "s3"
-          },
-          {
-            "id": "p2",
-            "label": "潭面无风镜未磨",
-            "slot": "s2"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allLinked"
       },
       "fx": {
         "success": "ink-glow"
@@ -1741,9 +1623,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "记住牧童从放声歌唱到忽然安静的变化。",
     "collectibleId": "poem_lib_021",
     "game": {
-      "template": "sortLine",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "把《所见》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "《所见》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「牧童骑黄牛」。",
         "这首诗写的是「牧童捕蝉」，最后一句是「忽然闭口立」。"
@@ -1760,31 +1642,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           ],
           "hint": "记住牧童从放声歌唱到忽然安静的变化。"
         },
-        "cards": [
+        "slots": [
           {
-            "id": "l1",
-            "label": "牧童骑黄牛",
-            "emoji": "📜"
+            "id": "s1",
+            "accept": "p1"
           },
           {
-            "id": "l2",
-            "label": "歌声振林樾",
-            "emoji": "🌿"
+            "id": "s2",
+            "accept": "p2"
           },
           {
-            "id": "l3",
-            "label": "意欲捕鸣蝉",
-            "emoji": "🌙"
+            "id": "s3",
+            "accept": "p3"
           },
           {
-            "id": "l4",
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p4",
             "label": "忽然闭口立",
-            "emoji": "⛰️"
+            "slot": "s4"
+          },
+          {
+            "id": "p1",
+            "label": "牧童骑黄牛",
+            "slot": "s1"
+          },
+          {
+            "id": "p2",
+            "label": "歌声振林樾",
+            "slot": "s2"
+          },
+          {
+            "id": "p3",
+            "label": "意欲捕鸣蝉",
+            "slot": "s3"
           }
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "allPlaced"
       },
       "fx": {
         "success": "petal-storm"
@@ -1808,9 +1708,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代王昌龄的《采莲曲》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_030",
     "game": {
-      "template": "rhythmTap",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《采莲曲》一句句点亮。",
+      "taskCard": "把《采莲曲》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「荷叶罗裙一色裁」。",
         "最后一句是「闻歌始觉有人来」。"
@@ -1826,17 +1726,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "闻歌始觉有人来"
           ]
         },
-        "bpm": 94,
-        "sequence": [
-          "荷叶罗裙一色裁",
-          "芙蓉向脸两边开",
-          "乱入池中看不见",
-          "闻歌始觉有人来"
+        "cards": [
+          {
+            "id": "l1",
+            "label": "荷叶罗裙一色裁",
+            "emoji": "📜"
+          },
+          {
+            "id": "l2",
+            "label": "芙蓉向脸两边开",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "乱入池中看不见",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "闻歌始觉有人来",
+            "emoji": "⛰️"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allSorted"
       },
       "fx": {
         "success": "water-flow"
@@ -1860,9 +1774,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代曾几的《三衢道中》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_064",
     "game": {
-      "template": "assemble",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "《三衢道中》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "跟着节奏鼓点，把《三衢道中》一句句点亮。",
       "hints": [
         "第一句是「梅子黄时日日晴」。",
         "最后一句是「添得黄鹂四五声」。"
@@ -1878,49 +1792,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "添得黄鹂四五声"
           ]
         },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p1",
-            "label": "梅子黄时日日晴",
-            "slot": "s1"
-          },
-          {
-            "id": "p4",
-            "label": "添得黄鹂四五声",
-            "slot": "s4"
-          },
-          {
-            "id": "p3",
-            "label": "绿阴不减来时路",
-            "slot": "s3"
-          },
-          {
-            "id": "p2",
-            "label": "小溪泛尽却山行",
-            "slot": "s2"
-          }
+        "bpm": 94,
+        "sequence": [
+          "梅子黄时日日晴",
+          "小溪泛尽却山行",
+          "绿阴不减来时路",
+          "添得黄鹂四五声"
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "ink-ripple"
@@ -1944,9 +1826,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "从彩云出发，听着猿声，让轻舟一路飞回江陵。",
     "collectibleId": "poem_lib_090",
     "game": {
-      "template": "sortLine",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "把《早发白帝城》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "按住并滑过相邻汉字，把《早发白帝城》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「朝辞白帝彩云间」。",
         "这首诗写的是「轻舟千里」，最后一句是「轻舟已过万重山」。"
@@ -1967,32 +1849,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "万重山": "wàn chóng shān"
           },
           "hint": "从彩云出发，听着猿声，让轻舟一路飞回江陵。"
-        },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "朝辞白帝彩云间",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "千里江陵一日还",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "两岸猿声啼不住",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "轻舟已过万重山",
-            "emoji": "⛰️"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allSorted"
+        "type": "allLinked"
       },
       "fx": {
         "success": "moon-glow"
@@ -2016,9 +1876,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "听爆竹、迎春风、看朝阳，最后给家门换上新桃符。",
     "collectibleId": "poem_lib_088",
     "game": {
-      "template": "rhythmTap",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《元日》一句句点亮。",
+      "taskCard": "《元日》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「爆竹声中一岁除」。",
         "这首诗写的是「新年换桃符」，最后一句是「总把新桃换旧符」。"
@@ -2035,17 +1895,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           ],
           "hint": "听爆竹、迎春风、看朝阳，最后给家门换上新桃符。"
         },
-        "bpm": 94,
-        "sequence": [
-          "爆竹声中一岁除",
-          "春风送暖入屠苏",
-          "千门万户曈曈日",
-          "总把新桃换旧符"
+        "slots": [
+          {
+            "id": "s1",
+            "accept": "p1"
+          },
+          {
+            "id": "s2",
+            "accept": "p2"
+          },
+          {
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p1",
+            "label": "爆竹声中一岁除",
+            "slot": "s1"
+          },
+          {
+            "id": "p4",
+            "label": "总把新桃换旧符",
+            "slot": "s4"
+          },
+          {
+            "id": "p3",
+            "label": "千门万户曈曈日",
+            "slot": "s3"
+          },
+          {
+            "id": "p2",
+            "label": "春风送暖入屠苏",
+            "slot": "s2"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allPlaced"
       },
       "fx": {
         "success": "leaf-fall"
@@ -2069,9 +1961,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代杜甫的《绝句》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_012",
     "game": {
-      "template": "assemble",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "《绝句》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "把《绝句》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「迟日江山丽」。",
         "最后一句是「沙暖睡鸳鸯」。"
@@ -2090,49 +1982,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "燕子": "yàn zi"
           }
         },
-        "slots": [
+        "cards": [
           {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p1",
+            "id": "l1",
             "label": "迟日江山丽",
-            "slot": "s1"
+            "emoji": "📜"
           },
           {
-            "id": "p3",
-            "label": "泥融飞燕子",
-            "slot": "s3"
-          },
-          {
-            "id": "p4",
-            "label": "沙暖睡鸳鸯",
-            "slot": "s4"
-          },
-          {
-            "id": "p2",
+            "id": "l2",
             "label": "春风花草香",
-            "slot": "s2"
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "泥融飞燕子",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "沙暖睡鸳鸯",
+            "emoji": "⛰️"
           }
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allSorted"
       },
       "fx": {
         "success": "river-glow"
@@ -2156,9 +2030,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "跟着细雨中的行人问一次路，就能找到杏花村。",
     "collectibleId": "poem_lib_062",
     "game": {
-      "template": "sortLine",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "把《清明》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "跟着节奏鼓点，把《清明》一句句点亮。",
       "hints": [
         "第一句是「清明时节雨纷纷」。",
         "这首诗写的是「清明雨中问路」，最后一句是「牧童遥指杏花村」。"
@@ -2175,31 +2049,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           ],
           "hint": "跟着细雨中的行人问一次路，就能找到杏花村。"
         },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "清明时节雨纷纷",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "路上行人欲断魂",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "借问酒家何处有",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "牧童遥指杏花村",
-            "emoji": "⛰️"
-          }
+        "bpm": 94,
+        "sequence": [
+          "清明时节雨纷纷",
+          "路上行人欲断魂",
+          "借问酒家何处有",
+          "牧童遥指杏花村"
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "sunset-glow"
@@ -2518,9 +2378,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代白居易的《暮江吟》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_059",
     "game": {
-      "template": "assemble",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "《暮江吟》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "按住并滑过相邻汉字，把《暮江吟》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「一道残阳铺水中」。",
         "最后一句是「露似真珠月似弓」。"
@@ -2540,50 +2400,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "露似": "lù sì",
             "月似": "yuè sì"
           }
-        },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p2",
-            "label": "半江瑟瑟半江红",
-            "slot": "s2"
-          },
-          {
-            "id": "p3",
-            "label": "可怜九月初三夜",
-            "slot": "s3"
-          },
-          {
-            "id": "p4",
-            "label": "露似真珠月似弓",
-            "slot": "s4"
-          },
-          {
-            "id": "p1",
-            "label": "一道残阳铺水中",
-            "slot": "s1"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allLinked"
       },
       "fx": {
         "success": "moon-glow"
@@ -2665,9 +2485,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代白居易的《大林寺桃花》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_038",
     "game": {
-      "template": "rhythmTap",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《大林寺桃花》一句句点亮。",
+      "taskCard": "把《大林寺桃花》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「人间四月芳菲尽」。",
         "最后一句是「不知转入此中来」。"
@@ -2683,17 +2503,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "不知转入此中来"
           ]
         },
-        "bpm": 94,
-        "sequence": [
-          "人间四月芳菲尽",
-          "山寺桃花始盛开",
-          "长恨春归无觅处",
-          "不知转入此中来"
+        "cards": [
+          {
+            "id": "l1",
+            "label": "人间四月芳菲尽",
+            "emoji": "📜"
+          },
+          {
+            "id": "l2",
+            "label": "山寺桃花始盛开",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "长恨春归无觅处",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "不知转入此中来",
+            "emoji": "⛰️"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allSorted"
       },
       "fx": {
         "success": "river-glow"
@@ -2717,9 +2551,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代卢钺的《雪梅》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_083",
     "game": {
-      "template": "assemble",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "《雪梅》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "跟着节奏鼓点，把《雪梅》一句句点亮。",
       "hints": [
         "第一句是「梅雪争春未肯降」。",
         "最后一句是「雪却输梅一段香」。"
@@ -2735,49 +2569,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "雪却输梅一段香"
           ]
         },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p2",
-            "label": "骚人阁笔费评章",
-            "slot": "s2"
-          },
-          {
-            "id": "p3",
-            "label": "梅须逊雪三分白",
-            "slot": "s3"
-          },
-          {
-            "id": "p4",
-            "label": "雪却输梅一段香",
-            "slot": "s4"
-          },
-          {
-            "id": "p1",
-            "label": "梅雪争春未肯降",
-            "slot": "s1"
-          }
+        "bpm": 94,
+        "sequence": [
+          "梅雪争春未肯降",
+          "骚人阁笔费评章",
+          "梅须逊雪三分白",
+          "雪却输梅一段香"
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "sunset-glow"
@@ -2801,9 +2603,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代李清照的《夏日绝句》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_022",
     "game": {
-      "template": "sortLine",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "把《夏日绝句》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "按住并滑过相邻汉字，把《夏日绝句》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「生当作人杰」。",
         "最后一句是「不肯过江东」。"
@@ -2818,32 +2620,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "至今思项羽",
             "不肯过江东"
           ]
-        },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "生当作人杰",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "死亦为鬼雄",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "至今思项羽",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "不肯过江东",
-            "emoji": "⛰️"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allSorted"
+        "type": "allLinked"
       },
       "fx": {
         "success": "ink-glow"
@@ -2867,9 +2647,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代李商隐的《嫦娥》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_031",
     "game": {
-      "template": "rhythmTap",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《嫦娥》一句句点亮。",
+      "taskCard": "《嫦娥》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「云母屏风烛影深」。",
         "最后一句是「碧海青天夜夜心」。"
@@ -2883,58 +2663,6 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "长河渐落晓星沉",
             "嫦娥应悔偷灵药",
             "碧海青天夜夜心"
-          ]
-        },
-        "bpm": 94,
-        "sequence": [
-          "云母屏风烛影深",
-          "长河渐落晓星沉",
-          "嫦娥应悔偷灵药",
-          "碧海青天夜夜心"
-        ]
-      },
-      "win": {
-        "type": "comboReached",
-        "value": 4
-      },
-      "fx": {
-        "success": "petal-storm"
-      }
-    }
-  },
-  {
-    "id": "poem_g4_029",
-    "chapterId": "open",
-    "title": "别董大",
-    "emoji": "❄️",
-    "ageBands": [
-      "middle",
-      "upper",
-      "junior"
-    ],
-    "kind": "game",
-    "verify": "game",
-    "primarySubject": "chinese",
-    "optional": true,
-    "summary": "读懂唐代高适的《别董大》，把诗句和画面记在心里。",
-    "collectibleId": "poem_lib_029",
-    "game": {
-      "template": "assemble",
-      "skin": "ink",
-      "taskCard": "《别董大》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
-      "hints": [
-        "第一句是「千里黄云白日曛」。",
-        "最后一句是「天下谁人不识君」。"
-      ],
-      "data": {
-        "poem": {
-          "title": "别董大",
-          "author": "高适",
-          "lines": [
-            "千里黄云白日曛",
-            "北风吹雁雪纷纷",
-            "莫愁前路无知己",
-            "天下谁人不识君"
           ]
         },
         "slots": [
@@ -2958,28 +2686,94 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
         "pieces": [
           {
             "id": "p2",
-            "label": "北风吹雁雪纷纷",
+            "label": "长河渐落晓星沉",
             "slot": "s2"
           },
           {
             "id": "p4",
-            "label": "天下谁人不识君",
+            "label": "碧海青天夜夜心",
             "slot": "s4"
           },
           {
-            "id": "p1",
-            "label": "千里黄云白日曛",
-            "slot": "s1"
+            "id": "p3",
+            "label": "嫦娥应悔偷灵药",
+            "slot": "s3"
           },
           {
-            "id": "p3",
-            "label": "莫愁前路无知己",
-            "slot": "s3"
+            "id": "p1",
+            "label": "云母屏风烛影深",
+            "slot": "s1"
           }
         ]
       },
       "win": {
         "type": "allPlaced"
+      },
+      "fx": {
+        "success": "petal-storm"
+      }
+    }
+  },
+  {
+    "id": "poem_g4_029",
+    "chapterId": "open",
+    "title": "别董大",
+    "emoji": "❄️",
+    "ageBands": [
+      "middle",
+      "upper",
+      "junior"
+    ],
+    "kind": "game",
+    "verify": "game",
+    "primarySubject": "chinese",
+    "optional": true,
+    "summary": "读懂唐代高适的《别董大》，把诗句和画面记在心里。",
+    "collectibleId": "poem_lib_029",
+    "game": {
+      "template": "sortLine",
+      "skin": "ink",
+      "taskCard": "把《别董大》的 4 句诗按顺序排成一首完整的诗。",
+      "hints": [
+        "第一句是「千里黄云白日曛」。",
+        "最后一句是「天下谁人不识君」。"
+      ],
+      "data": {
+        "poem": {
+          "title": "别董大",
+          "author": "高适",
+          "lines": [
+            "千里黄云白日曛",
+            "北风吹雁雪纷纷",
+            "莫愁前路无知己",
+            "天下谁人不识君"
+          ]
+        },
+        "cards": [
+          {
+            "id": "l1",
+            "label": "千里黄云白日曛",
+            "emoji": "📜"
+          },
+          {
+            "id": "l2",
+            "label": "北风吹雁雪纷纷",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "莫愁前路无知己",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "天下谁人不识君",
+            "emoji": "⛰️"
+          }
+        ]
+      },
+      "win": {
+        "type": "allSorted"
       },
       "fx": {
         "success": "water-flow"
@@ -3003,9 +2797,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代范成大的《四时田园杂兴·其二十五》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_070",
     "game": {
-      "template": "sortLine",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "把《四时田园杂兴·其二十五》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "跟着节奏鼓点，把《四时田园杂兴·其二十五》一句句点亮。",
       "hints": [
         "第一句是「梅子金黄杏子肥」。",
         "最后一句是「惟有蜻蜓蛱蝶飞」。"
@@ -3021,31 +2815,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "惟有蜻蜓蛱蝶飞"
           ]
         },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "梅子金黄杏子肥",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "麦花雪白菜花稀",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "日长篱落无人过",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "惟有蜻蜓蛱蝶飞",
-            "emoji": "⛰️"
-          }
+        "bpm": 94,
+        "sequence": [
+          "梅子金黄杏子肥",
+          "麦花雪白菜花稀",
+          "日长篱落无人过",
+          "惟有蜻蜓蛱蝶飞"
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "ink-ripple"
@@ -3368,9 +3148,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代晋书·车胤传的《囊萤夜读》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_098",
     "game": {
-      "template": "assemble",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "《囊萤夜读》的诗碑散开了，把 5 句诗按顺序拼回卷轴。",
+      "taskCard": "按住并滑过相邻汉字，把《囊萤夜读》的 5 句诗逐一连起来。",
       "hints": [
         "第一句是「胤恭勤不倦」。",
         "最后一句是「以夜继日焉」。"
@@ -3386,59 +3166,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "夏月则练囊盛数十萤火以照书",
             "以夜继日焉"
           ]
-        },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          },
-          {
-            "id": "s5",
-            "accept": "p5"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p3",
-            "label": "家贫不常得油",
-            "slot": "s3"
-          },
-          {
-            "id": "p4",
-            "label": "夏月则练囊盛数十萤火以照书",
-            "slot": "s4"
-          },
-          {
-            "id": "p2",
-            "label": "博学多通",
-            "slot": "s2"
-          },
-          {
-            "id": "p1",
-            "label": "胤恭勤不倦",
-            "slot": "s1"
-          },
-          {
-            "id": "p5",
-            "label": "以夜继日焉",
-            "slot": "s5"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allLinked"
       },
       "fx": {
         "success": "ink-glow"
@@ -3462,9 +3193,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代杜甫的《江畔独步寻花·其五》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_051",
     "game": {
-      "template": "sortLine",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "把《江畔独步寻花·其五》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "《江畔独步寻花·其五》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「黄师塔前江水东」。",
         "最后一句是「可爱深红爱浅红」。"
@@ -3480,31 +3211,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "可爱深红爱浅红"
           ]
         },
-        "cards": [
+        "slots": [
           {
-            "id": "l1",
-            "label": "黄师塔前江水东",
-            "emoji": "📜"
+            "id": "s1",
+            "accept": "p1"
           },
           {
-            "id": "l2",
-            "label": "春光懒困倚微风",
-            "emoji": "🌿"
+            "id": "s2",
+            "accept": "p2"
           },
           {
-            "id": "l3",
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p3",
             "label": "桃花一簇开无主",
-            "emoji": "🌙"
+            "slot": "s3"
           },
           {
-            "id": "l4",
+            "id": "p4",
             "label": "可爱深红爱浅红",
-            "emoji": "⛰️"
+            "slot": "s4"
+          },
+          {
+            "id": "p2",
+            "label": "春光懒困倚微风",
+            "slot": "s2"
+          },
+          {
+            "id": "p1",
+            "label": "黄师塔前江水东",
+            "slot": "s1"
           }
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "allPlaced"
       },
       "fx": {
         "success": "petal-storm"
@@ -3528,9 +3277,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "跟着小蜜蜂飞遍山野采花蜜，想想它的辛苦到底为了谁。",
     "collectibleId": "poem_lib_040",
     "game": {
-      "template": "rhythmTap",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《蜂》一句句点亮。",
+      "taskCard": "把《蜂》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「不论平地与山尖」。",
         "这首诗写的是「忙碌的小蜜蜂」，最后一句是「为谁辛苦为谁甜」。"
@@ -3547,17 +3296,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           ],
           "hint": "跟着小蜜蜂飞遍山野采花蜜，想想它的辛苦到底为了谁。"
         },
-        "bpm": 94,
-        "sequence": [
-          "不论平地与山尖",
-          "无限风光尽被占",
-          "采得百花成蜜后",
-          "为谁辛苦为谁甜"
+        "cards": [
+          {
+            "id": "l1",
+            "label": "不论平地与山尖",
+            "emoji": "📜"
+          },
+          {
+            "id": "l2",
+            "label": "无限风光尽被占",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "采得百花成蜜后",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "为谁辛苦为谁甜",
+            "emoji": "⛰️"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allSorted"
       },
       "fx": {
         "success": "water-flow"
@@ -3581,9 +3344,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代王维的《鹿柴》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_013",
     "game": {
-      "template": "assemble",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "《鹿柴》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "跟着节奏鼓点，把《鹿柴》一句句点亮。",
       "hints": [
         "第一句是「空山不见人」。",
         "最后一句是「复照青苔上」。"
@@ -3599,49 +3362,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "复照青苔上"
           ]
         },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p2",
-            "label": "但闻人语响",
-            "slot": "s2"
-          },
-          {
-            "id": "p1",
-            "label": "空山不见人",
-            "slot": "s1"
-          },
-          {
-            "id": "p4",
-            "label": "复照青苔上",
-            "slot": "s4"
-          },
-          {
-            "id": "p3",
-            "label": "返景入深林",
-            "slot": "s3"
-          }
+        "bpm": 94,
+        "sequence": [
+          "空山不见人",
+          "但闻人语响",
+          "返景入深林",
+          "复照青苔上"
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "ink-ripple"
@@ -3665,9 +3396,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代卢纶的《塞下曲》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_019",
     "game": {
-      "template": "sortLine",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "把《塞下曲》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "按住并滑过相邻汉字，把《塞下曲》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「月黑雁飞高」。",
         "最后一句是「大雪满弓刀」。"
@@ -3685,32 +3416,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           "pinyin": {
             "单于": "chán yú"
           }
-        },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "月黑雁飞高",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "单于夜遁逃",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "欲将轻骑逐",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "大雪满弓刀",
-            "emoji": "⛰️"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allSorted"
+        "type": "allLinked"
       },
       "fx": {
         "success": "moon-glow"
@@ -3734,9 +3443,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂元代王冕的《墨梅》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_058",
     "game": {
-      "template": "rhythmTap",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《墨梅》一句句点亮。",
+      "taskCard": "《墨梅》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「我家洗砚池头树」。",
         "最后一句是「只留清气满乾坤」。"
@@ -3752,17 +3461,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "只留清气满乾坤"
           ]
         },
-        "bpm": 94,
-        "sequence": [
-          "我家洗砚池头树",
-          "朵朵花开淡墨痕",
-          "不要人夸好颜色",
-          "只留清气满乾坤"
+        "slots": [
+          {
+            "id": "s1",
+            "accept": "p1"
+          },
+          {
+            "id": "s2",
+            "accept": "p2"
+          },
+          {
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p2",
+            "label": "朵朵花开淡墨痕",
+            "slot": "s2"
+          },
+          {
+            "id": "p1",
+            "label": "我家洗砚池头树",
+            "slot": "s1"
+          },
+          {
+            "id": "p3",
+            "label": "不要人夸好颜色",
+            "slot": "s3"
+          },
+          {
+            "id": "p4",
+            "label": "只留清气满乾坤",
+            "slot": "s4"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allPlaced"
       },
       "fx": {
         "success": "leaf-fall"
@@ -3875,9 +3616,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代陆游的《示儿》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_068",
     "game": {
-      "template": "sortLine",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "把《示儿》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "跟着节奏鼓点，把《示儿》一句句点亮。",
       "hints": [
         "第一句是「死去元知万事空」。",
         "最后一句是「家祭无忘告乃翁」。"
@@ -3893,31 +3634,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "家祭无忘告乃翁"
           ]
         },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "死去元知万事空",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "但悲不见九州同",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "王师北定中原日",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "家祭无忘告乃翁",
-            "emoji": "⛰️"
-          }
+        "bpm": 94,
+        "sequence": [
+          "死去元知万事空",
+          "但悲不见九州同",
+          "王师北定中原日",
+          "家祭无忘告乃翁"
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "sunset-glow"
@@ -3940,9 +3667,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代林升的《题临安邸》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_074",
     "game": {
-      "template": "rhythmTap",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《题临安邸》一句句点亮。",
+      "taskCard": "按住并滑过相邻汉字，把《题临安邸》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「山外青山楼外楼」。",
         "最后一句是「直把杭州作汴州」。"
@@ -3957,18 +3684,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "暖风熏得游人醉",
             "直把杭州作汴州"
           ]
-        },
-        "bpm": 94,
-        "sequence": [
-          "山外青山楼外楼",
-          "西湖歌舞几时休",
-          "暖风熏得游人醉",
-          "直把杭州作汴州"
-        ]
+        }
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allLinked"
       },
       "fx": {
         "success": "ink-glow"
@@ -4222,9 +3941,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代李白的《独坐敬亭山》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_005",
     "game": {
-      "template": "assemble",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "《独坐敬亭山》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "按住并滑过相邻汉字，把《独坐敬亭山》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「众鸟高飞尽」。",
         "最后一句是「只有敬亭山」。"
@@ -4242,50 +3961,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           "pinyin": {
             "只有": "zhǐ yǒu"
           }
-        },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p2",
-            "label": "孤云独去闲",
-            "slot": "s2"
-          },
-          {
-            "id": "p4",
-            "label": "只有敬亭山",
-            "slot": "s4"
-          },
-          {
-            "id": "p1",
-            "label": "众鸟高飞尽",
-            "slot": "s1"
-          },
-          {
-            "id": "p3",
-            "label": "相看两不厌",
-            "slot": "s3"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allLinked"
       },
       "fx": {
         "success": "moon-glow"
@@ -4308,9 +3987,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "看一只蝉喝露水、放声歌唱，找到它声音传得远的秘密。",
     "collectibleId": "poem_lib_001",
     "game": {
-      "template": "sortLine",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "把《蝉》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "《蝉》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「垂緌饮清露」。",
         "这首诗写的是「树上的高音歌唱家」，最后一句是「非是藉秋风」。"
@@ -4327,31 +4006,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           ],
           "hint": "看一只蝉喝露水、放声歌唱，找到它声音传得远的秘密。"
         },
-        "cards": [
+        "slots": [
           {
-            "id": "l1",
-            "label": "垂緌饮清露",
-            "emoji": "📜"
+            "id": "s1",
+            "accept": "p1"
           },
           {
-            "id": "l2",
+            "id": "s2",
+            "accept": "p2"
+          },
+          {
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p2",
             "label": "流响出疏桐",
-            "emoji": "🌿"
+            "slot": "s2"
           },
           {
-            "id": "l3",
-            "label": "居高声自远",
-            "emoji": "🌙"
+            "id": "p1",
+            "label": "垂緌饮清露",
+            "slot": "s1"
           },
           {
-            "id": "l4",
+            "id": "p4",
             "label": "非是藉秋风",
-            "emoji": "⛰️"
+            "slot": "s4"
+          },
+          {
+            "id": "p3",
+            "label": "居高声自远",
+            "slot": "s3"
           }
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "allPlaced"
       },
       "fx": {
         "success": "leaf-fall"
@@ -4374,9 +4071,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代张志和的《渔歌子·西塞山前白鹭飞》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_028",
     "game": {
-      "template": "rhythmTap",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《渔歌子·西塞山前白鹭飞》一句句点亮。",
+      "taskCard": "把《渔歌子·西塞山前白鹭飞》的 5 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「西塞山前白鹭飞」。",
         "最后一句是「斜风细雨不须归」。"
@@ -4393,18 +4090,36 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "斜风细雨不须归"
           ]
         },
-        "bpm": 94,
-        "sequence": [
-          "西塞山前白鹭飞",
-          "桃花流水鳜鱼肥",
-          "青箬笠",
-          "绿蓑衣",
-          "斜风细雨不须归"
+        "cards": [
+          {
+            "id": "l1",
+            "label": "西塞山前白鹭飞",
+            "emoji": "📜"
+          },
+          {
+            "id": "l2",
+            "label": "桃花流水鳜鱼肥",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "青箬笠",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "绿蓑衣",
+            "emoji": "⛰️"
+          },
+          {
+            "id": "l5",
+            "label": "斜风细雨不须归",
+            "emoji": "🌊"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 5
+        "type": "allSorted"
       },
       "fx": {
         "success": "river-glow"
@@ -4427,9 +4142,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代朱熹的《观书有感·其一》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_043",
     "game": {
-      "template": "assemble",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "《观书有感·其一》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "跟着节奏鼓点，把《观书有感·其一》一句句点亮。",
       "hints": [
         "第一句是「半亩方塘一鉴开」。",
         "最后一句是「为有源头活水来」。"
@@ -4448,49 +4163,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "为有源头": "wèi yǒu yuán tóu"
           }
         },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p2",
-            "label": "天光云影共徘徊",
-            "slot": "s2"
-          },
-          {
-            "id": "p4",
-            "label": "为有源头活水来",
-            "slot": "s4"
-          },
-          {
-            "id": "p3",
-            "label": "问渠那得清如许",
-            "slot": "s3"
-          },
-          {
-            "id": "p1",
-            "label": "半亩方塘一鉴开",
-            "slot": "s1"
-          }
+        "bpm": 94,
+        "sequence": [
+          "半亩方塘一鉴开",
+          "天光云影共徘徊",
+          "问渠那得清如许",
+          "为有源头活水来"
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "sunset-glow"
@@ -4513,9 +4196,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代范成大的《四时田园杂兴·其三十一》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_071",
     "game": {
-      "template": "sortLine",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "把《四时田园杂兴·其三十一》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "按住并滑过相邻汉字，把《四时田园杂兴·其三十一》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「昼出耘田夜绩麻」。",
         "最后一句是「也傍桑阴学种瓜」。"
@@ -4534,32 +4217,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "学种瓜": "xué zhòng guā",
             "供耕织": "gòng gēng zhī"
           }
-        },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "昼出耘田夜绩麻",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "村庄儿女各当家",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "童孙未解供耕织",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "也傍桑阴学种瓜",
-            "emoji": "⛰️"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allSorted"
+        "type": "allLinked"
       },
       "fx": {
         "success": "ink-glow"
@@ -4582,9 +4243,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代杨万里的《稚子弄冰》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_093",
     "game": {
-      "template": "rhythmTap",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《稚子弄冰》一句句点亮。",
+      "taskCard": "《稚子弄冰》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「稚子金盆脱晓冰」。",
         "最后一句是「忽作玻璃碎地声」。"
@@ -4600,17 +4261,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "忽作玻璃碎地声"
           ]
         },
-        "bpm": 94,
-        "sequence": [
-          "稚子金盆脱晓冰",
-          "彩丝穿取当银钲",
-          "敲成玉磬穿林响",
-          "忽作玻璃碎地声"
+        "slots": [
+          {
+            "id": "s1",
+            "accept": "p1"
+          },
+          {
+            "id": "s2",
+            "accept": "p2"
+          },
+          {
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p4",
+            "label": "忽作玻璃碎地声",
+            "slot": "s4"
+          },
+          {
+            "id": "p1",
+            "label": "稚子金盆脱晓冰",
+            "slot": "s1"
+          },
+          {
+            "id": "p2",
+            "label": "彩丝穿取当银钲",
+            "slot": "s2"
+          },
+          {
+            "id": "p3",
+            "label": "敲成玉磬穿林响",
+            "slot": "s3"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allPlaced"
       },
       "fx": {
         "success": "petal-storm"
@@ -4633,9 +4326,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代雷震的《村晚》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_037",
     "game": {
-      "template": "assemble",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "《村晚》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "把《村晚》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「草满池塘水满陂」。",
         "最后一句是「短笛无腔信口吹」。"
@@ -4654,49 +4347,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "水满陂": "shuǐ mǎn bēi"
           }
         },
-        "slots": [
+        "cards": [
           {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p2",
-            "label": "山衔落日浸寒漪",
-            "slot": "s2"
-          },
-          {
-            "id": "p1",
+            "id": "l1",
             "label": "草满池塘水满陂",
-            "slot": "s1"
+            "emoji": "📜"
           },
           {
-            "id": "p4",
-            "label": "短笛无腔信口吹",
-            "slot": "s4"
+            "id": "l2",
+            "label": "山衔落日浸寒漪",
+            "emoji": "🌿"
           },
           {
-            "id": "p3",
+            "id": "l3",
             "label": "牧童归去横牛背",
-            "slot": "s3"
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "短笛无腔信口吹",
+            "emoji": "⛰️"
           }
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allSorted"
       },
       "fx": {
         "success": "water-flow"
@@ -4719,9 +4394,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代林杰的《乞巧》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_061",
     "game": {
-      "template": "sortLine",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "把《乞巧》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "跟着节奏鼓点，把《乞巧》一句句点亮。",
       "hints": [
         "第一句是「七夕今宵看碧霄」。",
         "最后一句是「穿尽红丝几万条」。"
@@ -4737,31 +4412,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "穿尽红丝几万条"
           ]
         },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "七夕今宵看碧霄",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "牵牛织女渡河桥",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "家家乞巧望秋月",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "穿尽红丝几万条",
-            "emoji": "⛰️"
-          }
+        "bpm": 94,
+        "sequence": [
+          "七夕今宵看碧霄",
+          "牵牛织女渡河桥",
+          "家家乞巧望秋月",
+          "穿尽红丝几万条"
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "ink-ripple"
@@ -4784,9 +4445,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代王昌龄的《从军行七首·其四》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_035",
     "game": {
-      "template": "rhythmTap",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《从军行七首·其四》一句句点亮。",
+      "taskCard": "按住并滑过相邻汉字，把《从军行七首·其四》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「青海长云暗雪山」。",
         "最后一句是「不破楼兰终不还」。"
@@ -4804,18 +4465,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           "pinyin": {
             "终不还": "zhōng bù huán"
           }
-        },
-        "bpm": 94,
-        "sequence": [
-          "青海长云暗雪山",
-          "孤城遥望玉门关",
-          "黄沙百战穿金甲",
-          "不破楼兰终不还"
-        ]
+        }
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allLinked"
       },
       "fx": {
         "success": "moon-glow"
@@ -5088,9 +4741,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代朱熹的《观书有感·其二》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_042",
     "game": {
-      "template": "sortLine",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "把《观书有感·其二》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "《观书有感·其二》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「昨夜江边春水生」。",
         "最后一句是「此日中流自在行」。"
@@ -5106,31 +4759,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "此日中流自在行"
           ]
         },
-        "cards": [
+        "slots": [
           {
-            "id": "l1",
+            "id": "s1",
+            "accept": "p1"
+          },
+          {
+            "id": "s2",
+            "accept": "p2"
+          },
+          {
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p1",
             "label": "昨夜江边春水生",
-            "emoji": "📜"
+            "slot": "s1"
           },
           {
-            "id": "l2",
-            "label": "蒙冲巨舰一毛轻",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
+            "id": "p3",
             "label": "向来枉费推移力",
-            "emoji": "🌙"
+            "slot": "s3"
           },
           {
-            "id": "l4",
+            "id": "p2",
+            "label": "蒙冲巨舰一毛轻",
+            "slot": "s2"
+          },
+          {
+            "id": "p4",
             "label": "此日中流自在行",
-            "emoji": "⛰️"
+            "slot": "s4"
           }
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "allPlaced"
       },
       "fx": {
         "success": "petal-storm"
@@ -5153,9 +4824,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代苏轼的《六月二十七日望湖楼醉书》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_057",
     "game": {
-      "template": "rhythmTap",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《六月二十七日望湖楼醉书》一句句点亮。",
+      "taskCard": "把《六月二十七日望湖楼醉书》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「黑云翻墨未遮山」。",
         "最后一句是「望湖楼下水如天」。"
@@ -5175,17 +4846,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "吹散": "chuī sàn"
           }
         },
-        "bpm": 94,
-        "sequence": [
-          "黑云翻墨未遮山",
-          "白雨跳珠乱入船",
-          "卷地风来忽吹散",
-          "望湖楼下水如天"
+        "cards": [
+          {
+            "id": "l1",
+            "label": "黑云翻墨未遮山",
+            "emoji": "📜"
+          },
+          {
+            "id": "l2",
+            "label": "白雨跳珠乱入船",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "卷地风来忽吹散",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "望湖楼下水如天",
+            "emoji": "⛰️"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allSorted"
       },
       "fx": {
         "success": "water-flow"
@@ -5208,9 +4893,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代孟浩然的《宿建德江》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_020",
     "game": {
-      "template": "assemble",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "《宿建德江》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "跟着节奏鼓点，把《宿建德江》一句句点亮。",
       "hints": [
         "第一句是「移舟泊烟渚」。",
         "最后一句是「江清月近人」。"
@@ -5229,49 +4914,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "移舟泊": "yí zhōu bó"
           }
         },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p3",
-            "label": "野旷天低树",
-            "slot": "s3"
-          },
-          {
-            "id": "p4",
-            "label": "江清月近人",
-            "slot": "s4"
-          },
-          {
-            "id": "p1",
-            "label": "移舟泊烟渚",
-            "slot": "s1"
-          },
-          {
-            "id": "p2",
-            "label": "日暮客愁新",
-            "slot": "s2"
-          }
+        "bpm": 94,
+        "sequence": [
+          "移舟泊烟渚",
+          "日暮客愁新",
+          "野旷天低树",
+          "江清月近人"
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "ink-ripple"
@@ -5386,9 +5039,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代翁卷的《乡村四月》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_079",
     "game": {
-      "template": "rhythmTap",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《乡村四月》一句句点亮。",
+      "taskCard": "《乡村四月》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「绿遍山原白满川」。",
         "最后一句是「才了蚕桑又插田」。"
@@ -5402,57 +5055,6 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "子规声里雨如烟",
             "乡村四月闲人少",
             "才了蚕桑又插田"
-          ]
-        },
-        "bpm": 94,
-        "sequence": [
-          "绿遍山原白满川",
-          "子规声里雨如烟",
-          "乡村四月闲人少",
-          "才了蚕桑又插田"
-        ]
-      },
-      "win": {
-        "type": "comboReached",
-        "value": 4
-      },
-      "fx": {
-        "success": "leaf-fall"
-      }
-    }
-  },
-  {
-    "id": "poem_g6_050",
-    "chapterId": "open",
-    "title": "江南春",
-    "emoji": "🌸",
-    "ageBands": [
-      "upper",
-      "junior"
-    ],
-    "kind": "game",
-    "verify": "game",
-    "primarySubject": "chinese",
-    "optional": true,
-    "summary": "读懂唐代杜牧的《江南春》，把诗句和画面记在心里。",
-    "collectibleId": "poem_lib_050",
-    "game": {
-      "template": "assemble",
-      "skin": "ink",
-      "taskCard": "《江南春》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
-      "hints": [
-        "第一句是「千里莺啼绿映红」。",
-        "最后一句是「多少楼台烟雨中」。"
-      ],
-      "data": {
-        "poem": {
-          "title": "江南春",
-          "author": "杜牧",
-          "lines": [
-            "千里莺啼绿映红",
-            "水村山郭酒旗风",
-            "南朝四百八十寺",
-            "多少楼台烟雨中"
           ]
         },
         "slots": [
@@ -5475,29 +5077,94 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
         ],
         "pieces": [
           {
-            "id": "p3",
-            "label": "南朝四百八十寺",
-            "slot": "s3"
-          },
-          {
             "id": "p2",
-            "label": "水村山郭酒旗风",
+            "label": "子规声里雨如烟",
             "slot": "s2"
           },
           {
-            "id": "p1",
-            "label": "千里莺啼绿映红",
-            "slot": "s1"
+            "id": "p4",
+            "label": "才了蚕桑又插田",
+            "slot": "s4"
           },
           {
-            "id": "p4",
-            "label": "多少楼台烟雨中",
-            "slot": "s4"
+            "id": "p3",
+            "label": "乡村四月闲人少",
+            "slot": "s3"
+          },
+          {
+            "id": "p1",
+            "label": "绿遍山原白满川",
+            "slot": "s1"
           }
         ]
       },
       "win": {
         "type": "allPlaced"
+      },
+      "fx": {
+        "success": "leaf-fall"
+      }
+    }
+  },
+  {
+    "id": "poem_g6_050",
+    "chapterId": "open",
+    "title": "江南春",
+    "emoji": "🌸",
+    "ageBands": [
+      "upper",
+      "junior"
+    ],
+    "kind": "game",
+    "verify": "game",
+    "primarySubject": "chinese",
+    "optional": true,
+    "summary": "读懂唐代杜牧的《江南春》，把诗句和画面记在心里。",
+    "collectibleId": "poem_lib_050",
+    "game": {
+      "template": "sortLine",
+      "skin": "ink",
+      "taskCard": "把《江南春》的 4 句诗按顺序排成一首完整的诗。",
+      "hints": [
+        "第一句是「千里莺啼绿映红」。",
+        "最后一句是「多少楼台烟雨中」。"
+      ],
+      "data": {
+        "poem": {
+          "title": "江南春",
+          "author": "杜牧",
+          "lines": [
+            "千里莺啼绿映红",
+            "水村山郭酒旗风",
+            "南朝四百八十寺",
+            "多少楼台烟雨中"
+          ]
+        },
+        "cards": [
+          {
+            "id": "l1",
+            "label": "千里莺啼绿映红",
+            "emoji": "📜"
+          },
+          {
+            "id": "l2",
+            "label": "水村山郭酒旗风",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "南朝四百八十寺",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "多少楼台烟雨中",
+            "emoji": "⛰️"
+          }
+        ]
+      },
+      "win": {
+        "type": "allSorted"
       },
       "fx": {
         "success": "river-glow"
@@ -5579,9 +5246,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代朱熹的《春日》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_034",
     "game": {
-      "template": "rhythmTap",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《春日》一句句点亮。",
+      "taskCard": "按住并滑过相邻汉字，把《春日》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「胜日寻芳泗水滨」。",
         "最后一句是「万紫千红总是春」。"
@@ -5596,18 +5263,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "等闲识得东风面",
             "万紫千红总是春"
           ]
-        },
-        "bpm": 94,
-        "sequence": [
-          "胜日寻芳泗水滨",
-          "无边光景一时新",
-          "等闲识得东风面",
-          "万紫千红总是春"
-        ]
+        }
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allLinked"
       },
       "fx": {
         "success": "ink-glow"
@@ -5807,9 +5466,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代刘禹锡的《浪淘沙·其一》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_054",
     "game": {
-      "template": "assemble",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "《浪淘沙·其一》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "按住并滑过相邻汉字，把《浪淘沙·其一》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「九曲黄河万里沙」。",
         "最后一句是「同到牵牛织女家」。"
@@ -5827,50 +5486,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           "pinyin": {
             "九曲": "jiǔ qū"
           }
-        },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p1",
-            "label": "九曲黄河万里沙",
-            "slot": "s1"
-          },
-          {
-            "id": "p3",
-            "label": "如今直上银河去",
-            "slot": "s3"
-          },
-          {
-            "id": "p2",
-            "label": "浪淘风簸自天涯",
-            "slot": "s2"
-          },
-          {
-            "id": "p4",
-            "label": "同到牵牛织女家",
-            "slot": "s4"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allLinked"
       },
       "fx": {
         "success": "moon-glow"
@@ -5954,9 +5573,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代贺知章的《回乡偶书》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_047",
     "game": {
-      "template": "rhythmTap",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《回乡偶书》一句句点亮。",
+      "taskCard": "把《回乡偶书》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「少小离家老大回」。",
         "最后一句是「笑问客从何处来」。"
@@ -5976,17 +5595,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "少小": "shào xiǎo"
           }
         },
-        "bpm": 94,
-        "sequence": [
-          "少小离家老大回",
-          "乡音无改鬓毛衰",
-          "儿童相见不相识",
-          "笑问客从何处来"
+        "cards": [
+          {
+            "id": "l1",
+            "label": "少小离家老大回",
+            "emoji": "📜"
+          },
+          {
+            "id": "l2",
+            "label": "乡音无改鬓毛衰",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "儿童相见不相识",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "笑问客从何处来",
+            "emoji": "⛰️"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allSorted"
       },
       "fx": {
         "success": "river-glow"
@@ -6064,9 +5697,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代李贺的《马诗二十三首·其五》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_014",
     "game": {
-      "template": "sortLine",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "把《马诗二十三首·其五》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "按住并滑过相邻汉字，把《马诗二十三首·其五》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「大漠沙如雪」。",
         "最后一句是「快走踏清秋」。"
@@ -6085,32 +5718,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "燕山": "yān shān",
             "月似": "yuè sì"
           }
-        },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "大漠沙如雪",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "燕山月似钩",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "何当金络脑",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "快走踏清秋",
-            "emoji": "⛰️"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allSorted"
+        "type": "allLinked"
       },
       "fx": {
         "success": "ink-glow"
@@ -6133,9 +5744,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂明代于谦的《石灰吟》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_067",
     "game": {
-      "template": "rhythmTap",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《石灰吟》一句句点亮。",
+      "taskCard": "《石灰吟》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「千锤万凿出深山」。",
         "最后一句是「要留清白在人间」。"
@@ -6151,17 +5762,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "要留清白在人间"
           ]
         },
-        "bpm": 94,
-        "sequence": [
-          "千锤万凿出深山",
-          "烈火焚烧若等闲",
-          "粉骨碎身浑不怕",
-          "要留清白在人间"
+        "slots": [
+          {
+            "id": "s1",
+            "accept": "p1"
+          },
+          {
+            "id": "s2",
+            "accept": "p2"
+          },
+          {
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p2",
+            "label": "烈火焚烧若等闲",
+            "slot": "s2"
+          },
+          {
+            "id": "p4",
+            "label": "要留清白在人间",
+            "slot": "s4"
+          },
+          {
+            "id": "p3",
+            "label": "粉骨碎身浑不怕",
+            "slot": "s3"
+          },
+          {
+            "id": "p1",
+            "label": "千锤万凿出深山",
+            "slot": "s1"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allPlaced"
       },
       "fx": {
         "success": "petal-storm"
@@ -6336,9 +5979,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代王建的《十五夜望月》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_066",
     "game": {
-      "template": "rhythmTap",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《十五夜望月》一句句点亮。",
+      "taskCard": "按住并滑过相邻汉字，把《十五夜望月》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「中庭地白树栖鸦」。",
         "最后一句是「不知秋思落谁家」。"
@@ -6353,18 +5996,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "今夜月明人尽望",
             "不知秋思落谁家"
           ]
-        },
-        "bpm": 94,
-        "sequence": [
-          "中庭地白树栖鸦",
-          "冷露无声湿桂花",
-          "今夜月明人尽望",
-          "不知秋思落谁家"
-        ]
+        }
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allLinked"
       },
       "fx": {
         "success": "moon-glow"
@@ -6595,9 +6230,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代叶绍翁的《游园不值》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_087",
     "game": {
-      "template": "assemble",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "《游园不值》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "按住并滑过相邻汉字，把《游园不值》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「应怜屐齿印苍苔」。",
         "最后一句是「一枝红杏出墙来」。"
@@ -6615,50 +6250,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
           "pinyin": {
             "应怜": "yīng lián"
           }
-        },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p3",
-            "label": "春色满园关不住",
-            "slot": "s3"
-          },
-          {
-            "id": "p4",
-            "label": "一枝红杏出墙来",
-            "slot": "s4"
-          },
-          {
-            "id": "p2",
-            "label": "小扣柴扉久不开",
-            "slot": "s2"
-          },
-          {
-            "id": "p1",
-            "label": "应怜屐齿印苍苔",
-            "slot": "s1"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allLinked"
       },
       "fx": {
         "success": "ink-glow"
@@ -6736,9 +6331,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代王维的《送元二使安西》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_072",
     "game": {
-      "template": "rhythmTap",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《送元二使安西》一句句点亮。",
+      "taskCard": "把《送元二使安西》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「渭城朝雨浥轻尘」。",
         "最后一句是「西出阳关无故人」。"
@@ -6754,17 +6349,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "西出阳关无故人"
           ]
         },
-        "bpm": 94,
-        "sequence": [
-          "渭城朝雨浥轻尘",
-          "客舍青青柳色新",
-          "劝君更尽一杯酒",
-          "西出阳关无故人"
+        "cards": [
+          {
+            "id": "l1",
+            "label": "渭城朝雨浥轻尘",
+            "emoji": "📜"
+          },
+          {
+            "id": "l2",
+            "label": "客舍青青柳色新",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "劝君更尽一杯酒",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "西出阳关无故人",
+            "emoji": "⛰️"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allSorted"
       },
       "fx": {
         "success": "water-flow"
@@ -6842,9 +6451,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代苏轼的《浣溪沙·游蕲水清泉寺》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_106",
     "game": {
-      "template": "sortLine",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "把《浣溪沙·游蕲水清泉寺》的 6 句诗按顺序排成一首完整的诗。",
+      "taskCard": "按住并滑过相邻汉字，把《浣溪沙·游蕲水清泉寺》的 6 句诗逐一连起来。",
       "hints": [
         "第一句是「山下兰芽短浸溪」。",
         "最后一句是「休将白发唱黄鸡」。"
@@ -6865,42 +6474,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "白发": "bái fà",
             "再少": "zài shào"
           }
-        },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "山下兰芽短浸溪",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "松间沙路净无泥",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "萧萧暮雨子规啼",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "谁道人生无再少",
-            "emoji": "⛰️"
-          },
-          {
-            "id": "l5",
-            "label": "门前流水尚能西",
-            "emoji": "🌊"
-          },
-          {
-            "id": "l6",
-            "label": "休将白发唱黄鸡",
-            "emoji": "🌸"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allSorted"
+        "type": "allLinked"
       },
       "fx": {
         "success": "moon-glow"
@@ -6978,9 +6555,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代刘禹锡的《浪淘沙·其七》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_229",
     "game": {
-      "template": "assemble",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "《浪淘沙·其七》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "把《浪淘沙·其七》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「八月涛声吼地来」。",
         "最后一句是「卷起沙堆似雪堆」。"
@@ -7000,49 +6577,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "似雪": "sì xuě"
           }
         },
-        "slots": [
+        "cards": [
           {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p2",
-            "label": "头高数丈触山回",
-            "slot": "s2"
-          },
-          {
-            "id": "p1",
+            "id": "l1",
             "label": "八月涛声吼地来",
-            "slot": "s1"
+            "emoji": "📜"
           },
           {
-            "id": "p4",
-            "label": "卷起沙堆似雪堆",
-            "slot": "s4"
+            "id": "l2",
+            "label": "头高数丈触山回",
+            "emoji": "🌿"
           },
           {
-            "id": "p3",
+            "id": "l3",
             "label": "须臾却入海门去",
-            "slot": "s3"
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "卷起沙堆似雪堆",
+            "emoji": "⛰️"
           }
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allSorted"
       },
       "fx": {
         "success": "river-glow"
@@ -7067,9 +6626,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂元代马致远的《天净沙·秋思》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_135",
     "game": {
-      "template": "sortLine",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "把《天净沙·秋思》的 5 句诗按顺序排成一首完整的诗。",
+      "taskCard": "跟着节奏鼓点，把《天净沙·秋思》一句句点亮。",
       "hints": [
         "第一句是「枯藤老树昏鸦」。",
         "最后一句是「断肠人在天涯」。"
@@ -7086,36 +6645,18 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "断肠人在天涯"
           ]
         },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "枯藤老树昏鸦",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "小桥流水人家",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "古道西风瘦马",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "夕阳西下",
-            "emoji": "⛰️"
-          },
-          {
-            "id": "l5",
-            "label": "断肠人在天涯",
-            "emoji": "🌊"
-          }
+        "bpm": 94,
+        "sequence": [
+          "枯藤老树昏鸦",
+          "小桥流水人家",
+          "古道西风瘦马",
+          "夕阳西下",
+          "断肠人在天涯"
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "comboReached",
+        "value": 5
       },
       "fx": {
         "success": "sunset-glow"
@@ -7140,9 +6681,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代李白的《闻王昌龄左迁龙标遥有此寄》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_138",
     "game": {
-      "template": "rhythmTap",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《闻王昌龄左迁龙标遥有此寄》一句句点亮。",
+      "taskCard": "按住并滑过相邻汉字，把《闻王昌龄左迁龙标遥有此寄》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「杨花落尽子规啼」。",
         "最后一句是「随君直到夜郎西」。"
@@ -7157,18 +6698,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "我寄愁心与明月",
             "随君直到夜郎西"
           ]
-        },
-        "bpm": 94,
-        "sequence": [
-          "杨花落尽子规啼",
-          "闻道龙标过五溪",
-          "我寄愁心与明月",
-          "随君直到夜郎西"
-        ]
+        }
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allLinked"
       },
       "fx": {
         "success": "ink-glow"
@@ -7374,9 +6907,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代李白的《峨眉山月歌》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_126",
     "game": {
-      "template": "assemble",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "《峨眉山月歌》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "按住并滑过相邻汉字，把《峨眉山月歌》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「峨眉山月半轮秋」。",
         "最后一句是「思君不见下渝州」。"
@@ -7391,50 +6924,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "夜发清溪向三峡",
             "思君不见下渝州"
           ]
-        },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p1",
-            "label": "峨眉山月半轮秋",
-            "slot": "s1"
-          },
-          {
-            "id": "p3",
-            "label": "夜发清溪向三峡",
-            "slot": "s3"
-          },
-          {
-            "id": "p2",
-            "label": "影入平羌江水流",
-            "slot": "s2"
-          },
-          {
-            "id": "p4",
-            "label": "思君不见下渝州",
-            "slot": "s4"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allLinked"
       },
       "fx": {
         "success": "moon-glow"
@@ -7459,9 +6952,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代杜甫的《江南逢李龟年》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_131",
     "game": {
-      "template": "sortLine",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "把《江南逢李龟年》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "《江南逢李龟年》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「岐王宅里寻常见」。",
         "最后一句是「落花时节又逢君」。"
@@ -7477,31 +6970,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "落花时节又逢君"
           ]
         },
-        "cards": [
+        "slots": [
           {
-            "id": "l1",
-            "label": "岐王宅里寻常见",
-            "emoji": "📜"
+            "id": "s1",
+            "accept": "p1"
           },
           {
-            "id": "l2",
+            "id": "s2",
+            "accept": "p2"
+          },
+          {
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p2",
             "label": "崔九堂前几度闻",
-            "emoji": "🌿"
+            "slot": "s2"
           },
           {
-            "id": "l3",
+            "id": "p3",
             "label": "正是江南好风景",
-            "emoji": "🌙"
+            "slot": "s3"
           },
           {
-            "id": "l4",
+            "id": "p4",
             "label": "落花时节又逢君",
-            "emoji": "⛰️"
+            "slot": "s4"
+          },
+          {
+            "id": "p1",
+            "label": "岐王宅里寻常见",
+            "slot": "s1"
           }
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "allPlaced"
       },
       "fx": {
         "success": "leaf-fall"
@@ -7526,9 +7037,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代岑参的《行军九日思长安故园》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_120",
     "game": {
-      "template": "rhythmTap",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《行军九日思长安故园》一句句点亮。",
+      "taskCard": "把《行军九日思长安故园》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「强欲登高去」。",
         "最后一句是「应傍战场开」。"
@@ -7544,17 +7055,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "应傍战场开"
           ]
         },
-        "bpm": 94,
-        "sequence": [
-          "强欲登高去",
-          "无人送酒来",
-          "遥怜故园菊",
-          "应傍战场开"
+        "cards": [
+          {
+            "id": "l1",
+            "label": "强欲登高去",
+            "emoji": "📜"
+          },
+          {
+            "id": "l2",
+            "label": "无人送酒来",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "遥怜故园菊",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "应傍战场开",
+            "emoji": "⛰️"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allSorted"
       },
       "fx": {
         "success": "river-glow"
@@ -7579,9 +7104,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代李益的《夜上受降城闻笛》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_139",
     "game": {
-      "template": "assemble",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "《夜上受降城闻笛》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "跟着节奏鼓点，把《夜上受降城闻笛》一句句点亮。",
       "hints": [
         "第一句是「回乐烽前沙似雪」。",
         "最后一句是「一夜征人尽望乡」。"
@@ -7600,49 +7125,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "似雪": "sì xuě"
           }
         },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p2",
-            "label": "受降城外月如霜",
-            "slot": "s2"
-          },
-          {
-            "id": "p4",
-            "label": "一夜征人尽望乡",
-            "slot": "s4"
-          },
-          {
-            "id": "p3",
-            "label": "不知何处吹芦管",
-            "slot": "s3"
-          },
-          {
-            "id": "p1",
-            "label": "回乐烽前沙似雪",
-            "slot": "s1"
-          }
+        "bpm": 94,
+        "sequence": [
+          "回乐烽前沙似雪",
+          "受降城外月如霜",
+          "不知何处吹芦管",
+          "一夜征人尽望乡"
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "sunset-glow"
@@ -7667,9 +7160,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代刘禹锡的《秋词二首·其一》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_133",
     "game": {
-      "template": "sortLine",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "把《秋词二首·其一》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "按住并滑过相邻汉字，把《秋词二首·其一》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「自古逢秋悲寂寥」。",
         "最后一句是「便引诗情到碧霄」。"
@@ -7684,32 +7177,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "晴空一鹤排云上",
             "便引诗情到碧霄"
           ]
-        },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "自古逢秋悲寂寥",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "我言秋日胜春朝",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "晴空一鹤排云上",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "便引诗情到碧霄",
-            "emoji": "⛰️"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allSorted"
+        "type": "allLinked"
       },
       "fx": {
         "success": "ink-glow"
@@ -7734,9 +7205,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代李商隐的《夜雨寄北》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_140",
     "game": {
-      "template": "rhythmTap",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《夜雨寄北》一句句点亮。",
+      "taskCard": "《夜雨寄北》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「君问归期未有期」。",
         "最后一句是「却话巴山夜雨时」。"
@@ -7752,17 +7223,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "却话巴山夜雨时"
           ]
         },
-        "bpm": 94,
-        "sequence": [
-          "君问归期未有期",
-          "巴山夜雨涨秋池",
-          "何当共剪西窗烛",
-          "却话巴山夜雨时"
+        "slots": [
+          {
+            "id": "s1",
+            "accept": "p1"
+          },
+          {
+            "id": "s2",
+            "accept": "p2"
+          },
+          {
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p3",
+            "label": "何当共剪西窗烛",
+            "slot": "s3"
+          },
+          {
+            "id": "p4",
+            "label": "却话巴山夜雨时",
+            "slot": "s4"
+          },
+          {
+            "id": "p1",
+            "label": "君问归期未有期",
+            "slot": "s1"
+          },
+          {
+            "id": "p2",
+            "label": "巴山夜雨涨秋池",
+            "slot": "s2"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allPlaced"
       },
       "fx": {
         "success": "petal-storm"
@@ -7787,9 +7290,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代陆游的《十一月四日风雨大作·其二》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_134",
     "game": {
-      "template": "assemble",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "《十一月四日风雨大作·其二》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "把《十一月四日风雨大作·其二》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「僵卧孤村不自哀」。",
         "最后一句是「铁马冰河入梦来」。"
@@ -7805,49 +7308,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "铁马冰河入梦来"
           ]
         },
-        "slots": [
+        "cards": [
           {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p3",
-            "label": "夜阑卧听风吹雨",
-            "slot": "s3"
-          },
-          {
-            "id": "p2",
-            "label": "尚思为国戍轮台",
-            "slot": "s2"
-          },
-          {
-            "id": "p1",
+            "id": "l1",
             "label": "僵卧孤村不自哀",
-            "slot": "s1"
+            "emoji": "📜"
           },
           {
-            "id": "p4",
+            "id": "l2",
+            "label": "尚思为国戍轮台",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "夜阑卧听风吹雨",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
             "label": "铁马冰河入梦来",
-            "slot": "s4"
+            "emoji": "⛰️"
           }
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allSorted"
       },
       "fx": {
         "success": "water-flow"
@@ -7872,9 +7357,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂清代谭嗣同的《潼关》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_136",
     "game": {
-      "template": "sortLine",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "把《潼关》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "跟着节奏鼓点，把《潼关》一句句点亮。",
       "hints": [
         "第一句是「终古高云簇此城」。",
         "最后一句是「山入潼关不解平」。"
@@ -7893,31 +7378,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "吹散": "chuī sàn"
           }
         },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "终古高云簇此城",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "秋风吹散马蹄声",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "河流大野犹嫌束",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "山入潼关不解平",
-            "emoji": "⛰️"
-          }
+        "bpm": 94,
+        "sequence": [
+          "终古高云簇此城",
+          "秋风吹散马蹄声",
+          "河流大野犹嫌束",
+          "山入潼关不解平"
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "ink-ripple"
@@ -7942,9 +7413,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代陈子昂的《登幽州台歌》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_122",
     "game": {
-      "template": "rhythmTap",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《登幽州台歌》一句句点亮。",
+      "taskCard": "按住并滑过相邻汉字，把《登幽州台歌》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「前不见古人」。",
         "最后一句是「独怆然而涕下」。"
@@ -7959,18 +7430,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "念天地之悠悠",
             "独怆然而涕下"
           ]
-        },
-        "bpm": 94,
-        "sequence": [
-          "前不见古人",
-          "后不见来者",
-          "念天地之悠悠",
-          "独怆然而涕下"
-        ]
+        }
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allLinked"
       },
       "fx": {
         "success": "moon-glow"
@@ -8338,9 +7801,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代王维的《竹里馆》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_121",
     "game": {
-      "template": "sortLine",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "把《竹里馆》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "《竹里馆》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「独坐幽篁里」。",
         "最后一句是「明月来相照」。"
@@ -8356,31 +7819,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "明月来相照"
           ]
         },
-        "cards": [
+        "slots": [
           {
-            "id": "l1",
-            "label": "独坐幽篁里",
-            "emoji": "📜"
+            "id": "s1",
+            "accept": "p1"
           },
           {
-            "id": "l2",
+            "id": "s2",
+            "accept": "p2"
+          },
+          {
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p2",
             "label": "弹琴复长啸",
-            "emoji": "🌿"
+            "slot": "s2"
           },
           {
-            "id": "l3",
-            "label": "深林人不知",
-            "emoji": "🌙"
+            "id": "p1",
+            "label": "独坐幽篁里",
+            "slot": "s1"
           },
           {
-            "id": "l4",
+            "id": "p4",
             "label": "明月来相照",
-            "emoji": "⛰️"
+            "slot": "s4"
+          },
+          {
+            "id": "p3",
+            "label": "深林人不知",
+            "slot": "s3"
           }
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "allPlaced"
       },
       "fx": {
         "success": "petal-storm"
@@ -8405,9 +7886,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代李白的《春夜洛城闻笛》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_124",
     "game": {
-      "template": "rhythmTap",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《春夜洛城闻笛》一句句点亮。",
+      "taskCard": "把《春夜洛城闻笛》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「谁家玉笛暗飞声」。",
         "最后一句是「何人不起故园情」。"
@@ -8426,17 +7907,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "散入": "sàn rù"
           }
         },
-        "bpm": 94,
-        "sequence": [
-          "谁家玉笛暗飞声",
-          "散入春风满洛城",
-          "此夜曲中闻折柳",
-          "何人不起故园情"
+        "cards": [
+          {
+            "id": "l1",
+            "label": "谁家玉笛暗飞声",
+            "emoji": "📜"
+          },
+          {
+            "id": "l2",
+            "label": "散入春风满洛城",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
+            "label": "此夜曲中闻折柳",
+            "emoji": "🌙"
+          },
+          {
+            "id": "l4",
+            "label": "何人不起故园情",
+            "emoji": "⛰️"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allSorted"
       },
       "fx": {
         "success": "water-flow"
@@ -8461,9 +7956,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代岑参的《逢入京使》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_127",
     "game": {
-      "template": "assemble",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "《逢入京使》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "跟着节奏鼓点，把《逢入京使》一句句点亮。",
       "hints": [
         "第一句是「故园东望路漫漫」。",
         "最后一句是「凭君传语报平安」。"
@@ -8479,49 +7974,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "凭君传语报平安"
           ]
         },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p2",
-            "label": "双袖龙钟泪不干",
-            "slot": "s2"
-          },
-          {
-            "id": "p4",
-            "label": "凭君传语报平安",
-            "slot": "s4"
-          },
-          {
-            "id": "p3",
-            "label": "马上相逢无纸笔",
-            "slot": "s3"
-          },
-          {
-            "id": "p1",
-            "label": "故园东望路漫漫",
-            "slot": "s1"
-          }
+        "bpm": 94,
+        "sequence": [
+          "故园东望路漫漫",
+          "双袖龙钟泪不干",
+          "马上相逢无纸笔",
+          "凭君传语报平安"
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "ink-ripple"
@@ -8546,9 +8009,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代韩愈的《晚春》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_137",
     "game": {
-      "template": "sortLine",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "把《晚春》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "按住并滑过相邻汉字，把《晚春》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「草树知春不久归」。",
         "最后一句是「惟解漫天作雪飞」。"
@@ -8563,32 +8026,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "杨花榆荚无才思",
             "惟解漫天作雪飞"
           ]
-        },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "草树知春不久归",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "百般红紫斗芳菲",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "杨花榆荚无才思",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "惟解漫天作雪飞",
-            "emoji": "⛰️"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allSorted"
+        "type": "allLinked"
       },
       "fx": {
         "success": "moon-glow"
@@ -8613,9 +8054,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代杜牧的《泊秦淮》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_132",
     "game": {
-      "template": "rhythmTap",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《泊秦淮》一句句点亮。",
+      "taskCard": "《泊秦淮》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「烟笼寒水月笼沙」。",
         "最后一句是「隔江犹唱后庭花」。"
@@ -8631,17 +8072,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "隔江犹唱后庭花"
           ]
         },
-        "bpm": 94,
-        "sequence": [
-          "烟笼寒水月笼沙",
-          "夜泊秦淮近酒家",
-          "商女不知亡国恨",
-          "隔江犹唱后庭花"
+        "slots": [
+          {
+            "id": "s1",
+            "accept": "p1"
+          },
+          {
+            "id": "s2",
+            "accept": "p2"
+          },
+          {
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p1",
+            "label": "烟笼寒水月笼沙",
+            "slot": "s1"
+          },
+          {
+            "id": "p3",
+            "label": "商女不知亡国恨",
+            "slot": "s3"
+          },
+          {
+            "id": "p4",
+            "label": "隔江犹唱后庭花",
+            "slot": "s4"
+          },
+          {
+            "id": "p2",
+            "label": "夜泊秦淮近酒家",
+            "slot": "s2"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allPlaced"
       },
       "fx": {
         "success": "leaf-fall"
@@ -8666,9 +8139,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代李商隐的《贾生》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_130",
     "game": {
-      "template": "assemble",
+      "template": "sortLine",
       "skin": "ink",
-      "taskCard": "《贾生》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
+      "taskCard": "把《贾生》的 4 句诗按顺序排成一首完整的诗。",
       "hints": [
         "第一句是「宣室求贤访逐臣」。",
         "最后一句是「不问苍生问鬼神」。"
@@ -8684,49 +8157,31 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "不问苍生问鬼神"
           ]
         },
-        "slots": [
+        "cards": [
           {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p2",
-            "label": "贾生才调更无伦",
-            "slot": "s2"
-          },
-          {
-            "id": "p1",
+            "id": "l1",
             "label": "宣室求贤访逐臣",
-            "slot": "s1"
+            "emoji": "📜"
           },
           {
-            "id": "p3",
+            "id": "l2",
+            "label": "贾生才调更无伦",
+            "emoji": "🌿"
+          },
+          {
+            "id": "l3",
             "label": "可怜夜半虚前席",
-            "slot": "s3"
+            "emoji": "🌙"
           },
           {
-            "id": "p4",
+            "id": "l4",
             "label": "不问苍生问鬼神",
-            "slot": "s4"
+            "emoji": "⛰️"
           }
         ]
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allSorted"
       },
       "fx": {
         "success": "river-glow"
@@ -8751,9 +8206,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代杨万里的《过松源晨炊漆公店》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_128",
     "game": {
-      "template": "sortLine",
+      "template": "rhythmTap",
       "skin": "ink",
-      "taskCard": "把《过松源晨炊漆公店》的 4 句诗按顺序排成一首完整的诗。",
+      "taskCard": "跟着节奏鼓点，把《过松源晨炊漆公店》一句句点亮。",
       "hints": [
         "第一句是「莫言下岭便无难」。",
         "最后一句是「一山放出一山拦」。"
@@ -8769,31 +8224,17 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "一山放出一山拦"
           ]
         },
-        "cards": [
-          {
-            "id": "l1",
-            "label": "莫言下岭便无难",
-            "emoji": "📜"
-          },
-          {
-            "id": "l2",
-            "label": "赚得行人错喜欢",
-            "emoji": "🌿"
-          },
-          {
-            "id": "l3",
-            "label": "政入万山围子里",
-            "emoji": "🌙"
-          },
-          {
-            "id": "l4",
-            "label": "一山放出一山拦",
-            "emoji": "⛰️"
-          }
+        "bpm": 94,
+        "sequence": [
+          "莫言下岭便无难",
+          "赚得行人错喜欢",
+          "政入万山围子里",
+          "一山放出一山拦"
         ]
       },
       "win": {
-        "type": "allSorted"
+        "type": "comboReached",
+        "value": 4
       },
       "fx": {
         "success": "sunset-glow"
@@ -8818,9 +8259,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代赵师秀的《约客》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_141",
     "game": {
-      "template": "rhythmTap",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《约客》一句句点亮。",
+      "taskCard": "按住并滑过相邻汉字，把《约客》的 4 句诗逐一连起来。",
       "hints": [
         "第一句是「黄梅时节家家雨」。",
         "最后一句是「闲敲棋子落灯花」。"
@@ -8835,18 +8276,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "有约不来过夜半",
             "闲敲棋子落灯花"
           ]
-        },
-        "bpm": 94,
-        "sequence": [
-          "黄梅时节家家雨",
-          "青草池塘处处蛙",
-          "有约不来过夜半",
-          "闲敲棋子落灯花"
-        ]
+        }
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allLinked"
       },
       "fx": {
         "success": "ink-glow"
@@ -9431,9 +8864,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代杜牧的《赤壁》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_123",
     "game": {
-      "template": "rhythmTap",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《赤壁》一句句点亮。",
+      "taskCard": "《赤壁》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「折戟沉沙铁未销」。",
         "最后一句是「铜雀春深锁二乔」。"
@@ -9449,17 +8882,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "铜雀春深锁二乔"
           ]
         },
-        "bpm": 94,
-        "sequence": [
-          "折戟沉沙铁未销",
-          "自将磨洗认前朝",
-          "东风不与周郎便",
-          "铜雀春深锁二乔"
+        "slots": [
+          {
+            "id": "s1",
+            "accept": "p1"
+          },
+          {
+            "id": "s2",
+            "accept": "p2"
+          },
+          {
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p3",
+            "label": "东风不与周郎便",
+            "slot": "s3"
+          },
+          {
+            "id": "p4",
+            "label": "铜雀春深锁二乔",
+            "slot": "s4"
+          },
+          {
+            "id": "p2",
+            "label": "自将磨洗认前朝",
+            "slot": "s2"
+          },
+          {
+            "id": "p1",
+            "label": "折戟沉沙铁未销",
+            "slot": "s1"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allPlaced"
       },
       "fx": {
         "success": "petal-storm"
@@ -9909,9 +9374,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂宋代晏殊的《浣溪沙·一曲新词酒一杯》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_163",
     "game": {
-      "template": "assemble",
+      "template": "linkChars",
       "skin": "ink",
-      "taskCard": "《浣溪沙·一曲新词酒一杯》的诗碑散开了，把 6 句诗按顺序拼回卷轴。",
+      "taskCard": "按住并滑过相邻汉字，把《浣溪沙·一曲新词酒一杯》的 6 句诗逐一连起来。",
       "hints": [
         "第一句是「一曲新词酒一杯」。",
         "最后一句是「小园香径独徘徊」。"
@@ -9928,68 +9393,10 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "似曾相识燕归来",
             "小园香径独徘徊"
           ]
-        },
-        "slots": [
-          {
-            "id": "s1",
-            "accept": "p1"
-          },
-          {
-            "id": "s2",
-            "accept": "p2"
-          },
-          {
-            "id": "s3",
-            "accept": "p3"
-          },
-          {
-            "id": "s4",
-            "accept": "p4"
-          },
-          {
-            "id": "s5",
-            "accept": "p5"
-          },
-          {
-            "id": "s6",
-            "accept": "p6"
-          }
-        ],
-        "pieces": [
-          {
-            "id": "p4",
-            "label": "无可奈何花落去",
-            "slot": "s4"
-          },
-          {
-            "id": "p1",
-            "label": "一曲新词酒一杯",
-            "slot": "s1"
-          },
-          {
-            "id": "p6",
-            "label": "小园香径独徘徊",
-            "slot": "s6"
-          },
-          {
-            "id": "p3",
-            "label": "夕阳西下几时回",
-            "slot": "s3"
-          },
-          {
-            "id": "p2",
-            "label": "去年天气旧亭台",
-            "slot": "s2"
-          },
-          {
-            "id": "p5",
-            "label": "似曾相识燕归来",
-            "slot": "s5"
-          }
-        ]
+        }
       },
       "win": {
-        "type": "allPlaced"
+        "type": "allLinked"
       },
       "fx": {
         "success": "ink-glow"
@@ -12837,9 +12244,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂清代纳兰性德的《浣溪沙·身向云山那畔行》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_162",
     "game": {
-      "template": "rhythmTap",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《浣溪沙·身向云山那畔行》一句句点亮。",
+      "taskCard": "《浣溪沙·身向云山那畔行》的诗碑散开了，把 6 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「身向云山那畔行」。",
         "最后一句是「古今幽恨几时平」。"
@@ -12857,19 +12264,67 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "古今幽恨几时平"
           ]
         },
-        "bpm": 94,
-        "sequence": [
-          "身向云山那畔行",
-          "北风吹断马嘶声",
-          "深秋远塞若为情",
-          "一抹晚烟荒戍垒",
-          "半竿斜日旧关城",
-          "古今幽恨几时平"
+        "slots": [
+          {
+            "id": "s1",
+            "accept": "p1"
+          },
+          {
+            "id": "s2",
+            "accept": "p2"
+          },
+          {
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          },
+          {
+            "id": "s5",
+            "accept": "p5"
+          },
+          {
+            "id": "s6",
+            "accept": "p6"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p3",
+            "label": "深秋远塞若为情",
+            "slot": "s3"
+          },
+          {
+            "id": "p6",
+            "label": "古今幽恨几时平",
+            "slot": "s6"
+          },
+          {
+            "id": "p5",
+            "label": "半竿斜日旧关城",
+            "slot": "s5"
+          },
+          {
+            "id": "p2",
+            "label": "北风吹断马嘶声",
+            "slot": "s2"
+          },
+          {
+            "id": "p1",
+            "label": "身向云山那畔行",
+            "slot": "s1"
+          },
+          {
+            "id": "p4",
+            "label": "一抹晚烟荒戍垒",
+            "slot": "s4"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 6
+        "type": "allPlaced"
       },
       "fx": {
         "success": "petal-storm"
@@ -14628,9 +14083,9 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
     "summary": "读懂唐代李白的《越中览古》，把诗句和画面记在心里。",
     "collectibleId": "poem_lib_196",
     "game": {
-      "template": "rhythmTap",
+      "template": "assemble",
       "skin": "ink",
-      "taskCard": "跟着节奏鼓点，把《越中览古》一句句点亮。",
+      "taskCard": "《越中览古》的诗碑散开了，把 4 句诗按顺序拼回卷轴。",
       "hints": [
         "第一句是「越王勾践破吴归」。",
         "最后一句是「只今惟有鹧鸪飞」。"
@@ -14646,17 +14101,49 @@ export const PRIMARY_LIBRARY_STAGES: EpicStage[] = [
             "只今惟有鹧鸪飞"
           ]
         },
-        "bpm": 94,
-        "sequence": [
-          "越王勾践破吴归",
-          "义士还家尽锦衣",
-          "宫女如花满春殿",
-          "只今惟有鹧鸪飞"
+        "slots": [
+          {
+            "id": "s1",
+            "accept": "p1"
+          },
+          {
+            "id": "s2",
+            "accept": "p2"
+          },
+          {
+            "id": "s3",
+            "accept": "p3"
+          },
+          {
+            "id": "s4",
+            "accept": "p4"
+          }
+        ],
+        "pieces": [
+          {
+            "id": "p1",
+            "label": "越王勾践破吴归",
+            "slot": "s1"
+          },
+          {
+            "id": "p4",
+            "label": "只今惟有鹧鸪飞",
+            "slot": "s4"
+          },
+          {
+            "id": "p3",
+            "label": "宫女如花满春殿",
+            "slot": "s3"
+          },
+          {
+            "id": "p2",
+            "label": "义士还家尽锦衣",
+            "slot": "s2"
+          }
         ]
       },
       "win": {
-        "type": "comboReached",
-        "value": 4
+        "type": "allPlaced"
       },
       "fx": {
         "success": "petal-storm"

@@ -11,6 +11,7 @@ import { poemAsset, POETRY_MASCOT } from '../../lib/epics/poetryAssets'
 import CameraCapture from '../CameraCapture'
 import { EpicGame } from './games'
 import { GlossaryText } from './GlossaryText'
+import { LinkBoardGame } from './LinkBoardGame'
 import { PoemPanel, PoetryText } from './PoetryText'
 import { RecallBoard, StoryCards } from './PoemLesson'
 
@@ -55,6 +56,7 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
   const { data, actions } = useApp()
   const { completeEpicStage } = actions
   const [phase, setPhase] = useState<Phase>('intro')
+  const [linkMode, setLinkMode] = useState(false)
   const [attempts, setAttempts] = useState(0)
   const [progress, setProgress] = useState<{ done: number; total: number }>({ done: 0, total: 0 })
   const [stats, setStats] = useState<Record<string, number>>({})
@@ -313,19 +315,48 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
 
         {phase === 'play' ? (
           <div className="epic-play">
-            <p className="epic-task-card">
-              {isInk ? stage.game.taskCard : <GlossaryText text={stage.game.taskCard} />}
-            </p>
-            <EpicGame
-              spec={stage.game}
-              stageId={stage.id}
-              showPinyin={showPinyin}
-              rate={rate}
-              onWin={handleWin}
-              onProgress={(done, total) => setProgress({ done, total })}
-              onWork={handleArtwork}
-              onCode={setCode}
-            />
+            <div className="epic-task-bar">
+              <p className="epic-task-card">
+                {linkMode
+                  ? `按住并滑过相邻汉字，把《${poem?.title ?? stage.title}》的诗句连起来。`
+                  : isInk
+                    ? stage.game.taskCard
+                    : <GlossaryText text={stage.game.taskCard} />}
+              </p>
+              {isInk && poem && poem.lines.length >= 2 && stage.game.template !== 'linkChars' ? (
+                <button
+                  type="button"
+                  className="btn ghost small epic-mode-switch"
+                  onClick={() => {
+                    setLinkMode((v) => !v)
+                    setProgress({ done: 0, total: 0 })
+                  }}
+                >
+                  {linkMode ? '↩ 切回原玩法' : '✨ 换连字玩'}
+                </button>
+              ) : null}
+            </div>
+            {linkMode && poem ? (
+              <LinkBoardGame
+                poem={poem}
+                stageId={stage.id}
+                showPinyin={showPinyin}
+                rate={rate}
+                onWin={handleWin}
+                onProgress={(done, total) => setProgress({ done, total })}
+              />
+            ) : (
+              <EpicGame
+                spec={stage.game}
+                stageId={stage.id}
+                showPinyin={showPinyin}
+                rate={rate}
+                onWin={handleWin}
+                onProgress={(done, total) => setProgress({ done, total })}
+                onWork={handleArtwork}
+                onCode={setCode}
+              />
+            )}
             <section className="epic-assistant" aria-label="小芽闯关提示">
               <div className="epic-assistant-bar">
                 <button

@@ -36,7 +36,8 @@ const TEMPLATE_LABELS: Record<string, string> = {
   rhythmTap: '节奏点击',
   flowWire: '流程连线',
   codeBlocks: '代码积木',
-  puzzleArt: '自由创作'
+  puzzleArt: '自由创作',
+  linkChars: '连字'
 }
 
 export function EpicsPage() {

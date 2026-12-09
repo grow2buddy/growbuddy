@@ -261,9 +261,23 @@ function buildGame(poem, index, curated) {
     }
   }
 
-  // 4-6 句：轮换 assemble / sortLine / rhythmTap
-  const mode = index % 3
+  // 4-6 句：轮换 linkChars / assemble / sortLine / rhythmTap
+  const mode = index % 4
   if (mode === 0) {
+    return {
+      template: 'linkChars',
+      skin: 'ink',
+      taskCard: `按住并滑过相邻汉字，把《${title}》的 ${lines.length} 句诗逐一连起来。`,
+      hints: [firstHint, secondHint],
+      data: {
+        poem: poemObj
+      },
+      win: { type: 'allLinked' },
+      fx
+    }
+  }
+
+  if (mode === 1) {
     const slots = lines.map((_, i) => ({ id: `s${i + 1}`, accept: `p${i + 1}` }))
     const orderedPieces = lines.map((line, i) => ({
       id: `p${i + 1}`,
@@ -286,7 +300,7 @@ function buildGame(poem, index, curated) {
     }
   }
 
-  if (mode === 1) {
+  if (mode === 2) {
     return {
       template: 'sortLine',
       skin: 'ink',
