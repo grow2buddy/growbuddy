@@ -53,8 +53,8 @@
     "dist": "npm run build:tvweb && electron-vite build && electron-builder --win",
     "pack": "npm run build:tvweb && electron-vite build && electron-builder --win --dir",
     "dist:mac": "npm run build:tvweb && electron-vite build && electron-builder --mac",
-    "dist:mac:arm64": "npm run build:tvweb && electron-vite build && electron-builder --mac --arm64",
-    "dist:mac:x64": "npm run build:tvweb && electron-vite build && electron-builder --mac --x64",
+    "dist:mac:arm64": "npm run build:tvweb && electron-vite build && electron-builder --mac dmg --arm64",
+    "dist:mac:x64": "npm run build:tvweb && electron-vite build && electron-builder --mac dmg --x64",
     "pack:mac": "npm run build:tvweb && electron-vite build && electron-builder --mac --dir",
     "update:local": "node scripts/update-local.cjs --install-dir D:\\GrowBuddy"
   },
@@ -191,7 +191,8 @@
       ]
     },
     "dmg": {
-      "title": "GrowBuddy ${version}"
+      "title": "GrowBuddy ${version}",
+      "format": "UDBZ"
     }
   }
 }

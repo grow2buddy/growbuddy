@@ -14,29 +14,19 @@ const EXE_NAME = 'GrowBuddy.exe'
 
 // 裁剪安装包体积：删除 Windows 运行时不需要的文件。
 // 失败不阻塞打包（仅打印告警），保证主流程稳定。
-function trimBetterSqlite3(appOutDir) {
+function trimBetterSqlite3(base, keep) {
   try {
-    const base = path.join(
-      appOutDir,
-      'resources',
-      'app.asar.unpacked',
-      'node_modules',
-      'better-sqlite3'
-    )
     if (!fs.existsSync(base)) return
 
-    const keep = `win32-${process.arch}`
     const prebuilds = path.join(base, 'prebuilds')
     if (fs.existsSync(prebuilds)) {
       for (const entry of fs.readdirSync(prebuilds, { withFileTypes: true })) {
-        // 新版 better-sqlite3 用扁平文件（win32-x64.node），旧版可能用子目录
-        // （win32-x64/）；两种都兼容：仅保留当前平台，删除其余文件与子目录。
         if (entry.name === `${keep}.node` || entry.name === keep) continue
         fs.rmSync(path.join(prebuilds, entry.name), { recursive: true, force: true })
       }
     }
 
-    // sqlite 源码（deps）与 C++ 源码（src）仅源码编译时需要；prebuild 模式下无用
+    // sqlite 源码（deps）与 C++ 源码（src）仅源码编译时需要；运行时无用
     for (const dir of ['deps', 'src']) {
       const target = path.join(base, dir)
       if (fs.existsSync(target)) {
@@ -46,6 +36,37 @@ function trimBetterSqlite3(appOutDir) {
     console.log(`  • 已裁剪 better-sqlite3 非目标平台产物（保留 ${keep}）`)
   } catch (error) {
     console.log(`  • 裁剪 better-sqlite3 失败（已忽略）：${error.message}`)
+  }
+}
+
+function trimMacLocales(appPath) {
+  try {
+    const keep = new Set(['zh_CN.lproj', 'en.lproj'])
+    const dirs = [
+      path.join(appPath, 'Contents', 'Resources'),
+      path.join(
+        appPath,
+        'Contents',
+        'Frameworks',
+        'Electron Framework.framework',
+        'Versions',
+        'A',
+        'Resources'
+      )
+    ]
+    let removed = 0
+    for (const dir of dirs) {
+      if (!fs.existsSync(dir)) continue
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isDirectory() || !entry.name.endsWith('.lproj')) continue
+        if (keep.has(entry.name)) continue
+        fs.rmSync(path.join(dir, entry.name), { recursive: true, force: true })
+        removed += 1
+      }
+    }
+    console.log(`  • 已裁剪 macOS 语言包（删除 ${removed} 个 .lproj，保留 zh_CN / en）`)
+  } catch (error) {
+    console.log(`  • 裁剪 macOS 语言包失败（已忽略）：${error.message}`)
   }
 }
 
@@ -101,9 +122,32 @@ function findRcedit() {
 }
 
 module.exports = async function afterPack(context) {
+  if (context.electronPlatformName === 'darwin') {
+    const appPath = path.join(context.appOutDir, `${PKG.build.productName}.app`)
+    const archName = context.arch === 3 ? 'arm64' : context.arch === 1 ? 'x64' : process.arch
+    const sqliteBase = path.join(
+      appPath,
+      'Contents',
+      'Resources',
+      'app.asar.unpacked',
+      'node_modules',
+      'better-sqlite3'
+    )
+    trimBetterSqlite3(sqliteBase, `darwin-${archName}`)
+    trimMacLocales(appPath)
+    return
+  }
+
   if (context.electronPlatformName !== 'win32') return
 
-  trimBetterSqlite3(context.appOutDir)
+  const winSqliteBase = path.join(
+    context.appOutDir,
+    'resources',
+    'app.asar.unpacked',
+    'node_modules',
+    'better-sqlite3'
+  )
+  trimBetterSqlite3(winSqliteBase, `win32-${process.arch}`)
   trimLocales(context.appOutDir)
 
   const exe = path.join(context.appOutDir, EXE_NAME)
