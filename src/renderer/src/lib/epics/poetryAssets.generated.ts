@@ -3409,9 +3409,9 @@ export const POETRY_ASSETS: Record<string, PoetryAssetEntry> = {
       "/poetry/audio-lines/poem_m2_142/02.mp3",
       "/poetry/audio-lines/poem_m2_142/03.mp3",
       "/poetry/audio-lines/poem_m2_142/04.mp3",
-      "/poetry/audio-lines/poem_m2_142/01.mp3",
-      "/poetry/audio-lines/poem_m2_142/01.mp3",
-      "/poetry/audio-lines/poem_m2_142/02.mp3",
+      "/poetry/audio-lines/poem_m2_142/05.mp3",
+      "/poetry/audio-lines/poem_m2_142/05.mp3",
+      "/poetry/audio-lines/poem_m2_142/06.mp3",
       "/poetry/audio-lines/poem_m2_142/07.mp3",
       "/poetry/audio-lines/poem_m2_142/08.mp3"
     ]
@@ -4131,7 +4131,7 @@ export const POETRY_ASSETS: Record<string, PoetryAssetEntry> = {
       "/poetry/audio-lines/poem_m3_168/08.mp3",
       "/poetry/audio-lines/poem_m3_168/08.mp3",
       "/poetry/audio-lines/poem_m3_168/09.mp3",
-      "/poetry/audio-lines/poem_m3_168/08.mp3"
+      "/poetry/audio-lines/poem_m3_168/09.mp3"
     ]
   },
   "poem_m3_187": {
@@ -4317,7 +4317,7 @@ export const POETRY_ASSETS: Record<string, PoetryAssetEntry> = {
       "/poetry/audio-lines/poem_m3_169/08.mp3",
       "/poetry/audio-lines/poem_m3_169/08.mp3",
       "/poetry/audio-lines/poem_m3_169/09.mp3",
-      "/poetry/audio-lines/poem_m3_169/08.mp3"
+      "/poetry/audio-lines/poem_m3_169/09.mp3"
     ]
   },
   "poem_m3_191": {
