@@ -16,7 +16,7 @@ import {
   playPoemPlaceSound,
   playPoemRetrySound
 } from '../../lib/sound'
-import { poemSceneImage } from '../../lib/epics/poetryAssets'
+import { poemAsset, poemSceneImage } from '../../lib/epics/poetryAssets'
 import { PoemPanel } from './PoetryText'
 import { CodeBlocksGame } from './CodeBlocksGame'
 import { FlowWireGame } from './FlowWireGame'
@@ -69,9 +69,48 @@ function useWinOnce(onWin: (stats?: Record<string, number>) => void, quiet = fal
   )
 }
 
+/** 闯关中的原文偷看折叠条：默认收起不剧透，展开可看带拼音原文并播放真人朗读 */
+function PoemPeekToggle({
+  poem,
+  stageId,
+  showPinyin,
+  rate
+}: {
+  poem: NonNullable<EpicGameData['poem']>
+  stageId?: string
+  showPinyin: boolean
+  rate: number
+}) {
+  const [open, setOpen] = useState(false)
+  const asset = stageId ? poemAsset(stageId) : undefined
+  return (
+    <div className="poem-peek-wrap">
+      <button
+        type="button"
+        className="btn ghost small poem-peek-btn"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+      >
+        {open ? '🙈 收起原文' : '📜 偷看一眼原文'}
+      </button>
+      {open ? (
+        <PoemPanel
+          poem={poem}
+          showPinyin={showPinyin}
+          rate={rate}
+          compact
+          iconUrl={asset?.icon}
+          audioUrl={asset?.audio}
+          lineAudioUrls={asset?.lineAudio}
+        />
+      ) : null}
+    </div>
+  )
+}
+
 /* ------------------------------ 拼合 ------------------------------ */
 
-export function AssembleGame({ spec, showPinyin, rate, onWin, onProgress }: EpicGameProps) {
+export function AssembleGame({ spec, stageId, showPinyin, rate, onWin, onProgress }: EpicGameProps) {
   const slots = spec.data.slots ?? []
   const pieces = useMemo(() => seededShuffle(spec.data.pieces ?? [], 11), [spec.data.pieces])
   const launch = spec.data.launchWindow
@@ -198,7 +237,7 @@ export function AssembleGame({ spec, showPinyin, rate, onWin, onProgress }: Epic
         />
       ) : null}
       {spec.data.poem ? (
-        <PoemPanel poem={spec.data.poem} showPinyin={showPinyin} rate={rate} compact />
+        <PoemPeekToggle poem={spec.data.poem} stageId={stageId} showPinyin={showPinyin} rate={rate} />
       ) : null}
     </div>
   )
@@ -386,14 +425,17 @@ export function MatchSceneGame({ spec, stageId, onWin, onProgress }: EpicGamePro
 
 /* ------------------------------ 排序 ------------------------------ */
 
-export function SortLineGame({ spec, onWin, onProgress }: EpicGameProps) {
+export function SortLineGame({ spec, stageId, showPinyin, rate, onWin, onProgress }: EpicGameProps) {
   const ordered = spec.data.cards ?? []
   const shuffled = useMemo(() => seededShuffle(ordered, 31), [ordered])
   const [slots, setSlots] = useState<(string | null)[]>(() => ordered.map(() => null))
   const [selected, setSelected] = useState<string | null>(null)
   const [shake, setShake] = useState<number | null>(null)
   const [over, setOver] = useState<number | null>(null)
-  const win = useWinOnce(onWin)
+  const sounds = gameSounds(spec)
+  const isPoem = Boolean(spec.data.poem)
+  const win = useWinOnce(onWin, spec.skin === 'ink')
+  const currentSlotIndex = slots.findIndex((value) => !value)
 
   useEffect(() => {
     const done = slots.filter(Boolean).length
@@ -408,14 +450,14 @@ export function SortLineGame({ spec, onWin, onProgress }: EpicGameProps) {
     const id = cardId ?? selected
     if (!id) return
     if (ordered[index].id !== id) {
-      playEpicRetrySound()
+      sounds.retry()
       setShake(index)
       window.setTimeout(() => setShake(null), 420)
       return
     }
     setSlots((current) => current.map((value, i) => (i === index ? id : value)))
     setSelected(null)
-    playEpicPlaceSound()
+    sounds.place()
   }
 
   const remaining = shuffled.filter((card) => !slots.includes(card.id))
@@ -431,7 +473,7 @@ export function SortLineGame({ spec, onWin, onProgress }: EpicGameProps) {
               type="button"
               className={`sort-slot${card ? ' is-filled' : ''}${shake === index ? ' is-shake' : ''}${
                 over === index ? ' is-over' : ''
-              }`}
+              }${!card && currentSlotIndex === index ? ' is-current' : ''}`}
               onClick={() => {
                 if (selected) drop(index)
                 else if (card) {
@@ -451,7 +493,7 @@ export function SortLineGame({ spec, onWin, onProgress }: EpicGameProps) {
               data-testid={`sort-slot-${index}`}
             >
               <span className="sort-index">{index + 1}</span>
-              <span>{card ? card.label : '放到这里'}</span>
+              <span>{card ? card.label : isPoem ? `第 ${index + 1} 句` : '放到这里'}</span>
             </button>
           )
         })}
@@ -478,13 +520,16 @@ export function SortLineGame({ spec, onWin, onProgress }: EpicGameProps) {
       </div>
       <p className="game-footnote">
         {remaining.length > 0
-          ? spec.data.poem
-            ? '按诗句出现的顺序，把卡片拖到对应的位置。'
+          ? isPoem
+            ? '点一句诗再点对应序号空位，也可以直接拖进去。'
             : '按正确的先后顺序，把卡片拖到对应的位置。'
-          : spec.data.poem
+          : isPoem
             ? '顺序排好了，从头读一遍。'
             : '顺序排好了，检查一遍再收星。'}
       </p>
+      {spec.data.poem ? (
+        <PoemPeekToggle poem={spec.data.poem} stageId={stageId} showPinyin={showPinyin} rate={rate} />
+      ) : null}
     </div>
   )
 }
@@ -937,47 +982,69 @@ export function PathPlanGame({ spec, onWin, onProgress }: EpicGameProps) {
 
 /* ------------------------------ 节奏 ------------------------------ */
 
-export function RhythmTapGame({ spec, onWin, onProgress }: EpicGameProps) {
+export function RhythmTapGame({ spec, stageId, showPinyin, rate, onWin, onProgress }: EpicGameProps) {
   const sequence = spec.data.sequence ?? []
-  const bubbles = useMemo(() => seededShuffle(sequence, 53), [sequence])
+  const indexedItems = useMemo(
+    () => sequence.map((text, idx) => ({ idx, text })),
+    [sequence]
+  )
+  const bubbles = useMemo(() => seededShuffle(indexedItems, 53), [indexedItems])
   const [step, setStep] = useState(0)
-  const [wrong, setWrong] = useState<string | null>(null)
-  const win = useWinOnce(onWin)
+  const [wrong, setWrong] = useState<number | null>(null)
+  const sounds = gameSounds(spec)
+  const win = useWinOnce(onWin, spec.skin === 'ink')
 
   useEffect(() => {
     onProgress?.(step, sequence.length)
     if (sequence.length > 0 && step === sequence.length) win({ combo: step })
   }, [step, sequence.length, onProgress, win])
 
-  function tap(text: string) {
-    if (text === sequence[step]) {
+  function tap(item: { idx: number; text: string }) {
+    if (item.idx < step) return
+    if (item.text === sequence[step]) {
       setStep((current) => current + 1)
-      playEpicPlaceSound()
+      sounds.place()
       return
     }
-    playEpicRetrySound()
-    setWrong(text)
-    window.setTimeout(() => setWrong(null), 380)
-    setStep(0)
+    sounds.retry()
+    setWrong(item.idx)
+    window.setTimeout(() => setWrong(null), 420)
   }
 
   return (
     <div className="game game-rhythm" style={{ ['--beat' as string]: `${Math.round(60000 / (spec.data.bpm ?? 90))}ms` }}>
-      <div className="rhythm-bubbles">
-        {bubbles.map((text) => (
-          <button
-            key={text}
-            type="button"
-            className={`rhythm-bubble${wrong === text ? ' is-shake' : ''}${sequence[step] === text ? ' is-next' : ''}`}
-            onClick={() => tap(text)}
-            data-testid={`rhythm-${text}`}
+      <div className="rhythm-scroll" aria-live="polite">
+        {sequence.map((line, index) => (
+          <div
+            key={`${line}-${index}`}
+            className={`rhythm-scroll-line${index < step ? ' is-lit' : ''}${index === step ? ' is-current' : ''}`}
           >
-            {text}
-          </button>
+            <span className="rhythm-scroll-no">{index + 1}</span>
+            <span>{index < step ? line : `第 ${index + 1} 句待接…`}</span>
+          </div>
         ))}
       </div>
+      <div className="rhythm-bubbles">
+        {bubbles.map((item) => {
+          const isDone = item.idx < step
+          return (
+            <button
+              key={`${item.idx}-${item.text}`}
+              type="button"
+              className={`rhythm-bubble${wrong === item.idx ? ' is-shake' : ''}${isDone ? ' is-done' : ''}`}
+              disabled={isDone}
+              onClick={() => tap(item)}
+              data-testid={`rhythm-${item.text}`}
+            >
+              {isDone ? `✓ ${item.text}` : item.text}
+            </button>
+          )
+        })}
+      </div>
       <p className="game-footnote">
-        {wrong ? '这一下没跟上，从第一句重新来。' : `已点亮 ${step} / ${sequence.length} 句`}
+        {wrong !== null
+          ? '这句还没轮到哦，再想想下一句是什么！'
+          : `按顺序点出下一句 · 已点亮 ${step} / ${sequence.length} 句`}
       </p>
       <div className="rhythm-actions">
         <button
@@ -989,14 +1056,16 @@ export function RhythmTapGame({ spec, onWin, onProgress }: EpicGameProps) {
           从头来
         </button>
       </div>
-      {spec.data.poem ? <PoemPanel poem={spec.data.poem} showPinyin={false} rate={1} compact /> : null}
+      {spec.data.poem ? (
+        <PoemPeekToggle poem={spec.data.poem} stageId={stageId} showPinyin={showPinyin} rate={rate} />
+      ) : null}
     </div>
   )
 }
 
 /* ------------------------------ 模拟 ------------------------------ */
 
-export function SimulateGame({ spec, showPinyin, rate, onWin, onProgress }: EpicGameProps) {
+export function SimulateGame({ spec, stageId, showPinyin, rate, onWin, onProgress }: EpicGameProps) {
   const controls = spec.data.controls ?? []
   const [values, setValues] = useState<Record<string, number>>(() =>
     Object.fromEntries(controls.map((control) => [control.id, control.value]))
@@ -1063,7 +1132,7 @@ export function SimulateGame({ spec, showPinyin, rate, onWin, onProgress }: Epic
         )
       })}
       {spec.data.poem ? (
-        <PoemPanel poem={spec.data.poem} showPinyin={showPinyin} rate={rate} compact />
+        <PoemPeekToggle poem={spec.data.poem} stageId={stageId} showPinyin={showPinyin} rate={rate} />
       ) : null}
     </div>
   )

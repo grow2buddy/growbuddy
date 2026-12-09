@@ -43,6 +43,7 @@ export function EpicsPage() {
   const { data, actions } = useApp()
   const { startEpic, updateEpicSettings } = actions
   const [playing, setPlaying] = useState<EpicStage | null>(null)
+  const [albumOpen, setAlbumOpen] = useState(false)
   const [packId, setPackId] = useState(EPIC_PACKS[0]?.id ?? '')
   const PACK = getEpicPack(packId) ?? EPIC_PACKS[0]
   const child = data?.children.find((item) => item.id === data.activeChildId) ?? null
@@ -301,16 +302,28 @@ export function EpicsPage() {
       </div>
 
       {PACK.id === 'poetry' ? (
-        <section className="poet-album" data-testid="poet-album">
+        <section className={`poet-album${albumOpen ? ' is-open' : ' is-collapsed'}`} data-testid="poet-album">
         <header className="poet-album-head">
           <div>
             <strong>诗人卡册</strong>
             <span>每通关一首诗，点亮一张诗人卡</span>
           </div>
-          <span className="poet-album-count">
-            {setsDone} / {poets.length} 套集齐
-          </span>
+          <div className="poet-album-actions">
+            <span className="poet-album-count">
+              {setsDone} / {poets.length} 套集齐
+            </span>
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => setAlbumOpen((v) => !v)}
+              aria-expanded={albumOpen}
+              data-testid="poet-album-toggle"
+            >
+              {albumOpen ? '收起卡册 ▴' : `展开全部 (${poets.length} 位) ▾`}
+            </button>
+          </div>
         </header>
+        {albumOpen ? (
         <div className="poet-cards">
           {poets.map((card) => (
             <article
@@ -348,6 +361,30 @@ export function EpicsPage() {
             </article>
           ))}
         </div>
+        ) : (
+        <div className="poet-album-strip">
+          {poets.slice(0, 8).map((card) => (
+            <span
+              key={card.poet.id}
+              className={`poet-mini-chip${card.unlocked ? ' is-unlocked' : ''}${card.complete ? ' is-complete' : ''}`}
+              title={`${card.poet.name}：${card.done} / ${card.total} 张`}
+            >
+              <span aria-hidden="true">{card.unlocked ? card.poet.emoji : '❔'}</span>
+              {card.unlocked ? card.poet.name : '未解锁'}
+              <em>{card.done}/{card.total}</em>
+            </span>
+          ))}
+          {poets.length > 8 ? (
+            <button
+              type="button"
+              className="poet-mini-more"
+              onClick={() => setAlbumOpen(true)}
+            >
+              +{poets.length - 8} 位 ›
+            </button>
+          ) : null}
+        </div>
+        )}
         </section>
       ) : null}
 

@@ -83,6 +83,23 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
   /** 水墨诗词关：有逐句场景图时，读诗后先看「诗句故事」，闯关后再「脱稿背诵」 */
   const scenes = isInk && poem ? (asset.scenes ?? []) : []
   const hasScenes = scenes.some(Boolean)
+  const lessonSteps: { key: Phase; label: string }[] = useMemo(() => {
+    if (!isInk || !poem) return []
+    return hasScenes
+      ? [
+          { key: 'intro', label: '跟我读' },
+          { key: 'story', label: '诗句故事' },
+          { key: 'play', label: '趣味闯关' },
+          { key: 'recall', label: '脱稿背诵' },
+          { key: 'done', label: '收星' }
+        ]
+      : [
+          { key: 'intro', label: '跟我读' },
+          { key: 'play', label: '趣味闯关' },
+          { key: 'done', label: '收星' }
+        ]
+  }, [isInk, poem, hasScenes])
+  const activeStepIndex = lessonSteps.findIndex((step) => step.key === phase)
   const requiredWorkImages =
     stage.verify === 'gameWork' && stage.work?.required ? (stage.work.minImages ?? 1) : 0
   const needWork = requiredWorkImages > 0 && (work.images?.length ?? 0) < requiredWorkImages
@@ -221,6 +238,30 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
           </div>
         </header>
 
+        {lessonSteps.length > 0 ? (
+          <nav className="poem-stepper" aria-label="学习步骤">
+            {lessonSteps.map((step, idx) => {
+              const isCurrent = idx === activeStepIndex
+              const isPast = idx < activeStepIndex
+              const canJump = isPast && phase !== 'done'
+              return (
+                <button
+                  key={step.key}
+                  type="button"
+                  className={`poem-step${isCurrent ? ' is-current' : ''}${isPast ? ' is-done' : ''}`}
+                  disabled={!canJump}
+                  onClick={() => {
+                    if (canJump) setPhase(step.key)
+                  }}
+                >
+                  <span className="poem-step-num">{isPast ? '✓' : idx + 1}</span>
+                  <span>{step.label}</span>
+                </button>
+              )
+            })}
+          </nav>
+        ) : null}
+
         {phase === 'intro' ? (
           <div className="epic-intro" data-testid="epic-intro">
             <div className="guide-bubble">
@@ -332,7 +373,13 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
 
         {phase === 'recall' && poem ? (
           <div className="epic-recall-step" data-testid="epic-recall">
-            <RecallBoard poem={poem} scenes={scenes} onDone={finishRecall} />
+            <RecallBoard
+              poem={poem}
+              scenes={scenes}
+              lineAudio={asset.lineAudio}
+              rate={rate}
+              onDone={finishRecall}
+            />
           </div>
         ) : null}
 
