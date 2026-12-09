@@ -1,7 +1,8 @@
 // 创建 Gitee 发行版并上传桌面安装包（Windows + macOS）、手机 APK、adb 压缩包与校验清单。
-// macOS 包在 Mac 上由 npm run dist:mac 生成后放入 release/，脚本会自动识别并一并上传。
-// 用法：GITEE_TOKEN=xxx npm run release:gitee -- [--dry-run] [--tag v1.5.0] [--notes <file>]
-//        [--skip-installer] [--force] [--prerelease] [--help]
+// 在 macOS 上直接运行（或传入 --mac-only）时，自动进入 macOS 补传模式：
+// 仅上传 release/ 中的 macOS 安装包并合并更新远端 artifacts.json，不影响已有 Windows / Android 附件。
+// 用法：GITEE_TOKEN=xxx npm run release:gitee -- [--dry-run] [--tag v1.16.0] [--notes <file>]
+//        [--mac-only] [--skip-installer] [--force] [--prerelease] [--help]
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { createReadStream } from 'node:fs'
@@ -67,6 +68,7 @@ if (hasFlag('--help')) {
   --dry-run           只校验产物并打印清单，不调用 Gitee API
   --tag <tag>         发行版标签，默认 v${VERSION}
   --notes <file>      用文件内容作为发行说明（默认取 changelog.ts）
+  --mac-only          仅上传 macOS 安装包并合并更新远端 artifacts.json（macOS 平台默认开启）
   --skip-installer    不上传 Windows 安装包，只补 APK / adb / 清单
   --force             删除发行版中同名旧附件后重新上传
   --prerelease        标记为预发行
@@ -78,6 +80,7 @@ macOS 安装包在 Mac 上用 npm run dist:mac 生成，把 *.dmg 或 *-mac-*.zi
 }
 
 const dryRun = hasFlag('--dry-run')
+const macOnly = hasFlag('--mac-only') || process.platform === 'darwin'
 const skipInstaller = hasFlag('--skip-installer')
 const force = hasFlag('--force')
 const prerelease = hasFlag('--prerelease')
@@ -643,8 +646,133 @@ async function uploadReleaseAssets(release, files) {
   return skipped
 }
 
+/** 从已有发行版下载并解析 artifacts.json，用于 macOS 补传时合并 desktopInstallers */
+async function fetchRemoteManifest(release) {
+  try {
+    const attachments = await listAttachments(release.id)
+    const asset = attachments.find((item) => item.name === 'artifacts.json')
+    if (!asset?.browser_download_url) return null
+    const resp = await fetch(asset.browser_download_url)
+    if (!resp.ok) return null
+    return await resp.json()
+  } catch {
+    return null
+  }
+}
+
+/** macOS 补传模式：仅上传 release/ 中的 macOS 安装包，并与远端 artifacts.json 合并校验信息 */
+async function runMacOnlyRelease() {
+  log(`📦 ${PRODUCT_NAME} ${VERSION} → Gitee 发行版 ${tag}（macOS 补传模式）`)
+  const macPackages = findMacPackages()
+  if (macPackages.length === 0) {
+    fail('release/ 里没有 macOS 安装包（*.dmg / *-mac-*.zip），请先运行 npm run dist:mac:arm64')
+  }
+
+  const files = []
+  for (const file of macPackages) {
+    const name = basename(file)
+    const size = statSync(file).size
+    if (size > MAX_ATTACHMENT) {
+      fail(
+        `${name} 为 ${formatSize(size)}，超过 Gitee 单附件 100MB 限制；` +
+          '可先用 hdiutil convert -format ULMO 进一步压缩后再传'
+      )
+    }
+    const item = {
+      group: 'version',
+      file,
+      name,
+      size,
+      role: `macOS 安装包（${macArchLabel(name)}）`
+    }
+    if (/\.dmg$/i.test(name)) {
+      const arch = macArch(name)
+      if (!arch) fail(`macOS DMG 文件名必须显式包含 arm64 或 x64：${name}`)
+      item.desktopUpdate = {
+        file: name,
+        versionName: VERSION,
+        platform: 'darwin',
+        arch,
+        format: 'dmg',
+        size,
+        sha256: await sha256File(file)
+      }
+    }
+    files.push(item)
+  }
+
+  log('\n【待补传 macOS 安装包】' + tag)
+  for (const item of files) {
+    log(`  - ${item.name}  ${formatSize(item.size)}  ${item.role}`)
+  }
+
+  if (dryRun) {
+    log('\n🧪 dry-run：未调用 Gitee API（校验全部通过）')
+    return
+  }
+
+  if (!token) {
+    fail('缺少 GITEE_TOKEN。请在 Gitee「设置 → 私人令牌」创建带 projects 权限的令牌后重试')
+  }
+
+  let release = await findRelease(tag)
+  if (release) {
+    log(`\n复用已有版本发行版：${release.name ?? tag}`)
+  } else {
+    log('\n创建版本发行版…')
+    release = await createRelease(tag, `${PRODUCT_NAME} ${tag}`, buildReleaseBody(files))
+    log(`已创建：${release.name ?? tag}`)
+  }
+
+  // 合并远端 artifacts.json，保留既有 Windows / Android / 公共资源字段
+  const macInstallers = files.map((item) => item.desktopUpdate).filter(Boolean)
+  if (macInstallers.length > 0) {
+    const remoteManifest = (await fetchRemoteManifest(release)) ?? {
+      appVersion: VERSION,
+      generatedAt: new Date().toISOString(),
+      artifacts: {}
+    }
+    const existingDesktop = Array.isArray(remoteManifest.artifacts?.desktopInstallers)
+      ? remoteManifest.artifacts.desktopInstallers
+      : []
+    const mergedDesktop = [
+      ...existingDesktop.filter(
+        (old) =>
+          !macInstallers.some(
+            (n) => old.platform === n.platform && old.arch === n.arch && old.format === n.format
+          )
+      ),
+      ...macInstallers
+    ]
+    const nextManifest = {
+      ...remoteManifest,
+      appVersion: VERSION,
+      generatedAt: new Date().toISOString(),
+      artifacts: {
+        ...(remoteManifest.artifacts ?? {}),
+        desktopInstallers: mergedDesktop
+      }
+    }
+    const manifestPath = join(ROOT, 'release', 'artifacts.json')
+    writeFileSync(manifestPath, JSON.stringify(nextManifest, null, 2), 'utf8')
+    await uploadReleaseAssets(release, files)
+    // artifacts.json 每次合并后都会变化，强制替换远端旧清单
+    await removeExistingAssets(release, ['artifacts.json'])
+    log('上传合并后的 artifacts.json…')
+    await uploadAsset(release.id, manifestPath)
+  } else {
+    await uploadReleaseAssets(release, files)
+  }
+
+  log(`\n✅ macOS 补传完成：${RELEASES_PAGE}/tag/${encodeURIComponent(tag)}`)
+}
+
 async function main() {
-  if (process.platform !== 'win32') fail('发布脚本目前只支持 Windows')
+  if (macOnly) {
+    await runMacOnlyRelease()
+    return
+  }
+  if (process.platform !== 'win32') fail('完整发布模式目前只支持 Windows；macOS 请使用 --mac-only')
   log(`📦 ${PRODUCT_NAME} ${VERSION} → Gitee 发行版 ${tag}（公共资源归入 ${RESOURCE_TAG}）`)
 
   const files = await buildArtifacts()
