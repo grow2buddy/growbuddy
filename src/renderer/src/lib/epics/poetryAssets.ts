@@ -11,7 +11,7 @@ const EMPTY: PoetryAssetEntry = {}
 function poetryUrl(assetPath: string): string {
   const relative = assetPath.replace(/^\/+/, '').replace(/^poetry\//, '')
   const api = typeof window !== 'undefined' ? window.babyAPI : undefined
-  if (api) return `app-poetry://${relative}`
+  if (api) return `app-poetry://assets/${relative}`
   const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '')
   return `${base}/poetry/${relative}`
 }

@@ -311,9 +311,18 @@ function bundledGo2rtcPath(): string | null {
   return existsSync(candidate) ? candidate : null
 }
 
-/** 开发态 public 资源根目录（main 产物在 out/main，需回到项目根）。 */
+/** 开发态 public 资源根目录：兼容 app.getAppPath() 为项目根或 out/main 的两种情形。 */
+function devPublicSubDir(sub: 'pets' | 'poetry'): string {
+  const candidates = [
+    join(app.getAppPath(), 'src', 'renderer', 'public', sub),
+    join(__dirname, '..', '..', 'src', 'renderer', 'public', sub),
+    join(process.cwd(), 'src', 'renderer', 'public', sub)
+  ]
+  return candidates.find((dir) => existsSync(dir)) ?? candidates[0]
+}
+
 function devPublicPetsDir(): string {
-  return join(app.getAppPath(), '..', '..', 'src', 'renderer', 'public', 'pets')
+  return devPublicSubDir('pets')
 }
 
 function devPetsReady(): boolean {
@@ -321,7 +330,7 @@ function devPetsReady(): boolean {
 }
 
 function devPublicPoetryDir(): string {
-  return join(app.getAppPath(), '..', '..', 'src', 'renderer', 'public', 'poetry')
+  return devPublicSubDir('poetry')
 }
 
 function devPoetryReady(): boolean {
@@ -907,7 +916,16 @@ async function serveArtifact(
 ): Promise<Response> {
   try {
     const url = new URL(request.url)
-    const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '')
+    const pathname = decodeURIComponent(url.pathname).replace(/^\/+/, '')
+    const host = decodeURIComponent(url.host)
+    // app-pets://models/... 与 app-poetry://assets/... 用虚拟 host，直接取 pathname；
+    // 若未带虚拟 host（如 app-poetry://icons/...），把 host 拼回相对路径。
+    const relative =
+      host && host !== 'models' && host !== 'assets'
+        ? pathname
+          ? `${host}/${pathname}`
+          : host
+        : pathname
     if (!relative || relative.includes('..')) {
       return new Response('Not found', { status: 404 })
     }

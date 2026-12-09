@@ -159,6 +159,10 @@ protocol.registerSchemesAsPrivileged([
   {
     scheme: 'app-pets',
     privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
+  },
+  {
+    scheme: 'app-poetry',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
   }
 ])
 
