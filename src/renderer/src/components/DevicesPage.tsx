@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type JSX } from 'react'
 import type { MiCameraDevice, MiDevice, MiHome, RtspPublic, TvCastDevice } from '@shared/types'
 import { useApp } from '../store'
 import {

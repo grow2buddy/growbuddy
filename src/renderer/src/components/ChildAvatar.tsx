@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import type { Child } from '@shared/types'
 import { childPhotoSrc } from '../lib/image'
 
