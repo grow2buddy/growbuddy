@@ -58,6 +58,19 @@ export default function App() {
   const [parentSession, setParentSession] = useState(0)
   const [holding, setHolding] = useState(false)
   const holdTimer = useRef<number | null>(null)
+  /** 启动耗时埋点只上报一次 */
+  const firstFrameMarked = useRef(false)
+
+  // 数据就绪后连等两帧再上报，量到的是今日清单真正画出来的时刻
+  useEffect(() => {
+    if (!ready || !data || firstFrameMarked.current) return
+    firstFrameMarked.current = true
+    const api = window.babyAPI
+    if (!api?.perfMark) return
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => api.perfMark?.('renderer-first-frame', Date.now()))
+    })
+  }, [ready, data])
   const [displayMode, setDisplayMode] = useState(false)
   const [snoozeUntil, setSnoozeUntil] = useState(0)
   // 主题试穿到期需要一个时间基准，30 秒足够精确到分钟级
