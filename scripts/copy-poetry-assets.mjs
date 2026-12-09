@@ -102,24 +102,53 @@ for (const m of sceneSource.matchAll(sceneRe)) {
   }
 }
 
-/* ---------- 标题 + 作者匹配 ---------- */
+/* ---------- 标题 + 作者 + 首句文本精确消歧匹配 ---------- */
 const completedIcons = iconManifest.filter((item) => item.status === 'completed')
+function linesMatchScPoem(poem, item) {
+  const scPoem = scPoemById.get(item.poemId)
+  if (!scPoem || !Array.isArray(scPoem.lines) || poem.lines.length === 0) return false
+  const scNorms = scPoem.lines.map(norm)
+  const first = norm(poem.lines[0])
+  return scNorms.some((sl) => sl === first || sl.includes(first) || first.includes(sl))
+}
+
 function matchIcon(poem) {
   const authorEq = (item) => item.author === poem.author
   const titleOf = (item) => item.title
   const contains = (a, b) => a.includes(b) || b.includes(a)
 
-  let hits = completedIcons.filter((item) => titleOf(item) === poem.title && authorEq(item))
-  if (hits.length === 1) return { item: hits[0], why: '题名+作者精确' }
-  hits = completedIcons.filter((item) => contains(titleOf(item), poem.title) && authorEq(item))
-  if (hits.length >= 1) {
-    hits.sort((a, b) => titleOf(a).length - titleOf(b).length)
-    return { item: hits[0], why: `题名包含+作者（${titleOf(hits[0])}）` }
+  const pickBest = (candidates, label) => {
+    if (candidates.length === 0) return null
+    const textHits = candidates.filter((item) => linesMatchScPoem(poem, item))
+    const pool = textHits.length > 0 ? textHits : candidates
+    pool.sort((a, b) => titleOf(a).length - titleOf(b).length)
+    return { item: pool[0], why: `${label}（${titleOf(pool[0])}）` }
   }
-  hits = completedIcons.filter((item) => titleOf(item) === poem.title)
-  if (hits.length === 1) return { item: hits[0], why: '题名精确（作者不一致，注意核对）' }
-  hits = completedIcons.filter((item) => contains(titleOf(item), poem.title))
-  if (hits.length === 1) return { item: hits[0], why: `题名包含（${titleOf(hits[0])}）` }
+
+  let res = pickBest(
+    completedIcons.filter((item) => titleOf(item) === poem.title && authorEq(item)),
+    '题名+作者精确'
+  )
+  if (res) return res
+
+  res = pickBest(
+    completedIcons.filter((item) => contains(titleOf(item), poem.title) && authorEq(item)),
+    '题名包含+作者'
+  )
+  if (res) return res
+
+  res = pickBest(
+    completedIcons.filter((item) => titleOf(item) === poem.title),
+    '题名精确（作者不一致，注意核对）'
+  )
+  if (res) return res
+
+  res = pickBest(
+    completedIcons.filter((item) => contains(titleOf(item), poem.title)),
+    '题名包含'
+  )
+  if (res) return res
+
   return { item: null, why: '未匹配' }
 }
 
@@ -157,20 +186,54 @@ function resolveLineAudio(poem, folder) {
     return audioLines.map((entry) => basename(entry.file))
   }
 
-  // 文本精确/包含对齐（覆盖合并句如《咏鹅》《杨氏之子》《自相矛盾》及节选诗如《水调歌头》《望岳》）
+  // 文本精确/包含对齐（单调递增游标，避免重复句如《式微》《山坡羊》倒序错配回前面音频）
   const audioNorms = audioLines.map((entry) => ({
     text: norm(entry.line),
     file: basename(entry.file)
   }))
+  let cursor = 0
+  let consumedInCurrent = 0
   const mapped = poem.lines.map((line) => {
     const target = norm(line)
     if (!target) return undefined
-    const exact = audioNorms.find((a) => a.text === target)
-    if (exact) return exact.file
-    const containing = audioNorms.find((a) => a.text.includes(target))
-    if (containing) return containing.file
-    const contained = audioNorms.find((a) => a.text && target.includes(a.text))
-    return contained ? contained.file : undefined
+
+    // 1. 先检查当前合并句的剩余部分是否包含本句（处理如《咏鹅》《式微》《山坡羊》的合并音频）
+    if (cursor < audioNorms.length) {
+      const currText = audioNorms[cursor].text
+      const idxInCurr = currText.indexOf(target, consumedInCurrent)
+      if (idxInCurr >= 0) {
+        consumedInCurrent = idxInCurr + target.length
+        const file = audioNorms[cursor].file
+        if (consumedInCurrent >= currText.length) {
+          cursor += 1
+          consumedInCurrent = 0
+        }
+        return file
+      }
+    }
+
+    // 2. 否则从 cursor 往后查找第一个匹配项（永不倒退）
+    const searchFrom = consumedInCurrent > 0 ? cursor + 1 : cursor
+    for (let i = searchFrom; i < audioNorms.length; i += 1) {
+      const aText = audioNorms[i].text
+      const pos = aText.indexOf(target)
+      if (pos >= 0) {
+        cursor = i
+        consumedInCurrent = pos + target.length
+        const file = audioNorms[i].file
+        if (consumedInCurrent >= aText.length) {
+          cursor += 1
+          consumedInCurrent = 0
+        }
+        return file
+      }
+      if (aText && target.includes(aText)) {
+        cursor = i + 1
+        consumedInCurrent = 0
+        return audioNorms[i].file
+      }
+    }
+    return undefined
   })
   return mapped.some(Boolean) ? mapped : null
 }
