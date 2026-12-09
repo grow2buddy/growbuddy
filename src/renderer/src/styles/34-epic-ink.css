@@ -1183,3 +1183,367 @@
   border-color: rgba(122, 95, 63, 0.2);
   color: #a08d72;
 }
+
+
+/* ============================================================
+ * 主界面优化：诗人卡册折叠条 + 诗路搜索与状态筛选工具栏
+ * ============================================================ */
+
+.poet-album-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.poet-album-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.poet-mini-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 253, 247, 0.9);
+  border: 1px solid rgba(166, 58, 43, 0.16);
+  color: #7c674f;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.poet-mini-chip em {
+  font-style: normal;
+  font-size: 11px;
+  color: #a08d72;
+}
+
+.poet-mini-chip.is-unlocked {
+  color: #33302a;
+  border-color: rgba(217, 164, 65, 0.45);
+  background: #fff8e6;
+}
+
+.poet-mini-chip.is-complete {
+  color: #2f7958;
+  border-color: rgba(47, 121, 88, 0.4);
+  background: #e9f7ef;
+}
+
+.poet-mini-more {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px dashed rgba(166, 58, 43, 0.35);
+  background: transparent;
+  color: #8c3b2e;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.poet-mini-more:hover {
+  background: rgba(166, 58, 43, 0.06);
+}
+
+.path-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: rgba(255, 253, 247, 0.88);
+  border: 1px solid rgba(166, 58, 43, 0.14);
+  box-shadow: 0 4px 14px rgba(122, 95, 63, 0.08);
+}
+
+.path-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.path-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.path-status-pills {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: #f4ecda;
+  border: 1px solid rgba(122, 95, 63, 0.16);
+}
+
+.path-status-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: #7c674f;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.path-status-pill.is-active {
+  background: #fffdf7;
+  color: #8c3b2e;
+  box-shadow: 0 1px 4px rgba(122, 95, 63, 0.16);
+}
+
+.path-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.path-search-icon {
+  position: absolute;
+  left: 10px;
+  font-size: 12px;
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+.path-search input {
+  width: 210px;
+  padding: 6px 28px 6px 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(166, 58, 43, 0.22);
+  background: #fffdf7;
+  color: #33302a;
+  font-size: 13px;
+  outline: none;
+}
+
+.path-search input:focus {
+  border-color: #a63a2b;
+  box-shadow: 0 0 0 3px rgba(166, 58, 43, 0.12);
+}
+
+.path-search-clear {
+  position: absolute;
+  right: 8px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(122, 95, 63, 0.16);
+  color: #5b4c3a;
+  font-size: 10px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.path-empty {
+  text-align: center;
+  padding: 36px 20px;
+  border-radius: 20px;
+  background: rgba(255, 253, 247, 0.75);
+  border: 1px dashed rgba(166, 58, 43, 0.24);
+  color: #8a7a64;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+
+/* ============================================================
+ * 游戏过程优化：步骤进度条、故事卡自动读、单卡背诵、防剧透、节奏卷轴
+ * ============================================================ */
+
+.skin-ink .poem-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(247, 240, 223, 0.72);
+  border: 1px solid rgba(166, 58, 43, 0.12);
+}
+
+.skin-ink .poem-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #a08d72;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: default;
+}
+
+.skin-ink .poem-step.is-done {
+  color: #2f7958;
+  background: rgba(47, 121, 88, 0.08);
+  cursor: pointer;
+}
+
+.skin-ink .poem-step.is-done:hover:not(:disabled) {
+  background: rgba(47, 121, 88, 0.16);
+}
+
+.skin-ink .poem-step.is-current {
+  color: #8c3b2e;
+  background: #fffdf7;
+  border-color: rgba(166, 58, 43, 0.35);
+  box-shadow: 0 2px 6px rgba(122, 95, 63, 0.12);
+}
+
+.skin-ink .poem-step-num {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  background: rgba(122, 95, 63, 0.15);
+}
+
+.skin-ink .poem-step.is-current .poem-step-num {
+  background: #a63a2b;
+  color: #fff;
+}
+
+.skin-ink .poem-step.is-done .poem-step-num {
+  background: #2f7958;
+  color: #fff;
+}
+
+.skin-ink .poem-story-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  max-width: 520px;
+}
+
+.skin-ink .poem-story-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #7c674f;
+  cursor: pointer;
+  user-select: none;
+}
+
+.skin-ink .poem-story-dot {
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.skin-ink .poem-recall-card {
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.skin-ink .poem-recall-card:hover {
+  transform: translateY(-2px);
+}
+
+.skin-ink .poem-recall-peek {
+  position: absolute;
+  inset: auto 8px 8px 8px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(51, 48, 42, 0.56);
+  color: #fff8e9;
+  font-size: 11px;
+  text-align: center;
+  opacity: 0.85;
+}
+
+.skin-ink .poem-peek-wrap {
+  margin-top: 10px;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.skin-ink .sort-slot.is-current {
+  border-color: #c14b38;
+  background: #fff9eb;
+  box-shadow: 0 0 0 3px rgba(193, 75, 56, 0.14);
+}
+
+.skin-ink .rhythm-scroll {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.skin-ink .rhythm-scroll-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(247, 240, 223, 0.65);
+  border: 1px dashed rgba(122, 95, 63, 0.28);
+  color: #a08d72;
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 16px;
+}
+
+.skin-ink .rhythm-scroll-line.is-current {
+  border-color: #c14b38;
+  background: #fff9eb;
+  color: #8c3b2e;
+}
+
+.skin-ink .rhythm-scroll-line.is-lit {
+  border-style: solid;
+  border-color: rgba(47, 121, 88, 0.35);
+  background: #eff9f3;
+  color: #264d3b;
+  font-weight: 700;
+}
+
+.skin-ink .rhythm-scroll-no {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(122, 95, 63, 0.16);
+  color: #6b5944;
+  flex: none;
+}
+
+.skin-ink .rhythm-scroll-line.is-lit .rhythm-scroll-no {
+  background: #2f7958;
+  color: #fff;
+}
+
+.skin-ink .rhythm-bubble.is-done {
+  background: #e9f7ef;
+  border-color: rgba(47, 121, 88, 0.35);
+  color: #2f7958;
+  opacity: 0.72;
+  cursor: default;
+}

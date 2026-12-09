@@ -14,6 +14,8 @@ interface PoetryPathProps {
 }
 
 type SectionKey = 'lower' | 'middle' | 'upper' | 'extra'
+type SectionTab = 'all' | SectionKey
+type StatusFilter = 'all' | 'todo' | 'done'
 type ExtraFilter = 'all' | 'middleSchool' | 'highSchool'
 
 interface PathSection {
@@ -42,9 +44,22 @@ function sectionOf(stage: EpicStage): SectionKey {
   return 'upper'
 }
 
+function matchesQuery(stage: EpicStage, query: string): boolean {
+  if (!query) return true
+  const poem = stage.game.data.poem
+  if (stage.title.toLowerCase().includes(query)) return true
+  if (poem?.title.toLowerCase().includes(query)) return true
+  if (poem?.author.toLowerCase().includes(query)) return true
+  if (poem?.lines.some((line) => line.toLowerCase().includes(query))) return true
+  return false
+}
+
 /** 按年级划分的「诗路」主界面：小学低年级 / 小学中年级 / 小学高年级 / 课外（初中、高中） */
 export function PoetryPath({ pack, completed, pending, displayBand, templateLabels, onPlay }: PoetryPathProps) {
+  const [sectionTab, setSectionTab] = useState<SectionTab>('all')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [extraFilter, setExtraFilter] = useState<ExtraFilter>('all')
+  const [search, setSearch] = useState('')
 
   const sections = useMemo<PathSection[]>(() => {
     const buckets: Record<SectionKey, EpicStage[]> = {
@@ -100,10 +115,117 @@ export function PoetryPath({ pack, completed, pending, displayBand, templateLabe
   )
 
   const mineKey: SectionKey = displayBand === 'junior' ? 'extra' : displayBand
+  const normalizedQuery = search.trim().toLowerCase()
+
+  const filteredSections = useMemo(() => {
+    return sections
+      .filter((sec) => sectionTab === 'all' || sec.key === sectionTab)
+      .map((sec) => {
+        const filtered = sec.stages.filter((stage) => {
+          if (sec.key === 'extra' && extraFilter === 'middleSchool' && !isMiddleSchoolStage(stage)) {
+            return false
+          }
+          if (sec.key === 'extra' && extraFilter === 'highSchool' && !isHighSchoolStage(stage)) {
+            return false
+          }
+          if (statusFilter === 'done' && !completed.has(stage.id)) return false
+          if (statusFilter === 'todo' && completed.has(stage.id)) return false
+          return matchesQuery(stage, normalizedQuery)
+        })
+        return { section: sec, visibleStages: filtered }
+      })
+      .filter((item) => item.visibleStages.length > 0 || (sectionTab === item.section.key && !normalizedQuery && statusFilter === 'all'))
+  }, [sections, sectionTab, extraFilter, statusFilter, completed, normalizedQuery])
+
+  const totalMatches = filteredSections.reduce((sum, item) => sum + item.visibleStages.length, 0)
 
   return (
     <div className="poetry-path" data-testid="poetry-path">
-      {sections.map((section) => {
+      <div className="path-toolbar" role="region" aria-label="诗库筛选与搜索">
+        <div className="path-tabs" role="tablist" aria-label="按年级切换">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sectionTab === 'all'}
+            className={`path-filter-chip${sectionTab === 'all' ? ' is-active' : ''}`}
+            onClick={() => setSectionTab('all')}
+          >
+            全部 ({pack.stages.length})
+          </button>
+          {sections.map((sec) => (
+            <button
+              key={sec.key}
+              type="button"
+              role="tab"
+              aria-selected={sectionTab === sec.key}
+              className={`path-filter-chip${sectionTab === sec.key ? ' is-active' : ''}`}
+              onClick={() => setSectionTab(sec.key)}
+            >
+              {sec.title} ({sec.stages.length})
+            </button>
+          ))}
+        </div>
+
+        <div className="path-toolbar-right">
+          <div className="path-status-pills" role="group" aria-label="按学习状态筛选">
+            {([
+              ['all', '全部'],
+              ['todo', '待学习'],
+              ['done', '已点亮']
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={`path-status-pill${statusFilter === key ? ' is-active' : ''}`}
+                onClick={() => setStatusFilter(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="path-search">
+            <span className="path-search-icon" aria-hidden="true">🔍</span>
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="搜诗名、诗人或诗句…"
+              aria-label="搜索古诗词"
+            />
+            {search ? (
+              <button
+                type="button"
+                className="path-search-clear"
+                onClick={() => setSearch('')}
+                aria-label="清空搜索"
+              >
+                ✕
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      {totalMatches === 0 ? (
+        <div className="path-empty">
+          <p>没有找到符合条件的古诗，换个关键词或筛选条件试试吧。</p>
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => {
+              setSearch('')
+              setStatusFilter('all')
+              setSectionTab('all')
+              setExtraFilter('all')
+            }}
+          >
+            重置筛选
+          </button>
+        </div>
+      ) : null}
+
+      {filteredSections.map(({ section, visibleStages }) => {
         const open = openByBand[section.unlockBand]
         const litCount = section.stages.filter((stage) => completed.has(stage.id)).length
         const isMine = section.key === mineKey
@@ -111,12 +233,6 @@ export function PoetryPath({ pack, completed, pending, displayBand, templateLabe
           section.key === 'extra' ? section.stages.filter(isMiddleSchoolStage).length : 0
         const highCount =
           section.key === 'extra' ? section.stages.filter(isHighSchoolStage).length : 0
-        const visibleStages =
-          section.key !== 'extra' || extraFilter === 'all'
-            ? section.stages
-            : extraFilter === 'middleSchool'
-              ? section.stages.filter(isMiddleSchoolStage)
-              : section.stages.filter(isHighSchoolStage)
 
         return (
           <section
@@ -132,6 +248,7 @@ export function PoetryPath({ pack, completed, pending, displayBand, templateLabe
                 </strong>
                 <p className="path-section-sub">
                   {section.subtitlePrefix} · 共 {section.stages.length} 首 · 已点亮 {litCount}
+                  {visibleStages.length !== section.stages.length ? ` · 当前显示 ${visibleStages.length} 首` : ''}
                 </p>
               </div>
               {section.key === 'extra' ? (
