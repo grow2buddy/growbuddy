@@ -1521,6 +1521,8 @@ export interface BabyAPI {
   reportError?: (report: RendererErrorReport) => void
   /** 渲染层上报关键操作日志（清空数据、删除孩子等），写入当天日志文件 */
   logEvent?: (level: 'info' | 'warn' | 'error', message: string) => void
+  /** 启动耗时埋点：把渲染层的时刻交给主进程换算成 [perf] 日志 */
+  perfMark?: (name: string, at: number) => void
   loadData: () => Promise<AppData | null>
   saveData: (data: AppData) => Promise<boolean>
   setAutoLaunch: (enabled: boolean) => Promise<boolean>
@@ -1562,6 +1564,10 @@ export interface BabyAPI {
   miTestSpeak: () => Promise<{ ok: boolean; error?: string }>
   miAnnounce: (input: MiAnnounceInput) => void
   onMiStateChanged: (callback: (state: MiState) => void) => () => void
+  /** 小爱播报没送达时的本地提醒（未登录、没选音箱、超时或失败都会推送） */
+  onMiReminderFallback?: (
+    callback: (event: { message: string; reason?: string; at: string }) => void
+  ) => () => void
   tvCastGetState: () => Promise<TvCastState>
   tvCastScan: () => Promise<TvCastDevice[]>
   tvCastStart: (device?: TvCastDevice) => Promise<{ ok: boolean; error?: string }>

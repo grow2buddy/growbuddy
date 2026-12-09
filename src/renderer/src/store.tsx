@@ -110,7 +110,7 @@ import {
   restoreStock
 } from './lib/rewards'
 import { childActivityRestriction } from './lib/schedule'
-import { playTimerEndSound, playTimerWarningSound } from './lib/sound'
+import { playReminderSound, playTimerEndSound, playTimerWarningSound } from './lib/sound'
 import { createEmptyData, createSeedData } from './lib/seed'
 import { isDesktop, loadData, normalizeData, saveData } from './lib/storage'
 import { buildTimer, isTimerEnded, type NewTimerInput } from './lib/timer'
@@ -913,6 +913,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setToast(event.message)
     })
   }, [commit])
+
+  // 小爱播报没送达（未登录 / 没选音箱 / 超时或失败）时改用本地响铃，别让提醒静默失败
+  useEffect(() => {
+    const api = window.babyAPI
+    if (!api?.onMiReminderFallback) return
+    return api.onMiReminderFallback((event) => {
+      playReminderSound()
+      setToast(event.message)
+    })
+  }, [setToast])
 
   // 浏览器/Android 没有主进程调度，本地兜底检测到点
   useEffect(() => {

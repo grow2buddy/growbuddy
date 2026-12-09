@@ -61,6 +61,17 @@ export function playTimerEndSound(): void {
   playTone(523.25, 0.4, 0.4)
 }
 
+/**
+ * 到点打卡提醒：小爱播报没送达时的本地兜底。
+ * 比计时提醒更长、更亮，保证在客厅另一头也能听出来是在叫人。
+ */
+export function playReminderSound(): void {
+  playTone(987.77, 0, 0.16, 0.09)
+  playTone(987.77, 0.22, 0.16, 0.09)
+  playTone(783.99, 0.44, 0.18, 0.09)
+  playTone(659.25, 0.66, 0.34, 0.09)
+}
+
 /** 史诗关卡：拼对、连对时的轻快提示 */
 export function playEpicSuccessSound(): void {
   playTone(587.33, 0, 0.12)
