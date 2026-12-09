@@ -17,7 +17,8 @@ const TEMPLATES: EpicTemplateId[] = [
   'rhythmTap',
   'flowWire',
   'codeBlocks',
-  'puzzleArt'
+  'puzzleArt',
+  'linkChars'
 ]
 
 const WIN_BY_TEMPLATE: Partial<Record<EpicTemplateId, EpicWinType>> = {
@@ -29,7 +30,8 @@ const WIN_BY_TEMPLATE: Partial<Record<EpicTemplateId, EpicWinType>> = {
   pathPlan: 'pathConnected',
   rhythmTap: 'comboReached',
   simulate: 'targetReached',
-  puzzleArt: 'artSaved'
+  puzzleArt: 'artSaved',
+  linkChars: 'allLinked'
 }
 
 describe('古诗词内容包结构', () => {
