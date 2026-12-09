@@ -207,6 +207,16 @@ npm run android:open     # 用 Android Studio 打开
 npm run android:apk      # 生成调试 APK，并复制到 resources/mobile/
 ```
 
+如果 Gradle 报 `repo.maven.apache.org` 的 TLS 握手被中断（`Remote host terminated the handshake`，拉 `protobuf-java-util` 之类依赖时出现），是本地网络不通 Maven Central，不是工程问题。用阿里云镜像重跑即可：
+
+```bash
+npm run build:mobile && cd android
+gradlew.bat assembleDebug --init-script ../scripts/gradle-aliyun-mirror.gradle
+cd .. && copy android\app\build\outputs\apk\debug\app-debug.apk resources\mobile\GrowBuddyMobile.apk
+```
+
+`npm run android:apk` 的最后一步就是这行复制，跑完镜像构建后手动补上即可让发行脚本找到 APK。
+
 Capacitor 配置见 `capacitor.config.ts`（`appId`、`appName`、`webDir: dist-mobile`、`cleartext: true`）。手机端只包含打卡、作品、记账、动态与同步设置；勋章、目标、兑换、计时、养成、史诗等能力仍在电脑端。详细说明见 [手机与平板端](mobile.md)。
 
 ## 发布前检查
