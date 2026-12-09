@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import type { AssistantChatAction, AssistantChatMessage } from '@shared/types'
 import { useApp } from '../store'
 import { aiAvailable } from '../lib/assistant/engine'
