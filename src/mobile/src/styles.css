@@ -1897,10 +1897,19 @@ img {
   color: #a8621a;
 }
 
+.banner.ok {
+  background: #e3f5e6;
+  color: #257a3a;
+}
+
 @media (prefers-color-scheme: dark) {
   .banner.warn {
     background: #3d2f1b;
     color: #f2c27c;
+  }
+  .banner.ok {
+    background: #1d3322;
+    color: #8fd6a1;
   }
 }
 

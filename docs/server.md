@@ -90,6 +90,7 @@
 | PATCH | `/admin/api/families/:id` | 修改家庭名称（需管理员令牌） |
 | PATCH | `/admin/api/users/:id` | 修改家庭主账号邮箱（需管理员令牌） |
 | PATCH | `/admin/api/devices/:id` | 修改设备显示名称（需管理员令牌） |
+| GET | `/admin/api/diagnostics/logs` | 诊断日志分页列表，可按家庭 `familyId` 过滤（需管理员令牌） |
 | GET | `/admin/` | 后台静态页面（同源挂载） |
 
 设备版本上报：

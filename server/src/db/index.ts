@@ -57,6 +57,20 @@ export interface AdminActionRow {
   created_at: string
 }
 
+export interface DiagnosticLogRow {
+  id: string
+  family_id: string
+  device_id: string | null
+  device_name: string | null
+  app_version: string | null
+  platform: string | null
+  level: string
+  topic: string | null
+  message: string
+  extra: string | null
+  created_at: string
+}
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS families (
   id TEXT PRIMARY KEY,
@@ -122,6 +136,20 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS diagnostic_logs (
+  id TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL,
+  device_id TEXT,
+  device_name TEXT,
+  app_version TEXT,
+  platform TEXT,
+  level TEXT NOT NULL,
+  topic TEXT,
+  message TEXT NOT NULL,
+  extra TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_diag_family ON diagnostic_logs(family_id, created_at);
 `
 
 /** 老库补列：CREATE TABLE IF NOT EXISTS 不会给已存在的表加字段，这里按 PRAGMA 幂等补齐 */

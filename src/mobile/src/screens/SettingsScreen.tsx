@@ -43,6 +43,9 @@ export default function SettingsScreen() {
     canDrawOverlays: false,
     notificationsGranted: false
   })
+  const [diag, setDiag] = useState<{ status: 'idle' | 'uploading' | 'done' | 'error'; message?: string }>({
+    status: 'idle'
+  })
 
   const refreshOverlay = useCallback(async () => {
     if (!isOverlaySupported()) return
@@ -81,6 +84,16 @@ export default function SettingsScreen() {
     })
     if (!ok) return
     void syncEngine.unpair()
+  }
+
+  const uploadDiagnostics = async () => {
+    setDiag({ status: 'uploading' })
+    const result = await syncEngine.uploadDiagnostics()
+    if (result.ok) {
+      setDiag({ status: 'done', message: `已上报 ${result.count ?? 0} 条诊断日志` })
+    } else {
+      setDiag({ status: 'error', message: result.error })
+    }
   }
 
   const updateBusy = update.status === 'checking' || update.status === 'downloading' || update.status === 'installing'
@@ -330,10 +343,20 @@ export default function SettingsScreen() {
             >
               {state.syncing ? '正在同步…' : '立即同步'}
             </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => void uploadDiagnostics()}
+              disabled={diag.status === 'uploading'}
+            >
+              {diag.status === 'uploading' ? '正在上报…' : '上传临时诊断日志'}
+            </button>
             <button type="button" className="btn btn-ghost settings-unpair" onClick={unpair}>
               退出配对
             </button>
             <p className="settings-actions-hint">退出后会清空本机缓存，需要重新输入家长电脑上的配对码。</p>
+            {diag.status === 'done' && <p className="banner ok">{diag.message}</p>}
+            {diag.status === 'error' && <p className="banner warn">{diag.message}</p>}
           </div>
 
           {state.error && <p className="banner warn">{state.error}</p>}
