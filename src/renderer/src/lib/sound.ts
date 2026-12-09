@@ -93,7 +93,7 @@ function playPoemSound(file: string, fallback: () => void): void {
   if (!url) {
     const api = typeof window !== 'undefined' ? window.babyAPI : undefined
     url = api
-      ? `app-poetry://sounds/${file}`
+      ? `app-poetry://assets/sounds/${file}`
       : new URL(`/poetry/sounds/${file}`, window.location.origin).href
     poemSoundFiles[file] = url
   }
