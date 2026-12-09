@@ -50,12 +50,13 @@
     "server:loadtest": "npm --prefix server run loadtest",
     "server:build": "npm --prefix server run build",
     "server:up": "docker compose -f server/docker-compose.yml up -d --build",
-    "dist": "npm run build:tvweb && electron-vite build && electron-builder --win",
-    "pack": "npm run build:tvweb && electron-vite build && electron-builder --win --dir",
-    "dist:mac": "npm run build:tvweb && electron-vite build && electron-builder --mac",
-    "dist:mac:arm64": "npm run build:tvweb && electron-vite build && electron-builder --mac dmg --arm64",
-    "dist:mac:x64": "npm run build:tvweb && electron-vite build && electron-builder --mac dmg --x64",
-    "pack:mac": "npm run build:tvweb && electron-vite build && electron-builder --mac --dir",
+    "native:clean": "node scripts/clean-native.mjs",
+    "dist": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && electron-builder --win",
+    "pack": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && electron-builder --win --dir",
+    "dist:mac": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && electron-builder --mac",
+    "dist:mac:arm64": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && electron-builder --mac dmg --arm64",
+    "dist:mac:x64": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && electron-builder --mac dmg --x64",
+    "pack:mac": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && electron-builder --mac --dir",
     "update:local": "node scripts/update-local.cjs --install-dir D:\\GrowBuddy"
   },
   "dependencies": {
@@ -85,8 +86,8 @@
     "@vitejs/plugin-react": "^4.3.4",
     "ai": "^7.0.176",
     "blockly": "^13.4.0",
-    "electron": "^35.7.5",
-    "electron-builder": "^25.1.8",
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^2.3.0",
     "phaser": "^4.2.1",
     "pinyin-pro": "^3.29.5",
@@ -108,6 +109,7 @@
     },
     "afterPack": "scripts/after-pack.cjs",
     "npmRebuild": false,
+    "compression": "maximum",
     "asarUnpack": [
       "node_modules/better-sqlite3/**",
       "node_modules/ws/**"
@@ -147,6 +149,12 @@
       "target": [
         {
           "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "7z",
           "arch": [
             "x64"
           ]
