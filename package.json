@@ -88,7 +88,7 @@
     "blockly": "^13.4.0",
     "electron": "^45.6.2",
     "electron-builder": "^26.18.0",
-    "electron-vite": "^2.3.0",
+    "electron-vite": "^5.0.0",
     "phaser": "^4.2.1",
     "pinyin-pro": "^3.29.5",
     "playwright-core": "^1.65.0",
