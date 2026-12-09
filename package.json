@@ -83,12 +83,12 @@
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@types/three": "^0.187.0",
-    "@vitejs/plugin-react": "^4.3.4",
+    "@vitejs/plugin-react": "^6.3.1",
     "ai": "^7.0.176",
     "blockly": "^13.4.0",
     "electron": "^45.6.2",
     "electron-builder": "^26.18.0",
-    "electron-vite": "^5.0.0",
+    "electron-vite": "^6.0.0",
     "phaser": "^4.2.1",
     "pinyin-pro": "^3.29.5",
     "playwright-core": "^1.65.0",
@@ -98,8 +98,8 @@
     "skulpt": "^1.2.0",
     "three": "^0.187.0",
     "typescript": "^5.7.2",
-    "vite": "^5.4.11",
-    "vitest": "^2.1.9"
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   },
   "build": {
     "appId": "com.growbuddy.app",
