@@ -57,6 +57,20 @@ npm run icons
 
 `build/nsis-uninstall.nsh` 同时把安装目录固定为 `D:\GrowBuddy`（NSIS 会消费 `/D=` 参数，因此安装时不可改目录）。
 
+## 原生模块残留清理
+
+`better-sqlite3` 使用 Node-API 预编译包（`node_modules/better-sqlite3/prebuilds/`），`npmRebuild` 保持关闭。但 13.2.0 起它的加载顺序变了：**本地存在自行编译的产物时会优先加载** `node_modules/better-sqlite3/build/`，而不是预编译包。
+
+本机换过 Node / Electron 版本后残留的 `build/` 会被静默打进安装包，表现是「本地能跑、装机版报 `NODE_MODULE_VERSION` 不匹配」。因此 `dist`、`pack`、`dist:mac*`、`pack:mac` 都会先执行：
+
+```bash
+npm run native:clean     # 等价于 node scripts/clean-native.mjs
+```
+
+脚本删除 `node_modules/better-sqlite3/build`，并检查当前 `platform-arch` 的预编译包是否存在；没有残留时只打印一行提示，不影响打包。
+
+**升级 Electron 后必须重新打包并单独验证数据库读写与迁移**——预编译包是 Node-API 的，ABI 稳定不等于数据层无风险。
+
 ## 写入图标与版本信息
 
 打包时 `scripts/after-pack.cjs` 会在 `afterPack` 阶段调用 `rcedit`，把图标与版本信息写入 `GrowBuddy.exe`：

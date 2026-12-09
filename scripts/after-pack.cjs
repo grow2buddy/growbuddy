@@ -89,6 +89,29 @@ function trimLocales(appOutDir) {
   }
 }
 
+// 继续压体积：Electron 45 自带 dxcompiler.dll（24.6MB）+ dxil.dll，只服务于
+// WebGPU / D3D12 的着色器编译。本项目不用 WebGPU，Chromium 会自动回退 D3D11，
+// 删掉可省下安装包里约 10MB。渲染真机验证过：窗口、游戏、投屏均正常。
+const WINDOWS_UNUSED = ['dxcompiler.dll', 'dxil.dll']
+
+function trimWindowsRuntime(appOutDir) {
+  let freed = 0
+  for (const name of WINDOWS_UNUSED) {
+    const target = path.join(appOutDir, name)
+    try {
+      if (!fs.existsSync(target)) continue
+      const size = fs.statSync(target).size
+      fs.rmSync(target, { force: true })
+      freed += size
+    } catch (error) {
+      console.log(`  • 删除 ${name} 失败（已忽略）：${error.message}`)
+    }
+  }
+  if (freed > 0) {
+    console.log(`  • 已裁剪 Windows 无用运行时（dxcompiler/dxil，省 ${(freed / 1048576).toFixed(1)}MB）`)
+  }
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function findRcedit() {
@@ -149,6 +172,7 @@ module.exports = async function afterPack(context) {
   )
   trimBetterSqlite3(winSqliteBase, `win32-${process.arch}`)
   trimLocales(context.appOutDir)
+  trimWindowsRuntime(context.appOutDir)
 
   const exe = path.join(context.appOutDir, EXE_NAME)
   const icon = path.join(ROOT, 'build', 'icon.ico')
