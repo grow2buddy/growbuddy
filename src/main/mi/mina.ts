@@ -101,19 +101,50 @@ export async function listAllDevices(): Promise<MiDevice[]> {
   return Array.from(merged.values())
 }
 
+/** 单次播报的时间上限：超过就交给本地响铃兜底，不再无限等 */
+const SPEAK_TIMEOUT_MS = 3000
+
+/** 播报超时（区别于设备真的报错），调用方据此决定是否兜底 */
+export class SpeakTimeoutError extends Error {
+  constructor() {
+    super('小爱音箱 3 秒内没有响应')
+    this.name = 'SpeakTimeoutError'
+  }
+}
+
+function withTimeout<T>(task: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new SpeakTimeoutError()), ms)
+    task.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        clearTimeout(timer)
+        reject(error)
+      }
+    )
+  })
+}
+
 /** 让小爱音箱播报一句话，单次最长 100 字 */
 export async function textToSpeech(deviceId: string, text: string): Promise<void> {
   const content = clip(text, 100)
   if (!content) return
 
-  // 音箱响应慢时服务端会返回 "request timed out"，但设备往往仍能收到指令，自动重试一次
+  // 音箱响应慢时服务端会返回 "request timed out"，但设备往往仍能收到指令，这种情况再试一次；
+  // 真正的 3 秒硬超时不重试，否则提醒会被推到 6 秒以上，本地兜底也就失去意义了。
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const result = (await minaRequest('/remote/ubus', {
-      deviceId,
-      method: 'text_to_speech',
-      path: 'mibrain',
-      message: JSON.stringify({ text: content })
-    })) as UbusResult | null
+    const result = (await withTimeout(
+      minaRequest('/remote/ubus', {
+        deviceId,
+        method: 'text_to_speech',
+        path: 'mibrain',
+        message: JSON.stringify({ text: content })
+      }),
+      SPEAK_TIMEOUT_MS
+    )) as UbusResult | null
 
     if (result && typeof result.code === 'number' && result.code !== 0) {
       const message = result.message || '小爱音箱没有响应，请检查设备是否在线'

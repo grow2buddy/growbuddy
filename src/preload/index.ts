@@ -47,6 +47,8 @@ import type { HardwareBridgeState, HardwareEvent } from '../shared/hardware'
 const api: BabyAPI = {
   reportError: (report: RendererErrorReport) => ipcRenderer.send('app:report-error', report),
   logEvent: (level, message) => ipcRenderer.send('app:log-event', level, message),
+  /** 启动耗时埋点：把渲染层的时刻交给主进程换算，日志里统一成 [perf] 行 */
+  perfMark: (name: string, at: number) => ipcRenderer.send('app:perf-mark', name, at),
   loadData: () => ipcRenderer.invoke('data:load'),
   saveData: (data: AppData) => ipcRenderer.invoke('data:save', data),
   setAutoLaunch: (enabled: boolean) => ipcRenderer.invoke('app:set-auto-launch', enabled),
@@ -103,6 +105,14 @@ const api: BabyAPI = {
     const listener = (_event: Electron.IpcRendererEvent, state: MiState) => callback(state)
     ipcRenderer.on('mi:state', listener)
     return () => ipcRenderer.removeListener('mi:state', listener)
+  },
+  onMiReminderFallback: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      event: { message: string; reason?: string; at: string }
+    ) => callback(event)
+    ipcRenderer.on('mi:reminder-fallback', listener)
+    return () => ipcRenderer.removeListener('mi:reminder-fallback', listener)
   },
   onTimer: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, event: TimerEvent) => callback(event)

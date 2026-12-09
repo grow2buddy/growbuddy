@@ -121,9 +121,24 @@ async function deliver(text: string): Promise<boolean> {
 }
 
 function speak(text: string): void {
+  void speakAndReport(text)
+}
+
+/** 播报并返回是否真的送达，供需要本地兜底的调用方判断 */
+async function speakAndReport(text: string): Promise<boolean> {
   const mi = currentMi()
-  if (!mi?.enabled || !mi.deviceId || !getAuth()) return
-  void enqueueSpeech(text)
+  if (!mi?.enabled) return false
+  return enqueueSpeech(text)
+}
+
+/** 播报没送达时推给渲染层，用本地响铃代替，避免「提醒」这件事静默失败 */
+function notifySpeechFallback(message: string, reason: string): void {
+  logger.warn(`小爱播报未送达（${reason}），改用本地提醒`)
+  options?.notify('mi:reminder-fallback', {
+    message,
+    reason,
+    at: new Date().toISOString()
+  })
 }
 
 /** 主动智能提醒复用小米音箱播报，沿用米家开关与设备设置 */
@@ -147,15 +162,17 @@ function toMinutes(value: string): number | null {
 
 function startScheduler(): void {
   if (scheduler) clearInterval(scheduler)
-  scheduler = setInterval(tickReminder, 20_000)
+  scheduler = setInterval(() => {
+    void tickReminder()
+  }, 20_000)
 }
 
-function tickReminder(): void {
+async function tickReminder(): Promise<void> {
   try {
     const data = options?.getData()
     const mi = data?.settings?.mi
-    if (!data || !mi?.enabled || !mi.deviceId || !mi.reminderEnabled) return
-    if (!getAuth()) return
+    // 家长显式关掉米家联动时不再提醒；其余情况（未登录 / 没选音箱 / 播报失败）改走本地响铃
+    if (!data || !mi?.enabled || !mi.reminderEnabled) return
 
     const now = new Date()
     const today = localToday(now)
@@ -182,7 +199,9 @@ function tickReminder(): void {
     if (unchecked.length === 0) return
 
     const names = unchecked.map((child) => child.name).join('、')
-    speak(`宝贝快长大提醒：${names}今天还没有打卡哦，快去完成今天的小任务吧。`)
+    const message = `宝贝快长大提醒：${names}今天还没有打卡哦，快去完成今天的小任务吧。`
+    const delivered = await speakAndReport(message)
+    if (!delivered) notifySpeechFallback(message, lastError ?? '播报通道不可用')
   } catch (error) {
     logger.error('米家提醒调度失败', error)
   }
