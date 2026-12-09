@@ -25,6 +25,7 @@ import type { ChildStage } from '@shared/epic'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '@shared/study'
 import { normalizeKnowledgePoints } from '@shared/study'
 import { normalizeRecording } from '@shared/recordings'
+import { normalizeFragmentState } from '@shared/fragments'
 import {
   HABIT_DEFAULT_SETTINGS,
   createPresetRules,
@@ -1209,7 +1210,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
 
   const data: AppData = {
     ...input,
-    schemaVersion: 26,
+    schemaVersion: 27,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -1404,6 +1405,14 @@ export function normalizeData(input: AppData): AppData {  const version = input.
     pets: normalizePets(input.pets),
     habitRules: normalizeHabitRules(input.habitRules),
     habitObservations: normalizeHabitObservations(input.habitObservations),
+    // 主题碎片：新字段，老数据补默认值，保证升级后不白屏
+    fragmentStates: (input.children ?? []).map((child) =>
+      normalizeFragmentState(
+        (input.fragmentStates ?? []).find((item) => item?.childId === child.id),
+        child.id,
+        todayKey()
+      )
+    ),
     settings: {
       parentPin: input.settings?.parentPin ?? DEFAULT_SETTINGS.parentPin,
       autoLaunch: input.settings?.autoLaunch ?? DEFAULT_SETTINGS.autoLaunch,

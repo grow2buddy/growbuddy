@@ -1,0 +1,877 @@
+/* ============================================================
+   碎片商店 / 主题解锁
+   只用既有语义变量，禁用硬编码主色，保证换主题时自动跟随。
+   ============================================================ */
+
+.fragments-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  /* 底部导航是固定定位，留出高度避免内容被压住 */
+  padding-bottom: 132px;
+}
+
+.frag-body {
+  display: grid;
+  grid-template-columns: minmax(0, 540px) minmax(300px, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.frag-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+@media (max-width: 900px) {
+  .frag-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.frag-back {
+  align-self: flex-start;
+  padding: 6px 14px;
+  border: 2px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+/* ---------- 顶部：世界名与矿能 ---------- */
+.frag-hero {
+  display: flex;
+  gap: var(--space-5);
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  position: relative;
+  overflow: hidden;
+  /* 用主色的一点暖光把标题区从白卡里拉出来，右侧留给矿能读数 */
+  background:
+    radial-gradient(120% 160% at 0% 0%, var(--sun-soft) 0%, transparent 62%),
+    radial-gradient(110% 150% at 100% 100%, var(--coral-soft) 0%, transparent 58%),
+    var(--surface);
+}
+
+.frag-hero-thumb {
+  width: 104px;
+  height: 104px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 18px;
+  border: 2px solid var(--surface);
+  box-shadow: var(--shadow-soft);
+  image-rendering: auto;
+}
+
+.frag-hero-text {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.frag-hero-text h2 {
+  margin: 6px 0 4px;
+  font-size: var(--fs-h1);
+  color: var(--ink);
+  letter-spacing: 1px;
+}
+
+.frag-hero-text p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  max-width: 46ch;
+}
+
+/* 九个小方块=拼图进度，比一行 "0/9" 更有收集感 */
+.frag-dots {
+  display: flex;
+  gap: 5px;
+  margin-top: 0;
+}
+
+.frag-dots i {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--line-soft);
+  box-shadow: inset 0 0 0 1px var(--surface);
+  transition: background var(--dur-base) var(--ease-out);
+}
+
+.frag-dots i.on {
+  background: var(--coral);
+  box-shadow: inset 0 0 0 1px var(--surface), inset 0 -3px 0 rgba(0, 0, 0, 0.16);
+}
+
+/* 矿能面板底部一行：拼图进度，顺手把右侧空白填住 */
+.frag-energy-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--line);
+  font-size: var(--fs-micro);
+  color: var(--ink-faint);
+}
+
+.frag-energy-foot b {
+  color: var(--ink);
+  font-size: var(--fs-sm);
+}
+
+.frag-hero-tag {
+  display: inline-block;
+  padding: 3px 11px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--coral-ink);
+  font-size: var(--fs-micro);
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  box-shadow: 0 1px 0 rgba(43, 43, 37, 0.08), inset 0 0 0 1px var(--coral-soft);
+}
+
+/* 矿能自己做一块内嵌面板，不然读数飘在渐变上一截，像没做完 */
+.frag-energy {
+  min-width: 220px;
+  flex: 1 1 220px;
+  max-width: 300px;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.frag-energy-top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--ink);
+}
+
+.frag-energy-top strong {
+  font-size: 30px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.frag-energy-top span {
+  font-size: var(--fs-sm);
+  color: var(--ink-faint);
+}
+
+.frag-energy-bar {
+  position: relative;
+  margin: 10px 0 6px;
+  height: 14px;
+  border-radius: 5px;
+  background: var(--line-soft);
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 2px rgba(43, 43, 37, 0.1);
+  overflow: hidden;
+}
+
+/* 5 点矿能 = 5 格，刻度让"还差几点"不用心算 */
+.frag-energy-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent calc(20% - 1px),
+    var(--surface) calc(20% - 1px),
+    var(--surface) 20%
+  );
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.frag-energy-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--coral);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.14), inset 0 2px 0 rgba(255, 255, 255, 0.25);
+  transition: width var(--dur-base) var(--ease-out);
+}
+
+.frag-energy small {
+  color: var(--ink-faint);
+  font-size: var(--fs-micro);
+}
+
+/* ---------- 九宫格 ---------- */
+.frag-board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.frag-board-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-h3);
+  color: var(--ink);
+}
+
+.frag-board-head h3::before,
+.frag-guide h3::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--coral);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+}
+
+.frag-count {
+  font-size: var(--fs-sm);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.frag-count b {
+  font-size: var(--fs-h4);
+  color: var(--ink);
+}
+
+/* 6 / 9 两个门槛单独标出来，孩子和家长都能一眼看到"再挖几张" */
+.frag-milestones {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+}
+
+.frag-milestones span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+}
+
+.frag-milestones span::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  opacity: 0.55;
+}
+
+.frag-milestones span.done {
+  background: var(--coral-soft);
+  color: var(--coral-ink);
+}
+
+.frag-milestones span.done::before {
+  background: var(--coral);
+  opacity: 1;
+}
+
+.frag-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.frag-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 6px 9px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--surface) 0%, var(--surface-soft) 100%);
+  cursor: pointer;
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.frag-tile img {
+  width: 100%;
+  max-width: 88px;
+  aspect-ratio: 1;
+  display: block;
+  object-fit: contain;
+  image-rendering: pixelated;
+  border-radius: 2px;
+  filter: drop-shadow(0 2px 0 rgba(43, 43, 37, 0.14));
+}
+
+.frag-tile .frag-name {
+  font-size: var(--fs-caption);
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.frag-tile.owned {
+  cursor: default;
+  border-color: var(--coral);
+  box-shadow: var(--shadow-soft), inset 0 0 0 2px var(--surface);
+}
+
+/* 未获得：淡淡的斜纹 + 内凹一圈虚线，明确"还没挖到"，但不像一片空白 */
+.frag-tile.locked {
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--surface-soft) 0 8px,
+    var(--surface) 8px 16px
+  );
+  box-shadow: inset 0 2px 6px rgba(43, 43, 37, 0.06);
+}
+
+.frag-tile.locked::after {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 1px dashed var(--line);
+  border-radius: 11px;
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+/* 保留图片占位撑住格子高度，但看不见，只留问号 */
+/* 剪影试过透出一点，反而把"要挖到什么"提前暴露了，直接藏掉 */
+.frag-tile.locked .frag-ghost {
+  visibility: hidden;
+}
+
+.frag-q {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 42px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--line-strong);
+  opacity: 0.34;
+  pointer-events: none;
+}
+
+.frag-tile.locked:hover {
+  border-color: var(--coral);
+  transform: translateY(-2px);
+}
+
+.frag-tile.rarity-rare {
+  border-style: dashed;
+}
+
+.frag-tile.rarity-epic {
+  border-style: double;
+}
+
+/* ---------- 操作区 ---------- */
+.frag-board-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+}
+
+/* 保底进度：把"再挖几次必出稀有"变成一条可见的槽 */
+.frag-pity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  font-size: var(--fs-micro);
+  color: var(--ink-faint);
+}
+
+.frag-pity span {
+  font-weight: 800;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.frag-pity-bar {
+  flex: 1;
+  min-width: 60px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+
+.frag-pity-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--sun);
+  transition: width var(--dur-base) var(--ease-out);
+}
+
+.frag-pity small {
+  white-space: nowrap;
+  font-size: var(--fs-micro);
+}
+
+.frag-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 22px;
+  border: none;
+  border-radius: 14px;
+  background: var(--coral);
+  color: var(--white);
+  font-size: var(--fs-body);
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 0 rgba(43, 43, 37, 0.18), var(--shadow-soft);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+/* 代价写在按钮里，不用再让家长去别处找"一次要几点" */
+.frag-cost {
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.24);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.frag-open-btn:disabled .frag-cost {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* 不可挖时不做一块实心灰砖，改成"待满足条件"的浅槽，视觉上不抢戏 */
+.frag-open-btn:disabled {
+  background: var(--surface-soft);
+  color: var(--ink-faint);
+  border: 1px dashed var(--line);
+  box-shadow: none;
+  font-weight: 700;
+  cursor: not-allowed;
+}
+
+.frag-open-btn:not(:disabled):active {
+  transform: translateY(2px);
+}
+
+.frag-generic {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+}
+
+.frag-generic strong {
+  font-size: var(--fs-h4);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.frag-generic small {
+  color: var(--ink-faint);
+  font-size: var(--fs-micro);
+}
+
+.frag-hint {
+  margin: var(--space-3) 0 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--sun-soft);
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+}
+
+/* ---------- 主题卡 ---------- */
+.frag-theme-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.frag-theme-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.frag-theme-info h3 {
+  margin: 0 0 4px;
+  font-size: var(--fs-h4);
+  color: var(--ink);
+}
+
+/* 状态胶囊：一眼看出"还没解锁 / 试穿中 / 已拥有 / 正在用" */
+.frag-status {
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-micro);
+  font-weight: 800;
+  letter-spacing: 0.3px;
+}
+
+.frag-status.locked {
+  background: var(--surface-soft);
+  color: var(--ink-faint);
+}
+
+.frag-status.owned {
+  background: var(--sun-soft);
+  color: var(--ink-soft);
+}
+
+.frag-status.live {
+  background: var(--coral-soft);
+  color: var(--coral-ink);
+}
+
+.frag-theme-info p {
+  margin: 0;
+  color: var(--ink-faint);
+  font-size: var(--fs-sm);
+}
+
+.frag-theme-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.frag-btn {
+  padding: 9px 16px;
+  border: 2px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.frag-btn:active {
+  transform: translateY(1px);
+}
+
+.frag-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.frag-btn.primary {
+  border-color: var(--coral);
+  background: var(--coral);
+  color: var(--white);
+}
+
+.frag-btn.ghost {
+  border-color: var(--line);
+  color: var(--ink-soft);
+}
+
+/* ---------- 底部元信息 ---------- */
+.frag-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.frag-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+}
+
+.frag-seg {
+  display: inline-flex;
+  border: 2px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+
+.frag-seg button {
+  padding: 6px 14px;
+  border: none;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: var(--fs-caption);
+  cursor: pointer;
+}
+
+.frag-seg button.active {
+  background: var(--coral);
+  color: var(--white);
+  font-weight: 700;
+}
+
+.frag-link {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--coral-ink);
+  font-size: var(--fs-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.frag-meta-note {
+  margin: 0;
+  color: var(--ink-faint);
+  font-size: var(--fs-micro);
+  line-height: 1.6;
+}
+
+/* ---------- 弹层内部 ---------- */
+.frag-reveal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: var(--space-2) 0 var(--space-3);
+}
+
+.frag-reveal img {
+  width: 176px;
+  height: 176px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 4px 0 rgba(43, 43, 37, 0.16));
+}
+
+.frag-reveal h4 {
+  margin: 0;
+  font-size: var(--fs-h4);
+  color: var(--ink);
+}
+
+.frag-reveal p {
+  margin: 0;
+  max-width: 34ch;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+.frag-generic-icon {
+  width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-md);
+  background: var(--sun-soft);
+  color: var(--sun);
+  font-size: 40px;
+}
+
+.frag-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.frag-prob {
+  margin: 0 0 var(--space-3);
+  padding-left: 18px;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  line-height: 1.9;
+}
+
+.frag-cover {
+  width: 100%;
+  max-height: 64vh;
+  object-fit: contain;
+  display: block;
+  border-radius: var(--r-sm);
+  image-rendering: auto;
+}
+
+@media (max-width: 520px) {
+  .frag-grid {
+    max-width: none;
+  }
+  .frag-hero {
+    gap: var(--space-3);
+  }
+}
+
+/* ---------- 玩法说明 ---------- */
+.frag-guide h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-h3);
+  color: var(--ink);
+}
+
+/* 步骤用圆圈序号，比默认圆点更像"关卡" */
+.frag-guide-steps {
+  counter-reset: step;
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.frag-guide-steps li {
+  position: relative;
+  padding-left: 38px;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+}
+
+.frag-guide-steps li::before {
+  counter-increment: step;
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--coral-soft);
+  color: var(--coral-ink);
+  font-size: var(--fs-micro);
+  font-weight: 800;
+}
+
+.frag-guide-steps li b {
+  display: block;
+  color: var(--ink);
+  font-size: var(--fs-base);
+}
+
+/* ---------- 术语对照 ---------- */
+.frag-terms-note {
+  margin: 0 0 var(--space-3);
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+}
+
+.frag-terms-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+
+.frag-term {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  font-size: var(--fs-sm);
+}
+
+.frag-term-plain {
+  color: var(--ink-soft);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.frag-term-arrow {
+  color: var(--line-strong);
+}
+
+.frag-term-themed {
+  color: var(--ink);
+  font-weight: 800;
+  white-space: nowrap;
+}
+/* ---------- 挖掘与翻牌动效 ---------- */
+@keyframes frag-shake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  20% { transform: translate(-2px, 1px) rotate(-1deg); }
+  40% { transform: translate(2px, -1px) rotate(1deg); }
+  60% { transform: translate(-1px, 2px) rotate(-0.5deg); }
+  80% { transform: translate(1px, -2px) rotate(0.5deg); }
+}
+
+@keyframes frag-crack {
+  0%, 30%, 60% { box-shadow: var(--shadow-soft); }
+  15%, 45%, 75% { box-shadow: 0 0 0 3px var(--coral-soft), var(--shadow-soft); }
+}
+
+.frag-tile.shaking {
+  animation: frag-shake 0.38s steps(4, end) infinite;
+}
+
+.frag-board.is-digging {
+  animation: frag-crack 0.76s steps(1, end);
+}
+
+@keyframes frag-pop {
+  0% { transform: scale(0.6) translateY(10px); opacity: 0; }
+  60% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+.frag-reveal img {
+  animation: frag-pop 0.42s var(--ease-out) both;
+}
+
+.frag-reveal h4 {
+  animation: frag-pop 0.42s 0.08s var(--ease-out) both;
+}
+
+@keyframes frag-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(224, 170, 44, 0)); }
+  50% { filter: drop-shadow(0 0 10px rgba(224, 170, 44, 0.85)); }
+}
+
+.frag-tile.rarity-rare.owned img {
+  animation: frag-glow 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frag-tile.shaking,
+  .frag-board.is-digging,
+  .frag-reveal img,
+  .frag-reveal h4,
+  .frag-tile.rarity-rare.owned img {
+    animation: none;
+  }
+}

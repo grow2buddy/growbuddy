@@ -1,0 +1,913 @@
+/* ============================================================
+   方块大陆 · 主题增强层
+   仅在 html[data-theme='block-world'] 下生效，默认主题零影响。
+
+   为什么需要这一层：
+   32 个样式文件里约有 80 处把圆角、阴影写成了字面量（例如
+   border-radius: 24px），这些无法靠覆盖 :root 变量改掉。逐个改
+   会动到全部业务样式、回归风险极高；这里用一次性的皮肤层收缩
+   形状语言，代价可控，且切回默认主题时自动失效。
+   ============================================================ */
+
+/* ---------- 1. 形状：全量归零圆角，只留圆形元素 ---------- */
+/* 组件类名太多且不可枚举，先一刀切方角，再单独放行必须圆形的元素 */
+html[data-theme='block-world'] .app-shell,
+html[data-theme='block-world'] .app-shell * {
+  border-radius: 2px !important;
+}
+
+/* 头像、进度环、光斑、状态点保持圆形，否则会变成方块脸 */
+html[data-theme='block-world'] .app-shell :is(
+    .blob,
+    [class*='avatar'],
+    [class*='ring'],
+    [class*='dot'],
+    [class*='circle'],
+    [class*='orb'],
+    [class*='badge-mini']
+  ) {
+  border-radius: 999px !important;
+}
+/* ---------- 2. 卡片：2px 实线描边 + 硬阴影 ---------- */
+html[data-theme='block-world'] .card {
+  border: 2px solid var(--line);
+  box-shadow: var(--shadow-soft);
+}
+
+/* ---------- 3. 背景：去掉柔和光斑，换像素网格 ---------- */
+html[data-theme='block-world'] .blob {
+  display: none;
+}
+
+/* 页面底色：导航以下是同一个底色，避免出现一条暖色留白 */
+html[data-theme='block-world'],
+html[data-theme='block-world'] body,
+html[data-theme='block-world'] #root,
+html[data-theme='block-world'] .app-shell {
+  background: var(--bg);
+}
+
+/* isolate 让下面的负层级底图被关在 app-shell 这一个层叠上下文里；
+   它不建立 fixed 的包含块，所以 fixed 覆盖层（打卡反馈、toast、浮条）仍然贴视口 */
+html[data-theme='block-world'] .app-shell {
+  isolation: isolate;
+}
+
+html[data-theme='block-world'] .app-shell::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  /* 天光到地面的竖向渐变 + 每 64px 一道极淡的"地层"横线，
+     替掉原来的 16px 方格纸：方格会让人想到草稿纸，横层才像一片地形 */
+  background-image:
+    linear-gradient(180deg, #f5f8ef 0%, #ebf1e0 38%, #e4ebd6 62%, #dfe7d0 100%),
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0 2px, transparent 2px 64px);
+}
+
+/* ---------- 3b. 顶部栏：替换暖色毛玻璃 ---------- */
+html[data-theme='block-world'] .topbar::before {
+  background: linear-gradient(180deg, rgba(231, 238, 222, 0.97), rgba(231, 238, 222, 0.8));
+  border-bottom: 2px solid var(--line-strong);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* ---------- 3c. 首屏大卡：把暖色渐变换成方块底色 ---------- */
+/* 顶边做成草皮：上沿一条实心草色，下面挂一排 4px 的草齿 */
+html[data-theme='block-world'] .hero {
+  background-color: var(--surface);
+  background-image:
+    repeating-linear-gradient(90deg, rgba(76, 140, 58, 0.55) 0 4px, transparent 4px 8px),
+    repeating-linear-gradient(90deg, transparent 0 9px, rgba(76, 140, 58, 0.3) 9px 13px),
+    linear-gradient(180deg, var(--surface) 0%, var(--surface-soft) 100%);
+  background-size: 100% 4px, 100% 2px, 100% 100%;
+  background-repeat: no-repeat, no-repeat, no-repeat;
+  background-position: 0 8px, 0 12px, 0 0;
+  border: 2px solid var(--line);
+  border-top: 8px solid var(--coral);
+  border-radius: 2px;
+  box-shadow: var(--shadow-soft);
+}
+
+html[data-theme='block-world'] .hero::after {
+  display: none;
+}
+
+html[data-theme='block-world'] .hero-progress {
+  background: var(--surface-soft);
+  border: 2px solid var(--line);
+  box-shadow: none;
+}
+
+/* ---------- 4. 排版：更硬的字重与字距 ---------- */
+html[data-theme='block-world'] :is(h1, h2, h3, h4) {
+  letter-spacing: 0.5px;
+  font-weight: 800;
+}
+
+html[data-theme='block-world'] .brand h1 {
+  letter-spacing: 1px;
+}
+
+/* ---------- 5. 按钮：硬阴影 + 按下位移，模拟实体按键 ---------- */
+html[data-theme='block-world'] :is(.btn, [class*='btn'], [class*='-btn']) {
+  box-shadow: 2px 2px 0 var(--line);
+  transition: transform 80ms steps(1, end);
+}
+
+html[data-theme='block-world'] :is(.btn, [class*='btn'], [class*='-btn']):active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+/* ---------- 6. 进度条：分段而非连续渐变 ---------- */
+html[data-theme='block-world'] :is([class*='progress-bar'], .frag-energy-bar) {
+  background-image: repeating-linear-gradient(
+    to right,
+    transparent 0,
+    transparent 9px,
+    rgba(43, 43, 37, 0.16) 9px,
+    rgba(43, 43, 37, 0.16) 10px
+  );
+}
+
+/* ---------- 7. 底部导航：做成一条物品栏 ---------- */
+html[data-theme='block-world'] .tabbar {
+  gap: 3px;
+  padding: 6px;
+  background: var(--surface);
+  border: 2px solid var(--line-strong);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.8),
+    inset 0 -2px 0 rgba(43, 43, 37, 0.06),
+    var(--shadow-soft);
+}
+
+html[data-theme='block-world'] .tab-item {
+  gap: 6px;
+  padding: 7px 13px;
+  border: 2px solid transparent;
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+  box-shadow: inset 0 0 0 2px rgba(43, 43, 37, 0.05);
+}
+
+html[data-theme='block-world'] .tab-item:hover {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+html[data-theme='block-world'] .tab-item.active {
+  background: var(--coral);
+  border-color: var(--coral-ink);
+  color: #fff;
+  transform: none;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+}
+
+/* 每个图标垫一个方块槽，像背包格子 */
+html[data-theme='block-world'] .tab-icon {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: rgba(43, 43, 37, 0.07);
+  box-shadow: inset 0 0 0 2px rgba(43, 43, 37, 0.07);
+}
+
+html[data-theme='block-world'] .tab-item.active .tab-icon {
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.34);
+}
+
+html[data-theme='block-world'] .tab-label {
+  font-weight: 700;
+}
+
+/* ---------- 8. 材质：颗粒感与内凹立体 ---------- */
+/* 4px 一颗粒的低透明度网点，远看是纸/土的质地，近看不会抢内容 */
+html[data-theme='block-world'] .app-shell::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.5;
+  background-image: radial-gradient(rgba(43, 43, 37, 0.06) 1px, transparent 1px);
+  background-size: 4px 4px;
+}
+
+/* 卡片加一圈内凸边，像拼起来的方块 */
+html[data-theme='block-world'] .card {
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.75),
+    inset 0 -2px 0 rgba(43, 43, 37, 0.05),
+    var(--shadow-soft);
+}
+
+/* 主按钮做成可按的实体块：顶部高光、底部厚边 */
+html[data-theme='block-world'] :is(.btn, [class*='btn'], [class*='-btn']) {
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.3),
+    0 3px 0 rgba(43, 43, 37, 0.24);
+}
+
+html[data-theme='block-world'] :is(.btn, [class*='btn'], [class*='-btn']):active {
+  transform: translateY(3px);
+  box-shadow: inset 0 -2px 0 rgba(43, 43, 37, 0.12);
+}
+/* ---------- 9. 弹窗：走 portal 挂在 body 下，不在 .app-shell 里，得单独管 ---------- */
+html[data-theme='block-world'] .modal-backdrop,
+html[data-theme='block-world'] .modal-backdrop * {
+  border-radius: 2px !important;
+}
+
+html[data-theme='block-world'] .modal-backdrop :is(
+    [class*='avatar'],
+    [class*='dot'],
+    [class*='ring'],
+    [class*='orb']
+  ) {
+  border-radius: 999px !important;
+}
+
+html[data-theme='block-world'] .modal {
+  border: 2px solid var(--line-strong);
+  box-shadow:
+    5px 5px 0 rgba(43, 43, 37, 0.16),
+    0 22px 56px rgba(0, 0, 0, 0.22);
+}
+
+html[data-theme='block-world'] .modal-backdrop .modal-head {
+  border-bottom: 2px solid var(--line);
+}
+/* ---------- 10. 首页任务卡：白底 + 顶部材质色条，不再满版浅色渐变 ---------- */
+html[data-theme='block-world'] .home .task-card {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-top: 4px solid var(--tone, var(--coral));
+  box-shadow: var(--shadow-soft);
+}
+
+/* 原来的右上角白色圆斑是新拟物装饰，方角下会打架，直接去掉 */
+html[data-theme='block-world'] .home .task-card::before {
+  display: none;
+}
+
+html[data-theme='block-world'] .home .task-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 0 rgba(43, 43, 37, 0.14);
+}
+
+html[data-theme='block-world'] .home .task-card:active {
+  transform: translateY(1px) scale(1);
+  box-shadow: var(--shadow-press);
+}
+
+/* 分类小标签：贴边的小方块，不用胶囊 */
+html[data-theme='block-world'] .home .task-cat {
+  background: var(--tone-soft);
+  color: color-mix(in srgb, var(--tone) 70%, var(--ink));
+  font-weight: 800;
+}
+/* ---------- 11. 商店头部：暖色渐变改成本世界的草地 ---------- */
+html[data-theme='block-world'] .shop-header {
+  background:
+    radial-gradient(120% 160% at 100% 0%, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(118deg, var(--surface) 0%, var(--coral-soft) 100%);
+  border: 2px solid var(--line);
+  border-top: 4px solid var(--coral);
+}
+
+/* 原卡片右下那颗白色圆形光斑同理去掉 */
+html[data-theme='block-world'] .shop-header::after {
+  display: none;
+}
+
+html[data-theme='block-world'] .shop-header :is(.shop-records-btn, .shop-register-btn, .shop-balance-pill) {
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+/* ---------- 12. 右栏目标卡与所有进度条：收成“草绿 → 麦金”两个色系 ---------- */
+/* 目标卡和任务卡同一套语言：白底 + 顶部材质色条 */
+html[data-theme='block-world'] .home .home-goal-card {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-top: 4px solid var(--tone, var(--coral));
+  box-shadow: var(--shadow-soft);
+}
+
+html[data-theme='block-world'] .home .home-goal-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+  box-shadow: 0 5px 0 rgba(43, 43, 37, 0.14);
+}
+
+/* 进度条统一走主色到麦金，不再借用各分类的薄荷/天蓝 */
+html[data-theme='block-world'] .mini-bar i,
+html[data-theme='block-world'] .home .task-card.done .mini-bar i {
+  background: var(--coral);
+}
+
+html[data-theme='block-world'] .mini-bar {
+  background: var(--cream);
+  box-shadow: inset 0 0 0 1px rgba(43, 43, 37, 0.08);
+}
+
+html[data-theme='block-world'] .goal-bar > i,
+html[data-theme='block-world'] .board-goal-bar i {
+  background: linear-gradient(90deg, var(--coral), var(--sun));
+}
+/* ============================================================
+   13. 质感层：真实像素贴图 + 倒角
+   —— 纯 CSS 渐变在 100% 缩放下会被抗锯齿糊成灰雾，
+      面板改用 16×16 可平铺贴图（scripts/gen-block-textures.py 生成），
+      配合 pixelated 渲染与 2px 倒角（上左亮、下右暗），
+      才像一块被凿出来的方块，而不是一张带描边的卡片。
+   ============================================================ */
+html[data-theme='block-world'] {
+  --bw-tex-sand: url('/themes/block-world/tex/sand.png');
+  --bw-tex-soft: url('/themes/block-world/tex/sand_soft.png');
+  --bw-tex-slot: url('/themes/block-world/tex/slot.png');
+  --bw-bevel-out:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.9),
+    inset -2px -2px 0 rgba(43, 43, 37, 0.15);
+  --bw-bevel-in:
+    inset 2px 2px 0 rgba(43, 43, 37, 0.18),
+    inset -2px -2px 0 rgba(255, 255, 255, 0.8);
+}
+
+/* 面板：贴图底 + 倒角 + 外描边 */
+html[data-theme='block-world'] :is(.card, .task-card, .home-goal-card, .hero-progress) {
+  background-color: var(--surface);
+  background-image: var(--bw-tex-soft);
+  background-size: 64px 64px;
+  background-repeat: repeat;
+  image-rendering: pixelated;
+  border: 2px solid var(--line-strong);
+  box-shadow: var(--bw-bevel-out), 0 3px 0 #cdc4aa;
+}
+
+/* chrome（顶栏 / 首屏横幅 / 物品栏）用强一档的颗粒，正文面板用弱一档，避免字压花纹看不清 */
+html[data-theme='block-world'] .hero,
+html[data-theme='block-world'] .tabbar {
+  background-color: var(--surface);
+  background-image: var(--bw-tex-sand);
+  background-size: 64px 64px;
+  background-repeat: repeat;
+  image-rendering: pixelated;
+  border: 2px solid var(--line-strong);
+  box-shadow: var(--bw-bevel-out), 0 3px 0 rgba(43, 43, 37, 0.1);
+}
+
+/* 贴图不覆盖材质色顶条：任务卡与目标卡保留 4px 分类色 */
+html[data-theme='block-world'] .home .task-card,
+html[data-theme='block-world'] .home .home-goal-card {
+  /* 分类色压到 3px 并与砂岩混合：饱和色只做"提示"，不做装饰 */
+  border-top: 3px solid color-mix(in srgb, var(--tone, var(--coral)) 62%, #efe9d6);
+}
+
+/* 顶部栏也换成同一张砂岩 */
+html[data-theme='block-world'] .topbar::before {
+  background-color: var(--bg);
+  background-image: var(--bw-tex-sand);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  border-bottom: 2px solid var(--line-strong);
+}
+
+/* 文字刻痕：每行字右下沉 1px，像压在石板上（不用像素字体也能拿到这个手感） */
+html[data-theme='block-world'] .app-shell {
+  text-shadow: 0 1px 0 rgba(43, 43, 37, 0.1);
+}
+
+/* 按钮：实体块倒角，按下时亮暗反转 + 下沉 2px */
+html[data-theme='block-world'] :is(.btn, [class*='btn'], [class*='-btn']) {
+  border: 2px solid var(--line-strong);
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.9),
+    inset -2px -2px 0 rgba(43, 43, 37, 0.16),
+    0 2px 0 #c9c0a6;
+  transition: transform 60ms steps(1, end);
+}
+
+html[data-theme='block-world'] :is(.btn, [class*='btn'], [class*='-btn']):active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 2px 2px 0 rgba(43, 43, 37, 0.2),
+    inset -2px -2px 0 rgba(255, 255, 255, 0.85);
+}
+/* 内凹槽位：右栏今日概览与三枚数据牌做成「凹进面板」的格子 */
+html[data-theme='block-world'] .home .stat-pill {
+  background-color: var(--surface-soft);
+  background-image: var(--bw-tex-slot);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  border: 2px solid var(--line-strong);
+  box-shadow: var(--bw-bevel-in);
+}
+
+/* 任务卡里的打卡条：一块能按下去的实体按钮，不再是白纸片 */
+html[data-theme='block-world'] .home .task-card .task-action,
+html[data-theme='block-world'] .home .task-card:not(.done) .task-action {
+  background: var(--surface);
+  border: 2px solid var(--line-strong);
+  color: var(--ink);
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.9),
+    inset -2px -2px 0 rgba(43, 43, 37, 0.16),
+    0 2px 0 #c9c0a6;
+}
+
+html[data-theme='block-world'] .home .task-card:hover .task-action {
+  transform: none;
+}
+/* 碎片格位：凹进面板的格子，和任务卡按钮同一套倒角语言 */
+html[data-theme='block-world'] .frag-tile {
+  background-color: var(--surface-soft);
+  background-image: var(--bw-tex-slot);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  border: 2px solid var(--line-strong);
+  box-shadow: var(--bw-bevel-in);
+}
+
+html[data-theme='block-world'] .frag-tile.owned {
+  background-color: var(--surface);
+  background-image: var(--bw-tex-soft);
+  box-shadow: var(--bw-bevel-out);
+}
+
+/* 碎片页顶部横幅：把暖色渐变换成砂岩，缩略图与进度点一起方化，
+   否则默认主题的圆角和彩色光晕会在方块世界里很明显 */
+html[data-theme='block-world'] .frag-hero {
+  background-color: var(--surface);
+  background-image: var(--bw-tex-soft);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  border: 2px solid var(--line-strong);
+  border-radius: 3px;
+  box-shadow: var(--bw-bevel-out);
+}
+
+html[data-theme='block-world'] .frag-hero-tag {
+  background: var(--surface-soft);
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  letter-spacing: 0.6px;
+}
+
+html[data-theme='block-world'] .frag-hero-thumb {
+  border-radius: 0;
+  border: 2px solid var(--line-strong);
+  box-shadow: 0 2px 0 rgba(43, 43, 37, 0.18);
+  image-rendering: pixelated;
+}
+
+html[data-theme='block-world'] .frag-dots i {
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+html[data-theme='block-world'] .frag-dots i.on {
+  box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 -3px 0 rgba(43, 43, 37, 0.2);
+}
+
+html[data-theme='block-world'] .frag-milestones span {
+  border-radius: 0;
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+html[data-theme='block-world'] .frag-milestones span.done {
+  background: var(--coral);
+  color: var(--white);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+html[data-theme='block-world'] .frag-milestones span::before {
+  border-radius: 0;
+  background: var(--line-strong);
+}
+
+html[data-theme='block-world'] .frag-milestones span.done::before {
+  background: var(--white);
+}
+
+html[data-theme='block-world'] :is(.frag-cost, .frag-status) {
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+html[data-theme='block-world'] .frag-cost {
+  background: rgba(255, 255, 255, 0.22);
+  color: var(--white);
+}
+
+html[data-theme='block-world'] .frag-open-btn {
+  border: 2px solid var(--line-strong);
+  border-radius: 2px;
+  box-shadow: 0 3px 0 rgba(43, 43, 37, 0.22), var(--bw-bevel-out);
+}
+
+html[data-theme='block-world'] .frag-tile.locked::after {
+  border-radius: 0;
+  inset: 6px;
+}
+
+html[data-theme='block-world'] .frag-guide-steps li::before {
+  border-radius: 0;
+  background: var(--surface-soft);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+html[data-theme='block-world'] .frag-term {
+  border-radius: 0;
+  background: var(--surface-soft);
+  box-shadow: inset 0 0 0 1px rgba(111, 119, 87, 0.5);
+}
+
+html[data-theme='block-world'] .frag-hero-tag,
+html[data-theme='block-world'] .frag-board-head h3::before,
+html[data-theme='block-world'] .frag-guide h3::before {
+  border-radius: 0;
+}
+
+html[data-theme='block-world'] :is(.frag-energy-bar, .frag-pity-bar) {
+  border-radius: 0;
+}
+
+html[data-theme='block-world'] .frag-energy-bar::after {
+  background-image: none;
+}
+
+html[data-theme='block-world'] .frag-pity {
+  border-top: 1px solid var(--line-strong);
+}
+/* 全局颗粒层：一张贴图乘算盖住整屏，把散落在各页的白底一次性压成砂岩，
+   不追着几百条 background:#fff 改。模态是 portal 出去的，另加一条。 */
+html[data-theme='block-world'] .app-shell::after,
+html[data-theme='block-world'] .modal-backdrop::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background-image: var(--bw-tex-sand);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  mix-blend-mode: multiply;
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+html[data-theme='block-world'] .modal-backdrop::after {
+  opacity: 0.4;
+}
+/* 筛选分段控件：做成嵌进面板的槽，选中项凸起（替掉原来那张白纸片） */
+html[data-theme='block-world'] .filter-chips {
+  background-color: var(--surface-soft);
+  background-image: var(--bw-tex-slot);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  border: 2px solid var(--line-strong);
+  box-shadow: var(--bw-bevel-in);
+}
+
+html[data-theme='block-world'] .filter-chip.active {
+  background-color: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+html[data-theme='block-world'] .filter-chips b {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 1px;
+  box-shadow: inset 1px 1px 0 rgba(43, 43, 37, 0.12);
+}
+
+html[data-theme='block-world'] .filter-chip.active b {
+  background: var(--coral);
+  color: #fbf5e4;
+  border-radius: 1px;
+  box-shadow: inset 0 -2px 0 rgba(43, 43, 37, 0.25);
+  border: 2px solid var(--line-strong);
+  box-shadow: var(--bw-bevel-out);
+}
+
+/* 商店货架上的商品格：和任务卡同一档材质，不再是一块块白方片 */
+html[data-theme='block-world'] .shop-item {
+  background-color: var(--surface);
+  background-image: var(--bw-tex-soft);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  border: 2px solid var(--line-strong);
+  box-shadow: var(--bw-bevel-out);
+}
+
+html[data-theme='block-world'] .shop-item.locked {
+  background-color: var(--surface-soft);
+  background-image: var(--bw-tex-slot);
+  box-shadow: var(--bw-bevel-in);
+}
+/* 右栏小卡与「勋章墙 →」这类小按钮：同一套实体块语言，不再是白纸片 */
+html[data-theme='block-world'] .badge-preview {
+  background-color: var(--surface);
+  background-image: var(--bw-tex-soft);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  border: 2px solid var(--line-strong);
+  box-shadow: var(--bw-bevel-out);
+}
+
+html[data-theme='block-world'] .link-btn {
+  background-color: var(--surface);
+  background-image: var(--bw-tex-soft);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  border: 2px solid var(--line-strong);
+  border-radius: 2px;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.9),
+    inset -2px -2px 0 rgba(43, 43, 37, 0.14),
+    0 2px 0 #c9c0a6;
+}
+
+html[data-theme='block-world'] .link-btn:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 2px 2px 0 rgba(43, 43, 37, 0.2),
+    inset -2px -2px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* 进度条：细槽 + 硬边填充，不再是一条渐变光带 */
+html[data-theme='block-world'] .mini-bar {
+  background: var(--surface-soft);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  box-shadow: inset 1px 1px 0 rgba(43, 43, 37, 0.14);
+  overflow: hidden;
+}
+
+html[data-theme='block-world'] .mini-bar i,
+html[data-theme='block-world'] .mini-bar > i {
+  background: var(--coral);
+  background-image: none;
+  border-radius: 0;
+  box-shadow: inset 0 -2px 0 rgba(43, 43, 37, 0.18), inset 0 2px 0 rgba(255, 255, 255, 0.28);
+}
+
+/* 弹窗本体：portal 到 body，单独给材质 */
+html[data-theme='block-world'] .modal {
+  background-color: var(--surface);
+  background-image: var(--bw-tex-soft);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  border: 2px solid var(--line-strong);
+  border-radius: 3px;
+  box-shadow: 0 4px 0 rgba(43, 43, 37, 0.16), inset 2px 2px 0 rgba(255, 255, 255, 0.85);
+}
+/* 导航的像素图标：尺寸由 CSS 兜住，避免父级 svg 规则把它压小 */
+html[data-theme='block-world'] .tabbar .tab-icon svg {
+  width: 24px; /* 12 格 × 2px，整数倍才不糊 */
+  height: 24px;
+  shape-rendering: crispEdges;
+}
+/* 区块标题旁的小图标：从圆角彩片改成一块小托架，像素图标放进去才像道具槽 */
+html[data-theme='block-world'] .home .sec-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 2px;
+  border: 2px solid var(--line-strong);
+  background-color: var(--surface-soft);
+  background-image: var(--bw-tex-slot);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  box-shadow: var(--bw-bevel-in);
+}
+
+html[data-theme='block-world'] .home .sec-icon svg {
+  width: 24px;
+  height: 24px;
+  shape-rendering: crispEdges;
+}
+/* 线宽分级：外框（面板/物品栏/弹窗）2px 深描边，内层格子 1px 浅一档。
+   全都 2px 深描边会把界面画成线框图，层次反而丢。 */
+html[data-theme='block-world'] :is(.frag-tile, .stat-pill, .shop-item, .filter-chips, .sec-icon, .badge-preview) {
+  border-width: 1px;
+  border-color: #6f7757;
+}
+
+html[data-theme='block-world'] .filter-chip.active {
+  border-width: 1px;
+  border-color: #6f7757;
+}
+
+html[data-theme='block-world'] :is(.mini-bar, .filter-chips b) {
+  border-color: #6f7757;
+}
+/* 间距节奏：统一到 16px（8 的倍数），卡片内边距不再 13/14/18 混用 */
+html[data-theme='block-world'] .app-shell :is(.task-card, .home-goal-card, .card) {
+  padding: 16px;
+}
+
+html[data-theme='block-world'] .home .task-grid,
+html[data-theme='block-world'] .home .home-rail {
+  gap: 16px;
+}
+
+html[data-theme='block-world'] .home .section-head {
+  margin-bottom: 16px;
+}
+
+/* 动效：方块世界没有缓动，位移是"跳"过去的 */
+html[data-theme='block-world'] :is(button, a, .card, .task-card, .tab-item, .filter-chip, .shop-item, .frag-tile) {
+  transition-timing-function: steps(2, end) !important;
+}
+
+/* ============================================================
+   14. 弹窗内部：标题栏做成压暗的砂岩横条，正文做成内凹格
+   —— 弹窗本体有材质，但里面还是纯色块，看起来像把白纸贴进石头里
+   ============================================================ */
+
+/* 标题栏：比本体深一档的砂岩，底边一条 2px 深线，像箱子盖的接缝 */
+html[data-theme='block-world'] .modal .modal-head {
+  padding: 12px 16px;
+  background-color: var(--surface-soft);
+  background-image: var(--bw-tex-sand);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  border-bottom: 2px solid var(--line-strong);
+  /* 贴图是不透明的，只改 background-color 会被盖住；用内阴影整片压暗才看得见 */
+  box-shadow:
+    inset 0 0 0 999px rgba(58, 48, 30, 0.17),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+html[data-theme='block-world'] .modal .modal-head h3 {
+  font-size: 19px;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6), 0 -1px 0 rgba(74, 80, 64, 0.16);
+}
+
+html[data-theme='block-world'] .modal .modal-head-sub {
+  margin-top: 2px;
+  color: var(--ink);
+  opacity: 0.72;
+}
+
+/* 正文区：压回本体浅一档的砂岩，顶部留一道内阴影，读起来是"挖出来的格" */
+html[data-theme='block-world'] .modal .modal-body {
+  padding: 16px;
+  background-color: var(--surface);
+  background-image: var(--bw-tex-soft);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  box-shadow: inset 0 2px 0 rgba(74, 80, 64, 0.1);
+}
+
+html[data-theme='block-world'] .modal .modal-foot {
+  padding: 12px 16px 16px;
+  background-color: var(--surface-soft);
+  background-image: var(--bw-tex-soft);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  border-top: 2px solid var(--line-strong);
+}
+
+/* 关闭键：从无底色的 ✕ 改成一块可按的小方键 */
+html[data-theme='block-world'] .modal .icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 2px;
+  border: 2px solid var(--line-strong);
+  background-color: var(--surface);
+  background-image: var(--bw-tex-slot);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1;
+  box-shadow: var(--bw-bevel-out);
+}
+
+html[data-theme='block-world'] .modal .icon-btn:active {
+  box-shadow: var(--bw-bevel-in);
+  transform: translateY(1px);
+}
+
+/* 封面图：给它一个实心框，图才像"贴在箱盖上的画"，而不是浮在纸上 */
+html[data-theme='block-world'] .modal .frag-cover {
+  border: 2px solid var(--line-strong);
+  border-radius: 0;
+  box-shadow: 0 4px 0 rgb(194, 184, 156);
+}
+
+/* ============================================================
+   15. 任务卡图标：emoji 换像素画后，托架改成物品槽
+   ============================================================ */
+
+html[data-theme='block-world'] .task-emoji-wrap {
+  width: 52px;
+  height: 52px;
+  border-radius: 2px;
+  border: 2px solid var(--line-strong);
+  background-color: var(--surface-soft);
+  background-image: var(--bw-tex-slot);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  box-shadow: var(--bw-bevel-in);
+}
+
+html[data-theme='block-world'] .task-emoji {
+  font-size: 30px;
+  filter: none;
+}
+
+html[data-theme='block-world'] .task-emoji svg {
+  width: 36px; /* 12 格 × 3px */
+  height: 36px;
+  shape-rendering: crispEdges;
+}
+
+/* 方块世界里道具不会歪着放大，悬停只让槽亮一点 */
+html[data-theme='block-world'] .task-card:hover .task-emoji {
+  transform: none;
+}
+
+html[data-theme='block-world'] .task-card:hover .task-emoji-wrap {
+  border-color: var(--ink);
+}
+
+/* ============================================================
+   16. 覆盖层：打卡反馈、提示条
+   —— 这两层是 fixed 覆盖层，不能落进文档流（见 3b 的 isolation 说明）；
+      默认主题的白卡在砂岩世界里太突兀，这里换成一块凿出来的石板
+   ============================================================ */
+
+html[data-theme='block-world'] .celebration {
+  /* 紫色薄纱换成半透明土壤色，且不用高斯模糊，保持像素世界的干爽 */
+  background: rgba(38, 48, 31, 0.55);
+  backdrop-filter: none;
+}
+
+html[data-theme='block-world'] .celebration-card {
+  width: min(440px, 86vw);
+  background-color: var(--surface);
+  background-image: var(--bw-tex-sand);
+  background-size: 64px 64px;
+  background-repeat: repeat;
+  image-rendering: pixelated;
+  border: 2px solid var(--line-strong);
+  border-radius: 0;
+  box-shadow:
+    var(--bw-bevel-out),
+    0 6px 0 rgb(74, 80, 64);
+}
+
+html[data-theme='block-world'] .celebration-emoji {
+  /* 图标坐进一个物品槽，和任务卡上的托架同一种语言 */
+  width: 84px;
+  height: 84px;
+  margin: 0 auto 6px;
+  border: 2px solid var(--line-strong);
+  border-radius: 2px;
+  background-color: var(--surface-soft);
+  background-image: var(--bw-tex-slot);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  box-shadow: var(--bw-bevel-in);
+  font-size: 44px;
+}
+
+html[data-theme='block-world'] .celebration-card h2 {
+  color: var(--ink);
+  letter-spacing: 1px;
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.85),
+    0 -1px 0 rgba(43, 43, 37, 0.12);
+}
+
+html[data-theme='block-world'] .celebration-card > p {
+  color: var(--ink);
+}
+
+html[data-theme='block-world'] .celebration-tip {
+  color: var(--ink-soft, #5b6350);
+}
+
+html[data-theme='block-world'] .toast {
+  background: var(--surface);
+  background-image: var(--bw-tex-sand);
+  background-size: 64px 64px;
+  image-rendering: pixelated;
+  color: var(--ink);
+  border: 2px solid var(--line-strong);
+  border-radius: 2px;
+  box-shadow: var(--bw-bevel-out), 0 3px 0 rgb(74, 80, 64);
+}

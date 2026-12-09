@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useApp } from '../store'
 import { playCheckinSound } from '../lib/sound'
+import { ActivityIcon } from './ActivityIcon'
 
 const CONFETTI = ['⭐', '🎉', '✨', '🌟', '🎈', '💫', '🌈', '🍀', '💛', '💚']
 
@@ -54,7 +55,9 @@ export default function Celebration() {
       </div>
 
       <div className="celebration-card">
-        <div className="celebration-emoji">{celebration.activityEmoji}</div>
+        <div className="celebration-emoji">
+          <ActivityIcon activity={{ emoji: celebration.activityEmoji }} size={48} />
+        </div>
         <h2>太棒啦！</h2>
         <p>
           {celebration.kind === 'goal'

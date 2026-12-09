@@ -42,6 +42,7 @@ npm install
 | `npm run demo:sync` | 本地起一台真实中继服务器并生成云端同步的 2 段演示，写入 `docs/assets/demo/sync-*`（需先 build 与 server:build、有图形会话） |
 | `npm run demo:habits` | 只生成习惯提醒的 3 段演示（孩子端修复、家长端记一条、公约/周报/设置），写入 `docs/assets/demo/habits-*`；可用 `-- --only=habits-record` 单独重录（需先 build、有图形会话） |
 | `npm run demo:mobile` | 本地起中继服务器与桌面端，再用 Chromium 手机视口打开真实手机端 Web，生成配对/首页打卡/收拾页 3 段演示，写入 `docs/assets/demo/mobile-*`（需先 build、server:build 与 build:mobile、有图形会话） |
+| `npm run demo:theme` | 生成方块大陆主题演示（默认世界 → 挖碎片 → 家长试看 → 切主题 → 回退），写入 `docs/assets/demo/theme-block-world.{mp4,gif}`（需先 `npm run dev:web`，用 Chromium 录屏后由内置 ffmpeg 编码） |
 | `npm run fetch:ffmpeg` | 下载内置 ffmpeg 到 `resources/ffmpeg`（已存在则跳过） |
 | `npm run build:tvweb` | 构建电视端 Web 界面到 `resources/tv-web` |
 | `npm run dev:tvweb` | 单独调试电视端 Web：<http://localhost:5181>（数据代理到 18760） |
@@ -122,7 +123,7 @@ src/
       styles.css         设计系统与全部界面样式
 e2e/                      Electron 端到端 UI 测试与 fixtures
 docs/                    项目文档
-docs/assets/demo/         README 与各功能文档的演示 GIF / MP4（含 epic-* 关卡演示、pets-* 养成、study-* 作业学习、habits-* 习惯提醒、mobile-* 手机端与 sync-* 云端配对）
+docs/assets/demo/         README 与各功能文档的演示 GIF / MP4（含 epic-* 关卡演示、pets-* 养成、study-* 作业学习、habits-* 习惯提醒、mobile-* 手机端、sync-* 云端配对与 theme-block-world 主题演示）
 resources/ffmpeg/        内置 ffmpeg
 resources/go2rtc/        开发用 go2rtc（打包版改为摄像头首次使用时下载）
 resources/adb/           开发用 adb（`npm run fetch:adb`；打包版改为首次连接时下载）

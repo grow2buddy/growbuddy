@@ -146,6 +146,26 @@ import { pruneFires, weekKey } from '@shared/ai/time'
 import { taskStepsForDate } from '@shared/ai/task'
 import type { DigestOutcome } from '@shared/ai/digest'
 import type { TaskSchedule } from '@shared/types'
+import {
+  canStartTrial,
+  completionRate,
+  dailyEnergy,
+  drawFragment,
+  energyLeft,
+  fragmentById,
+  fragmentsOf,
+  isThemeComplete,
+  normalizeFragmentState,
+  pruneParentPreview,
+  pruneTrial,
+  redeemGeneric,
+  rollDay,
+  startParentPreview as startParentPreviewState,
+  startTrial,
+  stopParentPreview as stopParentPreviewState,
+  type DrawResult,
+  type FragmentState
+} from '@shared/fragments'
 
 export type { DigestOutcome } from '@shared/ai/digest'
 
@@ -579,6 +599,26 @@ interface Actions {
     rating: StudyRating
     at?: string
   }) => void
+
+  // ---------- 主题碎片 ----------
+  /** 今日剩余矿能（按当日完成率实时结算） */
+  fragmentEnergyToday: () => number
+  /** 开一次箱，能量不足会自己 toast */
+  openFragmentBox: () => DrawResult
+  /** 用通用碎片指定兑换一张 */
+  redeemFragment: (fragmentId: string) => boolean
+  /** 装备已集齐的主题 */
+  equipTheme: (themeId: string) => boolean
+  /** 开始 24 小时试穿 */
+  startThemeTrial: (themeId: string) => boolean
+  /** 家长验证 PIN 后开始 5 分钟试看 */
+  startParentPreview: (themeId: string) => boolean
+  /** 结束家长试看，立刻回到原来的主题 */
+  stopParentPreview: () => boolean
+  /** 清理过期试穿（启动与定时调用） */
+  pruneThemeTrial: () => void
+  /** 切换孩子端术语模式 */
+  setTermMode: (mode: 'theme' | 'plain') => void
 }
 
 interface StoreValue {
@@ -3990,6 +4030,166 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const dismissCelebration = useCallback(() => setCelebration(null), [])
 
+  // ---------- 主题碎片：读状态、算矿能、开箱、装备 ----------
+  /** 当前阶段只有方块大陆一个主题，先固定；以后加主题时改成从目录取 */
+  const FRAGMENT_THEME_ID = 'block-world'
+
+  const fragmentStateOf = useCallback((): FragmentState | null => {
+    const current = dataRef.current
+    const childId = current?.activeChildId
+    if (!current || !childId) return null
+    const raw = (current.fragmentStates ?? []).find((item) => item?.childId === childId)
+    return normalizeFragmentState(raw, childId, todayKey())
+  }, [])
+
+  const persistFragmentState = useCallback(
+    (next: FragmentState) => {
+      const current = dataRef.current
+      if (!current) return
+      const list = current.fragmentStates ?? []
+      const exists = list.some((item) => item?.childId === next.childId)
+      commit({
+        ...current,
+        fragmentStates: exists
+          ? list.map((item) => (item?.childId === next.childId ? next : item))
+          : [...list, next]
+      })
+    },
+    [commit]
+  )
+
+  /** 按今天做完了几项结算矿能；纯函数，不在渲染期写数据 */
+  const withTodayEnergy = useCallback((state: FragmentState): FragmentState => {
+    const current = dataRef.current
+    const childId = state.childId
+    const today = todayKey()
+    const activities = (current?.activities ?? []).filter((a) => !a.archived)
+    const doneIds = new Set(
+      (current?.checkins ?? [])
+        .filter((c) => c.childId === childId && c.date === today)
+        .map((c) => c.activityId)
+    )
+    const rate = completionRate(
+      activities.filter((a) => doneIds.has(a.id)).length,
+      activities.length
+    )
+    const earned = dailyEnergy(rate)
+    const day = rollDay(state, today)
+    return earned > day.energyEarned ? { ...day, energyEarned: earned } : day
+  }, [])
+
+  const fragmentEnergyToday = useCallback((): number => {
+    const state = fragmentStateOf()
+    if (!state) return 0
+    return energyLeft(withTodayEnergy(state), todayKey())
+  }, [fragmentStateOf, withTodayEnergy])
+
+  const openFragmentBox = useCallback((): DrawResult => {
+    const state = fragmentStateOf()
+    if (!state) return { kind: 'blocked', reason: 'no-energy' }
+    const today = todayKey()
+    const { state: next, result } = drawFragment({
+      state: withTodayEnergy(state),
+      themeId: FRAGMENT_THEME_ID,
+      defs: fragmentsOf(FRAGMENT_THEME_ID),
+      today,
+      rng: Math.random
+    })
+    persistFragmentState(next)
+    if (result.kind === 'blocked') {
+      setToast(result.reason === 'no-energy' ? '矿能不够啦，今天多完成几项再回来' : '这个主题还没准备好')
+    }
+    return result
+  }, [fragmentStateOf, persistFragmentState, withTodayEnergy])
+
+  const redeemFragment = useCallback(
+    (fragmentId: string): boolean => {
+      const state = fragmentStateOf()
+      if (!state) return false
+      const def = fragmentById(FRAGMENT_THEME_ID, fragmentId)
+      if (!def) return false
+      const next = redeemGeneric(withTodayEnergy(state), def)
+      if (!next) {
+        setToast('通用碎片不够，或者这张已经拿到了')
+        return false
+      }
+      persistFragmentState(next)
+      setToast('换到一张，去格子里看看')
+      return true
+    },
+    [fragmentStateOf, persistFragmentState, withTodayEnergy]
+  )
+
+  const equipTheme = useCallback(
+    (themeId: string): boolean => {
+      const state = fragmentStateOf()
+      if (!state) return false
+      if (themeId !== 'default' && !isThemeComplete(state, themeId, fragmentsOf(themeId).length)) {
+        setToast('还没集齐，先别急着换世界')
+        return false
+      }
+      persistFragmentState({ ...state, themeId, trialThemeId: undefined, trialUntil: undefined })
+      setToast(themeId === 'default' ? '回到默认世界' : '换上新世界啦')
+      return true
+    },
+    [fragmentStateOf, persistFragmentState]
+  )
+
+  const startThemeTrial = useCallback(
+    (themeId: string): boolean => {
+      const state = fragmentStateOf()
+      if (!state) return false
+      const now = Date.now()
+      if (!canStartTrial(state, themeId, now)) {
+        setToast('现在还不能试穿，先看看到底差几张')
+        return false
+      }
+      const next = startTrial(state, themeId, now)
+      if (!next) return false
+      persistFragmentState(next)
+      setToast('试穿 24 小时，喜欢就把它集齐')
+      return true
+    },
+    [fragmentStateOf, persistFragmentState]
+  )
+
+  /** 家长验证过 PIN 后的 5 分钟试看：不动碎片、不占孩子的 24 小时名额 */
+  const startParentPreview = useCallback(
+    (themeId: string): boolean => {
+      const state = fragmentStateOf()
+      if (!state) return false
+      persistFragmentState(startParentPreviewState(state, themeId, Date.now()))
+      setToast('家长试看 5 分钟，随时可以结束')
+      return true
+    },
+    [fragmentStateOf, persistFragmentState]
+  )
+
+  const stopParentPreview = useCallback((): boolean => {
+    const state = fragmentStateOf()
+    if (!state) return false
+    persistFragmentState(stopParentPreviewState(state))
+    setToast('已结束家长试看')
+    return true
+  }, [fragmentStateOf, persistFragmentState])
+
+  const pruneThemeTrial = useCallback(() => {
+    const state = fragmentStateOf()
+    if (!state) return
+    const now = Date.now()
+    const next = pruneParentPreview(pruneTrial(state, now), now)
+    if (next !== state) persistFragmentState(next)
+  }, [fragmentStateOf, persistFragmentState])
+
+  const setTermMode = useCallback(
+    (mode: 'theme' | 'plain') => {
+      const state = fragmentStateOf()
+      if (!state) return
+      persistFragmentState({ ...state, termMode: mode })
+    },
+    [fragmentStateOf, persistFragmentState]
+  )
+
   const actions = useMemo(
     () => ({
       checkin,
@@ -4098,7 +4298,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       deleteStudyHomework,
       saveStudyScore,
       deleteStudyScore,
-      reviewStudyKnowledge
+      reviewStudyKnowledge,
+      fragmentEnergyToday,
+      openFragmentBox,
+      redeemFragment,
+      equipTheme,
+      startThemeTrial,
+      startParentPreview,
+      stopParentPreview,
+      pruneThemeTrial,
+      setTermMode
     }),
     [
       checkin,
@@ -4207,7 +4416,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       deleteStudyHomework,
       saveStudyScore,
       deleteStudyScore,
-      reviewStudyKnowledge
+      reviewStudyKnowledge,
+      fragmentEnergyToday,
+      openFragmentBox,
+      redeemFragment,
+      equipTheme,
+      startThemeTrial,
+      startParentPreview,
+      stopParentPreview,
+      pruneThemeTrial,
+      setTermMode
     ]
   )
 

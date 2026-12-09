@@ -1,6 +1,6 @@
 {
   "name": "growbuddy",
-  "version": "1.15.9",
+  "version": "1.16.0",
   "description": "GrowBuddy — 儿童课外打卡与勋章奖励桌面应用",
   "main": "./out/main/index.js",
   "author": "GrowBuddy",
@@ -30,6 +30,7 @@
     "demo:pets": "node scripts/capture-demo.mjs --pets",
     "demo:study": "node scripts/capture-demo.mjs --study",
     "demo:habits": "node scripts/capture-demo.mjs --habits",
+    "demo:theme": "node scripts/capture-theme-demo.mjs",
     "demo:sync": "node scripts/capture-sync-demo.mjs",
     "demo:mobile": "node scripts/capture-mobile-demo.mjs",
     "fetch:ffmpeg": "node scripts/fetch-ffmpeg.mjs",

@@ -28,6 +28,8 @@ import AssistantKidCard from './AssistantKidCard'
 import ChildAvatar from './ChildAvatar'
 import DailyQuote from './DailyQuote'
 import { Icon } from './Icon'
+import { ThemeIcon } from './PixelIcon'
+import { ActivityIcon } from './ActivityIcon'
 
 type TaskFilter = 'all' | 'todo' | 'done'
 
@@ -309,7 +311,7 @@ export default function KidHome({
           <div className="section-head row">
             <div className="sec-title">
               <span className="sec-icon tone-amber" aria-hidden="true">
-                <Icon name="target" size={22} />
+                <ThemeIcon name="target" size={22} />
               </span>
               <div>
                 <h3>需要我收拾一下</h3>
@@ -373,7 +375,7 @@ export default function KidHome({
             <div className="section-head row">
               <div className="sec-title">
                 <span className="sec-icon tone-coral" aria-hidden="true">
-                  <Icon name="puzzle" size={22} />
+                  <ThemeIcon name="list" size={22} />
                 </span>
                 <div>
                   <h3>今天想做什么？</h3>
@@ -450,8 +452,8 @@ export default function KidHome({
                     >
                       <div className="task-top">
                         <span className="task-emoji-wrap">
-                          <span className="task-emoji" aria-hidden="true">
-                            {activity.emoji}
+                          <span className="task-emoji">
+                            <ActivityIcon activity={activity} size={36} />
                           </span>
                         </span>
                         <span className="task-cat">{category.label}</span>
@@ -502,7 +504,7 @@ export default function KidHome({
               <div className="section-head row">
                 <div className="sec-title">
                   <span className="sec-icon tone-mint" aria-hidden="true">
-                    <Icon name="target" size={22} />
+                    <ThemeIcon name="target" size={22} />
                   </span>
                   <div>
                     <h3>我的目标</h3>
@@ -553,7 +555,7 @@ export default function KidHome({
               <div className="section-head row">
                 <div className="sec-title">
                   <span className="sec-icon tone-sky" aria-hidden="true">
-                    <Icon name="tv" size={22} />
+                    <ThemeIcon name="tv" size={22} />
                   </span>
                   <div>
                     <h3>我的屏幕时间</h3>
@@ -587,7 +589,7 @@ export default function KidHome({
             <div className="section-head row">
               <div className="sec-title">
                 <span className="sec-icon tone-sun" aria-hidden="true">
-                  <Icon name="medal" size={22} />
+                  <ThemeIcon name="medal" size={22} />
                 </span>
                 <div>
                   <h3>下一枚勋章</h3>
@@ -629,7 +631,7 @@ export default function KidHome({
               <div className="section-head row">
                 <div className="sec-title">
                   <span className="sec-icon tone-pink" aria-hidden="true">
-                    <Icon name="image" size={22} />
+                    <ThemeIcon name="image" size={22} />
                   </span>
                   <div>
                     <h3>我的作品</h3>
