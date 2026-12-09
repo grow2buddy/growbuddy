@@ -51,6 +51,7 @@ import { initAi, shutdownAi } from './ai'
 import { initHomeBridge, shutdownHomeBridge } from './homebridge'
 import { MainDataStore, rendererSnapshot } from './homebridge/store'
 import { initAssistant, shutdownAssistant } from './assistant'
+import { initPerf, mark, markAt, markToNextFrame } from './perf'
 import {
   captureFrame,
   cleanCameraDir,
@@ -67,7 +68,9 @@ import {
   autoLaunchPathMatches,
   isAutoLaunchSupported,
   readAutoLaunchItem,
-  writeAutoLaunchItem
+  readAutoLaunchItemAsync,
+  writeAutoLaunchItem,
+  writeAutoLaunchItemAsync
 } from './autoLaunch'
 
 /** 界面与系统菜单里展示的产品名（macOS 菜单栏也会用到） */
@@ -149,6 +152,9 @@ logger.info('应用启动', {
   logFile: dailyLogFileName(new Date()),
   crashDumpsDir: getCrashDumpsDir()
 })
+
+// 启动耗时埋点：所有 [perf] 标记都以进程创建时刻为原点，升级前后可直接对比
+initPerf()
 
 // 作品图片走自定义协议，渲染进程无需文件系统权限
 protocol.registerSchemesAsPrivileged([
@@ -242,11 +248,14 @@ if (!gotLock) {
       registerMediaProtocol()
       initRecorder()
       createTray()
+      mark('tray-created')
       buildApplicationMenu()
+      mark('menu-built')
       applyData(latestData)
-      syncAutoLaunchFromData()
+      mark('data-applied')
       registerIpc()
       registerBackupIpc()
+      mark('ipc-registered')
       await initBackup({
         userDataDir: app.getPath('userData'),
         appVersion: app.getVersion(),
@@ -340,9 +349,30 @@ if (!gotLock) {
       })
 
       createWindow(!isHiddenLaunch || pendingShow)
+      mark('app-init-done')
       startAppUpdateSchedule()
       pendingShow = false
       logger.info('应用初始化完成')
+
+      // 开机自启的注册表校验要连开 2～4 个 reg.exe，Electron 45 下能吃掉 2～3 秒。
+      // 现在改成异步：既不挡窗口显示，也不阻塞主线程。
+      setTimeout(() => {
+        void syncAutoLaunchFromDataAsync()
+      }, 2000)
+
+      // 性能自检：BKHZD_PERF_RESTORE=1 时模拟一次「收起 600ms 后从托盘恢复」，
+      // 用来采集恢复耗时基线（托盘点击本身无法自动化）
+      if (process.env.BKHZD_PERF_RESTORE === '1') {
+        setTimeout(() => {
+          if (!mainWindow || mainWindow.isDestroyed()) return
+          mainWindow.hide()
+          mark('perf-test-hidden')
+          setTimeout(() => {
+            mark('perf-test-restore')
+            showMainWindow()
+          }, 600)
+        }, 12_000)
+      }
 
       app.on('activate', () => {
         showMainWindow()
@@ -758,6 +788,8 @@ function showMainWindow(): void {
   if (mainWindow.isMinimized()) mainWindow.restore()
   mainWindow.show()
   mainWindow.focus()
+  // 托盘恢复 / 再次唤起：量到画面真正刷新为止
+  markToNextFrame(mainWindow, 'main-window-shown')
 }
 
 function toggleMainWindow(): void {
@@ -879,28 +911,45 @@ function applyAutoLaunch(enabled: boolean): boolean {
   }
 }
 
-function syncAutoLaunchFromData(): void {
+/** 启动时用的异步版：reg.exe 全部走 execFile，不阻塞主线程 */
+async function syncAutoLaunchFromDataAsync(): Promise<void> {
   if (!app.isPackaged || isTestUserData || !isAutoLaunchSupported()) {
     autoLaunchEnabled = false
     refreshTrayMenu(true)
     return
   }
-  const desired = latestData?.settings.autoLaunch ?? false
-  const item = readAutoLaunchItem()
+  try {
+    const desired = latestData?.settings.autoLaunch ?? false
+    const item = await readAutoLaunchItemAsync()
+    const needsQuoteFix =
+      process.platform === 'win32' && item.exists && !item.quoted && item.path.includes(' ')
+    if (desired && (!autoLaunchPathMatches(item) || !item.enabled || needsQuoteFix)) {
+      await applyAutoLaunchAsync(true)
+    } else if (!desired && item.exists) {
+      await applyAutoLaunchAsync(false)
+    } else {
+      autoLaunchEnabled = desired
+      refreshTrayMenu(true)
+    }
+  } catch (error) {
+    logger.warn('开机自启状态同步失败', error)
+  }
+  mark('autolaunch-synced')
+}
 
-  // 路径缺失、安装位置变化、被系统禁用、或旧版写入的含空格路径没有引号，都重新写入
-  const needsQuoteFix =
-    process.platform === 'win32' && item.exists && !item.quoted && item.path.includes(' ')
-  if (desired && (!autoLaunchPathMatches(item) || !item.enabled || needsQuoteFix)) {
-    applyAutoLaunch(true)
-    return
+async function applyAutoLaunchAsync(enabled: boolean): Promise<boolean> {
+  if (!app.isPackaged || isTestUserData || !isAutoLaunchSupported()) return false
+  try {
+    await writeAutoLaunchItemAsync(enabled)
+    const item = await readAutoLaunchItemAsync()
+    const ok = enabled ? autoLaunchPathMatches(item) && item.enabled : !item.exists
+    autoLaunchEnabled = ok ? enabled : !enabled
+    refreshTrayMenu(true)
+    return autoLaunchEnabled
+  } catch (error) {
+    logger.error('更新开机自启失败', error)
+    return autoLaunchEnabled
   }
-  if (!desired && item.exists) {
-    applyAutoLaunch(false)
-    return
-  }
-  autoLaunchEnabled = desired
-  refreshTrayMenu(true)
 }
 
 function toggleAutoLaunchFromTray(): void {
@@ -1003,6 +1052,7 @@ function createSplashWindow(): void {
     win.show()
   }, 300)
   logger.info('启动页已创建')
+  mark('splash-created')
 }
 
 function closeSplashWindow(): void {
@@ -1043,6 +1093,7 @@ function createWindow(showOnReady: boolean): void {
     }
   })
   logger.info('主窗口已创建')
+  mark('main-window-created')
 
   mainWindow.on('close', (event) => {
     if (quitting) return
@@ -1078,6 +1129,7 @@ function createWindow(showOnReady: boolean): void {
   }
 
   mainWindow.once('ready-to-show', () => {
+    mark('main-window-ready-to-show')
     if (showFallbackTimer) clearTimeout(showFallbackTimer)
     showFallbackTimer = null
     if (showOnReady) mainWindow?.show()
@@ -1106,6 +1158,13 @@ function createWindow(showOnReady: boolean): void {
 }
 
 function registerIpc(): void {
+  // 渲染层上报的启动耗时标记（例如今日清单首帧），换算成相对进程创建的耗时
+  ipcMain.on('app:perf-mark', (_event, name: unknown, at: unknown) => {
+    if (typeof name !== 'string' || !/^[a-z0-9-]{1,40}$/.test(name)) return
+    if (typeof at !== 'number' || !Number.isFinite(at)) return
+    markAt(name, at)
+  })
+
   ipcMain.on('app:report-error', (_event, report: unknown) => {
     if (!report || typeof report !== 'object') return
     const candidate = report as Partial<Record<keyof RendererErrorReport, unknown>>

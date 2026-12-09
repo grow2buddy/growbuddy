@@ -8,7 +8,7 @@
  * 本模块只负责“系统层面”的读写，开关状态与托盘刷新仍由 main/index.ts 负责。
  */
 import { app } from 'electron'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { normalize, join } from 'node:path'
 
 export const HIDDEN_ARG = '--hidden'
@@ -46,13 +46,31 @@ export function writeAutoLaunchItem(enabled: boolean): void {
     return
   }
   if (process.platform === 'darwin') {
-    // macOS 13 起 openAsHidden 已失效，改用 --hidden 参数自行决定是否建窗
+    // macOS 13 起 openAsHidden 已失效（Electron 45 直接移除了该字段），改用 --hidden 参数自行决定是否建窗
     app.setLoginItemSettings({
       openAtLogin: enabled,
-      openAsHidden: false,
       args: [HIDDEN_ARG]
     })
   }
+}
+
+/**
+ * 异步版的读取/写入：启动路径校验用这个，避免 execFileSync 阻塞主线程。
+ * macOS 走的是 Electron 自带 API，本身不开子进程，直接复用同步实现。
+ */
+export async function readAutoLaunchItemAsync(): Promise<AutoLaunchItem> {
+  if (process.platform === 'win32') return readWindowsItemAsync()
+  if (process.platform === 'darwin') return readDarwinItem()
+  return EMPTY_ITEM
+}
+
+export async function writeAutoLaunchItemAsync(enabled: boolean): Promise<void> {
+  if (process.platform === 'win32') {
+    if (enabled) await writeWindowsItemAsync()
+    else await removeWindowsItemAsync()
+    return
+  }
+  writeAutoLaunchItem(enabled)
 }
 
 /** 注册的启动路径是否就是当前程序（安装位置变化时需要重写）。 */
@@ -87,16 +105,41 @@ function regQueryValue(key: string, name: string): string | null {
         windowsHide: true
       })
     )
-    const line = output
-      .split(/\r?\n/)
-      .map((item) => item.trim())
-      .find((item) => item.startsWith(name) && item.includes('REG_SZ'))
-    if (!line) return null
-    const index = line.indexOf('REG_SZ')
-    return line.slice(index + 'REG_SZ'.length).trim()
+    return pickRegValue(output, name)
   } catch {
     return null
   }
+}
+
+/** 从 reg query 的输出里取出某个值名的内容（REG_SZ） */
+function pickRegValue(output: string, name: string): string | null {
+  const line = output
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .find((item) => item.startsWith(name) && item.includes('REG_SZ'))
+  if (!line) return null
+  const index = line.indexOf('REG_SZ')
+  return line.slice(index + 'REG_SZ'.length).trim()
+}
+
+/**
+ * 异步跑一次 reg.exe。
+ * 启动时校验登录项要连开 2～4 个 reg.exe，同步调用实测要阻塞主线程 2.6 秒
+ * （Electron 45 下尤其明显），所以启动路径统一走异步版本。
+ */
+function regRunAsync(args: string[]): Promise<{ ok: boolean; output: string }> {
+  return new Promise((resolve) => {
+    execFile(regExe(), args, { windowsHide: true, encoding: 'buffer' }, (error, stdout) => {
+      const buffer = Buffer.isBuffer(stdout) ? stdout : Buffer.from(String(stdout ?? ''))
+      resolve({ ok: !error, output: decodeRegOutput(buffer) })
+    })
+  })
+}
+
+async function regQueryValueAsync(key: string, name: string): Promise<string | null> {
+  const { ok, output } = await regRunAsync(['query', key, '/v', name])
+  if (!ok) return null
+  return pickRegValue(output, name)
 }
 
 function startupIsDisabled(): boolean {
@@ -105,14 +148,24 @@ function startupIsDisabled(): boolean {
       encoding: 'utf8',
       windowsHide: true
     })
-    const match = output.match(/REG_BINARY\s+([0-9A-Fa-f ]+)/)
-    if (!match) return false
-    const firstByte = Number.parseInt(match[1].trim().split(/\s+/)[0], 16)
-    // Windows「启动应用」里禁用后写 03 开头；02 表示启用
-    return firstByte === 0x03
+    return parseStartupDisabled(output)
   } catch {
     return false
   }
+}
+
+async function startupIsDisabledAsync(): Promise<boolean> {
+  const { ok, output } = await regRunAsync(['query', STARTUP_APPROVED_KEY, '/v', LOGIN_ITEM_NAME])
+  if (!ok) return false
+  return parseStartupDisabled(output)
+}
+
+function parseStartupDisabled(output: string): boolean {
+  const match = output.match(/REG_BINARY\s+([0-9A-Fa-f ]+)/)
+  if (!match) return false
+  const firstByte = Number.parseInt(match[1].trim().split(/\s+/)[0], 16)
+  // Windows「启动应用」里禁用后写 03 开头；02 表示启用
+  return firstByte === 0x03
 }
 
 export function parseLoginCommand(value: string): { path: string; quoted: boolean } {
@@ -165,6 +218,27 @@ function removeWindowsItem(): void {
   } catch {
     // 本来就不存在
   }
+}
+
+async function readWindowsItemAsync(): Promise<AutoLaunchItem> {
+  if (!app.isPackaged) return EMPTY_ITEM
+  const value = await regQueryValueAsync(RUN_KEY, LOGIN_ITEM_NAME)
+  if (!value) return EMPTY_ITEM
+  const parsed = parseLoginCommand(value)
+  const disabled = await startupIsDisabledAsync()
+  return { exists: true, enabled: !disabled, path: parsed.path, quoted: parsed.quoted }
+}
+
+async function writeWindowsItemAsync(): Promise<void> {
+  // 与同步版一致：手工写注册表，给路径加引号
+  const command = `"${process.execPath}" ${HIDDEN_ARG}`
+  await regRunAsync(['add', RUN_KEY, '/v', LOGIN_ITEM_NAME, '/t', 'REG_SZ', '/d', command, '/f'])
+  await regRunAsync(['delete', STARTUP_APPROVED_KEY, '/v', LOGIN_ITEM_NAME, '/f'])
+}
+
+async function removeWindowsItemAsync(): Promise<void> {
+  await regRunAsync(['delete', RUN_KEY, '/v', LOGIN_ITEM_NAME, '/f'])
+  await regRunAsync(['delete', STARTUP_APPROVED_KEY, '/v', LOGIN_ITEM_NAME, '/f'])
 }
 
 function readDarwinItem(): AutoLaunchItem {
