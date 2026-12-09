@@ -94,6 +94,7 @@ import { BUILTIN_METRIC_IDS } from './lib/growth'
 import { getSpecies, INITIAL_MOOD } from './lib/pets/catalog'
 import { applyCare, applyCheckinGrowth, settlePetMood } from './lib/pets/growth'
 import { mergeHabitTemplate } from './lib/habitTemplate'
+import { mobileCheckinAnnouncements } from './lib/mobileAnnounce'
 import { normalizePenalty, settleRequiredPenalties } from './lib/penalties'
 import type { HardwareDraft } from '@shared/hardware'
 import {
@@ -3886,8 +3887,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
           })
         }
       }
+      let committed: AppData | null = null
+      let newAwards: BadgeAward[] = []
       if (changed) {
-        commit(syncAwards(next).data)
+        const synced = syncAwards(next)
+        committed = synced.data
+        newAwards = synced.newAwards
+        commit(synced.data)
         await saveData(dataRef.current ?? next)
       }
       // 手机 / 平板完成的兑换：电脑端给出提示，并按设置让小爱播报
@@ -3927,6 +3933,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
               cost: record.cost
             })
           }
+        }
+      }
+      // 手机 / 平板完成的打卡：与电脑端一致，按设置让小爱播报
+      if (committed) {
+        for (const item of mobileCheckinAnnouncements({
+          before: current,
+          after: committed,
+          newAwards
+        })) {
+          window.babyAPI?.miAnnounce(item)
         }
       }
       reply(requestId, results)
