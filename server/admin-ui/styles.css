@@ -81,6 +81,20 @@ tr.clickable:hover { background: #f8f9ff; }
 .badge.offline { background: #f1f2f6; color: var(--muted); }
 .badge.desktop { background: #eef2ff; color: var(--primary); }
 .badge.mobile { background: #fef3e8; color: var(--warn); }
+.badge.diag-info { background: #eef2ff; color: var(--primary); }
+.badge.diag-warn { background: #fef3e8; color: var(--warn); }
+.badge.diag-error { background: #fdecec; color: var(--danger); }
+
+.diag-select {
+  width: auto; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px;
+  font-size: 14px; background: #fff; color: var(--text);
+}
+.diag-extra pre {
+  margin: 6px 0 0; white-space: pre-wrap; word-break: break-word;
+  font-size: 12px; line-height: 1.5; max-width: 320px;
+}
+.diag-extra summary { cursor: pointer; color: var(--primary); }
+table.diag-extra-cell td { vertical-align: top; }
 
 .muted { color: var(--muted); font-size: 13px; }
 .empty { padding: 32px 0; text-align: center; color: var(--muted); }

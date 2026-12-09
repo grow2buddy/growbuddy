@@ -28,6 +28,7 @@ import {
 } from './storage'
 import { deleteLocalImage, loadMedia, uploadLocalImage } from './image'
 import { nowISO, todayKey, uid } from './format'
+import { logger } from './logger'
 import { isNative, platformLabel } from './native'
 import { loadMobileVersion, mobileVersion } from './version'
 
@@ -169,6 +170,11 @@ export class SyncEngine {
     }
 
     if (this.config?.deviceToken) void this.sync()
+    logger.info('engine', '移动端启动完成', {
+      pending: this.queue.length,
+      channel: this.state.channel,
+      paired: Boolean(this.config?.deviceToken)
+    })
   }
 
   stop(): void {
@@ -445,6 +451,7 @@ export class SyncEngine {
     if (!okIds.size) {
       if (fatalIds.size) {
         const rejected = results.find((result) => fatalIds.has(result.id))
+        logger.warn('sync', rejected?.error ?? '操作被电脑端拒绝', { opId: rejected?.id })
         await saveQueue(this.queue)
         // 连同清空的 etag 一起落盘：即使接下来的重拉失败，重启后也会走整份拉取纠正乐观结果
         await savePartCache(this.cache)
@@ -456,6 +463,7 @@ export class SyncEngine {
         return true
       }
       // 全部失败：保留队列并给出原因
+      logger.error('sync', failed?.error ?? '操作同步失败', { opId: failed?.id })
       this.setState({ error: failed?.error ?? '同步暂时失败，稍后会再试' })
       return false
     }
@@ -479,6 +487,7 @@ export class SyncEngine {
     void this.refreshFamilyInfo()
     this.syncing = true
     this.setState({ syncing: true, error: null })
+    logger.info('sync', '开始同步', { pending: this.queue.length, lanEnabled: this.config.lanEnabled })
     try {
       let resolved = await this.pickTransport()
       if (resolved.channel === 'lan') {
@@ -508,6 +517,7 @@ export class SyncEngine {
           ? error
           : new TransportError(error instanceof Error ? error.message : '同步失败')
       if (transportError.offline) {
+        logger.warn('sync', '电脑未连接，记录保留在本机', { pending: this.queue.length })
         this.setState({
           channel: 'offline',
           channelLabel: '电脑未连接',
@@ -516,6 +526,11 @@ export class SyncEngine {
         })
         this.scheduleRetry()
       } else {
+        logger.error('sync', transportError.message, {
+          status: transportError.status,
+          code: transportError.code,
+          pending: this.queue.length
+        })
         this.setState({
           channel: 'cloud',
           channelLabel: '云端同步',
@@ -582,6 +597,59 @@ export class SyncEngine {
     }
   }
 
+  /**
+   * 把内存里的临时诊断日志上报到服务端，供排查同步 / 兑换问题。
+   * 只走云端 REST 通道；上报成功后清空本地缓冲。
+   */
+  async uploadDiagnostics(): Promise<{ ok: boolean; error?: string; count?: number }> {
+    const config = this.config
+    if (!config?.deviceToken) return { ok: false, error: '尚未配对，无法上报' }
+
+    const entries = logger.entries().map((entry) => ({
+      level: entry.level,
+      topic: entry.topic,
+      message: entry.message,
+      at: entry.at,
+      extra: entry.extra
+    }))
+    const context: Record<string, unknown> = {
+      channel: this.state.channel,
+      channelLabel: this.state.channelLabel,
+      pending: this.state.pending,
+      lastSyncAt: this.state.lastSyncAt,
+      error: this.state.error,
+      desktopOnline: this.state.desktopOnline,
+      networkOnline: typeof navigator !== 'undefined' ? navigator.onLine : null
+    }
+
+    try {
+      const response = await fetchWithTimeout(
+        `${normalizeServerUrl(config.serverUrl)}/v1/diagnostics/logs`,
+        {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${config.deviceToken}`,
+            'content-type': 'application/json',
+            'x-client-version': mobileVersion(),
+            'x-client-platform': platformLabel()
+          },
+          body: JSON.stringify({ context, entries })
+        },
+        20_000
+      )
+      const data = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string; count?: number }
+      if (!response.ok || !data.ok) {
+        return { ok: false, error: data.error ?? `上报失败（HTTP ${response.status}）` }
+      }
+      logger.clear()
+      return { ok: true, count: data.count ?? entries.length }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '上报失败，请检查网络'
+      logger.error('diagnostics', '诊断日志上报失败', { message })
+      return { ok: false, error: message }
+    }
+  }
+
   private async run(resolved: Resolved): Promise<void> {
     const { transport, channel } = resolved
     this.transport = transport
@@ -603,6 +671,7 @@ export class SyncEngine {
       pending: this.queue.length,
       config: this.config ? { ...this.config } : null
     })
+    logger.info('sync', '同步完成', { channel, pending: this.queue.length })
   }
 
   private scheduleRetry(): void {
@@ -739,7 +808,10 @@ export class SyncEngine {
       childId,
       todayKey()
     )
-    if (reason) return { ok: false, error: reason }
+    if (reason) {
+      logger.warn('redeem', reason, { rewardId: input.rewardId, reward: reward.name })
+      return { ok: false, error: reason }
+    }
 
     const record: Redemption = {
       id: uid('redeem'),
@@ -753,6 +825,13 @@ export class SyncEngine {
       type: reward.type
     }
     await this.enqueue({ id: uid('op'), kind: 'redemption.create', payload: record })
+    logger.info('redeem', '兑换请求已入队', {
+      rewardId: reward.id,
+      reward: reward.name,
+      cost: record.cost,
+      type: record.type,
+      pending: this.queue.length
+    })
     return { ok: true }
   }
 

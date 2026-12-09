@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { AdminActionRow, AdminRow, DeviceRow, FamilyRow, UserRow } from './index.js'
+import type { AdminActionRow, AdminRow, DiagnosticLogRow, DeviceRow, FamilyRow, UserRow } from './index.js'
 
 export interface FamilySummary {
   id: string
@@ -392,5 +392,65 @@ export class Repository {
 
   cleanup(now = Date.now()): void {
     this.db.prepare('DELETE FROM pairing_codes WHERE expires_at < ?').run(now)
+  }
+
+  // ---- 诊断日志 ----
+
+  addDiagnosticLog(input: {
+    familyId: string
+    deviceId?: string | null
+    deviceName?: string | null
+    appVersion?: string | null
+    platform?: string | null
+    level: 'info' | 'warn' | 'error'
+    topic?: string | null
+    message: string
+    extra?: string | null
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO diagnostic_logs
+           (id, family_id, device_id, device_name, app_version, platform, level, topic, message, extra, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        `diag_${randomUUID()}`,
+        input.familyId,
+        input.deviceId ?? null,
+        input.deviceName ?? null,
+        input.appVersion ?? null,
+        input.platform ?? null,
+        input.level,
+        input.topic ?? null,
+        input.message,
+        input.extra ?? null,
+        this.now()
+      )
+  }
+
+  listDiagnosticLogs(query: {
+    familyId?: string
+    page: number
+    pageSize: number
+  }): { total: number; items: DiagnosticLogRow[] } {
+    const page = Math.max(1, Math.floor(query.page) || 1)
+    const pageSize = Math.min(100, Math.max(1, Math.floor(query.pageSize) || 20))
+    const where = query.familyId ? 'WHERE family_id = ?' : ''
+    const params = query.familyId ? [query.familyId] : []
+    const total = (
+      this.db.prepare(`SELECT COUNT(*) AS n FROM diagnostic_logs ${where}`).get(...params) as { n: number }
+    ).n
+    const items = this.db
+      .prepare(
+        `SELECT * FROM diagnostic_logs ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`
+      )
+      .all(...params, pageSize, (page - 1) * pageSize) as DiagnosticLogRow[]
+    return { total, items }
+  }
+
+  /** 清理超过保留期的诊断日志，避免表无限增长 */
+  cleanupDiagnosticLogs(olderThanDays = 14): void {
+    const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000).toISOString()
+    this.db.prepare('DELETE FROM diagnostic_logs WHERE created_at < ?').run(cutoff)
   }
 }

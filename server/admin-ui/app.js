@@ -12,7 +12,8 @@ let state = {
   pageSize: 20,
   q: '',
   detail: null,
-  error: ''
+  error: '',
+  diag: { items: [], total: 0, page: 1, pageSize: 20, familyId: '' }
 }
 
 function setToken(value) {
@@ -128,6 +129,111 @@ async function loadFamilies() {
   state.total = data.total
 }
 
+/* ---------- 诊断日志 ---------- */
+
+async function loadDiagnostics() {
+  const diag = state.diag
+  const params = new URLSearchParams({ page: String(diag.page), pageSize: String(diag.pageSize) })
+  if (diag.familyId) params.set('familyId', diag.familyId)
+  const data = await api(`/admin/api/diagnostics/logs?${params}`)
+  diag.items = data.items || []
+  diag.total = data.total || 0
+}
+
+function levelBadge(level) {
+  const map = { info: 'info', warn: 'warn', error: 'error' }
+  const label = { info: '信息', warn: '警告', error: '错误' }
+  const cls = map[level] || 'info'
+  return `<span class="badge diag-${cls}">${label[cls] || level}</span>`
+}
+
+function familyName(familyId) {
+  const found = state.families.find((f) => f.id === familyId)
+  return found ? found.name : '—'
+}
+
+function renderDiagnostics() {
+  if (!token) return renderLogin()
+  const diag = state.diag
+  const familyOptions = [
+    '<option value="">全部家庭</option>',
+    ...state.families.map(
+      (f) => `<option value="${escapeHtml(f.id)}" ${f.id === diag.familyId ? 'selected' : ''}>${escapeHtml(f.name)}</option>`
+    )
+  ].join('')
+
+  app.innerHTML = `
+    <div class="container">
+      <div class="topbar">
+        <h1>诊断日志</h1>
+        <div>
+          <button class="btn ghost" id="nav-families">家庭列表</button>
+          <button class="btn ghost" id="logout">退出登录</button>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="toolbar">
+          <select id="diag-family" class="diag-select">${familyOptions}</select>
+          <button class="btn" id="diag-refresh">刷新</button>
+          <span class="muted">手机 / 平板端临时上报的同步、兑换与报错日志，保留 14 天</span>
+        </div>
+        <table>
+          <thead>
+            <tr><th>时间</th><th>家庭</th><th>设备</th><th>平台 / 版本</th><th>级别</th><th>主题</th><th>消息</th><th>附加信息</th></tr>
+          </thead>
+          <tbody id="diag-rows"></tbody>
+        </table>
+        <div class="pager">
+          <span class="muted" id="diag-count"></span>
+          <button class="btn ghost" id="diag-prev">上一页</button>
+          <button class="btn ghost" id="diag-next">下一页</button>
+        </div>
+      </div>
+    </div>`
+
+  document.getElementById('nav-families').addEventListener('click', () => loadHome())
+  document.getElementById('logout').addEventListener('click', async () => {
+    try { await api('/admin/api/logout', { method: 'POST' }) } catch { /* 忽略 */ }
+    setToken('')
+    renderLogin()
+  })
+  document.getElementById('diag-refresh').addEventListener('click', () => void refreshDiagnostics())
+  document.getElementById('diag-family').addEventListener('change', (e) => {
+    diag.familyId = e.target.value
+    diag.page = 1
+    void refreshDiagnostics()
+  })
+  document.getElementById('diag-prev').addEventListener('click', () => {
+    if (diag.page > 1) { diag.page -= 1; void refreshDiagnostics() }
+  })
+  document.getElementById('diag-next').addEventListener('click', () => {
+    if (diag.page * diag.pageSize < diag.total) { diag.page += 1; void refreshDiagnostics() }
+  })
+
+  const tbody = document.getElementById('diag-rows')
+  if (!diag.items.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty">暂无诊断日志</td></tr>`
+  } else {
+    tbody.innerHTML = diag.items.map((log) => `
+      <tr>
+        <td class="muted small">${formatTime(log.created_at)}</td>
+        <td>${escapeHtml(familyName(log.family_id))}</td>
+        <td>${escapeHtml(log.device_name || '—')}</td>
+        <td>${escapeHtml(platformLabel(log.platform))} ${versionText(log.app_version)}</td>
+        <td>${levelBadge(log.level)}</td>
+        <td>${escapeHtml(log.topic || '—')}</td>
+        <td>${escapeHtml(log.message)}</td>
+        <td class="muted small diag-extra">${log.extra ? `<details><summary>查看</summary><pre>${escapeHtml(log.extra)}</pre></details>` : '—'}</td>
+      </tr>`).join('')
+  }
+  document.getElementById('diag-count').textContent = `共 ${diag.total} 条`
+}
+
+async function refreshDiagnostics() {
+  await loadDiagnostics()
+  renderDiagnostics()
+}
+
 function renderMain() {
   if (!token) return renderLogin()
   const s = state.overview || {}
@@ -145,6 +251,7 @@ function renderMain() {
         <h1>GrowBuddy 管理后台</h1>
         <div>
           <span class="who" id="who"></span>
+          <button class="btn ghost" id="nav-diagnostics">诊断日志</button>
           <button class="btn ghost" id="logout">退出登录</button>
         </div>
       </div>
@@ -175,6 +282,11 @@ function renderMain() {
     try { await api('/admin/api/logout', { method: 'POST' }) } catch { /* 忽略 */ }
     setToken('')
     renderLogin()
+  })
+
+  document.getElementById('nav-diagnostics').addEventListener('click', () => {
+    state.view = 'diagnostics'
+    void refreshDiagnostics()
   })
 
   document.getElementById('search-btn').addEventListener('click', () => {
