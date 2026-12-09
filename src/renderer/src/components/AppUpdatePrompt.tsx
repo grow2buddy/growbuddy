@@ -39,6 +39,16 @@ export default function AppUpdatePrompt() {
           <button type="button" className="btn btn-ghost" onClick={dismiss} disabled={installing}>
             稍后
           </button>
+          {!isMac && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={installing}
+              onClick={() => void window.babyAPI?.appUpdateOpenInstaller?.()}
+            >
+              手动运行安装包
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-primary"
@@ -61,7 +71,7 @@ export default function AppUpdatePrompt() {
             </ol>
           </div>
         ) : (
-          <p>确认后应用会正常退出，静默覆盖安装并自动重新启动，已有数据与设置会保留。</p>
+          <p>确认后应用会正常退出，静默覆盖安装并自动重新启动，已有数据与设置会保留。若静默更新被安全软件拦截，可点「手动运行安装包」在可见界面完成安装。</p>
         )}
         {state.notes && <div className="app-update-release-notes">{state.notes}</div>}
         {state.error && <p className="app-update-error">{state.error}</p>}

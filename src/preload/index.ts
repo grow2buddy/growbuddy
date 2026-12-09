@@ -201,6 +201,7 @@ const api: BabyAPI = {
   appUpdateCheck: () => ipcRenderer.invoke('app-update:check') as Promise<AppUpdateState>,
   appUpdateDownload: () => ipcRenderer.invoke('app-update:download') as Promise<AppUpdateState>,
   appUpdateInstall: () => ipcRenderer.invoke('app-update:install') as Promise<AppUpdateState>,
+  appUpdateOpenInstaller: () => ipcRenderer.invoke('app-update:open-installer') as Promise<AppUpdateState>,
   appUpdateOpenReleasePage: () => ipcRenderer.invoke('app-update:open-release-page') as Promise<void>,
   onAppUpdateState: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, next: AppUpdateState) => callback(next)
