@@ -19,6 +19,8 @@
 适合家里有一到两个小学生、想少吼两句、又愿意把屏幕时间变成「自己挣来的」的家庭。当前 v1.11.1：桌面端（Windows / macOS）、Android 手机平板轻量端、家庭电视大屏，手机可局域网直连，也可通过自建云端中继与电脑同步。
 
 - 项目地址：<https://gitee.com/xl_wenqiang/growbuddy>
+- GitHub 镜像：<https://github.com/grow2buddy/growbuddy>
+- 下载：Windows 安装包与 **macOS（苹果电脑）版本**均在 [GitHub Releases](https://github.com/grow2buddy/growbuddy/releases) 页面下载；macOS 请按芯片选择 Apple Silicon（arm64）或 Intel（x64）对应的 DMG。Android 安装包与公共资源见 [Gitee 发行版](https://gitee.com/xl_wenqiang/growbuddy/releases)。
 - 许可：个人、家庭等非商业用途免费，商业用途需事先授权（见 [LICENSE](LICENSE)）
 - 问题反馈：<https://gitee.com/xl_wenqiang/growbuddy/issues>
 
