@@ -269,9 +269,15 @@ function shiftIso(iso: string, ms: number): string {
   return new Date(new Date(iso).getTime() + ms).toISOString()
 }
 
+/**
+ * 只依赖记录数组的入参：电脑端传 AppData，手机 / 平板传 SyncParts.habits 的薄包装即可，
+ * 避免两端各写一份统计口径。
+ */
+export type HabitObservationSource = Pick<AppData, 'habitObservations'>
+
 /** 该孩子当天已用掉几条提醒额度（撤销与免除不占额度） */
 export function habitDailyUsed(
-  data: AppData,
+  data: HabitObservationSource,
   childId: string,
   date = todayKey(),
   kind: HabitObservation['kind'] = 'reminder'
@@ -969,7 +975,7 @@ export interface HabitWeekReport {
 }
 
 export function habitWeekReport(
-  data: AppData,
+  data: HabitObservationSource,
   options: { childId?: string; at?: string; days?: number } = {}
 ): HabitWeekReport {
   const at = options.at ?? nowISO()
@@ -1038,7 +1044,7 @@ export function habitChecklist(
 
 /** 今日汇总卡：今日记录 N 条 / 待修复 M 项 */
 export function habitTodaySummary(
-  data: AppData,
+  data: HabitObservationSource,
   date = todayKey()
 ): { recorded: number; pending: number; civil: number } {
   const rows = (data.habitObservations ?? []).filter((observation) => observation.date === date)
@@ -1052,7 +1058,7 @@ export function habitTodaySummary(
 }
 
 /** 文明瞬间累计次数，用于里程碑勋章判定 */
-export function civilCount(data: AppData, childId: string): number {
+export function civilCount(data: HabitObservationSource, childId: string): number {
   return (data.habitObservations ?? []).filter(
     (observation) => observation.childId === childId && observation.kind === 'civil'
   ).length

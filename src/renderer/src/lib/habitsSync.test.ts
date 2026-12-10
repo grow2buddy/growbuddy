@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HabitObservation } from '@shared/types'
 import { buildHabitObservation, createPresetRules, HABIT_DEFAULT_SETTINGS } from '@shared/habits'
-import { applyHabitCreateOp, applyHabitSignalOp } from '@shared/sync/applyHabitOp'
+import { applyHabitCreateOp, applyHabitRevokeBatchOp, applyHabitRuleToggleOp, applyHabitSignalOp } from '@shared/sync/applyHabitOp'
 import { createSeedData } from './seed'
 
 const AT = '2026-12-05T10:00:00.000Z'
@@ -93,6 +93,43 @@ describe('桌面端接收手机习惯操作', () => {
   it('缺 childId 的脏数据会拒绝', () => {
     const data = seed()
     expect(() => applyHabitCreateOp(data, { ...observation(), childId: '' })).toThrow()
+  })
+
+  it('家长免除只改状态，重复推送按重复处理', () => {
+    const data = seed()
+    const created = applyHabitCreateOp(data, observation()).data
+    const excused = applyHabitSignalOp(created, 'habit.excuse', { id: 'h1', at: AT })
+    expect(excused.changed).toBe(true)
+    expect(excused.data.habitObservations?.[0].status).toBe('excused')
+    const again = applyHabitSignalOp(excused.data, 'habit.excuse', { id: 'h1', at: AT })
+    expect(again.duplicate).toBe(true)
+  })
+
+  it('整批撤销一次回滚同批次的多孩子记录', () => {
+    const data = seed()
+    const first = observation('h1')
+    const second = {
+      ...observation('h2'),
+      childId: 'child_xiaoyue',
+      batchId: 'batch_1'
+    }
+    let next = applyHabitCreateOp(data, { ...first, batchId: 'batch_1' }).data
+    next = applyHabitCreateOp(next, second).data
+    const outcome = applyHabitRevokeBatchOp(next, { batchId: 'batch_1', at: AT })
+    expect(outcome.changed).toBe(true)
+    expect(outcome.data.habitObservations?.every((item) => item.status === 'revoked')).toBe(true)
+    const again = applyHabitRevokeBatchOp(outcome.data, { batchId: 'batch_1', at: AT })
+    expect(again.duplicate).toBe(true)
+  })
+
+  it('启停公约只改 enabled，重复推送不重复改', () => {
+    const data = seed()
+    const ruleId = data.habitRules[0].id
+    const off = applyHabitRuleToggleOp(data, { id: ruleId, enabled: false })
+    expect(off.changed).toBe(true)
+    expect(off.data.habitRules?.find((item) => item.id === ruleId)?.enabled).toBe(false)
+    const again = applyHabitRuleToggleOp(off.data, { id: ruleId, enabled: false })
+    expect(again.duplicate).toBe(true)
   })
 })
 
