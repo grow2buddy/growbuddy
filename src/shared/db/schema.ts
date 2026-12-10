@@ -560,6 +560,15 @@ export const COLLECTIONS: CollectionSpec[] = [
     }
   },
   {
+    key: 'fragmentStates',
+    spec: {
+      name: 'fragment_states',
+      columns: ['childId', 'themeId', 'owned', 'pity', 'energyDate', 'energyEarned', 'energySpent', 'generic', 'trialThemeId', 'trialUntil', 'trialCooldownUntil', 'parentPreviewThemeId', 'parentPreviewUntil', 'termMode'],
+      jsonColumns: ['owned', 'pity'],
+      boolColumns: []
+    }
+  },
+  {
     key: 'habitObservations',
     spec: {
       name: 'habit_observations',
@@ -784,6 +793,12 @@ export const SCHEMA_STATEMENTS: string[] = [
     "sort" INTEGER, "createdAt" TEXT, "updatedAt" TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS "idx_habit_rules_child_sort" ON "habit_rules" ("childId", "sort")`,
+  `CREATE TABLE IF NOT EXISTS "fragment_states" (
+    "childId" TEXT PRIMARY KEY, "themeId" TEXT, "owned" TEXT, "pity" TEXT,
+    "energyDate" TEXT, "energyEarned" INTEGER, "energySpent" INTEGER, "generic" INTEGER,
+    "trialThemeId" TEXT, "trialUntil" INTEGER, "trialCooldownUntil" INTEGER,
+    "parentPreviewThemeId" TEXT, "parentPreviewUntil" INTEGER, "termMode" TEXT
+  )`,
   `CREATE TABLE IF NOT EXISTS "habit_observations" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "ruleId" TEXT, "batchId" TEXT, "kind" TEXT,
     "sceneId" TEXT, "title" TEXT, "expectedAction" TEXT, "weight" INTEGER, "at" TEXT,

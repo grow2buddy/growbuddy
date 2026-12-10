@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type SyntheticEvent } from 'react'
 import { useApp } from '../store'
 import {
   DAILY_ENERGY_CAP,
@@ -20,6 +20,8 @@ import {
 import { todayKey as localTodayKey } from '../lib/date'
 import { getTheme, DEFAULT_TERMS, termLabel, type TermKey } from '@shared/theme'
 import { APP_VERSION } from '@shared/version'
+import { themeAssetUrl } from '../lib/epics/poetryAssets'
+import { reportResourceFailure } from '../lib/monitor/resourceFailure'
 import Modal from './Modal'
 import PinGate from './PinGate'
 
@@ -62,8 +64,17 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
   const themeId = 'block-world'
   const pack = getTheme(APP_VERSION, themeId)
   const tiles = pack.assets?.tiles ?? []
-  const tileSrc = (index: number) => `/${tiles[index] ?? ''}`
-  const coverSrc = pack.assets?.cover ? `/${pack.assets.cover}` : ''
+  const tileSrc = (index: number) => themeAssetUrl(tiles[index] ?? '')
+  const coverSrc = pack.assets?.cover ? themeAssetUrl(pack.assets.cover) : ''
+  const handleImgError = (
+    event: SyntheticEvent<HTMLImageElement>,
+    label: '主题封面' | '碎片贴图'
+  ) => {
+    const img = event.currentTarget
+    reportResourceFailure({ kind: 'image', url: img.src, reason: `${label}加载失败` })
+    // 保留格子占位布局，隐藏浏览器默认的破碎图标
+    img.style.visibility = 'hidden'
+  }
   const defs = fragmentsOf(themeId)
   const owned = useMemo(() => new Set(ownedIds(state, themeId)), [state, themeId])
   const ownedNum = owned.size
@@ -121,7 +132,14 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
       )}
       <section className="frag-hero card">
         {coverSrc && (
-          <img className="frag-hero-thumb" src={coverSrc} alt="" aria-hidden="true" draggable={false} />
+          <img
+            className="frag-hero-thumb"
+            src={coverSrc}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            onError={(event) => handleImgError(event, '主题封面')}
+          />
         )}
         <div className="frag-hero-text">
           <span className="frag-hero-tag">{equipped === themeId ? '正在这个世界里' : '待解锁的世界'}</span>
@@ -140,7 +158,7 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
           <div className="frag-energy-bar" aria-hidden="true">
             <i style={{ width: `${Math.min(100, (energy / OPEN_COST) * 100)}%` }} />
           </div>
-          <small>当天完成度 ≥ 80% 才能拿满 5 点</small>
+          <small>当天完成度 ≥ 60% 才能拿满 5 点</small>
           <div className="frag-energy-foot">
             <span>
               拼图 <b>{ownedNum}</b>/{defs.length}
@@ -205,7 +223,12 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
               >
                 {has ? (
                   <>
-                    <img src={tileSrc(def.index)} alt={def.name} draggable={false} />
+                    <img
+                      src={tileSrc(def.index)}
+                      alt={def.name}
+                      draggable={false}
+                      onError={(event) => handleImgError(event, '碎片贴图')}
+                    />
                     <span className="frag-name">{def.name}</span>
                   </>
                 ) : (
@@ -215,6 +238,7 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
                       src={tileSrc(def.index)}
                       alt=""
                       draggable={false}
+                      onError={(event) => handleImgError(event, '碎片贴图')}
                     />
                     <span className="frag-q" aria-hidden="true">
                       ?
@@ -429,7 +453,13 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
 
       {coverOpen && (
         <Modal title="方块大陆" onClose={() => setCoverOpen(false)} large>
-          <img className="frag-cover" src={coverSrc} alt="方块大陆全景" draggable={false} />
+          <img
+            className="frag-cover"
+            src={coverSrc}
+            alt="方块大陆全景"
+            draggable={false}
+            onError={(event) => handleImgError(event, '主题封面')}
+          />
         </Modal>
       )}
 

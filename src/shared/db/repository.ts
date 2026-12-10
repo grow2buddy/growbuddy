@@ -28,6 +28,27 @@ function encodeCollectionEntity(key: string, entity: unknown): Record<string, un
   }
 }
 
+/** 碎片状态按孩子存一行：id 直接复用 childId，避免重复表与去重逻辑 */
+function encodeFragmentState(entity: unknown): Record<string, unknown> {
+  const record = asRecord(entity)
+  return {
+    childId: record.childId,
+    themeId: record.themeId,
+    owned: record.owned,
+    pity: record.pity,
+    energyDate: record.energyDate,
+    energyEarned: record.energyEarned,
+    energySpent: record.energySpent,
+    generic: record.generic,
+    trialThemeId: record.trialThemeId,
+    trialUntil: record.trialUntil,
+    trialCooldownUntil: record.trialCooldownUntil,
+    parentPreviewThemeId: record.parentPreviewThemeId,
+    parentPreviewUntil: record.parentPreviewUntil,
+    termMode: record.termMode
+  }
+}
+
 function decodeCollectionEntity(
   key: string,
   spec: (typeof COLLECTIONS)[number]['spec'],
@@ -93,11 +114,11 @@ export async function saveAppData(driver: SqlDriver, data: AppData): Promise<voi
   await driver.transaction(async () => {
     for (const { key, spec } of COLLECTIONS) {
       const items = Array.isArray(record[key]) ? (record[key] as unknown[]) : []
-      const existing = await driver.all<{ id: string }>(`SELECT "id" FROM "${spec.name}"`)
-      const { deletes } = diffIds(
-        existing.map((row) => String(row.id)),
-        items.map((item) => String(asRecord(item).id))
-      )
+      const pkColumn = spec.columns.includes('id') ? 'id' : 'childId'
+      const existing = await driver.all<Record<string, string>>(`SELECT "${pkColumn}" FROM "${spec.name}"`)
+      const existingKeys = existing.map((row) => String(row[pkColumn]))
+      const nextKeys = items.map((item) => String(asRecord(item)[pkColumn]))
+      const { deletes } = diffIds(existingKeys, nextKeys)
 
       for (let index = 0; index < deletes.length; index += DELETE_CHUNK) {
         const chunk = deletes.slice(index, index + DELETE_CHUNK)
@@ -107,7 +128,10 @@ export async function saveAppData(driver: SqlDriver, data: AppData): Promise<voi
 
       const upsertSql = buildUpsertSql(spec)
       for (const item of items) {
-        await driver.run(upsertSql, encodeRow(spec, encodeCollectionEntity(key, item)))
+        await driver.run(
+          upsertSql,
+          encodeRow(spec, key === 'fragmentStates' ? encodeFragmentState(item) : encodeCollectionEntity(key, item))
+        )
       }
     }
 

@@ -8,6 +8,7 @@ import {
   type TermKey
 } from '@shared/theme'
 import { APP_VERSION } from '@shared/version'
+import { themeAssetUrl } from '../lib/epics/poetryAssets'
 
 /**
  * 主题包被丢弃时，除了 resolve 层的 console.warn，还要落进应用日志文件。
@@ -63,9 +64,19 @@ export function ThemeProvider({ themeId, enabled = true, termMode = 'theme', chi
     const entries = cssVarEntries(resolved)
     const applied = entries.map(([key]) => key)
     for (const [key, value] of entries) root.style.setProperty(key, value)
+    // 主题贴图走自定义协议，CSS 里无法写协议地址，这里在运行时注入三张纹理变量
+    const texVars: Record<string, string> = {
+      '--theme-tex-sand': themeAssetUrl('themes/block-world/tex/sand.png'),
+      '--theme-tex-soft': themeAssetUrl('themes/block-world/tex/sand_soft.png'),
+      '--theme-tex-slot': themeAssetUrl('themes/block-world/tex/slot.png')
+    }
+    if (resolved.id !== BASE_ID) {
+      for (const [key, value] of Object.entries(texVars)) root.style.setProperty(key, value)
+    }
     root.dataset.theme = resolved.id
     return () => {
       for (const key of applied) root.style.removeProperty(key)
+      for (const key of Object.keys(texVars)) root.style.removeProperty(key)
       root.dataset.theme = BASE_ID
     }
   }, [resolved])

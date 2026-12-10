@@ -6,6 +6,7 @@ import AppUpdatePrompt from './components/AppUpdatePrompt'
 import { AppProvider } from './store'
 import { initNativeBridge } from './lib/native'
 import { initRum, RUM_REPORT_IDS } from '@shared/rum'
+import { installResourceFailureMonitor } from './lib/monitor/resourceFailure'
 import './styles.css'
 import './styles/theme.css'
 
@@ -31,6 +32,9 @@ initRum({
   platform: navigator.platform || 'desktop-web',
   version: '1.15.7'
 })
+
+// 捕获 img / media / link / script 加载失败：写本地日志并上报腾讯云观测平台
+installResourceFailureMonitor()
 
 window.addEventListener('error', (event) => {
   reportError('error', event.error ?? event.message)

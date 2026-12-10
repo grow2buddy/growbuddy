@@ -77,6 +77,8 @@ export default function App() {
   const [nowTick, setNowTick] = useState(() => Date.now())
   const lastActivity = useRef(Date.now())
   const parentActiveAt = useRef(Date.now())
+  /** 系统空闲状态查询防重入：避免上一次 IPC 未返回时定时器又触发一轮 */
+  const idleCheckBusy = useRef(false)
   const [bootGuardUntil, setBootGuardUntil] = useState(() => Date.now() + BOOT_BOARD_GRACE_MS)
   const activeChildRef = useRef(activeChild)
   const tabByChild = useRef<Record<string, Tab>>({})
@@ -213,7 +215,7 @@ export default function App() {
 
   useEffect(() => {
     if (!displaySettings?.enabled || displayMode || parentOpen || pinOpen) return
-    const check = () => {
+    const check = async () => {
       const now = Date.now()
       // 启动静默期内一律不抢屏：先让用户看到主窗口，之后按时间点/无操作规则照常进入看板
       if (now < bootGuardUntil) return
@@ -227,12 +229,27 @@ export default function App() {
         setDisplayMode(true)
         return
       }
-      if (isIdleTimeout(lastActivity.current, now, displaySettings.idleMinutes)) {
+      if (!isIdleTimeout(lastActivity.current, now, displaySettings.idleMinutes)) return
+      // 本应用内看似空闲，再核对整机键鼠状态：用户在其他应用里仍有操作时不计为空闲，避免误抢屏
+      if (idleCheckBusy.current) return
+      idleCheckBusy.current = true
+      try {
+        const thresholdSeconds = Math.max(1, (displaySettings.idleMinutes || 0) * 60)
+        const sys = await window.babyAPI?.getSystemIdleState?.(thresholdSeconds)
+        if (sys?.state === 'active') {
+          lastActivity.current = Date.now()
+          return
+        }
+        // idle / locked / unknown，以及接口不可用时，沿用原有应用内判定进入看板
         setDisplayMode(true)
+      } catch {
+        setDisplayMode(true)
+      } finally {
+        idleCheckBusy.current = false
       }
     }
-    check()
-    const timer = window.setInterval(check, 20000)
+    void check()
+    const timer = window.setInterval(() => void check(), 20000)
     return () => window.clearInterval(timer)
   }, [displaySettings, displayMode, parentOpen, pinOpen, snoozeUntil, bootGuardUntil, data, gameOpen])
 

@@ -103,6 +103,22 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'enabled'
   ],
   awards: ['id', 'childId', 'ruleId', 'date', 'at', 'period', 'level', 'medals'],
+  fragmentStates: [
+    'childId',
+    'themeId',
+    'owned',
+    'pity',
+    'energyDate',
+    'energyEarned',
+    'energySpent',
+    'generic',
+    'trialThemeId',
+    'trialUntil',
+    'trialCooldownUntil',
+    'parentPreviewThemeId',
+    'parentPreviewUntil',
+    'termMode'
+  ],
   rewards: ['id', 'name', 'emoji', 'type', 'cost', 'device', 'minutes', 'gameId', 'playMode', 'plays', 'category', 'stock', 'stockLimit', 'stockReset', 'stockPeriod', 'allowedMonths', 'allowedDays', 'archived'],
   redemptions: [
     'id',
@@ -467,6 +483,22 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     period: '2026-01-05',
     level: 2,
     medals: 3
+  },
+  fragmentStates: {
+    childId: 'c1',
+    themeId: 'block-world',
+    owned: { 'block-world': ['fw-0', 'fw-1'] },
+    pity: { 'block-world': 3 },
+    energyDate: '2026-01-05',
+    energyEarned: 5,
+    energySpent: 2,
+    generic: 1,
+    trialThemeId: '',
+    trialUntil: 0,
+    trialCooldownUntil: 0,
+    parentPreviewThemeId: '',
+    parentPreviewUntil: 0,
+    termMode: 'default'
   },
   rewards: {
     id: 'v1',

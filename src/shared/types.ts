@@ -1548,6 +1548,11 @@ export interface BabyAPI {
   clearRecordings: () => Promise<boolean>
   isPackaged: () => Promise<boolean>
   isHiddenLaunch: () => Promise<boolean>
+  /** 查询整机键鼠空闲状态：active 表示全局仍有操作；idle/locked 表示无全局输入；unknown 为平台不可判定 */
+  getSystemIdleState?: (thresholdSeconds: number) => Promise<{
+    state: 'active' | 'idle' | 'locked' | 'unknown'
+    idleSeconds: number
+  }>
   onAutoLaunchChanged: (callback: (enabled: boolean) => void) => () => void
   onOpenBoard: (callback: () => void) => () => void
   enterDisplayMode: () => Promise<void>

@@ -80,6 +80,11 @@ const api: BabyAPI = {
   clearRecordings: () => ipcRenderer.invoke('recorder:clear') as Promise<boolean>,
   isPackaged: () => ipcRenderer.invoke('app:is-packaged'),
   isHiddenLaunch: () => ipcRenderer.invoke('app:is-hidden-launch'),
+  getSystemIdleState: (thresholdSeconds: number) =>
+    ipcRenderer.invoke('system:idle-state', thresholdSeconds) as Promise<{
+      state: 'active' | 'idle' | 'locked' | 'unknown'
+      idleSeconds: number
+    }>,
   onAutoLaunchChanged: (callback: (enabled: boolean) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, enabled: boolean) => callback(enabled)
     ipcRenderer.on('auto-launch:changed', listener)

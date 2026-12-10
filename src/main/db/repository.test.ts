@@ -430,7 +430,8 @@ function withoutNulls<T>(value: T): T {
 function expectedRoundTrip(data: AppData): AppData {
   const expected: Record<string, unknown> = { ...data }
   for (const { key } of COLLECTIONS) {
-    expected[key] = withoutNulls((data as unknown as Record<string, unknown>)[key])
+    // 读库路径对空集合固定返回 []，缺省集合在期望侧同样归一化为空数组
+    expected[key] = withoutNulls((data as unknown as Record<string, unknown>)[key]) ?? []
   }
   return expected as unknown as AppData
 }

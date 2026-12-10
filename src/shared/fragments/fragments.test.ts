@@ -48,12 +48,12 @@ function withEnergy(state: FragmentState, earned = 5): FragmentState {
 describe('能量结算', () => {
   it('完成率换算能量四档', () => {
     expect(dailyEnergy(1)).toBe(5)
-    expect(dailyEnergy(0.8)).toBe(5)
-    expect(dailyEnergy(0.79)).toBe(3)
-    expect(dailyEnergy(0.6)).toBe(3)
-    expect(dailyEnergy(0.59)).toBe(1)
-    expect(dailyEnergy(0.3)).toBe(1)
-    expect(dailyEnergy(0.29)).toBe(0)
+    expect(dailyEnergy(0.6)).toBe(5)
+    expect(dailyEnergy(0.59)).toBe(3)
+    expect(dailyEnergy(0.4)).toBe(3)
+    expect(dailyEnergy(0.39)).toBe(1)
+    expect(dailyEnergy(0.2)).toBe(1)
+    expect(dailyEnergy(0.19)).toBe(0)
     expect(dailyEnergy(0)).toBe(0)
   })
 
