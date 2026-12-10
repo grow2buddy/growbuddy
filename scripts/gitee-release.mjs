@@ -31,6 +31,8 @@ const RESOURCE_TAG = 'resources-1'
 const PKG = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const PRODUCT_NAME = PKG.build?.productName ?? '宝贝快长大'
 const VERSION = PKG.version
+/** GitHub 镜像上 Windows 安装包的固定 ASCII 文件名（与 github-release.mjs 保持一致） */
+const GITHUB_INSTALLER_NAME = `GrowBuddy-Setup-${VERSION}.exe`
 
 /** 读取项目根目录下被 git 忽略的 .env.local / .env，避免把令牌写进命令行或仓库。 */
 function loadLocalEnv() {
@@ -95,6 +97,18 @@ function fail(message) {
 
 function log(message) {
   console.log(message)
+}
+
+/** 读取 GitHub 脚本回写的附件直链映射：{ [assetName]: { url, size } }。 */
+function loadGithubMirror() {
+  const mapPath = join(ROOT, 'release', 'github-assets.json')
+  if (!existsSync(mapPath)) return {}
+  try {
+    const parsed = JSON.parse(readFileSync(mapPath, 'utf8'))
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
 }
 
 async function sha256File(file) {
@@ -322,10 +336,23 @@ async function buildArtifacts() {
 
   if (!skipInstaller) {
     const installer = findInstaller()
+    const installerSize = statSync(installer).size
+    const mirror = loadGithubMirror()
+    const mirrorEntry = mirror[GITHUB_INSTALLER_NAME]
+    const mirrorUrl = typeof mirrorEntry?.url === 'string' ? mirrorEntry.url : ''
+    const external = installerSize > MAX_ATTACHMENT
+    if (external && !mirrorUrl) {
+      fail(
+        `Windows 安装包 ${formatSize(installerSize)} 超过 Gitee 单附件 100MB 限制，` +
+          `且未找到 GitHub 镜像直链（release/github-assets.json 缺 ${GITHUB_INSTALLER_NAME}）。请先运行 npm run release:github。`
+      )
+    }
     files.push({
       group: 'version',
       file: installer,
-      role: 'Windows 安装包',
+      role: external ? 'Windows 安装包（GitHub 镜像，不挂 Gitee）' : 'Windows 安装包',
+      external,
+      mirrorUrl,
       desktopUpdate: { platform: 'win32', arch: 'x64', format: 'nsis' }
     })
   }
@@ -378,6 +405,7 @@ async function buildArtifacts() {
     const size = statSync(item.file).size
     item.size = size
     item.name = basename(item.file)
+    if (item.external) continue // 超限安装包走 GitHub 外链，不占用 Gitee 附件配额
     if (size > MAX_ATTACHMENT) {
       fail(`${item.name} 为 ${formatSize(size)}，超过 Gitee 单附件 100MB 限制；请先裁剪安装包`)
     }
@@ -391,7 +419,8 @@ async function buildArtifacts() {
       versionName: VERSION,
       ...item.desktopUpdate,
       size: item.size,
-      sha256: await sha256File(item.file)
+      sha256: await sha256File(item.file),
+      ...(item.mirrorUrl ? { url: item.mirrorUrl } : {})
     })
   }
 
@@ -778,9 +807,14 @@ async function main() {
   const files = await buildArtifacts()
   const versionFiles = files.filter((item) => item.group === 'version')
   const resourceFiles = files.filter((item) => item.group === 'resource')
+  // 超限安装包走 GitHub 外链，不挂到 Gitee 版本发行版附件上。
+  const versionAttach = versionFiles.filter((item) => !item.external)
 
   log('\n【版本发行版】' + tag)
-  for (const item of versionFiles) log(`  - ${item.name}  ${formatSize(item.size)}  ${item.role}`)
+  for (const item of versionFiles) {
+    const mirror = item.external ? '（GitHub 镜像外链）' : ''
+    log(`  - ${item.name}  ${formatSize(item.size)}  ${item.role}${mirror}`)
+  }
   log('\n【公共资源发行版】' + RESOURCE_TAG)
   for (const item of resourceFiles) log(`  - ${item.name}  ${formatSize(item.size)}  ${item.role}`)
 
@@ -809,7 +843,7 @@ async function main() {
     release = await createRelease(tag, `${PRODUCT_NAME} ${tag}`, versionBody)
     log(`已创建：${release.name ?? tag}`)
   }
-  await uploadReleaseAssets(release, versionFiles)
+  await uploadReleaseAssets(release, versionAttach)
   await pruneVersionResources(release, versionFiles.map((item) => item.name))
   await updateReleaseBody(release.id, tag, `${PRODUCT_NAME} ${tag}`, versionBody)
 

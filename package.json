@@ -44,7 +44,7 @@
     "fetch:adb": "node scripts/fetch-adb.mjs",
     "release:gitee": "node scripts/gitee-release.mjs",
     "release:github": "node scripts/github-release.mjs",
-    "release:all": "npm run release:gitee && npm run release:github",
+    "release:all": "npm run release:github && npm run release:gitee",
     "server:dev": "npm --prefix server run dev",
     "server:test": "npm --prefix server test",
     "server:loadtest": "npm --prefix server run loadtest",
@@ -118,6 +118,7 @@
       "out/**/*",
       "!out/renderer/pets/**",
       "!out/renderer/poetry/**",
+      "!**/*.map",
       "package.json"
     ],
     "extraResources": [

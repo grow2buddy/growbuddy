@@ -3,7 +3,7 @@
 // 用法：GH_TOKEN=xxx npm run release:github -- [--tag v1.15.9] [--force] [--dry-run] [--notes <file>] [--help]
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -242,9 +242,14 @@ async function uploadAsset(releaseId, item) {
     },
     body: readFileSync(item.file)
   })
+  const text = await response.text()
   if (!response.ok) {
-    const text = await response.text()
     throw new Error(`上传 ${item.name} 失败：HTTP ${response.status} ${text.slice(0, 200)}`)
+  }
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
   }
 }
 
@@ -268,11 +273,14 @@ async function main() {
   log(`\n发行版：${release.html_url ?? RELEASES_PAGE + '/tag/' + tag}`)
 
   const assets = Array.isArray(release.assets) ? release.assets : []
+  // 记录每个附件的 GitHub 直链，供 Gitee 清单在安装包超限时回填外部镜像 URL。
+  const assetUrls = {}
   for (const item of files) {
     const remote = assets.find((asset) => asset.name === item.name)
     if (remote && !force) {
       if (remote.size === item.size) {
         log(`⏭ 已存在，跳过：${item.name}`)
+        assetUrls[item.name] = { url: remote.browser_download_url, size: remote.size }
         continue
       }
       log(`⚠️ ${item.name} 远端 ${formatSize(remote.size)} ≠ 本地 ${formatSize(item.size)}，改为覆盖上传`)
@@ -282,7 +290,17 @@ async function main() {
       await api(`/releases/assets/${remote.id}`, { method: 'DELETE' })
     }
     log(`上传 ${item.name}（${formatSize(item.size)}，sha256 ${(await sha256File(item.file)).slice(0, 12)}…）…`)
-    await uploadAsset(release.id, item)
+    const created = await uploadAsset(release.id, item)
+    assetUrls[item.name] = { url: created?.browser_download_url, size: item.size }
+  }
+
+  try {
+    const assetMapPath = join(ROOT, 'release', 'github-assets.json')
+    mkdirSync(dirname(assetMapPath), { recursive: true })
+    writeFileSync(assetMapPath, JSON.stringify(assetUrls, null, 2), 'utf8')
+    log(`已写入 GitHub 附件直链映射：release/github-assets.json`)
+  } catch (error) {
+    log(`⚠️ 写入 GitHub 附件映射失败（不影响发布）：${error.message}`)
   }
 
   // 同步发行说明（保留 macOS 工作流后续追加的附件清单不冲突：只更新正文）
