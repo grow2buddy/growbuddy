@@ -101,4 +101,19 @@ describe('selectDesktopUpdate', () => {
     expect(selectDesktopUpdate(release(), '1.9.0', 'linux', 'x64')).toBeNull()
     expect(selectDesktopUpdate(release(), '1.9.0', 'win32', 'arm64')).toBeNull()
   })
+
+  it('清单外链优先，且无 Gitee 附件也能选中', () => {
+    const external = release()
+    external.manifest!.artifacts.desktopInstallers![0].url =
+      'https://github.com/grow2buddy/growbuddy/releases/download/v1.10.0/GrowBuddy-Setup-1.10.0.exe'
+    expect(selectDesktopUpdate(external, '1.9.0', 'win32', 'x64')?.url).toContain('GrowBuddy-Setup-1.10.0.exe')
+
+    const noAsset = { ...external, assets: [] }
+    expect(selectDesktopUpdate(noAsset, '1.9.0', 'win32', 'x64')?.url).toContain('GrowBuddy-Setup-1.10.0.exe')
+  })
+
+  it('没有外链也没有匹配附件时不更新', () => {
+    const noAsset = { ...release(), assets: [] }
+    expect(selectDesktopUpdate(noAsset, '1.9.0', 'win32', 'x64')).toBeNull()
+  })
 })

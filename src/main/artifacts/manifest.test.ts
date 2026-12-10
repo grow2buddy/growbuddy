@@ -34,7 +34,8 @@ describe('parseManifest', () => {
             arch: 'x64',
             format: 'nsis',
             size: 4096,
-            sha256: SHA
+            sha256: SHA,
+            url: 'https://github.com/grow2buddy/growbuddy/releases/download/v1.6.0/GrowBuddy-Setup-1.6.0.exe'
           },
           {
             file: '宝贝快长大-1.6.0-arm64.dmg',
@@ -50,6 +51,28 @@ describe('parseManifest', () => {
     })
     expect(manifest?.artifacts.desktopInstallers).toHaveLength(2)
     expect(manifest?.artifacts.desktopInstallers?.[1].arch).toBe('arm64')
+    expect(manifest?.artifacts.desktopInstallers?.[0].url).toContain('GrowBuddy-Setup-1.6.0.exe')
+  })
+
+  it('丢弃非 http(s) 的外链', () => {
+    const manifest = parseManifest({
+      appVersion: '1.6.0',
+      artifacts: {
+        desktopInstallers: [
+          {
+            file: '宝贝快长大 Setup 1.6.0.exe',
+            versionName: '1.6.0',
+            platform: 'win32',
+            arch: 'x64',
+            format: 'nsis',
+            size: 4096,
+            sha256: SHA,
+            url: 'ftp://example.com/a.exe'
+          }
+        ]
+      }
+    })
+    expect(manifest?.artifacts.desktopInstallers?.[0].url).toBeUndefined()
   })
 
   it('丢弃缺少版本或平台格式不匹配的桌面条目', () => {

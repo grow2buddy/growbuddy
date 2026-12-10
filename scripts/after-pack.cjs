@@ -92,7 +92,14 @@ function trimLocales(appOutDir) {
 // 继续压体积：Electron 45 自带 dxcompiler.dll（24.6MB）+ dxil.dll，只服务于
 // WebGPU / D3D12 的着色器编译。本项目不用 WebGPU，Chromium 会自动回退 D3D11，
 // 删掉可省下安装包里约 10MB。渲染真机验证过：窗口、游戏、投屏均正常。
-const WINDOWS_UNUSED = ['dxcompiler.dll', 'dxil.dll']
+// vulkan-1.dll 是 Vulkan 加载器，本项目走 ANGLE/D3D11，不加载 Vulkan；
+// electron_wer.dll 是崩溃上报助手，缺失时回退系统默认 WER，不影响运行。
+const WINDOWS_UNUSED = [
+  'dxcompiler.dll',
+  'dxil.dll',
+  'vulkan-1.dll',
+  'electron_wer.dll'
+]
 
 function trimWindowsRuntime(appOutDir) {
   let freed = 0

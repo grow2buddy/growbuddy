@@ -61,7 +61,11 @@ export function selectDesktopUpdate(
       !/[\\/]/.test(item.file)
   )
   if (!installer) return null
-  const asset = pickAsset(release.assets, installer.file)
-  if (!asset || !asset.url) return null
-  return { version, notes: release.notes, installer, url: asset.url }
+  // 优先使用清单里记录的外部镜像直链（如 GitHub Release）；没有直链时再按文件名匹配 Gitee 附件。
+  const directUrl =
+    typeof installer.url === 'string' && /^https?:\/\//.test(installer.url.trim()) ? installer.url.trim() : ''
+  const asset = directUrl ? undefined : pickAsset(release.assets, installer.file)
+  const url = directUrl || asset?.url || ''
+  if (!url) return null
+  return { version, notes: release.notes, installer, url }
 }

@@ -14,6 +14,8 @@ export interface DesktopInstallerMeta extends ArtifactFileMeta {
   platform: 'win32' | 'darwin'
   arch: 'x64' | 'arm64'
   format: 'nsis' | 'dmg'
+  /** 外部镜像直链（如 GitHub Release）；存在时更新器直接下载，不必在 Gitee 附件里按文件名匹配。 */
+  url?: string
 }
 
 export interface ArtifactManifest {
@@ -68,7 +70,8 @@ function parseDesktopInstallers(value: unknown): DesktopInstallerMeta[] {
     if (arch !== 'x64' && arch !== 'arm64') continue
     if (format !== 'nsis' && format !== 'dmg') continue
     if ((platform === 'win32' && format !== 'nsis') || (platform === 'darwin' && format !== 'dmg')) continue
-    installers.push({ ...meta, versionName: item.versionName.trim(), platform, arch, format })
+    const url = typeof item.url === 'string' && /^https?:\/\//.test(item.url.trim()) ? item.url.trim() : undefined
+    installers.push({ ...meta, versionName: item.versionName.trim(), platform, arch, format, ...(url ? { url } : {}) })
   }
   return installers
 }
