@@ -1,302 +1,831 @@
-import { useEffect, useState } from 'react'
-import type { WorkImage } from '@shared/types'
-import { habitLocationOptions } from '@shared/habits'
+import { useEffect, useMemo, useState } from 'react'
+import type {
+  HabitObservation,
+  HabitObservationStatus,
+  HabitRule,
+  HabitWeight,
+  WorkImage
+} from '@shared/types'
+import {
+  HABIT_DEFAULT_SETTINGS,
+  HABIT_LIMITS,
+  civilCount,
+  habitDailyUsed,
+  habitWeekReport,
+  isClosedHabitStatus
+} from '@shared/habits'
+import ConnectionBadge from '../components/ConnectionBadge'
+import ChildSwitch from '../components/ChildSwitch'
+import EmptyState from '../components/EmptyState'
+import Sheet from '../components/Sheet'
 import PhotoPicker from '../components/PhotoPicker'
-import { useMobileStore, syncEngine } from '../lib/store'
+import { syncEngine, useMobileStore } from '../lib/store'
+import { confirm } from '../lib/confirm'
 import { deleteLocalImage } from '../lib/image'
-import { todayKey } from '../lib/format'
+import { formatTime, todayKey } from '../lib/format'
 
-const STATUS_LABEL: Record<string, string> = {
+type Kind = 'reminder' | 'civil'
+type SubTab = 'today' | 'rules' | 'weekly'
+
+const SUB_TABS: Array<{ key: SubTab; label: string }> = [
+  { key: 'today', label: '今日' },
+  { key: 'rules', label: '公约' },
+  { key: 'weekly', label: '周报' }
+]
+
+const STATUS_LABEL: Record<HabitObservationStatus, string> = {
   pending_repair: '等收拾',
-  pending_help: '已告诉家长弄不了',
+  pending_help: '等家长一起弄',
   pending_confirm: '等家长确认',
-  disputed: '已申诉，等家长裁定',
-  repaired: '已收拾好',
-  expired_no_deduct: '超时了，下次注意',
-  expired_deducted: '超时了',
+  disputed: '等家长裁定',
+  repaired: '已收拾',
+  expired_no_deduct: '超时·未扣章',
+  expired_deducted: '超时·已扣章',
   excused: '这次不算',
   revoked: '已撤销',
   logged: '文明瞬间'
 }
 
-function leftText(deadline: string): string {
-  const diff = new Date(deadline).getTime() - Date.now()
-  if (diff <= 0) return '时间到了'
-  const hours = Math.floor(diff / 3600000)
-  const minutes = Math.floor((diff % 3600000) / 60000)
-  return hours >= 1 ? `还有 ${hours} 小时` : `还有 ${minutes} 分钟`
+const WEIGHT_LABEL: Record<HabitWeight, string> = { 1: '轻', 2: '中', 3: '重' }
+
+function deadlineText(observation: HabitObservation): string {
+  if (observation.kind === 'civil') return '只记录，不进结算'
+  if (isClosedHabitStatus(observation.status)) return ''
+  const diff = new Date(observation.repairDeadline).getTime() - Date.now()
+  if (diff <= 0) return '已超时，等电脑端结算'
+  const hours = Math.floor(diff / 3_600_000)
+  const minutes = Math.floor((diff % 3_600_000) / 60_000)
+  return hours >= 1 ? `还剩 ${hours} 小时 ${minutes} 分` : `还剩 ${minutes} 分钟`
 }
 
-/** 手机端只看自己拍的（保存在 works 目录），电脑端拍的拿不到就静默不显示 */
-function HabitPhoto({ name }: { name: string }) {
+function canRevoke(observation: HabitObservation): boolean {
+  if (observation.status === 'revoked' || observation.status === 'excused') return false
+  if (observation.status === 'repaired' || observation.status === 'logged') return false
+  if (observation.status === 'expired_deducted') return true
+  return Date.now() - new Date(observation.at).getTime() < HABIT_LIMITS.cooloffMinutes * 60_000
+}
+
+/** 习惯照片走电脑端媒体链路，按需拉缩略图 */
+function HabitThumb({ name }: { name: string }) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
-    void syncEngine.mediaUrl(name, 'thumb').then((result) => {
-      if (alive) setUrl(result)
+    void syncEngine.mediaUrl(name, 'thumb').then((next) => {
+      if (alive) setUrl(next)
     })
     return () => {
       alive = false
     }
   }, [name])
   if (!url) return null
-  return <img className="habits-photo" src={url} alt="定位照" />
+  return <img className="habits-photo" src={url} alt="定位照" loading="lazy" />
 }
 
 export default function HabitsScreen() {
   const state = useMobileStore()
   const parts = state.parts
-  const childId = state.activeChildId
+  const children = parts?.meta.children ?? []
   const habits = parts?.habits
-  const settings = habits?.settings
+  const observations = habits?.observations ?? []
   const rules = habits?.rules ?? []
+  const settings = { ...HABIT_DEFAULT_SETTINGS, ...(habits?.settings ?? {}) }
+  const rooms = settings.rooms ?? []
+  const activeChildId = state.activeChildId
+  const today = todayKey()
 
-  const [showRecord, setShowRecord] = useState(false)
-  const [showCivil, setShowCivil] = useState(false)
-  const [kind, setKind] = useState<'reminder' | 'civil'>('reminder')
+  const [sub, setSub] = useState<SubTab>('today')
+  const [kind, setKind] = useState<Kind>('reminder')
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [selectedKids, setSelectedKids] = useState<string[]>([])
+  const [selectedRules, setSelectedRules] = useState<string[]>([])
   const [title, setTitle] = useState('')
-  const [ruleId, setRuleId] = useState('')
+  const [action, setAction] = useState('')
   const [location, setLocation] = useState('')
   const [customLocation, setCustomLocation] = useState('')
   const [note, setNote] = useState('')
   const [photos, setPhotos] = useState<WorkImage[]>([])
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
 
-  if (!parts || !childId || !settings) return <div className="empty-card">还没有连上电脑，先回首页同步一下。</div>
-  if (!settings.enabled) {
-    return <div className="empty-card">家长还没开启习惯提醒。</div>
+  const source = useMemo(() => ({ habitObservations: observations }), [observations])
+  const weekRows = useMemo(
+    () => children.map((child) => ({ child, report: habitWeekReport(source, { childId: child.id }) })),
+    [children, source]
+  )
+
+  const todayOf = (childId: string) =>
+    observations
+      .filter((item) => item.childId === childId && item.date === today && item.childVisible !== false)
+      .sort((left, right) => right.at.localeCompare(left.at))
+
+  const family = useMemo(() => {
+    const rows = observations.filter((item) => item.date === today && item.childVisible !== false)
+    return {
+      reminders: rows.filter((item) => item.kind === 'reminder').length,
+      civil: rows.filter((item) => item.kind === 'civil').length,
+      pending: rows.filter((item) => item.status === 'pending_repair').length
+    }
+  }, [observations, today])
+
+  const openComposer = (next: Kind, presetChildId?: string) => {
+    const preset = presetChildId ?? activeChildId ?? children[0]?.id
+    setKind(next)
+    setSelectedKids(preset ? [preset] : [])
+    setSelectedRules([])
+    setTitle('')
+    setAction('')
+    setLocation(rooms[0] ?? '')
+    setCustomLocation('')
+    setNote('')
+    setPhotos([])
+    setError(null)
+    setSheetOpen(true)
   }
 
-  const mine = (habits?.observations ?? []).filter((item) => item.childId === childId)
-  const pending = mine
-    .filter((item) => item.status === 'pending_repair' && item.repairDeadline > new Date().toISOString())
-    .sort((a, b) => (a.repairDeadline ?? '').localeCompare(b.repairDeadline ?? ''))
-  const todayRows = mine
-    .filter((item) => item.date === todayKey() || !['repaired', 'expired_deducted', 'expired_no_deduct'].includes(item.status))
-    .sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
-    .slice(0, 8)
-  const civilToday = mine.filter((item) => item.kind === 'civil' && item.date === todayKey()).length
-  /** 家庭空间与电脑端共享：优先米家房间/手工空间，没有时退回常用位置 */
-  const locationOptions = habitLocationOptions(settings)
-
-  const resetForm = () => {
+  const closeComposer = () => {
+    if (busy) return
     for (const image of photos) {
       if (image.path.startsWith('local:')) void deleteLocalImage(image.path)
     }
     setPhotos([])
-    setTitle('')
-    setRuleId('')
-    setLocation('')
-    setCustomLocation('')
-    setNote('')
-    setShowRecord(false)
-    setShowCivil(false)
+    setSheetOpen(false)
   }
 
-  const submit = async (recordKind: 'reminder' | 'civil') => {
+  const toggleKid = (childId: string) => {
+    const next = selectedKids.includes(childId)
+      ? selectedKids.filter((id) => id !== childId)
+      : [...selectedKids, childId]
+    setSelectedKids(next)
+    // 专属公约只对该孩子生效：换孩子后把不再适用的已选公约去掉
+    setSelectedRules((prev) =>
+      prev.filter((ruleId) => {
+        const rule = rules.find((item) => item.id === ruleId)
+        if (!rule || !rule.enabled) return false
+        return !rule.childId || (next.length === 1 && next[0] === rule.childId)
+      })
+    )
+  }
+
+  const rulesForKids = rules.filter(
+    (rule) =>
+      rule.enabled &&
+      (!rule.childId || (selectedKids.length === 1 && selectedKids[0] === rule.childId))
+  )
+
+  const toggleRule = (ruleId: string) => {
+    setSelectedRules((prev) =>
+      prev.includes(ruleId) ? prev.filter((id) => id !== ruleId) : [...prev, ruleId]
+    )
+  }
+
+  const submit = async () => {
     if (busy) return
+    if (!settings.enabled) {
+      setError('电脑端把习惯提醒暂停了，先在家长中心打开')
+      return
+    }
+    if (selectedKids.length === 0) {
+      setError(kind === 'civil' ? '先勾选是哪个孩子的文明瞬间' : '先勾选这条提醒记给谁')
+      return
+    }
+    if (kind === 'reminder' && selectedRules.length === 0 && !title.trim()) {
+      setError('选一条公约，或者写一句发生了什么')
+      return
+    }
+    if (kind === 'civil' && !title.trim()) {
+      setError('写一句做对了什么，孩子更知道被夸在哪')
+      return
+    }
     setBusy(true)
-    setFeedback(null)
+    setError(null)
     try {
-      // 照片先上传：成功才带文件名入队；失败就退化成只记文字
       let photoName: string | undefined
-      let photoFailed = false
-      const first = photos[0]
-      if (first) {
-        const uploaded = await syncEngine.uploadHabitPhoto(first.path, first.mime)
+      if (kind === 'reminder' && photos[0]) {
+        const uploaded = await syncEngine.uploadHabitPhoto(photos[0].path, photos[0].mime)
         if (uploaded) photoName = uploaded
-        else photoFailed = true
       }
       const manual = customLocation.trim()
-      const ok = await syncEngine.recordHabit({
-        kind: recordKind,
-        ruleId: ruleId || undefined,
-        title: title.trim() || undefined,
-        expectedAction: recordKind === 'civil' ? '继续保持' : undefined,
-        location: manual || location || undefined,
-        note: note || undefined,
+      const outcome = await syncEngine.recordHabits({
+        childIds: selectedKids,
+        ruleIds: kind === 'reminder' && selectedRules.length > 0 ? selectedRules : undefined,
+        kind,
+        title: kind === 'civil' || selectedRules.length === 0 ? title.trim() || undefined : undefined,
+        expectedAction:
+          kind === 'civil' || selectedRules.length === 0 ? action.trim() || undefined : undefined,
+        location: kind === 'reminder' ? manual || location.trim() || undefined : undefined,
+        note: note.trim() || undefined,
         photoName
       })
-      // 临时写的位置并进共享家庭空间，电脑端和其它设备下次都能直接点
-      if (ok && manual) await syncEngine.addHabitRoom(manual)
-      if (ok) {
-        for (const image of photos) {
-          if (image.path.startsWith('local:')) void deleteLocalImage(image.path)
-        }
-        setPhotos([])
-        setTitle('')
-        setRuleId('')
-        setLocation('')
-        setCustomLocation('')
-        setNote('')
-        setShowRecord(false)
-        setShowCivil(false)
-        setFeedback(photoFailed ? '照片没传上去，这次只记了文字' : null)
-      } else {
-        setFeedback(
-          recordKind === 'civil' ? '这条没记上，稍后再试' : '今天的记录到上限了，或者刚记过同一条'
+      if (outcome.created.length === 0) {
+        setError(
+          outcome.skipped.some((item) => item.reason === 'daily_limit')
+            ? '选的孩子今天已经记满了，明天再记'
+            : '刚记过同一条，过一会儿再试'
         )
+        return
       }
+      if (manual) void syncEngine.addHabitRoom(manual)
+      for (const image of photos) {
+        if (image.path.startsWith('local:')) void deleteLocalImage(image.path)
+      }
+      setPhotos([])
+      setSheetOpen(false)
+      const skipped = outcome.skipped.length
+      const base =
+        kind === 'civil'
+          ? `记下了 ${outcome.created.length} 个文明瞬间 ✨`
+          : `记下 ${outcome.created.length} 条，先给时间收拾`
+      setFeedback(
+        skipped > 0 ? `${base}；${skipped} 个孩子跳过（今天记满或刚记过）` : base
+      )
     } finally {
       setBusy(false)
     }
   }
 
-  const recordForm = (recordKind: 'reminder' | 'civil') => (
-    <div className="card habits-civil-form">
-      {recordKind === 'reminder' && (
-        <div className="habits-rule-chips">
-          {rules.slice(0, 6).map((rule) => (
-            <button
-              key={rule.id}
-              className={`habits-chip ${ruleId === rule.id ? 'active' : ''}`}
-              onClick={() => {
-                setRuleId(ruleId === rule.id ? '' : rule.id)
-                if (!title.trim()) setTitle(rule.title)
-              }}
-            >
-              {rule.icon} {rule.title}
-            </button>
-          ))}
-        </div>
-      )}
-      <input
-        value={title}
-        maxLength={24}
-        placeholder={recordKind === 'civil' ? '做对了什么，如：主动把鞋摆整齐' : '发生了什么，如：水杯放在沙发上'}
-        onChange={(event) => setTitle(event.target.value)}
-      />
-      {recordKind === 'reminder' && (
-        <>
-          <div className="habits-rule-chips">
-            {locationOptions.map((item) => (
-              <button
-                key={item}
-                className={`habits-chip ${location === item ? 'active' : ''}`}
-                onClick={() => {
-                  setLocation(location === item ? '' : item)
-                  setCustomLocation('')
-                }}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-          <input
-            value={customLocation}
-            maxLength={12}
-            placeholder="也可以自己写位置，如「奶奶家」"
-            onChange={(event) => {
-              setCustomLocation(event.target.value)
-              if (event.target.value.trim()) setLocation('')
-            }}
-          />
-        </>
-      )}
-      <input
-        value={note}
-        maxLength={60}
-        placeholder="备注（可选）"
-        onChange={(event) => setNote(event.target.value)}
-      />
-      {recordKind === 'reminder' && <PhotoPicker value={photos} onChange={setPhotos} max={1} />}
-      <div className="habits-actions">
-        <button className="btn btn-primary" disabled={busy} onClick={() => void submit(recordKind)}>
-          {busy ? '处理中…' : recordKind === 'civil' ? '记下这个瞬间' : '记下，给他时间收拾'}
-        </button>
-        <button className="btn btn-soft" disabled={busy} onClick={resetForm}>
-          取消
-        </button>
-      </div>
-    </div>
-  )
+  const revokeOne = async (observation: HabitObservation) => {
+    const okay = await confirm({
+      title: '撤销这条记录？',
+      message: '记错了可以撤销。撤销后不扣章，也不计入周报。',
+      confirmText: '撤销',
+      tone: 'danger'
+    })
+    if (okay) await syncEngine.revokeHabit(observation.id)
+  }
 
-  return (
-    <div className="habits-screen">
-      <section className="card habits-screen-head">
-        <div>
-          <p className="habits-screen-kicker">习惯提醒</p>
-          <h2>{pending.length > 0 ? `${pending.length} 件需要收拾` : '现在很干净，继续保持'}</h2>
-          <p className="habits-screen-sub">今天文明瞬间 {civilToday} 次 · 家长会看到你的处理</p>
+  const revokeBatch = async (batchId: string) => {
+    const okay = await confirm({
+      title: '整批撤销？',
+      message: '同一批给孩子记下的几条会一起撤销，不扣章、不计入周报。',
+      confirmText: '整批撤销',
+      tone: 'danger'
+    })
+    if (okay) await syncEngine.revokeHabitBatch(batchId)
+  }
+
+  const excuseOne = async (observation: HabitObservation) => {
+    await syncEngine.excuseHabit(observation.id)
+  }
+
+  const toggleRuleEnabled = async (rule: HabitRule) => {
+    if (rule.enabled) {
+      const okay = await confirm({
+        title: `停用「${rule.title}」？`,
+        message: '停用后记录时不再出现这条公约，历史记录不受影响。',
+        confirmText: '停用',
+        tone: 'warn'
+      })
+      if (!okay) return
+    }
+    await syncEngine.toggleHabitRule(rule.id, !rule.enabled)
+  }
+
+  const renderRow = (observation: HabitObservation) => {
+    const isMine = observation.childId === activeChildId
+    const showPhoto = settings.showPhotoToChild !== false && observation.photoName
+    const kidCanAct = isMine && observation.status === 'pending_repair'
+    return (
+      <li key={observation.id} className={`habits-item state-${observation.status}`}>
+        <div className="habits-item-head">
+          <strong>
+            {observation.kind === 'civil' ? '✨ ' : ''}
+            {observation.title}
+          </strong>
+          <span className={`habits-state state-${observation.status}`}>
+            {STATUS_LABEL[observation.status]}
+          </span>
         </div>
-        {!showRecord && !showCivil && (
+        <p className="habits-item-sub">
+          {formatTime(observation.at)}
+          {observation.kind === 'reminder' && deadlineText(observation)
+            ? ` · ${deadlineText(observation)}`
+            : ''}
+        </p>
+        {observation.kind === 'reminder' && observation.expectedAction && (
+          <p className="habits-item-do">要做：{observation.expectedAction}</p>
+        )}
+        {(observation.location || observation.note) && (
+          <p className="habits-item-note">
+            {[observation.location, observation.note].filter(Boolean).join(' · ')}
+          </p>
+        )}
+        {showPhoto && <HabitThumb name={observation.photoName!} />}
+
+        {kidCanAct && (
           <div className="habits-actions">
-            <button className="btn btn-primary" onClick={() => setShowRecord(true)}>
-              + 记一条
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void syncEngine.repairHabit(observation.id)}
+            >
+              我修好了
             </button>
-            <button className="btn btn-soft" onClick={() => setShowCivil(true)}>
-              ✨ 文明瞬间
+            <button
+              type="button"
+              className="btn btn-soft"
+              onClick={() => void syncEngine.requestHabitHelp(observation.id)}
+            >
+              弄不了
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => void syncEngine.disputeHabit(observation.id)}
+            >
+              不是我的
             </button>
           </div>
         )}
+
+        {(observation.status === 'pending_repair' ||
+          observation.status === 'pending_help' ||
+          observation.status === 'expired_deducted') && (
+          <div className="habits-parent-actions">
+            <button type="button" onClick={() => void excuseOne(observation)}>
+              这次不算
+            </button>
+            {observation.batchId && observation.status === 'pending_repair' && (
+              <button type="button" onClick={() => void revokeBatch(observation.batchId!)}>
+                整批撤销
+              </button>
+            )}
+            {canRevoke(observation) && (
+              <button type="button" onClick={() => void revokeOne(observation)}>
+                记错了
+              </button>
+            )}
+          </div>
+        )}
+
+        {!isMine && observation.status === 'pending_repair' && (
+          <p className="habits-item-hint">切换到 {childName(children, observation.childId)} 后，可以让孩子自己点“我修好了”</p>
+        )}
+        {isMine &&
+          (observation.status === 'pending_confirm' || observation.status === 'disputed') && (
+            <p className="habits-item-hint">
+              {observation.status === 'pending_confirm' ? '等家长确认照片或现场' : '等家长裁定'}，在电脑端处理
+            </p>
+          )}
+      </li>
+    )
+  }
+
+  if (!parts || !habits || children.length === 0) {
+    return (
+      <div className="screen">
+        <EmptyState emoji="🧹" title="正在准备习惯提醒" hint="等电脑同步完成后就能看到孩子和家庭公约" />
+      </div>
+    )
+  }
+
+  const childNameOf = (id: string) => childName(children, id)
+
+  return (
+    <div className="screen habits-screen">
+      <header className="screen-head">
+        <div>
+          <p className="screen-kicker">习惯提醒</p>
+          <h1 className="screen-title">收拾一下</h1>
+        </div>
+        <ConnectionBadge
+          channel={state.channel}
+          channelLabel={state.channelLabel}
+          syncing={state.syncing}
+          pending={state.pending}
+          desktopOnline={state.desktopOnline}
+        />
+      </header>
+
+      <ChildSwitch
+        children={children}
+        activeId={activeChildId}
+        onChange={(id) => void syncEngine.setActiveChild(id)}
+      />
+
+      <section className="habits-hero card">
+        <div className="habits-hero-main">
+          <span className="habits-hero-icon" aria-hidden="true">
+            🧹
+          </span>
+          <div className="habits-hero-text">
+            <p className="habits-hero-kicker">{settings.enabled ? '家庭公约进行中' : '已暂停记录'}</p>
+            <h2>
+              今天记了 <em>{family.reminders}</em> 条，文明瞬间 <em>{family.civil}</em> 次
+            </h2>
+            <p className="habits-hero-tip">
+              {family.pending > 0
+                ? `还有 ${family.pending} 件在等收拾，超时才结算；同一规则 7 天内第 ${HABIT_LIMITS.singleRuleDeductCap} 次超时才扣章。`
+                : '没有待收拾的事，做到了就记一个文明瞬间。'}
+            </p>
+          </div>
+        </div>
+        <div className="habits-hero-actions">
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => openComposer('reminder')}
+            disabled={!settings.enabled}
+          >
+            + 记一条
+          </button>
+          <button
+            type="button"
+            className="btn btn-soft"
+            onClick={() => openComposer('civil')}
+            disabled={!settings.enabled}
+          >
+            ✨ 文明瞬间
+          </button>
+        </div>
+        {feedback && <p className="habits-feedback">{feedback}</p>}
       </section>
 
-      {showRecord && <section className="habits-block">{recordForm('reminder')}</section>}
-      {showCivil && <section className="habits-block">{recordForm('civil')}</section>}
-      {feedback && <p className="habits-feedback">{feedback}</p>}
+      <div className="segmented habits-tabs" role="tablist" aria-label="习惯提醒分区">
+        {SUB_TABS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            aria-selected={sub === item.key}
+            className={sub === item.key ? 'active' : ''}
+            onClick={() => setSub(item.key)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
 
-      {pending.length > 0 && (
-        <section className="habits-block">
-          <h3 className="habits-block-title">需要我收拾一下</h3>
-          <ul className="habits-list">
-            {pending.map((item) => (
-              <li key={item.id} className="card habits-item">
-                <div className="habits-item-head">
-                  <strong>{item.title}</strong>
-                  <span className="habits-deadline">{leftText(item.repairDeadline)}</span>
-                </div>
-                <p className="habits-item-where">📍 {item.location || '家里'}</p>
-                <p className="habits-item-do">要做的是：{item.expectedAction}</p>
-                {item.note && <p className="habits-item-note">家长备注：{item.note}</p>}
-                {item.photoName && (
-                  <>
-                    <HabitPhoto name={item.photoName} />
-                    {!settings.showPhotoToChild && (
-                      <p className="habits-item-photo-tip">家长关掉了照片展示，照着说明收拾就好</p>
-                    )}
-                  </>
-                )}
-                <div className="habits-actions">
-                  <button className="btn btn-primary" onClick={() => void syncEngine.repairHabit(item.id)}>
-                    我修好了
-                  </button>
-                  <button className="btn btn-soft" onClick={() => void syncEngine.requestHabitHelp(item.id)}>
-                    这个我弄不了
-                  </button>
-                  <button className="btn btn-soft" onClick={() => void syncEngine.disputeHabit(item.id)}>
-                    我觉得不是我的
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {todayRows.length > 0 && (
-        <section className="habits-block">
-          <h3 className="habits-block-title">最近记录</h3>
-          <ul className="habits-list">
-            {todayRows.map((item) => (
-              <li key={item.id} className="card habits-history">
-                <div className="habits-history-main">
-                  <span className="habits-history-title">
-                    {item.kind === 'civil' ? '✨ ' : ''}
-                    {item.title}
+      {sub === 'today' && (
+        <div className="habits-children">
+          {children.map((child) => {
+            const rows = todayOf(child.id)
+            const used = habitDailyUsed(source, child.id, today)
+            const civilToday = rows.filter((item) => item.kind === 'civil').length
+            const full = used >= settings.dailyLimit
+            return (
+              <section
+                key={child.id}
+                className={`habits-child card ${child.id === activeChildId ? 'active' : ''}`}
+              >
+                <header className="habits-child-head">
+                  <span className={`habits-child-avatar tone-${child.color}`} aria-hidden="true">
+                    {child.avatar || child.name.slice(0, 1)}
                   </span>
-                  <span className={`habits-state state-${item.status}`}>{STATUS_LABEL[item.status] ?? ''}</span>
-                </div>
-                <p className="habits-history-sub">
-                  {item.location ? `${item.location} · ` : ''}
-                  {new Date(item.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
+                  <div className="habits-child-title">
+                    <strong>{child.name}</strong>
+                  </div>
+                  <div className="habits-child-quick">
+                    <button
+                      type="button"
+                      className="habits-mini-btn"
+                      onClick={() => openComposer('reminder', child.id)}
+                      disabled={!settings.enabled || full}
+                    >
+                      {full ? '记满了' : '+ 提醒'}
+                    </button>
+                    <button
+                      type="button"
+                      className="habits-mini-btn civil"
+                      onClick={() => openComposer('civil', child.id)}
+                      disabled={!settings.enabled}
+                    >
+                      ✨ 文明
+                    </button>
+                  </div>
+                </header>
+                <p className="habits-child-meta">
+                  今日提醒 {used}/{settings.dailyLimit} · 文明 {civilToday} 次 · 累计{' '}
+                  {civilCount(source, child.id)} 次
                 </p>
-                {item.photoName && <HabitPhoto name={item.photoName} />}
-              </li>
-            ))}
-          </ul>
+                <div className="habits-meter" aria-hidden="true">
+                  <span
+                    style={{
+                      width: `${Math.min(100, (used / Math.max(1, settings.dailyLimit)) * 100)}%`
+                    }}
+                  />
+                </div>
+                {rows.length === 0 ? (
+                  <p className="habits-empty-line">今天还没有记录，挺好。</p>
+                ) : (
+                  <ul className="habits-list">{rows.map((row) => renderRow(row))}</ul>
+                )}
+              </section>
+            )
+          })}
+        </div>
+      )}
+
+      {sub === 'rules' && (
+        <section className="habits-block">
+          <p className="habits-tab-hint">
+            公约的具体要求由电脑端家长中心维护；这里可以看每条要求，也能临时停用。
+          </p>
+          {rules.length === 0 ? (
+            <EmptyState emoji="📜" title="还没有家庭公约" hint="在电脑端家长中心添加，手机会自动同步" />
+          ) : (
+            <ul className="habits-rules">
+              {rules.map((rule) => (
+                <li key={rule.id} className={`habits-rule card ${rule.enabled ? '' : 'off'}`}>
+                  <span className="habits-rule-icon" aria-hidden="true">
+                    {rule.icon}
+                  </span>
+                  <div className="habits-rule-text">
+                    <strong>{rule.title}</strong>
+                    <small>
+                      {rule.expectedAction} · {WEIGHT_LABEL[rule.weight]} · 扣 {rule.deductMedals} 枚 ·{' '}
+                      {rule.repairWindowHours}h 内修好
+                    </small>
+                    <small>
+                      {rule.childId ? `${childNameOf(rule.childId)} 专属` : '全家共用'} · 7 天内第{' '}
+                      {rule.repeatThreshold} 次超时才扣章
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={rule.enabled}
+                    aria-label={`${rule.enabled ? '停用' : '启用'}${rule.title}`}
+                    className={`habits-switch ${rule.enabled ? 'on' : ''}`}
+                    onClick={() => void toggleRuleEnabled(rule)}
+                  >
+                    <span />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
+
+      {sub === 'weekly' && (
+        <div className="habits-week-grid">
+          {weekRows.map(({ child, report }) => {
+            const expired = report.expiredDeducted + report.expiredNoDeduct
+            return (
+              <section key={child.id} className="habits-week card">
+                <header className="habits-week-head">
+                  <span className={`habits-child-avatar tone-${child.color}`} aria-hidden="true">
+                    {child.avatar || child.name.slice(0, 1)}
+                  </span>
+                  <div>
+                    <strong>{child.name}</strong>
+                    <small>近 7 天</small>
+                  </div>
+                  <span className="habits-week-rate">修复率 {Math.round(report.repairRate * 100)}%</span>
+                </header>
+                <div className="habits-week-stats">
+                  <div>
+                    <em>{report.total}</em>
+                    <span>提醒</span>
+                  </div>
+                  <div>
+                    <em>{report.repaired}</em>
+                    <span>按时收拾</span>
+                  </div>
+                  <div>
+                    <em>{expired}</em>
+                    <span>超时</span>
+                  </div>
+                  <div>
+                    <em>{report.deducted}</em>
+                    <span>扣章</span>
+                  </div>
+                  <div>
+                    <em>{report.civil}</em>
+                    <span>文明</span>
+                  </div>
+                </div>
+                <p className="habits-week-note">
+                  {report.topScenes[0]
+                    ? `最常出现：${report.topScenes[0].title} ${report.topScenes[0].count} 次`
+                    : '这周没有需要特别留意的事'}
+                  {report.needsHelp > 0 ? ` · 找家长帮忙 ${report.needsHelp} 次` : ''}
+                </p>
+                {(report.ruleCapped || report.totalCapped) && (
+                  <p className="habits-week-guard">本周已触发保护，不再继续扣章</p>
+                )}
+              </section>
+            )
+          })}
+        </div>
+      )}
+
+      <Sheet
+        open={sheetOpen}
+        title={kind === 'civil' ? '记录文明瞬间' : '记一条需要收拾的'}
+        onClose={closeComposer}
+        className="habits-sheet"
+      >
+        <div className="segmented">
+          <button
+            type="button"
+            className={kind === 'reminder' ? 'active' : ''}
+            onClick={() => {
+              setKind('reminder')
+              setError(null)
+            }}
+          >
+            要收拾
+          </button>
+          <button
+            type="button"
+            className={kind === 'civil' ? 'active' : ''}
+            onClick={() => {
+              setKind('civil')
+              setSelectedRules([])
+              setError(null)
+            }}
+          >
+            ✨ 文明
+          </button>
+        </div>
+
+        <div className="field">
+          <span>记给谁（可多选）</span>
+          <div className="habits-pick-row">
+            {children.map((child) => {
+              const used = habitDailyUsed(source, child.id, today)
+              const full = kind === 'reminder' && used >= settings.dailyLimit
+              const on = selectedKids.includes(child.id)
+              return (
+                <button
+                  key={child.id}
+                  type="button"
+                  className={`habits-pick-kid ${on ? 'active' : ''} ${full ? 'full' : ''}`}
+                  onClick={() => toggleKid(child.id)}
+                  aria-pressed={on}
+                >
+                  <span className={`habits-pick-avatar tone-${child.color}`} aria-hidden="true">
+                    {child.avatar || child.name.slice(0, 1)}
+                  </span>
+                  <span className="habits-pick-name">{child.name}</span>
+                  <span className="habits-pick-meta">
+                    {kind === 'reminder'
+                      ? full
+                        ? '今天记满了'
+                        : `${used}/${settings.dailyLimit}`
+                      : '文明'}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {kind === 'reminder' ? (
+          <>
+            <div className="field">
+              <span>是哪条公约（可多选）</span>
+              {rulesForKids.length === 0 ? (
+                <p className="habits-form-hint">还没有适用的公约，直接在下面写一句也行。</p>
+              ) : (
+                <div className="habits-pick-rules">
+                  {rulesForKids.map((rule) => {
+                    const on = selectedRules.includes(rule.id)
+                    return (
+                      <button
+                        key={rule.id}
+                        type="button"
+                        className={`habits-pick-rule ${on ? 'active' : ''}`}
+                        onClick={() => toggleRule(rule.id)}
+                        aria-pressed={on}
+                      >
+                        <span aria-hidden="true">{rule.icon}</span>
+                        <span className="habits-pick-rule-text">
+                          <strong>{rule.title}</strong>
+                          <small>
+                            {rule.expectedAction} · {rule.repairWindowHours}h 内修好
+                          </small>
+                        </span>
+                        <span className="habits-pick-check" aria-hidden="true">
+                          {on ? '✓' : ''}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+            {rules.some((rule) => rule.enabled && rule.childId) && (
+              <p className="habits-form-hint">
+                专属公约只在选中对应孩子时出现；多选孩子时只列全家共用的。
+              </p>
+            )}
+
+            {selectedRules.length === 0 && (
+              <>
+                <label className="field">
+                  <span>发生了什么</span>
+                  <input
+                    type="text"
+                    value={title}
+                    maxLength={30}
+                    placeholder="例如：书包和外套丢在沙发上"
+                    onChange={(event) => setTitle(event.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span>应该怎么做（可选）</span>
+                  <input
+                    type="text"
+                    value={action}
+                    maxLength={40}
+                    placeholder="例如：挂回玄关的钩子上"
+                    onChange={(event) => setAction(event.target.value)}
+                  />
+                </label>
+              </>
+            )}
+
+            <div className="field">
+              <span>在哪儿</span>
+              <div className="chip-row">
+                {rooms.map((room) => (
+                  <button
+                    key={room}
+                    type="button"
+                    className={`chip ${location === room ? 'active' : ''}`}
+                    onClick={() => setLocation(location === room ? '' : room)}
+                  >
+                    {room}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                value={customLocation}
+                maxLength={20}
+                placeholder="其它地方，例如：奶奶家"
+                onChange={(event) => setCustomLocation(event.target.value)}
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <label className="field">
+              <span>做对了什么</span>
+              <input
+                type="text"
+                value={title}
+                maxLength={30}
+                placeholder="例如：主动把碗端进厨房"
+                onChange={(event) => setTitle(event.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>想夸他一句（可选）</span>
+              <input
+                type="text"
+                value={action}
+                maxLength={40}
+                placeholder="例如：手稳，还顺手擦了桌子"
+                onChange={(event) => setAction(event.target.value)}
+              />
+            </label>
+          </>
+        )}
+
+        <label className="field">
+          <span>备注（可选）</span>
+          <input
+            type="text"
+            value={note}
+            maxLength={60}
+            placeholder="补充一句，方便晚上复盘"
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </label>
+
+        {kind === 'reminder' && (
+          <div className="field">
+            <span>定位照（可选）</span>
+            <PhotoPicker value={photos} onChange={setPhotos} max={1} />
+            <p className="habits-form-hint">多人一起记时共用一张照片，拍现场更容易找到问题。</p>
+          </div>
+        )}
+
+        {error && <p className="field-error">{error}</p>}
+
+        <div className="habits-sheet-actions">
+          <button type="button" className="btn btn-ghost" onClick={closeComposer} disabled={busy}>
+            取消
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={busy}>
+            {busy
+              ? '提交中…'
+              : selectedKids.length > 1
+                ? `记给 ${selectedKids.length} 个孩子`
+                : kind === 'civil'
+                  ? '记下文明瞬间'
+                  : '记下了'}
+          </button>
+        </div>
+      </Sheet>
     </div>
   )
+}
+
+function childName(children: Array<{ id: string; name: string }>, id: string): string {
+  return children.find((child) => child.id === id)?.name ?? '孩子'
 }

@@ -119,7 +119,13 @@ import { reviewKnowledgeCard } from './lib/studySchedule'
 import { filterFreshInsights } from './lib/insightPolicy'
 import { applyStudyHomeworkOp, applyStudyKnowledgeReviewOp } from '@shared/sync/applyStudyOp'
 import { applyRedemptionOp } from '@shared/sync/applyRedemptionOp'
-import { applyHabitCreateOp, applyHabitRoomOp, applyHabitSignalOp } from '@shared/sync/applyHabitOp'
+import {
+  applyHabitCreateOp,
+  applyHabitRevokeBatchOp,
+  applyHabitRoomOp,
+  applyHabitRuleToggleOp,
+  applyHabitSignalOp
+} from '@shared/sync/applyHabitOp'
 import {
   autoExcuseStaleDisputes,
   civilCount,
@@ -355,11 +361,19 @@ function applyIncomingOp(
   if (op.kind === 'habit.room') {
     return applyHabitRoomOp(data, op.payload as { name?: string })
   }
+  if (op.kind === 'habit.rule.toggle') {
+    return applyHabitRuleToggleOp(data, op.payload as { id?: string; enabled?: boolean })
+  }
+  if (op.kind === 'habit.revoke') {
+    const payload = op.payload as { id?: string; batchId?: string; at?: string }
+    if (payload?.batchId) return applyHabitRevokeBatchOp(data, payload)
+    return applyHabitSignalOp(data, op.kind, payload)
+  }
   if (
     op.kind === 'habit.repair' ||
     op.kind === 'habit.help' ||
     op.kind === 'habit.dispute' ||
-    op.kind === 'habit.revoke'
+    op.kind === 'habit.excuse'
   ) {
     return applyHabitSignalOp(data, op.kind, op.payload as { id?: string; at?: string })
   }

@@ -1,6 +1,6 @@
 import type { Checkin, HabitObservation, LedgerEntry, MobileOp } from '../types'
 import type { StudyHomework, StudyRating } from '../study'
-import { HABIT_DEFAULT_SETTINGS, addHabitRoom, childRepairPatch, isClosedHabitStatus } from '../habits'
+import { HABIT_DEFAULT_SETTINGS, HABIT_LIMITS, addHabitRoom, childRepairPatch, isClosedHabitStatus } from '../habits'
 import { reviewKnowledgeCard } from '../study-logic'
 import { nowISO, todayKey } from '../date'
 import { applyRedemptionOp } from './applyRedemptionOp'
@@ -143,11 +143,55 @@ function replayOp(parts: SyncParts, op: MobileOp): SyncParts {
       habits: { ...parts.habits, observations: [record, ...parts.habits.observations] }
     }
   }
+  if (op.kind === 'habit.revoke') {
+    const payload = op.payload as { id?: string; batchId?: string; at?: string }
+    const at = payload?.at ?? new Date().toISOString()
+    const revocable = (item: HabitObservation): boolean => {
+      if (isClosedHabitStatus(item.status) || item.status === 'repaired') return false
+      if (item.status === 'expired_deducted') return true
+      return new Date(at).getTime() - new Date(item.at).getTime() <= HABIT_LIMITS.cooloffMinutes * 60000
+    }
+    // 整批撤销：一次多选创建的 N 条一起回滚，本地先按批次整体置为已撤销
+    if (payload?.batchId) {
+      const targets = parts.habits.observations.filter(
+        (item) => item.batchId === payload.batchId && revocable(item)
+      )
+      if (targets.length === 0) return parts
+      const ids = new Set(targets.map((item) => item.id))
+      return {
+        ...parts,
+        habits: {
+          ...parts.habits,
+          observations: parts.habits.observations.map((item) =>
+            ids.has(item.id) ? { ...item, status: 'revoked', updatedAt: at } : item
+          )
+        }
+      }
+    }
+  }
+  if (op.kind === 'habit.rule.toggle') {
+    const payload = op.payload as { id?: string; enabled?: boolean }
+    const id = payload?.id
+    if (!id) return parts
+    const enabled = payload.enabled !== false
+    const rules = parts.habits.rules
+    if (!rules.some((item) => item.id === id && item.enabled !== enabled)) return parts
+    return {
+      ...parts,
+      habits: {
+        ...parts.habits,
+        rules: rules.map((item) =>
+          item.id === id ? { ...item, enabled, updatedAt: new Date().toISOString() } : item
+        )
+      }
+    }
+  }
   if (
     op.kind === 'habit.repair' ||
     op.kind === 'habit.help' ||
     op.kind === 'habit.dispute' ||
-    op.kind === 'habit.revoke'
+    op.kind === 'habit.revoke' ||
+    op.kind === 'habit.excuse'
   ) {
     const payload = op.payload as { id?: string; at?: string; autoApprove?: boolean }
     const id = payload?.id
@@ -165,6 +209,11 @@ function replayOp(parts: SyncParts, op: MobileOp): SyncParts {
         existing.status === 'pending_repair'
           ? { ...existing, status: 'disputed', updatedAt: at }
           : null
+    } else if (op.kind === 'habit.excuse') {
+      patched =
+        existing.status === 'revoked' || existing.status === 'excused' || existing.status === 'logged'
+          ? null
+          : { ...existing, status: 'excused', updatedAt: at }
     } else {
       patched =
         !isClosedHabitStatus(existing.status) && existing.status !== 'repaired'

@@ -20,7 +20,9 @@ export const MOBILE_OP_KINDS = [
   'habit.repair',
   'habit.help',
   'habit.dispute',
-  'habit.revoke'
+  'habit.revoke',
+  'habit.excuse',
+  'habit.rule.toggle'
 ] as const
 
 export type MobileOpKind = (typeof MOBILE_OP_KINDS)[number]

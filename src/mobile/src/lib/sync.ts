@@ -1,9 +1,9 @@
-import type { Checkin, HabitWeight, LedgerDirection, LedgerEntry, Redemption, WorkImage } from '@shared/types'
+import type { Checkin, HabitObservation, HabitWeight, LedgerDirection, LedgerEntry, Redemption, WorkImage } from '@shared/types'
 import type { StudyHomework, StudyRating } from '@shared/study'
 import type { SyncManifest, SyncOp, SyncPartName, SyncParts } from '@shared/sync/types'
 import { SYNC_PART_NAMES } from '@shared/sync/types'
 import { applyParts, emptyParts } from '@shared/sync/merge'
-import { HABIT_DEFAULT_SETTINGS, HABIT_LIMITS, buildHabitObservation } from '@shared/habits'
+import { HABIT_DEFAULT_SETTINGS, HABIT_LIMITS, buildHabitObservation, habitDailyUsed } from '@shared/habits'
 import { redemptionBlockReason } from '@shared/sync/applyRedemptionOp'
 import {
   createCloudTransport,
@@ -49,6 +49,12 @@ export interface MobileState {
   lastSyncAt: string | null
   error: string | null
   desktopOnline: boolean
+}
+
+/** 一次提交的结果：被日限额或 30 分钟合并拦下的孩子单独返回，手机端据此提示 */
+export interface HabitRecordOutcome {
+  created: HabitObservation[]
+  skipped: Array<{ childId: string; reason: 'daily_limit' | 'duplicate' }>
 }
 
 interface Resolved {
@@ -694,7 +700,13 @@ export class SyncEngine {
   /* -------------------------------- 本地写操作 ------------------------------ */
 
   private async enqueue(op: SyncOp): Promise<void> {
-    this.queue.push(op)
+    await this.enqueueAll([op])
+  }
+
+  /** 一次提交多条操作：只重放一次缓存，避免多选孩子 / 多公约时反复重算分区 */
+  private async enqueueAll(ops: SyncOp[]): Promise<void> {
+    if (ops.length === 0) return
+    this.queue.push(...ops)
     await saveQueue(this.queue)
     const parts = applyParts(this.cache.parts ?? emptyParts(), {}, this.queue)
     this.cache.parts = parts
@@ -927,11 +939,14 @@ export class SyncEngine {
   }
 
   /**
-   * 孩子端记录一条不文明行为或文明瞬间；结算由电脑端做，这里只入队。
+   * 手机 / 平板记录一条不文明行为或文明瞬间；结算由电脑端做，这里只入队。
+   * 支持一次选多个孩子、多条约公约：每个"孩子 × 公约"都是一条独立记录，
+   * 多孩子时共享同一个 batchId，方便之后整批撤销。
    * 照片是可选项：手机先压缩上传，上传失败或离线时退化为"只记文字+位置"。
    */
-  async recordHabit(input: {
-    ruleId?: string
+  async recordHabits(input: {
+    childIds?: string[]
+    ruleIds?: string[]
     kind?: 'reminder' | 'civil'
     title?: string
     expectedAction?: string
@@ -939,49 +954,82 @@ export class SyncEngine {
     location?: string
     note?: string
     photoName?: string
-  }): Promise<boolean> {
+  }): Promise<HabitRecordOutcome> {
     const parts = this.cache.parts
-    const childId = this.state.activeChildId
-    if (!parts || !childId) return false
+    const fallback = this.state.activeChildId
+    const childIds = [
+      ...new Set((input.childIds?.length ? input.childIds : fallback ? [fallback] : []).filter(Boolean))
+    ]
+    const outcome: HabitRecordOutcome = { created: [], skipped: [] }
+    if (!parts || childIds.length === 0) return outcome
     const settings = { ...HABIT_DEFAULT_SETTINGS, ...(parts.habits.settings ?? {}) }
-    if (!settings.enabled) return false
+    if (!settings.enabled) return outcome
     const kind = input.kind === 'civil' ? 'civil' : 'reminder'
     const today = todayKey()
-    if (kind === 'reminder') {
-      const used = parts.habits.observations.filter(
-        (item) =>
-          item.childId === childId && item.kind === 'reminder' && item.date === today && item.status !== 'revoked'
-      ).length
-      if (used >= settings.dailyLimit) return false
-    }
-    const rule = input.ruleId ? parts.habits.rules.find((item) => item.id === input.ruleId) : undefined
     const at = nowISO()
     // 30 分钟合并：同孩子同规则不重复记
     const mergeSince = new Date(Date.now() - HABIT_LIMITS.mergeMinutes * 60000).toISOString()
-    const duplicated = parts.habits.observations.some(
-      (item) =>
-        item.childId === childId &&
-        item.kind === kind &&
-        (rule ? item.ruleId === rule.id : item.title === (input.title ?? '')) &&
-        item.at >= mergeSince &&
-        item.status !== 'revoked'
-    )
-    if (duplicated) return false
-    const observation = buildHabitObservation({
-      childId,
-      rule,
-      kind,
-      title: input.title,
-      expectedAction: input.expectedAction,
-      weight: input.weight,
-      location: input.location,
-      note: input.note,
-      photoName: input.photoName,
-      at,
-      source: isTabletFormFactor() ? 'tablet' : 'mobile'
-    })
-    await this.enqueue({ id: uid('op'), kind: 'habit.create', payload: observation })
-    return true
+    const ruleIds = input.ruleIds?.length ? [...new Set(input.ruleIds)] : ['']
+    const limit = kind === 'civil' ? settings.civilDailyLimit : settings.dailyLimit
+    const known = new Set(parts.meta.children.map((child) => child.id))
+    const customTitle = input.title?.trim() || (kind === 'civil' ? '不文明行为' : '')
+    const ops: SyncOp[] = []
+    let photoUsed = false
+
+    for (const ruleId of ruleIds) {
+      const rule = ruleId
+        ? parts.habits.rules.find((item) => item.id === ruleId && item.enabled)
+        : undefined
+      if (ruleId && !rule) continue
+      // 专属公约只对该孩子生效，别把哥哥的规则记到弟弟头上
+      if (rule?.childId && !childIds.includes(rule.childId)) continue
+      const batchId = childIds.length > 1 ? uid('habatch') : undefined
+      for (const childId of childIds) {
+        if (!known.has(childId)) continue
+        const rows = [...parts.habits.observations, ...outcome.created]
+        const used = habitDailyUsed({ habitObservations: rows }, childId, today, kind)
+        if (used >= limit) {
+          outcome.skipped.push({ childId, reason: 'daily_limit' })
+          continue
+        }
+        const duplicated = rows.some(
+          (item) =>
+            item.childId === childId &&
+            item.kind === kind &&
+            (rule ? item.ruleId === rule.id : item.title === customTitle) &&
+            item.at >= mergeSince &&
+            item.status !== 'revoked'
+        )
+        if (duplicated) {
+          outcome.skipped.push({ childId, reason: 'duplicate' })
+          continue
+        }
+        const observation = buildHabitObservation({
+          childId,
+          rule,
+          kind,
+          title: rule ? undefined : customTitle || undefined,
+          expectedAction: rule
+            ? undefined
+            : kind === 'civil'
+              ? input.expectedAction || '继续保持'
+              : input.expectedAction,
+          weight: input.weight,
+          location: kind === 'reminder' ? input.location : undefined,
+          note: input.note,
+          photoName: !photoUsed && kind === 'reminder' ? input.photoName : undefined,
+          at,
+          batchId,
+          source: isTabletFormFactor() ? 'tablet' : 'mobile'
+        })
+        if (observation.photoName) photoUsed = true
+        outcome.created.push(observation)
+        ops.push({ id: uid('op'), kind: 'habit.create', payload: observation })
+      }
+    }
+
+    await this.enqueueAll(ops)
+    return outcome
   }
 
   /** 手机端临时写的位置并进共享「家庭空间」，电脑端与其它设备随后都能看到 */
@@ -1008,6 +1056,36 @@ export class SyncEngine {
 
   async disputeHabit(id: string): Promise<boolean> {
     await this.enqueue({ id: uid('op'), kind: 'habit.dispute', payload: { id, at: nowISO() } })
+    return true
+  }
+
+  /** 家长端：记错了，撤销这一条（30 分钟内，超时已扣章的随时可撤） */
+  async revokeHabit(id: string): Promise<boolean> {
+    await this.enqueue({ id: uid('op'), kind: 'habit.revoke', payload: { id, at: nowISO() } })
+    return true
+  }
+
+  /** 家长端：一次多选录错了，整批一起撤 */
+  async revokeHabitBatch(batchId: string): Promise<boolean> {
+    if (!batchId) return false
+    await this.enqueue({ id: uid('op'), kind: 'habit.revoke', payload: { batchId, at: nowISO() } })
+    return true
+  }
+
+  /** 家长端：这次不算，记录保留但不扣章、不计入超时 */
+  async excuseHabit(id: string): Promise<boolean> {
+    await this.enqueue({ id: uid('op'), kind: 'habit.excuse', payload: { id, at: nowISO() } })
+    return true
+  }
+
+  /** 公约启停：只改启用状态，历史记录不受影响 */
+  async toggleHabitRule(id: string, enabled: boolean): Promise<boolean> {
+    if (!id) return false
+    await this.enqueue({
+      id: uid('op'),
+      kind: 'habit.rule.toggle',
+      payload: { id, enabled, at: nowISO() }
+    })
     return true
   }
 

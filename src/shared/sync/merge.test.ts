@@ -4,6 +4,7 @@ import type { StudyHomework } from '../study'
 import { applyParts, emptyParts } from './merge'
 import type { SyncParts } from './types'
 import { nowISO, todayKey } from '../date'
+import { buildHabitObservation } from '../habits'
 
 function baseParts(): SyncParts {
   const parts = emptyParts()
@@ -131,6 +132,47 @@ function homeworkRecord(id: string, updatedAt: string): StudyHomework {
     updatedAt
   }
 }
+
+describe('习惯提醒同步', () => {
+  const habit = (id: string, batchId?: string) =>
+    buildHabitObservation({
+      id,
+      childId: 'c1',
+      title: '袜子乱丢',
+      expectedAction: '放进脏衣篮',
+      weight: 1,
+      at: nowISO(),
+      batchId
+    })
+
+  it('重放整批撤销：同批次多孩子记录一起变已撤销', () => {
+    const current = baseParts()
+    current.habits.observations = [habit('h1', 'b1'), habit('h2', 'b1'), habit('h3')]
+    const pending: MobileOp[] = [
+      { id: 'op1', kind: 'habit.revoke', payload: { batchId: 'b1', at: nowISO() } }
+    ]
+    const merged = applyParts(current, {}, pending)
+    expect(merged.habits.observations.map((item) => item.status)).toEqual([
+      'revoked',
+      'revoked',
+      'pending_repair'
+    ])
+  })
+
+  it('重放免除：只改这一条，重复推送保持幂等', () => {
+    const current = baseParts()
+    current.habits.observations = [habit('h1'), habit('h2')]
+    const pending: MobileOp[] = [
+      { id: 'op1', kind: 'habit.excuse', payload: { id: 'h1', at: nowISO() } },
+      { id: 'op2', kind: 'habit.excuse', payload: { id: 'h1', at: nowISO() } }
+    ]
+    const merged = applyParts(current, {}, pending)
+    expect(merged.habits.observations.map((item) => item.status)).toEqual([
+      'excused',
+      'pending_repair'
+    ])
+  })
+})
 
 describe('勋章兑换同步', () => {
   it('重放兑换：本地立即出现记录并按奖励库价格扣减库存', () => {
