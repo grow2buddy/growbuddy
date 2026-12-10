@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { getSpecies, stageIndexOf } from '../../lib/pets/catalog'
 import { petModelUrl } from '../../lib/pets/modelUrl'
+import { reportResourceFailure } from '../../lib/monitor/resourceFailure'
 
 interface PetViewerProps {
   speciesId: string
@@ -258,7 +259,13 @@ export default function PetViewer({ speciesId, exp, className }: PetViewerProps)
         undefined,
         (err) => {
           if (disposed) return
+          const reason = err instanceof Error ? err.message : String(err)
           console.error('[PetViewer] 模型加载失败', speciesId, err)
+          reportResourceFailure({
+            kind: 'model',
+            url,
+            reason: `养成物模型加载失败：${reason}`
+          })
           setFailed(true)
           cleanup()
         }

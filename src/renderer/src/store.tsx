@@ -167,6 +167,7 @@ import {
   pruneTrial,
   redeemGeneric,
   rollDay,
+  createFragmentState,
   startParentPreview as startParentPreviewState,
   startTrial,
   stopParentPreview as stopParentPreviewState,
@@ -806,6 +807,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       if (!alive) return
       const settled = settleAllowances(initial)
+      // 老数据没有碎片状态时，先按孩子补一份默认状态，落库后开箱 / 装备才不会丢
+      if (!Array.isArray(settled.data.fragmentStates) || settled.data.fragmentStates.length === 0) {
+        settled.data.fragmentStates = (settled.data.children ?? []).map((child) =>
+          createFragmentState(child.id, todayKey())
+        )
+      }
       commit(settled.data)
       setReady(true)
       if (settled.grants.length > 0) {

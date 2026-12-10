@@ -6,6 +6,7 @@ import {
   nativeImage,
   net,
   Notification,
+  powerMonitor,
   powerSaveBlocker,
   protocol,
   screen,
@@ -168,6 +169,10 @@ protocol.registerSchemesAsPrivileged([
   },
   {
     scheme: 'app-poetry',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
+  },
+  {
+    scheme: 'app-themes',
     privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
   }
 ])
@@ -1239,6 +1244,15 @@ function registerIpc(): void {
   ipcMain.handle('app:get-auto-launch', () => (app.isPackaged ? autoLaunchEnabled : false))
   ipcMain.handle('app:is-packaged', () => app.isPackaged)
   ipcMain.handle('app:is-hidden-launch', () => isHiddenLaunch)
+
+  // 系统全局键鼠空闲状态：用于区分“本应用内无操作”和“整机无操作”，避免在其他应用忙碌时误弹看板
+  ipcMain.handle('system:idle-state', (_event, thresholdSeconds: unknown) => {
+    const threshold = Math.max(1, Math.round(Number(thresholdSeconds) || 0))
+    return {
+      state: powerMonitor.getSystemIdleState(threshold),
+      idleSeconds: powerMonitor.getSystemIdleTime()
+    }
+  })
 
   ipcMain.on('app:quit', () => quitApp())
 

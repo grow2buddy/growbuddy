@@ -148,6 +148,27 @@ function poetryDir(): string {
   return join(artifactsRoot(), 'poetry')
 }
 
+/** 第三方主题缓存目录（预留：后续用户下载的主题包放这里，优先于内置主题）。 */
+function themesCacheDir(): string {
+  return join(artifactsRoot(), 'themes')
+}
+
+/**
+ * 内置主题资源根目录。
+ * 协议相对路径自带 `themes/` 前缀（如 themes/block-world/cover.webp），因此这里必须指向
+ * themes 的上一级：打包态为 resourcesPath（extraResources 解包出 resources/themes/...），
+ * 开发态为 public 根（public/themes/...）。旧实现把目录再拼一层 themes，会导致双层目录 404。
+ */
+function bundledThemesDir(): string {
+  if (app.isPackaged) return process.resourcesPath
+  const candidates = [
+    join(app.getAppPath(), 'src', 'renderer', 'public'),
+    join(__dirname, '..', '..', 'src', 'renderer', 'public'),
+    join(process.cwd(), 'src', 'renderer', 'public')
+  ]
+  return candidates.find((dir) => existsSync(dir)) ?? candidates[0]
+}
+
 /** 各分片各自就绪标记；下载过的分片写入分片标记，避免重复下载。 */
 function poetryMarkPath(key: string): string {
   return join(poetryDir(), `.${key}.done`)
@@ -898,6 +919,13 @@ const PETS_MIME: Record<string, string> = {
   '.webp': 'image/webp'
 }
 
+const THEME_MIME: Record<string, string> = {
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg'
+}
+
 const POETRY_MIME: Record<string, string> = {
   '.webp': 'image/webp',
   '.png': 'image/png',
@@ -907,13 +935,34 @@ const POETRY_MIME: Record<string, string> = {
   '.wav': 'audio/wav'
 }
 
-/** 通用静态资源协议：优先用户数据缓存目录，开发态回退到 public 对应目录。 */
-async function serveArtifact(
-  request: Request,
-  cacheDir: string,
-  devDir: string,
+const CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*'
+}
+
+function notFoundResponse(): Response {
+  return new Response('Not found', {
+    status: 404,
+    headers: { ...CORS_HEADERS, 'Content-Type': 'text/plain; charset=UTF-8' }
+  })
+}
+
+interface ServeArtifactOptions {
+  /** 协议名，仅用于日志定位，如 app-pets / app-themes */
+  scheme: string
+  /** 优先读取的用户数据缓存目录 */
+  cacheDir: string
+  /** 缓存未命中时依次回退的内置目录（开发态 public、打包态 resources 等） */
+  fallbackDirs: string[]
   mime: Record<string, string>
-): Promise<Response> {
+}
+
+/**
+ * 通用静态资源协议：优先用户数据缓存目录，再按回退目录依次查找。
+ * 未命中 / 读盘失败都会写入主进程日志；失败响应同样带 CORS 头，
+ * 避免浏览器把 404 误报成 “CORS error”，掩盖真实原因。
+ */
+async function serveArtifact(request: Request, options: ServeArtifactOptions): Promise<Response> {
+  const { scheme, cacheDir, fallbackDirs, mime } = options
   try {
     const url = new URL(request.url)
     const pathname = decodeURIComponent(url.pathname).replace(/^\/+/, '')
@@ -927,39 +976,76 @@ async function serveArtifact(
           : host
         : pathname
     if (!relative || relative.includes('..')) {
-      return new Response('Not found', { status: 404 })
+      log.warn(`[${scheme}] 非法资源路径`, { relative })
+      return notFoundResponse()
     }
-    let target = join(cacheDir, relative)
-    if (!existsSync(target) && !app.isPackaged) {
-      target = join(devDir, relative)
+
+    let target = ''
+    const searched: string[] = []
+    for (const base of [cacheDir, ...fallbackDirs]) {
+      const candidate = join(base, relative)
+      searched.push(candidate)
+      if (existsSync(candidate)) {
+        target = candidate
+        break
+      }
     }
-    if (!existsSync(target)) return new Response('Not found', { status: 404 })
+    if (!target) {
+      log.warn(`[${scheme}] 资源未找到`, { relative, searched })
+      return notFoundResponse()
+    }
+
     const data = await readFile(target)
     return new Response(data, {
       status: 200,
       headers: {
         'Content-Type': mime[extname(target).toLowerCase()] ?? 'application/octet-stream',
-        'Access-Control-Allow-Origin': '*',
+        ...CORS_HEADERS,
         'Cache-Control': 'public, max-age=31536000'
       }
     })
   } catch (error) {
-    log.warn('读取附加资源失败', error)
-    return new Response('Not found', { status: 404 })
+    log.error(`[${scheme}] 读取附加资源失败`, error)
+    return new Response('Internal error', {
+      status: 500,
+      headers: { ...CORS_HEADERS, 'Content-Type': 'text/plain; charset=UTF-8' }
+    })
   }
 }
 
 /** 养成物模型独立协议：读取用户数据目录，开发态回退到 public/pets。 */
 function registerPetsProtocol(): void {
-  protocol.handle('app-pets', async (request) =>
-    serveArtifact(request, petsDir(), devPublicPetsDir(), PETS_MIME)
+  protocol.handle('app-pets', (request) =>
+    serveArtifact(request, {
+      scheme: 'app-pets',
+      cacheDir: petsDir(),
+      fallbackDirs: app.isPackaged ? [] : [devPublicPetsDir()],
+      mime: PETS_MIME
+    })
   )
 }
 
 /** 古诗词素材独立协议：读取用户数据目录，开发态回退到 public/poetry。 */
 function registerPoetryProtocol(): void {
-  protocol.handle('app-poetry', async (request) =>
-    serveArtifact(request, poetryDir(), devPublicPoetryDir(), POETRY_MIME)
+  protocol.handle('app-poetry', (request) =>
+    serveArtifact(request, {
+      scheme: 'app-poetry',
+      cacheDir: poetryDir(),
+      fallbackDirs: app.isPackaged ? [] : [devPublicPoetryDir()],
+      mime: POETRY_MIME
+    })
+  )
+}
+
+/** 主题封面与碎片贴图协议：缓存目录优先，回退到内置主题资源根。 */
+function registerThemesProtocol(): void {
+  protocol.handle('app-themes', (request) =>
+    serveArtifact(request, {
+      scheme: 'app-themes',
+      cacheDir: themesCacheDir(),
+      fallbackDirs: [bundledThemesDir()],
+      mime: THEME_MIME
+    })
   )
 }
 
@@ -970,6 +1056,7 @@ export function registerArtifactsIpc(): void {
   registered = true
   registerPetsProtocol()
   registerPoetryProtocol()
+  registerThemesProtocol()
   ipcMain.handle('artifacts:status', () => artifactsStatus())
   ipcMain.handle('artifacts:ensure-adb', () => ensureAdb())
   ipcMain.handle('artifacts:ensure-mobile-apk', () => ensureMobileApk())

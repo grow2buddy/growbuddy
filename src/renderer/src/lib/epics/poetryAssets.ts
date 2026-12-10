@@ -16,6 +16,15 @@ function poetryUrl(assetPath: string): string {
   return `${base}/poetry/${relative}`
 }
 
+/** 主题封面 / 碎片贴图：桌面端走 app-themes 协议，避免 file:// 相对路径失效。 */
+export function themeAssetUrl(assetPath: string): string {
+  const relative = assetPath.replace(/^\/+/, '')
+  const api = typeof window !== 'undefined' ? window.babyAPI : undefined
+  if (api) return `app-themes://assets/${relative}`
+  const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '')
+  return `${base}/${relative}`
+}
+
 /** 把映射表里的静态路径统一改写成当前端可用的资源地址。 */
 function resolveEntry(entry: PoetryAssetEntry): PoetryAssetEntry {
   return {

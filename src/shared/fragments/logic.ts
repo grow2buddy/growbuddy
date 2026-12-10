@@ -33,11 +33,12 @@ export function completionRate(done: number, total: number): number {
 /**
  * 当日能量：按完成率结算，不按打卡条数。
  * 这样孩子无法靠"只完成最容易的一项"刷能量。
+ * 档位：≥60% 满 5，≥40% 得 3，≥20% 得 1，其余 0。
  */
 export function dailyEnergy(rate: number): number {
-  if (rate >= 0.8) return 5
-  if (rate >= 0.6) return 3
-  if (rate >= 0.3) return 1
+  if (rate >= 0.6) return 5
+  if (rate >= 0.4) return 3
+  if (rate >= 0.2) return 1
   return 0
 }
 

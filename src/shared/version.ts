@@ -7,4 +7,4 @@
  * 漂移防护：version.test.ts 会读取 package.json 校验两者一致，
  * 发版时忘了同步这里，单测会直接失败。
  */
-export const APP_VERSION = '1.16.0'
+export const APP_VERSION = '1.16.1'

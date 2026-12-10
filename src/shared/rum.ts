@@ -62,6 +62,9 @@ function shouldDisableRum(): boolean {
   return false
 }
 
+/** 进程内唯一的 Aegis 实例；initRum 成功后赋值，供业务手动上报复用 */
+let rumInstance: Aegis | null = null
+
 /**
  * 初始化 RUM。失败时不阻塞应用启动；监控只是辅助诊断，不能影响离线功能。
  */
@@ -72,7 +75,7 @@ export function initRum(options: RumInitOptions): Aegis | null {
   const env = options.env ?? (import.meta.env?.DEV ? 'development' : 'production')
 
   try {
-    return new Aegis({
+    rumInstance = new Aegis({
       id: options.reportId,
       env,
       version: options.version,
@@ -115,8 +118,40 @@ export function initRum(options: RumInitOptions): Aegis | null {
         return msg
       }
     })
+    return rumInstance
   } catch (error) {
     console.warn('RUM 初始化失败，已跳过监控上报', error)
+    rumInstance = null
     return null
+  }
+}
+
+/** 资源加载失败上报条目：只带资源类型、状态与脱敏后的地址，不带业务数据 */
+export interface ResourceFailureReport {
+  /** 资源类型：image / model / audio / style / script / resource */
+  kind: string
+  url: string
+  /** HTTP 状态码或协议侧错误码，未知时留空 */
+  status?: string | number
+  /** 失败原因摘要，控制在短文本 */
+  reason?: string
+}
+
+/**
+ * 手动上报一次资源加载失败到腾讯云可观测平台（Aegis RUM 自定义事件）。
+ * SDK 未初始化或上报本身失败时静默跳过，绝不影响应用离线功能。
+ */
+export function reportRumResourceFailure(detail: ResourceFailureReport): void {
+  if (!rumInstance || !detail.url) return
+  try {
+    rumInstance.reportEvent({
+      name: 'resource_load_failure',
+      ext1: detail.kind.slice(0, 20),
+      ext2: String(detail.status ?? 'unknown').slice(0, 40),
+      ext3: (detail.reason ?? '').slice(0, 120),
+      from: scrubUrl(detail.url)
+    })
+  } catch {
+    // 监控通道异常不能反向影响业务
   }
 }

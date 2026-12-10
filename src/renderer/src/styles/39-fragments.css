@@ -43,28 +43,31 @@
 
 /* ---------- 顶部：世界名与矿能 ---------- */
 .frag-hero {
-  display: flex;
+  display: grid;
+  grid-template-columns: 152px minmax(0, 1fr) 264px;
   gap: var(--space-5);
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
   position: relative;
   overflow: hidden;
+  padding: var(--space-5);
+  border-radius: 22px;
   /* 用主色的一点暖光把标题区从白卡里拉出来，右侧留给矿能读数 */
   background:
     radial-gradient(120% 160% at 0% 0%, var(--sun-soft) 0%, transparent 62%),
     radial-gradient(110% 150% at 100% 100%, var(--coral-soft) 0%, transparent 58%),
     var(--surface);
+  border: 2px solid var(--line);
+  box-shadow: var(--shadow-soft);
 }
 
 .frag-hero-thumb {
-  width: 104px;
-  height: 104px;
+  width: 152px;
+  height: 152px;
   flex: none;
   object-fit: cover;
   border-radius: 18px;
-  border: 2px solid var(--surface);
-  box-shadow: var(--shadow-soft);
+  border: 3px solid var(--surface);
+  box-shadow: 0 6px 0 rgba(43, 43, 37, 0.14), var(--shadow-soft);
   image-rendering: auto;
 }
 
@@ -141,17 +144,18 @@
 
 /* 矿能自己做一块内嵌面板，不然读数飘在渐变上一截，像没做完 */
 .frag-energy {
-  min-width: 220px;
+  min-width: 0;
   flex: 1 1 220px;
   max-width: 300px;
   align-self: stretch;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 12px 16px;
-  border-radius: 14px;
+  padding: 14px 16px;
+  border-radius: 18px;
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line), 0 1px 0 rgba(255, 255, 255, 0.7);
+  border: 2px solid var(--coral-soft);
+  box-shadow: inset 0 0 0 1px var(--surface), 0 4px 0 rgba(43, 43, 37, 0.08);
 }
 
 .frag-energy-top {
@@ -292,7 +296,7 @@
 .frag-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 .frag-tile {
@@ -301,10 +305,10 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 10px 6px 9px;
+  gap: 5px;
+  padding: 12px 6px 10px;
   border: 2px solid var(--line);
-  border-radius: 16px;
+  border-radius: 18px;
   background: linear-gradient(180deg, var(--surface) 0%, var(--surface-soft) 100%);
   cursor: pointer;
   transition:
@@ -315,13 +319,13 @@
 
 .frag-tile img {
   width: 100%;
-  max-width: 88px;
+  max-width: 92px;
   aspect-ratio: 1;
   display: block;
   object-fit: contain;
   image-rendering: pixelated;
-  border-radius: 2px;
-  filter: drop-shadow(0 2px 0 rgba(43, 43, 37, 0.14));
+  border-radius: 4px;
+  filter: drop-shadow(0 3px 0 rgba(43, 43, 37, 0.14));
 }
 
 .frag-tile .frag-name {
@@ -438,19 +442,26 @@
   font-size: var(--fs-micro);
 }
 
+.frag-board {
+  padding: var(--space-5);
+  border-radius: 22px;
+  border: 2px solid var(--line);
+  box-shadow: var(--shadow-soft);
+}
+
 .frag-open-btn {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 13px 22px;
+  padding: 14px 24px;
   border: none;
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--coral);
   color: var(--white);
   font-size: var(--fs-body);
   font-weight: 800;
   cursor: pointer;
-  box-shadow: 0 4px 0 rgba(43, 43, 37, 0.18), var(--shadow-soft);
+  box-shadow: 0 5px 0 rgba(43, 43, 37, 0.18), var(--shadow-soft);
   transition: transform var(--dur-fast) var(--ease-out);
 }
 
@@ -517,6 +528,10 @@
   justify-content: space-between;
   gap: var(--space-4);
   flex-wrap: wrap;
+  padding: var(--space-5);
+  border-radius: 22px;
+  border: 2px solid var(--line);
+  box-shadow: var(--shadow-soft);
 }
 
 .frag-theme-title {
@@ -604,6 +619,10 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: var(--space-5);
+  border-radius: 22px;
+  border: 2px solid var(--line);
+  box-shadow: var(--shadow-soft);
 }
 
 .frag-meta-row {
@@ -721,12 +740,30 @@
   image-rendering: auto;
 }
 
+@media (max-width: 1080px) {
+  .frag-hero {
+    grid-template-columns: 128px minmax(0, 1fr);
+  }
+  .frag-energy {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+  .frag-hero-thumb {
+    width: 128px;
+    height: 128px;
+  }
+}
+
 @media (max-width: 520px) {
   .frag-grid {
     max-width: none;
   }
   .frag-hero {
     gap: var(--space-3);
+  }
+  .frag-hero-thumb {
+    width: 112px;
+    height: 112px;
   }
 }
 

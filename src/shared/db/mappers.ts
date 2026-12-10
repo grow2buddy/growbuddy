@@ -41,22 +41,32 @@ export function decodeRow(spec: TableSpec, row: Record<string, unknown>): Record
   return entity
 }
 
+/**
+ * 主键优先取主键列 id；仅当表没有 id 列（fragment_states 以 childId 作主键）时才用 childId。
+ * 注意：绝大多数表带 id 列、同时又有 childId 列，主键仍是 id，不能按「是否含 childId」误判。
+ */
+function conflictKeyOf(spec: TableSpec): string {
+  return spec.columns.includes('id') ? 'id' : 'childId'
+}
+
 /** 生成 INSERT ... ON CONFLICT("id") DO UPDATE，更新集合不含主键 */
 export function buildUpsertSql(spec: TableSpec): string {
   const columns = spec.columns.map(quote).join(', ')
   const placeholders = spec.columns.map(() => '?').join(', ')
+  const conflictKey = conflictKeyOf(spec)
   const updates = spec.columns
-    .filter((column) => column !== 'id')
+    .filter((column) => column !== conflictKey)
     .map((column) => `${quote(column)} = excluded.${quote(column)}`)
     .join(', ')
-  return `INSERT INTO ${quote(spec.name)} (${columns}) VALUES (${placeholders}) ON CONFLICT("id") DO UPDATE SET ${updates}`
+  return `INSERT INTO ${quote(spec.name)} (${columns}) VALUES (${placeholders}) ON CONFLICT(${quote(conflictKey)}) DO UPDATE SET ${updates}`
 }
 
-/** 生成按 id 批量删除的语句；数量为 0 时返回 null，避免生成非法的 IN () */
+/** 生成按主键批量删除的语句；数量为 0 时返回 null，避免生成非法的 IN () */
 export function buildDeleteSql(spec: TableSpec, count: number): string | null {
   if (count <= 0) return null
+  const conflictKey = conflictKeyOf(spec)
   const placeholders = new Array(count).fill('?').join(', ')
-  return `DELETE FROM ${quote(spec.name)} WHERE "id" IN (${placeholders})`
+  return `DELETE FROM ${quote(spec.name)} WHERE ${quote(conflictKey)} IN (${placeholders})`
 }
 
 /** 对比库中已有 id 与本次要写入的 id，得出需要删除的 id 与新增 id */

@@ -329,10 +329,12 @@ html[data-theme='block-world'] .board-goal-bar i {
       配合 pixelated 渲染与 2px 倒角（上左亮、下右暗），
       才像一块被凿出来的方块，而不是一张带描边的卡片。
    ============================================================ */
+/* 纹理地址由主进程协议在运行时按打包态/开发态解析；CSS 里不能写自定义协议，
+   否则 Vite 构建会把它当本地文件去读而失败。三个变量在主题加载时从 JS 注入。 */
 html[data-theme='block-world'] {
-  --bw-tex-sand: url('/themes/block-world/tex/sand.png');
-  --bw-tex-soft: url('/themes/block-world/tex/sand_soft.png');
-  --bw-tex-slot: url('/themes/block-world/tex/slot.png');
+  --bw-tex-sand: var(--theme-tex-sand, none);
+  --bw-tex-soft: var(--theme-tex-soft, none);
+  --bw-tex-slot: var(--theme-tex-slot, none);
   --bw-bevel-out:
     inset 2px 2px 0 rgba(255, 255, 255, 0.9),
     inset -2px -2px 0 rgba(43, 43, 37, 0.15);
