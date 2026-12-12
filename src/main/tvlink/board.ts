@@ -1,4 +1,6 @@
-import type { AppData } from '../../shared/types'
+import { quoteSourceLine, surfaceQuote } from '../../shared/quotes'
+import type { AppData, ChildChannel } from '../../shared/types'
+import { childrenForChannel } from '../../shared/childChannels'
 import type { TvBoardFamily, TvBoardHighlight, TvBoardPayload } from '../../shared/tv'
 import { buildFrameChildren, buildFrameTimers, buildTrend, dateKeyOf, streakOf } from '../tvcast/board'
 
@@ -58,7 +60,12 @@ function durationOf(seconds: number): string {
 }
 
 /** 投屏左栏的家庭概览：把各页分散的指标聚到一块 */
-function buildFamily(data: AppData | null, children: TvBoardPayload['children'], today: string): TvBoardFamily {
+function buildFamily(
+  data: AppData | null,
+  children: TvBoardPayload['children'],
+  today: string,
+  channel: ChildChannel = 'tv'
+): TvBoardFamily {
   const emptyTrend = buildTrend(new Map(), today)
   if (!data) {
     return {
@@ -105,7 +112,7 @@ function buildFamily(data: AppData | null, children: TvBoardPayload['children'],
       weekByChild.set(item.childId, (weekByChild.get(item.childId) ?? 0) + 1)
     }
   }
-  for (const child of data.children) {
+  for (const child of childrenForChannel(data.children, channel)) {
     const streak = streakOf(data, child.id, today)
     if (streak > longestStreak) {
       longestStreak = streak
@@ -203,18 +210,26 @@ function buildHighlights(data: AppData | null, today: string): TvBoardHighlight[
 }
 
 /** 电视「今日打卡」数据，与投屏截图共用同一份看板构造 */
-export function buildBoardPayload(data: AppData | null, now = new Date()): TvBoardPayload {
+export function buildBoardPayload(
+  data: AppData | null,
+  now = new Date(),
+  channel: ChildChannel = 'tv'
+): TvBoardPayload {
   const dateLabel = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`
   const today = dateKeyOf(now)
-  const children = buildFrameChildren(data, 3)
+  const visible = data ? childrenForChannel(data.children, channel) : []
+  const children = buildFrameChildren(data, 3, undefined, channel)
+  // 电视上的「今日一句」：与学习页/首页同一套句库，按 tv 面取当天那句，全家共用一个 key
+  const quote = surfaceQuote('family', today, 'tv')
   return {
     now: now.toISOString(),
     dateLabel,
     weekdayLabel: WEEKDAY_LABELS[now.getDay()] ?? '',
     children,
-    timers: buildFrameTimers(data, now),
-    totalChildren: data?.children.length ?? 0,
-    family: buildFamily(data, children, today),
-    highlights: buildHighlights(data, today)
+    timers: buildFrameTimers(data, now, channel),
+    totalChildren: visible.length,
+    family: buildFamily(data, children, today, channel),
+    highlights: buildHighlights(data, today),
+    quote: { text: quote.text, source: quoteSourceLine(quote), theme: quote.theme }
   }
 }

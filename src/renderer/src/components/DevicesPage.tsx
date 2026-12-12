@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type JSX } from 'react'
 import type { MiCameraDevice, MiDevice, MiHome, RtspPublic, TvCastDevice } from '@shared/types'
 import { useApp } from '../store'
+import ClientLogPanel from './ClientLogPanel'
 import {
   DEVICE_STATUS_LABEL,
   buildDeviceRows,
@@ -141,6 +142,7 @@ export default function DevicesPage(): JSX.Element {
   )
 
   return (
+    <>
     <section className="panel-section">
       <div className="panel-section-head">
         <div>
@@ -282,5 +284,8 @@ export default function DevicesPage(): JSX.Element {
         </p>
       )}
     </section>
+
+    <ClientLogPanel />
+    </>
   )
 }

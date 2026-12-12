@@ -2,104 +2,103 @@ package com.growbuddy.tv;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/**
- * 电视端只是一个 WebView 壳：
- * 电脑端通过 adb 传入 server / token，页面与数据全部由电脑上的「宝贝快长大」提供。
- * 这样电视端 UI 升级不需要重新安装 APK。
- */
-public class MainActivity extends Activity {
-    private static final String BACKGROUND = "#0E1116";
+import org.json.JSONArray;
+import org.json.JSONObject;
 
-    private WebView webView;
-    private TextView hintView;
-    private String loadedUrl;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TimeZone;
+
+/**
+ * 电视端原生主界面：左侧频道栏 + 右侧内容区，全部用系统 View 搭，没有 WebView。
+ *
+ * 之所以扔掉 WebView，是因为小米电视的系统内核停在 Chrome 66，
+ * 现代 CSS（尤其 flex gap）大面积失效，网页怎么调都「布局凌乱」。
+ * 换成原生 View 后，尺寸全部按 dp 算，不再受内核版本影响。
+ *
+ * 数据仍然来自电脑端局域网接口（/tv-link/*），
+ * 地址与令牌存在 SharedPreferences：「server」「token」，电视断电重启后开机自连。
+ */
+public class MainActivity extends Activity implements ScreenEpic.Host {
+
+    static final String PREFS = "growbuddy";
+    static final String KEY_SERVER = "server";
+    static final String KEY_TOKEN = "token";
+
+    private static final String[][] CHANNELS = {
+            {"board", "🏡", "今日打卡"},
+            {"study", "📚", "学习"},
+            {"growth", "🌱", "成长看板"},
+            {"epic", "✨", "亲子点亮"},
+            {"gallery", "🖼", "作品展厅"}
+    };
+
+    /** 有「孩子」维度的频道：会显示孩子切换条 */
+    private static final String[] CHILD_CHANNELS = {"study", "growth", "gallery"};
+
+    private static final long RETRY_DELAY_MS = 4000L;
+    private static final int MAX_AUTO_RETRY = 6;
+    private static final long POLL_INTERVAL_MS = 45_000L;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private int retryCount;
+    private int loadSeq;
+    private String pollKey = "";
+
+    private String server;
+    private String token;
+
+    private int channelIndex;
+    private int childIndex;
+    private final List<JSONObject> childList = new ArrayList<>();
+    private final Map<String, JSONObject> cache = new HashMap<>();
+
+    private FrameLayout root;
+    private LinearLayout rail;
+    private LinearLayout headerBox;
+    private FrameLayout body;
+    private TextView statusView;
+    private final List<View> railItems = new ArrayList<>();
+
+    private int reportWindow = 0;
+    private long reportWindowStart = 0L;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
-        getWindow().setFlags(
-                WindowManager.LayoutParams.FLAG_FULLSCREEN,
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor(BACKGROUND));
-
-        webView = new WebView(this);
-        WebSettings settings = webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
-        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-        webView.setBackgroundColor(Color.parseColor(BACKGROUND));
-        webView.setVerticalScrollBarEnabled(false);
-        webView.setHorizontalScrollBarEnabled(false);
-        webView.setFocusable(true);
-        webView.setFocusableInTouchMode(true);
-        webView.setWebChromeClient(new WebChromeClient());
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                hideHint();
-            }
-
-            @Override
-            public void onReceivedError(
-                    WebView view,
-                    int errorCode,
-                    String description,
-                    String failingUrl) {
-                if (failingUrl != null && failingUrl.equals(loadedUrl)) {
-                    showHint("连接电脑失败\n\n请确认电脑上的「宝贝快长大」正在运行，"
-                            + "并且电视与电脑连接同一个 Wi-Fi。\n\n按遥控器「确定」键重试");
-                }
-            }
-        });
-
-        hintView = new TextView(this);
-        hintView.setTextColor(Color.parseColor("#F5F7FA"));
-        hintView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
-        hintView.setGravity(Gravity.CENTER);
-        hintView.setLineSpacing(10f, 1f);
-        hintView.setPadding(120, 120, 120, 120);
-        hintView.setBackgroundColor(Color.parseColor(BACKGROUND));
-        hintView.setVisibility(View.GONE);
-        hintView.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                if (loadedUrl != null) {
-                    hideHint();
-                    webView.loadUrl(loadedUrl);
-                } else {
-                    handleIntent(getIntent());
-                }
-            }
-        });
-
-        root.addView(webView, new FrameLayout.LayoutParams(-1, -1));
-        root.addView(hintView, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(root);
-
+        buildShell();
         handleIntent(getIntent());
     }
 
@@ -107,64 +106,837 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        // 电脑端重新启动电视端时，用新的 server / token 重新加载
-        loadedUrl = null;
+        cache.clear();
         handleIntent(intent);
+    }
+
+    // ---------------- 界面骨架 ----------------
+
+    private void buildShell() {
+        root = new FrameLayout(this);
+        // 和投屏同一个 --bg → --bg-2：奶油白到浅杏
+        root.setBackground(Ui.gradientV(Ui.BG, Ui.BG_2, this));
+
+        LinearLayout outer = Ui.row(this);
+        outer.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+        root.addView(outer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // 左侧导航照投屏 .nav-rail 做：整块是一张半透明白卡，选中项是白渐变 + 左侧一根细橙条。
+        // 之前那个橙色实心块太抢眼，整屏的视觉重心会被拽到左边。
+        rail = Ui.col(this);
+        GradientDrawable railBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] {0xE0FFFFFF, 0x9CFFF9F0});
+        railBg.setCornerRadius(Ui.dp(this, Ui.vm(3.2f)));
+        railBg.setStroke(Math.max(1, Ui.dp(this, 1.2f)), 0xD1FFFFFF);
+        rail.setBackground(railBg);
+        rail.setElevation(Ui.dp(this, 5));
+        rail.setPadding(Ui.dp(this, Ui.vm(1.4f)), Ui.dp(this, Ui.vm(1.9f)),
+                Ui.dp(this, Ui.vm(1.4f)), Ui.dp(this, Ui.vm(1.3f)));
+        outer.addView(rail, new LinearLayout.LayoutParams(Ui.dp(this, Ui.vm(20.2f)),
+                ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout content = Ui.col(this);
+        LinearLayout.LayoutParams contentParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        contentParams.setMargins(Ui.dp(this, Ui.vm(2.4f)), 0, 0, 0);
+        outer.addView(content, contentParams);
+
+        headerBox = Ui.row(this);
+        content.addView(headerBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 62)));
+
+        body = new FrameLayout(this);
+        content.addView(body, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // 顶部不留 spacer：第一项跟页面标题齐平，看起来才像一条侧栏
+        for (int i = 0; i < CHANNELS.length; i++) {
+            final int index = i;
+            // 投屏的导航项是横排的「圆角图标 + 文字」，不是上下叠的图标块
+            FrameLayout item = new FrameLayout(this);
+            LinearLayout inner = Ui.row(this);
+            inner.setPadding(Ui.dp(this, Ui.vm(1.2f)), 0, Ui.dp(this, Ui.vm(0.6f)), 0);
+
+            TextView emoji = Ui.text(this, CHANNELS[i][1], Ui.vm(2.35f), Ui.INK, false);
+            emoji.setGravity(Gravity.CENTER);
+            emoji.setBackground(Ui.box(0xB3FFF7ED, Ui.vm(1.4f), this));
+            inner.addView(emoji, new LinearLayout.LayoutParams(
+                    Ui.dp(this, Ui.vm(4.3f)), Ui.dp(this, Ui.vm(4.3f))));
+
+            TextView label = Ui.text(this, CHANNELS[i][2], Ui.vm(1.9f), 0xFF6F5A49, true);
+            label.setSingleLine(true);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            labelParams.setMargins(Ui.dp(this, Ui.vm(1.1f)), 0, 0, 0);
+            inner.addView(label, labelParams);
+
+            item.addView(inner, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            // 选中项左侧那根细橙条，投屏用 ::before 画的，这里落成一个 2dp 的 View
+            View accentBar = new View(this);
+            accentBar.setBackground(Ui.box(Ui.CORAL, Ui.vm(0.5f), this));
+            FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(
+                    Math.max(2, Ui.dp(this, Ui.vm(0.45f))), ViewGroup.LayoutParams.MATCH_PARENT);
+            barParams.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
+            barParams.setMargins(0, Ui.dp(this, Ui.vm(1.8f)), 0, Ui.dp(this, Ui.vm(1.8f)));
+            accentBar.setVisibility(View.INVISIBLE);
+            item.addView(accentBar, barParams);
+
+            // 固定行高，不按剩余高度平分：平分会让五个项被拉成又长又空的条
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, Ui.vm(7.7f)));
+            params.setMargins(0, Ui.dp(this, Ui.vm(0.4f)), 0, Ui.dp(this, Ui.vm(0.4f)));
+            item.setFocusable(true);
+            item.setFocusableInTouchMode(true);
+            Ui.noDefaultHighlight(item);
+            item.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View view) {
+                    if (index == channelIndex) {
+                        refresh(true);
+                    } else {
+                        switchChannel(index, false);
+                    }
+                }
+            });
+            item.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override
+                public void onFocusChange(View view, boolean hasFocus) {
+                    styleRailItem(view, index, hasFocus);
+                }
+            });
+            rail.addView(item, params);
+            if (item.getId() == View.NO_ID) item.setId(View.generateViewId());
+            railItems.add(item);
+        }
+
+        // 把底栏顶到底部，中间留白不用撑满
+        rail.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+
+        // 深色脚卡：投屏 .rail-foot 那块，放连接状态和版本号，
+        // 五个频道都能一眼看到状态，也不用每页各放一份
+        LinearLayout foot = Ui.col(this);
+        GradientDrawable footBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[] {0xFF3A2A1F, 0xFF281C14});
+        footBg.setCornerRadius(Ui.dp(this, Ui.vm(2.2f)));
+        foot.setBackground(footBg);
+        foot.setPadding(Ui.dp(this, Ui.vm(1.1f)), Ui.dp(this, Ui.vm(1.2f)),
+                Ui.dp(this, Ui.vm(1.1f)), Ui.dp(this, Ui.vm(1.1f)));
+
+        statusView = Ui.text(this, "● 未连接", Ui.vm(1.15f), 0xFFFDBA74, true);
+        statusView.setSingleLine(true);
+        foot.addView(statusView);
+
+        TextView version = Ui.text(this, "v" + versionName(), Ui.vm(0.95f), 0xFFC9B29B, false);
+        version.setSingleLine(true);
+        version.setPadding(0, Ui.dp(this, Ui.vm(0.45f)), 0, 0);
+        foot.addView(version);
+
+        rail.addView(foot, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        setContentView(root);
+        refreshRailStyles();
+    }
+
+    /** 脚卡里的连接状态：深色底上只用文字色区分，不再套浅色胶囊 */
+    private void setStatus(boolean connected, String text) {
+        if (statusView == null) return;
+        statusView.setText(text);
+        statusView.setTextColor(connected ? 0xFF86EFAC : 0xFFFDBA74);
+    }
+
+    private void styleRailItem(View view, int index, boolean focused) {
+        // 当前频道永远带底色和左侧橙条，别的项只在拿到焦点时浅浅一层：
+        // 这样焦点被别的控件拿走也不会看错频道
+        boolean active = index == channelIndex;
+        FrameLayout item = (FrameLayout) view;
+        if (active) {
+            GradientDrawable activeBg = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR, new int[] {0xFFFFFFFF, 0xFFFFF7ED});
+            activeBg.setCornerRadius(Ui.dp(this, Ui.vm(2.1f)));
+            view.setBackground(activeBg);
+            view.setElevation(Ui.dp(this, 3));
+        } else if (focused) {
+            view.setBackground(Ui.box(0xD9FFFFFF, Ui.vm(2.1f), 0xFFF6C9A8, 1f, this));
+            view.setElevation(Ui.dp(this, 2));
+        } else {
+            view.setBackground(null);
+            view.setElevation(0f);
+        }
+
+        // 子 0 是内容行，子 1 是左侧橙条
+        if (item.getChildCount() > 1) {
+            item.getChildAt(1).setVisibility(active ? View.VISIBLE : View.INVISIBLE);
+        }
+        if (item.getChildCount() > 0 && item.getChildAt(0) instanceof LinearLayout) {
+            LinearLayout inner = (LinearLayout) item.getChildAt(0);
+            for (int i = 0; i < inner.getChildCount(); i++) {
+                View child = inner.getChildAt(i);
+                if (!(child instanceof TextView)) continue;
+                TextView text = (TextView) child;
+                if (i == 0) {
+                    // 图标底盘：选中时换成实心浅橙
+                    text.setBackground(Ui.box(active ? 0xFFFFEDD5 : 0xB3FFF7ED,
+                            Ui.vm(1.4f), this));
+                } else {
+                    text.setTextColor(active ? Ui.INK : (focused ? Ui.CORAL : 0xFF6F5A49));
+                    text.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                            active ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL));
+                }
+            }
+        }
+    }
+
+    private void refreshRailStyles() {
+        for (int i = 0; i < railItems.size(); i++) {
+            View item = railItems.get(i);
+            boolean focused = item.hasFocus();
+            styleRailItem(item, i, focused);
+        }
+    }
+
+    private void switchChannel(int index, boolean keepFocus) {
+        channelIndex = index;
+        refreshRailStyles();
+        renderHeader(null);
+        refresh(true);
+        if (!keepFocus) railItems.get(index).requestFocus();
+    }
+
+    // ---------------- 头部 ----------------
+
+    private void renderHeader(JSONObject data) {
+        // 头部整块重建会丢掉孩子的焦点，先记住，重建完再还回去
+        boolean chipWasFocused = headerBox.getChildCount() > 0 && headerBox.findFocus() != null;
+        headerBox.removeAllViews();
+
+        // 首页的页头（kicker、问候标题、日期、三枚数字胶囊）由 ScreenBoard 自己画，
+        // 这里整块收起，把 1080 的高度全留给看板
+        if ("board".equals(CHANNELS[channelIndex][0])) {
+            headerBox.setVisibility(View.GONE);
+            refreshRailStyles();
+            return;
+        }
+        headerBox.setVisibility(View.VISIBLE);
+
+        String emoji = CHANNELS[channelIndex][1];
+        String heading = CHANNELS[channelIndex][2];
+
+        LinearLayout titleBox = Ui.col(this);
+        TextView title = Ui.text(this, heading, 20.5f, Ui.INK, true);
+        String subtitle = subtitleFor(data);
+        TextView sub = Ui.text(this, subtitle, 11.5f, Ui.MUTED, false);
+        sub.setPadding(0, Ui.dp(this, 3), 0, 0);
+        titleBox.addView(title);
+        if (!subtitle.isEmpty()) titleBox.addView(sub);
+
+        headerBox.addView(Ui.badge(this, emoji, Ui.CORAL_SOFT, Ui.CORAL, 40f, 20f));
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        titleParams.setMargins(Ui.dp(this, 12), 0, 0, 0);
+        headerBox.addView(titleBox, titleParams);
+
+        // 孩子切换（学习 / 成长 / 作品展厅）
+        if (isChildChannel() && childList.size() > 0) {
+            LinearLayout chips = Ui.row(this);
+            int shown = Math.min(childList.size(), 3);
+            for (int i = 0; i < shown; i++) {
+                final int index = i;
+                JSONObject child = childList.get(i);
+                boolean active = i == childIndex;
+                LinearLayout chip = Ui.row(this);
+                chip.setPadding(Ui.dp(this, 9), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
+                chip.addView(Ui.text(this, child.optString("avatar", "🙂"), 12f, Ui.INK, false));
+                TextView nameView = Ui.text(this, child.optString("name"), 11.5f,
+                        active ? Ui.CORAL : Ui.MUTED, true);
+                nameView.setPadding(Ui.dp(this, 5), 0, 0, 0);
+                chip.addView(nameView);
+                chip.setFocusable(true);
+                chip.setFocusableInTouchMode(true);
+                Ui.noDefaultHighlight(chip);
+                final LinearLayout chipRef = chip;
+                chip.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View view) {
+                        if (index != childIndex) {
+                            childIndex = index;
+                            renderHeader(cache.get(cacheKey()));
+                            refresh(true);
+                        }
+                    }
+                });
+                chip.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                    @Override
+                    public void onFocusChange(View view, boolean hasFocus) {
+                        boolean selected = index == childIndex;
+                        view.setBackground(hasFocus ? Ui.box(Ui.CORAL, 14f, MainActivity.this)
+                                : (selected ? Ui.box(Ui.CORAL_SOFT, 14f, MainActivity.this)
+                                : Ui.box(0xFFF6EEE3, 14f, MainActivity.this)));
+                        for (int c = 0; c < chipRef.getChildCount(); c++) {
+                            View item = chipRef.getChildAt(c);
+                            if (item instanceof TextView) {
+                                ((TextView) item).setTextColor(
+                                        hasFocus ? Color.WHITE : (selected ? Ui.CORAL : Ui.MUTED));
+                            }
+                        }
+                    }
+                });
+                chip.setBackground(active ? Ui.box(Ui.CORAL_SOFT, 14f, this)
+                        : Ui.box(0xFFF6EEE3, 14f, this));
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                params.setMargins(0, 0, Ui.dp(this, 6), 0);
+                chips.addView(chip, params);
+            }
+            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            chipParams.setMargins(0, 0, Ui.dp(this, 12), 0);
+            headerBox.addView(chips, chipParams);
+
+            if (chipWasFocused && childIndex < chips.getChildCount()) {
+                final View target = chips.getChildAt(Math.min(childIndex, chips.getChildCount() - 1));
+                target.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        target.requestFocus();
+                    }
+                });
+            }
+        }
+
+        refreshRailStyles();
+    }
+
+    private String greeting() {
+        int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        if (hour < 6) return "夜深了";
+        if (hour < 11) return "早上好";
+        if (hour < 13) return "中午好";
+        if (hour < 18) return "下午好";
+        return "晚上好";
+    }
+
+    private String subtitleFor(JSONObject data) {
+        if (data == null) return "正在加载…";
+        switch (CHANNELS[channelIndex][0]) {
+            case "board": {
+                String date = data.optString("dateLabel");
+                String weekday = data.optString("weekdayLabel");
+                int total = data.optInt("totalChildren");
+                StringBuilder sb = new StringBuilder();
+                if (!date.isEmpty()) sb.append(date);
+                if (!weekday.isEmpty()) sb.append(" ").append(weekday);
+                if (total > 0) sb.append(" · 全家 ").append(total).append(" 个孩子");
+                return sb.toString();
+            }
+            case "study":
+            case "growth": {
+                JSONObject child = data.optJSONObject("child");
+                String local = currentChildName();
+                if (child == null) return local;
+                String stage = child.optString("stageLabel");
+                String name = child.optString("name");
+                // 数据和当前选中的孩子对不上（刚切换、缓存还没回来）时，先用本地的名字
+                if (!name.equals(local) && !local.isEmpty()) return local;
+                return name + (stage.isEmpty() ? "" : " · " + stage);
+            }
+            case "gallery": {
+                // 作品接口的 children 顺序和头部 chip 不一定一致，用本地选中的那个孩子
+                String name = currentChildName();
+                return name.isEmpty() ? "" : name + " 的作品";
+            }
+            case "epic": {
+                int count = data.optJSONArray("items") == null ? 0 : data.optJSONArray("items").length();
+                return count > 0 ? count + " 个关卡等家长点亮" : "暂时没有待点亮的关卡";
+            }
+            default:
+                return "";
+        }
+    }
+
+    private String currentChildName() {
+        if (childList.isEmpty()) return "";
+        int index = Math.max(0, Math.min(childIndex, childList.size() - 1));
+        return childList.get(index).optString("name");
+    }
+
+    private boolean isChildChannel() {
+        String channel = CHANNELS[channelIndex][0];
+        for (String item : CHILD_CHANNELS) {
+            if (item.equals(channel)) return true;
+        }
+        return false;
+    }
+
+    // ---------------- 连接与数据 ----------------
+
+    private void handleIntent(Intent intent) {
+        String intentServer = intent == null ? null : intent.getStringExtra("server");
+        String intentToken = intent == null ? null : intent.getStringExtra("token");
+
+        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (intentServer != null && !intentServer.trim().isEmpty()) {
+            sp.edit()
+                    .putString(KEY_SERVER, intentServer.trim())
+                    .putString(KEY_TOKEN, intentToken == null ? "" : intentToken)
+                    .apply();
+            server = intentServer.trim();
+            token = intentToken == null ? "" : intentToken;
+        } else {
+            server = sp.getString(KEY_SERVER, null);
+            token = sp.getString(KEY_TOKEN, null);
+        }
+
+        if (server != null && server.endsWith("/")) {
+            server = server.substring(0, server.length() - 1);
+        }
+        if (server == null || server.trim().isEmpty()) {
+            showNotice("还没有连接电脑",
+                    "请打开电脑上的「宝贝快长大」，进入「家长中心 → 设置 → 智能家居 → 家庭电视大屏」，点击「连接电视」。\n\n连过一次之后，电视断电重启也会自己连回来。");
+            if (statusView != null) {
+                setStatus(false, "未连接电脑");
+            }
+            return;
+        }
+        retryCount = 0;
+        switchChannel(0, true);
+        root.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!railItems.get(0).hasFocus()) railItems.get(0).requestFocus();
+            }
+        });
+    }
+
+    private String cacheKey() {
+        String channel = CHANNELS[channelIndex][0];
+        if (!isChildChannel()) return channel;
+        return channel + "|" + childId();
+    }
+
+    private String childId() {
+        if (childList.isEmpty()) return "";
+        int index = Math.max(0, Math.min(childIndex, childList.size() - 1));
+        return childList.get(index).optString("id");
+    }
+
+    private void refresh(boolean force) {
+        final String channel = CHANNELS[channelIndex][0];
+        final String childId = isChildChannel() ? childId() : null;
+        final String key = channel + (childId == null || childId.isEmpty() ? "" : "|" + childId);
+        JSONObject cached = cache.get(key);
+        if (cached != null && !force) {
+            render(cached);
+        } else if (cached == null) {
+            showLoading();
+        }
+
+        final int seq = ++loadSeq;
+        final String base = server;
+        final String auth = token == null ? "" : token;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                JSONObject result = null;
+                String error = null;
+                try {
+                    String path;
+                    switch (channel) {
+                        case "board": path = "/tv-link/board"; break;
+                        case "study": path = "/tv-link/study"; break;
+                        case "growth": path = "/tv-link/growth"; break;
+                        case "epic": path = "/tv-link/epic/pending"; break;
+                        case "gallery": path = "/tv-link/gallery"; break;
+                        default: path = "/tv-link/board"; break;
+                    }
+                    result = Api.get(base, path, auth, childId);
+                } catch (Exception exception) {
+                    error = exception.getMessage();
+                }
+                final JSONObject payload = result;
+                final String failure = error;
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (seq != loadSeq) return;
+                        retryCount = 0;
+                        if (payload != null) {
+                            cache.put(key, payload);
+                            render(payload);
+                            schedulePoll();
+                        } else {
+                            report("error", "connect", "拉取「" + CHANNELS[channelIndex][2] + "」失败："
+                                    + (failure == null ? "未知原因" : failure), "server", base);
+                            autoRetry(failure);
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void render(JSONObject data) {
+        if (data == null) return;
+        body.removeAllViews();
+        renderHeader(data);
+
+        JSONArray children = data.optJSONArray("children");
+        if (children != null && children.length() > 0) {
+            childList.clear();
+            for (int i = 0; i < children.length(); i++) {
+                JSONObject child = children.optJSONObject(i);
+                if (child != null) childList.add(child);
+            }
+            if (childIndex >= childList.size()) childIndex = 0;
+        } else if (data.optJSONObject("child") != null) {
+            childList.clear();
+            childList.add(data.optJSONObject("child"));
+            childIndex = 0;
+        }
+
+        View content;
+        switch (CHANNELS[channelIndex][0]) {
+            case "board":
+                content = ScreenBoard.build(this, data);
+                break;
+            case "study":
+                content = ScreenStudy.build(this, data);
+                break;
+            case "growth":
+                content = ScreenGrowth.build(this, data);
+                break;
+            case "epic":
+                ScreenEpic.PinState.requirePin = data.optBoolean("requirePin", true);
+                content = ScreenEpic.build(this, data, this);
+                break;
+            case "gallery":
+                content = ScreenGallery.build(this, data, server);
+                break;
+            default:
+                content = ScreenBoard.build(this, data);
+                break;
+        }
+        body.addView(content, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        linkHeaderToBody();
+        linkRailToBody();
+
+        if (statusView != null) {
+            setStatus(true, "● 已连接");
+        }
+    }
+
+    /**
+     * 头部孩子胶囊再按「下」时应该进入内容区。系统按几何距离找焦点时会被左侧导航栏截走，
+     * 这里显式把「下」指向内容里第一个可聚焦的控件。
+     */
+    private void linkHeaderToBody() {
+        if (!isChildChannel()) return;
+        View target = firstFocusable(body);
+        if (target == null) return;
+        int id = target.getId();
+        if (id == View.NO_ID) {
+            id = View.generateViewId();
+            target.setId(id);
+        }
+        bindDown(headerBox, id);
+    }
+
+    /**
+     * 左侧导航按「右」要能进内容区。各频道的第一个可聚焦控件位置差异很大（作品展厅是顶部的小胶囊），
+     * 系统按几何距离找焦点经常停在原地，这里直接把「右」钉到内容区的第一个可聚焦控件上，
+     * 再从那个控件按「左」回到当前频道，遥控器就不会卡死在导航里。
+     */
+    private void linkRailToBody() {
+        View target = firstFocusable(body);
+        if (target == null) return;
+        int id = target.getId();
+        if (id == View.NO_ID) {
+            id = View.generateViewId();
+            target.setId(id);
+        }
+        for (int i = 0; i < railItems.size(); i++) {
+            railItems.get(i).setNextFocusRightId(id);
+        }
+        if (channelIndex < railItems.size()) {
+            target.setNextFocusLeftId(railItems.get(channelIndex).getId());
+        }
+    }
+
+    private static void bindDown(ViewGroup group, int id) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.isFocusable()) child.setNextFocusDownId(id);
+            if (child instanceof ViewGroup) bindDown((ViewGroup) child, id);
+        }
+    }
+
+    private static View firstFocusable(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE) continue;
+            if (child.isFocusable()) return child;
+            if (child instanceof ViewGroup) {
+                View found = firstFocusable((ViewGroup) child);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private void schedulePoll() {
+        String key = CHANNELS[channelIndex][0] + "|" + childId();
+        if (key.equals(pollKey)) return;
+        pollKey = key;
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                pollKey = "";
+                if (server != null) refresh(true);
+            }
+        }, POLL_INTERVAL_MS);
+    }
+
+    private void autoRetry(String failure) {
+        if (retryCount >= MAX_AUTO_RETRY) {
+            showError("连不上电脑",
+                    (failure == null ? "请确认电脑端正在运行" : failure)
+                            + "\n\n请确认电视和电脑连的是同一个 Wi-Fi。按遥控器「确定」重试。");
+            return;
+        }
+        retryCount++;
+        showError("正在连接电脑…",
+                "第 " + retryCount + " 次自动重试（电视刚开机时网络要十几秒才就绪）。");
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                refresh(true);
+            }
+        }, RETRY_DELAY_MS);
+    }
+
+    private void showLoading() {
+        body.removeAllViews();
+        TextView loading = Ui.text(this, "正在加载…", 14f, Ui.MUTED, false);
+        loading.setGravity(Gravity.CENTER);
+        body.addView(loading, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void showNotice(String title, String detail) {
+        body.removeAllViews();
+        LinearLayout card = Ui.card(this, 24f, 24f);
+        LinearLayout center = Ui.col(this);
+        center.setGravity(Gravity.CENTER);
+        TextView emoji = Ui.text(this, "📺", 40f, Ui.INK, false);
+        emoji.setGravity(Gravity.CENTER);
+        center.addView(emoji);
+        TextView titleView = Ui.text(this, title, 20f, Ui.INK, true);
+        titleView.setGravity(Gravity.CENTER);
+        titleView.setPadding(0, Ui.dp(this, 12), 0, 0);
+        center.addView(titleView);
+        TextView detailView = Ui.text(this, detail, 12f, Ui.MUTED, false);
+        detailView.setGravity(Gravity.CENTER);
+        detailView.setLineSpacing(Ui.dp(this, 4), 1f);
+        detailView.setPadding(Ui.dp(this, 60), Ui.dp(this, 10), Ui.dp(this, 60), 0);
+        center.addView(detailView);
+        card.addView(center, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        body.addView(card, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (statusView != null) setStatus(false, "未连接电脑");
+    }
+
+    private void showError(String title, String detail) {
+        body.removeAllViews();
+        LinearLayout card = Ui.card(this, 24f, 24f);
+        LinearLayout center = Ui.col(this);
+        center.setGravity(Gravity.CENTER);
+        TextView emoji = Ui.text(this, "📡", 36f, Ui.CORAL, false);
+        emoji.setGravity(Gravity.CENTER);
+        center.addView(emoji);
+        TextView titleView = Ui.text(this, title, 18f, Ui.INK, true);
+        titleView.setGravity(Gravity.CENTER);
+        titleView.setPadding(0, Ui.dp(this, 10), 0, 0);
+        center.addView(titleView);
+        TextView detailView = Ui.text(this, detail, 12f, Ui.MUTED, false);
+        detailView.setGravity(Gravity.CENTER);
+        detailView.setPadding(Ui.dp(this, 60), Ui.dp(this, 8), Ui.dp(this, 60), 0);
+        center.addView(detailView);
+
+        TextView retry = Ui.text(this, "按「确定」重试", 12f, Ui.CORAL, true);
+        retry.setGravity(Gravity.CENTER);
+        retry.setBackground(Ui.box(Ui.CORAL_SOFT, 14f, this));
+        retry.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18), Ui.dp(this, 8));
+        retry.setFocusable(true);
+        retry.setFocusableInTouchMode(true);
+        retry.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                retryCount = 0;
+                refresh(true);
+            }
+        });
+        LinearLayout.LayoutParams retryParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        retryParams.setMargins(0, Ui.dp(this, 16), 0, 0);
+        center.addView(retry, retryParams);
+
+        card.addView(center, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        body.addView(card, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (statusView != null) {
+            setStatus(false, "● 未连接");
+        }
+        retry.requestFocus();
+    }
+
+    // ---------------- Host（给亲子点亮用） ----------------
+
+    @Override
+    public String server() {
+        return server;
+    }
+
+    @Override
+    public String token() {
+        return token;
+    }
+
+    @Override
+    public void reload() {
+        cache.remove(cacheKey());
+        refresh(true);
+    }
+
+    @Override
+    public void toast(String message) {
+        if (message == null || message.isEmpty()) return;
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    // ---------------- 按键 ----------------
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        // 数字键 1–5 直达频道，遥控器上更快
+        if (keyCode >= KeyEvent.KEYCODE_1 && keyCode <= KeyEvent.KEYCODE_5) {
+            int index = keyCode - KeyEvent.KEYCODE_1;
+            if (index < CHANNELS.length) {
+                switchChannel(index, false);
+                return true;
+            }
+        }
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            cache.clear();
+            refresh(true);
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
     }
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        if (!railItems.get(channelIndex).hasFocus()) {
+            railItems.get(channelIndex).requestFocus();
             return;
         }
         super.onBackPressed();
     }
 
-    private void handleIntent(Intent intent) {
-        String server = intent == null ? null : intent.getStringExtra("server");
-        String token = intent == null ? null : intent.getStringExtra("token");
+    // ---------------- 日志回传 ----------------
 
-        if (server == null || server.trim().isEmpty()) {
-            showHint("还没有连接电脑\n\n请打开电脑上的「宝贝快长大」，"
-                    + "进入「家长中心 → 设置 → 智能家居 → 家庭电视大屏」，点击「连接电视」。");
-            return;
-        }
+    /** 电视端的异常回传给电脑端，落到 logs/clients-日期.log；失败就丢弃，绝不影响看板 */
+    private void report(final String level, final String topic, final String message,
+                        final String... extraPairs) {
+        final String base = server;
+        final String auth = token == null ? "" : token;
+        if (base == null || base.isEmpty()) return;
+        if (!takeReportBudget()) return;
+        final String device = android.os.Build.MODEL == null ? "电视" : android.os.Build.MODEL;
+        final String version = versionName();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                HttpURLConnection connection = null;
+                try {
+                    JSONObject extra = new JSONObject();
+                    for (int i = 0; i + 1 < extraPairs.length; i += 2) {
+                        extra.put(extraPairs[i], extraPairs[i + 1] == null ? "" : extraPairs[i + 1]);
+                    }
+                    JSONObject entry = new JSONObject();
+                    entry.put("at", isoTimestamp());
+                    entry.put("level", level);
+                    entry.put("topic", topic);
+                    entry.put("message", message);
+                    entry.put("extra", extra);
+                    JSONArray entries = new JSONArray();
+                    entries.put(entry);
+                    JSONObject body = new JSONObject();
+                    body.put("source", "tv-app");
+                    body.put("deviceName", device);
+                    body.put("appVersion", version);
+                    body.put("platform", "android-tv");
+                    body.put("token", auth);
+                    body.put("entries", entries);
 
-        String base = server.trim();
-        if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
-        String url = base + "/tv-ui/";
-        if (token != null && !token.isEmpty()) {
-            url += "?token=" + Uri.encode(token);
-        }
-
-        if (url.equals(loadedUrl)) {
-            hideHint();
-            return;
-        }
-        loadedUrl = url;
-        showHint("正在连接电脑…");
-        webView.loadUrl(url);
+                    byte[] payload = body.toString().getBytes("UTF-8");
+                    connection = (HttpURLConnection) new URL(base + "/tv-link/log").openConnection();
+                    connection.setRequestMethod("POST");
+                    connection.setConnectTimeout(4000);
+                    connection.setReadTimeout(4000);
+                    connection.setDoOutput(true);
+                    connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    connection.setFixedLengthStreamingMode(payload.length);
+                    OutputStream out = connection.getOutputStream();
+                    out.write(payload);
+                    out.close();
+                    connection.getResponseCode();
+                } catch (Exception ignored) {
+                    // 电脑端不可达就静默丢弃
+                } finally {
+                    if (connection != null) connection.disconnect();
+                }
+            }
+        }).start();
     }
 
-    private void showHint(String text) {
-        hintView.setText(text);
-        hintView.setVisibility(View.VISIBLE);
-        hintView.requestFocus();
+    private boolean takeReportBudget() {
+        long now = System.currentTimeMillis();
+        synchronized (MainActivity.class) {
+            if (now - reportWindowStart > 60_000L) {
+                reportWindowStart = now;
+                reportWindow = 0;
+            }
+            if (reportWindow >= 20) return false;
+            reportWindow++;
+            return true;
+        }
     }
 
-    private void hideHint() {
-        hintView.setVisibility(View.GONE);
-        webView.requestFocus();
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception error) {
+            return "";
+        }
+    }
+
+    private String isoTimestamp() {
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+        format.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return format.format(new Date());
     }
 
     @Override
     protected void onDestroy() {
-        if (webView != null) {
-            webView.stopLoading();
-            webView.destroy();
-            webView = null;
-        }
+        handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 }

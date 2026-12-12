@@ -97,6 +97,15 @@ export function GrowthScreen() {
     metrics[0]
   const visionLeft = metrics.find((metric) => metric.id === 'vision_left')
   const visionRight = metrics.find((metric) => metric.id === 'vision_right')
+  // 同一枚勋章会重复获得多次，墙上去重只留最高等级，避免整墙都是同一个"史诗勋章"
+  const wallAwards = (() => {
+    const best = new Map<string, (typeof data.awards)[number]>()
+    for (const award of data.awards) {
+      const prev = best.get(award.name)
+      if (!prev || award.level > prev.level) best.set(award.name, award)
+    }
+    return [...best.values()].slice(0, 8)
+  })()
 
   return (
     <div className="screen growth-screen">
@@ -235,7 +244,7 @@ export function GrowthScreen() {
             </div>
           ) : (
             <div className="award-wall">
-              {data.awards.slice(0, 16).map((award) => (
+              {wallAwards.map((award) => (
                 <div className={`award-tile tier-${award.tier}`} key={award.id}>
                   <span className="award-emoji">{award.emoji}</span>
                   <span className="award-name">{award.name}</span>
@@ -247,6 +256,7 @@ export function GrowthScreen() {
         </section>
       </div>
 
+      <div className="growth-bottom">
       {data.profile ? (
         <section className="panel tv-profile">
           <div className="panel-head">
@@ -268,7 +278,7 @@ export function GrowthScreen() {
                 <div className="empty-text">暂未发现明显短板，继续保持。</div>
               ) : (
                 <ul className="tv-profile-weak">
-                  {data.profile.weaknesses.map((item) => (
+                  {data.profile.weaknesses.slice(0, 3).map((item) => (
                     <li key={item.label}>
                       <b>{item.label}</b>
                       <span>{item.detail}</span>
@@ -283,7 +293,7 @@ export function GrowthScreen() {
                 <div className="empty-text">记录打卡与作品后呈现兴趣方向。</div>
               ) : (
                 <div className="tv-profile-tags">
-                  {data.profile.interests.map((item) => (
+                  {data.profile.interests.slice(0, 6).map((item) => (
                     <span className="tv-profile-tag" key={`${item.label}-${item.emoji}`}>
                       <span>{item.emoji}</span>
                       {item.label}
@@ -334,6 +344,7 @@ export function GrowthScreen() {
           </div>
         )}
       </section>
+      </div>
     </div>
   )
 }

@@ -1,4 +1,5 @@
-import type { AppData, Checkin } from '../../shared/types'
+import type { AppData, Checkin, ChildChannel } from '../../shared/types'
+import { childShownOn, childrenForChannel } from '../../shared/childChannels'
 import { habitMedalBalance } from '../../shared/habits'
 import type { TvEpicCard, TvTrendDay } from '../../shared/tv'
 import type { TvFrameChild, TvFrameTimer } from './frame'
@@ -178,11 +179,20 @@ export function buildTrend(
   })
 }
 
-/** 正在进行的计时，按结束时间排序后显示在电视看板底部 */
-export function buildFrameTimers(data: AppData | null, now: Date): TvFrameTimer[] {
+/** 正在进行的计时，按结束时间排序后显示在电视看板底部；传 channel 时只保留该端可见孩子的计时 */
+export function buildFrameTimers(
+  data: AppData | null,
+  now: Date,
+  channel?: ChildChannel
+): TvFrameTimer[] {
   if (!data) return []
   return (data.timers ?? [])
     .filter((timer) => timer.status === 'running')
+    .filter((timer) => {
+      if (!channel) return true
+      const child = data.children.find((item) => item.id === timer.childId)
+      return child ? childShownOn(child, channel) : true
+    })
     .map((timer) => ({ timer, endsAt: Date.parse(timer.endsAt) }))
     .filter(({ endsAt }) => Number.isFinite(endsAt) && endsAt > now.getTime())
     .sort((a, b) => a.endsAt - b.endsAt)
@@ -207,7 +217,8 @@ export function buildFrameTimers(data: AppData | null, now: Date): TvFrameTimer[
 export function buildFrameChildren(
   data: AppData | null,
   limit = 2,
-  epicOf?: (childId: string) => TvEpicCard[] | undefined
+  epicOf?: (childId: string) => TvEpicCard[] | undefined,
+  channel?: ChildChannel
 ): TvFrameChild[] {
   if (!data) return []
   const today = dateKeyOf(new Date())
@@ -218,7 +229,8 @@ export function buildFrameChildren(
   const requiredActivities = activities.filter((activity) =>
     isRequiredOn(activity, holidays, today, now)
   )
-  const rows = data.children.map((child) => {
+  const visibleChildren = channel ? childrenForChannel(data.children, channel) : data.children
+  const rows = visibleChildren.map((child) => {
     const todays = data.checkins.filter(
       (item) => item.childId === child.id && item.date === today && !item.repair
     )

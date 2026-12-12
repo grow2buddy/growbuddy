@@ -4,6 +4,7 @@ import AppUpdatePrompt from './components/AppUpdatePrompt'
 import { initRum, RUM_REPORT_IDS } from '@shared/rum'
 import { platformLabel } from './lib/native'
 import { loadMobileVersion } from './lib/version'
+import { installProblemHooks } from './lib/reportProblem'
 import './styles.css'
 import './styles/polish.css'
 import './styles/confirm.css'
@@ -18,6 +19,8 @@ void loadMobileVersion().then((version) => {
     version
   })
 })
+
+installProblemHooks()
 
 const container = document.getElementById('root')
 if (container) {

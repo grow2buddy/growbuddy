@@ -1,13 +1,19 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { createSocket, type RemoteInfo, type Socket as UdpSocket } from 'node:dgram'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AppData } from '../../shared/types'
 import type { HardwareBridgeState, HardwareDevice, HardwareEvent } from '../../shared/hardware'
 import { parseHardwareEvent, publicDevice } from './events'
+import { paginateReading, plainText, readingsForChild } from './readings'
 import type { MainDataStore } from './store'
 
 const BODY_LIMIT = 1024
 const RATE_LIMIT = 30
 const PAIR_TTL_MS = 120_000
+const DISCOVERY_PORT = 8788
+const TIMER_DEVICE_PREFIX = 'gb-'
+/** 这些活动也带 minutes，但不算「写作业的时长」，屏上「今日 N 分钟」要把它们排除 */
+const NON_TIMER_ACTIVITIES = new Set(['act_read'])
 const LOCK_MS = 10 * 60_000
 const MAX_FAILURES = 5
 const CAPS = new Set([
@@ -152,6 +158,7 @@ function deviceKind(caps: string[]): HardwareDevice['kind'] {
 
 export class HomeBridgeServer {
   private server: Server | null = null
+  private discovery: UdpSocket | null = null
   private pairSession: PairSession | null = null
   private lastError: string | undefined
   private actualPort = 0
@@ -205,6 +212,7 @@ export class HomeBridgeServer {
       const address = server.address()
       this.actualPort = typeof address === 'object' && address ? address.port : port
       this.lastError = undefined
+      await this.startDiscovery()
     } catch (error) {
       this.server = null
       this.lastError = error instanceof Error ? error.message : '家庭桥启动失败'
@@ -215,6 +223,7 @@ export class HomeBridgeServer {
 
   async stop(): Promise<void> {
     this.pairSession = null
+    this.stopDiscovery()
     const server = this.server
     this.server = null
     this.actualPort = 0
@@ -280,6 +289,173 @@ export class HomeBridgeServer {
 
   devices() {
     return this.state().devices
+  }
+
+  /* ---------------- 作业钟：UDP 发现 + 今日快照 ---------------- */
+
+  private async startDiscovery(): Promise<void> {
+    if (this.discovery) return
+    const socket = createSocket({ type: 'udp4', reuseAddr: true })
+    this.discovery = socket
+    socket.on('error', (error: Error) => {
+      this.lastError = `发现服务不可用：${error.message}`
+      this.emitState()
+    })
+    socket.on('message', (msg: Buffer, rinfo: RemoteInfo) => this.onHello(msg, rinfo))
+    await new Promise<void>((resolve) => {
+      socket.once('error', () => resolve())
+      socket.bind(DISCOVERY_PORT, () => {
+        try {
+          socket.setBroadcast(true)
+        } catch {
+          // 少数网络栈不允许开广播，设备仍可通过直连 IP 工作
+        }
+        resolve()
+      })
+    })
+  }
+
+  private stopDiscovery(): void {
+    const socket = this.discovery
+    this.discovery = null
+    if (!socket) return
+    try {
+      socket.close()
+    } catch {
+      // 已经关闭
+    }
+  }
+
+  private onHello(msg: Buffer, rinfo: RemoteInfo): void {
+    if (!isPrivateAddress(rinfo.address)) return
+    let body: Record<string, unknown>
+    try {
+      const parsed: unknown = JSON.parse(msg.toString('utf8'))
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return
+      body = parsed as Record<string, unknown>
+    } catch {
+      return
+    }
+    if (body.gb !== 'hello') return
+    const dev = typeof body.dev === 'string' ? body.dev : ''
+    if (!/^[A-Za-z0-9_-]{1,32}$/.test(dev)) return
+
+    const deviceId = `${TIMER_DEVICE_PREFIX}${dev}`
+    const devices = this.getData()?.settings.hardware.devices ?? []
+    const known = devices.find((item) => item.id === deviceId)
+    if (known) {
+      // 已配对：设备重启后只会带着旧令牌喊一声，把端口和孩子名再告诉它一次
+      if (!known.enabled) return
+      const token = typeof body.token === 'string' ? body.token.trim() : ''
+      if (token && tokenMatches(token, known.tokenHash)) this.replyBridge(rinfo, known, token)
+      return
+    }
+
+    const session = this.pairSession
+    if (!session || session.expiresAt <= this.now()) return
+    // 作业钟没法让人输入 6 位码：配对窗口开着就收；设备主动带了码就必须对上
+    const code = typeof body.code === 'string' ? body.code : ''
+    if (code && code !== session.code) return
+    void this.pairTimerDevice(deviceId, rinfo)
+  }
+
+  private childForDevice(device: HardwareDevice, prefer = ''): { childId: string; name: string } {
+    const data = this.getData()
+    const bindings = data?.settings.hardware.rfidBindings ?? {}
+    const claimed = prefer && data?.children.some((item) => item.id === prefer) ? prefer : ''
+    // 注意用 || 不用 ??：claimed 是空字符串时必须继续回退，?? 会把它当成有效值
+    const childId = bindings[device.id] || claimed || data?.children[0]?.id || ''
+    const child = data?.children.find((item) => item.id === childId)
+    return { childId, name: child?.name ?? '' }
+  }
+
+  /** 设备切孩子用：把可选的孩子列出来 */
+  private childrenList() {
+    const data = this.getData()
+    return (data?.children ?? []).map((child) => ({ id: child.id, name: child.name }))
+  }
+
+  private replyBridge(rinfo: RemoteInfo, device: HardwareDevice, token: string): void {
+    const socket = this.discovery
+    if (!socket) return
+    const text = JSON.stringify({
+      gb: 'bridge',
+      port: this.actualPort,
+      token,
+      child: this.childForDevice(device).name
+    })
+    socket.send(Buffer.from(text, 'utf8'), rinfo.port, rinfo.address, () => undefined)
+  }
+
+  private async pairTimerDevice(deviceId: string, rinfo: RemoteInfo): Promise<void> {
+    const token = randomBytes(32).toString('base64url')
+    const tokenHash = hashToken(token).toString('hex')
+    const at = new Date(this.now()).toISOString()
+    const caps = ['display', 'checkin', 'button']
+    const saved = await this.options.store.mutate((data) => {
+      const devices = data.settings.hardware.devices
+      const existing = devices.find((item) => item.id === deviceId)
+      const next: HardwareDevice = {
+        id: deviceId,
+        name: `作业钟 ${deviceId.slice(TIMER_DEVICE_PREFIX.length)}`,
+        kind: deviceKind(caps),
+        ip: rinfo.address,
+        tokenHash,
+        caps,
+        lastSeen: at,
+        enabled: true
+      }
+      if (existing) Object.assign(existing, next)
+      else devices.push(next)
+    })
+    if (!saved) return
+    this.pairSession = null
+    this.emitState()
+    const device = this.getData()?.settings.hardware.devices.find((item) => item.id === deviceId)
+    if (device) this.replyBridge(rinfo, device, token)
+  }
+
+  /** 给作业钟的今日快照：今天做没做、做了多久、连续几天 */
+  private timerState(device: HardwareDevice, preferChild = '') {
+    const nowMs = this.now()
+    const now = new Date(nowMs)
+    const keyOf = (date: Date): string =>
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    const date = keyOf(now)
+    const serverTime = Math.floor(nowMs / 1000)
+    const data = this.getData()
+    if (!data) return { child: '', date, serverTime, done: 0, total: 0, minutes: 0, streak: 0 }
+
+    const { childId, name } = this.childForDevice(device, preferChild)
+    const mine = data.checkins.filter((item) => item.childId === childId && !item.repair)
+    const today = mine.filter((item) => item.date === date)
+    // 屏上「今日 N 分钟」是写作业时长：阅读等活动的 minutes 不能串进来
+    const minutes = today.reduce(
+      (sum, item) =>
+        sum +
+        (NON_TIMER_ACTIVITIES.has(item.activityId) || typeof item.minutes !== 'number'
+          ? 0
+          : item.minutes),
+      0
+    )
+    const dates = new Set(mine.map((item) => item.date))
+    let streak = 0
+    const cursor = new Date(now)
+    if (!dates.has(date)) cursor.setDate(cursor.getDate() - 1)
+    while (dates.has(keyOf(cursor))) {
+      streak += 1
+      cursor.setDate(cursor.getDate() - 1)
+    }
+    return {
+      child: name,
+      childId,
+      date,
+      serverTime,
+      done: today.length,
+      total: data.activities.filter((item) => !item.archived).length,
+      minutes,
+      streak
+    }
   }
 
   private checkSource(req: IncomingMessage): string {
@@ -410,6 +586,51 @@ export class HomeBridgeServer {
       if (req.method === 'GET' && path === '/ping') {
         await this.ping(device)
         json(res, 200, { ok: true, serverTime: new Date(this.now()).toISOString() })
+        return
+      }
+      if (req.method === 'GET' && path === '/state') {
+        const query = new URLSearchParams((req.url ?? '').split('?')[1] ?? '')
+        const prefer = (query.get('child') ?? '').slice(0, 80)
+        json(res, 200, this.timerState(device, prefer))
+        return
+      }
+      if (req.method === 'GET' && path === '/children') {
+        json(res, 200, { children: this.childrenList(), serverTime: Math.floor(this.now() / 1000) })
+        return
+      }
+      if (req.method === 'GET' && path === '/content/list') {
+        const query = new URLSearchParams((req.url ?? '').split('?')[1] ?? '')
+        const prefer = (query.get('child') ?? '').slice(0, 80)
+        const { childId } = this.childForDevice(device, prefer)
+        const items = readingsForChild(childId)
+        json(res, 200, {
+          ok: true,
+          n: items.length,
+          items: items.map((item) => ({
+            id: item.id,
+            title: plainText(item.title),
+            pages: paginateReading(item.body).length
+          }))
+        })
+        return
+      }
+      if (req.method === 'GET' && path === '/content/item') {
+        const query = new URLSearchParams((req.url ?? '').split('?')[1] ?? '')
+        const id = (query.get('id') ?? '').slice(0, 80)
+        const prefer = (query.get('child') ?? '').slice(0, 80)
+        const { childId } = this.childForDevice(device, prefer)
+        const item = readingsForChild(childId).find((entry) => entry.id === id)
+        if (!item) throw new HttpError(404, '没有这篇文章')
+        const pages = paginateReading(item.body)
+        const pageNo = Math.min(Math.max(Number(query.get('p') ?? '1') || 1, 1), pages.length)
+        json(res, 200, {
+          ok: true,
+          title: plainText(item.title),
+          total: pages.length,
+          page: pageNo,
+          chars: item.body.length,
+          text: plainText(pages[pageNo - 1] ?? '')
+        })
         return
       }
       if (req.method === 'POST' && path === '/event') {

@@ -7,8 +7,10 @@ import type { SyncHandlers, SyncResult } from '../sync/handlers'
 import { saveUploadedMedia, resolveMediaPath } from '../sync/media'
 import { hashToken, type LanAuthStore } from './auth'
 import { LAN_HTTP_PORT } from './firewall'
+import { recordClientLog } from '../clientLogs'
 
 const MAX_OPS_BODY = 256 * 1024
+const MAX_LOG_BODY = 48 * 1024
 
 export interface LanServerOptions {
   handlers: SyncHandlers
@@ -132,6 +134,20 @@ export function startLanServer(options: LanServerOptions): Promise<Server> {
 
       if (req.method === 'GET' && path === '/lan/manifest') {
         sendResult(res, options.handlers.manifest())
+        return
+      }
+
+      // 手机/平板端出问题时把现场信息回传，电脑端按天存档
+      if (req.method === 'POST' && path === '/lan/log') {
+        let parsed: unknown
+        try {
+          parsed = JSON.parse((await readBody(req, MAX_LOG_BODY)).toString('utf8'))
+        } catch {
+          sendJSON(res, 400, { ok: false, error: '请求格式不正确' })
+          return
+        }
+        const count = recordClientLog(parsed, req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? '')
+        sendJSON(res, count ? 200 : 400, { ok: count > 0, count })
         return
       }
 

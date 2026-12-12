@@ -1,4 +1,5 @@
 import type { AppData } from '../types'
+import { childrenForChannel } from '../childChannels'
 import { habitSettings, isClosedHabitStatus } from '../habits'
 import type {
   SyncManifest,
@@ -36,9 +37,22 @@ export function hashValue(value: unknown): string {
   return hashText(JSON.stringify(value))
 }
 
+/** 手机/平板端可见的孩子 id；孩子在该端关掉展示后，相关记录也不再下发 */
+function phoneChildIds(data: AppData): Set<string> {
+  return new Set(childrenForChannel(data.children ?? [], 'phone').map((child) => child.id))
+}
+
+/** 记录级过滤：没有孩子档案的历史数据一律放行，避免老库同步成空 */
+function phoneVisible(data: AppData): (childId: string) => boolean {
+  const children = data.children ?? []
+  if (children.length === 0) return () => true
+  const visible = phoneChildIds(data)
+  return (childId) => visible.has(childId)
+}
+
 function buildMeta(data: AppData): SyncMeta {
   return {
-    children: data.children ?? [],
+    children: childrenForChannel(data.children ?? [], 'phone'),
     activities: data.activities ?? [],
     goals: data.goals ?? [],
     rules: data.rules ?? [],
@@ -58,26 +72,32 @@ export function buildPart(data: AppData, name: SyncPartName): SyncPartPayload {
   if (name === 'meta') return buildMeta(data)
   if (name === 'checkins') {
     const since = dateKeyBefore(CHECKIN_DAYS)
-    return (data.checkins ?? []).filter((item) => item.date >= since)
+    const visible = phoneVisible(data)
+    return (data.checkins ?? []).filter((item) => item.date >= since && visible(item.childId))
   }
   if (name === 'ledger') {
     const since = dateKeyBefore(LEDGER_DAYS)
+    const visible = phoneVisible(data)
     return {
-      entries: (data.ledger ?? []).filter((item) => item.date >= since),
-      allowances: data.ledgerAllowances ?? []
+      entries: (data.ledger ?? []).filter((item) => item.date >= since && visible(item.childId)),
+      allowances: (data.ledgerAllowances ?? []).filter((item) => visible(item.childId))
     }
   }
   if (name === 'awards') {
     const since = dateKeyBefore(AWARD_DAYS)
-    return (data.awards ?? []).filter((item) => item.date >= since)
+    const visible = phoneVisible(data)
+    return (data.awards ?? []).filter((item) => item.date >= since && visible(item.childId))
   }
   if (name === 'redemptions') {
     const since = dateKeyBefore(AWARD_DAYS)
-    return (data.redemptions ?? []).filter((item) => item.date >= since)
+    const visible = phoneVisible(data)
+    return (data.redemptions ?? []).filter((item) => item.date >= since && visible(item.childId))
   }
   if (name === 'timers') {
     const since = isoBefore(2)
+    const visible = phoneVisible(data)
     return (data.timers ?? [])
+      .filter((timer) => !timer.childId || visible(timer.childId))
       .filter(
         (timer) =>
           timer.status === 'running' || (!!timer.endedAt && timer.endedAt >= since)
@@ -88,9 +108,14 @@ export function buildPart(data: AppData, name: SyncPartName): SyncPartPayload {
     const homeworkSince = dateKeyBefore(180)
     const scoreSince = dateKeyBefore(365)
     const reviewSince = isoBefore(365)
+    const visible = phoneVisible(data)
     return {
-      homework: (data.studyHomework ?? []).filter((item) => item.date >= homeworkSince),
-      scores: (data.studyScores ?? []).filter((item) => item.date >= scoreSince),
+      homework: (data.studyHomework ?? []).filter(
+        (item) => item.date >= homeworkSince && visible(item.childId)
+      ),
+      scores: (data.studyScores ?? []).filter(
+        (item) => item.date >= scoreSince && visible(item.childId)
+      ),
       knowledge: data.studyKnowledge ?? [],
       // 只下发作业点评/解读，且隐藏过的不再出现在手机端
       insights: (data.insights ?? [])
@@ -110,6 +135,7 @@ export function buildPart(data: AppData, name: SyncPartName): SyncPartPayload {
       rules: data.habitRules ?? [],
       settings: habitSettings(data),
       observations: (data.habitObservations ?? [])
+        .filter((item) => phoneVisible(data)(item.childId))
         .filter((item) => item.at >= since || !isClosedHabitStatus(item.status))
         .sort((a, b) => b.at.localeCompare(a.at))
     }

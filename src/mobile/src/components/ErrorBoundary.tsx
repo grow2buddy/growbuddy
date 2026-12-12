@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react'
+import { reportProblem } from '../lib/reportProblem'
 
 interface ErrorBoundaryState {
   error: Error | null
@@ -19,8 +20,10 @@ export default class ErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error): void {
-    // 保留到控制台，便于在 WebView 调试日志里定位真实报错
+    // 保留到控制台，便于在 WebView 调试日志里定位真实报错；
+    // 同时记一笔，能连上电脑时回传给电脑端存档
     console.error('[GrowBuddy] 页面渲染失败：', error)
+    reportProblem('render', error.message || '页面渲染失败', { stack: error.stack ?? '' })
   }
 
   private reset = (): void => {

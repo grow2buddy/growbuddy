@@ -604,8 +604,9 @@ export class SyncEngine {
   }
 
   /**
-   * 把内存里的临时诊断日志上报到服务端，供排查同步 / 兑换问题。
-   * 只走云端 REST 通道；上报成功后清空本地缓冲。
+   * 把内存里的临时诊断日志上报出去，供排查同步 / 兑换问题。
+   * 优先回传给家里那台电脑（局域网直连，日志直接写进电脑的 logs 目录），
+   * 电脑不可达时再走云端通道；任一通道成功就清空本地缓冲。
    */
   async uploadDiagnostics(): Promise<{ ok: boolean; error?: string; count?: number }> {
     const config = this.config
@@ -628,6 +629,18 @@ export class SyncEngine {
       networkOnline: typeof navigator !== 'undefined' ? navigator.onLine : null
     }
 
+    if (!entries.length) return { ok: true, count: 0 }
+
+    const lan = await this.sendLogsToDesktop(entries, context, config)
+    if (lan.ok) {
+      logger.clear()
+      return { ok: true, count: lan.count ?? entries.length }
+    }
+    if (lan.reason && !lan.reachable) {
+      // 电脑不在线是常态，先记一笔再走云端
+      logger.info('diagnostics', '电脑端不在线，改走云端上报', { reason: lan.reason })
+    }
+
     try {
       const response = await fetchWithTimeout(
         `${normalizeServerUrl(config.serverUrl)}/v1/diagnostics/logs`,
@@ -639,7 +652,7 @@ export class SyncEngine {
             'x-client-version': mobileVersion(),
             'x-client-platform': platformLabel()
           },
-          body: JSON.stringify({ context, entries })
+          body: JSON.stringify({ context, entries }),
         },
         20_000
       )
@@ -653,6 +666,54 @@ export class SyncEngine {
       const message = error instanceof Error ? error.message : '上报失败，请检查网络'
       logger.error('diagnostics', '诊断日志上报失败', { message })
       return { ok: false, error: message }
+    }
+  }
+
+  /** 局域网直连把日志写进电脑端日志文件；连不上时返回 reachable=false，交给云端兜底 */
+  private async sendLogsToDesktop(
+    entries: { level: string; topic: string; message: string; at: string; extra?: Record<string, unknown> }[],
+    context: Record<string, unknown>,
+    config: MobileConfig
+  ): Promise<{ ok: boolean; reachable: boolean; count?: number; reason?: string }> {
+    const host =
+      config.lanHost && config.lanPort ? { ip: config.lanHost, port: config.lanPort } : null
+    if (!host) return { ok: false, reachable: false, reason: '还没有局域网地址' }
+
+    try {
+      const probe = await pingLan(host.ip, host.port)
+      if (!probe.ok) return { ok: false, reachable: false, reason: '电脑端 ping 不通' }
+      const response = await fetchWithTimeout(
+        `http://${host.ip}:${host.port}/lan/log`,
+        {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${config.deviceToken}`,
+            'content-type': 'application/json',
+            'x-client-version': mobileVersion(),
+            'x-client-platform': platformLabel()
+          },
+          body: JSON.stringify({
+            source: 'phone',
+            deviceName: config.deviceName,
+            appVersion: mobileVersion(),
+            platform: platformLabel(),
+            entries,
+            context
+          })
+        },
+        10_000
+      )
+      const data = (await response.json().catch(() => ({}))) as { ok?: boolean; count?: number }
+      if (!response.ok || !data.ok) {
+        return { ok: false, reachable: true, reason: `电脑端返回 ${response.status}` }
+      }
+      return { ok: true, reachable: true, count: data.count }
+    } catch (error) {
+      return {
+        ok: false,
+        reachable: false,
+        reason: error instanceof Error ? error.message : '电脑端不可达'
+      }
     }
   }
 

@@ -1,4 +1,5 @@
 import type { AppData, Child } from '../../shared/types'
+import { childrenForChannel } from '../../shared/childChannels'
 import type { TvGalleryPayload, TvGalleryRecording, TvGalleryWork } from '../../shared/tv'
 import type { TvMediaUrl } from './growth'
 
@@ -7,10 +8,11 @@ const WORK_LIMIT = 30
 const RECORDING_LIMIT = 20
 
 function resolveChild(data: AppData, childId: string | null): Child | undefined {
+  const visible = childrenForChannel(data.children, 'tv')
   return (
-    (childId ? data.children.find((child) => child.id === childId) : undefined) ??
-    data.children.find((child) => child.id === data.activeChildId) ??
-    data.children[0]
+    (childId ? visible.find((child) => child.id === childId) : undefined) ??
+    visible.find((child) => child.id === data.activeChildId) ??
+    visible[0]
   )
 }
 
@@ -57,7 +59,7 @@ export function buildGalleryPayload(
     }))
 
   return {
-    children: data.children.map((item) => ({
+    children: childrenForChannel(data.children, 'tv').map((item) => ({
       id: item.id,
       name: item.name,
       avatar: item.avatar

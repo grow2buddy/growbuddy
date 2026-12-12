@@ -1,0 +1,170 @@
+/* ===========================================================
+   电视端排版修正（针对小米电视自带 WebView 66 / Chrome 66）
+
+   两条通用规则：
+   1. flex 容器的 gap 在 Chrome 66 上无效 —— 这里的布局改用 grid 的 gap（从 Chrome 57 就支持），
+      或给子元素显式 margin，不要依赖 flex gap。
+   2. 任何 flex:1 + 无高度的区块在旧内核里会塌成 0 高，缩略图这类要靠 padding-top 撑比例。
+
+   这个文件在 main.tsx 里最后引入，用来覆盖前面几个样式表的旧写法。
+   =========================================================== */
+
+/* ---------- 成长看板 ---------- */
+
+/* 底部原本固定 20vmin，成长画像三栏放不下会被裁掉，抬到 31vmin */
+.growth-bottom {
+  height: 31vmin;
+}
+
+.growth-screen .growth-grid {
+  min-height: 0;
+}
+
+.growth-screen .chart-wrap {
+  min-height: 0;
+}
+
+.growth-screen .chart-svg {
+  min-height: 15vmin;
+}
+
+/* 成长画像：三栏改 grid，避免 flex gap 失效后文字挤在一起 */
+.growth-screen .tv-profile-grid {
+  grid-template-columns: 1.3fr 1fr .95fr;
+  gap: 2.4vmin;
+  align-items: start;
+}
+
+.tv-profile-col {
+  display: grid;
+  grid-template-rows: min-content;
+  grid-auto-rows: min-content;
+  row-gap: 1vmin;
+}
+
+.tv-profile-col-title {
+  margin-bottom: .2vmin;
+}
+
+.tv-profile-weak {
+  display: grid;
+  grid-auto-rows: min-content;
+  row-gap: 1vmin;
+}
+
+.tv-profile-weak li {
+  display: grid;
+  grid-auto-rows: min-content;
+  row-gap: .25vmin;
+  position: relative;
+  padding-left: 1.7vmin;
+}
+
+.tv-profile-weak li::before {
+  content: '';
+  position: absolute;
+  left: .35vmin;
+  top: .8vmin;
+  width: .7vmin;
+  height: .7vmin;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fb923c, #f59e0b);
+}
+
+.tv-profile-tags {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15.5vmin, 1fr));
+  gap: .9vmin;
+}
+
+.tv-profile-tag {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: .6vmin 1.1vmin;
+}
+
+.tv-profile-tag > span {
+  margin-right: .45vmin;
+}
+
+.tv-profile-tag em {
+  margin-left: .5vmin;
+}
+
+.tv-profile-trend {
+  display: grid;
+  grid-template-columns: 3.4vmin 1fr;
+  column-gap: 1vmin;
+  align-items: start;
+}
+
+/* 勋章墙：4 列等宽，行高交给内容，避免旧内核 grid-auto-rows:1fr 撑不开 */
+.growth-screen .award-wall {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 1vmin;
+  align-content: start;
+}
+
+/* ---------- 作品展厅 ---------- */
+
+/* polish.css 里把 padding-top 归零 + flex:1，缩略图在旧内核上高度为 0，整张卡只剩标题。
+   这里改回"固定高度 + 绝对定位铺满"，比 padding-top 百分比在旧内核上更可靠。 */
+.work-thumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  height: 30vmin;
+  min-height: 0;
+  padding-top: 0;
+  overflow: hidden;
+}
+
+.work-thumb img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gallery-grid {
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 2vmin;
+}
+
+.work-card {
+  border-radius: 2.4vmin;
+}
+
+.work-meta {
+  padding: 1.2vmin 1.6vmin 1.4vmin;
+}
+
+.work-title {
+  font-size: 2vmin;
+}
+
+.work-date {
+  font-size: 1.4vmin;
+}
+
+/* 顶部统计条：子元素用 margin 分隔（flex gap 失效） */
+.gallery-summary span {
+  margin-left: 1vmin;
+}
+
+.gallery-summary span:first-child {
+  margin-left: 0;
+}
+
+.gallery-summary em {
+  margin-left: .8vmin;
+}
+
+.gallery-tabs {
+  margin-bottom: .4vmin;
+}

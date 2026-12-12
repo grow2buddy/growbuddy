@@ -35,7 +35,13 @@ const RULES: Record<HardwareEventType, Record<string, Rule>> = {
     h: number(0, 100),
     humidity: number(0, 100)
   },
-  checkin: { uid: text(64), activityId: text(80) },
+  checkin: {
+    uid: text(64),
+    activityId: text(80),
+    minutes: number(1, 600),
+    childId: optionalText(80),
+    note: optionalText(160)
+  },
   door_motion: { cameraId: text(100) },
   focus_start: { minutes: number(1, 120) },
   focus_done: { minutes: number(0, 240) },

@@ -39,7 +39,7 @@ export function NavRail({
             type="button"
             data-focusable
             data-focus-default={item.id === route ? 'true' : undefined}
-            className={`nav-item${item.id === route ? ' is-active' : ''}`}
+            className={`nav-item${item.id === route ? ' is-active' : ''}${item.id === 'epic' && pending > 0 ? ' has-badge' : ''}`}
             onClick={() => navigate(item.id)}
           >
             <span className="nav-emoji">{item.emoji}</span>

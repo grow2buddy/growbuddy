@@ -106,15 +106,17 @@ export function GalleryScreen() {
     focusDefault()
   }
 
+  const visibleWorks = works.slice(0, 6)
+  // 只有 1~2 件作品时把卡片放大铺满一行，避免右侧留一大片空白
+  const workColumns = Math.min(3, Math.max(1, visibleWorks.length))
+
   return (
     <div className="screen gallery-screen">
       <div className="screen-head">
         <div className="screen-head-copy">
           <span className="screen-kicker">作品频道 · 孩子眼里的世界</span>
           <div className="screen-title">作品展厅</div>
-          <div className="screen-sub">
-            {works.length} 件作品 · {recordings.length} 段录屏，按 OK 放大或播放
-          </div>
+          <div className="screen-sub">按 OK 放大或播放，全家一起看</div>
         </div>
         <div className="child-tabs">
           {data.children.map((child) => (
@@ -169,7 +171,9 @@ export function GalleryScreen() {
               共 <b>{totalMinutes}</b> 分钟
             </span>
           ) : null}
-          <em>{tab === 'photos' ? '照片会自动轮播，OK 暂停或继续' : '录屏播完会自动播下一段'}</em>
+          {works.length > 0 || recordings.length > 0 ? (
+            <em>{tab === 'photos' ? '照片会自动轮播，OK 暂停或继续' : '录屏播完会自动播下一段'}</em>
+          ) : null}
         </div>
       </div>
 
@@ -181,8 +185,11 @@ export function GalleryScreen() {
             <div className="empty-text">在电脑上给打卡添加照片后，电视就会变成家庭展厅。</div>
           </div>
         ) : (
-          <div className="gallery-grid">
-            {works.slice(0, 9).map((work, index) => (
+          <div
+            className="gallery-grid"
+            style={{ gridTemplateColumns: `repeat(${workColumns}, minmax(0, 1fr))` }}
+          >
+            {visibleWorks.map((work, index) => (
               <WorkCard
                 key={work.id}
                 work={work}

@@ -24,8 +24,19 @@ export const COLLECTIONS: CollectionSpec[] = [
     key: 'children',
     spec: {
       name: 'children',
-      columns: ['id', 'name', 'avatar', 'photo', 'color', 'createdAt', 'stage', 'birthday', 'grade'],
-      jsonColumns: [],
+      columns: [
+        'id',
+        'name',
+        'avatar',
+        'photo',
+        'color',
+        'createdAt',
+        'stage',
+        'birthday',
+        'grade',
+        'channels'
+      ],
+      jsonColumns: ['channels'],
       boolColumns: []
     }
   },
@@ -75,7 +86,7 @@ export const COLLECTIONS: CollectionSpec[] = [
     key: 'checkins',
     spec: {
       name: 'checkins',
-      columns: ['id', 'childId', 'activityId', 'date', 'at', 'by', 'note', 'images', 'shared', 'sharedAt', 'repair'],
+      columns: ['id', 'childId', 'activityId', 'date', 'at', 'by', 'note', 'minutes', 'images', 'shared', 'sharedAt', 'repair'],
       jsonColumns: ['images'],
       boolColumns: ['shared', 'repair']
     }
@@ -611,7 +622,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS "settings" ("id" INTEGER PRIMARY KEY CHECK ("id" = 1), "data" TEXT)`,
   `CREATE TABLE IF NOT EXISTS "children" (
     "id" TEXT PRIMARY KEY, "name" TEXT, "avatar" TEXT, "photo" TEXT, "color" TEXT,
-    "createdAt" TEXT, "stage" TEXT, "birthday" TEXT, "grade" INTEGER
+    "createdAt" TEXT, "stage" TEXT, "birthday" TEXT, "grade" INTEGER, "channels" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "activities" (
     "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "category" TEXT, "type" TEXT,
@@ -627,7 +638,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS "checkins" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "activityId" TEXT, "date" TEXT, "at" TEXT,
-    "by" TEXT, "note" TEXT, "images" TEXT, "shared" INTEGER, "sharedAt" TEXT, "repair" INTEGER
+    "by" TEXT, "note" TEXT, "minutes" INTEGER, "images" TEXT, "shared" INTEGER, "sharedAt" TEXT, "repair" INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS "recordings" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "kind" TEXT, "activityId" TEXT, "epicId" TEXT,
@@ -874,4 +885,8 @@ export async function ensureSchema(driver: SqlDriver): Promise<void> {
   // v27：建议与任务互相挂接，形成「建议→采纳→完成」闭环追溯
   await ensureColumn(driver, 'assistant_tasks', 'sourceInsightId', 'TEXT')
   await ensureColumn(driver, 'insights', 'adoptedTaskId', 'TEXT')
+  // v28：孩子支持按端控制展示（手机平板 / 电视 / 投屏 / 电脑），老库补列后缺省视为全开
+  await ensureColumn(driver, 'children', 'channels', 'TEXT')
+  // v29：桌面作业钟按「今天累计多少分钟」上报，打卡记录带上分钟数
+  await ensureColumn(driver, 'checkins', 'minutes', 'INTEGER')
 }
