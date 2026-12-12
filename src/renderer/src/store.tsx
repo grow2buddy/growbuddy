@@ -68,6 +68,7 @@ import {
   resetEpicInData,
   startEpicInData
 } from './lib/epics/progress'
+import { childShownOn, childrenForChannel } from '@shared/childChannels'
 import { getEpicPack } from './lib/epics'
 import { epicCastSummary } from './lib/epics/cast'
 import { balanceOf, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './lib/badges'
@@ -428,6 +429,7 @@ interface Actions {
     birthday?: string
     grade?: Child['grade']
     stage?: Child['stage']
+    channels?: Child['channels']
   }) => void
   updateChild: (id: string, patch: Partial<Child>) => void
   deleteChild: (id: string) => void
@@ -639,6 +641,8 @@ interface Actions {
 
 interface StoreValue {
   data: AppData | null
+  /** 全部孩子（含被电脑端隐藏的），孩子档案页用来管理各端开关 */
+  allChildren: Child[]
   ready: boolean
   activeChild: Child | null
   celebration: Celebration | null
@@ -781,7 +785,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // 所有写入都先结算必打卡漏打，保证扣减/退回只发生一次
   const commit = useCallback((next: AppData) => {
-    const settled = settleRequiredPenalties(next)
+    // 电脑端隐藏的孩子不在界面上，但数据必须原样保留，避免保存时被裁掉
+    const hidden = (dataRef.current?.children ?? []).filter(
+      (child) => !childShownOn(child, 'desktop')
+    )
+    const merged =
+      hidden.length > 0
+        ? {
+            ...next,
+            children: [
+              ...next.children,
+              ...hidden.filter((child) => !next.children.some((item) => item.id === child.id))
+            ]
+          }
+        : next
+    const settled = settleRequiredPenalties(merged)
     dataRef.current = settled.data
     setData(settled.data)
     if (settled.penalties.length > 0) {
@@ -2251,6 +2269,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       birthday?: string
       grade?: Child['grade']
       stage?: Child['stage']
+      channels?: Child['channels']
     }) => {
       const current = dataRef.current
       if (!current) return
@@ -4476,10 +4495,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ]
   )
 
-  const activeChild = data?.children.find((c) => c.id === data.activeChildId) ?? null
+  // 电脑端展示视图：勾掉「电脑端」的孩子在这台电脑上不出现，
+  // 但孩子档案页仍能看到并改回来，数据写入也始终基于完整列表
+  const desktopView = useMemo<AppData | null>(() => {
+    if (!data) return null
+    const visible = childrenForChannel(data.children ?? [], 'desktop')
+    if (visible.length === (data.children ?? []).length) return data
+    const activeChildId = visible.some((child) => child.id === data.activeChildId)
+      ? data.activeChildId
+      : visible[0]?.id ?? data.activeChildId
+    return { ...data, children: visible, activeChildId }
+  }, [data])
+
+  const activeChild =
+    desktopView?.children.find((c) => c.id === desktopView.activeChildId) ?? null
 
   const value: StoreValue = {
-    data,
+    data: desktopView,
+    allChildren: data?.children ?? [],
     ready,
     activeChild,
     celebration,

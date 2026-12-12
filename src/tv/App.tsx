@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { hasToken, ping } from './api'
+import { sayHello, hasToken, ping } from './api'
 import { NavRail } from './components/NavRail'
 import { currentRoute, navigate, type RouteId } from './routes'
 import { EpicScreen } from './screens/EpicScreen'
 import { GalleryScreen } from './screens/GalleryScreen'
 import { GrowthScreen } from './screens/GrowthScreen'
+import { StudyScreen } from './screens/StudyScreen'
 import { TodayScreen } from './screens/TodayScreen'
 import { focusDefault, installSpatialNav, useBack } from './spatialNav'
 import { fetchEpicPending } from './api'
@@ -28,6 +29,11 @@ export function App() {
   useEffect(() => {
     focusDefault()
   }, [route])
+
+  useEffect(() => {
+    // 首次加载主动上报一次：电脑端「连接电视」向导在等这个信号
+    void sayHello().catch(() => undefined)
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -70,10 +76,12 @@ export function App() {
 
   return (
     <div className="tv-app">
+
       <NavRail route={route} pending={epic.data?.items.length ?? 0} online={online} />
       <main className="tv-main">
         {!online ? <div className="offline-strip">连接中断，正在自动重试…</div> : null}
         {route === 'today' ? <TodayScreen /> : null}
+        {route === 'study' ? <StudyScreen /> : null}
         {route === 'growth' ? <GrowthScreen /> : null}
         {route === 'epic' ? <EpicScreen /> : null}
         {route === 'gallery' ? <GalleryScreen /> : null}

@@ -99,6 +99,12 @@ export interface TvBoardTimer {
   endsAt?: string
 }
 
+export interface TvQuote {
+  text: string
+  source: string
+  theme?: string
+}
+
 export interface TvBoardPayload {
   now: string
   dateLabel: string
@@ -108,6 +114,7 @@ export interface TvBoardPayload {
   totalChildren: number
   family: TvBoardFamily
   highlights: TvBoardHighlight[]
+  quote?: TvQuote
 }
 
 export interface TvGrowthMetricPoint {
@@ -190,6 +197,71 @@ export interface TvGalleryPayload {
   children: { id: string; name: string; avatar: string }[]
   works: TvGalleryWork[]
   recordings: TvGalleryRecording[]
+}
+
+export interface TvStudyHomeworkItem {
+  id: string
+  subject: string
+  emoji: string
+  title: string
+  status: 'assigned' | 'done' | 'reviewed'
+  statusLabel: string
+  /** 布置日期 YYYY-MM-DD */
+  date: string
+  /** 截止日期，没有截止日时为空 */
+  dueLabel: string
+  /** 已过截止日仍未完成 */
+  overdue: boolean
+  /** 老师给的评价，如「优」「良」，未批阅为空 */
+  teacherGradeLabel: string
+  knowledgePoints: string[]
+}
+
+export interface TvStudySubjectStat {
+  subject: string
+  emoji: string
+  total: number
+  done: number
+}
+
+export interface TvStudyScoreItem {
+  id: string
+  subject: string
+  emoji: string
+  examName: string
+  date: string
+  score: number
+  fullScore: number
+  /** 班级排名的展示文案，没有填写时为空 */
+  rankLabel: string
+}
+
+/** 电视「学习」频道：作业进度、知识点复习、近期成绩，全部只读 */
+export interface TvStudyPayload {
+  child: {
+    id: string
+    name: string
+    avatar: string
+    color: string
+    stageLabel: string
+  }
+  children: { id: string; name: string; avatar: string }[]
+  todayLabel: string
+  stats: {
+    todayTotal: number
+    todayDone: number
+    weekTotal: number
+    weekDone: number
+    pending: number
+    overdue: number
+    reviewDue: number
+    /** 近 30 天完成率，0–100，没有作业时为 null */
+    monthRate: number | null
+    lastScore?: { subject: string; score: number; fullScore: number; date: string }
+  }
+  homework: TvStudyHomeworkItem[]
+  subjects: TvStudySubjectStat[]
+  scores: TvStudyScoreItem[]
 }
 
 /**

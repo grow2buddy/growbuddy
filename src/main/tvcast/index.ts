@@ -17,6 +17,7 @@ import {
 import { encodeDashboardVideo } from './encoder'
 import { buildTvFrameHtml, type TvFrameData } from './frame'
 import { buildFrameChildren, buildFrameTimers, dateKeyOf } from './board'
+import { childrenForChannel } from '../../shared/childChannels'
 import { handleTvLinkRequest } from '../tvlink'
 import { authorizeTvCastFirewall, getTvCastFirewallStatus } from './firewall'
 import { runMiScene, turnOffTv, turnOnTv } from '../mi/tv'
@@ -239,10 +240,10 @@ async function captureFrame(): Promise<RenderedFrame> {
   const epicSummary = options?.getEpicSummary?.() ?? {}
   const data: TvFrameData = {
     now,
-    children: buildFrameChildren(current, 2, (childId) => epicSummary[childId]),
-    timers: buildFrameTimers(current, now),
+    children: buildFrameChildren(current, 2, (childId) => epicSummary[childId], 'cast'),
+    timers: buildFrameTimers(current, now, 'cast'),
     activeEpic: activeEpic ?? undefined,
-    totalChildren: current?.children.length ?? 0,
+    totalChildren: current ? childrenForChannel(current.children, 'cast').length : 0,
     segment: activeSegment ?? undefined
   }
   const html = buildTvFrameHtml(data)

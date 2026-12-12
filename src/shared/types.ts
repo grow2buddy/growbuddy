@@ -3,6 +3,7 @@ import type { FragmentState } from './fragments/types'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from './study'
 import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from './sync/types'
 import type { MobileOpKind } from './sync/opKinds'
+import type { StoredClientLog } from './clientLogs'
 import type {
   HardwareAiAudit,
   HardwareAiResult,
@@ -84,6 +85,19 @@ export interface Child {
   birthday?: string
   /** 年级 1–9；学习板块据此自动匹配学科 */
   grade?: ChildGrade
+  /** 各端展示开关；缺省表示四个端全部展示 */
+  channels?: ChildChannels
+}
+
+/** 孩子在各端的展示渠道：手机平板、电视、投屏、电脑 */
+export type ChildChannel = 'phone' | 'tv' | 'cast' | 'desktop'
+
+/** 各端展示开关，未写或为 true 表示展示 */
+export interface ChildChannels {
+  phone?: boolean
+  tv?: boolean
+  cast?: boolean
+  desktop?: boolean
 }
 
 export interface Activity {
@@ -252,6 +266,8 @@ export interface Checkin {
   repair?: boolean
   /** 作品型打卡：今天做了什么（必填） */
   note?: string
+  /** 计时硬件记下的今日累计分钟数（同一天同活动累加，不是单段时长） */
+  minutes?: number
   /** 作品图片（可选，最多 3 张） */
   images?: WorkImage[]
   /** 作品是否已经展示给家人 */
@@ -1601,6 +1617,11 @@ export interface BabyAPI {
   }) => Promise<{ items: { label: string; ok: boolean; detail: string }[] }>
   onTvSetupState: (callback: (state: TvSetupState) => void) => () => void
   onTvSetupCandidates: (callback: (list: TvSetupCandidate[]) => void) => () => void
+  /** 各端（电视、投屏、手机）回传的异常记录，最新的在前 */
+  clientLogs?: () => Promise<StoredClientLog[]>
+  /** 打开日志目录，便于家长或开发者查看原始文件 */
+  openLogsFolder?: () => Promise<{ ok: boolean; error?: string }>
+  onClientLogsChanged?: (callback: (list: StoredClientLog[]) => void) => () => void
   onTvEpicConfirm: (callback: (request: TvEpicConfirmRequest) => void) => () => void
   replyTvEpicConfirm: (requestId: string, result: TvEpicConfirmResult) => void
   /** 手机 / 平板云同步（仅桌面端提供） */

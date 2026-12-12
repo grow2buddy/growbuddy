@@ -12,11 +12,17 @@ export default defineConfig({
     }
   },
   plugins: [react()],
+  css: {
+    postcss: {
+      // 电视自带 System WebView 是 Chrome 66，构建期把 flex gap 降级、并拦截新语法
+      plugins: [require('./scripts/tv-compat-postcss.cjs')()]
+    }
+  },
   build: {
     outDir: resolve(__dirname, 'resources/tv-web'),
     emptyOutDir: true,
-    target: 'chrome69',
-    cssTarget: 'chrome69'
+    target: 'chrome66',
+    cssTarget: 'chrome66'
   },
   server: {
     host: '0.0.0.0',

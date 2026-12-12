@@ -10,6 +10,7 @@ import {
   powerSaveBlocker,
   protocol,
   screen,
+  shell,
   Tray,
   type NativeImage,
   type MenuItemConstructorOptions
@@ -26,8 +27,15 @@ import log, {
   initLogging
 } from './logger'
 import { initMi, shutdownMi, speakAssistant } from './mi'
+import { initRemoteClientLogs, listClientLogs } from './clientLogs'
 import { runMiScene } from './mi/tv'
-import { initTvCast, notifyTvCastDataChanged, shutdownTvCast, startTvCast } from './tvcast'
+import {
+  ensureCastServer,
+  initTvCast,
+  notifyTvCastDataChanged,
+  shutdownTvCast,
+  startTvCast
+} from './tvcast'
 import { initTvLink, shutdownTvLink } from './tvlink'
 import { initCloudSync, shutdownCloudSync } from './cloudsync'
 import { initTvSetup, shutdownTvSetup } from './tvsetup'
@@ -291,6 +299,16 @@ if (!gotLock) {
           return true
         }
       })
+      initRemoteClientLogs({
+        logsDir: getLogsDir(),
+        notify: (list) => sendToRenderer('clientlog:changed', list)
+      })
+      // 让电视/投屏/手机能随时回传问题日志：开机就把投屏 HTTP 服务拉起来，
+      // 不用等到真正投屏或电视装应用时才有端口在听
+      void ensureCastServer().then(
+        (port) => logger.info(`日志回传端口已就绪：0.0.0.0:${port}`),
+        (error) => logger.warn('日志回传端口启动失败', error)
+      )
       initTvSetup({
         getData: () => latestData,
         notify: (channel, payload) => sendToRenderer(channel, payload)
@@ -1203,6 +1221,14 @@ function registerIpc(): void {
     const data = await readData()
     applyData(data)
     return rendererSnapshot(data)
+  })
+
+  ipcMain.handle('clientlog:list', () => listClientLogs())
+  ipcMain.handle('clientlog:open', async () => {
+    const dir = getLogsDir()
+    if (!dir) return { ok: false, error: '日志目录还没准备好' }
+    const error = await shell.openPath(dir)
+    return error ? { ok: false, error } : { ok: true }
   })
 
   ipcMain.handle('data:save', async (_event, data: AppData) => {

@@ -1,4 +1,5 @@
 import type { AppData, Child, GrowthMetric } from '../../shared/types'
+import { childrenForChannel } from '../../shared/childChannels'
 import { GROWTH_BUILTIN_METRICS } from '../../shared/growth'
 import { habitMedalBalance } from '../../shared/habits'
 import { buildChildProfile, slimProfile } from '../../shared/profile'
@@ -14,11 +15,17 @@ const STAGE_LABELS: Record<string, string> = {
 
 export type TvMediaUrl = (scope: 'works' | 'recordings', name: string) => string
 
+/** 电视端可用的孩子：把在电视上关掉展示的孩子排除掉 */
+function tvChildrenOf(data: AppData): Child[] {
+  return childrenForChannel(data.children, 'tv')
+}
+
 function resolveChild(data: AppData, childId: string | null): Child | undefined {
+  const visible = tvChildrenOf(data)
   return (
-    (childId ? data.children.find((child) => child.id === childId) : undefined) ??
-    data.children.find((child) => child.id === data.activeChildId) ??
-    data.children[0]
+    (childId ? visible.find((child) => child.id === childId) : undefined) ??
+    visible.find((child) => child.id === data.activeChildId) ??
+    visible[0]
   )
 }
 
@@ -117,7 +124,7 @@ export function buildGrowthPayload(
       color: child.color,
       stageLabel: STAGE_LABELS[child.stage ?? 'lower'] ?? '小学低年级'
     },
-    children: data.children.map((item) => ({
+    children: tvChildrenOf(data).map((item) => ({
       id: item.id,
       name: item.name,
       avatar: item.avatar

@@ -110,3 +110,25 @@ describe('buildFrameChildren 兑换与记账概览', () => {
     expect(child.ledger).toEqual({ balance: 700, incomeToday: 300, expenseToday: 100 })
   })
 })
+
+describe('buildFrameChildren 各端展示过滤', () => {
+  const twoKids = (): AppData =>
+    makeData({
+      children: [
+        { id: 'c1', name: '小星', avatar: '🦊', color: '#ff9f43', createdAt: '2026-01-01' },
+        { id: 'c2', name: '小月', avatar: '🐰', color: '#4a90e2', createdAt: '2026-01-01' }
+      ]
+    })
+
+  it('投屏端关掉展示的孩子不进帧，电视端不受影响', () => {
+    const data = twoKids()
+    data.children[1].channels = { phone: true, tv: true, cast: false, desktop: true }
+    expect(buildFrameChildren(data, 9, undefined, 'cast').map((c) => c.name)).toEqual(['小星'])
+    expect(buildFrameChildren(data, 9, undefined, 'tv').map((c) => c.name)).toEqual(['小星', '小月'])
+  })
+
+  it('没有 channels 字段的老数据默认全部展示', () => {
+    const data = twoKids()
+    expect(buildFrameChildren(data, 9, undefined, 'cast')).toHaveLength(2)
+  })
+})

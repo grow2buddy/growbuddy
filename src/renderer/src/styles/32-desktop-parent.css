@@ -1799,3 +1799,164 @@
     margin-left: auto;
   }
 }
+
+/* ---------- 孩子各端展示开关 ---------- */
+.child-manage-channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.child-channel-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  border: 1px solid rgba(59, 51, 85, 0.1);
+}
+
+.child-channel-chip.on {
+  color: #2f7a55;
+  background: rgba(74, 222, 128, 0.14);
+  border-color: rgba(74, 222, 128, 0.35);
+}
+
+.child-channel-chip.off {
+  color: #9b93b0;
+  background: rgba(59, 51, 85, 0.04);
+  border-style: dashed;
+  text-decoration: line-through;
+}
+
+.channel-pick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.channel-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(59, 51, 85, 0.1);
+  background: #fff;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.channel-option input {
+  width: 15px;
+  height: 15px;
+  accent-color: #58a97b;
+  cursor: pointer;
+}
+
+.channel-option.on {
+  border-color: rgba(88, 169, 123, 0.5);
+  background: rgba(88, 169, 123, 0.08);
+  color: #2f7a55;
+  font-weight: 600;
+}
+
+/* ---------- 各端回传的问题清单 ---------- */
+.client-log-panel {
+  margin-top: 14px;
+}
+
+.client-log-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(59, 51, 85, 0.12);
+  background: #fff;
+  font-size: 12px;
+  color: #4a4260;
+  cursor: pointer;
+}
+
+.client-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.client-log-item {
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(59, 51, 85, 0.08);
+  background: #fff;
+  border-left-width: 3px;
+}
+
+.client-log-item.level-warn {
+  border-left-color: #e0a63c;
+  background: rgba(224, 166, 60, 0.06);
+}
+
+.client-log-item.level-error {
+  border-left-color: #d9604f;
+  background: rgba(217, 96, 79, 0.06);
+}
+
+.client-log-item.level-info {
+  border-left-color: #58a97b;
+}
+
+.client-log-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: #8b8299;
+}
+
+.client-log-source {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(59, 51, 85, 0.06);
+  color: #4a4260;
+  font-weight: 600;
+}
+
+.client-log-level {
+  font-weight: 600;
+  color: #a2543f;
+}
+
+.client-log-time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.client-log-text {
+  margin: 5px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #2f2a3d;
+  word-break: break-word;
+}
+
+.client-log-text em {
+  font-style: normal;
+  font-weight: 600;
+  color: #6c6483;
+  margin-right: 4px;
+}
+
+.client-log-extra {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: #9b93b0;
+  word-break: break-all;
+}

@@ -28,6 +28,7 @@ import type {
   TvPushSlotKind,
   WorkGroup
 } from '@shared/types'
+import { CHILD_CHANNELS, childShownOn, resolveChannels } from '@shared/childChannels'
 import { CHILD_GRADE_LABELS, stageFromGrade } from '@shared/study'
 import { useApp } from '../store'
 import { balanceOf, getBadgeProgress } from '../lib/badges'
@@ -369,7 +370,7 @@ export default function ParentPanel({
   onPreviewDisplay: () => void
   initialTab?: PanelTab
 }) {
-  const { data, activeChild, actions } = useApp()
+  const { data, allChildren, activeChild, actions } = useApp()
   const [tab, setTab] = useState<PanelTab>(initialTab ?? 'daily')
   const [settingsGroup, setSettingsGroup] = useState<SettingsGroup>('basic')
   const [settingsQuery, setSettingsQuery] = useState('')
@@ -1190,7 +1191,8 @@ export default function ParentPanel({
         photo,
         birthday: childDraft.birthday || undefined,
         grade: childDraft.grade,
-        stage: stageFromGrade(childDraft.grade) ?? childDraft.stage
+        stage: stageFromGrade(childDraft.grade) ?? childDraft.stage,
+        channels: childDraft.channels
       })
       actions.showToast('孩子档案已更新')
     } else {
@@ -1201,7 +1203,8 @@ export default function ParentPanel({
         photo,
         birthday: childDraft.birthday || undefined,
         grade: childDraft.grade,
-        stage: stageFromGrade(childDraft.grade) ?? childDraft.stage
+        stage: stageFromGrade(childDraft.grade) ?? childDraft.stage,
+        channels: childDraft.channels
       })
     }
     setChildDraft(null)
@@ -2871,7 +2874,7 @@ export default function ParentPanel({
               </div>
             </div>
             <div className="child-manage-grid">
-              {data.children.map((child) => {
+              {allChildren.map((child) => {
                 const childBalance = balanceOf(data, child.id)
                 const childCheckins = data.checkins.filter((c) => c.childId === child.id).length
                 const childActiveGoals = goalsOf(data, child.id).filter(
@@ -2893,6 +2896,20 @@ export default function ParentPanel({
                             : '孩子档案'}
                         </span>
                       </div>
+                    </div>
+                    <div className="child-manage-channels">
+                      {CHILD_CHANNELS.map((item) => {
+                        const on = childShownOn(child, item.key)
+                        return (
+                          <span
+                            key={item.key}
+                            className={`child-channel-chip ${on ? 'on' : 'off'}`}
+                            title={item.hint}
+                          >
+                            {item.short}
+                          </span>
+                        )
+                      })}
                     </div>
                     <div className="child-manage-stats">
                       <div>
@@ -5856,6 +5873,35 @@ export default function ParentPanel({
           <p className="form-hint">
             填好后，学习板块会自动匹配学科；没有填年级时按生日推算所在的学段
           </p>
+          <div className="form-field">
+            <label>各端展示</label>
+            <div className="channel-pick">
+              {CHILD_CHANNELS.map((item) => {
+                const on = resolveChannels(childDraft.channels)[item.key]
+                return (
+                  <label key={item.key} className={`channel-option ${on ? 'on' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      onChange={(event) =>
+                        setChildDraft({
+                          ...childDraft,
+                          channels: {
+                            ...resolveChannels(childDraft.channels),
+                            [item.key]: event.target.checked
+                          }
+                        })
+                      }
+                    />
+                    <span>{item.label}</span>
+                  </label>
+                )
+              })}
+            </div>
+            <p className="form-hint">
+              默认全部勾选；取消后该端就不再出现这个孩子，历史打卡和勋章都保留，随时可以再勾回来
+            </p>
+          </div>
           <div className="form-field">
             <label>照片（可选）</label>
             <div className="child-photo-edit">

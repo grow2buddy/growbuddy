@@ -146,15 +146,17 @@ async function waitForDevice(
   throw new Error('连接电视超时，请确认电视已开启 ADB 调试并和电脑在同一 Wi-Fi')
 }
 
-async function waitForHello(baseline: string | null): Promise<void> {
+async function waitForHello(baseline: string | null, seenBaseline: string | null): Promise<void> {
   const deadline = Date.now() + HELLO_TIMEOUT_MS
   while (Date.now() < deadline) {
     throwIfCancelled()
     const snapshot = tvLinkSnapshot()
+    // hello 是电视端主动上报；ping/看板等请求同样带令牌，任一到达都说明电视已连上
     if (snapshot.lastHelloAt && snapshot.lastHelloAt !== baseline) return
+    if (snapshot.lastSeenAt && snapshot.lastSeenAt !== seenBaseline) return
     await delay(600)
   }
-  throw new Error('电视端没有回传连接信息，请检查电脑防火墙是否放行 18760-18769')
+  throw new Error('电视端没有连上电脑：请确认电视能打开电脑地址，或检查防火墙是否放行 18760-18769')
 }
 
 async function installIfNeeded(serial: string, apk: TvApkInfo): Promise<void> {
@@ -277,10 +279,11 @@ async function runStart(
     throwIfCancelled()
     emit({ phase: 'launching' })
     const helloBaseline = tvLinkSnapshot().lastHelloAt
+    const seenBaseline = tvLinkSnapshot().lastSeenAt
     await launchTvApp(device.serial, serverUrl, token)
     addLog('已启动电视端，等待电视回传连接信息')
     emit({ phase: 'verifying', hint: '电视正在连接电脑，请稍候' })
-    await waitForHello(helloBaseline)
+    await waitForHello(helloBaseline, seenBaseline)
 
     const snapshot = tvLinkSnapshot()
     emit({

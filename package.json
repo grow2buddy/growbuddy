@@ -1,6 +1,6 @@
 {
   "name": "growbuddy",
-  "version": "1.16.1",
+  "version": "1.16.6",
   "description": "GrowBuddy — 儿童课外打卡与勋章奖励桌面应用",
   "main": "./out/main/index.js",
   "author": "GrowBuddy",
@@ -89,6 +89,7 @@
     "electron": "^45.6.2",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "lv_font_conv": "^1.5.3",
     "phaser": "^4.2.1",
     "pinyin-pro": "^3.29.5",
     "playwright-core": "^1.65.0",

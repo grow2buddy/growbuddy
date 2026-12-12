@@ -7,7 +7,9 @@ import { buildBoardPayload } from './board'
 import { buildEpicPendingPayload, pendingTellRecords } from './epic'
 import { buildGalleryPayload } from './gallery'
 import { buildGrowthPayload, type TvMediaUrl } from './growth'
+import { buildStudyPayload } from './study'
 import { serveMediaInDir, serveTvWeb, tvWebDir } from './media'
+import { recordClientLog } from '../clientLogs'
 
 const BODY_LIMIT = 16 * 1024
 const CONFIRM_TIMEOUT_MS = 8000
@@ -231,6 +233,20 @@ async function routeTvLink(
     return
   }
 
+  // 电视端（网页或壳）出问题时把现场信息回传，电脑端按天存档
+  if (pathname === '/tv-link/log' && request.method === 'POST') {
+    const body = await readJson(request).catch(() => null)
+    const token = String(body?.token ?? url.searchParams.get('token') ?? '')
+    if (!tokenValid(token)) {
+      json(response, 403, { ok: false, error: '电视端未授权' })
+      return
+    }
+    touch(request)
+    const count = recordClientLog(body, addressOf(request))
+    json(response, count ? 200 : 400, { ok: count > 0, count })
+    return
+  }
+
   const mediaMatch = /^\/tv-link\/media\/(works|recordings)\/([^/]+)\/(.+)$/.exec(pathname)
   if (mediaMatch) {
     const [, scope, token, rawName] = mediaMatch
@@ -289,6 +305,15 @@ async function routeTvLink(
     return
   }
   const mediaUrl = mediaUrlFactory(token)
+  if (pathname === '/tv-link/study') {
+    const payload = buildStudyPayload(data, childId)
+    if (!payload) {
+      json(response, 404, { ok: false, error: '还没有孩子档案' })
+      return
+    }
+    json(response, 200, payload)
+    return
+  }
   if (pathname === '/tv-link/growth') {
     const payload = buildGrowthPayload(data, childId, mediaUrl)
     if (!payload) {

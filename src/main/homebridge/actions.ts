@@ -72,25 +72,47 @@ export function createHardwareEventHandler(options: HardwareActionOptions) {
 
   const checkin = async (event: HardwareEvent): Promise<void> => {
     const data = options.storeCurrent()
+    if (!data) return
     const uid = typeof event.payload.uid === 'string' ? event.payload.uid : ''
-    const childId = data?.settings.hardware.rfidBindings[uid]
-    if (!data || !childId || !data.children.some((child) => child.id === childId)) return
+    // 计时硬件上报的是「这一段多少分钟」，同一天同一活动累加，不重复造打卡
+    const minutes = typeof event.payload.minutes === 'number' ? Math.round(event.payload.minutes) : undefined
+    const bindings = data.settings.hardware.rfidBindings
+    const bound = bindings[uid] ?? bindings[event.deviceId]
+    // 设备上选了哪个孩子就记给谁（板子支持切换孩子），没带就退到默认孩子
+    const claimed = typeof event.payload.childId === 'string' ? event.payload.childId : ''
+    const claimedValid = claimed && data.children.some((child) => child.id === claimed)
+    // RFID 卡必须绑定过孩子；计时设备没有卡片，退到默认孩子
+    const childId = bound ??
+      (minutes === undefined ? '' : claimedValid ? claimed : data.children[0]?.id ?? '')
+    if (!childId || !data.children.some((child) => child.id === childId)) return
     const requested = typeof event.payload.activityId === 'string' ? event.payload.activityId : ''
     const activity = data.activities.find((item) => item.id === requested && !item.archived) ??
       data.activities.find((item) => !item.archived)
     if (!activity) return
-    const checkinId = `hw_${event.id}`
+
+    const note = typeof event.payload.note === 'string' ? event.payload.note : undefined
+    const date = localDate(event.at)
+    const checkinId = minutes === undefined ? `hw_${event.id}` : `hw_day_${childId}_${activity.id}_${date}`
     let created = false
     await options.store.mutate((current) => {
-      if (current.checkins.some((item) => item.id === checkinId)) return
+      if (current.checkins.some((item) => item.id === checkinId)) {
+        const existing = current.checkins.find((item) => item.id === checkinId)
+        if (!existing || minutes === undefined) return
+        existing.minutes = (existing.minutes ?? 0) + minutes
+        existing.at = event.at
+        if (note) existing.note = [existing.note, note].filter(Boolean).join(' / ').slice(-160)
+        created = true
+        return
+      }
       current.checkins.push({
         id: checkinId,
         childId,
         activityId: activity.id,
-        date: localDate(event.at),
+        date,
         at: event.at,
         by: 'child',
-        note: '智能硬件 RFID 打卡'
+        minutes,
+        note: note ?? (minutes === undefined ? '智能硬件 RFID 打卡' : '桌面作业钟计时')
       })
       created = true
     })

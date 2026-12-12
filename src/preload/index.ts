@@ -42,6 +42,7 @@ import type {
   WeatherResult
 } from '../shared/types'
 import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from '../shared/sync/types'
+import type { StoredClientLog } from '../shared/clientLogs'
 import type { HardwareBridgeState, HardwareEvent } from '../shared/hardware'
 
 const api: BabyAPI = {
@@ -170,6 +171,14 @@ const api: BabyAPI = {
     ipcRenderer.invoke('tvsetup:diagnose', input) as Promise<{
       items: { label: string; ok: boolean; detail: string }[]
     }>,
+  clientLogs: () => ipcRenderer.invoke('clientlog:list') as Promise<StoredClientLog[]>,
+  openLogsFolder: () =>
+    ipcRenderer.invoke('clientlog:open') as Promise<{ ok: boolean; error?: string }>,
+  onClientLogsChanged: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, list: StoredClientLog[]) => callback(list)
+    ipcRenderer.on('clientlog:changed', listener)
+    return () => ipcRenderer.removeListener('clientlog:changed', listener)
+  },
   androidListDevices: () =>
     ipcRenderer.invoke('android:list-devices') as Promise<{
       adb: boolean

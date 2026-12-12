@@ -2,8 +2,10 @@ import type {
   TvBoardPayload,
   TvEpicPendingPayload,
   TvGalleryPayload,
-  TvGrowthPayload
+  TvGrowthPayload,
+  TvStudyPayload
 } from '@shared/tv'
+import { reportClientLog } from './reportLog'
 
 const TOKEN_KEY = 'growbuddy.tv.token'
 
@@ -62,11 +64,22 @@ export async function apiGet<T>(
   let response: Response
   try {
     response = await fetch(`/tv-link${path}?${search.toString()}`, { cache: 'no-store' })
-  } catch {
+  } catch (error) {
+    reportClientLog('api', '请求电脑端失败', {
+      path,
+      reason: error instanceof Error ? error.message : 'network'
+    })
     throw new ApiError('电脑端未就绪，请确认电脑上的宝贝快长大正在运行', 0)
   }
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { error?: string } | null
+    // 4xx 多为业务提示（比如还没建档），只有 5xx 说明电脑端真出问题了
+    if (response.status >= 500) {
+      reportClientLog('api', `电脑端返回 ${response.status}`, {
+        path,
+        error: body?.error ?? ''
+      })
+    }
     throw new ApiError(body?.error ?? `请求失败 (${response.status})`, response.status)
   }
   return (await response.json()) as T
@@ -80,13 +93,20 @@ export async function apiPost<T>(path: string, body: Record<string, unknown>): P
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...body, token: storedToken })
     })
-  } catch {
+  } catch (error) {
+    reportClientLog('api', '提交电脑端失败', {
+      path,
+      reason: error instanceof Error ? error.message : 'network'
+    })
     throw new ApiError('电脑端未就绪，请确认电脑上的宝贝快长大正在运行', 0)
   }
   const payload = (await response.json().catch(() => null)) as
     | { error?: string }
     | null
   if (!response.ok) {
+    if (response.status >= 500) {
+      reportClientLog('api', `电脑端返回 ${response.status}`, { path, error: payload?.error ?? '' })
+    }
     throw new ApiError(payload?.error ?? `请求失败 (${response.status})`, response.status)
   }
   return payload as T
@@ -98,6 +118,10 @@ export function fetchBoard(): Promise<TvBoardPayload> {
 
 export function fetchGrowth(childId: string | null): Promise<TvGrowthPayload> {
   return apiGet<TvGrowthPayload>('/growth', { childId: childId ?? undefined })
+}
+
+export function fetchStudy(childId: string | null): Promise<TvStudyPayload> {
+  return apiGet<TvStudyPayload>('/study', { childId: childId ?? undefined })
 }
 
 export function fetchGallery(childId: string | null): Promise<TvGalleryPayload> {
@@ -129,6 +153,25 @@ export interface PingResult {
 
 export function ping(): Promise<PingResult> {
   return apiGet<PingResult>('/ping')
+}
+
+export interface HelloResult {
+  ok: boolean
+  requirePin: boolean
+  serverTime: string
+}
+
+/** 从 WebView UA 里取机型与系统版本，供电脑端「连接电视」向导确认是哪台电视 */
+function deviceInfo(): { deviceName: string; model: string; androidVersion: string } {
+  const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent
+  const model = /Android [^;)]+;\s*([^;)]+?)(?:\s+Build\/|\))/.exec(ua)?.[1]?.trim() ?? ''
+  const androidVersion = /Android\s+([\d.]+)/.exec(ua)?.[1] ?? ''
+  return { deviceName: model, model, androidVersion }
+}
+
+/** 上报一次「我连上了」，向导靠它判断电视是否真的接上电脑 */
+export function sayHello(): Promise<HelloResult> {
+  return apiPost<HelloResult>('/hello', { ...deviceInfo(), appVersion: 'tv-web' })
 }
 
 export { messageOf }

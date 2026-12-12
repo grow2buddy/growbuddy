@@ -114,7 +114,7 @@ export function EpicScreen() {
             </div>
           ) : (
             <div className="epic-grid">
-              {data.items.map((item, index) => (
+              {data.items.slice(0, 6).map((item, index) => (
                 <button
                   key={item.recordId}
                   type="button"
