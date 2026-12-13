@@ -13,8 +13,18 @@ const APK_NAME = 'GrowBuddyTV.apk'
 const BUILT_APK = join(ANDROID_DIR, 'tvapp', 'build', 'outputs', 'apk', 'debug', 'tvapp-debug.apk')
 
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+
+/** 1.16.6 → 11606，和 android/tvapp/build.gradle 的 versionCodeOf 同算法 */
+function majorMinorPatch(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(String(version ?? '').trim())
+  if (!match) return 1
+  return Number(match[1]) * 10000 + Number(match[2]) * 100 + Number(match[3])
+}
+
 const versionName = pkg.version || '1.0.0'
-const versionCode = Number(process.env.TV_VERSION_CODE) || 1
+// 1.16.6 → 11606：与 build.gradle 里的算法保持一致，manifest 记的就是 APK 真实的 versionCode
+const versionCode =
+  Number(process.env.TV_VERSION_CODE) || majorMinorPatch(versionName)
 
 if (!existsSync(join(ANDROID_DIR, 'gradlew.bat')) && !existsSync(join(ANDROID_DIR, 'gradlew'))) {
   console.error('没有找到 Android Gradle 工程，请先执行 npm run android:sync 生成 android 目录')
@@ -22,10 +32,10 @@ if (!existsSync(join(ANDROID_DIR, 'gradlew.bat')) && !existsSync(join(ANDROID_DI
 }
 
 const gradlew = process.platform === 'win32' ? 'gradlew.bat' : './gradlew'
-console.log(`构建电视端 APK（版本 ${versionName}）…`)
+console.log(`构建电视端 APK（版本 ${versionName} / versionCode ${versionCode}）…`)
 const result = spawnSync(
   gradlew,
-  [':tvapp:assembleDebug', `-PtvVersion=${versionName}`],
+  [':tvapp:assembleDebug', `-PtvVersion=${versionName}`, `-PtvVersionCode=${versionCode}`],
   { cwd: ANDROID_DIR, stdio: 'inherit', shell: process.platform === 'win32' }
 )
 

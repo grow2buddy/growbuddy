@@ -10,6 +10,7 @@ import { buildGrowthPayload, type TvMediaUrl } from './growth'
 import { buildStudyPayload } from './study'
 import { serveMediaInDir, serveTvWeb, tvWebDir } from './media'
 import { recordClientLog } from '../clientLogs'
+import { resolveApkInfo } from '../tvsetup/apk'
 
 const BODY_LIMIT = 16 * 1024
 const CONFIRM_TIMEOUT_MS = 8000
@@ -42,7 +43,10 @@ let lastSeenAt: string | null = null
 let lastHelloAt: string | null = null
 let lastClientName = ''
 let lastClientAddress = ''
+let lastClientAppVersion = ''
 let helloCount = 0
+/** 电视连续 90 秒没发任何请求就算离线：心跳 30 秒一次，留三次的余量 */
+const ONLINE_WINDOW_MS = 90_000
 let ipcRegistered = false
 const waiters = new Map<string, Waiter>()
 
@@ -108,16 +112,25 @@ export function tvLinkSnapshot(): {
   lastHelloAt: string | null
   clientName: string
   clientAddress: string
+  clientAppVersion: string
   helloCount: number
+  online: boolean
+  apkVersionName: string
+  apkVersionCode: number
   webReady: boolean
 } {
+  const apk = resolveApkInfo()
   return {
     token: activeToken(),
     lastSeenAt,
     lastHelloAt,
     clientName: lastClientName,
     clientAddress: lastClientAddress,
+    clientAppVersion: lastClientAppVersion,
     helloCount,
+    online: Boolean(lastSeenAt) && Date.now() - Date.parse(lastSeenAt as string) < ONLINE_WINDOW_MS,
+    apkVersionName: apk.versionName ?? '',
+    apkVersionCode: apk.versionCode ?? 0,
     webReady: Boolean(tvWebDir())
   }
 }
@@ -175,10 +188,18 @@ async function handleHello(
   }
   lastHelloAt = new Date().toISOString()
   lastClientName = info.deviceName || info.model
+  lastClientAppVersion = info.appVersion
   helloCount += 1
   helloHandler?.(info)
   const data = options?.getData() ?? null
-  json(response, 200, { ok: true, requirePin: requirePinOf(data), serverTime: new Date().toISOString() })
+  const apk = resolveApkInfo()
+  json(response, 200, {
+    ok: true,
+    requirePin: requirePinOf(data),
+    serverTime: new Date().toISOString(),
+    tvAppVersionName: apk.versionName ?? '',
+    tvAppVersionCode: apk.versionCode ?? 0
+  })
 }
 
 async function handleConfirm(
@@ -280,11 +301,31 @@ async function routeTvLink(
   const data = options?.getData() ?? null
 
   if (pathname === '/tv-link/ping') {
+    const apk = resolveApkInfo()
     json(response, 200, {
       ok: true,
       ready: Boolean(data),
       requirePin: requirePinOf(data),
-      serverTime: new Date().toISOString()
+      serverTime: new Date().toISOString(),
+      // 心跳顺便带回内置电视端版本，电视据此判断自己是否落后
+      tvAppVersionName: apk.versionName ?? '',
+      tvAppVersionCode: apk.versionCode ?? 0
+    })
+    return
+  }
+
+  if (pathname === '/tv-link/app') {
+    // 电视端「检查更新」用：只报电脑端内置 APK 的版本，升级动作仍由电脑端走 adb 推送
+    const apk = resolveApkInfo()
+    json(response, 200, {
+      ok: true,
+      available: apk.available,
+      versionName: apk.versionName ?? '',
+      versionCode: apk.versionCode ?? 0,
+      size: apk.size ?? 0,
+      sha256: apk.sha256 ?? '',
+      builtAt: apk.builtAt ?? '',
+      error: apk.error ?? ''
     })
     return
   }

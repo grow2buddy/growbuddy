@@ -1,5 +1,24 @@
 apply plugin: 'com.android.application'
 
+/**
+ * 版本号只认根目录 package.json：电视端和桌面端永远同版本，
+ * 不再手写 versionCode，避免「装了新版但系统认为没变」。
+ */
+def pkgFile = new File(rootProject.projectDir.parentFile, 'package.json')
+def pkgVersion = pkgFile.exists()
+        ? (new groovy.json.JsonSlurper().parseText(pkgFile.getText('UTF-8')).version ?: '1.0.0')
+        : '1.0.0'
+
+/** 1.16.6 → 11606：主版本 4 位、次版本 2 位、修订 2 位，随版本号单调递增 */
+static int versionCodeOf(String version) {
+    def match = (version ?: '').trim() =~ /^(\d+)\.(\d+)\.(\d+)/
+    if (!match.find()) return 1
+    return (match.group(1) as int) * 10000 + (match.group(2) as int) * 100 + (match.group(3) as int)
+}
+
+def tvVersion = (project.findProperty('tvVersion') ?: pkgVersion).toString()
+def tvVersionCode = (project.findProperty('tvVersionCode') ?: versionCodeOf(tvVersion)) as int
+
 android {
     namespace 'com.growbuddy.tv'
     compileSdk rootProject.ext.compileSdkVersion
@@ -8,8 +27,8 @@ android {
         applicationId 'com.growbuddy.tv'
         minSdkVersion 21
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName(project.findProperty('tvVersion') ?: '1.0.0')
+        versionCode tvVersionCode
+        versionName tvVersion
     }
 
     compileOptions {

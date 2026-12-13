@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -66,6 +67,10 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
     private static final long RETRY_DELAY_MS = 4000L;
     private static final int MAX_AUTO_RETRY = 6;
     private static final long POLL_INTERVAL_MS = 45_000L;
+    /** 心跳间隔：比拉数据的 45 秒更密，断网/电脑休眠能在一分钟内看出来 */
+    private static final long HEARTBEAT_MS = 30_000L;
+    /** 心跳失败后的重试间隔，短一些，电视开机时网络恢复能马上连回来 */
+    private static final long HEARTBEAT_RETRY_MS = 10_000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int retryCount;
@@ -89,6 +94,15 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
 
     private int reportWindow = 0;
     private long reportWindowStart = 0L;
+
+    /** 心跳：电视端主动证明自己还活着，电脑端据此判断「电视在线」 */
+    private boolean heartbeatOn;
+    private int heartbeatFailures;
+    private long lastPongAt;
+    private boolean linkOk;
+    private String remoteVersionName = "";
+    private int remoteVersionCode;
+    private FrameLayout overlay;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -505,6 +519,8 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         }
         retryCount = 0;
         switchChannel(0, true);
+        sendHello();
+        startHeartbeat();
         root.post(new Runnable() {
             @Override
             public void run() {
@@ -702,6 +718,135 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         }, POLL_INTERVAL_MS);
     }
 
+    // ---------------- 心跳与上报 ----------------
+
+    /** 电视端启动/重连后上报一次身份，电脑端「家庭电视大屏」才知道这台电视叫什么、跑哪个版本 */
+    private void sendHello() {
+        final String base = server;
+        final String auth = token == null ? "" : token;
+        if (base == null || base.isEmpty()) return;
+        final String model = Build.MODEL == null ? "电视" : Build.MODEL;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    JSONObject body = new JSONObject();
+                    body.put("token", auth);
+                    body.put("deviceName", model);
+                    body.put("model", model);
+                    body.put("androidVersion", Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE);
+                    body.put("appVersion", versionName());
+                    JSONObject result = Api.post(base, "/tv-link/hello", auth, body);
+                    final String remoteName = result.optString("tvAppVersionName", "");
+                    final int remoteCode = result.optInt("tvAppVersionCode", 0);
+                    if (remoteCode > 0) {
+                        handler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                remoteVersionName = remoteName;
+                                remoteVersionCode = remoteCode;
+                            }
+                        });
+                    }
+                } catch (Exception ignored) {
+                    // 电脑端不在线时静默失败，心跳会继续重试
+                }
+            }
+        }).start();
+    }
+
+    private void startHeartbeat() {
+        if (heartbeatOn) return;
+        heartbeatOn = true;
+        heartbeatFailures = 0;
+        handler.post(heartbeatTask);
+    }
+
+    private void stopHeartbeat() {
+        heartbeatOn = false;
+        handler.removeCallbacks(heartbeatTask);
+    }
+
+    private final Runnable heartbeatTask = new Runnable() {
+        @Override
+        public void run() {
+            heartbeat();
+        }
+    };
+
+    private void heartbeat() {
+        if (!heartbeatOn) return;
+        final String base = server;
+        final String auth = token == null ? "" : token;
+        if (base == null || base.isEmpty()) {
+            handler.postDelayed(heartbeatTask, HEARTBEAT_MS);
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                JSONObject result = null;
+                String error = null;
+                try {
+                    result = Api.get(base, "/tv-link/ping", auth, null);
+                } catch (Exception exception) {
+                    error = exception.getMessage();
+                }
+                final JSONObject payload = result;
+                final String failure = error;
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        onHeartbeat(payload, failure);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /**
+     * 心跳结果既更新连接状态，也顺手拿到电脑端内置的电视端版本，
+     * 后面「检查更新」直接用它，不用再单独发一次请求。
+     */
+    private void onHeartbeat(JSONObject payload, String failure) {
+        if (!heartbeatOn) return;
+        if (payload != null) {
+            heartbeatFailures = 0;
+            lastPongAt = System.currentTimeMillis();
+            remoteVersionName = payload.optString("tvAppVersionName", remoteVersionName);
+            remoteVersionCode = payload.optInt("tvAppVersionCode", remoteVersionCode);
+            boolean recovered = !linkOk;
+            linkOk = true;
+            setStatus(true, "● 已连接");
+            if (recovered) {
+                retryCount = 0;
+                refresh(true);
+            }
+            handler.postDelayed(heartbeatTask, HEARTBEAT_MS);
+            return;
+        }
+
+        heartbeatFailures++;
+        // 单次失败可能只是路由器抽风，连续两次才算断线，避免状态来回跳
+        if (heartbeatFailures >= 2 && linkOk) {
+            linkOk = false;
+            setStatus(false, "● 连接中断");
+        }
+        if (heartbeatFailures == 2) {
+            // 断线第一次确认时立刻重拉一次数据，抢在用户发现之前自愈
+            refresh(true);
+        }
+        if (heartbeatFailures >= 2 && failure != null && heartbeatFailures == 2) {
+            report("warn", "heartbeat", "心跳连续失败：" + failure, "server", base());
+        }
+        handler.postDelayed(heartbeatTask,
+                heartbeatFailures >= 2 ? HEARTBEAT_RETRY_MS : HEARTBEAT_MS);
+    }
+
+    private String base() {
+        return server == null ? "" : server;
+    }
+
     private void autoRetry(String failure) {
         if (retryCount >= MAX_AUTO_RETRY) {
             showError("连不上电脑",
@@ -797,6 +942,165 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         retry.requestFocus();
     }
 
+    // ---------------- 遥控器「连接信息」浮层 ----------------
+
+    /**
+     * 电视挂在墙上之后，家长看不到任何日志。这个浮层用遥控器 MENU 键呼出，
+     * 直接把地址、版本、心跳时间、开机自启记录摊在屏幕上，排障不用再连电脑。
+     */
+    private void toggleOverlay() {
+        if (overlay != null) {
+            hideOverlay();
+        } else {
+            showOverlay();
+        }
+    }
+
+    private void showOverlay() {
+        hideOverlay();
+        FrameLayout scrim = new FrameLayout(this);
+        scrim.setBackgroundColor(0x99000000);
+        scrim.setFocusable(true);
+        scrim.setFocusableInTouchMode(true);
+        scrim.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                hideOverlay();
+            }
+        });
+
+        LinearLayout card = Ui.card(this, 24f, 24f);
+        card.setFocusable(false);
+        card.addView(Ui.text(this, "电视连接", Ui.vm(2.3f), Ui.INK, true));
+
+        String apkVersion = remoteVersionCode > 0
+                ? "v" + (remoteVersionName.isEmpty() ? "?" : remoteVersionName) + "（" + remoteVersionCode + "）"
+                : "未知（电脑端未响应）";
+        addOverlayRow(card, "电脑地址", server == null || server.isEmpty() ? "未连接" : server);
+        addOverlayRow(card, "电视端版本", "v" + versionName() + "（" + versionCode() + "）");
+        addOverlayRow(card, "设备型号", Build.MODEL == null ? "电视" : Build.MODEL);
+        addOverlayRow(card, "电脑端版本", apkVersion);
+        addOverlayRow(card, "最近心跳", lastPongText());
+        addOverlayRow(card, "开机自启", bootText());
+
+        boolean outdated = remoteVersionCode > versionCode();
+        if (outdated) {
+            TextView hint = Ui.text(this,
+                    "电脑端已有新版本，请在电脑上打开「家长中心 → 设置 → 智能家居 → 家庭电视大屏」点「连接电视」升级。",
+                    Ui.vm(1.35f), Ui.CORAL, true);
+            hint.setLineSpacing(Ui.dp(this, 3), 1f);
+            hint.setPadding(0, Ui.dp(this, 12), 0, 0);
+            card.addView(hint);
+        }
+
+        LinearLayout buttons = Ui.row(this);
+        buttons.setPadding(0, Ui.dp(this, 16), 0, 0);
+        View reconnect = overlayButton("重新连接", new Runnable() {
+            @Override
+            public void run() {
+                hideOverlay();
+                retryCount = 0;
+                heartbeatFailures = 0;
+                refresh(true);
+            }
+        });
+        View close = overlayButton("关闭", new Runnable() {
+            @Override
+            public void run() {
+                hideOverlay();
+            }
+        });
+        LinearLayout.LayoutParams firstParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        firstParams.setMargins(0, 0, Ui.dp(this, 10), 0);
+        buttons.addView(reconnect, firstParams);
+        buttons.addView(close, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(buttons);
+
+        FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(
+                Ui.dp(this, Ui.vm(62f)), ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardParams.gravity = Gravity.CENTER;
+        scrim.addView(card, cardParams);
+        root.addView(scrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        overlay = scrim;
+        reconnect.requestFocus();
+    }
+
+    private void hideOverlay() {
+        if (overlay == null) return;
+        root.removeView(overlay);
+        overlay = null;
+        if (!railItems.isEmpty() && channelIndex < railItems.size()) {
+            railItems.get(channelIndex).requestFocus();
+        }
+    }
+
+    private void addOverlayRow(LinearLayout card, String label, String value) {
+        LinearLayout row = Ui.row(this);
+        row.setPadding(0, Ui.dp(this, 7), 0, 0);
+        TextView name = Ui.text(this, label, Ui.vm(1.5f), Ui.MUTED, false);
+        TextView detail = Ui.text(this, value, Ui.vm(1.5f), Ui.INK_SOFT, true);
+        detail.setSingleLine(false);
+        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        detailParams.setMargins(Ui.dp(this, 14), 0, 0, 0);
+        row.addView(name, new LinearLayout.LayoutParams(
+                Ui.dp(this, Ui.vm(11f)), ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(detail, detailParams);
+        card.addView(row);
+    }
+
+    private View overlayButton(String label, final Runnable action) {
+        TextView button = Ui.text(this, label, Ui.vm(1.5f), Ui.CORAL, true);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(Ui.dp(this, 22), Ui.dp(this, 9), Ui.dp(this, 22), Ui.dp(this, 9));
+        button.setBackground(Ui.box(Ui.CORAL_SOFT, 16f, this));
+        button.setFocusable(true);
+        button.setFocusableInTouchMode(true);
+        Ui.noDefaultHighlight(button);
+        button.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                action.run();
+            }
+        });
+        button.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View view, boolean hasFocus) {
+                view.setBackground(hasFocus ? Ui.box(Ui.CORAL, 16f, MainActivity.this)
+                        : Ui.box(Ui.CORAL_SOFT, 16f, MainActivity.this));
+                ((TextView) view).setTextColor(hasFocus ? Color.WHITE : Ui.CORAL);
+            }
+        });
+        return button;
+    }
+
+    private String lastPongText() {
+        if (lastPongAt <= 0) return "还没连上";
+        SimpleDateFormat format = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
+        return format.format(new Date(lastPongAt)) + (linkOk ? "（在线）" : "（已断开）");
+    }
+
+    /** 开机自启到底有没有被系统广播触发，只有电视自己知道，所以记在本地并展示出来 */
+    private String bootText() {
+        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        long at = sp.getLong("lastBootAt", 0L);
+        String action = sp.getString("lastBootAction", "");
+        if (at <= 0) return "本次开机没收到广播";
+        SimpleDateFormat format = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
+        return format.format(new Date(at)) + (action.isEmpty() ? "" : " · " + action);
+    }
+
+    private int versionCode() {
+        try {
+            return (int) getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Exception error) {
+            return 0;
+        }
+    }
+
     // ---------------- Host（给亲子点亮用） ----------------
 
     @Override
@@ -834,8 +1138,7 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
             }
         }
         if (keyCode == KeyEvent.KEYCODE_MENU) {
-            cache.clear();
-            refresh(true);
+            toggleOverlay();
             return true;
         }
         return super.onKeyDown(keyCode, event);
@@ -843,6 +1146,10 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
 
     @Override
     public void onBackPressed() {
+        if (overlay != null) {
+            hideOverlay();
+            return;
+        }
         if (!railItems.get(channelIndex).hasFocus()) {
             railItems.get(channelIndex).requestFocus();
             return;
@@ -936,6 +1243,7 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
 
     @Override
     protected void onDestroy() {
+        stopHeartbeat();
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }

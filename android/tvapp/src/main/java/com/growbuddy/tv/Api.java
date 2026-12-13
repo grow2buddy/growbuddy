@@ -43,6 +43,11 @@ final class Api {
         return request("POST", url(base, path, "", null), body);
     }
 
+    /** 带令牌的 POST：hello / 心跳这类需要鉴权的上报走这里 */
+    static JSONObject post(String base, String path, String token, JSONObject body) throws Exception {
+        return request("POST", url(base, path, token, null), body);
+    }
+
     /** 给 ImageView 用：把接口里返回的相对路径拼成完整地址 */
     static String absolute(String base, String path) {
         if (path == null || path.isEmpty()) return null;
