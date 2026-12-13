@@ -99,6 +99,20 @@ export interface TvBoardTimer {
   endsAt?: string
 }
 
+/** 首页「全家快照」里的一块：学习 / 亲子点亮 / 成长看板 / 作品展厅各一格 */
+export interface TvBoardModule {
+  /** 对应左侧频道的 key，点一下可以跳过去 */
+  key: 'study' | 'epic' | 'growth' | 'gallery'
+  emoji: string
+  title: string
+  /** 主数字，例如「3/5 项」「2 个待点亮」 */
+  headline: string
+  /** 副说明，例如「本周 12/18 · 待复习 3」 */
+  caption: string
+  /** 0-100 的小进度条，没有就不画 */
+  progress?: number
+}
+
 export interface TvQuote {
   text: string
   source: string
@@ -114,6 +128,8 @@ export interface TvBoardPayload {
   totalChildren: number
   family: TvBoardFamily
   highlights: TvBoardHighlight[]
+  /** 其他频道的综合快照，首页顶部一排四格 */
+  modules?: TvBoardModule[]
   quote?: TvQuote
 }
 

@@ -31,7 +31,16 @@ final class ScreenBoard {
 
     private ScreenBoard() {}
 
+    /** 首页四格快照被点开时回调：由 MainActivity 切到对应频道 */
+    interface OnModuleClick {
+        void onModuleClick(String key);
+    }
+
     static View build(Context ctx, JSONObject data) {
+        return build(ctx, data, null);
+    }
+
+    static View build(Context ctx, JSONObject data, final OnModuleClick onClick) {
         LinearLayout root = Ui.col(ctx);
         root.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -48,6 +57,15 @@ final class ScreenBoard {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             headParams.setMargins(0, 0, 0, Ui.dp(ctx, Ui.vm(1.05f)));
             root.addView(head, headParams);
+        }
+
+        // ---------- 全家快照：学习 / 亲子点亮 / 成长看板 / 作品展厅 ----------
+        JSONArray modules = data.optJSONArray("modules");
+        if (modules != null && modules.length() > 0) {
+            LinearLayout.LayoutParams moduleParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(ctx, Ui.vm(11.4f)));
+            moduleParams.setMargins(0, 0, 0, Ui.dp(ctx, Ui.vm(1.05f)));
+            root.addView(moduleStrip(ctx, modules, onClick), moduleParams);
         }
 
         // ---------- 主体 ----------
@@ -146,6 +164,93 @@ final class ScreenBoard {
         label.setPadding(Ui.dp(ctx, Ui.vm(0.4f)), Ui.dp(ctx, Ui.vm(0.2f)), 0, 0);
         pill.addView(label);
         return pill;
+    }
+
+    // ================= 全家快照四格 =================
+
+    /**
+     * 首页一排四格：学习 / 亲子点亮 / 成长看板 / 作品展厅。
+     * 每格一个主数字 + 一行副说明 + 可选细进度条，遥控器选中后按确认直接跳到该频道。
+     */
+    private static LinearLayout moduleStrip(Context ctx, JSONArray modules, final OnModuleClick onClick) {
+        LinearLayout strip = Ui.row(ctx);
+        strip.setGravity(Gravity.TOP);
+        for (int i = 0; i < modules.length(); i++) {
+            JSONObject module = modules.optJSONObject(i);
+            if (module == null) continue;
+            LinearLayout tile = moduleTile(ctx, module, onClick);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            if (i > 0) params.setMargins(Ui.dp(ctx, Ui.vm(1.1f)), 0, 0, 0);
+            strip.addView(tile, params);
+        }
+        return strip;
+    }
+
+    private static LinearLayout moduleTile(Context ctx, final JSONObject module, final OnModuleClick onClick) {
+        float radius = Ui.vm(1.9f);
+        LinearLayout tile = Ui.col(ctx);
+        tile.setPadding(Ui.dp(ctx, Ui.vm(1.3f)), Ui.dp(ctx, Ui.vm(1.15f)),
+                Ui.dp(ctx, Ui.vm(1.3f)), Ui.dp(ctx, Ui.vm(1.15f)));
+        tile.setElevation(Ui.dp(ctx, 3));
+
+        LinearLayout top = Ui.row(ctx);
+        TextView icon = Ui.text(ctx, Ui.safeEmoji(ctx, module.optString("emoji"), "•"),
+                Ui.vm(1.35f), Ui.INK, false);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(Ui.box(0xFFFFF4E8, Ui.vm(0.95f), ctx));
+        int iconSize = Ui.dp(ctx, Ui.vm(2.5f));
+        top.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
+        TextView title = Ui.text(ctx, module.optString("title"), Ui.vm(1.05f), 0xFF8A6B52, true);
+        title.setSingleLine(true);
+        title.setPadding(Ui.dp(ctx, Ui.vm(0.6f)), 0, 0, 0);
+        top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        tile.addView(top, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView headline = Ui.strong(ctx, module.optString("headline"), Ui.vm(1.75f), 0xFFB45309);
+        headline.setSingleLine(true);
+        headline.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams headlineParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        headlineParams.setMargins(0, Ui.dp(ctx, Ui.vm(0.55f)), 0, 0);
+        tile.addView(headline, headlineParams);
+
+        String caption = module.optString("caption");
+        if (!caption.isEmpty()) {
+            TextView note = Ui.text(ctx, caption, Ui.vm(0.95f), 0xFFA18974, false);
+            note.setSingleLine(true);
+            note.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            noteParams.setMargins(0, Ui.dp(ctx, Ui.vm(0.32f)), 0, 0);
+            tile.addView(note, noteParams);
+        }
+
+        tile.addView(new View(ctx), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        if (module.has("progress")) {
+            int percent = Math.max(0, Math.min(100, module.optInt("progress")));
+            LinearLayout bar = (LinearLayout) Ui.progress(ctx, percent / 100f, Ui.CORAL, 2.4f);
+            LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(ctx, 2.4f));
+            barParams.setMargins(0, Ui.dp(ctx, Ui.vm(0.5f)), 0, 0);
+            LinearLayout holder = Ui.row(ctx);
+            holder.addView(bar, barParams);
+            tile.addView(holder, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
+        Ui.focusable(tile, Ui.boardBg(ctx, radius),
+                Ui.box(0xFFFFFDF9, radius, Ui.alpha(Ui.CORAL, 0.75f), 1.8f, ctx));
+        final String key = module.optString("key");
+        tile.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                if (onClick != null && !key.isEmpty()) onClick.onModuleClick(key);
+            }
+        });
+        return tile;
     }
 
     private static View emptyState(Context ctx) {
