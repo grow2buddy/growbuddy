@@ -60,6 +60,18 @@ function tokenValid(token: string): boolean {
   return Boolean(expected) && token === expected
 }
 
+/**
+ * 局域网广播用：家长没在向导里配过令牌时，现场生成一个随进程存活的令牌。
+ * 这样电脑一开机广播出去，电视收到就能直接连，不需要在电脑上点任何确认。
+ */
+export function ensureTvToken(): string {
+  if (sessionToken) return sessionToken
+  const saved = options?.getData()?.settings.tvClient?.token
+  if (saved) return saved
+  sessionToken = randomBytes(16).toString('hex')
+  return sessionToken
+}
+
 function requirePinOf(data: AppData | null): boolean {
   return data?.settings.tvClient?.epicRequirePin !== false
 }

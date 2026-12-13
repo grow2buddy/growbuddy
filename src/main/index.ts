@@ -17,6 +17,7 @@ import {
 } from 'electron'
 import { dirname, join, normalize, sep } from 'path'
 import { randomBytes } from 'crypto'
+import { hostname } from 'node:os'
 import { copyFileSync, cpSync, createReadStream, existsSync, mkdirSync, promises as fs } from 'fs'
 import { Readable } from 'stream'
 import type { AppData, RendererErrorReport, RtspSaveInput } from '../shared/types'
@@ -30,13 +31,16 @@ import { initMi, shutdownMi, speakAssistant } from './mi'
 import { initRemoteClientLogs, listClientLogs } from './clientLogs'
 import { runMiScene } from './mi/tv'
 import {
+  castServerPort,
   ensureCastServer,
   initTvCast,
+  localAddresses,
   notifyTvCastDataChanged,
   shutdownTvCast,
   startTvCast
 } from './tvcast'
-import { initTvLink, shutdownTvLink } from './tvlink'
+import { ensureTvToken, initTvLink, shutdownTvLink } from './tvlink'
+import { startTvBeacon, stopTvBeacon } from './tvlink/beacon'
 import { initCloudSync, shutdownCloudSync } from './cloudsync'
 import { initTvSetup, shutdownTvSetup } from './tvsetup'
 import { registerMobileAdbIpc } from './android'
@@ -236,6 +240,7 @@ if (!gotLock) {
     shutdownTvSetup()
     shutdownCloudSync()
     shutdownTvLink()
+    stopTvBeacon()
     shutdownTvCast()
     stopGo2rtc()
     closeDatabase()
@@ -308,7 +313,21 @@ if (!gotLock) {
       // 让电视/投屏/手机能随时回传问题日志：开机就把投屏 HTTP 服务拉起来，
       // 不用等到真正投屏或电视装应用时才有端口在听
       void ensureCastServer().then(
-        (port) => logger.info(`日志回传端口已就绪：0.0.0.0:${port}`),
+        (port) => {
+          logger.info(`日志回传端口已就绪：0.0.0.0:${port}`)
+          // 电脑主动广播自己：电视端收到后自动连上，家长不用在电脑上点确认
+          startTvBeacon(() => {
+            const port = castServerPort()
+            const urls = localAddresses().map((address) => `http://${address}:${port}`)
+            if (urls.length === 0) return null
+            return {
+              name: hostname(),
+              urls,
+              token: ensureTvToken(),
+              appVersion: app.getVersion()
+            }
+          })
+        },
         (error) => logger.warn('日志回传端口启动失败', error)
       )
       initTvSetup({

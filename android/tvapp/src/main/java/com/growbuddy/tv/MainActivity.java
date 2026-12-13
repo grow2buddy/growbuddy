@@ -103,6 +103,9 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
     private String remoteVersionName = "";
     private int remoteVersionCode;
     private FrameLayout overlay;
+    /** 局域网自动发现：电脑广播「我在哪」，电视收到就自己连上 */
+    private Discovery discovery;
+    private boolean connecting;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -113,6 +116,7 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
 
         buildShell();
+        startDiscovery();
         handleIntent(getIntent());
     }
 
@@ -510,8 +514,8 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
             server = server.substring(0, server.length() - 1);
         }
         if (server == null || server.trim().isEmpty()) {
-            showNotice("还没有连接电脑",
-                    "请打开电脑上的「宝贝快长大」，进入「家长中心 → 设置 → 智能家居 → 家庭电视大屏」，点击「连接电视」。\n\n连过一次之后，电视断电重启也会自己连回来。");
+            showNotice("正在寻找电脑…",
+                    "电视正在同一个 Wi-Fi 下自动寻找电脑上的「宝贝快长大」，找到就会自己连上，不用按任何键。\n\n如果一直停在这里：确认电脑上打开了「宝贝快长大」，并且电视和电脑连的是同一个路由器。");
             if (statusView != null) {
                 setStatus(false, "未连接电脑");
             }
@@ -586,6 +590,11 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
                             render(payload);
                             schedulePoll();
                         } else {
+                            // 电脑重启后令牌会换，这里立刻判离线，下一轮广播就能自动接上新令牌
+                            if (failure != null && failure.contains("未授权")) {
+                                linkOk = false;
+                                heartbeatFailures = 2;
+                            }
                             report("error", "connect", "拉取「" + CHANNELS[channelIndex][2] + "」失败："
                                     + (failure == null ? "未知原因" : failure), "server", base);
                             autoRetry(failure);
@@ -827,6 +836,11 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         }
 
         heartbeatFailures++;
+        // 令牌失效（电脑重启换了令牌）要立刻认离线，等下一轮广播自动换新的
+        if (failure != null && failure.contains("未授权")) {
+            linkOk = false;
+            heartbeatFailures = 2;
+        }
         // 单次失败可能只是路由器抽风，连续两次才算断线，避免状态来回跳
         if (heartbeatFailures >= 2 && linkOk) {
             linkOk = false;
@@ -841,6 +855,98 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         }
         handler.postDelayed(heartbeatTask,
                 heartbeatFailures >= 2 ? HEARTBEAT_RETRY_MS : HEARTBEAT_MS);
+    }
+
+    // ---------------- 局域网自动发现 ----------------
+
+    private void startDiscovery() {
+        if (discovery != null) return;
+        discovery = new Discovery(new Discovery.Listener() {
+            @Override
+            public void onFound(final String[] urls, final String token, final String name) {
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        adopt(urls, token, name);
+                    }
+                });
+            }
+        });
+        discovery.start();
+    }
+
+    /**
+     * 收到广播后的取舍：
+     * - 没连过电脑，或者已经断线了 → 直接用广播里的地址和令牌连上；
+     * - 正连着而且在线的电脑不抢，避免两台电脑同时开着时来回切。
+     * 电脑重启会换令牌，那时请求会失败、心跳判离线，下一轮广播就自动接上了。
+     */
+    private void adopt(String[] urls, String discoveredToken, String name) {
+        if (urls == null || urls.length == 0) return;
+        String current = server == null ? "" : normalizeBase(server);
+        String currentToken = token == null ? "" : token;
+        boolean sameEndpoint = false;
+        for (String url : urls) {
+            if (normalizeBase(url).equals(current)) sameEndpoint = true;
+        }
+        if (sameEndpoint && discoveredToken.equals(currentToken)) return;
+        if (!current.isEmpty() && linkOk) return;
+        connectTo(urls, discoveredToken, name);
+    }
+
+    /** 依次试广播里的地址，第一个能 ping 通的就留下；网络请求放后台线程，别卡住画面 */
+    private void connectTo(final String[] urls, final String discoveredToken, final String name) {
+        if (connecting) return;
+        connecting = true;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String chosen = "";
+                for (String url : urls) {
+                    String base = normalizeBase(url);
+                    if (base.isEmpty()) continue;
+                    try {
+                        Api.get(base, "/tv-link/ping", discoveredToken, null);
+                        chosen = base;
+                        break;
+                    } catch (Exception ignored) {
+                        // 这条地址电视访问不到（多网卡常见），换下一个
+                    }
+                }
+                if (chosen.isEmpty()) chosen = normalizeBase(urls[0]);
+                final String target = chosen;
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        connecting = false;
+                        applyConnection(target, discoveredToken, name);
+                    }
+                });
+            }
+        }, "tv-connect").start();
+    }
+
+    private void applyConnection(String target, String discoveredToken, String name) {
+        if (target == null || target.isEmpty()) return;
+        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        sp.edit().putString(KEY_SERVER, target).putString(KEY_TOKEN, discoveredToken).apply();
+        server = target;
+        token = discoveredToken;
+        cache.clear();
+        retryCount = 0;
+        heartbeatFailures = 0;
+        linkOk = false;
+        switchChannel(0, true);
+        sendHello();
+        startHeartbeat();
+        toast(name == null || name.isEmpty() ? "已自动连接电脑" : "已自动连接电脑：" + name);
+    }
+
+    private String normalizeBase(String url) {
+        if (url == null) return "";
+        String value = url.trim();
+        while (value.endsWith("/")) value = value.substring(0, value.length() - 1);
+        return value;
     }
 
     private String base() {
@@ -1244,6 +1350,10 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
     @Override
     protected void onDestroy() {
         stopHeartbeat();
+        if (discovery != null) {
+            discovery.stop();
+            discovery = null;
+        }
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
