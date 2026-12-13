@@ -326,6 +326,16 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         if (!keepFocus) railItems.get(index).requestFocus();
     }
 
+    /** 首页四格快照点选后跳到对应频道（key 与 CHANNELS 第一列同名） */
+    private void openChannelByKey(String key) {
+        for (int i = 0; i < CHANNELS.length; i++) {
+            if (CHANNELS[i][0].equals(key)) {
+                switchChannel(i, true);
+                return;
+            }
+        }
+    }
+
     // ---------------- 头部 ----------------
 
     private void renderHeader(JSONObject data) {
@@ -627,7 +637,12 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         View content;
         switch (CHANNELS[channelIndex][0]) {
             case "board":
-                content = ScreenBoard.build(this, data);
+                content = ScreenBoard.build(this, data, new ScreenBoard.OnModuleClick() {
+                    @Override
+                    public void onModuleClick(String key) {
+                        openChannelByKey(key);
+                    }
+                });
                 break;
             case "study":
                 content = ScreenStudy.build(this, data);
@@ -643,7 +658,12 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
                 content = ScreenGallery.build(this, data, server);
                 break;
             default:
-                content = ScreenBoard.build(this, data);
+                content = ScreenBoard.build(this, data, new ScreenBoard.OnModuleClick() {
+                    @Override
+                    public void onModuleClick(String key) {
+                        openChannelByKey(key);
+                    }
+                });
                 break;
         }
         body.addView(content, new FrameLayout.LayoutParams(

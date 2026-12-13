@@ -1,8 +1,14 @@
 import { quoteSourceLine, surfaceQuote } from '../../shared/quotes'
 import type { AppData, ChildChannel } from '../../shared/types'
 import { childrenForChannel } from '../../shared/childChannels'
-import type { TvBoardFamily, TvBoardHighlight, TvBoardPayload } from '../../shared/tv'
+import type {
+  TvBoardFamily,
+  TvBoardHighlight,
+  TvBoardModule,
+  TvBoardPayload
+} from '../../shared/tv'
 import { buildFrameChildren, buildFrameTimers, buildTrend, dateKeyOf, streakOf } from '../tvcast/board'
+import { pendingTellRecords } from './epic'
 
 const WEEKDAY_LABELS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']
 
@@ -209,6 +215,99 @@ function buildHighlights(data: AppData | null, today: string): TvBoardHighlight[
   return items.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 4)
 }
 
+/**
+ * 首页顶部的「全家快照」：把学习、亲子点亮、成长看板、作品展厅各自最关键的一两个数字
+ * 提到今日打卡页上，家长不用切频道就知道今天四块都进行到哪了。
+ */
+function buildModules(
+  data: AppData | null,
+  weekStart: string,
+  today: string,
+  channel: ChildChannel = 'tv'
+): TvBoardModule[] {
+  if (!data) return []
+  const visible = childrenForChannel(data.children, channel)
+  const ids = new Set(visible.map((child) => child.id))
+  const dayKey = (value: string | undefined): string => (value ?? '').slice(0, 10)
+  const doneOf = (status: string): boolean => status === 'done' || status === 'reviewed'
+  const modules: TvBoardModule[] = []
+
+  // ---- 学习 ----
+  const homework = (data.studyHomework ?? []).filter((item) => ids.has(item.childId))
+  const dueOf = (item: { date: string; dueDate?: string }): string => dayKey(item.dueDate ?? item.date)
+  const todayHw = homework.filter((item) => dueOf(item) === today)
+  const todayDone = todayHw.filter((item) => doneOf(item.status)).length
+  const weekHw = homework.filter((item) => dayKey(item.date) >= weekStart)
+  const weekDone = weekHw.filter((item) => doneOf(item.status)).length
+  const overdue = homework.filter(
+    (item) => item.status === 'assigned' && Boolean(item.dueDate) && dayKey(item.dueDate) < today
+  ).length
+  const reviewDue = (data.studyKnowledge ?? []).filter(
+    (card) => ids.has(card.childId) && dayKey(card.due) <= today
+  ).length
+  const studyProgress = todayHw.length
+    ? Math.round((todayDone / todayHw.length) * 100)
+    : weekHw.length
+      ? Math.round((weekDone / weekHw.length) * 100)
+      : undefined
+  const studyNotes: string[] = []
+  if (weekHw.length) studyNotes.push(`本周 ${weekDone}/${weekHw.length}`)
+  if (overdue > 0) studyNotes.push(`逾期 ${overdue}`)
+  if (reviewDue > 0) studyNotes.push(`待复习 ${reviewDue}`)
+  modules.push({
+    key: 'study',
+    emoji: '📚',
+    title: '学习',
+    headline: todayHw.length ? `${todayDone}/${todayHw.length} 项` : weekHw.length ? '今天没作业' : '暂无作业',
+    caption: studyNotes.length ? studyNotes.join(' · ') : todayHw.length ? '今天的作业都完成了' : '布置作业后这里会自动出现',
+    ...(studyProgress === undefined ? {} : { progress: studyProgress })
+  })
+
+  // ---- 亲子点亮 ----
+  const epicRecords = (data.epicStageRecords ?? []).filter((record) => ids.has(record.childId))
+  const litRecords = epicRecords.filter((record) => Boolean(record.tell?.confirmedAt))
+  const pendingTells = pendingTellRecords(data).filter((record) => ids.has(record.childId)).length
+  const litThisWeek = litRecords.filter((record) => dayKey(record.tell?.confirmedAt) >= weekStart).length
+  modules.push({
+    key: 'epic',
+    emoji: '✨',
+    title: '亲子点亮',
+    headline: pendingTells ? `${pendingTells} 个待点亮` : '全部点亮',
+    caption: `本周点亮 ${litThisWeek} 次 · 累计 ${litRecords.length} 关`,
+    ...(epicRecords.length
+      ? { progress: Math.round((litRecords.length / epicRecords.length) * 100) }
+      : {})
+  })
+
+  // ---- 成长看板 ----
+  const awards = data.awards.filter((award) => ids.has(award.childId))
+  const moments = (data.growthMoments ?? []).filter((moment) => ids.has(moment.childId))
+  const momentsThisWeek = moments.filter((moment) => dayKey(moment.date) >= weekStart).length
+  modules.push({
+    key: 'growth',
+    emoji: '🌱',
+    title: '成长看板',
+    headline: `${awards.length} 枚勋章`,
+    caption: `成长瞬间 ${moments.length} 条 · 本周 +${momentsThisWeek}`
+  })
+
+  // ---- 作品展厅 ----
+  const works = data.checkins.filter(
+    (checkin) => ids.has(checkin.childId) && (checkin.images?.length ?? 0) > 0
+  )
+  const recordings = (data.recordings ?? []).filter((recording) => ids.has(recording.childId))
+  const worksThisWeek = works.filter((work) => work.date >= weekStart).length
+  modules.push({
+    key: 'gallery',
+    emoji: '🖼',
+    title: '作品展厅',
+    headline: `${works.length} 件作品`,
+    caption: `${recordings.length} 段录屏 · 本周 +${worksThisWeek}`
+  })
+
+  return modules
+}
+
 /** 电视「今日打卡」数据，与投屏截图共用同一份看板构造 */
 export function buildBoardPayload(
   data: AppData | null,
@@ -230,6 +329,7 @@ export function buildBoardPayload(
     totalChildren: visible.length,
     family: buildFamily(data, children, today, channel),
     highlights: buildHighlights(data, today),
+    modules: buildModules(data, weekStartOf(today), today, channel),
     quote: { text: quote.text, source: quoteSourceLine(quote), theme: quote.theme }
   }
 }
