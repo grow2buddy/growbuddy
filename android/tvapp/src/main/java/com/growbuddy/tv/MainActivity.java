@@ -52,6 +52,8 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
     static final String PREFS = "growbuddy";
     static final String KEY_SERVER = "server";
     static final String KEY_TOKEN = "token";
+    /** 电脑的稳定标识：记住「上次连的是哪台电脑」，换 IP 也认得出 */
+    static final String KEY_SERVER_ID = "serverId";
 
     private static final String[][] CHANNELS = {
             {"board", "🏡", "今日打卡"},
@@ -106,6 +108,9 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
     /** 局域网自动发现：电脑广播「我在哪」，电视收到就自己连上 */
     private Discovery discovery;
     private boolean connecting;
+    /** v2 配对进行中：票据只能换一次，避免同一轮广播触发多次配对 */
+    private boolean pairing;
+    private String serverId;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -519,6 +524,7 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
             server = sp.getString(KEY_SERVER, null);
             token = sp.getString(KEY_TOKEN, null);
         }
+        serverId = sp.getString(KEY_SERVER_ID, null);
 
         if (server != null && server.endsWith("/")) {
             server = server.substring(0, server.length() - 1);
@@ -883,11 +889,22 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         if (discovery != null) return;
         discovery = new Discovery(new Discovery.Listener() {
             @Override
-            public void onFound(final String[] urls, final String token, final String name) {
+            public void onLegacy(final String[] urls, final String token, final String name) {
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
                         adopt(urls, token, name);
+                    }
+                });
+            }
+
+            @Override
+            public void onServer(final String serverId, final String name, final String[] urls,
+                                 final String ticket, final String path) {
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        adoptServer(serverId, name, urls, ticket, path);
                     }
                 });
             }
@@ -896,14 +913,88 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
     }
 
     /**
-     * 收到广播后的取舍：
+     * v2 广播（带 serverId + 一次性票据）的处理：
+     * - 正连着同一台电脑而且在线 → 不管，避免每 5 秒重复配对；
+     * - 否则拿票据换令牌再连。换完了令牌变了、或断线了，下一轮广播会再换一次，
+     *   所以电脑重启、令牌轮换都不需要人工干预。
+     */
+    private void adoptServer(String discoveredId, String name, String[] urls, String ticket, String path) {
+        if (urls == null || urls.length == 0) return;
+        if (discoveredId == null || discoveredId.isEmpty()) return;
+        if (pairing) return;
+        boolean sameServer = discoveredId.equals(serverId);
+        if (sameServer && linkOk) return;
+        boolean otherServer = !sameServer && !currentServer().isEmpty() && linkOk;
+        if (otherServer) return;
+        pairThenConnect(discoveredId, name, urls, ticket, path);
+    }
+
+    /** 票据换令牌：POST {tv}/pair，成功后就拿返回的令牌连上 */
+    private void pairThenConnect(final String discoveredId, final String name, final String[] urls,
+                                 final String ticket, final String path) {
+        pairing = true;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String chosen = "";
+                String freshToken = "";
+                String freshId = discoveredId;
+                for (String url : urls) {
+                    final String base = normalizeBase(url);
+                    if (base.isEmpty()) continue;
+                    try {
+                        JSONObject body = new JSONObject();
+                        body.put("ticket", ticket);
+                        body.put("deviceName", Build.MODEL == null ? "电视" : Build.MODEL);
+                        body.put("model", Build.MODEL == null ? "电视" : Build.MODEL);
+                        body.put("androidVersion",
+                                Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE);
+                        body.put("appVersion", versionName());
+                        body.put("proto", 2);
+                        String root = normalizeBase(path == null || path.isEmpty() ? "/tv-link" : path);
+                        JSONObject result = Api.post(base, root + "/pair", body);
+                        String issued = result.optString("token", "");
+                        if (issued.isEmpty()) continue;
+                        chosen = base;
+                        freshToken = issued;
+                        String id = result.optString("serverId", "");
+                        if (!id.isEmpty()) freshId = id;
+                        break;
+                    } catch (Exception ignored) {
+                        // 这条地址电视访问不到，或者票据过期了，换下一条
+                    }
+                }
+                final String target = chosen;
+                final String issuedToken = freshToken;
+                final String resolvedId = freshId;
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        pairing = false;
+                        if (target.isEmpty() || issuedToken.isEmpty()) {
+                            // 票据过期是常态（60 秒），下一轮广播会带新票据，不做提示
+                            return;
+                        }
+                        applyConnection(target, issuedToken, name, resolvedId);
+                    }
+                });
+            }
+        }, "tv-pair").start();
+    }
+
+    private String currentServer() {
+        return server == null ? "" : normalizeBase(server);
+    }
+
+    /**
+     * v1 广播（旧电脑，包里直接带令牌）的处理：
      * - 没连过电脑，或者已经断线了 → 直接用广播里的地址和令牌连上；
      * - 正连着而且在线的电脑不抢，避免两台电脑同时开着时来回切。
      * 电脑重启会换令牌，那时请求会失败、心跳判离线，下一轮广播就自动接上了。
      */
     private void adopt(String[] urls, String discoveredToken, String name) {
         if (urls == null || urls.length == 0) return;
-        String current = server == null ? "" : normalizeBase(server);
+        String current = currentServer();
         String currentToken = token == null ? "" : token;
         boolean sameEndpoint = false;
         for (String url : urls) {
@@ -939,17 +1030,24 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
                     @Override
                     public void run() {
                         connecting = false;
-                        applyConnection(target, discoveredToken, name);
+                        applyConnection(target, discoveredToken, name, null);
                     }
                 });
             }
         }, "tv-connect").start();
     }
 
-    private void applyConnection(String target, String discoveredToken, String name) {
+    private void applyConnection(String target, String discoveredToken, String name, String discoveredServerId) {
         if (target == null || target.isEmpty()) return;
         SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
-        sp.edit().putString(KEY_SERVER, target).putString(KEY_TOKEN, discoveredToken).apply();
+        SharedPreferences.Editor editor = sp.edit()
+                .putString(KEY_SERVER, target)
+                .putString(KEY_TOKEN, discoveredToken);
+        if (discoveredServerId != null && !discoveredServerId.isEmpty()) {
+            editor.putString(KEY_SERVER_ID, discoveredServerId);
+            serverId = discoveredServerId;
+        }
+        editor.apply();
         server = target;
         token = discoveredToken;
         cache.clear();

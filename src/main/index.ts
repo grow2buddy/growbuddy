@@ -41,6 +41,7 @@ import {
 } from './tvcast'
 import { ensureTvToken, initTvLink, shutdownTvLink } from './tvlink'
 import { startTvBeacon, stopTvBeacon } from './tvlink/beacon'
+import { buildBeaconBody, currentTicket, startLanBeacon, stopLanBeacon } from './discovery'
 import { initCloudSync, shutdownCloudSync } from './cloudsync'
 import { initTvSetup, shutdownTvSetup } from './tvsetup'
 import { registerMobileAdbIpc } from './android'
@@ -241,6 +242,7 @@ if (!gotLock) {
     shutdownCloudSync()
     shutdownTvLink()
     stopTvBeacon()
+    stopLanBeacon()
     shutdownTvCast()
     stopGo2rtc()
     closeDatabase()
@@ -315,7 +317,23 @@ if (!gotLock) {
       void ensureCastServer().then(
         (port) => {
           logger.info(`日志回传端口已就绪：0.0.0.0:${port}`)
-          // 电脑主动广播自己：电视端收到后自动连上，家长不用在电脑上点确认
+          // 通用发现（v2，18771）：任何设备都能收到「电脑在哪、提供什么服务」，
+          // 电视端凭票据换令牌，其它设备直接按 services 里的路径接入
+          startLanBeacon(() => {
+            const port = castServerPort()
+            const urls = localAddresses().map((address) => `http://${address}:${port}`)
+            if (urls.length === 0) return null
+            return buildBeaconBody({
+              name: hostname(),
+              urls,
+              appVersion: app.getVersion(),
+              services: [
+                { id: 'tv', path: '/tv-link', ticket: currentTicket('tv') },
+                { id: 'cast', path: '/tv' }
+              ]
+            })
+          })
+          // 旧版电视（1.16.8 及以前）只认 18770 的 v1 广播，兼容期继续发，后续版本移除
           startTvBeacon(() => {
             const port = castServerPort()
             const urls = localAddresses().map((address) => `http://${address}:${port}`)

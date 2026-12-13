@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { hostname } from 'node:os'
 import { ipcMain } from 'electron'
 import type { AppData, TvEpicConfirmResult } from '../../shared/types'
 import type { TvEpicPendingPayload } from '../../shared/tv'
@@ -11,6 +12,7 @@ import { buildStudyPayload } from './study'
 import { serveMediaInDir, serveTvWeb, tvWebDir } from './media'
 import { recordClientLog } from '../clientLogs'
 import { resolveApkInfo } from '../tvsetup/apk'
+import { consumeTicket, isPrivateAddress, serverIdOf } from '../discovery'
 
 const BODY_LIMIT = 16 * 1024
 const CONFIRM_TIMEOUT_MS = 8000
@@ -255,12 +257,69 @@ function mediaUrlFactory(token: string): TvMediaUrl {
     `/tv-link/media/${scope}/${encodeURIComponent(token)}/${encodeURIComponent(name)}`
 }
 
+/**
+ * 票据换令牌：通用发现（v2）广播里只带一次性票据，设备拿票据来换真正的令牌。
+ *
+ * 这样明文广播里不再出现长期令牌——同一 Wi-Fi 下抓到包也只能换一次，
+ * 且票据 60 秒过期。旧版电视（只看 18770 的 v1 广播）仍由 v1 通道带令牌，
+ * 兼容期结束后移除。
+ */
+async function handlePair(
+  request: IncomingMessage,
+  response: ServerResponse
+): Promise<void> {
+  const from = addressOf(request)
+  if (!isPrivateAddress(from)) {
+    json(response, 403, { ok: false, error: '只允许局域网内配对' })
+    return
+  }
+  const body = await readJson(request).catch(() => null)
+  if (!body) {
+    json(response, 400, { ok: false, error: '请求内容无效' })
+    return
+  }
+  const ticket = String(body.ticket ?? '')
+  if (!consumeTicket(ticket, 'tv')) {
+    json(response, 403, {
+      ok: false,
+      error: '配对票据已失效，请稍等电视重新发现电脑（每 5 秒广播一次）'
+    })
+    return
+  }
+  const deviceName = String(body.deviceName ?? body.model ?? '').trim()
+  lastSeenAt = new Date().toISOString()
+  lastClientAddress = from
+  if (deviceName) lastClientName = deviceName
+  lastClientAppVersion = String(body.appVersion ?? '')
+  helloCount++
+  helloHandler?.({
+    deviceName: deviceName || '电视',
+    model: String(body.model ?? deviceName ?? '电视'),
+    androidVersion: String(body.androidVersion ?? ''),
+    appVersion: String(body.appVersion ?? ''),
+    address: from
+  })
+  const token = ensureTvToken()
+  json(response, 200, {
+    ok: true,
+    token,
+    serverId: serverIdOf(),
+    name: hostname(),
+    serverTime: new Date().toISOString()
+  })
+}
+
 async function routeTvLink(
   request: IncomingMessage,
   response: ServerResponse,
   url: URL
 ): Promise<void> {
   const pathname = url.pathname
+  if (pathname === '/tv-link/pair' && request.method === 'POST') {
+    await handlePair(request, response)
+    return
+  }
+
   if (pathname === '/tv-link/hello' && request.method === 'POST') {
     await handleHello(request, response, url)
     return
