@@ -5,6 +5,7 @@ import {
   filterDeviceRows,
   filterDeviceSourcesByHome,
   groupDeviceRowsByRoom,
+  splitAvailableRows,
   splitDeviceRows,
   statusOfManualCamera,
   statusOfMiCamera,
@@ -317,6 +318,13 @@ describe('filterDeviceRows 与 splitDeviceRows', () => {
     const { available, unavailable } = splitDeviceRows(rows)
     expect(available.map((row) => row.name)).toEqual(['客厅摄像头', '小爱音箱'])
     expect(unavailable.map((row) => row.name)).toEqual(['书房摄像头'])
+  })
+
+  it('可用设备里米家设备单独拆出，摄像头与电视留在主列表', () => {
+    const { available } = splitDeviceRows(rows)
+    const { primary, mi } = splitAvailableRows(available)
+    expect(primary.map((row) => row.name)).toEqual(['客厅摄像头'])
+    expect(mi.map((row) => row.name)).toEqual(['小爱音箱'])
   })
 
   it('在线但不在同一局域网的设备单独分组', () => {

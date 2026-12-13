@@ -154,6 +154,8 @@ export interface HardwareSettings {
   cameraRetentionDays: number
   /** RFID UID 与孩子的绑定只能由家长配置 */
   rfidBindings: Record<string, string>
+  /** 书桌终端：展示、提醒与语音 */
+  terminal: HardwareTerminalSettings
   ai: {
     enabled: boolean
     dailyLimit: number
@@ -162,6 +164,57 @@ export interface HardwareSettings {
     allowAnalysis: boolean
   }
 }
+
+/** 第一阶段桌面终端：只做展示和提醒，不参与作业/阅读/打卡 */
+export type TerminalClip =
+  | 'homework'
+  | 'read'
+  | 'out'
+  | 'break'
+  | 'water'
+  | 'sleep'
+  | 'timeup'
+  | 'custom'
+  | 'none'
+
+export type TerminalVoiceRoute = 'auto' | 'device' | 'mi' | 'off'
+export type TerminalVoiceProvider = 'sapi' | 'edge'
+
+export interface TerminalReminder {
+  id: string
+  /** HH:mm，24 小时制 */
+  time: string
+  /** 0=周日 … 6=周六；空数组=每天；date 有值时忽略 */
+  weekdays: number[]
+  /** YYYY-MM-DD；有值=单次提醒 */
+  date: string
+  /** 屏上文案，≤30 字 */
+  text: string
+  clip: TerminalClip
+  voice: boolean
+  enabled: boolean
+}
+
+export interface HardwareTerminalSettings {
+  /** 空或孩子已删除时回退第一个孩子 */
+  defaultChildId: string
+  /** 空则跟随 assistant.schoolReminder.city */
+  city: string
+  weatherEnabled: boolean
+  voice: {
+    /** 关闭后电脑不再生成/下发语音，设备固定短语仍按设备开关执行 */
+    enabled: boolean
+    route: TerminalVoiceRoute
+    provider: TerminalVoiceProvider
+  }
+  reminders: TerminalReminder[]
+}
+
+export const TERMINAL_LIMITS = {
+  reminders: 20,
+  text: 30,
+  weekdays: [0, 1, 2, 3, 4, 5, 6]
+} as const
 
 export const DEFAULT_HARDWARE_SETTINGS: HardwareSettings = {
   bridgeEnabled: false,
@@ -172,12 +225,82 @@ export const DEFAULT_HARDWARE_SETTINGS: HardwareSettings = {
   allowCast: true,
   cameraRetentionDays: 30,
   rfidBindings: {},
+  terminal: {
+    defaultChildId: '',
+    city: '',
+    weatherEnabled: true,
+    voice: {
+      enabled: true,
+      route: 'auto',
+      provider: 'sapi'
+    },
+    reminders: []
+  },
   ai: {
     enabled: true,
     dailyLimit: 20,
     allowStory: true,
     allowVision: false,
     allowAnalysis: true
+  }
+}
+
+/** 把旧数据/渲染层输入收敛成可用的终端设置；不做业务校验以外的推测。 */
+function normalizeReminderTime(value: unknown): string {
+  if (typeof value !== 'string' || !/^\d{2}:\d{2}$/.test(value)) return '00:00'
+  const [hour, minute] = value.split(':').map(Number)
+  return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59 ? value : '00:00'
+}
+
+function normalizeReminderDate(value: unknown): string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return ''
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(year, month - 1, day)
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+    ? value
+    : ''
+}
+
+export function normalizeTerminalSettings(input: unknown): HardwareTerminalSettings {
+  const source = input && typeof input === 'object' ? (input as Partial<HardwareTerminalSettings>) : {}
+  const voice: Partial<HardwareTerminalSettings['voice']> =
+    source.voice && typeof source.voice === 'object' ? source.voice : {}
+  const route: TerminalVoiceRoute[] = ['auto', 'device', 'mi', 'off']
+  const provider: TerminalVoiceProvider[] = ['sapi', 'edge']
+  const clips: TerminalClip[] = [
+    'homework', 'read', 'out', 'break', 'water', 'sleep', 'timeup', 'custom', 'none'
+  ]
+  return {
+    defaultChildId: typeof source.defaultChildId === 'string' ? source.defaultChildId.slice(0, 80) : '',
+    city: typeof source.city === 'string' ? source.city.trim().slice(0, 40) : '',
+    weatherEnabled: source.weatherEnabled !== false,
+    voice: {
+      enabled: voice.enabled !== false,
+      route: route.includes(voice.route as TerminalVoiceRoute)
+        ? (voice.route as TerminalVoiceRoute)
+        : 'auto',
+      provider: provider.includes(voice.provider as TerminalVoiceProvider)
+        ? (voice.provider as TerminalVoiceProvider)
+        : 'sapi'
+    },
+    reminders: Array.isArray(source.reminders)
+      ? source.reminders
+          .filter((item): item is TerminalReminder => Boolean(item) && typeof item === 'object')
+          .slice(0, TERMINAL_LIMITS.reminders)
+          .map((item) => ({
+            id: typeof item.id === 'string' ? item.id.slice(0, 40) : '',
+            time: normalizeReminderTime(item.time),
+            weekdays: Array.isArray(item.weekdays)
+              ? [...new Set(item.weekdays.filter((day) => Number.isInteger(day) && day >= 0 && day <= 6))].sort()
+              : [],
+            date: normalizeReminderDate(item.date),
+            text: typeof item.text === 'string' ? item.text.trim().slice(0, TERMINAL_LIMITS.text) : '',
+            clip: clips.includes(item.clip) ? item.clip : 'break',
+            voice: item.voice !== false,
+            enabled: item.enabled !== false
+          }))
+          .filter((item) => item.id && item.text)
+      : []
   }
 }
 

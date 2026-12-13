@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState, type JSX } from 'react'
 import type { MiCameraDevice, MiDevice, MiHome, RtspPublic, TvCastDevice } from '@shared/types'
 import { useApp } from '../store'
 import ClientLogPanel from './ClientLogPanel'
+import TerminalPanel from './TerminalPanel'
 import {
   DEVICE_STATUS_LABEL,
   buildDeviceRows,
   filterDeviceRows,
   filterDeviceSourcesByHome,
   groupDeviceRowsByRoom,
+  splitAvailableRows,
   splitDeviceRows,
   type DeviceRow
 } from '../lib/devices'
@@ -33,6 +35,7 @@ export default function DevicesPage(): JSX.Element {
   const [groupMode, setGroupMode] = useState<'status' | 'room'>('status')
   const [offlineOpen, setOfflineOpen] = useState(false)
   const [offNetworkOpen, setOffNetworkOpen] = useState(false)
+  const [miOpen, setMiOpen] = useState(false)
 
   const load = useCallback(async () => {
     const api = window.babyAPI
@@ -117,6 +120,12 @@ export default function DevicesPage(): JSX.Element {
   } = splitDeviceRows(filtered)
   const showOffline = Boolean(keyword) || offlineOpen
   const showOffNetwork = Boolean(keyword) || offNetworkOpen
+  const { primary: primaryRows, mi: miRows } = useMemo(
+    () => splitAvailableRows(onlineRows),
+    [onlineRows]
+  )
+  // 走进搜索时自动展开米家分组，否则搜到的设备藏在折叠里看不到
+  const showMi = Boolean(keyword) || miOpen
   const roomMode = groupMode === 'room' && Boolean(selectedHome?.rooms?.length)
   const roomGroups = useMemo(
     () => groupDeviceRowsByRoom(filtered, selectedHome?.rooms ?? []),
@@ -236,8 +245,25 @@ export default function DevicesPage(): JSX.Element {
         </div>
       ) : (
         <>
-          {onlineRows.length > 0 && (
-            <ul className="device-list">{onlineRows.map(renderRow)}</ul>
+          {primaryRows.length > 0 && (
+            <ul className="device-list">{primaryRows.map(renderRow)}</ul>
+          )}
+
+          {miRows.length > 0 && (
+            <div className="device-group">
+              <button
+                type="button"
+                className="device-group-head"
+                onClick={() => setMiOpen((open) => !open)}
+                aria-expanded={showMi}
+              >
+                <span>
+                  {showMi ? '▾' : '▸'} 米家设备
+                </span>
+                <em>{miRows.length}</em>
+              </button>
+              {showMi && <ul className="device-list">{miRows.map(renderRow)}</ul>}
+            </div>
           )}
 
           {offNetworkRows.length > 0 && (
@@ -285,6 +311,7 @@ export default function DevicesPage(): JSX.Element {
       )}
     </section>
 
+    <TerminalPanel />
     <ClientLogPanel />
     </>
   )

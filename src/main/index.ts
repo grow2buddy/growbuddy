@@ -55,6 +55,8 @@ import {
 } from './db/restore'
 import { initBackup, registerBackupIpc, shutdownBackup } from './backup'
 import { dailyLogFileName } from './logFiles'
+import { fetchWeather } from './weather'
+import { synthesizeWav } from './voice/tts'
 import { initRecorder, recordingsDir } from './recorder'
 import { initAi, shutdownAi } from './ai'
 import { initHomeBridge, shutdownHomeBridge } from './homebridge'
@@ -1368,46 +1370,38 @@ function registerIpc(): void {
     return result
   })
 
-  ipcMain.handle('weather:fetch', async (_event, city: string) => {
+  // 书桌终端语音试听：只在本机合成并播放，不经过语音路由，也不写设备队列
+  ipcMain.handle('voice:preview', async (_event, text: unknown) => {
+    const clean = typeof text === 'string' ? text.replace(/[\u0000-\u001f]/g, ' ').trim() : ''
+    if (!clean) return { ok: false, error: '先写一句要试听的话' }
     try {
-      const res = await net.fetch(
-        `https://wttr.in/${encodeURIComponent(city)}?format=j1`
-      )
-      if (!res.ok) {
-        logger.warn('天气服务请求失败', `HTTP ${res.status}`)
-        return { ok: false, error: `天气服务返回 ${res.status}` }
-      }
-      const json = (await res.json()) as {
-        current_condition: Array<{
-          temp_C: string
-          weatherDesc: Array<{ value: string }>
-          windspeedKmph: string
-          humidity: string
-          weatherIconUrl: Array<{ value: string }>
-        }>
-        weather: Array<{ maxtempC: string; mintempC: string }>
-      }
-      const cur = json.current_condition?.[0]
-      if (!cur) {
-        logger.warn('天气数据解析失败')
-        return { ok: false, error: '天气数据解析失败' }
-      }
-      return {
-        ok: true,
-        city,
-        tempC: Number(cur.temp_C),
-        condition: cur.weatherDesc?.[0]?.value ?? '',
-        iconUrl: cur.weatherIconUrl?.[0]?.value ?? '',
-        windKph: Number(cur.windspeedKmph),
-        humidity: Number(cur.humidity),
-        forecastC: json.weather?.slice(0, 3).map((d) => Number(d.maxtempC))
-      }
+      const wav = await synthesizeWav(clean)
+      // 24kHz / 16bit / 单声道：每秒 48000 字节，去掉 44 字节 WAV 头
+      const seconds = Math.max(0.1, Math.round(((wav.length - 44) / 48000) * 10) / 10)
+      return { ok: true, dataUrl: `data:audio/wav;base64,${wav.toString('base64')}`, seconds }
     } catch (error) {
-      logger.warn('天气查询失败', error)
-      return {
-        ok: false,
-        error: error instanceof Error ? error.message : '天气查询失败'
-      }
+      const message = error instanceof Error ? error.message : '语音合成失败'
+      logger.warn('书桌终端语音试听失败', message)
+      return { ok: false, error: message }
+    }
+  })
+
+  ipcMain.handle('weather:fetch', async (_event, city: string) => {
+    const result = await fetchWeather(city)
+    if (!result.ok) {
+      logger.warn('天气查询失败', result.error)
+      return { ok: false, error: result.error }
+    }
+    return {
+      ok: true,
+      city: result.city,
+      tempC: result.tempC,
+      condition: result.text,
+      text: result.text,
+      iconUrl: result.iconUrl,
+      windKph: result.windKph,
+      humidity: result.humidity,
+      forecastC: result.forecastC
     }
   })
 }

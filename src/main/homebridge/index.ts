@@ -2,6 +2,7 @@ import { ipcMain } from 'electron'
 import type { AppData } from '../../shared/types'
 import type { HardwareDeviceActionInput } from '../../shared/hardware'
 import { hasUsableAiProvider, requestAiChat } from '../ai'
+import { speakAssistant } from '../mi'
 import log from '../logger'
 import { runHardwareAi, type HardwareAiInput } from './ai'
 import { createHardwareEventHandler, type HardwareCapabilities } from './actions'
@@ -54,7 +55,8 @@ export async function initHomeBridge(options: InitHomeBridgeOptions): Promise<vo
     store: options.store,
     getData: options.getData,
     notify: options.notify,
-    onEvent
+    onEvent,
+    onTerminalVoiceFallback: (text) => speakAssistant(text)
   })
 
   ipcMain.handle('hardware:ai', (_event, input: HardwareAiInput) => runAi(input))

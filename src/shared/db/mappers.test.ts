@@ -42,7 +42,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'abandonedAt',
     'history'
   ],
-  checkins: ['id', 'childId', 'activityId', 'date', 'at', 'by', 'note', 'images', 'shared', 'sharedAt', 'repair'],
+  checkins: ['id', 'childId', 'activityId', 'date', 'at', 'by', 'note', 'minutes', 'images', 'shared', 'sharedAt', 'repair'],
   recordings: [
     'id',
     'childId',

@@ -36,6 +36,7 @@ import { todayKey } from './date'
 import { isAndroid } from './native'
 import { resolveStreakRepairSettings } from './streakRepair'
 import { normalizePenalty } from './penalties'
+import { normalizeTerminalSettings } from '@shared/hardware'
 import {
   DEFAULT_REWARDS,
   DEFAULT_RULES,
@@ -1558,6 +1559,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
           typeof input.settings.hardware.rfidBindings === 'object'
             ? input.settings.hardware.rfidBindings
             : {},
+        terminal: normalizeTerminalSettings(input.settings?.hardware?.terminal),
         ai: {
           ...DEFAULT_HARDWARE_SETTINGS.ai,
           ...(input.settings?.hardware?.ai ?? {}),
