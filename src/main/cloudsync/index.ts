@@ -1,6 +1,7 @@
 import { app, ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import type { AppData, MobileOp } from '../../shared/types'
+import { isMobileOpKind } from '../../shared/sync/opKinds'
 import type {
   CloudAuthResult,
   CloudSyncDevice,
@@ -56,14 +57,14 @@ function mapDevice(item: Record<string, unknown>): CloudSyncDevice {
 }
 
 function sanitizeOps(value: unknown): MobileOp[] {
-  const allowed = new Set(['checkin.create', 'checkin.delete', 'ledger.create', 'ledger.delete'])
   if (!Array.isArray(value)) return []
   const ops: MobileOp[] = []
   for (const item of value.slice(0, 200)) {
     if (!item || typeof item !== 'object') continue
     const candidate = item as Partial<MobileOp>
     if (typeof candidate.id !== 'string' || !candidate.id) continue
-    if (!candidate.kind || !allowed.has(candidate.kind)) continue
+    // 与局域网通道、云端中继共用同一份白名单，避免这里写死一份导致云端同步静默丢操作
+    if (!isMobileOpKind(candidate.kind)) continue
     if (!candidate.payload || typeof candidate.payload !== 'object') continue
     ops.push({ id: candidate.id.slice(0, 80), kind: candidate.kind, payload: candidate.payload })
   }
