@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AppData } from '../../shared/types'
 import {
   normalizeTerminalSettings,
+  TERMINAL_LIMITS,
   type HardwareBridgeState,
   type HardwareDevice,
   type HardwareEvent,
@@ -563,7 +564,7 @@ export class HomeBridgeServer {
       throw new HttpError(400, '语音请求格式不正确')
     }
     const text = typeof (input as { text?: unknown }).text === 'string'
-      ? (input as { text: string }).text.trim().slice(0, 120)
+      ? (input as { text: string }).text.trim().slice(0, TERMINAL_LIMITS.voiceText)
       : ''
     if (!text) throw new HttpError(400, '语音文案为空')
 
