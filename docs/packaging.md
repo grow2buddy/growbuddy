@@ -163,6 +163,8 @@ npm run dist:mac:arm64    # 只出 Apple Silicon
 - 桌面开发模式、`BKHZD_USER_DATA` 测试数据目录、移动 Web / 非 Android 环境均不执行真实自动更新。
 - 更新沿用正常退出和数据关闭流程，不清除数据库、配对信息或设置。Windows 辅助安装日志为现有日志目录下的 `update.log`。
 - GrowBuddyTV 和 Web 不在应用自更新范围内，也没有第二下载源或独立更新服务器。
+- 电视端 `versionCode` 不再手写：`android/tvapp/build.gradle` 从根 `package.json` 取版本，按 `major*10000 + minor*100 + patch` 计算（1.16.6 → 11606），`scripts/build-tv-apk.mjs` 传 `-PtvVersionCode` 并把同一个值写进 `resources/tv/manifest.json`，保证「版本号变了系统就认得出」。
+- 电视端升级仍由电脑端 `adb install` 推送：`/tv-link/ping` 与 `/tv-link/hello` 会带回电脑端内置 APK 的 `tvAppVersionCode`，电视端 MENU 浮层据此提示「电脑端已有新版本」；`/tv-link/app` 供电视查询内置 APK 的版本、大小与 SHA-256，不提供下载安装。
 
 实现位于 `src/main/updater/`、`src/main/artifacts/`、`android/app/src/main/java/com/growbuddy/app/AppUpdatePlugin.java` 与 `src/mobile/src/lib/appUpdate.ts`。
 
