@@ -1208,6 +1208,19 @@ export function localAddressForHost(host: string): string {
   return localAddressFor(host)
 }
 
+/** 所有可用的局域网 IPv4（多网卡时电视需要挨个试） */
+export function localAddresses(): string[] {
+  const list: string[] = []
+  for (const items of Object.values(networkInterfaces())) {
+    for (const info of items ?? []) {
+      if (info.family !== 'IPv4' || info.internal) continue
+      if (!isPrivateIPv4(info.address)) continue
+      if (!list.includes(info.address)) list.push(info.address)
+    }
+  }
+  return list
+}
+
 export function initTvCast(next: TvCastOptions): void {
   options = next
   registerIpc()
