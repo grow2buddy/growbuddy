@@ -253,13 +253,27 @@ function buildModules(
   const studyNotes: string[] = []
   if (weekHw.length) studyNotes.push(`本周 ${weekDone}/${weekHw.length}`)
   if (overdue > 0) studyNotes.push(`逾期 ${overdue}`)
-  if (reviewDue > 0) studyNotes.push(`待复习 ${reviewDue}`)
+  if (reviewDue > 0) studyNotes.push(`待复习 ${reviewDue} 个知识点`)
+  let studyHeadline: string
+  let studyCaption: string
+  if (todayHw.length) {
+    studyHeadline = `${todayDone}/${todayHw.length} 项`
+    studyCaption = studyNotes.length ? studyNotes.join(' · ') : '今天的作业都完成了'
+  } else if (reviewDue > 0) {
+    studyHeadline = `${reviewDue} 个待复习`
+    studyCaption = weekHw.length
+      ? `今天没有布置作业 · 本周 ${weekDone}/${weekHw.length}`
+      : '今天没有布置作业'
+  } else {
+    studyHeadline = '暂无作业'
+    studyCaption = studyNotes.length ? studyNotes.join(' · ') : '布置作业后这里会自动出现'
+  }
   modules.push({
     key: 'study',
     emoji: '📚',
     title: '学习',
-    headline: todayHw.length ? `${todayDone}/${todayHw.length} 项` : weekHw.length ? '今天没作业' : '暂无作业',
-    caption: studyNotes.length ? studyNotes.join(' · ') : todayHw.length ? '今天的作业都完成了' : '布置作业后这里会自动出现',
+    headline: studyHeadline,
+    caption: studyCaption,
     ...(studyProgress === undefined ? {} : { progress: studyProgress })
   })
 
