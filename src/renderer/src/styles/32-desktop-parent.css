@@ -1960,3 +1960,196 @@
   color: #9b93b0;
   word-break: break-all;
 }
+
+/* 书桌终端设置 */
+.terminal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.terminal-card,
+.terminal-reminders,
+.terminal-editor {
+  border: 1px solid #e4dfee;
+  border-radius: 10px;
+  background: #fff;
+  padding: 12px;
+}
+
+.terminal-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.terminal-card-head strong {
+  font-size: 14px;
+  color: #2f2a3d;
+}
+
+.terminal-card-head p {
+  margin: 4px 0 0;
+}
+
+.terminal-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #5c5470;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.terminal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 9px 0;
+  font-size: 12px;
+  color: #6c6483;
+}
+
+.terminal-field input,
+.terminal-field select {
+  width: 100%;
+  min-height: 32px;
+  border: 1px solid #ddd7e9;
+  border-radius: 8px;
+  padding: 5px 9px;
+  background: #fbfaff;
+  color: #2f2a3d;
+  font-size: 13px;
+}
+
+.terminal-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* 语音试听：输入一句、当场用电脑音色播一遍 */
+.terminal-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.terminal-preview-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  border: 1px solid #ddd7e9;
+  border-radius: 8px;
+  padding: 5px 9px;
+  background: #fbfaff;
+  color: #2f2a3d;
+  font-size: 13px;
+}
+
+.terminal-device-list,
+.terminal-reminder-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.terminal-device-list li,
+.terminal-reminder-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px dashed #ece8f5;
+}
+
+.terminal-device-list li:first-child,
+.terminal-reminder-list li:first-child {
+  border-top: 0;
+}
+
+.terminal-device-list li > div:first-child,
+.terminal-reminder-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.terminal-device-list p,
+.terminal-reminder-main p {
+  margin: 3px 0 0;
+  font-size: 11px;
+  color: #8b839f;
+}
+
+.terminal-device-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.terminal-reminders {
+  margin-top: 12px;
+}
+
+.terminal-reminder-time {
+  width: 58px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #2f2a3d;
+  font-variant-numeric: tabular-nums;
+}
+
+.terminal-reminder-main strong {
+  display: block;
+  font-size: 13px;
+  color: #2f2a3d;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.terminal-editor {
+  margin-top: 12px;
+  background: #fbfaff;
+}
+
+.terminal-editor-grid {
+  display: grid;
+  grid-template-columns: 140px 160px minmax(0, 1fr) 180px;
+  gap: 4px 12px;
+  align-items: end;
+}
+
+.terminal-field-wide {
+  grid-column: span 2;
+}
+
+.terminal-weekdays {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+
+.terminal-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 1100px) {
+  .terminal-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .terminal-editor-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}

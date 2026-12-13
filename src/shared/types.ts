@@ -85,12 +85,12 @@ export interface Child {
   birthday?: string
   /** 年级 1–9；学习板块据此自动匹配学科 */
   grade?: ChildGrade
-  /** 各端展示开关；缺省表示四个端全部展示 */
+  /** 各端展示开关；缺省表示五个端全部展示 */
   channels?: ChildChannels
 }
 
-/** 孩子在各端的展示渠道：手机平板、电视、投屏、电脑 */
-export type ChildChannel = 'phone' | 'tv' | 'cast' | 'desktop'
+/** 孩子在各端的展示渠道：手机平板、电视、投屏、电脑、书桌终端 */
+export type ChildChannel = 'phone' | 'tv' | 'cast' | 'desktop' | 'desk'
 
 /** 各端展示开关，未写或为 true 表示展示 */
 export interface ChildChannels {
@@ -98,6 +98,7 @@ export interface ChildChannels {
   tv?: boolean
   cast?: boolean
   desktop?: boolean
+  desk?: boolean
 }
 
 export interface Activity {
@@ -1758,6 +1759,11 @@ export interface BabyAPI {
   cameraFirewallStatus: () => Promise<CameraFirewallStatus>
   cameraAuthorizeFirewall: () => Promise<CameraFirewallAuthorizeResult>
   weatherFetch: (city: string) => Promise<WeatherResult>
+  /**
+   * 书桌终端语音试听：用当前音色合成一句 WAV，只在电脑上播放，不写设备队列。
+   * 仅桌面端提供。
+   */
+  voicePreview?: (text: string) => Promise<VoicePreviewResult>
   /** 本机数据自动备份（仅桌面端提供） */
   backupGetState?: () => Promise<BackupState>
   backupUpdateConfig?: (patch: Partial<BackupConfig>) => Promise<BackupState>
@@ -1837,8 +1843,15 @@ export interface WeatherResult {
   city?: string
   tempC?: number
   condition?: string
+  /** 中文短句（≤8 字），与书桌终端 /state 下发的文案同源 */
+  text?: string
   iconUrl?: string
   windKph?: number
   humidity?: number
   forecastC?: number[]
 }
+
+/** 语音试听结果：成功时带一段可直接播放的 WAV data URL */
+export type VoicePreviewResult =
+  | { ok: true; dataUrl: string; seconds: number; voice?: string }
+  | { ok: false; error: string }

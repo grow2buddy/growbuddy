@@ -39,6 +39,7 @@ import type {
   TvSetupCandidate,
   TvSetupStartInput,
   TvSetupState,
+  VoicePreviewResult,
   WeatherResult
 } from '../shared/types'
 import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from '../shared/sync/types'
@@ -402,6 +403,8 @@ const api: BabyAPI = {
   cameraAuthorizeFirewall: () =>
     ipcRenderer.invoke('camera:firewall-authorize') as Promise<CameraFirewallAuthorizeResult>,
   weatherFetch: (city: string) => ipcRenderer.invoke('weather:fetch', city) as Promise<WeatherResult>,
+  voicePreview: (text: string) =>
+    ipcRenderer.invoke('voice:preview', text) as Promise<VoicePreviewResult>,
   backupGetState: () => ipcRenderer.invoke('backup:get-state') as Promise<BackupState>,
   backupUpdateConfig: (patch: Partial<BackupConfig>) =>
     ipcRenderer.invoke('backup:update-config', patch) as Promise<BackupState>,

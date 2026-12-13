@@ -79,7 +79,14 @@ describe('MainDataStore', () => {
 
   it('没有当前快照时保留传入数据', () => {
     const incoming = makeData()
-    expect(mergeRendererData(incoming, null)).toEqual(incoming)
+    const merged = mergeRendererData(incoming, null)
+    expect(merged).toMatchObject(incoming)
+    expect(merged.settings.hardware.terminal).toMatchObject({
+      defaultChildId: '',
+      city: '',
+      weatherEnabled: true,
+      reminders: []
+    })
   })
 
   it('v25 之前的旧数据缺少硬件设置时补默认值并可安全写入', async () => {

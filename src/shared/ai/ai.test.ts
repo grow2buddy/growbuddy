@@ -298,6 +298,13 @@ describe('统计与项目健康度', () => {
           allowCast: true,
           cameraRetentionDays: 30,
           rfidBindings: {},
+          terminal: {
+            defaultChildId: '',
+            city: '',
+            weatherEnabled: true,
+            voice: { enabled: true, route: 'auto', provider: 'sapi' },
+            reminders: []
+          },
           ai: { enabled: true, dailyLimit: 20, allowStory: true, allowVision: false, allowAnalysis: true }
         }
       },

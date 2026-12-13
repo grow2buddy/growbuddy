@@ -321,7 +321,7 @@ export function dailyQuote(childId: string, dayKey: string, slot = 0): Quote {
   return order[dailyQuoteIndex(childId, dayKey, slot)]
 }
 
-export type QuoteSurface = 'study' | 'home' | 'board' | 'tv'
+export type QuoteSurface = 'study' | 'home' | 'board' | 'tv' | 'device'
 
 const surfaceOrderCache = new Map<string, Quote[]>()
 

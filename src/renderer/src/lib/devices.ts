@@ -233,6 +233,17 @@ export interface DeviceRoomGroup {
   rows: DeviceRow[]
 }
 
+/** 把可用设备拆成「其他设备」与「米家设备」；米家设备通常几十台，列表默认折叠 */
+export function splitAvailableRows(rows: DeviceRow[]): {
+  primary: DeviceRow[]
+  mi: DeviceRow[]
+} {
+  return {
+    primary: rows.filter((row) => row.category !== 'mi'),
+    mi: rows.filter((row) => row.category === 'mi')
+  }
+}
+
 /** 按米家房间分组，房间顺序跟随家庭配置，未归房间的设备放在最后 */
 export function groupDeviceRowsByRoom(
   rows: DeviceRow[],

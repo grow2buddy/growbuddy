@@ -1,0 +1,658 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
+import type {
+  HardwareBridgeState,
+  HardwareDevicePublic,
+  TerminalClip,
+  TerminalReminder
+} from '@shared/hardware'
+import { TERMINAL_LIMITS, normalizeTerminalSettings } from '@shared/hardware'
+import { childrenForChannel } from '@shared/childChannels'
+import { useApp } from '../store'
+
+const CLIP_OPTIONS: Array<{ value: TerminalClip; label: string }> = [
+  { value: 'homework', label: '该写作业了' },
+  { value: 'read', label: '阅读时间' },
+  { value: 'out', label: '该出门了' },
+  { value: 'break', label: '休息一下' },
+  { value: 'water', label: '喝口水' },
+  { value: 'sleep', label: '该睡觉了' },
+  { value: 'timeup', label: '时间到了' },
+  { value: 'custom', label: '电脑合成（需电脑在线）' },
+  { value: 'none', label: '不发声' }
+]
+
+const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六']
+
+function localDate(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+function timeText(value: string | undefined): string {
+  if (!value) return '还没连过'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '还没连过'
+  return date.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+}
+
+function repeatOf(reminder: TerminalReminder): 'daily' | 'workdays' | 'custom' | 'once' {
+  if (reminder.date) return 'once'
+  if (reminder.weekdays.length === 0 || reminder.weekdays.length === 7) return 'daily'
+  return reminder.weekdays.join(',') === '1,2,3,4,5' ? 'workdays' : 'custom'
+}
+
+function repeatText(reminder: TerminalReminder): string {
+  if (reminder.date) return `单次 ${reminder.date}`
+  const mode = repeatOf(reminder)
+  if (mode === 'daily') return '每天'
+  if (mode === 'workdays') return '周一至周五'
+  return reminder.weekdays.map((day) => `周${WEEKDAY_LABELS[day]}`).join('、')
+}
+
+export default function TerminalPanel(): JSX.Element {
+  const { data, actions } = useApp()
+  const terminal = useMemo(
+    () => normalizeTerminalSettings(data?.settings.hardware.terminal),
+    [data?.settings.hardware.terminal]
+  )
+  const [bridge, setBridge] = useState<HardwareBridgeState | null>(null)
+  const [busy, setBusy] = useState('')
+  const [message, setMessage] = useState('')
+  const [cityDraft, setCityDraft] = useState(terminal.city)
+  const [weather, setWeather] = useState('')
+  const [editing, setEditing] = useState<TerminalReminder | null>(null)
+  const [previewText, setPreviewText] = useState('开始啦')
+  const [voiceNote, setVoiceNote] = useState('')
+  const previewAudio = useRef<HTMLAudioElement | null>(null)
+
+  const fallbackCity = data?.settings.assistant?.schoolReminder?.city?.trim() ?? ''
+  const devices = bridge?.devices ?? []
+
+  const loadBridge = useCallback(async () => {
+    const api = window.babyAPI
+    if (!api?.hardwareBridgeGetState) return
+    try {
+      setBridge(await api.hardwareBridgeGetState())
+    } catch {
+      setMessage('读取家庭桥状态失败')
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadBridge()
+    return window.babyAPI?.onHardwareBridgeState?.((next) => setBridge(next))
+  }, [loadBridge])
+
+  useEffect(() => {
+    setCityDraft(terminal.city)
+  }, [terminal.city])
+
+  useEffect(() => {
+    return () => {
+      previewAudio.current?.pause()
+      previewAudio.current = null
+    }
+  }, [])
+
+  const saveTerminal = useCallback(
+    (patch: Partial<typeof terminal>) => {
+      if (!data) return
+      actions.updateSettings({
+        hardware: {
+          ...data.settings.hardware,
+          terminal: normalizeTerminalSettings({ ...terminal, ...patch })
+        }
+      })
+    },
+    [actions, data, terminal]
+  )
+
+  const saveReminder = useCallback(
+    (reminder: TerminalReminder) => {
+      const text = reminder.text.trim().slice(0, TERMINAL_LIMITS.text)
+      if (!text) {
+        setMessage('提醒文案不能为空')
+        return
+      }
+      if (!/^\d{2}:\d{2}$/.test(reminder.time)) {
+        setMessage('提醒时间格式不对')
+        return
+      }
+      const next = terminal.reminders.filter((item) => item.id !== reminder.id)
+      next.push({ ...reminder, text })
+      next.sort((a, b) => a.time.localeCompare(b.time) || a.id.localeCompare(b.id))
+      if (next.length > TERMINAL_LIMITS.reminders) {
+        setMessage(`最多 ${TERMINAL_LIMITS.reminders} 条提醒`)
+        return
+      }
+      saveTerminal({ reminders: next })
+      setEditing(null)
+      setMessage('提醒已保存，设备下一轮同步（≤45 秒）生效')
+    },
+    [saveTerminal, terminal.reminders]
+  )
+
+  const toggleBridge = async (enabled: boolean) => {
+    const api = window.babyAPI
+    if (!api?.hardwareBridgeSetEnabled) return
+    setBusy('bridge')
+    try {
+      setBridge(await api.hardwareBridgeSetEnabled(enabled))
+      setMessage(enabled ? '家庭桥已开启' : '家庭桥已关闭')
+    } catch {
+      setMessage('切换家庭桥失败')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const pair = async () => {
+    const api = window.babyAPI
+    if (!api?.hardwareBridgePair) return
+    setBusy('pair')
+    try {
+      setBridge(await api.hardwareBridgePair())
+      setMessage('配对窗口已打开，设备会自动出现在下方（2 分钟内有效）')
+    } catch {
+      setMessage('打开配对窗口失败')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const setDeviceEnabled = async (device: HardwareDevicePublic, enabled: boolean) => {
+    const api = window.babyAPI
+    if (!api?.hardwareBridgeSetDeviceEnabled) return
+    setBusy(device.id)
+    try {
+      setBridge(await api.hardwareBridgeSetDeviceEnabled(device.id, enabled))
+    } catch {
+      setMessage('更新设备状态失败')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const removeDevice = async (device: HardwareDevicePublic) => {
+    const api = window.babyAPI
+    if (!api?.hardwareBridgeDeleteDevice) return
+    if (!window.confirm(`解除「${device.name}」？设备下次请求会收到 401，需要重新配对。`)) return
+    setBusy(device.id)
+    try {
+      setBridge(await api.hardwareBridgeDeleteDevice(device.id))
+      setMessage('已解除配对')
+    } catch {
+      setMessage('解除配对失败')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const testWeather = async () => {
+    const api = window.babyAPI
+    if (!api?.weatherFetch) return
+    const city = cityDraft.trim() || fallbackCity
+    if (!city) {
+      setWeather('先填城市，或在「小芽助手 → 上学提醒」里设置城市')
+      return
+    }
+    setBusy('weather')
+    setWeather('查询中…')
+    try {
+      const result = await api.weatherFetch(city)
+      setWeather(
+        result.ok
+          ? `${result.city ?? city} ${result.tempC}° ${result.text ?? result.condition ?? ''}`
+          : result.error ?? '天气查询失败'
+      )
+    } catch {
+      setWeather('天气查询失败')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const testVoice = async () => {
+    const api = window.babyAPI
+    if (!api?.voicePreview) {
+      setVoiceNote('当前环境不支持试听（只在桌面应用里可用）')
+      return
+    }
+    const text = previewText.trim()
+    if (!text) {
+      setVoiceNote('先写一句要试听的话')
+      return
+    }
+    setBusy('voice')
+    setVoiceNote('合成中…')
+    try {
+      const result = await api.voicePreview(text)
+      if (!result.ok) {
+        setVoiceNote(result.error)
+        return
+      }
+      previewAudio.current?.pause()
+      const audio = new Audio(result.dataUrl)
+      previewAudio.current = audio
+      await audio.play().catch(() => undefined)
+      const providerNote =
+        terminal.voice.provider === 'edge' ? 'Edge 语音未接入，仍用 Windows 离线语音' : 'Windows 离线语音'
+      setVoiceNote(`已用${providerNote}播报 ${result.seconds} 秒；试听只在电脑上响，不经过路由、不写设备队列`)
+    } catch {
+      setVoiceNote('语音试听失败')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const openNew = () => {
+    const now = new Date()
+    const minute = now.getMinutes() < 30 ? 30 : 0
+    const hour = (now.getHours() + (now.getMinutes() < 30 ? 0 : 1)) % 24
+    setEditing({
+      id: `r-${Date.now().toString(36)}`,
+      time: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+      weekdays: [1, 2, 3, 4, 5],
+      date: '',
+      text: '休息一下',
+      clip: 'break',
+      voice: true,
+      enabled: true
+    })
+  }
+
+  // 孩子档案里勾掉「书桌端」的不出现在默认孩子里，设备侧也切不到
+  const childOptions = childrenForChannel(data?.children ?? [], 'desk')
+
+  return (
+    <section className="panel-section">
+      <div className="panel-section-head">
+        <div>
+          <h3>书桌终端</h3>
+          <p>ESP32-S3 桌面信息板：展示零钱、勋章、温湿度、天气、格言和到点提醒</p>
+        </div>
+        <div className="panel-section-actions">
+          <button
+            type="button"
+            className="btn btn-secondary small"
+            onClick={() => void pair()}
+            disabled={!bridge?.running || busy === 'pair'}
+          >
+            {bridge?.pair ? `配对码 ${bridge.pair.code}` : '添加设备'}
+          </button>
+          <button type="button" className="btn btn-ghost small" onClick={() => void loadBridge()}>
+            刷新
+          </button>
+        </div>
+      </div>
+
+      {message && <p className="panel-note">{message}</p>}
+
+      <div className="terminal-grid">
+        <div className="terminal-card">
+          <div className="terminal-card-head">
+            <strong>连接</strong>
+            <label className="terminal-switch">
+              <input
+                type="checkbox"
+                checked={Boolean(bridge?.enabled)}
+                disabled={busy === 'bridge'}
+                onChange={(event) => void toggleBridge(event.target.checked)}
+              />
+              家庭桥
+            </label>
+          </div>
+          <p className="panel-note">
+            {bridge?.running
+              ? `正在监听 0.0.0.0:${bridge.port}，设备与电脑需在同一局域网`
+              : bridge?.enabled
+                ? `家庭桥没有启动：${bridge.error ?? '未知原因'}`
+                : '家庭桥关闭时，设备仍会用最后一次缓存显示和提醒'}
+          </p>
+          {devices.length === 0 ? (
+            <p className="panel-note">还没有设备。点「添加设备」后，在设备设置里完成配网。</p>
+          ) : (
+            <ul className="terminal-device-list">
+              {devices.map((device) => (
+                <li key={device.id}>
+                  <div>
+                    <strong>{device.name}</strong>
+                    <p>
+                      {device.ip || 'IP 未知'} · 最后在线 {timeText(device.lastSeen)} ·{' '}
+                      {device.caps.includes('reminder') ? '支持提醒' : '旧固件'}
+                    </p>
+                  </div>
+                  <div className="terminal-device-actions">
+                    <label className="terminal-switch">
+                      <input
+                        type="checkbox"
+                        checked={device.enabled}
+                        disabled={busy === device.id}
+                        onChange={(event) => void setDeviceEnabled(device, event.target.checked)}
+                      />
+                      启用
+                    </label>
+                    <button
+                      type="button"
+                      className="btn btn-ghost small"
+                      disabled={busy === device.id}
+                      onClick={() => void removeDevice(device)}
+                    >
+                      解除
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="terminal-card">
+          <div className="terminal-card-head">
+            <strong>显示</strong>
+          </div>
+          <label className="terminal-field">
+            <span>默认孩子</span>
+            <select
+              value={terminal.defaultChildId}
+              onChange={(event) => saveTerminal({ defaultChildId: event.target.value })}
+            >
+              <option value="">第一个孩子</option>
+              {childOptions.map((child) => (
+                <option key={child.id} value={child.id}>
+                  {child.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="terminal-field">
+            <span>天气城市</span>
+            <input
+              value={cityDraft}
+              placeholder={fallbackCity ? `跟随上学提醒：${fallbackCity}` : '例如 长沙'}
+              onChange={(event) => setCityDraft(event.target.value)}
+              onBlur={() => saveTerminal({ city: cityDraft })}
+            />
+          </label>
+          <div className="terminal-inline">
+            <label className="terminal-switch">
+              <input
+                type="checkbox"
+                checked={terminal.weatherEnabled}
+                onChange={(event) => saveTerminal({ weatherEnabled: event.target.checked })}
+              />
+              显示天气
+            </label>
+            <button
+              type="button"
+              className="btn btn-ghost small"
+              disabled={busy === 'weather'}
+              onClick={() => void testWeather()}
+            >
+              测试天气
+            </button>
+          </div>
+          {weather && <p className="panel-note">{weather}</p>}
+        </div>
+
+        <div className="terminal-card">
+          <div className="terminal-card-head">
+            <strong>语音</strong>
+          </div>
+          <label className="terminal-switch">
+            <input
+              type="checkbox"
+              checked={terminal.voice.enabled}
+              onChange={(event) =>
+                saveTerminal({ voice: { ...terminal.voice, enabled: event.target.checked } })
+              }
+            />
+            允许电脑合成自定义提醒
+          </label>
+          <label className="terminal-field">
+            <span>路由</span>
+            <select
+              value={terminal.voice.route}
+              onChange={(event) =>
+                saveTerminal({
+                  voice: {
+                    ...terminal.voice,
+                    route: event.target.value as typeof terminal.voice.route
+                  }
+                })
+              }
+            >
+              <option value="auto">自动：设备优先</option>
+              <option value="device">只走设备</option>
+              <option value="mi">只走小爱</option>
+              <option value="off">都不播（静音）</option>
+            </select>
+          </label>
+          <label className="terminal-field">
+            <span>音色</span>
+            <select
+              value={terminal.voice.provider}
+              onChange={(event) =>
+                saveTerminal({
+                  voice: {
+                    ...terminal.voice,
+                    provider: event.target.value as typeof terminal.voice.provider
+                  }
+                })
+              }
+            >
+              <option value="sapi">Windows 离线语音</option>
+              <option value="edge">Edge 语音（暂未接入）</option>
+            </select>
+          </label>
+          <p className="panel-note">
+            固定短语存在设备里，断网也能播；只有「电脑合成」需要电脑在线。设备音量在设备设置里改，安静时段固定 21:30–07:00。
+          </p>
+          <div className="terminal-preview">
+            <input
+              className="terminal-preview-input"
+              value={previewText}
+              maxLength={120}
+              onChange={(event) => setPreviewText(event.target.value)}
+              placeholder="试听文案，例如 开始啦"
+              aria-label="试听文案"
+            />
+            <button
+              type="button"
+              className="btn btn-ghost small"
+              disabled={busy === 'voice'}
+              onClick={() => void testVoice()}
+            >
+              {busy === 'voice' ? '合成中…' : '试听'}
+            </button>
+          </div>
+          {voiceNote && <p className="panel-note">{voiceNote}</p>}
+        </div>
+      </div>
+
+      <div className="terminal-reminders">
+        <div className="terminal-card-head">
+          <div>
+            <strong>提醒排程</strong>
+            <p className="panel-note">
+              到点设备全屏提醒，支持「知道了」和「10 分钟后」；设备不记录完成情况。最多 {TERMINAL_LIMITS.reminders} 条。
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary small"
+            disabled={terminal.reminders.length >= TERMINAL_LIMITS.reminders}
+            onClick={openNew}
+          >
+            新建提醒
+          </button>
+        </div>
+
+        {terminal.reminders.length === 0 ? (
+          <p className="panel-note">还没有提醒。可以先建一条「周一至周五 17:00 休息一下」。</p>
+        ) : (
+          <ul className="terminal-reminder-list">
+            {terminal.reminders.map((reminder) => (
+              <li key={reminder.id}>
+                <div className="terminal-reminder-time">{reminder.time}</div>
+                <div className="terminal-reminder-main">
+                  <strong>{reminder.text}</strong>
+                  <p>
+                    {repeatText(reminder)} ·{' '}
+                    {CLIP_OPTIONS.find((clip) => clip.value === reminder.clip)?.label ?? '不发声'}
+                    {reminder.voice ? '' : ' · 静音'}
+                  </p>
+                </div>
+                <div className="terminal-device-actions">
+                  <label className="terminal-switch">
+                    <input
+                      type="checkbox"
+                      checked={reminder.enabled}
+                      onChange={(event) =>
+                        saveTerminal({
+                          reminders: terminal.reminders.map((item) =>
+                            item.id === reminder.id
+                              ? { ...item, enabled: event.target.checked }
+                              : item
+                          )
+                        })
+                      }
+                    />
+                    启用
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-ghost small"
+                    onClick={() => setEditing({ ...reminder })}
+                  >
+                    编辑
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost small"
+                    onClick={() =>
+                      saveTerminal({
+                        reminders: terminal.reminders.filter((item) => item.id !== reminder.id)
+                      })
+                    }
+                  >
+                    删除
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {editing && (
+        <div className="terminal-editor">
+          <div className="terminal-card-head">
+            <strong>{terminal.reminders.some((item) => item.id === editing.id) ? '编辑提醒' : '新建提醒'}</strong>
+            <button type="button" className="btn btn-ghost small" onClick={() => setEditing(null)}>
+              取消
+            </button>
+          </div>
+          <div className="terminal-editor-grid">
+            <label className="terminal-field">
+              <span>时间</span>
+              <input
+                type="time"
+                value={editing.time}
+                onChange={(event) => setEditing({ ...editing, time: event.target.value })}
+              />
+            </label>
+            <label className="terminal-field">
+              <span>重复</span>
+              <select
+                value={repeatOf(editing)}
+                onChange={(event) => {
+                  const mode = event.target.value
+                  if (mode === 'daily') setEditing({ ...editing, weekdays: [], date: '' })
+                  else if (mode === 'workdays') setEditing({ ...editing, weekdays: [1, 2, 3, 4, 5], date: '' })
+                  else if (mode === 'once') setEditing({ ...editing, weekdays: [], date: editing.date || localDate() })
+                  else setEditing({ ...editing, weekdays: editing.weekdays.length ? editing.weekdays : [1], date: '' })
+                }}
+              >
+                <option value="daily">每天</option>
+                <option value="workdays">周一至周五</option>
+                <option value="custom">自定义星期</option>
+                <option value="once">单次日期</option>
+              </select>
+            </label>
+            {repeatOf(editing) === 'once' && (
+              <label className="terminal-field">
+                <span>日期</span>
+                <input
+                  type="date"
+                  value={editing.date}
+                  onChange={(event) => setEditing({ ...editing, date: event.target.value })}
+                />
+              </label>
+            )}
+            <label className="terminal-field terminal-field-wide">
+              <span>文案（≤{TERMINAL_LIMITS.text} 字）</span>
+              <input
+                value={editing.text}
+                maxLength={TERMINAL_LIMITS.text}
+                onChange={(event) => setEditing({ ...editing, text: event.target.value })}
+              />
+            </label>
+            <label className="terminal-field">
+              <span>语音</span>
+              <select
+                value={editing.clip}
+                onChange={(event) =>
+                  setEditing({ ...editing, clip: event.target.value as TerminalClip })
+                }
+              >
+                {CLIP_OPTIONS.map((clip) => (
+                  <option key={clip.value} value={clip.value}>
+                    {clip.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="terminal-switch">
+              <input
+                type="checkbox"
+                checked={editing.voice}
+                onChange={(event) => setEditing({ ...editing, voice: event.target.checked })}
+              />
+              这条提醒播语音
+            </label>
+          </div>
+          {repeatOf(editing) === 'custom' && (
+            <div className="terminal-weekdays">
+              {WEEKDAY_LABELS.map((label, day) => (
+                <label key={label} className="terminal-switch">
+                  <input
+                    type="checkbox"
+                    checked={editing.weekdays.includes(day)}
+                    onChange={(event) => {
+                      const next = new Set(editing.weekdays)
+                      if (event.target.checked) next.add(day)
+                      else next.delete(day)
+                      setEditing({ ...editing, weekdays: [...next].sort() })
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          )}
+          <div className="terminal-editor-actions">
+            <button type="button" className="btn btn-secondary small" onClick={() => saveReminder(editing)}>
+              保存提醒
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}

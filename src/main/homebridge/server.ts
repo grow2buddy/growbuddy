@@ -2,12 +2,25 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { createSocket, type RemoteInfo, type Socket as UdpSocket } from 'node:dgram'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AppData } from '../../shared/types'
-import type { HardwareBridgeState, HardwareDevice, HardwareEvent } from '../../shared/hardware'
+import {
+  normalizeTerminalSettings,
+  type HardwareBridgeState,
+  type HardwareDevice,
+  type HardwareEvent,
+  type HardwareTerminalSettings,
+  type TerminalReminder
+} from '../../shared/hardware'
+import { habitMedalBalance } from '../../shared/habits'
+import { childrenForChannel } from '../../shared/childChannels'
+import { surfaceQuote } from '../../shared/quotes'
 import { parseHardwareEvent, publicDevice } from './events'
 import { paginateReading, plainText, readingsForChild } from './readings'
 import type { MainDataStore } from './store'
+import { fetchWeather } from '../weather'
+import { synthesizeWav } from '../voice/tts'
 
 const BODY_LIMIT = 1024
+const VOICE_TEXT_LIMIT = 4096
 const RATE_LIMIT = 30
 const PAIR_TTL_MS = 120_000
 const DISCOVERY_PORT = 8788
@@ -30,6 +43,7 @@ const CAPS = new Set([
   'button',
   'story',
   'voice',
+  'reminder',
   'camera'
 ])
 
@@ -48,6 +62,10 @@ export interface HomeBridgeServerOptions {
   getData: () => AppData | null
   notify: (channel: string, payload: unknown) => void
   onEvent?: (event: HardwareEvent) => void | Promise<void>
+  /** 终端请求语音但路由为「只走小爱 / 关闭」时的降级播报 */
+  onTerminalVoiceFallback?: (text: string) => void
+  /** 测试或多实例时改发现端口；设备固件默认 8788 */
+  discoveryPort?: number
   now?: () => number
 }
 
@@ -89,11 +107,11 @@ export function isPrivateAddress(address: string): boolean {
     (a === 192 && b === 168) || (a === 169 && b === 254)
 }
 
-async function readJson(req: IncomingMessage): Promise<unknown> {
+async function readJson(req: IncomingMessage, limit = BODY_LIMIT): Promise<unknown> {
   const length = Number(req.headers['content-length'] ?? 0)
-  if (Number.isFinite(length) && length > BODY_LIMIT) {
+  if (Number.isFinite(length) && length > limit) {
     req.resume()
-    throw new HttpError(413, '请求体超过 1KB')
+    throw new HttpError(413, `请求体超过 ${Math.round(limit / 1024)}KB`)
   }
   const contentType = req.headers['content-type'] ?? ''
   if (!/^application\/json(?:\s*;|$)/i.test(contentType)) throw new HttpError(415, '只接受 JSON')
@@ -102,7 +120,7 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   for await (const chunk of req) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
     size += buffer.length
-    if (size > BODY_LIMIT) throw new HttpError(413, '请求体超过 1KB')
+    if (size > limit) throw new HttpError(413, `请求体超过 ${Math.round(limit / 1024)}KB`)
     chunks.push(buffer)
   }
   if (size === 0) throw new HttpError(400, '请求体为空')
@@ -156,6 +174,33 @@ function deviceKind(caps: string[]): HardwareDevice['kind'] {
   return kinds.length === 1 ? (kinds[0] as HardwareDevice['kind']) : 'mixed'
 }
 
+function dateKeyOf(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function remindersVersionOf(terminal: HardwareTerminalSettings): string {
+  const items = terminal.reminders
+    .filter((item) => item.enabled)
+    .map((item) => [
+      item.id,
+      item.time,
+      item.weekdays.join(','),
+      item.date,
+      item.text,
+      item.clip,
+      item.voice ? 1 : 0
+    ])
+  const hash = createHash('sha256').update(JSON.stringify(items)).digest('hex')
+  return `r${hash.slice(0, 10)}`
+}
+
+function sortedReminders(reminders: TerminalReminder[]): TerminalReminder[] {
+  return reminders.slice().sort((a, b) => {
+    if (a.time !== b.time) return a.time.localeCompare(b.time)
+    return a.id.localeCompare(b.id)
+  })
+}
+
 export class HomeBridgeServer {
   private server: Server | null = null
   private discovery: UdpSocket | null = null
@@ -167,9 +212,11 @@ export class HomeBridgeServer {
   private readonly seenEventIds = new Set<string>()
   private eventQueue: Promise<unknown> = Promise.resolve()
   private readonly now: () => number
+  private readonly discoveryPort: number
 
   constructor(private readonly options: HomeBridgeServerOptions) {
     this.now = options.now ?? Date.now
+    this.discoveryPort = options.discoveryPort ?? DISCOVERY_PORT
   }
 
   private getData(): AppData | null {
@@ -304,7 +351,7 @@ export class HomeBridgeServer {
     socket.on('message', (msg: Buffer, rinfo: RemoteInfo) => this.onHello(msg, rinfo))
     await new Promise<void>((resolve) => {
       socket.once('error', () => resolve())
-      socket.bind(DISCOVERY_PORT, () => {
+      socket.bind(this.discoveryPort, () => {
         try {
           socket.setBroadcast(true)
         } catch {
@@ -362,17 +409,28 @@ export class HomeBridgeServer {
   private childForDevice(device: HardwareDevice, prefer = ''): { childId: string; name: string } {
     const data = this.getData()
     const bindings = data?.settings.hardware.rfidBindings ?? {}
-    const claimed = prefer && data?.children.some((item) => item.id === prefer) ? prefer : ''
+    const terminal = normalizeTerminalSettings(data?.settings.hardware.terminal)
+    // 孩子档案里关掉「书桌端」的不再出现在桌面上，本机也切不到
+    const available = childrenForChannel(data?.children ?? [], 'desk')
+    const has = (id: string): boolean => available.some((item) => item.id === id)
+    const claimed = prefer && has(prefer) ? prefer : ''
+    const bound = bindings[device.id] && has(bindings[device.id]) ? bindings[device.id] : ''
+    const fallback = terminal.defaultChildId && has(terminal.defaultChildId)
+      ? terminal.defaultChildId
+      : ''
     // 注意用 || 不用 ??：claimed 是空字符串时必须继续回退，?? 会把它当成有效值
-    const childId = bindings[device.id] || claimed || data?.children[0]?.id || ''
-    const child = data?.children.find((item) => item.id === childId)
+    const childId = claimed || bound || fallback || available[0]?.id || ''
+    const child = available.find((item) => item.id === childId)
     return { childId, name: child?.name ?? '' }
   }
 
-  /** 设备切孩子用：把可选的孩子列出来 */
+  /** 设备切孩子用：把可选的孩子列出来（只列书桌端勾选的孩子） */
   private childrenList() {
     const data = this.getData()
-    return (data?.children ?? []).map((child) => ({ id: child.id, name: child.name }))
+    return childrenForChannel(data?.children ?? [], 'desk').map((child) => ({
+      id: child.id,
+      name: child.name
+    }))
   }
 
   private replyBridge(rinfo: RemoteInfo, device: HardwareDevice, token: string): void {
@@ -391,13 +449,13 @@ export class HomeBridgeServer {
     const token = randomBytes(32).toString('base64url')
     const tokenHash = hashToken(token).toString('hex')
     const at = new Date(this.now()).toISOString()
-    const caps = ['display', 'checkin', 'button']
+    const caps = ['display', 'voice', 'reminder', 'button']
     const saved = await this.options.store.mutate((data) => {
       const devices = data.settings.hardware.devices
       const existing = devices.find((item) => item.id === deviceId)
       const next: HardwareDevice = {
         id: deviceId,
-        name: `作业钟 ${deviceId.slice(TIMER_DEVICE_PREFIX.length)}`,
+        name: `书桌终端 ${deviceId.slice(TIMER_DEVICE_PREFIX.length)}`,
         kind: deviceKind(caps),
         ip: rinfo.address,
         tokenHash,
@@ -415,7 +473,128 @@ export class HomeBridgeServer {
     if (device) this.replyBridge(rinfo, device, token)
   }
 
-  /** 给作业钟的今日快照：今天做没做、做了多久、连续几天 */
+  /**
+   * 第一阶段书桌终端 /state：只给展示字段。
+   * 不返回 done/total/minutes/streak/reading，避免设备误做成作业钟。
+   */
+  private async terminalState(device: HardwareDevice, preferChild = '') {
+    const nowMs = this.now()
+    const now = new Date(nowMs)
+    const date = dateKeyOf(now)
+    const serverTime = Math.floor(nowMs / 1000)
+    const data = this.getData()
+    const terminal = normalizeTerminalSettings(data?.settings.hardware.terminal)
+    if (!data) {
+      return {
+        child: '',
+        childId: '',
+        date,
+        serverTime,
+        money: { balanceFen: 0 },
+        medals: 0,
+        quote: { id: '', text: '', source: '' },
+        weather: { ok: false },
+        remindersVersion: remindersVersionOf(terminal)
+      }
+    }
+
+    const { childId, name } = this.childForDevice(device, preferChild)
+    const balanceFen = (data.ledger ?? []).reduce((sum, entry) => {
+      if (entry.childId !== childId) return sum
+      return sum + (entry.direction === 'income' ? entry.amount : -entry.amount)
+    }, 0)
+    const medals = Math.max(0, habitMedalBalance(data, childId))
+    const quote = surfaceQuote(childId || 'guest', date, 'device')
+    const city = (terminal.city || data.settings.assistant?.schoolReminder?.city || '').trim()
+    let weather: Record<string, unknown> = { ok: false }
+    if (terminal.weatherEnabled && city) {
+      const result = await fetchWeather(city)
+      weather = result.ok
+        ? {
+            ok: true,
+            city: result.city,
+            tempC: result.tempC,
+            text: result.text,
+            at: result.at
+          }
+        : { ok: false, city, error: result.error }
+    }
+
+    return {
+      child: name,
+      childId,
+      date,
+      serverTime,
+      money: { balanceFen },
+      medals,
+      quote: {
+        id: quote.id,
+        text: quote.text,
+        source: [quote.author, quote.source].filter(Boolean).join(' · ')
+      },
+      weather,
+      remindersVersion: remindersVersionOf(terminal)
+    }
+  }
+
+  private remindersPayload() {
+    const terminal = normalizeTerminalSettings(this.getData()?.settings.hardware.terminal)
+    return {
+      version: remindersVersionOf(terminal),
+      items: sortedReminders(terminal.reminders)
+        .filter((item) => item.enabled)
+        .map((item) => ({
+          id: item.id,
+          time: item.time,
+          weekdays: item.weekdays,
+          ...(item.date ? { date: item.date } : {}),
+          text: item.text,
+          clip: item.clip,
+          voice: item.voice,
+          enabled: true
+        }))
+    }
+  }
+
+  private async terminalVoice(req: IncomingMessage, res: ServerResponse, device: HardwareDevice): Promise<void> {
+    const terminal = normalizeTerminalSettings(this.getData()?.settings.hardware.terminal)
+    const input = await readJson(req, VOICE_TEXT_LIMIT)
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new HttpError(400, '语音请求格式不正确')
+    }
+    const text = typeof (input as { text?: unknown }).text === 'string'
+      ? (input as { text: string }).text.trim().slice(0, 120)
+      : ''
+    if (!text) throw new HttpError(400, '语音文案为空')
+
+    // 只走小爱/关闭：设备不响，交给电脑侧降级；auto/device 都由设备播
+    if (!terminal.voice.enabled || terminal.voice.route === 'mi' || terminal.voice.route === 'off') {
+      if (terminal.voice.route === 'mi' && this.options.onTerminalVoiceFallback) {
+        void Promise.resolve()
+          .then(() => this.options.onTerminalVoiceFallback?.(text))
+          .catch(() => undefined)
+      }
+      res.writeHead(204, { 'Cache-Control': 'no-store' })
+      res.end()
+      return
+    }
+
+    let wav: Buffer
+    try {
+      wav = await synthesizeWav(text)
+    } catch (error) {
+      throw new HttpError(503, error instanceof Error ? error.message : '电脑语音合成失败')
+    }
+    res.writeHead(200, {
+      'Content-Type': 'audio/wav',
+      'Content-Length': wav.length,
+      'Cache-Control': 'no-store',
+      'X-Voice-Id': `${device.id}-${createHash('sha1').update(text).digest('hex').slice(0, 10)}`
+    })
+    res.end(wav)
+  }
+
+  /** 给作业钟的今日快照：今天做没做、做了多久、连续几天（Phase 2 保留） */
   private timerState(device: HardwareDevice, preferChild = '') {
     const nowMs = this.now()
     const now = new Date(nowMs)
@@ -591,7 +770,15 @@ export class HomeBridgeServer {
       if (req.method === 'GET' && path === '/state') {
         const query = new URLSearchParams((req.url ?? '').split('?')[1] ?? '')
         const prefer = (query.get('child') ?? '').slice(0, 80)
-        json(res, 200, this.timerState(device, prefer))
+        json(res, 200, await this.terminalState(device, prefer))
+        return
+      }
+      if (req.method === 'GET' && path === '/reminders') {
+        json(res, 200, this.remindersPayload())
+        return
+      }
+      if (req.method === 'POST' && path === '/voice') {
+        await this.terminalVoice(req, res, device)
         return
       }
       if (req.method === 'GET' && path === '/children') {

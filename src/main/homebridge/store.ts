@@ -1,5 +1,5 @@
 import type { AppData } from '../../shared/types'
-import { DEFAULT_HARDWARE_SETTINGS } from '../../shared/hardware'
+import { DEFAULT_HARDWARE_SETTINGS, normalizeTerminalSettings } from '../../shared/hardware'
 import type { HardwareSettings } from '../../shared/hardware'
 
 /** v25 之前的 JSON/数据库没有硬件设置，主进程读写前也必须补齐默认值。 */
@@ -11,6 +11,7 @@ export function ensureHardwareSettings(data: AppData): HardwareSettings {
     ...current,
     devices: Array.isArray(current?.devices) ? current.devices : [],
     rfidBindings: current?.rfidBindings ?? {},
+    terminal: normalizeTerminalSettings(current?.terminal),
     ai: { ...defaults.ai, ...(current?.ai ?? {}) }
   }
   return data.settings.hardware
