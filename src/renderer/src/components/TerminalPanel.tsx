@@ -228,6 +228,10 @@ export default function TerminalPanel(): JSX.Element {
       setVoiceNote('先写一句要试听的话')
       return
     }
+    if (text.length > TERMINAL_LIMITS.voiceText) {
+      setVoiceNote(`一次最多 ${TERMINAL_LIMITS.voiceText} 字（约 15 秒），请删短一点`)
+      return
+    }
     setBusy('voice')
     setVoiceNote('合成中…')
     try {
@@ -452,12 +456,13 @@ export default function TerminalPanel(): JSX.Element {
           </label>
           <p className="panel-note">
             固定短语存在设备里，断网也能播；只有「电脑合成」需要电脑在线。设备音量在设备设置里改，安静时段固定 21:30–07:00。
+            一次最多 {TERMINAL_LIMITS.voiceText} 字（约 15 秒音频）。
           </p>
           <div className="terminal-preview">
             <input
               className="terminal-preview-input"
               value={previewText}
-              maxLength={120}
+              maxLength={TERMINAL_LIMITS.voiceText}
               onChange={(event) => setPreviewText(event.target.value)}
               placeholder="试听文案，例如 开始啦"
               aria-label="试听文案"

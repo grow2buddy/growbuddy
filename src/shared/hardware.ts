@@ -213,6 +213,8 @@ export interface HardwareTerminalSettings {
 export const TERMINAL_LIMITS = {
   reminders: 20,
   text: 30,
+  /** 语音播报文案上限：与 720KB / 约 15 秒的 WAV 上限对齐（50 字≈13 秒） */
+  voiceText: 50,
   weekdays: [0, 1, 2, 3, 4, 5, 6]
 } as const
 
