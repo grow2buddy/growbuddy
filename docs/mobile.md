@@ -135,7 +135,7 @@ npm run android:apk    # 生成调试 APK，并复制到 resources/mobile/
 
 - 构建配置：`vite.mobile.config.ts`、`tsconfig.mobile.json`。
 - Capacitor：`capacitor.config.ts` 的 `webDir` 为 `dist-mobile`，`cleartext` 允许局域网 HTTP。
-- 局域网发现使用 Android 原生插件 `MobileDiscovery`（UDP 18771）。
+- 局域网发现使用 Android 原生插件 `MobileDiscovery`（UDP 18771 发 `GROWBUDDY_PROBE`）。该端口由 `src/main/discovery/` 统一持有，与电视端 v2 广播共用一个 socket，详见 [局域网发现协议](lan-discovery.md)。
 - 应用更新使用原生插件 `AppUpdate`；`AndroidManifest.xml` 已声明 `REQUEST_INSTALL_PACKAGES`，APK 通过现有 FileProvider 以只读授权交给系统安装器。
 - 相机 / 相册使用系统文件选择器，不额外申请相机权限。
 

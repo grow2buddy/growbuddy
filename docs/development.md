@@ -97,7 +97,8 @@ src/
   main/tvsetup/          adb 扫描、无线连接、APK 安装与连接诊断
   main/sync/             手机同步共用处理器：分区清单、待办应用与作品图片落盘
   main/cloudsync/        云端隧道、RPC、配置与同步状态
-  main/lanlink/          局域网直连服务（HTTP 18770、UDP 发现 18771、令牌哈希鉴权）
+  main/lanlink/          局域网直连服务（HTTP 18770、令牌哈希鉴权；UDP 发现见 discovery）
+  main/discovery/        通用局域网发现 v2：18771 广播与查询应答、服务清单、一次性票据（见 lan-discovery.md）
   main/recorder/         屏幕/窗口采集源、录屏落盘、转码与封面写入
   main/media/            内置 ffmpeg 路径解析与转码命令封装
   tv/                    电视端 Web（React，哈希路由四页，vite.tv.config.ts 构建）

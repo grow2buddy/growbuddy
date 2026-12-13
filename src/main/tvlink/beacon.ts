@@ -1,5 +1,8 @@
 import { createSocket, type Socket } from 'node:dgram'
-import { networkInterfaces } from 'node:os'
+import { broadcastTargets } from '../discovery/protocol'
+
+/** 广播地址计算已统一到 src/main/discovery/protocol.ts，这里保留导出给单测用 */
+export { broadcastTargets }
 
 /** 电视端监听的固定端口：改这里要同步改 android/tvapp/.../Discovery.java */
 export const TV_BEACON_PORT = 18770
@@ -34,27 +37,6 @@ export function buildBeaconPayload(input: TvBeaconInput): TvBeaconPayload {
     token: input.token,
     appVersion: input.appVersion
   }
-}
-
-/** 有线/无线/虚拟网卡都算上，避免多网卡时电视收不到 */
-export function broadcastTargets(): string[] {
-  const targets = new Set<string>(['255.255.255.255'])
-  for (const list of Object.values(networkInterfaces())) {
-    for (const item of list ?? []) {
-      if (item.family !== 'IPv4' || item.internal) continue
-      const address = item.address.split('.').map(Number)
-      const mask = item.netmask.split('.').map(Number)
-      if (address.length !== 4 || mask.length !== 4) continue
-      if (address.some((part) => !Number.isFinite(part)) || mask.some((part) => !Number.isFinite(part))) {
-        continue
-      }
-      const broadcast = address
-        .map((part, index) => (part | (~mask[index] & 255)) & 255)
-        .join('.')
-      targets.add(broadcast)
-    }
-  }
-  return [...targets]
 }
 
 let socket: Socket | null = null
