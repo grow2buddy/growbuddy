@@ -70,9 +70,16 @@ export function registerMedia(app: FastifyInstance, repo: Repository, hub: Relay
     try {
       const media = await connection.downloadMedia(safeName)
       reply.hijack()
+      // hijack 之后不会走 @fastify/cors 与 helmet 的钩子，跨域头要自己补，
+      // 否则浏览器预览里的 <img>/fetch 会因缺少 ACAO 直接失败。
+      const origin = typeof request.headers.origin === 'string' ? request.headers.origin : ''
       const headers: Record<string, string | number> = {
         'Content-Type': media.mime,
-        'Cache-Control': 'private, max-age=3600'
+        'Cache-Control': 'private, max-age=3600',
+        'Access-Control-Allow-Origin': origin || '*',
+        'Access-Control-Expose-Headers': 'etag, content-length',
+        Vary: 'Origin',
+        'Cross-Origin-Resource-Policy': 'cross-origin'
       }
       if (media.size > 0) headers['Content-Length'] = media.size
       reply.raw.writeHead(200, headers)
