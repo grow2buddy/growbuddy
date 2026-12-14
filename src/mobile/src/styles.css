@@ -824,11 +824,54 @@ img {
   }
 }
 
+.activity-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
 .activity-name {
+  flex: 1;
+  min-width: 0;
   font-size: 14.5px;
   font-weight: 800;
   letter-spacing: -0.1px;
   line-height: 1.35;
+}
+
+.activity-required {
+  flex: none;
+  margin-top: 1px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid #f2cf94;
+  background: #fff3dc;
+  color: #a85b08;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.activity-card.done .activity-required {
+  border-color: #cfe6d8;
+  background: #edf8f1;
+  color: #4f8a66;
+}
+
+@media (prefers-color-scheme: dark) {
+  .activity-required {
+    border-color: rgba(242, 207, 148, 0.38);
+    background: rgba(255, 196, 104, 0.14);
+    color: #ffd18a;
+  }
+  .activity-card.done .activity-required {
+    border-color: rgba(143, 205, 166, 0.32);
+    background: rgba(104, 186, 135, 0.14);
+    color: #a9dcb9;
+  }
 }
 
 .activity-meta {

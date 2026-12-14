@@ -18,6 +18,14 @@ export interface TvBoardGoal {
   unit: string
 }
 
+/** 电视上展示的「待收拾」任务：只带展示所需字段，不暴露习惯记录的内部状态 */
+export interface TvBoardTidy {
+  emoji: string
+  title: string
+  /** 修复窗口剩余时间，例如「还剩 2 小时」 */
+  deadlineLabel: string
+}
+
 /** 近 7 天打卡趋势中的一天，label 为「一」…「日」，今天固定为「今」 */
 export interface TvTrendDay {
   date: string
@@ -63,6 +71,8 @@ export interface TvBoardChild {
   }
   /** 已开营的史诗进度（最多 2 个），孩子卡片上显示「第几关 · 几有待确认」 */
   epic?: TvEpicCard[]
+  /** 待收拾任务：只有「收拾」板块里确实有任务时才带出来 */
+  tidy?: TvBoardTidy[]
   items: TvBoardItem[]
   awards: TvBoardAward[]
   goals: TvBoardGoal[]

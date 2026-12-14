@@ -44,6 +44,48 @@ describe('buildTvFrameHtml', () => {
     expect(html).toContain('还有 1 项待完成')
   })
 
+  it('收拾板块有任务时按孩子展示待收拾，没有任务时不渲染', () => {
+    const html = buildTvFrameHtml({
+      now: new Date('2026-11-20T19:30:00'),
+      children: [
+        child({
+          tidy: [
+            { emoji: '🧦', title: '袜子乱丢', deadlineLabel: '还剩 2 小时' },
+            { emoji: '🧸', title: '玩具没收', deadlineLabel: '还剩 30 分钟' }
+          ]
+        })
+      ]
+    })
+    expect(html).toContain('class="tidy-row"')
+    expect(html).toContain('待收拾 2 件')
+    expect(html).toContain('袜子乱丢')
+    expect(html).toContain('还剩 2 小时')
+    expect(html).toContain('玩具没收')
+
+    const empty = buildTvFrameHtml({ now: new Date('2026-11-20T19:30:00'), children: [child()] })
+    expect(empty).not.toContain('class="tidy-row"')
+  })
+
+  it('待收拾超过 3 件时折叠剩余数量，标题会转义', () => {
+    const html = buildTvFrameHtml({
+      now: new Date('2026-11-20T19:30:00'),
+      children: [
+        child({
+          tidy: [
+            { emoji: '🧦', title: '<b>袜子</b>', deadlineLabel: '还剩 2 小时' },
+            { emoji: '👟', title: '鞋子乱放', deadlineLabel: '还剩 1 小时' },
+            { emoji: '🗑️', title: '垃圾没进桶', deadlineLabel: '还剩 40 分钟' },
+            { emoji: '🧸', title: '玩具没收', deadlineLabel: '还剩 20 分钟' }
+          ]
+        })
+      ]
+    })
+    expect(html).toContain('待收拾 4 件')
+    expect(html).toContain('&lt;b&gt;袜子&lt;/b&gt;')
+    expect(html).not.toContain('<b>袜子</b>')
+    expect(html).toContain('class="tidy-chip tidy-more">+1')
+  })
+
   it('页脚带今日一句和出处，且注明是 TV 那份顺序', () => {
     const html = buildTvFrameHtml({ now: new Date('2026-11-20T19:30:00'), children: [child()] })
     expect(html).toContain('class="quote-text"')

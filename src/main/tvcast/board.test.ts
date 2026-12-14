@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AppData } from '../../shared/types'
+import type { AppData, HabitObservation } from '../../shared/types'
 import { buildFrameChildren, dateKeyOf } from './board'
 
 const CHILD = 'c1'
@@ -108,6 +108,76 @@ describe('buildFrameChildren 兑换与记账概览', () => {
     })
     const [child] = buildFrameChildren(data)
     expect(child.ledger).toEqual({ balance: 700, incomeToday: 300, expenseToday: 100 })
+  })
+})
+
+describe('buildFrameChildren 待收拾任务', () => {
+  const futureIso = (minutes: number): string =>
+    new Date(Date.now() + minutes * 60_000).toISOString()
+
+  function observation(over: Partial<HabitObservation> = {}): HabitObservation {
+    return {
+      id: 'h1',
+      childId: CHILD,
+      ruleId: 'rule_socks',
+      kind: 'reminder',
+      sceneId: 'socks',
+      title: '袜子乱丢',
+      expectedAction: '把袜子放进脏衣篮',
+      weight: 1,
+      at: futureIso(-10),
+      date: today,
+      status: 'pending_repair',
+      repairDeadline: futureIso(90),
+      createdAt: futureIso(-10),
+      updatedAt: futureIso(-10),
+      ...over
+    }
+  }
+
+  it('只带出本孩子在修复窗口内的待收拾，并回查公约图标', () => {
+    const data = makeData({
+      habitRules: [
+        {
+          id: 'rule_socks',
+          sceneId: 'socks',
+          icon: '🧦',
+          title: '袜子乱丢',
+          expectedAction: '把袜子放进脏衣篮',
+          weight: 1,
+          repeatThreshold: 3,
+          deductMedals: 1,
+          repairWindowHours: 12,
+          enabled: true,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z'
+        }
+      ],
+      habitObservations: [
+        observation(),
+        observation({ id: 'h2', status: 'repaired', title: '已修好' }),
+        observation({ id: 'h3', repairDeadline: futureIso(-1), title: '已超时' }),
+        observation({ id: 'h4', childId: 'other', title: '别人家的' })
+      ]
+    })
+    const [child] = buildFrameChildren(data)
+    expect(child.tidy).toHaveLength(1)
+    expect(child.tidy?.[0]).toMatchObject({ emoji: '🧦', title: '袜子乱丢' })
+    expect(child.tidy?.[0].deadlineLabel).toMatch(/^还剩 /)
+  })
+
+  it('收拾板块关闭时完全不展示', () => {
+    const data = makeData({
+      settings: { habit: { enabled: false } } as AppData['settings'],
+      habitObservations: [observation()]
+    })
+    const [child] = buildFrameChildren(data)
+    expect(child.tidy).toBeUndefined()
+  })
+
+  it('没有待收拾任务时不生成空数组', () => {
+    const [child] = buildFrameChildren(makeData())
+    expect(child.tidy).toBeUndefined()
   })
 })
 

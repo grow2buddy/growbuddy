@@ -704,6 +704,73 @@
   color: #a18974;
 }
 
+.tb-tidy {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  margin-top: 0.6vmin;
+  padding: 0.5vmin 0.7vmin;
+  border-radius: 1vmin;
+  background: rgba(255, 250, 242, 0.86);
+  border: 0.1vmin dashed rgba(243, 201, 139, 0.9);
+}
+
+.tb-tidy-label {
+  flex: 0 0 auto;
+  margin-right: 0.55vmin;
+  padding: 0.25vmin 0.55vmin;
+  border-radius: 999px;
+  background: #ffedd5;
+  color: #b45309;
+  font-size: 0.96vmin;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.tb-tidy-chips {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.tb-tidy-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: 0.45vmin;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22vmin 0.55vmin;
+  border-radius: 999px;
+  background: #fff;
+  border: 0.1vmin solid rgba(246, 227, 200, 0.9);
+  color: #7c2d12;
+  font-size: 0.92vmin;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tb-tidy-chip b {
+  flex: 0 0 auto;
+  margin-right: 0.3vmin;
+  font-size: 1.15vmin;
+}
+
+.tb-tidy-chip em {
+  flex: 0 0 auto;
+  margin-left: 0.3vmin;
+  font-style: normal;
+  font-size: 0.82vmin;
+  color: #b45309;
+}
+
+.tb-tidy-more {
+  color: #a16207;
+  background: #fff7ed;
+}
+
 .tb-child-foot {
   display: flex;
   align-items: center;

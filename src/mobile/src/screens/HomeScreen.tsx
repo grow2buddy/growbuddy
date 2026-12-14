@@ -10,6 +10,7 @@ import DesktopTimers from '../components/DesktopTimers'
 import { useMobileStore, syncEngine } from '../lib/store'
 import { celebrateFeedback, tapFeedback } from '../lib/native'
 import { dayLabel, formatMoney, formatTime, todayKey } from '../lib/format'
+import { activityRequiredToday, orderActivities } from '../lib/activityOrder'
 import { medalBalanceOf } from '@shared/habits'
 
 interface Props {
@@ -55,6 +56,8 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
   const doneToday = new Set(
     realCheckins.filter((item) => item.date === today).map((item) => item.activityId)
   )
+  const orderedActivities = orderActivities(activities, doneToday)
+  const holidays = parts?.meta.settings.display?.holidays ?? []
   const weekCount = new Map<string, number>()
   for (const item of realCheckins) {
     if (item.date < weekStart) continue
@@ -215,11 +218,12 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
             <span className="section-hint">点一下就算完成</span>
           </div>
           <div className="activity-grid">
-            {activities.map((activity) => (
+            {orderedActivities.map((activity) => (
               <ActivityCard
                 key={activity.id}
                 activity={activity}
                 done={doneToday.has(activity.id)}
+                required={activityRequiredToday(activity, holidays, today)}
                 weekCount={weekCount.get(activity.id) ?? 0}
                 onClick={() => {
                   tapFeedback()

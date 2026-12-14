@@ -1,6 +1,6 @@
 import type { AppData, Checkin, ChildChannel } from '../../shared/types'
 import { childShownOn, childrenForChannel } from '../../shared/childChannels'
-import { habitMedalBalance } from '../../shared/habits'
+import { habitChecklist, habitMedalBalance, habitSettings, HABIT_PRESETS } from '../../shared/habits'
 import type { TvEpicCard, TvTrendDay } from '../../shared/tv'
 import type { TvFrameChild, TvFrameTimer } from './frame'
 
@@ -64,6 +64,36 @@ function studySummaryOf(
     status: recent.status,
     comment: comment || undefined
   }
+}
+
+function tidySummaryOf(
+  data: AppData,
+  childId: string
+): TvFrameChild['tidy'] {
+  if (!habitSettings(data).enabled) return undefined
+  const pending = habitChecklist(data, childId)
+  if (!pending.length) return undefined
+  return pending.map((item) => {
+    const rule = data.habitRules?.find((row) => row.id === item.ruleId)
+    const emoji =
+      rule?.icon ||
+      HABIT_PRESETS.find((preset) => preset.sceneId === item.sceneId)?.icon ||
+      '🧺'
+    return {
+      emoji,
+      title: item.title,
+      deadlineLabel: tidyDeadlineLabel(item.repairDeadline)
+    }
+  })
+}
+
+/** 修复窗口剩余时间；超时项不会进入待收拾清单，这里只兜底空串 */
+function tidyDeadlineLabel(iso: string): string {
+  const diff = Date.parse(iso) - Date.now()
+  if (!Number.isFinite(diff) || diff <= 0) return ''
+  const hours = Math.floor(diff / 3_600_000)
+  if (hours >= 1) return `还剩 ${hours} 小时`
+  return `还剩 ${Math.max(1, Math.floor(diff / 60_000))} 分钟`
 }
 
 function pad2(value: number): string {
@@ -300,6 +330,7 @@ export function buildFrameChildren(
         requiredDone: requiredActivities.filter((activity) => doneIds.has(activity.id)).length,
         requiredTotal: requiredActivities.length,
         study: studySummaryOf(data, child.id, today),
+        tidy: tidySummaryOf(data, child.id),
         redeem: redeemSummaryOf(data, child.id, today),
         ledger: ledgerSummaryOf(data, child.id, today),
         items: activities
