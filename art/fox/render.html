@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>小狐狸模型渲染预览</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #fff7ec; overflow: hidden; }
+  #c { display: block; }
+  #dbg { position: fixed; left: 8px; top: 8px; font: 12px monospace; color: #3b3355;
+         background: rgba(255,255,255,0.85); padding: 6px 8px; border-radius: 8px; white-space: pre; max-width: 90%; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./tools/three-local/three.module.js",
+    "three/addons/": "./tools/three-local/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="c" width="1024" height="1024"></canvas>
+<div id="dbg">loading…</div>
+<script type="module">
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+
+const params = new URLSearchParams(location.search)
+const angleDeg = parseFloat(params.get('angle') || '0') // 相机绕 Y 轴方位角（0=正前方）
+const modelUrl = params.get('model') || './animal-fox-optimized.glb'
+const SIZE = 1024
+const dbgEl = document.getElementById('dbg')
+if (!params.get('debug')) dbgEl.style.display = 'none'
+const dbg = (s) => { dbgEl.textContent = s; console.log('[fox]', s) }
+
+const canvas = document.getElementById('c')
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false })
+renderer.setPixelRatio(1)
+renderer.setSize(SIZE, SIZE, false)
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+renderer.outputColorSpace = THREE.SRGBColorSpace
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.toneMappingExposure = 1.05
+
+const scene = new THREE.Scene()
+scene.background = new THREE.Color('#fff7ec') // 产品暖奶油背景
+
+const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100)
+
+// 与 PetViewer 完全一致的光照配置
+const pmrem = new THREE.PMREMGenerator(renderer)
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+pmrem.dispose()
+
+scene.add(new THREE.AmbientLight(0xfff6ec, 0.55))
+const key = new THREE.DirectionalLight(0xffffff, 1.6)
+key.position.set(3, 5, 4)
+key.castShadow = true
+key.shadow.mapSize.set(2048, 2048)
+key.shadow.radius = 6
+key.shadow.bias = -0.0005
+key.shadow.camera.near = 0.5
+key.shadow.camera.far = 20
+key.shadow.camera.left = -4
+key.shadow.camera.right = 4
+key.shadow.camera.top = 4
+key.shadow.camera.bottom = -4
+scene.add(key)
+const fill = new THREE.DirectionalLight(0xdde9ff, 0.6)
+fill.position.set(-4, 2, -3)
+scene.add(fill)
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(20, 20),
+  new THREE.ShadowMaterial({ opacity: 0.18, transparent: true })
+)
+ground.rotation.x = -Math.PI / 2
+ground.receiveShadow = true
+scene.add(ground)
+
+const loader = new GLTFLoader()
+loader.load(
+  modelUrl,
+  (gltf) => {
+    const model = gltf.scene
+    dbg('loaded ' + modelUrl)
+    // 与 PetViewer 一致的材质美化
+    model.traverse((o) => {
+      const mesh = o
+      if (!mesh.isMesh) return
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      mats.forEach((m) => {
+        m.roughness = Math.min(1, Math.max(0.55, (m.roughness ?? 0.8) * 0.9 + 0.1))
+        m.metalness = 0
+        if (m.map) {
+          m.map.colorSpace = THREE.SRGBColorSpace
+          m.map.needsUpdate = true
+        }
+        m.envMapIntensity = 0.7
+        m.needsUpdate = true
+      })
+    })
+
+    const pivot = new THREE.Group()
+    pivot.add(model)
+    scene.add(pivot)
+
+    model.updateMatrixWorld(true)
+    let meshCount = 0
+    let triCount = 0
+    model.traverse((o) => {
+      if (o.isMesh) {
+        meshCount++
+        if (o.geometry && o.geometry.index) triCount += o.geometry.index.count / 3
+      }
+    })
+    const box = new THREE.Box3()
+    model.traverse((o) => {
+      if (!o.isMesh || !o.visible) return
+      const b = new THREE.Box3().setFromObject(o)
+      if (!b.isEmpty()) box.union(b)
+    })
+    dbg(`meshes=${meshCount} tris=${triCount} boxEmpty=${box.isEmpty()} boxMin=${box.min.toArray().map((n) => n.toFixed(3))} boxMax=${box.max.toArray().map((n) => n.toFixed(3))}`)
+    const size = new THREE.Vector3(1, 1, 1)
+    if (!box.isEmpty()) {
+      const center = new THREE.Vector3()
+      box.getCenter(center)
+      box.getSize(size)
+      model.position.x -= center.x
+      model.position.z -= center.z
+      model.position.y -= box.min.y
+    }
+    const maxDim = Math.max(size.x, size.y, size.z) || 1
+    const targetY = size.y * 0.45
+    const dist = maxDim * 1.7
+    const a = (angleDeg * Math.PI) / 180
+    camera.position.set(Math.sin(a) * dist, targetY + dist * 0.3, Math.cos(a) * dist)
+    camera.lookAt(0, targetY, 0)
+
+    // 可选：播放指定动画，用于验证 AnimationMixer 或获取更自然的姿态预览
+    const animName = params.get('anim')
+    if (animName) {
+      const mixer = new THREE.AnimationMixer(model)
+      const lower = animName.toLowerCase()
+      const clip = gltf.animations.find((c) => c.name.toLowerCase().includes(lower)) || gltf.animations[0]
+      if (clip) {
+        mixer.clipAction(clip).play()
+        mixer.update(parseFloat(params.get('t') || '0.4'))
+        dbg(`anim=${clip.name}`)
+      }
+    }
+
+    renderer.render(scene, camera)
+    window.__foxRendered = true
+  },
+  undefined,
+  (err) => {
+    console.error('render failed', err)
+    window.__foxError = String(err && err.message ? err.message : err)
+  }
+)
+</script>
+</body>
+</html>
