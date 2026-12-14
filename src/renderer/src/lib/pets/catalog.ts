@@ -73,9 +73,9 @@ export const COMPANION_SPECIES: CompanionSpecies[] = [
     kind: 'pet',
     cost: 5,
     stages: [
-      { name: '幼年', expRequired: 0, model: '/pets/pets/cat/animal-cat.glb', emoji: '🐱', animation: 'idle', scale: 0.6 },
-      { name: '少年', expRequired: 8, model: '/pets/pets/cat/animal-cat.glb', emoji: '🐱', animation: 'walk', scale: 0.8 },
-      { name: '成年', expRequired: 20, model: '/pets/pets/cat/animal-cat.glb', emoji: '🐱', animation: 'dance', scale: 1.0 }
+      { name: '幼年', expRequired: 0, model: '/pets/pets/cat/animal-cat.glb', emoji: '🐱', animation: 'idle', scale: 0.6, idleAnimations: ['idle', 'headbutt', 'jump_start', 'jump_loop', 'idle_eating'], careAnimations: { feed: 'idle_eating', water: 'jump_start', play: 'headbutt' } },
+      { name: '少年', expRequired: 8, model: '/pets/pets/cat/animal-cat.glb', emoji: '🐱', animation: 'walk', scale: 0.8, idleAnimations: ['idle', 'walk', 'run', 'jump_loop', 'headbutt', 'jump_start'], careAnimations: { feed: 'idle_eating', water: 'jump_start', play: 'headbutt' } },
+      { name: '成年', expRequired: 20, model: '/pets/pets/cat/animal-cat.glb', emoji: '🐱', animation: 'dance', scale: 1.0, idleAnimations: ['idle', 'run', 'walk', 'jump_loop', 'headbutt'], careAnimations: { feed: 'idle_eating', water: 'jump_start', play: 'headbutt' } }
     ]
   },
   {
@@ -84,9 +84,9 @@ export const COMPANION_SPECIES: CompanionSpecies[] = [
     kind: 'pet',
     cost: 5,
     stages: [
-      { name: '幼年', expRequired: 0, model: '/pets/pets/dog/animal-dog.glb', emoji: '🐶', animation: 'idle', scale: 0.6 },
-      { name: '少年', expRequired: 8, model: '/pets/pets/dog/animal-dog.glb', emoji: '🐶', animation: 'walk', scale: 0.8 },
-      { name: '成年', expRequired: 20, model: '/pets/pets/dog/animal-dog.glb', emoji: '🐶', animation: 'dance', scale: 1.0 }
+      { name: '幼年', expRequired: 0, model: '/pets/pets/dog/animal-dog.glb', emoji: '🐶', animation: 'idle', scale: 0.6, idleAnimations: ['idle', 'idle_2', 'idle_2_headlow', 'jump_toidle', 'idle_hitreact_left', 'idle_hitreact_right'], careAnimations: { feed: 'eating', water: 'jump_toidle', play: 'idle_hitreact_left' } },
+      { name: '少年', expRequired: 8, model: '/pets/pets/dog/animal-dog.glb', emoji: '🐶', animation: 'walk', scale: 0.8, idleAnimations: ['idle', 'walk', 'gallop', 'idle_2', 'jump_toidle', 'idle_hitreact_left'], careAnimations: { feed: 'eating', water: 'jump_toidle', play: 'idle_hitreact_left' } },
+      { name: '成年', expRequired: 20, model: '/pets/pets/dog/animal-dog.glb', emoji: '🐶', animation: 'dance', scale: 1.0, idleAnimations: ['idle', 'walk', 'gallop', 'gallop_jump', 'idle_2', 'jump_toidle'], careAnimations: { feed: 'eating', water: 'gallop_jump', play: 'idle_hitreact_left' } }
     ]
   },
   {
@@ -95,9 +95,9 @@ export const COMPANION_SPECIES: CompanionSpecies[] = [
     kind: 'pet',
     cost: 5,
     stages: [
-      { name: '幼年', expRequired: 0, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'idle', scale: 0.6, discardMeshNames: ['Carrot'] },
-      { name: '少年', expRequired: 8, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'walk', scale: 0.8, discardMeshNames: ['Carrot'] },
-      { name: '成年', expRequired: 20, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'dance', scale: 1.0, discardMeshNames: ['Carrot'] }
+      { name: '幼年', expRequired: 0, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'idle', scale: 0.6, discardMeshNames: ['Carrot'], idleAnimations: ['idle', 'wave', 'jump', 'jump_idle', 'duck'], careAnimations: { feed: 'jump', water: 'wave', play: 'wave' } },
+      { name: '少年', expRequired: 8, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'walk', scale: 0.8, discardMeshNames: ['Carrot'], idleAnimations: ['idle', 'walk', 'run', 'wave', 'jump', 'jump_idle'], careAnimations: { feed: 'jump', water: 'wave', play: 'wave' } },
+      { name: '成年', expRequired: 20, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'dance', scale: 1.0, discardMeshNames: ['Carrot'], idleAnimations: ['idle', 'run', 'walk', 'wave', 'jump', 'yes'], careAnimations: { feed: 'jump', water: 'wave', play: 'wave' } }
     ]
   },
   {
@@ -106,9 +106,9 @@ export const COMPANION_SPECIES: CompanionSpecies[] = [
     kind: 'pet',
     cost: 5,
     stages: [
-      { name: '幼年', expRequired: 0, model: '/pets/pets/fox/animal-fox.glb', emoji: '🦊', animation: 'idle', scale: 0.6 },
-      { name: '少年', expRequired: 8, model: '/pets/pets/fox/animal-fox.glb', emoji: '🦊', animation: 'walk', scale: 0.8 },
-      { name: '成年', expRequired: 20, model: '/pets/pets/fox/animal-fox.glb', emoji: '🦊', animation: 'dance', scale: 1.0 }
+      { name: '幼年', expRequired: 0, model: '/pets/pets/fox/animal-fox.glb', emoji: '🦊', animation: 'idle', scale: 0.6, idleAnimations: ['idle', 'idle_2', 'idle_2_headlow', 'jump_toidle', 'idle_hitreact_left', 'idle_hitreact_right'], careAnimations: { feed: 'eating', water: 'jump_toidle', play: 'idle_hitreact_left' }, boneScales: { Head: [1.45, 1.45, 1.45], 'Ear1.L': [1.3, 1.3, 1.3], 'Ear1.R': [1.3, 1.3, 1.3] }, materialTints: { Main: [0.93, 0.68, 0.46], Main_Light: [0.8, 0.76, 0.68] } },
+      { name: '少年', expRequired: 8, model: '/pets/pets/fox/animal-fox.glb', emoji: '🦊', animation: 'walk', scale: 0.8, idleAnimations: ['idle', 'walk', 'gallop', 'idle_2', 'jump_toidle', 'idle_hitreact_left'], careAnimations: { feed: 'eating', water: 'jump_toidle', play: 'idle_hitreact_left' }, boneScales: { Head: [1.12, 1.12, 1.12] }, materialTints: { Main: [0.72, 0.4, 0.18], Main_Light: [0.55, 0.52, 0.46] } },
+      { name: '成年', expRequired: 20, model: '/pets/pets/fox/animal-fox.glb', emoji: '🦊', animation: 'dance', scale: 1.0, idleAnimations: ['idle', 'walk', 'gallop', 'gallop_jump', 'idle_2', 'jump_toidle'], careAnimations: { feed: 'eating', water: 'gallop_jump', play: 'idle_hitreact_left' }, boneScales: { Tail1: [1.25, 1.25, 1.25] }, materialTints: { Main: [0.5, 0.16, 0.035], Main_Light: [0.3, 0.31, 0.27] } }
     ]
   }
 ]

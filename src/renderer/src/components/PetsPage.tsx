@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { useApp } from '../store'
 import { todayKey } from '../lib/date'
 import {
@@ -10,6 +10,7 @@ import {
   stageIndexOf
 } from '../lib/pets/catalog'
 import { canCareToday, settlePetMood } from '../lib/pets/growth'
+import type { CareAction } from '@shared/types'
 
 const PetViewer = lazy(() => import('./pets/PetViewer'))
 
@@ -17,6 +18,9 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
   const { data, activeChild, actions } = useApp()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [modelVersion, setModelVersion] = useState(0)
+  // 照顾动作触发宠物反馈动画：nonce 递增确保同一动作重复点击也能重新触发
+  const [careTrigger, setCareTrigger] = useState<{ action: CareAction; nonce: number } | null>(null)
+  const careNonce = useRef(0)
   const today = todayKey()
 
   // 桌面端首次进入时按需下载 3D 模型；下载完成后重挂载查看器
@@ -129,6 +133,7 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
                 key={`${modelVersion}-${selected.id}`}
                 speciesId={selected.speciesId}
                 exp={selected.exp}
+                careTrigger={careTrigger}
               />
             </Suspense>
           </div>
@@ -174,7 +179,11 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
                   type="button"
                   className="btn pet-care-btn"
                   disabled={!canCare}
-                  onClick={() => actions.carePet(selected.id, ca.action)}
+                  onClick={() => {
+                    actions.carePet(selected.id, ca.action)
+                    careNonce.current += 1
+                    setCareTrigger({ action: ca.action, nonce: careNonce.current })
+                  }}
                 >
                   <span aria-hidden="true">{ca.emoji}</span>
                   {ca.label}

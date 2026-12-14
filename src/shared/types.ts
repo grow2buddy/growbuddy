@@ -459,6 +459,14 @@ export interface CompanionStage {
   discardMeshNames?: string[]
   /** 模型根节点绕 Y 轴的附加旋转（弧度），用于校正个别模型初始朝向；缺省 0 */
   rootRotationY?: number
+  /** 待机时随机轮换的候选动作（GLB 动画名关键词，子串匹配、命中才用）；缺省只循环播放 animation */
+  idleAnimations?: string[]
+  /** 照顾动作触发的一次性反馈动画关键词（子串匹配）；缺省不触发反馈 */
+  careAnimations?: Partial<Record<CareAction, string>>
+  /** 按材质名覆盖 baseColor（sRGB 0–1），用于成长阶段毛色渐变；缺省用模型原色 */
+  materialTints?: Record<string, [number, number, number]>
+  /** 按骨骼节点名设置运行时 scale（每帧在动画更新后强制应用），用于阶段体型比例变化；缺省不变 */
+  boneScales?: Record<string, [number, number, number]>
 }
 
 /** 养成物种类定义（catalog 常量，不入库） */

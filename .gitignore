@@ -66,6 +66,7 @@ resources/tv-web/
 
 公众号/
 tools/
+!art/fox/tools/
 .screenshots/
 e2e/report/
 videos/
