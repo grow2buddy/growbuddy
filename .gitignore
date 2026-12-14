@@ -22,6 +22,10 @@ works/
 !.env.example
 !.env.production.example
 
+# 本地个人数据（米家设备清单导出、账号凭证等，真实文件放仓库外）
+/mi-devices.json
+/mi-auth.json
+
 # 云端同步服务端本地数据
 server/data/
 server/dist/
