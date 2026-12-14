@@ -108,6 +108,16 @@ export interface SyncManifest {
   rev: string
   generatedAt: string
   parts: Record<SyncPartName, string>
+  /**
+   * 电脑端当前可用的局域网入口。
+   *
+   * 手机先走云端拿到这份清单，再逐个单播探测；UDP 广播被路由器
+   * 或系统拦掉时，仍能靠它切到局域网直连。
+   */
+  lan?: {
+    port: number
+    hosts: string[]
+  }
 }
 
 export type SyncOpKind = MobileOp['kind']

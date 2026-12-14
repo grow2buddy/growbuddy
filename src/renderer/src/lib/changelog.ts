@@ -7,6 +7,15 @@ export interface ChangelogRelease {
 /** 版本更新日志，新的版本追加在数组最前面 */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.16.27',
+    date: '2026-12-14',
+    items: [
+      '手机 / 平板在同一 Wi-Fi 下收不到电脑的 UDP 广播时，会从云端同步清单里拿到电脑的局域网地址，逐个单播探测，连上后自动切回「局域网直连」',
+      '这条兜底只尝试电脑真实网卡的私网地址，会跳过 Hyper-V Default Switch、WSL、Docker、代理 TUN 等虚拟网卡，避免手机去连一个不可达的地址',
+      '云端清单只对已配对的家庭设备可见；切回直连后仍然是原来的电脑端鉴权，不额外暴露端口或令牌',
+    ],
+  },
+  {
     version: '1.16.26',
     date: '2026-12-14',
     items: [

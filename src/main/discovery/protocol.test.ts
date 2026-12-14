@@ -5,6 +5,7 @@ import {
   broadcastTargets,
   buildLanPayload,
   isPrivateAddress,
+  lanAddressesFrom,
   parseLanPayload,
   parseLanQuery,
   serverIdOf
@@ -77,6 +78,20 @@ describe('通用局域网发现协议（v2）', () => {
     for (const target of targets) {
       expect(target).toMatch(/^\d{1,3}(\.\d{1,3}){3}$/)
     }
+  })
+
+  it('给手机的直连地址只保留真实私网，排除虚拟网卡并按常见网段排序', () => {
+    const hosts = lanAddressesFrom([
+      { name: 'FlClash', family: 'IPv4', address: '28.0.0.1', internal: false },
+      { name: 'vEthernet (Default Switch)', family: 'IPv4', address: '172.17.192.1', internal: false },
+      { name: 'vEthernet (Home)', family: 'IPv4', address: '192.168.31.105', internal: false },
+      { name: '以太网', family: 'IPv4', address: '10.0.0.8', internal: false },
+      { name: 'Loopback', family: 'IPv4', address: '127.0.0.1', internal: true },
+      { name: 'WLAN', family: 'IPv6', address: 'fe80::1', internal: false },
+      { name: '以太网', family: 'IPv4', address: '169.254.10.20', internal: false },
+      { name: '以太网', family: 'IPv4', address: '192.168.31.105', internal: false }
+    ])
+    expect(hosts).toEqual(['192.168.31.105', '10.0.0.8'])
   })
 
   it('只认内网来源，公网地址一律拒绝', () => {

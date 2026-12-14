@@ -156,6 +156,50 @@ export function broadcastTargets(): string[] {
   return [...targets]
 }
 
+/** 虚拟网卡/容器网段，手机不可能通过这些地址连到电脑 */
+const VIRTUAL_INTERFACE = /default switch|wsl|docker|vmware|virtualbox|loopback|tailscale|zerotier|flclash|meta tunnel|veth\d|utun|tun\d|tap\d/i
+
+/**
+ * 电脑端可供手机单播尝试的局域网地址。
+ *
+ * UDP 广播在部分路由器/系统上会被隔离，手机拿到云端清单后可以直接
+ * 逐个 ping 这些地址，不必依赖广播发现。只保留私网地址，并排除
+ * Hyper-V Default Switch、WSL、Docker、代理 TUN 等虚拟网卡。
+ */
+export function localLanAddresses(): string[] {
+  const entries: Array<{ name: string; family: string; address: string; internal: boolean }> = []
+  for (const [name, list] of Object.entries(networkInterfaces())) {
+    for (const item of list ?? []) {
+      entries.push({
+        name,
+        family: item.family,
+        address: item.address,
+        internal: item.internal
+      })
+    }
+  }
+  return lanAddressesFrom(entries)
+}
+
+export function lanAddressesFrom(
+  entries: Array<{ name: string; family: string; address: string; internal: boolean }>
+): string[] {
+  const found: string[] = []
+  for (const entry of entries) {
+    if (VIRTUAL_INTERFACE.test(entry.name)) continue
+    if (entry.family !== 'IPv4' || entry.internal) continue
+    if (!isPrivateAddress(entry.address)) continue
+    if (entry.address.startsWith('169.254.')) continue
+    if (!found.includes(entry.address)) found.push(entry.address)
+  }
+  const rank = (ip: string): number => {
+    if (ip.startsWith('192.168.')) return 0
+    if (ip.startsWith('10.')) return 1
+    return 2
+  }
+  return found.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+}
+
 /** 只接受内网来源：局域网发现不该被外网请求打到 */
 export function isPrivateAddress(address: string): boolean {
   const value = address.replace(/^::ffff:/, '')
