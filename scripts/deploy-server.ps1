@@ -68,7 +68,11 @@ else {
   $archive = Join-Path $env:TEMP "growbuddy-server.tar.gz"
   if (Test-Path $archive) { Remove-Item $archive -Force }
   Write-Host "`n==> 打包 server/ 与 src/shared/（构建上下文：仓库根）"
-  tar --exclude=node_modules --exclude=data --exclude=dist --exclude=*.log -czf $archive -C $repoRoot server src/shared
+  # 必须排除 server/.env（生产密钥与 DOMAIN）和 docker-compose.override.yml（会额外暴露 8787 端口），
+  # 否则上传解压会覆盖服务器上已在用的生产配置。
+  tar --exclude=node_modules --exclude=data --exclude=dist --exclude=*.log `
+    --exclude=server/.env --exclude=server/docker-compose.override.yml `
+    -czf $archive -C $repoRoot server src/shared
   if ($LASTEXITCODE -ne 0) { throw "打包失败" }
 
   # 2. 上传并解压到仓库根（保持 server/ 与 src/shared/ 平级；保留远程已有 .env 与 data/）
