@@ -450,6 +450,142 @@
   background: color-mix(in srgb, var(--sun) 18%, transparent);
 }
 
+/* 家长调整勋章：钱包区入口 + 调整弹层 */
+.medal-adjust-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px dashed color-mix(in srgb, var(--orange) 38%, var(--line));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s var(--spring), background 0.16s ease;
+}
+
+.medal-adjust-entry:active {
+  transform: scale(0.985);
+  background: color-mix(in srgb, var(--peach) 40%, var(--card));
+}
+
+.medal-adjust-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--sun) 26%, transparent);
+  font-size: 16px;
+}
+
+.medal-adjust-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.medal-adjust-text strong {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.medal-adjust-text small {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.medal-adjust-arrow {
+  flex: none;
+  font-size: 16px;
+  color: var(--ink-soft);
+  opacity: 0.7;
+}
+
+.adjust-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 2px;
+}
+
+.adjust-amount {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 6px 0;
+}
+
+.adjust-step {
+  width: 42px;
+  height: 42px;
+  border: 1px solid color-mix(in srgb, var(--orange) 26%, var(--line));
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--orange-deep);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.14s var(--spring), background 0.14s ease;
+}
+
+.adjust-step:active {
+  transform: scale(0.92);
+  background: color-mix(in srgb, var(--peach) 50%, var(--card));
+}
+
+.adjust-amount-value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 74px;
+  justify-content: center;
+}
+
+.adjust-amount-value strong {
+  font-size: 34px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.adjust-amount-value span {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.adjust-quick {
+  justify-content: center;
+}
+
+.adjust-label {
+  margin: 2px 2px -4px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.adjust-reasons {
+  padding-bottom: 2px;
+}
+
+.adjust-reasons .chip {
+  white-space: nowrap;
+}
+
+.redeem-sheet-balance strong.is-plus {
+  color: var(--green-deep);
+}
+
+.redeem-sheet-balance strong.is-minus {
+  color: #b04a31;
+}
+
 /* 平板 / 横屏：货架两到三列，卡片更宽松 */
 @media (min-width: 700px) {
   .medal-hero {

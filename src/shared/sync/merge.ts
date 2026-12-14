@@ -4,6 +4,7 @@ import { HABIT_DEFAULT_SETTINGS, HABIT_LIMITS, addHabitRoom, childRepairPatch, i
 import { reviewKnowledgeCard } from '../study-logic'
 import { nowISO, todayKey } from '../date'
 import { applyRedemptionOp } from './applyRedemptionOp'
+import { applyMedalAdjustOp } from './applyMedalAdjustOp'
 import type { SyncParts } from './types'
 
 function defaultParts(): SyncParts {
@@ -91,6 +92,20 @@ function replayOp(parts: SyncParts, op: MobileOp): SyncParts {
       redemptions: outcome.applied.redemptions,
       meta: { ...parts.meta, rewards: outcome.applied.rewards }
     }
+  }
+  if (op.kind === 'medal.adjust') {
+    const outcome = applyMedalAdjustOp(
+      {
+        children: parts.meta.children,
+        awards: parts.awards,
+        medalAdjustments: parts.medalAdjustments,
+        redemptions: parts.redemptions
+      },
+      op.payload,
+      { nowISO: nowISO() }
+    )
+    if (!outcome.ok || outcome.duplicate) return parts
+    return { ...parts, medalAdjustments: [...parts.medalAdjustments, outcome.record] }
   }
   if (op.kind === 'study.homework.upsert') {
     const record = op.payload as StudyHomework
