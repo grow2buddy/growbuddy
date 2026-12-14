@@ -80,6 +80,7 @@ export function buildGrowthPayload(
         emoji: rule?.emoji ?? '📜',
         tier: rule?.tier ?? 'bronze',
         level: award.level ?? 1,
+        medals: award.medals ?? 1,
         date: award.date
       }
     })

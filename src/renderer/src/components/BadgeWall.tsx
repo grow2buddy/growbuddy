@@ -32,6 +32,14 @@ export default function BadgeWall() {
   const visible = filter === 'all' ? states : filter === 'earned' ? earned : locked
   const percent = states.length === 0 ? 0 : Math.round((earned.length / states.length) * 100)
   const { earned: earnedMedals } = balanceOf(data, activeChild.id)
+  const wallRuleIds = new Set(states.map((state) => state.rule.id))
+  const wallMedals = data.awards
+    .filter((award) => award.childId === activeChild.id && wallRuleIds.has(award.ruleId))
+    .reduce((sum, award) => sum + (award.medals ?? 1), 0)
+  const epicMedals = data.awards
+    .filter((award) => award.childId === activeChild.id && award.ruleId.startsWith('epic:'))
+    .reduce((sum, award) => sum + (award.medals ?? 1), 0)
+  const otherMedals = Math.max(0, earnedMedals - wallMedals - epicMedals)
   const latestAwardDate = new Map<string, string>()
   for (const award of data.awards) {
     if (award.childId !== activeChild.id) continue
@@ -75,7 +83,10 @@ export default function BadgeWall() {
             <i style={{ width: `${percent}%` }} />
           </div>
           <p className="wall-tip">
-            累计获得 <b>{earnedMedals}</b> 枚奖章 ·{' '}
+            累计获得 <b>{earnedMedals}</b> 枚奖章
+            {epicMedals > 0 || otherMedals > 0
+              ? `（勋章墙 ${wallMedals} 枚${epicMedals > 0 ? ` · 史诗关卡 ${epicMedals} 枚` : ''}${otherMedals > 0 ? ` · 其他 ${otherMedals} 枚` : ''}）`
+              : ''} ·{' '}
             {earned.length === 0 ? '从今天的第一次打卡开始，就能点亮第一枚勋章！' : percent === 100 ? '整面墙都亮起来啦，太了不起了！' : '继续加油，下一枚勋章就在前面～'}
           </p>
         </div>

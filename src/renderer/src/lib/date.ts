@@ -58,7 +58,8 @@ export function startOfMonth(key: string): string {
 }
 
 export function endOfMonth(key: string): string {
-  const d = parseKey(key)
+  // 同时兼容 YYYY-MM 与 YYYY-MM-DD：月份键直接解析会得到 Invalid Date
+  const d = parseKey(`${monthKey(key)}-01`)
   return dateKey(new Date(d.getFullYear(), d.getMonth() + 1, 0))
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AppData, BadgeAward, BadgeRule, Checkin, LedgerEntry } from '@shared/types'
-import { balanceOf, badgeRoundBaseline, getBadgeProgress, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './badges'
-import { addDays, dateKey, monthKey, startOfWeek, todayKey, weekDates } from './date'
+import { balanceOf, badgeRoundBaseline, calibrateBadges, getBadgeProgress, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './badges'
+import { addDays, dateKey, endOfMonth, monthKey, startOfWeek, todayKey, weekDates } from './date'
 import { DEFAULT_SETTINGS, DEFAULT_TIMER_PRESETS } from './seed'
 
 const CHILD = 'child_test'
@@ -45,6 +45,35 @@ function makeLedger(
     date,
     at: `${date}T08:00:00.000Z`,
     by: 'child'
+  }
+}
+
+function makeAward(
+  id: string,
+  ruleId: string,
+  date: string,
+  extra: Partial<BadgeAward> = {}
+): BadgeAward {
+  return {
+    id,
+    childId: CHILD,
+    ruleId,
+    date,
+    at: `${date}T08:00:00.000Z`,
+    level: 1,
+    medals: 1,
+    ...extra
+  }
+}
+
+/** 在指定本地日期下执行，用于验证跨年、闰月等固定日历边界 */
+function withToday<T>(year: number, month: number, day: number, run: () => T): T {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date(year, month - 1, day, 12, 0, 0))
+  try {
+    return run()
+  } finally {
+    vi.useRealTimers()
   }
 }
 
@@ -610,5 +639,376 @@ describe('多级勋章满级后重新开始', () => {
     const single = makeRule({ id: 'rule_tpl_single', type: 'activity', activityId: 'act_read' })
     const singleData = syncAwards(makeData({ rules: [single], checkins: history(8) }))
     expect(restartBadgeRound(singleData.data, CHILD, single.id)).toBeNull()
+  })
+})
+
+describe('勋章启动校准', () => {
+  it('补发历史周勋章，重复执行不重复发', () => {
+    const today = todayKey()
+    const lastWeek = addDays(startOfWeek(today), -7)
+    const rule = makeRule({ id: 'rule_week_total', repeat: 'weekly', threshold: 3 })
+    const data = makeData({
+      rules: [rule],
+      checkins: [
+        makeCheckin('c1', lastWeek),
+        makeCheckin('c2', lastWeek),
+        makeCheckin('c3', addDays(lastWeek, 1))
+      ]
+    })
+
+    const result = calibrateBadges(data)
+    expect(result.added).toHaveLength(1)
+    expect(result.added[0]).toMatchObject({
+      ruleId: rule.id,
+      period: lastWeek,
+      date: addDays(lastWeek, 6),
+      medals: 1
+    })
+    expect(result.revoked).toHaveLength(0)
+
+    const again = calibrateBadges(result.data)
+    expect(again.added).toHaveLength(0)
+    expect(again.revoked).toHaveLength(0)
+  })
+
+  it('补发历史月勋章，只统计目标月份', () => {
+    const today = todayKey()
+    const previous = previousMonthKey(today)
+    const rule = makeRule({ id: 'rule_month_total', repeat: 'monthly', threshold: 3 })
+    const data = makeData({
+      rules: [rule],
+      checkins: [
+        makeCheckin('c1', `${previous}-10`),
+        makeCheckin('c2', `${previous}-11`),
+        makeCheckin('c3', `${previous}-12`),
+        makeCheckin('c4', today)
+      ]
+    })
+
+    const result = calibrateBadges(data)
+    const monthly = result.added.filter((award) => award.period === previous)
+    expect(monthly).toHaveLength(1)
+    expect(monthly[0].date).toBe(endOfMonth(previous))
+    expect(result.added.filter((award) => award.period === monthKey(today))).toHaveLength(0)
+  })
+
+  it('补发历史连续勋章，按达标当天记日期', () => {
+    const today = todayKey()
+    const end = addDays(today, -10)
+    const rule = makeRule({ id: 'rule_streak', type: 'streak', threshold: 3 })
+    const data = makeData({
+      rules: [rule],
+      checkins: [
+        makeCheckin('c1', addDays(end, -2)),
+        makeCheckin('c2', addDays(end, -1)),
+        makeCheckin('c3', end)
+      ]
+    })
+
+    const result = calibrateBadges(data)
+    expect(result.added).toHaveLength(1)
+    expect(result.added[0]).toMatchObject({ ruleId: rule.id, date: end })
+    expect(revokeUnsupportedAwards(result.data).revoked).toHaveLength(0)
+  })
+
+  it('连续天数超过门槛时，日期记在首次达标那天而不是连续期最后一天', () => {
+    const start = addDays(todayKey(), -10)
+    const rule = makeRule({ id: 'rule_streak', type: 'streak', threshold: 3 })
+    const data = makeData({
+      rules: [rule],
+      checkins: [0, 1, 2, 3, 4].map((offset) =>
+        makeCheckin(`c${offset}`, addDays(start, offset))
+      )
+    })
+
+    const result = calibrateBadges(data)
+    expect(result.added).toHaveLength(1)
+    expect(result.added[0].date).toBe(addDays(start, 2))
+  })
+
+  it('收回不再满足条件的旧勋章，保留仍满足的', () => {
+    const rule = makeRule({ id: 'rule_total', type: 'total', threshold: 5 })
+    const stale: BadgeAward = {
+      id: 'stale',
+      childId: CHILD,
+      ruleId: rule.id,
+      date: todayKey(),
+      at: new Date().toISOString(),
+      level: 1,
+      medals: 1
+    }
+    const data = makeData({
+      rules: [rule],
+      checkins: [makeCheckin('c1', todayKey()), makeCheckin('c2', todayKey())],
+      awards: [stale]
+    })
+
+    const result = calibrateBadges(data)
+    expect(result.revoked.map((award) => award.id)).toEqual(['stale'])
+    expect(result.data.awards).toHaveLength(0)
+  })
+
+  it('等级勋章尊重重新开始基线，不会把清空的等级补回来', () => {
+    const rule = makeRule({ id: 'rule_tpl_read', type: 'activity', activityId: 'act_read', levels: [1, 3] })
+    const data = makeData({
+      rules: [rule],
+      checkins: [makeCheckin('c1', todayKey()), makeCheckin('c2', todayKey())],
+      badgeRounds: [
+        {
+          id: 'round1',
+          childId: CHILD,
+          ruleId: rule.id,
+          round: 1,
+          baseline: 3,
+          at: new Date().toISOString()
+        }
+      ]
+    })
+
+    expect(calibrateBadges(data).added).toHaveLength(0)
+  })
+
+  it('只补历史缺失周期，已有周期不重复发', () => {
+    const currentWeek = startOfWeek(todayKey())
+    const lastWeek = addDays(currentWeek, -7)
+    const twoWeeksAgo = addDays(currentWeek, -14)
+    const weekCheckins = (week: string, prefix: string) =>
+      [0, 1, 2].map((offset) => makeCheckin(`${prefix}-${offset}`, addDays(week, offset)))
+    const rule = makeRule({ id: 'rule_week_total', repeat: 'weekly', threshold: 3 })
+    const data = makeData({
+      rules: [rule],
+      checkins: [
+        ...weekCheckins(twoWeeksAgo, 'old'),
+        ...weekCheckins(lastWeek, 'last')
+      ],
+      awards: [makeAward('last-week', rule.id, addDays(lastWeek, 6), { period: lastWeek })]
+    })
+
+    const result = calibrateBadges(data)
+    expect(result.added.map((award) => award.period)).toEqual([twoWeeksAgo])
+    expect(result.revoked).toHaveLength(0)
+    expect(calibrateBadges(result.data).added).toHaveLength(0)
+  })
+
+  it('跨年周仍按周一到周日统计', () => {
+    withToday(2026, 1, 5, () => {
+      const rule = makeRule({ id: 'rule_week_total', repeat: 'weekly', threshold: 3 })
+      const data = makeData({
+        rules: [rule],
+        checkins: [
+          makeCheckin('c1', '2025-12-29'),
+          makeCheckin('c2', '2025-12-30'),
+          makeCheckin('c3', '2025-12-31')
+        ]
+      })
+
+      const result = calibrateBadges(data)
+      expect(result.added).toHaveLength(1)
+      expect(result.added[0]).toMatchObject({
+        period: '2025-12-29',
+        date: '2026-01-04'
+      })
+    })
+  })
+
+  it('跨年月份仍按自然月统计，并在月末记日期', () => {
+    withToday(2026, 1, 5, () => {
+      const rule = makeRule({ id: 'rule_month_total', repeat: 'monthly', threshold: 2 })
+      const data = makeData({
+        rules: [rule],
+        checkins: [makeCheckin('c1', '2025-12-30'), makeCheckin('c2', '2025-12-31')]
+      })
+
+      const result = calibrateBadges(data)
+      expect(result.added).toHaveLength(1)
+      expect(result.added[0]).toMatchObject({
+        period: '2025-12',
+        date: '2025-12-31'
+      })
+    })
+  })
+
+  it('闰年 2 月按 29 日收尾', () => {
+    withToday(2028, 3, 1, () => {
+      const rule = makeRule({ id: 'rule_month_total', repeat: 'monthly', threshold: 1 })
+      const data = makeData({
+        rules: [rule],
+        checkins: [makeCheckin('c1', '2028-02-29')]
+      })
+
+      const result = calibrateBadges(data)
+      expect(result.added).toHaveLength(1)
+      expect(result.added[0]).toMatchObject({
+        period: '2028-02',
+        date: '2028-02-29'
+      })
+    })
+  })
+
+  it('历史跨度超过 120 个周期时仍会检查当前周期', () => {
+    withToday(2026, 12, 14, () => {
+      const rule = makeRule({ id: 'rule_month_total', repeat: 'monthly', threshold: 1 })
+      const data = makeData({
+        rules: [rule],
+        checkins: [
+          makeCheckin('old', '2006-01-01'),
+          makeCheckin('now', '2026-12-10')
+        ]
+      })
+
+      const result = calibrateBadges(data)
+      expect(result.added).toHaveLength(1)
+      expect(result.added[0].period).toBe('2026-12')
+    })
+  })
+
+  it('未来周期的打卡不会提前发勋章', () => {
+    const currentWeek = startOfWeek(todayKey())
+    const nextWeek = addDays(currentWeek, 7)
+    const rule = makeRule({ id: 'rule_week_total', repeat: 'weekly', threshold: 3 })
+    const data = makeData({
+      rules: [rule],
+      checkins: [
+        makeCheckin('c1', nextWeek),
+        makeCheckin('c2', addDays(nextWeek, 1)),
+        makeCheckin('c3', addDays(nextWeek, 2))
+      ]
+    })
+
+    expect(calibrateBadges(data).added).toHaveLength(0)
+  })
+
+  it('补签只修连续天数，不计入累计打卡', () => {
+    const repair = { ...makeCheckin('repair', todayKey()), repair: true }
+    const totalRule = makeRule({ id: 'rule_total', type: 'total', threshold: 1 })
+    const streakRule = makeRule({ id: 'rule_streak', type: 'streak', threshold: 1 })
+    const data = makeData({ rules: [totalRule, streakRule], checkins: [repair] })
+
+    const result = calibrateBadges(data)
+    expect(result.added.map((award) => award.ruleId)).toEqual(['rule_streak'])
+  })
+
+  it('自动发放的零花钱不计入记账类勋章', () => {
+    const entry = { ...makeLedger('l1', todayKey()), allowanceId: 'allowance_1' }
+    const countRule = makeRule({ id: 'rule_ledger', type: 'ledgerCount', threshold: 1 })
+    const streakRule = makeRule({ id: 'rule_ledger_streak', type: 'ledgerStreak', threshold: 1 })
+    const data = makeData({ rules: [countRule, streakRule], ledger: [entry] })
+
+    expect(calibrateBadges(data).added).toHaveLength(0)
+  })
+
+  it('只有记账记录时也能补发月周期勋章', () => {
+    const previous = previousMonthKey(todayKey())
+    const rule = makeRule({
+      id: 'rule_month_ledger',
+      type: 'ledgerCount',
+      repeat: 'monthly',
+      threshold: 1
+    })
+    const data = makeData({
+      rules: [rule],
+      ledger: [makeLedger('l1', `${previous}-15`)]
+    })
+
+    const result = calibrateBadges(data)
+    expect(result.added).toHaveLength(1)
+    expect(result.added[0]).toMatchObject({
+      period: previous,
+      date: endOfMonth(previous)
+    })
+  })
+
+  it('历史连续记账按首次达标那天记日期', () => {
+    const end = addDays(todayKey(), -10)
+    const rule = makeRule({ id: 'rule_ledger_streak', type: 'ledgerStreak', threshold: 3 })
+    const data = makeData({
+      rules: [rule],
+      ledger: [
+        makeLedger('l1', addDays(end, -2)),
+        makeLedger('l2', addDays(end, -1)),
+        makeLedger('l3', end)
+      ]
+    })
+
+    const result = calibrateBadges(data)
+    expect(result.added).toHaveLength(1)
+    expect(result.added[0].date).toBe(end)
+  })
+
+  it('历史连续作品周按首次达标那一周记日期', () => {
+    const currentWeek = startOfWeek(todayKey())
+    const weeks = [-4, -3, -2].map((offset) => addDays(currentWeek, offset * 7))
+    const rule = makeRule({ id: 'rule_work_weeks', type: 'workWeeks', threshold: 3 })
+    const data = makeData({
+      rules: [rule],
+      checkins: weeks.map((week, index) =>
+        makeCheckin(`w${index}`, week, 'act_work')
+      )
+    })
+
+    const result = calibrateBadges(data)
+    expect(result.added).toHaveLength(1)
+    expect(result.added[0].date).toBe(weeks[2])
+  })
+
+  it('多个孩子之间不会串发勋章', () => {
+    const other = 'child_other'
+    const rule = makeRule({ id: 'rule_total', type: 'total', threshold: 2 })
+    const data = makeData({
+      children: [
+        { id: CHILD, name: '小星', avatar: '🦊', color: '#ff9f43', createdAt: '2026-01-01' },
+        { id: other, name: '小月', avatar: '🌙', color: '#888888', createdAt: '2026-01-01' }
+      ],
+      rules: [rule],
+      checkins: [
+        { ...makeCheckin('c1', todayKey()), childId: other },
+        { ...makeCheckin('c2', todayKey()), childId: other }
+      ]
+    })
+
+    const result = calibrateBadges(data)
+    expect(result.added).toHaveLength(1)
+    expect(result.added[0].childId).toBe(other)
+  })
+
+  it('停用规则不补发新勋章，也不收回历史勋章', () => {
+    const rule = makeRule({ id: 'rule_off', type: 'total', threshold: 1, enabled: false })
+    const existing = makeAward('old', rule.id, todayKey())
+    const data = makeData({
+      rules: [rule],
+      checkins: [makeCheckin('c1', todayKey())],
+      awards: [existing]
+    })
+
+    const result = calibrateBadges(data)
+    expect(result.added).toHaveLength(0)
+    expect(result.revoked).toHaveLength(0)
+    expect(result.data.awards).toHaveLength(1)
+  })
+
+  it('等级勋章只补到实际达到的等级，不跳级', () => {
+    const rule = makeRule({
+      id: 'rule_level',
+      type: 'activity',
+      activityId: 'act_read',
+      threshold: 5,
+      levels: [1, 3, 5]
+    })
+    const data = makeData({
+      rules: [rule],
+      checkins: [0, 1, 2, 3].map((offset) =>
+        makeCheckin(`c${offset}`, todayKey())
+      )
+    })
+
+    const result = calibrateBadges(data)
+    expect(result.added.map((award) => award.level)).toEqual([1, 2])
+    expect(result.added.map((award) => award.medals)).toEqual([1, 2])
+  })
+
+  it('空数据不报错，也没有补发或收回', () => {
+    const result = calibrateBadges(makeData({ rules: [], checkins: [], awards: [] }))
+    expect(result.added).toHaveLength(0)
+    expect(result.revoked).toHaveLength(0)
   })
 })
