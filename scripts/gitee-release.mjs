@@ -320,6 +320,21 @@ function zipAdb(adbDir) {
 }
 
 function mobileVersion() {
+  // Android 版本号现在由 package.json 自动计算（major*10000 + minor*100 + patch），
+  // 这里必须用同一套规则，否则会把动态 versionCode 误读成 1。
+  try {
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+    const versionName = String(pkg.version ?? '')
+    const parts = versionName.split('.').map(Number)
+    if (parts.length === 3 && parts.every((part) => Number.isInteger(part) && part >= 0)) {
+      return {
+        versionName,
+        versionCode: parts[0] * 10000 + parts[1] * 100 + parts[2]
+      }
+    }
+  } catch {
+    // 回落到旧版手写字段，兼容历史分支
+  }
   try {
     const gradle = readFileSync(join(ROOT, 'android', 'app', 'build.gradle'), 'utf8')
     return {
