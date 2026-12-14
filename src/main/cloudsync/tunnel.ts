@@ -19,6 +19,8 @@ type NodeWebSocketConstructor = new (
   onerror: ((event?: { message?: string; error?: unknown }) => void) | null
   send: (data: string | Buffer) => void
   close: () => void
+  /** ws 特有：立即销毁底层 TCP，不走关闭握手，用于强制踢掉半开连接 */
+  terminate?: () => void
 }
 
 function resolveWebSocketConstructor(): NodeWebSocketConstructor | null {
@@ -57,6 +59,13 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+/** 服务端每 20s 发一次 ping；连续 45s 收不到任何报文就认为链路已死（中间设备静默断链时 TCP 仍是 ESTABLISHED） */
+const INBOUND_TIMEOUT_MS = 45_000
+/** 看门狗自身检查间隔 */
+const WATCHDOG_INTERVAL_MS = 15_000
+/** 握手超时：连接一直停在 CONNECTING 时也必须能重试，否则 connecting 标志会把后续重连全挡掉 */
+const OPEN_TIMEOUT_MS = 20_000
+
 export class CloudTunnel {
   private readonly options: TunnelOptions
   private socket: any = null
@@ -65,6 +74,10 @@ export class CloudTunnel {
   private reconnectTimer: NodeJS.Timeout | null = null
   private readonly uploads = new Map<number, UploadTransfer>()
   private connecting = false
+  /** 最近一次收到服务端任何报文（含 ping）的时间，用于判断链路是否还活着 */
+  private lastInboundAt = 0
+  private watchdog: NodeJS.Timeout | null = null
+  private openTimer: NodeJS.Timeout | null = null
 
   constructor(options: TunnelOptions) {
     this.options = options
@@ -85,6 +98,7 @@ export class CloudTunnel {
     this.stopped = true
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
     this.reconnectTimer = null
+    this.clearTimers()
     try {
       this.socket?.close()
     } catch {
@@ -92,6 +106,55 @@ export class CloudTunnel {
     }
     this.socket = null
     this.options.onStatus('disconnected')
+  }
+
+  /** 清掉看门狗与握手定时器，所有关闭路径都要走到 */
+  private clearTimers(): void {
+    if (this.watchdog) clearInterval(this.watchdog)
+    if (this.openTimer) clearTimeout(this.openTimer)
+    this.watchdog = null
+    this.openTimer = null
+  }
+
+  /**
+   * 强制丢弃当前连接并交给 onclose 走重连。
+   * close() 在链路已死时会卡在关闭握手（根本发不出去），所以优先 terminate 直接销毁 TCP。
+   */
+  private forceClose(reason: string): void {
+    logger.warn('云端中继强制断开', { reason, socket: this.socket ? 'present' : 'none' })
+    this.clearTimers()
+    // 握手阶段的 socket 不会走正常关闭流程，这里必须自己把 connecting 复位，否则后续 connect 全被挡掉
+    this.connecting = false
+    const socket = this.socket
+    this.socket = null
+    try {
+      if (socket) {
+        if (typeof socket.terminate === 'function') socket.terminate()
+        else socket.close()
+      }
+    } catch (error) {
+      logger.warn('强制断开云端中继失败', error)
+    }
+    // 兜底：terminate 后正常会触发 onclose，但半开链路上回调未必及时，
+    // 这里先把重连排上；onclose 再次调度只是把定时器重置，不会产生多条连接。
+    this.scheduleReconnect()
+  }
+
+  /**
+   * 看门狗：服务端每 20s ping 一次，只要 45s 内一条报文都没收到，
+   * 就说明这条连接已经不中用了（中间设备静默丢包时 TCP 仍显示 ESTABLISHED，
+   * onclose/onerror 永远不会触发，进程会一直以为在线，手机端则一直「电脑未连接」）。
+   */
+  private startWatchdog(): void {
+    if (this.watchdog) clearInterval(this.watchdog)
+    this.watchdog = setInterval(() => {
+      if (this.stopped || !this.socket || this.socket.readyState !== 1) return
+      const silentMs = Date.now() - this.lastInboundAt
+      if (silentMs <= INBOUND_TIMEOUT_MS) return
+      logger.warn('云端中继心跳超时', { silentMs, timeoutMs: INBOUND_TIMEOUT_MS })
+      this.forceClose('heartbeat timeout')
+    }, WATCHDOG_INTERVAL_MS)
+    this.watchdog.unref?.()
   }
 
   private connect(): void {
@@ -109,17 +172,33 @@ export class CloudTunnel {
         headers: { Authorization: `Bearer ${this.options.token}` }
       })
       this.socket = socket
+      this.lastInboundAt = Date.now()
+      this.openTimer = setTimeout(() => {
+        this.openTimer = null
+        if (!this.socket || this.socket.readyState === 1) return
+        logger.warn('云端中继握手超时', { timeoutMs: OPEN_TIMEOUT_MS })
+        this.options.onStatus('error', '连接云端中继超时')
+        this.forceClose('open timeout')
+      }, OPEN_TIMEOUT_MS)
+      this.openTimer.unref?.()
       socket.onopen = () => {
         this.connecting = false
         this.backoff = 1000
+        this.lastInboundAt = Date.now()
+        if (this.openTimer) clearTimeout(this.openTimer)
+        this.openTimer = null
         logger.info('云端中继连接成功')
         this.options.onStatus('connected')
+        this.startWatchdog()
       }
       socket.onmessage = (event: { data: unknown }) => {
+        // 任何从服务端下来的报文（ping / response / 二进制帧）都算链路存活
+        this.lastInboundAt = Date.now()
         void this.handleMessage(event.data)
       }
       socket.onclose = (event?: { code?: number; reason?: string }) => {
         this.connecting = false
+        this.clearTimers()
         this.socket = null
         if (this.stopped) {
           logger.info('云端隧道已主动停止')
