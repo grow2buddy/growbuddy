@@ -5,7 +5,8 @@ import type {
   TvBoardFamily,
   TvBoardHighlight,
   TvBoardModule,
-  TvBoardPayload
+  TvBoardPayload,
+  TvEpicCard
 } from '../../shared/tv'
 import { buildFrameChildren, buildFrameTimers, buildTrend, dateKeyOf, streakOf } from '../tvcast/board'
 import { pendingTellRecords } from './epic'
@@ -326,12 +327,20 @@ function buildModules(
 export function buildBoardPayload(
   data: AppData | null,
   now = new Date(),
-  channel: ChildChannel = 'tv'
+  channel: ChildChannel = 'tv',
+  epicSummary?: Record<string, TvEpicCard[]>
 ): TvBoardPayload {
   const dateLabel = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`
   const today = dateKeyOf(now)
   const visible = data ? childrenForChannel(data.children, channel) : []
-  const children = buildFrameChildren(data, 3, undefined, channel)
+  // 史诗进度由渲染层算好推给主进程（不落库），这里取缓存给每个孩子带上，
+  // 电视端孩子卡片要显示「学到第几关」，不能只显示打卡
+  const children = buildFrameChildren(
+    data,
+    3,
+    epicSummary ? (childId) => epicSummary[childId] : undefined,
+    channel
+  )
   // 电视上的「今日一句」：与学习页/首页同一套句库，按 tv 面取当天那句，全家共用一个 key
   const quote = surfaceQuote('family', today, 'tv')
   return {

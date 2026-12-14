@@ -12,10 +12,11 @@ v2 把它们收敛成一份**服务清单**：电脑说清「我是哪台电脑�
 
 | 端口 | 协议 | 状态 | 用途 |
 | --- | --- | --- | --- |
-| 18771 | UDP | **v2 主通道** | 电脑每 5 秒广播服务清单；同时回应设备的 `gb:query` 主动查询 |
+| 18771 | UDP | **唯一发现通道** | 电脑每 5 秒广播服务清单；同时回应设备的 `gb:query` 主动查询 |
 | 18760–18769 | TCP | 现有 | 投屏与 `/tv-link/*` HTTP 服务（端口取第一个可用值） |
-| 18770 | UDP | v1 兼容 | 旧格式「带明文令牌」的电视广播，1.16.9 起仍发，后续版本移除 |
 | 8788 | UDP | 现有 | 书桌终端 / 作业钟的 `gb:hello` 发现（固件不在本仓库，暂不改） |
+
+旧格式的 18770 广播（包里直接带长期令牌）已在 **1.16.10 移除**，代码里不再有这条通道。
 
 18771 上只有一个 socket，由 `src/main/discovery/beacon.ts` 独占。手机端的老问法 `GROWBUDDY_PROBE` 由 `lanlink` 注册处理函数、复用同一个 socket——两个 socket 抢同一端口时，谁先收到包取决于系统，等于随机丢掉一半发现请求，所以必须是同一个。
 
@@ -107,11 +108,13 @@ if (payload.service == "growbuddy" && payload.proto >= 2) {
 
 需要更强隔离的家庭，可以在路由器上关闭「AP 隔离」之外再做 MAC 白名单；协议层不做设备白名单，因为家长无法维护 MAC 列表。
 
-## 兼容期
+## 兼容期与移除记录
 
-- **v1（18770，带明文令牌）在 1.16.9 继续广播**，否则已装 1.16.8 的电视会失去自动发现。计划在下一个大版本（1.17.x）移除，届时同步删除 `src/main/tvlink/beacon.ts` 与 `Discovery.java` 的 legacy 分支。
-- **手机端 `GROWBUDDY_PROBE`** 保持原样，只是改由 18771 的同一个 socket 应答，手机 App 无需升级。
+- **v1（18770，带明文令牌）已删除**（1.16.10）：`src/main/tvlink/beacon.ts` 与电视端 `Discovery.java` 的 legacy 分支一并移除。影响面很明确——只认旧广播的电视端（≤1.16.8）在电脑端升级后不会再自动连上，需要在「家庭电视大屏」里重新推送一次电视端 APK；电脑端被旧电视手动填过 IP 的也不受影响，只是不再自动发现。
+- **手机端 `GROWBUDDY_PROBE`** 保持原样，由 18771 的同一个 socket 应答，手机 App 无需升级。
 - **书桌终端 `gb:hello`（8788）** 暂不改动：固件不在本仓库，改协议要重新烧录，先保持并行，后续统一到 v2。
+
+保留旧通道只会让「明文令牌」这个安全问题一直挂着，而且设备每次连接会因为两条广播抢答而随机走不同分支——这也是下定决心一次删干净的原因。
 
 ## 排错
 
@@ -131,7 +134,7 @@ if (payload.service == "growbuddy" && payload.proto >= 2) {
 | `src/main/discovery/beacon.ts` | 18771 唯一 socket：周期广播、`gb:query` 应答、老问法挂载点 |
 | `src/main/tvlink/index.ts` | `/tv-link/pair` 票据换令牌 |
 | `src/main/lanlink/discovery.ts` | 手机端 `GROWBUDDY_PROBE` 的处理函数注册 |
-| `android/tvapp/.../Discovery.java` | 电视端双端口监听与主动查询 |
+| `android/tvapp/.../Discovery.java` | 电视端 18771 监听与主动查询 |
 | `android/tvapp/.../MainActivity.java` | `serverId` 记忆、配对与连接取舍 |
 
 ## 测试

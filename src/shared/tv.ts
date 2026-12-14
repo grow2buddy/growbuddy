@@ -48,6 +48,21 @@ export interface TvBoardChild {
   workCount?: number
   /** 近 7 天打卡趋势，今天在最后一位 */
   trend?: TvTrendDay[]
+  /**
+   * 今日学习概况：孩子卡片上「学习情况」那一行（作业进度 + 最近一条 AI 点评）。
+   * 实际数据由 tvcast/frame.ts 的 TvFrameChild 构造后带出来，这里保留同名字段，
+   * 电视端读 JSON 时才能拿到。
+   */
+  study?: {
+    total: number
+    done: number
+    subject: string
+    title: string
+    status: 'assigned' | 'done' | 'reviewed'
+    comment?: string
+  }
+  /** 已开营的史诗进度（最多 2 个），孩子卡片上显示「第几关 · 几有待确认」 */
+  epic?: TvEpicCard[]
   items: TvBoardItem[]
   awards: TvBoardAward[]
   goals: TvBoardGoal[]

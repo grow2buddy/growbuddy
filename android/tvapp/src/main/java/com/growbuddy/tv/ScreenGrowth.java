@@ -122,7 +122,7 @@ final class ScreenGrowth {
         card.addView(valueRow, valueParams);
         boolean empty = "--".equals(value);
         TextView valueView = Ui.strong(ctx, value, Ui.vm(empty ? 2.2f : 2.8f),
-                empty ? 0xFF9B8775 : 0xFF4A2C1B);
+                empty ? 0xFF7A6552 : 0xFF4A2C1B);
         valueView.setSingleLine(true);
         valueRow.addView(valueView);
         if (!unit.isEmpty() && !empty) {
@@ -173,7 +173,7 @@ final class ScreenGrowth {
         JSONObject stats = data.optJSONObject("stats");
         String hint = metricHint(stats, "height");
         TextView sub = Ui.text(ctx, "还没有测量记录".equals(hint) ? "还没有测量记录" : hint,
-                Ui.vm(1.05f), 0xFFA18974, false);
+                Ui.vm(1.05f), 0xFF7A6552, false);
         sub.setSingleLine(true);
         copy.addView(sub);
         headRow.addView(copy, new LinearLayout.LayoutParams(
@@ -199,15 +199,9 @@ final class ScreenGrowth {
             // 没数据时不要留一大片空白：铺一块浅底占位框，把这块面积的用途说清楚
             LinearLayout placeholder = Ui.col(ctx);
             placeholder.setGravity(Gravity.CENTER);
-            placeholder.setBackground(Ui.box(0xFFFDF7EE, Ui.vm(1.6f), 0xFFEFE0CE, 1f, ctx));
-            TextView icon = Ui.text(ctx, "📈", Ui.vm(3.4f), 0xFFDAC8B0, false);
-            icon.setGravity(Gravity.CENTER);
-            placeholder.addView(icon);
-            TextView empty = Ui.text(ctx, "在电脑端「成长」里记两次测量，这里就会画出曲线",
-                    Ui.vm(1.15f), 0xFFA18974, false);
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(0, Ui.dp(ctx, Ui.vm(0.6f)), 0, 0);
-            placeholder.addView(empty);
+            placeholder.setBackground(Ui.box(0xFFFDF7EE, Ui.vm(1.6f), Ui.INK_LINE, 2f, ctx));
+            placeholder.addView(Ui.emptyHero(ctx, "📈", "还没有成长曲线",
+                    "在电脑端「成长」里记两次测量，这里就会画出曲线。", Ui.GREEN));
             chartBox.addView(placeholder, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
@@ -346,14 +340,8 @@ final class ScreenGrowth {
         if (total == 0) {
             LinearLayout empty = Ui.col(ctx);
             empty.setGravity(Gravity.CENTER);
-            TextView emoji = Ui.text(ctx, "🏅", Ui.vm(5f), 0xFFD8C6AE, false);
-            emoji.setGravity(Gravity.CENTER);
-            empty.addView(emoji);
-            TextView text = Ui.text(ctx, "完成打卡和史诗关卡，勋章会挂到这里。",
-                    Ui.vm(1.15f), 0xFFA18974, false);
-            text.setGravity(Gravity.CENTER);
-            text.setPadding(0, Ui.dp(ctx, Ui.vm(0.7f)), 0, 0);
-            empty.addView(text);
+            empty.addView(Ui.emptyHero(ctx, "🏅", "还没有勋章",
+                    "完成打卡和史诗关卡，勋章会挂到这里。", Ui.GOLD));
             card.addView(empty, bodyParams);
             return card;
         }
@@ -468,9 +456,20 @@ final class ScreenGrowth {
         card.addView(grid, gridParams);
 
         if (profile == null) {
+            // 没有画像时整张卡是空的，一行字顶在上沿会留出一大块死白；改成居中一小簇
+            LinearLayout emptyBox = Ui.col(ctx);
+            emptyBox.setGravity(Gravity.CENTER_HORIZONTAL);
+            TextView sprout = Ui.text(ctx, "🌱", Ui.vm(2.4f), 0xFF9A8368, false);
+            sprout.setGravity(Gravity.CENTER);
+            emptyBox.addView(sprout);
             TextView empty = Ui.text(ctx, "记录几天打卡后，这里会呈现孩子的节奏与偏好。",
-                    Ui.vm(1.15f), 0xFFA18974, false);
-            grid.addView(empty);
+                    Ui.vm(1.2f), 0xFF7A6552, false);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(0, Ui.dp(ctx, Ui.vm(0.7f)), 0, 0);
+            emptyBox.addView(empty);
+            grid.setGravity(Gravity.CENTER);
+            grid.addView(emptyBox, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             return card;
         }
 
@@ -482,7 +481,7 @@ final class ScreenGrowth {
         LinearLayout weakCol = profileCol(ctx, grid, 1.1f, "🎯 薄弱项", true);
         if (weaknesses == null || weaknesses.length() == 0) {
             weakCol.addView(Ui.text(ctx, "暂未发现明显短板，继续保持。",
-                    Ui.vm(1.05f), 0xFFA18974, false));
+                    Ui.vm(1.05f), 0xFF7A6552, false));
         } else {
             for (int i = 0; i < weaknesses.length() && i < 2; i++) {
                 JSONObject item = weaknesses.optJSONObject(i);
@@ -496,7 +495,7 @@ final class ScreenGrowth {
                 label.setSingleLine(true);
                 label.setEllipsize(TextUtils.TruncateAt.END);
                 line.addView(label);
-                TextView detail = Ui.text(ctx, item.optString("detail"), Ui.vm(1f), 0xFFA18974, false);
+                TextView detail = Ui.text(ctx, item.optString("detail"), Ui.vm(1f), 0xFF7A6552, false);
                 detail.setSingleLine(true);
                 detail.setEllipsize(TextUtils.TruncateAt.END);
                 line.addView(detail);
@@ -507,7 +506,7 @@ final class ScreenGrowth {
         LinearLayout tagCol = profileCol(ctx, grid, 1f, "⭐ 兴趣偏好", false);
         if (interests == null || interests.length() == 0) {
             tagCol.addView(Ui.text(ctx, "记录打卡与作品后呈现兴趣方向。",
-                    Ui.vm(1.05f), 0xFFA18974, false));
+                    Ui.vm(1.05f), 0xFF7A6552, false));
         } else {
             // 兴趣方向按每行两项的纯文本排，不逐个做成胶囊：列宽只有 1/3 屏，胶囊会一路挤到换行
             for (int line = 0; line < 3; line++) {
@@ -533,7 +532,7 @@ final class ScreenGrowth {
         LinearLayout trendCol = profileCol(ctx, grid, 0.95f, "📈 近期变化", false);
         String overall = recent == null ? "flat" : recent.optString("overall", "flat");
         TextView icon = Ui.text(ctx, "up".equals(overall) ? "↑" : ("down".equals(overall) ? "↓" : "→"),
-                Ui.vm(2.4f), "up".equals(overall) ? Ui.GREEN : ("down".equals(overall) ? Ui.CORAL : 0xFFA18974),
+                Ui.vm(2.4f), "up".equals(overall) ? Ui.GREEN : ("down".equals(overall) ? Ui.CORAL : 0xFF7A6552),
                 false);
         trendCol.addView(icon);
         TextView summary = Ui.text(ctx, recent == null ? "" : recent.optString("summary"),
@@ -579,14 +578,7 @@ final class ScreenGrowth {
         if (total == 0) {
             LinearLayout empty = Ui.col(ctx);
             empty.setGravity(Gravity.CENTER);
-            TextView emoji = Ui.text(ctx, "🌱", Ui.vm(3.4f), 0xFFD8C6AE, false);
-            emoji.setGravity(Gravity.CENTER);
-            empty.addView(emoji);
-            TextView text = Ui.text(ctx, "还没有成长瞬间，去电脑上记一条吧。",
-                    Ui.vm(1.1f), 0xFFA18974, false);
-            text.setGravity(Gravity.CENTER);
-            text.setPadding(0, Ui.dp(ctx, Ui.vm(0.5f)), 0, 0);
-            empty.addView(text);
+            empty.addView(Ui.emptyHero(ctx, "🌱", "还没有成长瞬间", "去电脑上记一条，这里就会长出来。", Ui.GREEN, 0.62f));
             card.addView(empty, bodyParams);
             return card;
         }
@@ -624,7 +616,7 @@ final class ScreenGrowth {
             body.addView(title);
             String note = moment.optString("note");
             if (!note.isEmpty()) {
-                TextView noteView = Ui.text(ctx, note, Ui.vm(1f), 0xFFA18974, false);
+                TextView noteView = Ui.text(ctx, note, Ui.vm(1f), 0xFF7A6552, false);
                 noteView.setSingleLine(true);
                 noteView.setEllipsize(TextUtils.TruncateAt.END);
                 body.addView(noteView);
@@ -665,7 +657,7 @@ final class ScreenGrowth {
         LinearLayout copy = Ui.col(ctx);
         copy.addView(Ui.strong(ctx, title, Ui.vm(1.55f), Ui.INK));
         if (sub != null && !sub.isEmpty()) {
-            TextView subView = Ui.text(ctx, sub, Ui.vm(1.05f), 0xFFA18974, false);
+            TextView subView = Ui.text(ctx, sub, Ui.vm(1.05f), 0xFF7A6552, false);
             subView.setSingleLine(true);
             subView.setEllipsize(TextUtils.TruncateAt.END);
             copy.addView(subView);
@@ -673,7 +665,7 @@ final class ScreenGrowth {
         head.addView(copy, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (right != null && !right.isEmpty()) {
-            head.addView(Ui.text(ctx, right, Ui.vm(1.05f), 0xFFA18974, false));
+            head.addView(Ui.text(ctx, right, Ui.vm(1.05f), 0xFF7A6552, false));
         }
         return head;
     }

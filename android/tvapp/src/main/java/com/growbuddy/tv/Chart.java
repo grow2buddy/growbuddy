@@ -95,6 +95,74 @@ final class Chart {
         }
     }
 
+    /**
+     * 孩子卡片左栏的「近 7 天」微型柱：没有数字、没有周几，只留 7 根胶囊，
+     * 今天那根用实色，其余半透明；空的那天保留浅槽，一眼能看出哪天断过。
+     * 左栏宽度只有 13vmin 左右，BarTrend 的数字和标签在这个尺寸下会糊在一起，所以单独画一版。
+     */
+    static final class Spark extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int[] values = new int[0];
+        private int todayIndex = -1;
+        private int accent = Ui.CORAL;
+
+        Spark(Context context) {
+            super(context);
+        }
+
+        void setData(int[] values, int todayIndex, int accent) {
+            this.values = values == null ? new int[0] : values;
+            this.todayIndex = todayIndex;
+            this.accent = accent;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            Context ctx = getContext();
+            int n = values.length;
+            if (n == 0) return;
+
+            float width = getWidth();
+            float barBottom = getHeight() - Ui.dp(ctx, 3.2f);
+            float gap = Ui.dp(ctx, Ui.vm(0.42f));
+            float slot = width / n;
+            float barWidth = Math.max(Ui.dp(ctx, 3f), slot - gap);
+            float radius = barWidth / 2f;
+
+            int max = 1;
+            for (int value : values) max = Math.max(max, value);
+
+            for (int i = 0; i < n; i++) {
+                float left = slot * i + gap / 2f;
+                float right = left + barWidth;
+                boolean today = i == todayIndex;
+
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Ui.alpha(accent, today ? 0.24f : 0.11f));
+                canvas.drawRoundRect(new RectF(left, 0, right, barBottom), radius, radius, paint);
+
+                if (values[i] > 0) {
+                    float ratio = values[i] / (float) max;
+                    float barHeight = Math.max(barWidth, (barBottom) * ratio);
+                    float top = barBottom - barHeight;
+                    paint.setColor(today ? accent : Ui.alpha(accent, 0.62f));
+                    canvas.drawRoundRect(new RectF(left, top, right, barBottom), radius, radius, paint);
+                }
+
+                if (today) {
+                    // 今天用一道描边把整根「框」出来，而不是在底下点个小圆点——那个点在电视上像颗脏东西
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(Ui.dp(ctx, 1.4f));
+                    paint.setColor(Ui.alpha(accent, 0.55f));
+                    canvas.drawRoundRect(new RectF(left, 0, right, barBottom), radius, radius, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }
+            }
+        }
+    }
+
     /** 环形进度：中间放百分比，外面一圈浅槽，用来替代大号纯文字百分比 */
     static final class Ring extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -204,8 +272,8 @@ final class Chart {
             float width = getWidth();
             float height = getHeight();
 
-            float numPx = Ui.sp(ctx, Ui.vm(1.05f));
-            float labelPx = Ui.sp(ctx, Ui.vm(0.95f));
+            float numPx = Ui.sp(ctx, Ui.typeScale(Ui.vm(1.05f)));
+            float labelPx = Ui.sp(ctx, Ui.typeScale(Ui.vm(0.95f)));
             float numBand = numPx + Ui.dp(ctx, 3);
             float labelBand = labelPx + Ui.dp(ctx, 3);
             float barTop = numBand;
@@ -225,7 +293,7 @@ final class Chart {
                 boolean today = i == todayIndex;
 
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(0xFFA18974);
+                paint.setColor(0xFF7A6552);
                 paint.setTextSize(numPx);
                 paint.setFakeBoldText(true);
                 canvas.drawText(String.valueOf(values[i]), centerX, numBand - Ui.dp(ctx, 1.2f), paint);
@@ -249,11 +317,13 @@ final class Chart {
                 canvas.drawPath(barPath, paint);
                 paint.setShader(null);
 
-                paint.setColor(0xFFB09A86);
+                paint.setColor(0xFF8A7361);
                 paint.setTextSize(labelPx);
                 paint.setFakeBoldText(false);
                 String label = i < labels.length ? labels[i] : "";
-                canvas.drawText(label, centerX, height - Ui.dp(ctx, 1f), paint);
+                // 基线按字体自身的 descent 让位，别用固定 dp：mdpi / 320dpi 上差一截就会把字底切掉
+                float labelBaseline = height - paint.getFontMetrics().descent - Ui.dp(ctx, 0.8f);
+                canvas.drawText(label, centerX, labelBaseline, paint);
             }
         }
     }

@@ -19,6 +19,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -75,6 +76,42 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
     private static final long HEARTBEAT_RETRY_MS = 10_000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+
+    /** 时钟走字用：页头那个 HH:mm 的 TextView 打上这个 tag，定时器按 tag 找回来改文字 */
+    static final String CLOCK_TAG = "gb.clock";
+    /** 10 秒一跳，切分钟最多晚十秒；比整分对齐简单，也不会漏掉系统时间被校对的场景 */
+    private static final long CLOCK_TICK_MS = 10_000L;
+
+    private final Runnable clockTask = new Runnable() {
+        @Override
+        public void run() {
+            refreshClocks(root);
+            handler.postDelayed(this, CLOCK_TICK_MS);
+        }
+    };
+
+    /** 24 小时制 HH:mm，电视上习惯不带上午/下午 */
+    static String clockText() {
+        return new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
+    }
+
+    /** 只找打了 clock tag 的 TextView，重绘页面后不用重新登记 */
+    private static void refreshClocks(View view) {
+        if (view == null) return;
+        if (view instanceof TextView) {
+            if (CLOCK_TAG.equals(view.getTag())) {
+                ((TextView) view).setText(clockText());
+            }
+            return;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                refreshClocks(group.getChildAt(i));
+            }
+        }
+    }
+
     private int retryCount;
     private int loadSeq;
     private String pollKey = "";
@@ -107,8 +144,7 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
     private FrameLayout overlay;
     /** 局域网自动发现：电脑广播「我在哪」，电视收到就自己连上 */
     private Discovery discovery;
-    private boolean connecting;
-    /** v2 配对进行中：票据只能换一次，避免同一轮广播触发多次配对 */
+    /** 配对进行中：票据只能换一次，避免同一轮广播触发多次配对 */
     private boolean pairing;
     private String serverId;
 
@@ -121,6 +157,7 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
 
         buildShell();
+        handler.post(clockTask);
         startDiscovery();
         handleIntent(getIntent());
     }
@@ -138,7 +175,43 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
     private void buildShell() {
         root = new FrameLayout(this);
         // 和投屏同一个 --bg → --bg-2：奶油白到浅杏
-        root.setBackground(Ui.gradientV(Ui.BG, Ui.BG_2, this));
+        root.setBackground(Ui.gradientV(0xFFFFFBF5, Ui.BG_2, this));
+
+        // 左上角一层极淡暖光：纯渐变是一整片平涂，加一道柔光后白卡才有"浮起来"的感觉
+        View glow = new View(this);
+        glow.setBackground(Ui.radialGlow(this, 0x59FFE1B6));
+        glow.setClickable(false);
+        glow.setFocusable(false);
+        root.addView(glow, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // 卡通皮肤：底部再压两团很淡的糖果色光斑（薄荷绿 + 樱花粉），
+        // 奶油底就有了一点儿童绘本的彩色空气感，又不会抢卡片的戏
+        View mint = new View(this);
+        mint.setBackground(Ui.radialGlow(this, 0x26A7F3D0, 0.06f, 1.02f, 620f));
+        mint.setClickable(false);
+        mint.setFocusable(false);
+        FrameLayout.LayoutParams mintParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        mintParams.gravity = Gravity.BOTTOM;
+        root.addView(mint, mintParams);
+
+        View blush = new View(this);
+        blush.setBackground(Ui.radialGlow(this, 0x22FFB3C7, 1.04f, 0.62f, 560f));
+        blush.setClickable(false);
+        blush.setFocusable(false);
+        FrameLayout.LayoutParams blushParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        blushParams.gravity = Gravity.END;
+        root.addView(blush, blushParams);
+
+        // 绘本天空：几朵手绘云飘在最底层。有卡片的页只在缝隙里露一角，
+        // 空频道（亲子点亮 / 作品展厅空态）上就成了整片天空
+        View clouds = Ui.cloudLayer(this);
+        clouds.setClickable(false);
+        clouds.setFocusable(false);
+        root.addView(clouds, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout outer = Ui.row(this);
         outer.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
@@ -151,10 +224,11 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         GradientDrawable railBg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[] {0xE0FFFFFF, 0x9CFFF9F0});
-        railBg.setCornerRadius(Ui.dp(this, Ui.vm(3.2f)));
-        railBg.setStroke(Math.max(1, Ui.dp(this, 1.2f)), 0xD1FFFFFF);
-        rail.setBackground(railBg);
+        railBg.setCornerRadius(Ui.dp(this, Ui.vm(3.6f)));
+        railBg.setStroke(Math.max(2, Ui.dp(this, 2f)), Ui.INK_LINE);
+        rail.setBackground(Ui.sketch(railBg, this, Ui.vm(3.6f)));
         rail.setElevation(Ui.dp(this, 5));
+        Ui.warmShadow(rail);
         rail.setPadding(Ui.dp(this, Ui.vm(1.4f)), Ui.dp(this, Ui.vm(1.9f)),
                 Ui.dp(this, Ui.vm(1.4f)), Ui.dp(this, Ui.vm(1.3f)));
         outer.addView(rail, new LinearLayout.LayoutParams(Ui.dp(this, Ui.vm(20.2f)),
@@ -174,6 +248,11 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         content.addView(body, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        // 顶部品牌位：图标 + GrowBuddy 字标 + 中文副标，五个频道都常驻，
+        // 换频道也不会消失——电视挂在客厅里，第一眼得看出这是谁家的应用。
+        rail.addView(brandBlock());
+        rail.addView(Ui.spacer(this, 0, Math.round(Ui.vm(1.2f))));
+
         // 顶部不留 spacer：第一项跟页面标题齐平，看起来才像一条侧栏
         for (int i = 0; i < CHANNELS.length; i++) {
             final int index = i;
@@ -184,7 +263,7 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
 
             TextView emoji = Ui.text(this, CHANNELS[i][1], Ui.vm(2.35f), Ui.INK, false);
             emoji.setGravity(Gravity.CENTER);
-            emoji.setBackground(Ui.box(0xB3FFF7ED, Ui.vm(1.4f), this));
+            emoji.setBackground(railIconBg(false));
             inner.addView(emoji, new LinearLayout.LayoutParams(
                     Ui.dp(this, Ui.vm(4.3f)), Ui.dp(this, Ui.vm(4.3f))));
 
@@ -273,20 +352,33 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         statusView.setTextColor(connected ? 0xFF86EFAC : 0xFFFDBA74);
     }
 
+    /** 侧栏图标底盘：圆形贴纸（白底 + 棕描边，选中时换浅橙底 + 橙描边） */
+    private GradientDrawable railIconBg(boolean active) {
+        GradientDrawable bg = Ui.box(active ? 0xFFFFEDD5 : 0xFFFFFFFF, Ui.vm(1.6f),
+                active ? Ui.alpha(Ui.CORAL, 0.6f) : Ui.INK_LINE, 1.8f, this);
+        bg.setShape(GradientDrawable.OVAL);
+        return bg;
+    }
+
     private void styleRailItem(View view, int index, boolean focused) {
         // 当前频道永远带底色和左侧橙条，别的项只在拿到焦点时浅浅一层：
         // 这样焦点被别的控件拿走也不会看错频道
         boolean active = index == channelIndex;
         FrameLayout item = (FrameLayout) view;
         if (active) {
+            // 选中的频道带左橙条；它同时拿到焦点时再补一圈描边，否则用户看不出焦点在哪
             GradientDrawable activeBg = new GradientDrawable(
                     GradientDrawable.Orientation.TL_BR, new int[] {0xFFFFFFFF, 0xFFFFF7ED});
-            activeBg.setCornerRadius(Ui.dp(this, Ui.vm(2.1f)));
+            activeBg.setCornerRadius(Ui.dp(this, Ui.vm(2.4f)));
+            if (focused) {
+                activeBg.setStroke(Ui.dp(this, 2f), Ui.alpha(Ui.CORAL, 0.7f));
+            }
             view.setBackground(activeBg);
             view.setElevation(Ui.dp(this, 3));
         } else if (focused) {
-            view.setBackground(Ui.box(0xD9FFFFFF, Ui.vm(2.1f), 0xFFF6C9A8, 1f, this));
-            view.setElevation(Ui.dp(this, 2));
+            // 遥控器焦点要一眼可见：实心白底 + 粗一点的橙描边 + 抬一层阴影
+            view.setBackground(Ui.box(0xFFFFFFFF, Ui.vm(2.4f), Ui.alpha(Ui.CORAL, 0.72f), 2.2f, this));
+            view.setElevation(Ui.dp(this, 3));
         } else {
             view.setBackground(null);
             view.setElevation(0f);
@@ -304,12 +396,10 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
                 TextView text = (TextView) child;
                 if (i == 0) {
                     // 图标底盘：选中时换成实心浅橙
-                    text.setBackground(Ui.box(active ? 0xFFFFEDD5 : 0xB3FFF7ED,
-                            Ui.vm(1.4f), this));
+                    text.setBackground(railIconBg(active));
                 } else {
                     text.setTextColor(active ? Ui.INK : (focused ? Ui.CORAL : 0xFF6F5A49));
-                    text.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
-                            active ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL));
+                    text.setTypeface(Ui.roundedTypeface(this));
                 }
             }
         }
@@ -335,7 +425,9 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
     private void openChannelByKey(String key) {
         for (int i = 0; i < CHANNELS.length; i++) {
             if (CHANNELS[i][0].equals(key)) {
-                switchChannel(i, true);
+                // 原来点完会停在旧页面的那张卡上（卡已销毁，焦点回落到底部第一个可聚焦项），
+                // 这里把焦点交给新频道的侧栏项，右侧再按一次就能进内容区
+                switchChannel(i, false);
                 return;
             }
         }
@@ -368,7 +460,9 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         titleBox.addView(title);
         if (!subtitle.isEmpty()) titleBox.addView(sub);
 
-        headerBox.addView(Ui.badge(this, emoji, Ui.CORAL_SOFT, Ui.CORAL, 40f, 20f));
+        headerBox.addView(Ui.channelBadge(this, CHANNELS[channelIndex][0], emoji,
+                40f, Ui.CORAL_SOFT, Ui.CORAL),
+                new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         titleParams.setMargins(Ui.dp(this, 12), 0, 0, 0);
@@ -384,7 +478,9 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
                 boolean active = i == childIndex;
                 LinearLayout chip = Ui.row(this);
                 chip.setPadding(Ui.dp(this, 9), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
-                chip.addView(Ui.text(this, child.optString("avatar", "🙂"), 12f, Ui.INK, false));
+                chip.addView(Ui.avatar(this, child.optString("avatar", "🙂"), 26f,
+                        Ui.colorFor(child.optString("color"))),
+                        new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
                 TextView nameView = Ui.text(this, child.optString("name"), 11.5f,
                         active ? Ui.CORAL : Ui.MUTED, true);
                 nameView.setPadding(Ui.dp(this, 5), 0, 0, 0);
@@ -452,6 +548,40 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         if (hour < 13) return "中午好";
         if (hour < 18) return "下午好";
         return "晚上好";
+    }
+
+    /**
+     * 左边栏顶部的品牌位：应用图标 + GrowBuddy 字标 + 中文副标。
+     * 图标直接用 launcher 的那张（白描边的房子+叶子），换图标不用改这里。
+     */
+    private View brandBlock() {
+        LinearLayout box = Ui.row(this);
+
+        int size = Ui.dp(this, Ui.vm(5.2f));
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.mipmap.ic_launcher);
+        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        mark.setContentDescription("GrowBuddy");
+        box.addView(mark, new LinearLayout.LayoutParams(size, size));
+
+        LinearLayout words = Ui.col(this);
+        LinearLayout.LayoutParams wordsParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        wordsParams.setMargins(Ui.dp(this, Ui.vm(0.85f)), 0, 0, 0);
+        box.addView(words, wordsParams);
+
+        // 字标压到 1.75vmin：侧栏只有 20vmin 宽，再大就会被省略号吃掉
+        TextView wordmark = Ui.text(this, "GrowBuddy", Ui.vm(1.75f), Ui.INK, true);
+        wordmark.setSingleLine(true);
+        wordmark.setEllipsize(TextUtils.TruncateAt.END);
+        words.addView(wordmark);
+
+        TextView tagline = Ui.text(this, "宝贝快长大", Ui.vm(1.05f), Ui.MUTED, false);
+        tagline.setSingleLine(true);
+        tagline.setPadding(0, Ui.dp(this, Ui.vm(0.35f)), 0, 0);
+        words.addView(tagline);
+
+        return box;
     }
 
     private String subtitleFor(JSONObject data) {
@@ -889,16 +1019,6 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         if (discovery != null) return;
         discovery = new Discovery(new Discovery.Listener() {
             @Override
-            public void onLegacy(final String[] urls, final String token, final String name) {
-                handler.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        adopt(urls, token, name);
-                    }
-                });
-            }
-
-            @Override
             public void onServer(final String serverId, final String name, final String[] urls,
                                  final String ticket, final String path) {
                 handler.post(new Runnable() {
@@ -984,57 +1104,6 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
 
     private String currentServer() {
         return server == null ? "" : normalizeBase(server);
-    }
-
-    /**
-     * v1 广播（旧电脑，包里直接带令牌）的处理：
-     * - 没连过电脑，或者已经断线了 → 直接用广播里的地址和令牌连上；
-     * - 正连着而且在线的电脑不抢，避免两台电脑同时开着时来回切。
-     * 电脑重启会换令牌，那时请求会失败、心跳判离线，下一轮广播就自动接上了。
-     */
-    private void adopt(String[] urls, String discoveredToken, String name) {
-        if (urls == null || urls.length == 0) return;
-        String current = currentServer();
-        String currentToken = token == null ? "" : token;
-        boolean sameEndpoint = false;
-        for (String url : urls) {
-            if (normalizeBase(url).equals(current)) sameEndpoint = true;
-        }
-        if (sameEndpoint && discoveredToken.equals(currentToken)) return;
-        if (!current.isEmpty() && linkOk) return;
-        connectTo(urls, discoveredToken, name);
-    }
-
-    /** 依次试广播里的地址，第一个能 ping 通的就留下；网络请求放后台线程，别卡住画面 */
-    private void connectTo(final String[] urls, final String discoveredToken, final String name) {
-        if (connecting) return;
-        connecting = true;
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                String chosen = "";
-                for (String url : urls) {
-                    String base = normalizeBase(url);
-                    if (base.isEmpty()) continue;
-                    try {
-                        Api.get(base, "/tv-link/ping", discoveredToken, null);
-                        chosen = base;
-                        break;
-                    } catch (Exception ignored) {
-                        // 这条地址电视访问不到（多网卡常见），换下一个
-                    }
-                }
-                if (chosen.isEmpty()) chosen = normalizeBase(urls[0]);
-                final String target = chosen;
-                handler.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        connecting = false;
-                        applyConnection(target, discoveredToken, name, null);
-                    }
-                });
-            }
-        }, "tv-connect").start();
     }
 
     private void applyConnection(String target, String discoveredToken, String name, String discoveredServerId) {
@@ -1138,12 +1207,24 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         detailView.setPadding(Ui.dp(this, 60), Ui.dp(this, 8), Ui.dp(this, 60), 0);
         center.addView(detailView);
 
-        TextView retry = Ui.text(this, "按「确定」重试", 12f, Ui.CORAL, true);
+        final TextView retry = Ui.text(this, "按「确定」重试", 12f, Ui.CORAL, true);
         retry.setGravity(Gravity.CENTER);
         retry.setBackground(Ui.box(Ui.CORAL_SOFT, 14f, this));
         retry.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18), Ui.dp(this, 8));
         retry.setFocusable(true);
         retry.setFocusableInTouchMode(true);
+        // 系统默认的聚焦绿框和这套暖色界面不搭，自己画白底 + 橙描边
+        retry.setDefaultFocusHighlightEnabled(false);
+        retry.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View view, boolean hasFocus) {
+                retry.setBackground(hasFocus
+                        ? Ui.box(0xFFFFFFFF, 14f, Ui.CORAL, 2f, MainActivity.this)
+                        : Ui.box(Ui.CORAL_SOFT, 14f, MainActivity.this));
+                retry.animate().scaleX(hasFocus ? 1.04f : 1f)
+                        .scaleY(hasFocus ? 1.04f : 1f).setDuration(120).start();
+            }
+        });
         retry.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {

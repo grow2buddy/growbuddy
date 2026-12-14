@@ -40,7 +40,6 @@ import {
   startTvCast
 } from './tvcast'
 import { ensureTvToken, initTvLink, shutdownTvLink } from './tvlink'
-import { startTvBeacon, stopTvBeacon } from './tvlink/beacon'
 import { buildBeaconBody, currentTicket, startLanBeacon, stopLanBeacon } from './discovery'
 import { initCloudSync, shutdownCloudSync } from './cloudsync'
 import { initTvSetup, shutdownTvSetup } from './tvsetup'
@@ -241,7 +240,6 @@ if (!gotLock) {
     shutdownTvSetup()
     shutdownCloudSync()
     shutdownTvLink()
-    stopTvBeacon()
     stopLanBeacon()
     shutdownTvCast()
     stopGo2rtc()
@@ -298,6 +296,7 @@ if (!gotLock) {
       })
       initTvLink({
         getData: () => latestData,
+        getEpicSummary: () => epicSummary,
         worksDir,
         recordingsDir,
         sendToRenderer: (channel, payload) => {
@@ -318,7 +317,8 @@ if (!gotLock) {
         (port) => {
           logger.info(`日志回传端口已就绪：0.0.0.0:${port}`)
           // 通用发现（v2，18771）：任何设备都能收到「电脑在哪、提供什么服务」，
-          // 电视端凭票据换令牌，其它设备直接按 services 里的路径接入
+          // 电视端凭票据换令牌，其它设备直接按 services 里的路径接入。
+          // v1（18770，带明文令牌）已于 1.16.10 移除，只留这一条通道。
           startLanBeacon(() => {
             const port = castServerPort()
             const urls = localAddresses().map((address) => `http://${address}:${port}`)
@@ -332,18 +332,6 @@ if (!gotLock) {
                 { id: 'cast', path: '/tv' }
               ]
             })
-          })
-          // 旧版电视（1.16.8 及以前）只认 18770 的 v1 广播，兼容期继续发，后续版本移除
-          startTvBeacon(() => {
-            const port = castServerPort()
-            const urls = localAddresses().map((address) => `http://${address}:${port}`)
-            if (urls.length === 0) return null
-            return {
-              name: hostname(),
-              urls,
-              token: ensureTvToken(),
-              appVersion: app.getVersion()
-            }
           })
         },
         (error) => logger.warn('日志回传端口启动失败', error)
