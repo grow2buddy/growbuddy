@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { hostname } from 'node:os'
 import { ipcMain } from 'electron'
 import type { AppData, TvEpicConfirmResult } from '../../shared/types'
-import type { TvEpicPendingPayload } from '../../shared/tv'
+import type { TvEpicCard, TvEpicPendingPayload } from '../../shared/tv'
 import { buildBoardPayload } from './board'
 import { buildEpicPendingPayload, pendingTellRecords } from './epic'
 import { buildGalleryPayload } from './gallery'
@@ -27,6 +27,8 @@ export interface TvHelloInfo {
 
 export interface TvLinkOptions {
   getData: () => AppData | null
+  /** 渲染层已算好的史诗摘要（投屏与电视共用，不落库） */
+  getEpicSummary?: () => Record<string, TvEpicCard[]> | undefined
   /** 返回 false 表示渲染层窗口不可用（应用在托盘但主窗口已销毁） */
   sendToRenderer: (channel: string, payload: unknown) => boolean
   worksDir: () => string
@@ -413,7 +415,7 @@ async function routeTvLink(
 
   const childId = url.searchParams.get('childId')
   if (pathname === '/tv-link/board') {
-    json(response, 200, buildBoardPayload(data))
+    json(response, 200, buildBoardPayload(data, new Date(), 'tv', options?.getEpicSummary?.()))
     return
   }
   const mediaUrl = mediaUrlFactory(token)

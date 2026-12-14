@@ -9,6 +9,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -52,7 +53,7 @@ final class ScreenEpic {
         layout.addView(stage(activity, items, total, host), new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         LinearLayout.LayoutParams guideParams = new LinearLayout.LayoutParams(
-                Ui.dp(activity, Ui.vm(28.2f)), ViewGroup.LayoutParams.MATCH_PARENT);
+                Ui.dp(activity, Ui.vm(34f)), ViewGroup.LayoutParams.MATCH_PARENT);
         guideParams.setMargins(Ui.dp(activity, Ui.vm(1.8f)), 0, 0, 0);
         layout.addView(guide(activity, requirePin), guideParams);
         return root;
@@ -78,7 +79,7 @@ final class ScreenEpic {
         stageHead.addView(copy, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView count = Ui.strong(activity, total + " 个等你点亮",
-                Ui.vm(1.15f), total > 0 ? Ui.CORAL : 0xFF9B8775);
+                Ui.vm(1.15f), total > 0 ? Ui.CORAL : 0xFF7A6552);
         count.setBackground(Ui.box(total > 0 ? 0xFFFFF1E2 : 0xFFFBF3E8, Ui.vm(1.2f),
                 0xFFF3D5B0, 1f, activity));
         count.setPadding(Ui.dp(activity, Ui.vm(1.2f)), Ui.dp(activity, Ui.vm(0.4f)),
@@ -125,7 +126,7 @@ final class ScreenEpic {
         if (total > shown) {
             TextView more = Ui.text(activity,
                     "还有 " + (total - shown) + " 个关卡，点亮这几个之后会自动补上",
-                    Ui.vm(1.05f), 0xFFA18974, false);
+                    Ui.vm(1.05f), 0xFF7A6552, false);
             more.setSingleLine(true);
             more.setEllipsize(TextUtils.TruncateAt.END);
             more.setPadding(0, Ui.dp(activity, Ui.vm(1f)), 0, 0);
@@ -137,20 +138,30 @@ final class ScreenEpic {
     private static LinearLayout emptyState(Activity activity) {
         LinearLayout box = Ui.col(activity);
         box.setGravity(Gravity.CENTER);
-        TextView emoji = Ui.text(activity, "🌙", Ui.vm(6.5f), 0xFFC9B9A4, false);
-        emoji.setGravity(Gravity.CENTER);
-        box.addView(emoji);
-        TextView title = Ui.strong(activity, "暂时没有等待点亮的关卡", Ui.vm(1.9f), 0xFF6B5747);
+
+        // 夜空横幅：一只纸船和一个月亮。等孩子点了「讲给家人听」，这里就会被关卡卡片填满
+        ImageView night = new ImageView(activity);
+        night.setImageResource(R.drawable.tv_night);
+        night.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        box.addView(night, new LinearLayout.LayoutParams(
+                Ui.dp(activity, Ui.vm(52f)), Ui.dp(activity, Ui.vm(21.5f))));
+
+        TextView title = Ui.strong(activity, "暂时没有等待点亮的关卡", Ui.vm(2.05f), 0xFF5D422E);
         title.setGravity(Gravity.CENTER);
-        title.setPadding(0, Ui.dp(activity, Ui.vm(0.9f)), 0, 0);
-        box.addView(title);
-        TextView text = Ui.text(activity,
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleParams.setMargins(0, Ui.dp(activity, Ui.vm(1.2f)), 0, 0);
+        box.addView(title, titleParams);
+
+        TextView hint = Ui.text(activity,
                 "孩子在电脑上点「讲给家人听」之后，这里会出现关卡，按下 OK 就能点亮。",
-                Ui.vm(1.2f), 0xFFA18974, false);
-        text.setGravity(Gravity.CENTER);
-        text.setPadding(Ui.dp(activity, Ui.vm(4f)), Ui.dp(activity, Ui.vm(0.7f)),
-                Ui.dp(activity, Ui.vm(4f)), 0);
-        box.addView(text);
+                Ui.vm(1.12f), 0xFF7A6552, false);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(Ui.dp(activity, Ui.vm(3f)), Ui.dp(activity, Ui.vm(0.7f)),
+                Ui.dp(activity, Ui.vm(3f)), 0);
+        box.addView(hint, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         TextView note = Ui.text(activity, "点亮记录会同步到电脑上的成长档案",
                 Ui.vm(1.05f), 0xFFB9A48C, false);
         note.setGravity(Gravity.CENTER);
@@ -190,7 +201,7 @@ final class ScreenEpic {
         String date = item.optString("date");
         TextView dateView = Ui.text(activity,
                 (date.isEmpty() ? "" : date + " · ") + "已讲完，等待家人确认",
-                Ui.vm(1.2f), 0xFFA18974, false);
+                Ui.vm(1.2f), 0xFF7A6552, false);
         dateView.setSingleLine(true);
         dateView.setEllipsize(TextUtils.TruncateAt.END);
         dateView.setPadding(0, Ui.dp(activity, Ui.vm(0.4f)), 0, 0);
@@ -239,10 +250,10 @@ final class ScreenEpic {
         card.addView(title);
 
         String[][] steps = {
-                {"1", "孩子在电脑上完成一关史诗，点「讲给家人听」"},
-                {"2", "电视上会跳出这一关，全家人一起听完"},
-                {"3", "家长按遥控器 OK，确认点亮"},
-                {"4", "勋章和称号会同步回电脑的成长档案"}
+                {"1", "电脑上完成一关史诗，点「讲给家人听」"},
+                {"2", "电视会跳出这一关，全家人一起听"},
+                {"3", "家长按遥控器 OK 确认点亮"},
+                {"4", "勋章和称号同步回电脑成长档案"}
         };
         for (int i = 0; i < steps.length; i++) {
             LinearLayout row = Ui.row(activity);
@@ -282,7 +293,7 @@ final class ScreenEpic {
         TextView note = Ui.text(activity,
                 requirePin ? "确认时会弹出 4 位密码键盘，避免孩子自己点亮。"
                         : "可以在电脑的「家庭电视大屏」设置里开启家长密码。",
-                Ui.vm(1.05f), 0xFFA18974, false);
+                Ui.vm(1.05f), 0xFF7A6552, false);
         note.setLineSpacing(Ui.dp(activity, Ui.vm(0.25f)), 1f);
         note.setPadding(0, Ui.dp(activity, Ui.vm(0.7f)), 0, 0);
         card.addView(note);

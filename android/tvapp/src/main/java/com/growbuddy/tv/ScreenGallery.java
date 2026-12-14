@@ -125,7 +125,7 @@ final class ScreenGallery {
                 if (works.length() > 0 || recordings.length() > 0) {
                     TextView hint = Ui.text(activity,
                             tab[0] == 0 ? "按「OK」看大图" : "按「OK」播放",
-                            Ui.vm(1.15f), 0xFFA18974, false);
+                            Ui.vm(1.15f), 0xFF7A6552, false);
                     LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     hintParams.setMargins(Ui.dp(activity, Ui.vm(1.4f)), 0, 0, 0);
@@ -495,18 +495,7 @@ final class ScreenGallery {
     private static View empty(Activity activity, String emoji, String title, String text) {
         LinearLayout box = Ui.col(activity);
         box.setGravity(Gravity.CENTER);
-        TextView glyph = Ui.text(activity, emoji, Ui.vm(8f), 0xFFC9B9A4, false);
-        glyph.setGravity(Gravity.CENTER);
-        box.addView(glyph);
-        TextView name = Ui.strong(activity, title, Ui.vm(2.2f), 0xFF6B5747);
-        name.setGravity(Gravity.CENTER);
-        name.setPadding(0, Ui.dp(activity, Ui.vm(1.2f)), 0, 0);
-        box.addView(name);
-        TextView note = Ui.text(activity, text, Ui.vm(1.3f), 0xFFA18974, false);
-        note.setGravity(Gravity.CENTER);
-        note.setPadding(Ui.dp(activity, Ui.vm(4f)), Ui.dp(activity, Ui.vm(0.8f)),
-                Ui.dp(activity, Ui.vm(4f)), 0);
-        box.addView(note);
+        box.addView(Ui.emptyHero(activity, emoji, title, text, Ui.VIOLET, 1.45f));
         return box;
     }
 

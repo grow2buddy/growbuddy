@@ -66,14 +66,14 @@ final class ScreenStudy {
         LinearLayout copy = Ui.col(ctx);
         copy.addView(Ui.strong(ctx, title, Ui.vm(1.26f), 0xFF5D422E));
         if (sub != null && !sub.isEmpty()) {
-            TextView subView = Ui.text(ctx, sub, Ui.vm(0.95f), 0xFFA18974, false);
+            TextView subView = Ui.text(ctx, sub, Ui.vm(0.95f), 0xFF7A6552, false);
             subView.setSingleLine(true);
             copy.addView(subView);
         }
         head.addView(copy, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (right != null && !right.isEmpty()) {
-            head.addView(Ui.text(ctx, right, Ui.vm(1.02f), 0xFFA18974, false));
+            head.addView(Ui.text(ctx, right, Ui.vm(1.02f), 0xFF7A6552, false));
         }
         return head;
     }
@@ -153,16 +153,16 @@ final class ScreenStudy {
         card.addView(valueRow, valueParams);
         boolean empty = "—".equals(value) || "--".equals(value);
         TextView valueView = Ui.strong(ctx, value, Ui.vm(empty ? 2.6f : 3.5f),
-                empty ? 0xFF9B8775 : Ui.INK);
+                empty ? 0xFF7A6552 : Ui.INK);
         valueView.setSingleLine(true);
         valueRow.addView(valueView);
         if (!unit.isEmpty()) {
-            TextView unitView = Ui.strong(ctx, unit, Ui.vm(1.6f), 0xFF9B8775);
+            TextView unitView = Ui.strong(ctx, unit, Ui.vm(1.6f), 0xFF7A6552);
             unitView.setPadding(Ui.dp(ctx, Ui.vm(0.3f)), 0, 0, 0);
             valueRow.addView(unitView);
         }
 
-        TextView hintView = Ui.text(ctx, hint, Ui.vm(1f), 0xFFA18974, false);
+        TextView hintView = Ui.text(ctx, hint, Ui.vm(1f), 0xFF7A6552, false);
         hintView.setSingleLine(true);
         card.addView(hintView);
         return card;
@@ -178,7 +178,7 @@ final class ScreenStudy {
         JSONArray homework = data.optJSONArray("homework");
         int total = homework == null ? 0 : homework.length();
         if (total == 0) {
-            card.addView(emptyState(ctx, "📚", "还没有作业记录，在电脑或手机上记一条就会出现在这里。"),
+            card.addView(emptyState(ctx, "📚", "还没有作业记录", "在电脑或手机上记一条，就会出现在这里。"),
                     new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
             return card;
@@ -201,7 +201,7 @@ final class ScreenStudy {
         }
         if (total > shown) {
             TextView more = Ui.text(ctx, "还有 " + (total - shown) + " 条在电脑端查看",
-                    Ui.vm(1.05f), 0xFFA18974, false);
+                    Ui.vm(1.05f), 0xFF7A6552, false);
             more.setPadding(0, Ui.dp(ctx, Ui.vm(0.9f)), 0, 0);
             card.addView(more);
         }
@@ -259,7 +259,7 @@ final class ScreenStudy {
         body.addView(metaRow, metaParams);
         String date = dayLabel(item.optString("date"));
         if (!date.isEmpty()) {
-            metaRow.addView(Ui.text(ctx, date, Ui.vm(1.0f), 0xFFA18974, false), metaGap(ctx));
+            metaRow.addView(Ui.text(ctx, date, Ui.vm(1.0f), 0xFF7A6552, false), metaGap(ctx));
         }
         String due = dayLabel(item.optString("dueLabel"));
         if (!due.isEmpty()) {
@@ -355,8 +355,8 @@ final class ScreenStudy {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             emptyParams.setMargins(0, Ui.dp(ctx, Ui.vm(1.2f)), 0, 0);
             card.addView(empty, emptyParams);
-            empty.addView(Ui.text(ctx, "📘", Ui.vm(1.8f), 0xFFA18974, false));
-            TextView text = Ui.text(ctx, "近 30 天还没有作业记录", Ui.vm(1.15f), 0xFFA18974, false);
+            empty.addView(Ui.text(ctx, "📘", Ui.vm(1.8f), 0xFF7A6552, false));
+            TextView text = Ui.text(ctx, "近 30 天还没有作业记录", Ui.vm(1.15f), 0xFF7A6552, false);
             text.setPadding(Ui.dp(ctx, Ui.vm(0.7f)), 0, 0, 0);
             empty.addView(text);
             return card;
@@ -406,7 +406,7 @@ final class ScreenStudy {
                 }
             }
 
-            row.addView(Ui.text(ctx, total == 0 ? "—" : done + "/" + total, Ui.vm(1.12f), 0xFF9B8775, false),
+            row.addView(Ui.text(ctx, total == 0 ? "—" : done + "/" + total, Ui.vm(1.12f), 0xFF7A6552, false),
                     new LinearLayout.LayoutParams(
                             Ui.dp(ctx, Ui.vm(5.5f)), ViewGroup.LayoutParams.WRAP_CONTENT));
         }
@@ -425,7 +425,7 @@ final class ScreenStudy {
         JSONObject lastScore = stats == null ? null : stats.optJSONObject("lastScore");
 
         if (count == 0 && lastScore == null) {
-            card.addView(emptyState(ctx, "📝", "还没有成绩记录，在电脑上录一次考试就有了"),
+            card.addView(emptyState(ctx, "📝", "还没有成绩记录", "在电脑上录一次考试，这里就有了。"),
                     new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
             return card;
@@ -482,7 +482,7 @@ final class ScreenStudy {
         StringBuilder meta = new StringBuilder(subject);
         if (!date.isEmpty()) meta.append(" · ").append(date);
         if (!rank.isEmpty()) meta.append(" · ").append(rank);
-        TextView metaView = Ui.text(ctx, meta.toString(), Ui.vm(1.02f), 0xFF9B8775, false);
+        TextView metaView = Ui.text(ctx, meta.toString(), Ui.vm(1.02f), 0xFF7A6552, false);
         metaView.setSingleLine(true);
         metaView.setEllipsize(TextUtils.TruncateAt.END);
         body.addView(metaView);
@@ -492,26 +492,17 @@ final class ScreenStudy {
         LinearLayout valueRow = Ui.row(ctx);
         valueRow.setGravity(Gravity.BOTTOM);
         valueRow.addView(Ui.strong(ctx, score, Ui.vm(1.9f), Ui.INK));
-        valueRow.addView(Ui.strong(ctx, "/" + fullScore, Ui.vm(1.15f), 0xFF9B8775));
+        valueRow.addView(Ui.strong(ctx, "/" + fullScore, Ui.vm(1.15f), 0xFF7A6552));
         row.addView(valueRow);
         return row;
     }
 
     // ---------------- 通用 ----------------
 
-    private static LinearLayout emptyState(Context ctx, String emoji, String text) {
+    private static LinearLayout emptyState(Context ctx, String emoji, String title, String hint) {
         LinearLayout box = Ui.col(ctx);
         box.setGravity(Gravity.CENTER);
-        TextView icon = Ui.text(ctx, emoji, Ui.vm(3.6f), 0xFFC9B9A4, false);
-        icon.setGravity(Gravity.CENTER);
-        box.addView(icon, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView label = Ui.text(ctx, text, Ui.vm(1.2f), 0xFFA18974, false);
-        label.setGravity(Gravity.CENTER);
-        label.setPadding(Ui.dp(ctx, Ui.vm(2f)), Ui.dp(ctx, Ui.vm(0.8f)),
-                Ui.dp(ctx, Ui.vm(2f)), 0);
-        box.addView(label, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(Ui.emptyHero(ctx, emoji, title, hint, Ui.BLUE, 1.4f));
         return box;
     }
 
