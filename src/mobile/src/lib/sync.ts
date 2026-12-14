@@ -127,6 +127,8 @@ export class SyncEngine {
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private retryDelay = 5000
   private lanBlockedUntil = 0
+  /** 云端清单刚发现可用局域网地址，等本轮同步收尾后立刻再走一次直连 */
+  private lanHintRetry = false
   private interval: ReturnType<typeof setInterval> | null = null
   /** 家庭概况（名称等）最近一次向服务端刷新的时间，避免每次同步都多打一次请求 */
   private familyInfoAt = 0
@@ -354,8 +356,48 @@ export class SyncEngine {
     }
   }
 
+  /**
+   * 云端清单里带回了电脑的局域网地址：逐个单播探测，成功后缓存。
+   *
+   * 这是 UDP 广播发现失败时的兜底。路由器的 AP 隔离、系统防火墙或
+   * 代理 TUN 都可能只挡广播、不挡单播；只要浏览器能打开电脑的
+   * 18770 端口，这里就能连上。
+   */
+  private async applyLanHints(manifest: SyncManifest): Promise<void> {
+    const config = this.config
+    const hint = manifest.lan
+    if (!config || !config.lanEnabled || !hint || !hint.port || !Array.isArray(hint.hosts)) return
+
+    const cached =
+      config.lanHost && config.lanPort ? `${config.lanHost}:${config.lanPort}` : ''
+    if (cached && hint.hosts.some((ip) => `${ip}:${hint.port}` === cached)) return
+
+    for (const ip of hint.hosts.slice(0, 8)) {
+      if (!ip) continue
+      const probe = await pingLan(ip, hint.port)
+      if (!probe.ok) continue
+      const port = probe.port ?? hint.port
+      if (config.lanHost === ip && config.lanPort === port) return
+      config.lanHost = ip
+      config.lanPort = port
+      await saveConfig(config)
+      this.setState({ config: { ...config } })
+      this.lanBlockedUntil = 0
+      if (this.state.channel !== 'lan') {
+        this.lanHintRetry = true
+        // 本轮已经结束（例如启动首拉）时，finally 不会再执行，直接补一次
+        if (!this.syncing) this.scheduleSync()
+      }
+      logger.info('sync', '云端清单发现局域网地址', { host: ip, port })
+      return
+    }
+  }
+
   private async pull(transport: Transport): Promise<SyncManifest> {
     const manifest = await transport.manifest()
+    // 云端清单可能带着电脑的局域网地址；先试单播，成功就缓存下来，
+    // 下一次同步即可绕开被路由器/系统拦掉的 UDP 广播。
+    void this.applyLanHints(manifest)
     const next: Partial<SyncParts> = {}
     const etags = { ...this.cache.etags }
     for (const name of SYNC_PART_NAMES as SyncPartName[]) {
@@ -555,6 +597,10 @@ export class SyncEngine {
     } finally {
       this.syncing = false
       this.setState({ syncing: false })
+      if (this.lanHintRetry) {
+        this.lanHintRetry = false
+        this.scheduleSync()
+      }
     }
   }
 

@@ -6,12 +6,14 @@ import type {
   CloudAuthResult,
   CloudSyncDevice,
   CloudSyncState,
-  PairResult
+  PairResult,
+  SyncManifest
 } from '../../shared/sync/types'
 import log from '../logger'
 import { createSyncCore } from '../sync/core'
 import type { SyncResult } from '../sync/handlers'
 import { resolveMediaPath, saveUploadedMedia } from '../sync/media'
+import { localLanAddresses } from '../discovery'
 import { LanLink } from '../lanlink'
 import { LanAuthStore } from '../lanlink/auth'
 import {
@@ -235,7 +237,20 @@ export class CloudSync {
     method: string,
     message: Record<string, unknown>
   ): Promise<SyncResult> {
-    if (method === 'manifest') return this.core.handlers.manifest()
+    if (method === 'manifest') {
+      const result = this.core.handlers.manifest()
+      const lan = this.lan.getState()
+      const body = result.body as { manifest?: SyncManifest } | undefined
+      if (result.status === 200 && lan.running && body?.manifest) {
+        // 云端清单里带上局域网入口：手机即使收不到 UDP 广播，
+        // 也能在下次同步时直接单播探测这些地址，切回直连。
+        body.manifest = {
+          ...body.manifest,
+          lan: { port: lan.port, hosts: localLanAddresses() }
+        }
+      }
+      return result
+    }
     if (method === 'part') {
       const headers = (message.headers ?? {}) as Record<string, unknown>
       const ifNoneMatch =
