@@ -4,13 +4,14 @@ import type { Activity } from '@shared/types'
 interface Props {
   activity: Activity
   done: boolean
+  required: boolean
   weekCount: number
   onClick: () => void
 }
 
 const SPARKS = Array.from({ length: 10 })
 
-export default function ActivityCard({ activity, done, weekCount, onClick }: Props) {
+export default function ActivityCard({ activity, done, required, weekCount, onClick }: Props) {
   const isWork = activity.type === 'work'
   const goal = Math.max(1, activity.weeklyGoal || 1)
   const ratio = Math.min(1, weekCount / goal)
@@ -40,7 +41,17 @@ export default function ActivityCard({ activity, done, weekCount, onClick }: Pro
       <span className={`activity-emoji tone-${activity.category}`} aria-hidden="true">
         {activity.emoji || (isWork ? '🎨' : '✅')}
       </span>
-      <span className="activity-name">{activity.name}</span>
+      <span className="activity-title">
+        <span className="activity-name">{activity.name}</span>
+        {required && (
+          <span
+            className="activity-required"
+            title={`必打卡，漏打扣 ${activity.penalty ?? 1} 枚勋章`}
+          >
+            必打卡
+          </span>
+        )}
+      </span>
       <span className="activity-meta">
         {done ? (
           <span className="activity-done">今天已完成</span>

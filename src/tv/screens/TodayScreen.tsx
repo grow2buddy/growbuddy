@@ -218,6 +218,24 @@ function ChildCard({ child, maxTasks }: { child: TvBoardChild; maxTasks: number 
         </div>
       </div>
 
+      {child.tidy?.length ? (
+        <div className="tb-tidy">
+          <span className="tb-tidy-label">🧺 待收拾 {child.tidy.length} 件</span>
+          <div className="tb-tidy-chips">
+            {child.tidy.slice(0, 3).map((item) => (
+              <span className="tb-tidy-chip" key={item.title}>
+                <b>{item.emoji}</b>
+                {item.title}
+                {item.deadlineLabel ? <em>{item.deadlineLabel}</em> : null}
+              </span>
+            ))}
+            {child.tidy.length > 3 ? (
+              <span className="tb-tidy-chip tb-tidy-more">+{child.tidy.length - 3}</span>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
       <footer className="tb-child-foot">
         <span className="tb-chip">
           本周 <b>{child.weekCount}</b> 次

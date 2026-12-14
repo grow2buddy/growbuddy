@@ -1,6 +1,6 @@
 /** 生成投屏到电视的今日打卡看板 HTML，由离屏窗口截图后以图片形式推送 */
 
-import type { TvActiveEpic, TvEpicCard, TvTrendDay } from '../../shared/tv'
+import type { TvActiveEpic, TvBoardTidy, TvEpicCard, TvTrendDay } from '../../shared/tv'
 import type { TvPushSlotKind } from '../../shared/types'
 import { dateKey } from '../../shared/date'
 import { quoteSourceLine, surfaceQuote } from '../../shared/quotes'
@@ -70,6 +70,8 @@ export interface TvFrameChild {
     count: number
     items: { emoji: string; name: string; cost: number }[]
   }
+  /** 待收拾任务：收拾板块有任务时才展示 */
+  tidy?: TvBoardTidy[]
   /** 记账概览，金额单位：分 */
   ledger?: {
     balance: number
@@ -207,6 +209,24 @@ function renderStudy(study: TvFrameChild['study'], accent: string): string {
   </div>`
 }
 
+function renderTidy(tidy: TvBoardTidy[] | undefined, accent: string): string {
+  const list = (tidy ?? []).filter((item) => item && item.title)
+  if (!list.length) return ''
+  const visible = list.slice(0, 3)
+  const rest = list.length - visible.length
+  return `<div class="tidy-row" style="--accent:${accent}">
+    <span class="tidy-label">🧺 待收拾 ${list.length} 件</span>
+    <div class="tidy-chips">${visible
+      .map(
+        (item) => `<span class="tidy-chip">
+          <b>${escapeHtml(item.emoji)}</b>${escapeHtml(item.title)}
+          ${item.deadlineLabel ? `<em>${escapeHtml(item.deadlineLabel)}</em>` : ''}
+        </span>`
+      )
+      .join('')}${rest > 0 ? `<span class="tidy-chip tidy-more">+${rest}</span>` : ''}</div>
+  </div>`
+}
+
 function renderTrend(trend: TvTrendDay[] | undefined, accent: string): string {
   if (!trend?.length) return ''
   const max = Math.max(1, ...trend.map((day) => day.count))
@@ -305,6 +325,7 @@ function renderChild(child: TvFrameChild, index: number, maxItems: number): stri
           child.lastCheckinLabel ? `最近打卡 ${escapeHtml(child.lastCheckinLabel)}` : '今天还没打卡'
         }${restItems > 0 ? ` · 另 ${restItems} 项` : ''}</em>
       </div>
+      ${renderTidy(child.tidy, accent)}
       <div class="stats">
         <div><b>${child.done}/${child.total}</b><span>完成项目</span></div>
         <div><b>${child.todayCount ?? 0}</b><span>今日打卡</span></div>
@@ -839,6 +860,28 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   .item-state { font-size: 13.5px; color: #b45309; flex: none; }
   .items li.done .item-state { color: #15803d; font-weight: 700; }
   .items li.empty, .items li.more { justify-content: center; color: #a16207; font-size: 16px; }
+  .tidy-row {
+    margin-top: 8px; display: flex; align-items: center; gap: 10px; min-width: 0;
+    background: #fffaf2; border: 1.5px dashed #f3c98b; border-radius: 14px; padding: 7px 12px;
+  }
+  .tidy-label {
+    flex: none; font-size: 14px; font-weight: 800; color: #b45309;
+    background: #ffedd5; border-radius: 999px; padding: 3px 10px; white-space: nowrap;
+  }
+  .tidy-chips { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; overflow: hidden; }
+  .tidy-chip {
+    flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 5px;
+    font-size: 13.5px; color: #7c2d12; background: #fff; border: 1px solid #fde9cf;
+    border-radius: 999px; padding: 4px 10px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .tidy-chip b { flex: none; font-size: 16px; }
+  .tidy-chip em { flex: none; font-style: normal; font-size: 12px; color: #b45309; }
+  .tidy-more { color: #a16207; background: #fff7ed; }
+  .count-1 .tidy-row { margin-top: 12px; padding: 9px 14px; }
+  .count-1 .tidy-label { font-size: 17px; }
+  .count-1 .tidy-chip { font-size: 16px; padding: 6px 12px; }
+  .count-1 .tidy-chip em { font-size: 13px; }
   .award-row {
     margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0;
     background: linear-gradient(120deg, #fff7ed, #fffbeb);
