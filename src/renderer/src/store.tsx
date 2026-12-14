@@ -120,6 +120,7 @@ import { reviewKnowledgeCard } from './lib/studySchedule'
 import { filterFreshInsights } from './lib/insightPolicy'
 import { applyStudyHomeworkOp, applyStudyKnowledgeReviewOp } from '@shared/sync/applyStudyOp'
 import { applyRedemptionOp } from '@shared/sync/applyRedemptionOp'
+import { applyMedalAdjustOp } from '@shared/sync/applyMedalAdjustOp'
 import {
   applyHabitCreateOp,
   applyHabitRevokeBatchOp,
@@ -338,6 +339,25 @@ function applyIncomingOp(
           ? [...(data.timers ?? []), buildRewardTimer(record, data.settings)]
           : data.timers
       },
+      changed: true,
+      duplicate: false
+    }
+  }
+  if (op.kind === 'medal.adjust') {
+    const outcome = applyMedalAdjustOp(
+      {
+        children: data.children,
+        awards: data.awards,
+        medalAdjustments: data.medalAdjustments,
+        redemptions: data.redemptions
+      },
+      op.payload,
+      { nowISO: nowISO() }
+    )
+    if (!outcome.ok) throw new Error(outcome.error)
+    if (outcome.duplicate) return { data, changed: false, duplicate: true }
+    return {
+      data: { ...data, medalAdjustments: [...data.medalAdjustments, outcome.record] },
       changed: true,
       duplicate: false
     }
@@ -3922,8 +3942,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
             id: op.id,
             ok: false,
             error: error instanceof Error ? error.message : '同步失败',
-            // 兑换是业务校验失败（勋章、库存、次数、时段），重试不会变好，让手机端丢弃这条操作
-            fatal: op.kind === 'redemption.create' ? true : undefined
+            // 兑换与勋章调整都是业务校验失败（勋章、库存、次数、时段、扣减超额），重试不会变好，让手机端丢弃这条操作
+            fatal:
+              op.kind === 'redemption.create' || op.kind === 'medal.adjust' ? true : undefined
           })
         }
       }
@@ -3973,6 +3994,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
               cost: record.cost
             })
           }
+        }
+      }
+      // 手机 / 平板上的家长勋章调整：电脑端给出提示，方便和电脑上的余额对上
+      if (changed) {
+        const adjusted: MedalAdjustment[] = []
+        for (const op of ops) {
+          if (op.kind !== 'medal.adjust') continue
+          if (!results.some((result) => result.id === op.id && result.ok && !result.duplicate)) {
+            continue
+          }
+          const payload = op.payload as { id?: string }
+          const record = next.medalAdjustments.find((item) => item.id === payload.id)
+          if (record) adjusted.push(record)
+        }
+        if (adjusted.length === 1) {
+          const record = adjusted[0]
+          const childName =
+            next.children.find((child) => child.id === record.childId)?.name ?? '宝贝'
+          setToast(
+            record.amount > 0
+              ? `🏅 ${childName}在手机 / 平板上收到 ${record.amount} 枚勋章：${record.reason}`
+              : `🏅 ${childName}在手机 / 平板上被扣了 ${Math.abs(record.amount)} 枚勋章：${record.reason}`
+          )
+        } else if (adjusted.length > 1) {
+          setToast(`🏅 收到 ${adjusted.length} 条手机端勋章调整，余额已更新`)
         }
       }
       // 手机 / 平板完成的打卡：与电脑端一致，按设置让小爱播报

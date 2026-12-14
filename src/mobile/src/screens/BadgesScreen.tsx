@@ -11,6 +11,14 @@ import {
   type RedemptionContext
 } from '@shared/sync/applyRedemptionOp'
 import { medalBalanceOf } from '@shared/habits'
+import {
+  ADJUST_QUICK_AMOUNTS,
+  summarizeManualAdjustments
+} from '@shared/medalAdjust'
+import {
+  MEDAL_ADJUST_MAX_AMOUNT,
+  MEDAL_ADJUST_REASON_LIMIT
+} from '@shared/sync/applyMedalAdjustOp'
 import { startOfWeek } from '@shared/date'
 import Sheet from '../components/Sheet'
 import EmptyState from '../components/EmptyState'
@@ -62,6 +70,12 @@ export default function BadgesScreen() {
   const [submitting, setSubmitting] = useState(false)
   const [success, setSuccess] = useState<string | null>(null)
   const [now, setNow] = useState(() => new Date())
+  const [adjustOpen, setAdjustOpen] = useState(false)
+  const [adjustMode, setAdjustMode] = useState<'plus' | 'minus'>('plus')
+  const [adjustAmount, setAdjustAmount] = useState(1)
+  const [adjustReason, setAdjustReason] = useState('')
+  const [adjustError, setAdjustError] = useState<string | null>(null)
+  const [adjustBusy, setAdjustBusy] = useState(false)
 
   // 兑换时段（工作日 18:00 之后等）会随时间变化，每隔半分钟重算一次
   useEffect(() => {
@@ -80,6 +94,12 @@ export default function BadgesScreen() {
     () => (parts?.meta.rewards ?? []).filter((item) => !item.archived),
     [parts]
   )
+  // 家长常用的奖励 / 扣减原因：与电脑端家长中心共用同一份统计口径
+  const adjustSummary = useMemo(
+    () => summarizeManualAdjustments(parts?.medalAdjustments ?? []),
+    [parts?.medalAdjustments]
+  )
+  const adjustSuggestions = adjustMode === 'plus' ? adjustSummary.plus : adjustSummary.minus
   const today = todayKey()
 
   const balance = childId
@@ -174,6 +194,61 @@ export default function BadgesScreen() {
     void syncEngine.sync()
   }
 
+  const openAdjust = () => {
+    tapFeedback()
+    setAdjustMode('plus')
+    // 沿用上次家长调整的方向与数量，连着记几条同类记录时少点两下
+    const last = adjustSummary.last
+    setAdjustAmount(last && last.amount > 0 ? Math.min(Math.abs(last.amount), MEDAL_ADJUST_MAX_AMOUNT) : 1)
+    setAdjustReason('')
+    setAdjustError(null)
+    setAdjustOpen(true)
+  }
+
+  const switchAdjustMode = (mode: 'plus' | 'minus') => {
+    tapFeedback()
+    setAdjustMode(mode)
+    setAdjustError(null)
+  }
+
+  const pickAdjustAmount = (amount: number) => {
+    tapFeedback()
+    setAdjustAmount(Math.min(Math.max(1, amount), MEDAL_ADJUST_MAX_AMOUNT))
+  }
+
+  const stepAdjustAmount = (delta: number) => {
+    setAdjustAmount((current) =>
+      Math.min(Math.max(1, current + delta), MEDAL_ADJUST_MAX_AMOUNT)
+    )
+  }
+
+  const submitAdjust = async () => {
+    const amount = adjustMode === 'minus' ? -adjustAmount : adjustAmount
+    const reason = adjustReason.trim()
+    setAdjustBusy(true)
+    setAdjustError(null)
+    const result = await syncEngine.adjustMedals({ amount, reason })
+    setAdjustBusy(false)
+    if (!result.ok) {
+      setAdjustError(result.error ?? '调整失败，请稍后再试')
+      return
+    }
+    setAdjustOpen(false)
+    setSuccess(
+      amount > 0
+        ? `已奖励 ${child.name} ${amount} 枚勋章：${reason}`
+        : `已扣减 ${child.name} ${Math.abs(amount)} 枚勋章：${reason}`
+    )
+    celebrateFeedback()
+    void syncEngine.sync()
+  }
+
+  // 扣减超过余额会被拦下，这里只保证预览不会出现负勋章
+  const adjustAfter = Math.max(
+    0,
+    balance + (adjustMode === 'minus' ? -adjustAmount : adjustAmount)
+  )
+
   return (
     <div className="screen badges-screen">
       <header className="screen-head">
@@ -225,6 +300,18 @@ export default function BadgesScreen() {
             <span>已经兑换</span>
           </div>
         </div>
+        <button type="button" className="medal-adjust-entry" onClick={openAdjust}>
+          <span className="medal-adjust-icon" aria-hidden="true">
+            🎁
+          </span>
+          <span className="medal-adjust-text">
+            <strong>家长：加减勋章</strong>
+            <small>表现好奖励几枚，说好的扣几枚，都会记到电脑上</small>
+          </span>
+          <span className="medal-adjust-arrow" aria-hidden="true">
+            ›
+          </span>
+        </button>
       </section>
 
       {success && (
@@ -416,6 +503,138 @@ export default function BadgesScreen() {
             </button>
           </div>
         )}
+      </Sheet>
+
+      <Sheet open={adjustOpen} title="调整勋章" onClose={() => setAdjustOpen(false)}>
+        <div className="adjust-sheet">
+          <div className="redeem-sheet-hero">
+            <span aria-hidden="true">{adjustMode === 'plus' ? '🏅' : '🧾'}</span>
+            <strong>{child.name}</strong>
+            <p>家长操作，会记一条调整记录同步到电脑端</p>
+          </div>
+
+          <div className="segmented small">
+            <button
+              type="button"
+              className={adjustMode === 'plus' ? 'active' : ''}
+              onClick={() => switchAdjustMode('plus')}
+            >
+              奖励勋章
+            </button>
+            <button
+              type="button"
+              className={adjustMode === 'minus' ? 'active' : ''}
+              onClick={() => switchAdjustMode('minus')}
+            >
+              扣减勋章
+            </button>
+          </div>
+
+          <div className="adjust-amount">
+            <button
+              type="button"
+              className="adjust-step"
+              aria-label="减少一枚"
+              onClick={() => stepAdjustAmount(-1)}
+            >
+              −
+            </button>
+            <div className="adjust-amount-value">
+              <strong>{adjustAmount}</strong>
+              <span>枚</span>
+            </div>
+            <button
+              type="button"
+              className="adjust-step"
+              aria-label="增加一枚"
+              onClick={() => stepAdjustAmount(1)}
+            >
+              +
+            </button>
+          </div>
+
+          <div className="chip-row adjust-quick">
+            {ADJUST_QUICK_AMOUNTS.map((amount) => (
+              <button
+                key={amount}
+                type="button"
+                className={`chip ${adjustAmount === amount ? 'active' : ''}`}
+                onClick={() => pickAdjustAmount(amount)}
+              >
+                {amount} 枚
+              </button>
+            ))}
+          </div>
+
+          {adjustSuggestions.length > 0 && (
+            <>
+              <p className="adjust-label">{adjustMode === 'plus' ? '常奖励的原因' : '常扣减的原因'}</p>
+              <div className="chip-row scroll adjust-reasons">
+                {adjustSuggestions.map((item) => (
+                  <button
+                    key={item.reason}
+                    type="button"
+                    className={`chip ghost ${adjustReason === item.reason ? 'active' : ''}`}
+                    onClick={() => {
+                      tapFeedback()
+                      setAdjustReason(item.reason)
+                      if (item.amount > 1) pickAdjustAmount(item.amount)
+                    }}
+                  >
+                    {item.reason}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          <label className="field">
+            <span>原因（会记录在案）</span>
+            <input
+              type="text"
+              value={adjustReason}
+              maxLength={MEDAL_ADJUST_REASON_LIMIT}
+              onChange={(event) => setAdjustReason(event.target.value)}
+              placeholder={adjustMode === 'plus' ? '比如：主动帮奶奶拎菜' : '比如：说好的时间没关电视'}
+            />
+          </label>
+
+          <div className="redeem-sheet-balance">
+            <div>
+              <span>现在</span>
+              <strong>🏅 {balance}</strong>
+            </div>
+            <span className="redeem-arrow" aria-hidden="true">
+              →
+            </span>
+            <div>
+              <span>调整后</span>
+              <strong className={adjustMode === 'minus' ? 'is-minus' : 'is-plus'}>
+                🏅 {adjustAfter}
+              </strong>
+            </div>
+          </div>
+
+          <p className="redeem-sheet-hint">
+            {state.desktopOnline
+              ? '提交后电脑端会立即记账，两边的勋章余额保持一致。'
+              : '会先记在手机里，电脑上线后自动同步过去。'}
+          </p>
+
+          {adjustError && <p className="field-error">{adjustError}</p>}
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={adjustBusy}
+            onClick={() => void submitAdjust()}
+          >
+            {adjustBusy
+              ? '正在提交…'
+              : adjustMode === 'plus'
+                ? `奖励 ${adjustAmount} 枚勋章`
+                : `扣减 ${adjustAmount} 枚勋章`}
+          </button>
+        </div>
       </Sheet>
     </div>
   )

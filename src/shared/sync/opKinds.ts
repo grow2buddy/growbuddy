@@ -13,6 +13,7 @@ export const MOBILE_OP_KINDS = [
   'ledger.create',
   'ledger.delete',
   'redemption.create',
+  'medal.adjust',
   'study.homework.upsert',
   'study.knowledge.review',
   'habit.create',

@@ -1,10 +1,14 @@
-import type { Checkin, HabitObservation, HabitWeight, LedgerDirection, LedgerEntry, Redemption, WorkImage } from '@shared/types'
+import type { Checkin, HabitObservation, HabitWeight, LedgerDirection, LedgerEntry, MedalAdjustment, Redemption, WorkImage } from '@shared/types'
 import type { StudyHomework, StudyRating } from '@shared/study'
 import type { SyncManifest, SyncOp, SyncPartName, SyncParts } from '@shared/sync/types'
 import { SYNC_PART_NAMES } from '@shared/sync/types'
 import { applyParts, emptyParts } from '@shared/sync/merge'
 import { HABIT_DEFAULT_SETTINGS, HABIT_LIMITS, buildHabitObservation, habitDailyUsed } from '@shared/habits'
 import { redemptionBlockReason } from '@shared/sync/applyRedemptionOp'
+import {
+  MEDAL_ADJUST_REASON_LIMIT,
+  medalAdjustBlockReason
+} from '@shared/sync/applyMedalAdjustOp'
 import {
   createCloudTransport,
   createLanTransport,
@@ -905,6 +909,45 @@ export class SyncEngine {
       type: record.type,
       pending: this.queue.length
     })
+    return { ok: true }
+  }
+
+  /**
+   * 家长在手机 / 平板上给孩子增减勋章：先按电脑端同一套规则预检（孩子、数量、原因、余额），
+   * 通过后进入待同步队列，由电脑端做最终裁决并落库，余额随 medalAdjustments 分区同步回来。
+   */
+  async adjustMedals(input: {
+    amount: number
+    reason: string
+  }): Promise<{ ok: boolean; error?: string; balance?: number }> {
+    const parts = this.cache.parts
+    const childId = this.state.activeChildId
+    if (!parts || !childId) return { ok: false, error: '请先选择孩子' }
+    const amount = Math.round(Number(input.amount) || 0)
+    const reason = input.reason.trim().replace(/\s+/g, '').slice(0, MEDAL_ADJUST_REASON_LIMIT)
+    const blocked = medalAdjustBlockReason(
+      {
+        children: parts.meta.children,
+        awards: parts.awards,
+        medalAdjustments: parts.medalAdjustments,
+        redemptions: parts.redemptions
+      },
+      { childId, amount, reason }
+    )
+    if (blocked) {
+      logger.warn('medal', blocked, { childId, amount })
+      return { ok: false, error: blocked }
+    }
+    const record: MedalAdjustment = {
+      id: uid('adjust'),
+      childId,
+      amount,
+      reason,
+      at: nowISO(),
+      by: 'parent'
+    }
+    await this.enqueue({ id: uid('op'), kind: 'medal.adjust', payload: record })
+    logger.info('medal', '勋章调整已入队', { childId, amount, reason, pending: this.queue.length })
     return { ok: true }
   }
 
