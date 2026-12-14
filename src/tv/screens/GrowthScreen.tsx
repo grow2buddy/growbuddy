@@ -106,6 +106,7 @@ export function GrowthScreen() {
     }
     return [...best.values()].slice(0, 8)
   })()
+  const awardMedals = data.awards.reduce((sum, award) => sum + (award.medals ?? 1), 0)
 
   return (
     <div className="screen growth-screen">
@@ -235,7 +236,9 @@ export function GrowthScreen() {
               <div className="panel-title">勋章墙</div>
               <div className="panel-sub">每一次坚持都值得被看见</div>
             </div>
-            <div className="panel-sub">共 {data.awards.length} 枚</div>
+            <div className="panel-sub">
+              共 {awardMedals} 枚 · {data.awards.length} 次获得
+            </div>
           </div>
           {data.awards.length === 0 ? (
             <div className="empty-state">

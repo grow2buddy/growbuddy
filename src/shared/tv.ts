@@ -168,6 +168,8 @@ export interface TvGrowthAward {
   emoji: string
   tier: string
   level: number
+  /** 本次获奖实际计入余额的勋章数 */
+  medals: number
   date: string
 }
 

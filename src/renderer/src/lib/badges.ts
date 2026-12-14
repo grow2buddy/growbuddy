@@ -770,6 +770,200 @@ export function syncAwards(data: AppData): { data: AppData; newAwards: BadgeAwar
   return { data: { ...data, awards: [...data.awards, ...newAwards] }, newAwards }
 }
 
+interface PeakValue {
+  value: number
+  date: string
+}
+
+/** 找到第一次达到连续天数要求的日期（date 为达标当天） */
+function streakPeak(dates: Set<string>, threshold: number): PeakValue {
+  let run = 0
+  let previous = ''
+  for (const date of [...dates].sort()) {
+    run = previous && addDays(previous, 1) === date ? run + 1 : 1
+    if (run >= threshold) return { value: run, date }
+    previous = date
+  }
+  return { value: 0, date: '' }
+}
+
+/** 找到第一次达到连续有作品周数要求的周一 */
+function workWeekPeak(data: AppData, childId: string, threshold: number): PeakValue {
+  const workIds = new Set(
+    data.activities.filter((activity) => activity.type === 'work').map((activity) => activity.id)
+  )
+  const weeks = new Set(
+    data.checkins
+      .filter(
+        (checkin) =>
+          checkin.childId === childId && !checkin.repair && workIds.has(checkin.activityId)
+      )
+      .map((checkin) => startOfWeek(checkin.date))
+  )
+  let run = 0
+  let previous = ''
+  for (const week of [...weeks].sort()) {
+    run = previous && addDays(previous, 7) === week ? run + 1 : 1
+    if (run >= threshold) return { value: run, date: week }
+    previous = week
+  }
+  return { value: 0, date: '' }
+}
+
+/** 从当前周期向前回溯，最多覆盖 120 个周期，供历史勋章补算 */
+function periodsFor(data: AppData, childId: string, rule: BadgeRule, today: string): string[] {
+  const current = periodKeyFor(rule, today)
+  if (!current) return []
+  const dates: string[] = []
+  for (const checkin of data.checkins) {
+    if (checkin.childId === childId && !checkin.repair) dates.push(checkin.date)
+  }
+  for (const entry of data.ledger ?? []) {
+    if (entry.childId === childId && !entry.allowanceId) dates.push(entry.date)
+  }
+  if (dates.length === 0) return []
+  dates.sort()
+  const earliest =
+    rule.repeat === 'monthly' ? monthKey(dates[0]) : startOfWeek(dates[0])
+  const periods: string[] = []
+  let cursor = current
+  let guard = 0
+  // 从当前周期往回取，保证历史跨度很长时当前周期不会被 120 的上限截掉
+  while (cursor >= earliest && guard < 120) {
+    guard += 1
+    periods.push(cursor)
+    cursor =
+      rule.repeat === 'monthly'
+        ? monthKey(addDays(startOfMonth(cursor), -1))
+        : addDays(cursor, -7)
+  }
+  return periods.reverse()
+}
+
+export interface BadgeCalibration {
+  data: AppData
+  added: BadgeAward[]
+  revoked: BadgeAward[]
+}
+
+/**
+ * 勋章校准：数据合并、恢复或启动时，把勋章重新对齐到真实记录。
+ * 1. 收回不再满足条件的勋章；
+ * 2. 补发累计型、等级型漏发的勋章；
+ * 3. 回补历史周/月周期勋章；
+ * 4. 回补曾经达到过的连续类勋章（按达标当天记日期）。
+ * 幂等：同一份数据重复执行不会重复发奖。
+ */
+export function calibrateBadges(data: AppData): BadgeCalibration {
+  const checked = revokeUnsupportedAwards(data)
+  const base = checked.data
+  const existing = new Set(base.awards.map((award) => awardKey(award)))
+  const added: BadgeAward[] = []
+  const today = todayKey()
+  const activities = activeActivities(base)
+  const now = new Date().toISOString()
+
+  const push = (
+    childId: string,
+    rule: BadgeRule,
+    options: { date: string; period?: string; level?: number }
+  ): void => {
+    const level = options.level ?? 1
+    const key = awardKey({ childId, ruleId: rule.id, period: options.period, level })
+    if (existing.has(key)) return
+    existing.add(key)
+    added.push({
+      id: uid('award'),
+      childId,
+      ruleId: rule.id,
+      date: options.date,
+      at:
+        options.date === today
+          ? now
+          : new Date(`${options.date}T12:00:00`).toISOString(),
+      ...(options.period ? { period: options.period } : {}),
+      level,
+      medals: TIER_MEDALS[levelTier(rule.tier, level)]
+    })
+  }
+
+  for (const child of base.children) {
+    const metrics = computeMetrics(base, child.id)
+    for (const rule of base.rules) {
+      if (!rule.enabled) continue
+
+      if (rule.levels?.length) {
+        const levels = [...rule.levels].sort((a, b) => a - b)
+        const value = roundValue(
+          ruleValue(rule, metrics),
+          badgeRoundBaseline(base, child.id, rule.id)
+        )
+        for (let index = 0; index < levels.length; index += 1) {
+          if (value < levels[index]) break
+          push(child.id, rule, { date: today, level: index + 1 })
+        }
+        continue
+      }
+
+      if (rule.repeat) {
+        for (const period of periodsFor(base, child.id, rule, today)) {
+          const stats = computePeriodStats(base, child.id, activities, rule, period)
+          if (repeatValue(rule, stats) < rule.threshold) continue
+          const end = rule.repeat === 'monthly' ? endOfMonth(period) : addDays(period, 6)
+          push(child.id, rule, {
+            date: end > today ? today : end,
+            period
+          })
+        }
+        continue
+      }
+
+      if (rule.type === 'streak') {
+        const peak = streakPeak(
+          new Set(
+            base.checkins
+              .filter((checkin) => checkin.childId === child.id)
+              .map((checkin) => checkin.date)
+          ),
+          rule.threshold
+        )
+        if (peak.value >= rule.threshold) push(child.id, rule, { date: peak.date })
+        continue
+      }
+
+      if (rule.type === 'ledgerStreak') {
+        const peak = streakPeak(
+          new Set(
+            (base.ledger ?? [])
+              .filter((entry) => entry.childId === child.id && !entry.allowanceId)
+              .map((entry) => entry.date)
+          ),
+          rule.threshold
+        )
+        if (peak.value >= rule.threshold) push(child.id, rule, { date: peak.date })
+        continue
+      }
+
+      if (rule.type === 'workWeeks') {
+        const peak = workWeekPeak(base, child.id, rule.threshold)
+        if (peak.value >= rule.threshold) push(child.id, rule, { date: peak.date })
+        continue
+      }
+
+      if (ruleValue(rule, metrics) >= rule.threshold) {
+        push(child.id, rule, { date: today })
+      }
+    }
+  }
+
+  if (added.length === 0) return { data: base, added, revoked: checked.revoked }
+  return {
+    data: { ...base, awards: [...base.awards, ...added] },
+    added,
+    revoked: checked.revoked
+  }
+}
+
 /** 截止指定日期的连续打卡天数（含当天） */
 function streakEndingOn(data: AppData, childId: string, date: string): number {
   const dates = new Set(

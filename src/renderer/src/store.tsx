@@ -71,7 +71,7 @@ import {
 import { childShownOn, childrenForChannel } from '@shared/childChannels'
 import { getEpicPack } from './lib/epics'
 import { epicCastSummary } from './lib/epics/cast'
-import { balanceOf, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './lib/badges'
+import { balanceOf, calibrateBadges, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './lib/badges'
 import { undoCheckinInData } from './lib/checkins'
 import { deviceEmoji, LEDGER_DIRECTIONS, LEDGER_NOTE_LIMIT } from './lib/constants'
 import {
@@ -851,11 +851,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
           createFragmentState(child.id, todayKey())
         )
       }
-      commit(settled.data)
+      // 启动时做一次全量勋章校准：收回数据变动后失效的勋章，补发历史周期/连续类漏发勋章
+      const calibrated = calibrateBadges(settled.data)
+      commit(calibrated.data)
       setReady(true)
+      const notes: string[] = []
       if (settled.grants.length > 0) {
-        setToast(allowanceGrantMessage(settled.grants, initial.children))
+        notes.push(allowanceGrantMessage(settled.grants, initial.children))
       }
+      const addedMedals = calibrated.added.reduce((sum, award) => sum + (award.medals ?? 1), 0)
+      const revokedMedals = calibrated.revoked.reduce(
+        (sum, award) => sum + (award.medals ?? 1),
+        0
+      )
+      if (addedMedals > 0 || revokedMedals > 0) {
+        notes.push(
+          `勋章校准完成：补发 ${addedMedals} 枚${revokedMedals > 0 ? `，收回 ${revokedMedals} 枚` : ''}`
+        )
+      }
+      if (notes.length > 0) setToast(notes.join('；'))
     })()
     return () => {
       alive = false
@@ -3951,10 +3965,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       let committed: AppData | null = null
       let newAwards: BadgeAward[] = []
       if (changed) {
-        const synced = syncAwards(next)
-        committed = synced.data
-        newAwards = synced.newAwards
-        commit(synced.data)
+        // 手机端可能删改打卡或账目，合并后按最新数据校准勋章（收回失效的、补发漏发的）
+        const calibrated = calibrateBadges(next)
+        committed = calibrated.data
+        newAwards = calibrated.added
+        commit(calibrated.data)
         await saveData(dataRef.current ?? next)
       }
       // 手机 / 平板完成的兑换：电脑端给出提示，并按设置让小爱播报

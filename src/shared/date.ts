@@ -62,9 +62,9 @@ export function startOfMonth(key: string): string {
   return `${key.slice(0, 7)}-01`
 }
 
-/** 所在月份的最后一天 */
+/** 所在月份的最后一天（兼容 YYYY-MM 与 YYYY-MM-DD） */
 export function endOfMonth(key: string): string {
-  const d = parseKey(key)
+  const d = parseKey(`${key.slice(0, 7)}-01`)
   return dateKey(new Date(d.getFullYear(), d.getMonth() + 1, 0))
 }
 
