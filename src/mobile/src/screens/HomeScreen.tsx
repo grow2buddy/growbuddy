@@ -11,6 +11,7 @@ import { useMobileStore, syncEngine } from '../lib/store'
 import { celebrateFeedback, tapFeedback } from '../lib/native'
 import { dayLabel, formatMoney, formatTime, todayKey } from '../lib/format'
 import { activityRequiredToday, orderActivities } from '../lib/activityOrder'
+import { inkIconFor } from '../lib/ink-icon'
 import { medalBalanceOf } from '@shared/habits'
 
 interface Props {
@@ -103,28 +104,38 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
     if (!parts || !childId) return []
     const checkinItems = parts.checkins
       .filter((item) => item.childId === childId)
-      .map((item) => ({
-        id: item.id,
-        at: item.at,
-        date: item.date,
-        text: item.repair
+      .map((item) => {
+        const emoji = item.repair
+          ? '🩹'
+          : parts.meta.activities.find((activity) => activity.id === item.activityId)?.emoji ?? '✅'
+        const text = item.repair
           ? `补签 · 连续打卡${item.note ? ` · ${item.note}` : ''}`
           : `${parts.meta.activities.find((activity) => activity.id === item.activityId)?.name ?? '打卡'}${
               item.note ? ` · ${item.note}` : ''
-            }`,
-        emoji: item.repair
-          ? '🩹'
-          : parts.meta.activities.find((activity) => activity.id === item.activityId)?.emoji ?? '✅'
-      }))
+            }`
+        return {
+          id: item.id,
+          at: item.at,
+          date: item.date,
+          text,
+          emoji,
+          icon: inkIconFor({ emoji, name: text })
+        }
+      })
     const ledgerItems = parts.ledger.entries
       .filter((item) => item.childId === childId)
-      .map((item) => ({
-        id: item.id,
-        at: item.at,
-        date: item.date,
-        text: `${item.note} ${item.direction === 'income' ? '+' : '-'}${formatMoney(item.amount)}`,
-        emoji: item.direction === 'income' ? '💰' : '🧾'
-      }))
+      .map((item) => {
+        const emoji = item.direction === 'income' ? '💰' : '🧾'
+        const text = `${item.note} ${item.direction === 'income' ? '+' : '-'}${formatMoney(item.amount)}`
+        return {
+          id: item.id,
+          at: item.at,
+          date: item.date,
+          text,
+          emoji,
+          icon: inkIconFor({ emoji, name: text })
+        }
+      })
     return [...checkinItems, ...ledgerItems]
       .sort((left, right) => right.at.localeCompare(left.at))
       .slice(0, 4)
@@ -143,7 +154,9 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
       <header className="screen-head">
         <div>
           <p className="screen-kicker">{greeting()}</p>
-          <h1 className="screen-title">{child.name}的小花园</h1>
+          <h1 className="screen-title" data-seal={child.name}>
+            {child.name}的小花园
+          </h1>
         </div>
         <ConnectionBadge
           channel={state.channel}
@@ -182,7 +195,10 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
                 : `还有 ${total - doneCount} 项没完成，点一下卡片就能打卡。`}
           </p>
           <span className="today-medal-pill" aria-label="当前勋章余额">
-            🏅 {medalBalance} 枚勋章
+            <span className="today-medal-emoji" aria-hidden="true">
+              🏅
+            </span>
+            {medalBalance} 枚勋章
           </span>
         </div>
         <div className="today-side" aria-label="成长概览">
@@ -210,7 +226,7 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
         <section className="section">
           <div className="section-head">
             <h2>
-              <span className="section-emoji" aria-hidden="true">
+              <span className="section-emoji" data-ink-icon="leaf" aria-hidden="true">
                 🌿
               </span>
               今天要做的
@@ -244,7 +260,7 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
       <section className="section">
         <div className="section-head">
           <h2>
-            <span className="section-emoji" aria-hidden="true">
+            <span className="section-emoji" data-ink-icon="spark" aria-hidden="true">
               ✨
             </span>
             最近动态
@@ -257,7 +273,7 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
           <ul className="recent-list">
             {recent.map((item) => (
               <li key={item.id}>
-                <span className="recent-emoji" aria-hidden="true">
+                <span className="recent-emoji" data-ink-icon={item.icon} aria-hidden="true">
                   {item.emoji}
                 </span>
                 <div>

@@ -21,7 +21,10 @@ import { childrenForChannel } from '../../shared/childChannels'
 import { handleTvLinkRequest } from '../tvlink'
 import { authorizeTvCastFirewall, getTvCastFirewallStatus } from './firewall'
 import { runMiScene, turnOffTv, turnOnTv } from '../mi/tv'
+import { isMiDeviceUnreachable, miErrorCodeOf, miErrorText } from '../mi/codes'
 import {
+  autoRetryDelayMs,
+  canAttachSessionTimers,
   clampDurationMinutes,
   dueCastSlot,
   duePushSlot,
@@ -111,6 +114,8 @@ let dataDebounce: NodeJS.Timeout | null = null
 let lastAutoAttemptAt = 0
 let lastTimerCastAttemptAt = 0
 let lastEpicCastAttemptAt = 0
+/** 到点/分时段自动投屏的连续失败次数，用于退避重试；投屏成功即清零 */
+let autoCastFailStreak = 0
 const firedSlots = new Set<string>()
 /** 家长手动停止计时投屏后，本轮计时不再自动重开 */
 const dismissedTimerCastIds = new Set<string>()
@@ -553,6 +558,14 @@ interface TvPowerResult {
   error?: string
 }
 
+/**
+ * 直连开机被判定为「电视未响应」后，在这段时间内直接改走米家场景。
+ * 米家电视待机时本来就不接远程开机指令（12-14 的三次 -704040005 都属此类），
+ * 每次都先发一次必然失败的请求只会拉长投屏准备时间并刷告警。
+ */
+const POWER_ON_SKIP_MS = 30 * 60_000
+let powerOnUnreachableAt = 0
+
 /** 投屏前打开电视：优先米家电视直连，失败后回退到家长配置的米家场景 */
 async function powerOnTv(): Promise<TvPowerResult> {
   const config = options?.getData()?.settings?.tvCast
@@ -568,7 +581,7 @@ async function powerOnTv(): Promise<TvPowerResult> {
       logger.info('已执行米家场景打开电视')
       return { attempted: true, ok: true }
     } catch (error) {
-      const message = errorText(error, '执行米家场景失败')
+      const message = miErrorText(error, '执行米家场景失败')
       logger.warn(`执行开机场景失败：${message}`)
       return { attempted: true, ok: false, error: message }
     }
@@ -585,13 +598,19 @@ async function powerOnTv(): Promise<TvPowerResult> {
   }
 
   if (tv.id) {
+    if (Date.now() - powerOnUnreachableAt < POWER_ON_SKIP_MS) {
+      const fromScene = await runScene()
+      if (fromScene) return fromScene
+    }
     try {
       await turnOnTv(tv.id)
+      powerOnUnreachableAt = 0
       logger.info(`已通过米家电视指令打开电视：${tv.name || tv.id}`)
       return { attempted: true, ok: true }
     } catch (error) {
-      const message = errorText(error, '打开电视失败')
-      logger.warn(`米家电视不支持远程开机，改用米家场景：${message}`)
+      const message = miErrorText(error, '打开电视失败')
+      if (isMiDeviceUnreachable(miErrorCodeOf(error))) powerOnUnreachableAt = Date.now()
+      logger.warn(`米家电视直连开机失败，改用米家场景：${message}`)
       return (await runScene()) ?? { attempted: true, ok: false, error: message }
     }
   }
@@ -650,7 +669,7 @@ async function powerOffTv(): Promise<void> {
         // 保留原始错误用于日志
       }
     }
-    logger.warn('投屏结束自动关电视失败', error)
+    logger.warn(`投屏结束自动关电视失败：${miErrorText(error, '关闭电视失败')}`)
   }
 }
 
@@ -716,7 +735,9 @@ async function publishDashboard(
     )
     return { mode: 'video', repeat: cast.repeat }
   } catch (error) {
-    logger.warn('4K 视频通道不可用，回退到图片通道', error)
+    logger.warn(
+      `4K 视频通道不可用，已自动降级为图片通道（画面继续刷新，清晰度略低）：${errorText(error, '编码或播放失败')}`
+    )
     const media = mediaFor(token, png)
     media.png = png
     served = media
@@ -873,7 +894,7 @@ export async function startTvCast(
         ? null
         : sessionEndsAt(startedAt, clampDurationMinutes(config?.durationMinutes))
 
-    session = {
+    const current: CastSession = {
       device,
       auto,
       timerTriggered: trigger === 'timer',
@@ -892,6 +913,7 @@ export async function startTvCast(
       safetyMs: Number.POSITIVE_INFINITY,
       failStreak: 0
     }
+    session = current
     state = {
       phase: 'casting',
       mode: null,
@@ -907,13 +929,19 @@ export async function startTvCast(
     logger.info(`开始电视投屏：${device.name}，刷新 ${refreshSeconds}s，视频 ${videoSeconds}s`)
 
     await pushFrame(true)
+    // 首次推流期间电视可能连续无响应并已被 stopSession 中止（关电视、切台、人不在）
+    // 此时 session 已被置空，不能再按全局 session 设置定时器，否则抛 null 属性错误
+    if (!canAttachSessionTimers(current, session)) {
+      logger.warn(`投屏在准备阶段被中止（${device.name}）`)
+      return { ok: false, error: state.lastError ?? '投屏在准备阶段被中止' }
+    }
     if (!state.lastPushAt) throw new Error(state.lastError ?? '投屏失败')
 
-    session.interval = setInterval(() => {
+    current.interval = setInterval(() => {
       void pushFrame()
     }, refreshSeconds * 1000)
     if (endsAt) {
-      session.endTimer = setTimeout(
+      current.endTimer = setTimeout(
         () => void stopTvCast(),
         Math.max(1000, endsAt - Date.now())
       )
@@ -1002,15 +1030,19 @@ function tickScheduler(): void {
     if (Array.isArray(config.times) && config.times.length > 0) {
       const due = dueCastSlot(new Date(), config.times, firedSlots)
       if (due) {
-        if (Date.now() - lastAutoAttemptAt < AUTO_RETRY_MS) return
+        if (Date.now() - lastAutoAttemptAt < autoRetryDelayMs(autoCastFailStreak)) return
         lastAutoAttemptAt = Date.now()
         void startTvCast(true).then((result) => {
           if (result.ok) {
+            autoCastFailStreak = 0
             activeSegment = null
             firedSlots.add(due.key)
             logger.info(`到点投屏已开始：${due.time}`)
           } else {
-            logger.warn(`到点投屏失败：${due.time} ${result.error ?? ''}`)
+            autoCastFailStreak += 1
+            logger.warn(
+              `到点投屏失败：${due.time} ${result.error ?? ''}；${autoRetryDelayMs(autoCastFailStreak) / 1000}s 后重试`
+            )
           }
         })
         return
@@ -1031,15 +1063,19 @@ function tickScheduler(): void {
     }
     const duePush = duePushSlot(new Date(), wp.slots, firedSlots)
     if (!duePush) return
-    if (Date.now() - lastAutoAttemptAt < AUTO_RETRY_MS) return
+    if (Date.now() - lastAutoAttemptAt < autoRetryDelayMs(autoCastFailStreak)) return
     lastAutoAttemptAt = Date.now()
     void startTvCast(true).then((result) => {
       if (result.ok) {
+        autoCastFailStreak = 0
         activeSegment = duePush.slot.kind
         firedSlots.add(duePush.key)
         logger.info(`分时段引导投屏已开始：${duePush.slot.kind} ${duePush.slot.time}`)
       } else {
-        logger.warn(`分时段引导推送失败：${duePush.slot.time} ${result.error ?? ''}`)
+        autoCastFailStreak += 1
+        logger.warn(
+          `分时段引导推送失败：${duePush.slot.time} ${result.error ?? ''}；${autoRetryDelayMs(autoCastFailStreak) / 1000}s 后重试`
+        )
       }
     })
   } catch (error) {

@@ -19,6 +19,9 @@ export default defineConfig({
   },
   build: {
     outDir: resolve(__dirname, 'dist-mobile'),
-    emptyOutDir: true
+    emptyOutDir: true,
+    // Android 10 及更老的 WebView 可能停在 Chrome 80 左右，
+    // 需要把 ??= / 可选链等语法降级，否则真机或模拟器会白屏。
+    target: 'chrome80'
   }
 })

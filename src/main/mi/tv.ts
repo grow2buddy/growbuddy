@@ -10,6 +10,17 @@ interface IotResponse {
   result?: unknown
 }
 
+/** 带米家错误码的异常，便于上层区分「设备没接住指令」与「网络抖动」 */
+export class MiIotError extends Error {
+  readonly code: number
+
+  constructor(code: number, message: string) {
+    super(message)
+    this.name = 'MiIotError'
+    this.code = code
+  }
+}
+
 function generateNonce(): string {
   const buf = Buffer.alloc(12)
   randomBytes(8).copy(buf, 0)
@@ -80,12 +91,13 @@ async function iotRequest(
   const json = (await response.json().catch(() => null)) as IotResponse | null
   if (!json) throw new Error(`米家服务返回异常（${response.status}）`)
   if (json.code !== 0) {
-    const message = json.message || `米家服务请求失败（${json.code ?? response.status}）`
+    const code = typeof json.code === 'number' ? json.code : -1
+    const message = json.message || `米家服务请求失败（${code === -1 ? response.status : code}）`
     if (allowRetry && /auth|token|login|expire|invalid/i.test(message)) {
       await refreshIotToken()
       return iotRequest(path, payload, false)
     }
-    throw new Error(message)
+    throw new MiIotError(code, message)
   }
   return json.result
 }
@@ -171,7 +183,7 @@ async function tvPowerAction(did: string, aiid: number, missing: string): Promis
   })
   const item = (result as { code?: number; message?: string } | null) ?? null
   if (item && typeof item.code === 'number' && item.code !== 0) {
-    throw new Error(item.message || `电视没有响应（${item.code}）`)
+    throw new MiIotError(item.code, item.message || `电视没有响应（${item.code}）`)
   }
 }
 
@@ -312,6 +324,6 @@ export async function runMiScene(sceneId: string): Promise<void> {
   )
   const item = (result as { code?: number; message?: string } | null) ?? null
   if (item && typeof item.code === 'number' && item.code !== 0) {
-    throw new Error(item.message || `场景执行失败（${item.code}）`)
+    throw new MiIotError(item.code, item.message || `场景执行失败（${item.code}）`)
   }
 }

@@ -4,6 +4,30 @@
    - 三个换肤主题只覆盖 CSS 变量和少量必须重绘的组件
    ========================================================================== */
 
+@font-face {
+  font-family: 'GrowBuddy Ink Serif';
+  src: url('./assets/fonts/growbuddy-ink-serif.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'GrowBuddy Ink Brush';
+  src: url('./assets/fonts/growbuddy-ink-brush.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'GrowBuddy KuaiLe';
+  src: url('./assets/fonts/growbuddy-kuaile.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
 /* ------------------------------ 主题选择卡片 ------------------------------ */
 
 .settings-theme {
@@ -216,15 +240,47 @@ html[data-theme='block-world'] .screen-kicker {
 
 html[data-theme='block-world'] .screen-title {
   color: #26351f;
-  font-weight: 900;
-  letter-spacing: -0.2px;
-  text-shadow: 2px 2px 0 rgba(255, 255, 255, 0.7);
+  font-family: 'GrowBuddy KuaiLe', 'ZCOOL KuaiLe', -apple-system, 'PingFang SC', sans-serif;
+  font-size: 30px;
+  font-weight: 400;
+  letter-spacing: 0;
+  -webkit-text-stroke: 0.5px #26351f;
+  text-shadow:
+    0 2px 0 rgba(255, 255, 255, 0.75),
+    2px 3px 0 rgba(72, 94, 54, 0.2);
+}
+
+html[data-theme='block-world'] .section-head h2 {
+  letter-spacing: 0.01em;
+}
+
+html[data-theme='block-world'] .tabbar-item {
+  font-weight: 600;
 }
 
 html[data-theme='block-world'] .section-emoji {
-  border: 2px solid #a9ba90;
-  border-radius: 4px;
-  background: #e5efd7;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 27px 27px;
+  color: transparent;
+  font-size: 0;
+  box-shadow: none;
+}
+
+html[data-theme='block-world'] .section-emoji[data-ink-icon='leaf'] {
+  background-image: url('./assets/pixel-icons/leaf.svg');
+}
+
+html[data-theme='block-world'] .section-emoji[data-ink-icon='spark'] {
+  background-image: url('./assets/pixel-icons/spark.svg');
+}
+
+html[data-theme='block-world'] .today-card::after,
+html[data-theme='block-world'] .activity-card::after {
+  display: none;
 }
 
 html[data-theme='block-world'] .activity-card {
@@ -240,16 +296,100 @@ html[data-theme='block-world'] .activity-card.done {
 }
 
 html[data-theme='block-world'] .activity-emoji {
-  border-radius: 4px;
-  background: #eef2dc;
-  box-shadow: 2px 2px 0 #b8c4a2;
-  filter: saturate(1.05) contrast(1.02);
+  width: 46px;
+  height: 46px;
+  margin-left: -2px;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-position: left center;
+  background-repeat: no-repeat;
+  background-size: 40px 40px;
+  color: transparent;
+  font-size: 0;
+  box-shadow: none;
+  filter: none;
 }
+
+html[data-theme='block-world'] .activity-emoji.tone-reading,
+html[data-theme='block-world'] .activity-emoji.tone-sport,
+html[data-theme='block-world'] .activity-emoji.tone-habit,
+html[data-theme='block-world'] .activity-emoji.tone-chores,
+html[data-theme='block-world'] .activity-emoji.tone-talent,
+html[data-theme='block-world'] .activity-emoji.tone-create {
+  background-color: transparent;
+}
+
+html[data-theme='block-world'] .activity-emoji[data-ink-icon='book'] {
+  background-image: url('./assets/pixel-icons/book.svg');
+}
+
+html[data-theme='block-world'] .activity-emoji[data-ink-icon='palette'] {
+  background-image: url('./assets/pixel-icons/palette.svg');
+}
+
+html[data-theme='block-world'] .activity-emoji[data-ink-icon='coin'] {
+  background-image: url('./assets/pixel-icons/coin.svg');
+}
+
+html[data-theme='block-world'] .activity-emoji[data-ink-icon='receipt'] {
+  background-image: url('./assets/pixel-icons/receipt.svg');
+}
+
+html[data-theme='block-world'] .activity-emoji[data-ink-icon='ball'] {
+  background-image: url('./assets/pixel-icons/ball.svg');
+}
+
+html[data-theme='block-world'] .activity-emoji[data-ink-icon='broom'] {
+  background-image: url('./assets/pixel-icons/broom.svg');
+}
+
+html[data-theme='block-world'] .activity-emoji[data-ink-icon='music'] {
+  background-image: url('./assets/pixel-icons/music.svg');
+}
+
+html[data-theme='block-world'] .activity-emoji[data-ink-icon='leaf'] {
+  background-image: url('./assets/pixel-icons/leaf.svg');
+}
+
+html[data-theme='block-world'] .activity-emoji[data-ink-icon='spark'] {
+  background-image: url('./assets/pixel-icons/spark.svg');
+}
+
+html[data-theme='block-world'] .recent-emoji {
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 30px 30px;
+  color: transparent;
+  font-size: 0;
+  filter: none;
+}
+
+html[data-theme='block-world'] .recent-emoji[data-ink-icon='book'] { background-image: url('./assets/pixel-icons/book.svg'); }
+html[data-theme='block-world'] .recent-emoji[data-ink-icon='palette'] { background-image: url('./assets/pixel-icons/palette.svg'); }
+html[data-theme='block-world'] .recent-emoji[data-ink-icon='coin'] { background-image: url('./assets/pixel-icons/coin.svg'); }
+html[data-theme='block-world'] .recent-emoji[data-ink-icon='receipt'] { background-image: url('./assets/pixel-icons/receipt.svg'); }
+html[data-theme='block-world'] .recent-emoji[data-ink-icon='ball'] { background-image: url('./assets/pixel-icons/ball.svg'); }
+html[data-theme='block-world'] .recent-emoji[data-ink-icon='broom'] { background-image: url('./assets/pixel-icons/broom.svg'); }
+html[data-theme='block-world'] .recent-emoji[data-ink-icon='music'] { background-image: url('./assets/pixel-icons/music.svg'); }
+html[data-theme='block-world'] .recent-emoji[data-ink-icon='leaf'] { background-image: url('./assets/pixel-icons/leaf.svg'); }
+html[data-theme='block-world'] .recent-emoji[data-ink-icon='spark'] { background-image: url('./assets/pixel-icons/spark.svg'); }
 
 html[data-theme='block-world'] .recent-list li {
   border: 2px solid #c6d2b2;
   border-radius: 6px;
   background: #fbf7e6;
+}
+
+html[data-theme='block-world'] .today-medal-emoji {
+  width: 17px;
+  height: 17px;
+  background: url('./assets/pixel-icons/medal.svg') center / contain no-repeat;
+  font-size: 0;
+  line-height: 1;
 }
 
 html[data-theme='block-world'] .tabbar {
@@ -322,22 +462,29 @@ html[data-theme='ink'] {
   --shadow-orange: 0 8px 20px rgba(141, 63, 44, 0.2);
   --radius: 16px;
   --radius-sm: 12px;
+  --ink-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.2'/%3E%3C/svg%3E");
 }
 
 html[data-theme='ink'] body {
+  font-family: 'GrowBuddy Ink Serif', 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
   background:
-    radial-gradient(55% 35% at 82% 0%, rgba(255, 255, 255, 0.78), transparent 66%),
-    radial-gradient(45% 30% at 8% 24%, rgba(90, 110, 80, 0.12), transparent 70%),
-    repeating-linear-gradient(0deg, rgba(90, 70, 45, 0.022) 0 1px, transparent 1px 4px),
-    linear-gradient(180deg, #f7f1e4, #efe5d2);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E"),
+    radial-gradient(58% 38% at 86% -4%, rgba(255, 255, 255, 0.88), transparent 68%),
+    radial-gradient(42% 32% at 4% 20%, rgba(83, 103, 76, 0.13), transparent 72%),
+    radial-gradient(36% 26% at 100% 54%, rgba(166, 126, 83, 0.1), transparent 74%),
+    repeating-linear-gradient(0deg, rgba(90, 70, 45, 0.014) 0 1px, transparent 1px 7px),
+    linear-gradient(180deg, #f8f2e5, #efe4d0 58%, #ece0ca);
   background-attachment: fixed;
+  background-blend-mode: multiply, normal, normal, normal, normal, normal;
 }
 
 html[data-theme='ink'] body::before {
   background:
-    radial-gradient(28% 20% at 88% 12%, rgba(60, 80, 60, 0.09), transparent 70%),
-    radial-gradient(24% 18% at 0% 58%, rgba(60, 80, 60, 0.07), transparent 70%);
+    radial-gradient(30% 22% at 92% 10%, rgba(57, 76, 58, 0.1), transparent 70%),
+    radial-gradient(24% 18% at -2% 58%, rgba(57, 76, 58, 0.08), transparent 70%),
+    radial-gradient(40% 25% at 52% 106%, rgba(140, 103, 65, 0.08), transparent 70%);
 }
+
 
 html[data-theme='ink'] .blob {
   opacity: 0.22;
@@ -352,22 +499,171 @@ html[data-theme='ink'] .blob-b {
   background: #d8c4a7;
 }
 
-html[data-theme='ink'] :is(h1, h2, h3, .screen-title, .section-head h2) {
-  font-family: 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
+html[data-theme='ink'] :where(h1, h2, h3, .section-head h2) {
+  font-family: 'GrowBuddy Ink Serif', 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+
+html[data-theme='ink'] .screen-head {
+  position: relative;
+  min-height: 108px;
+  padding-top: 2px;
+}
+
+html[data-theme='ink'] .screen-head::after {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  top: -42px;
+  right: -26px;
+  width: 184px;
+  height: 130px;
+  background: url('./assets/ink-header.webp') center / contain no-repeat;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+html[data-theme='ink'] .screen-head > * {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-theme='ink'] .conn-badge {
+  max-width: 40%;
+  padding: 5px 8px;
+  border: 1px solid rgba(78, 62, 44, 0.2);
+  border-radius: 3px 5px 3px 4px;
+  background: rgba(250, 244, 231, 0.78);
+  color: #7a4a35;
+  font-family: 'GrowBuddy Ink Serif', 'Noto Serif SC', serif;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+html[data-theme='ink'] .conn-badge.tone-ok,
+html[data-theme='ink'] .conn-badge.tone-cloud,
+html[data-theme='ink'] .conn-badge.tone-warn,
+html[data-theme='ink'] .conn-badge.tone-busy {
+  border-color: rgba(78, 62, 44, 0.2);
+  background: rgba(250, 244, 231, 0.78);
+  color: #7a4a35;
+}
+
+html[data-theme='ink'] .conn-badge.tone-ok {
+  color: #4f6750;
+}
+
+html[data-theme='ink'] .conn-badge.tone-warn,
+html[data-theme='ink'] .conn-badge.tone-busy {
+  color: #8d3f2c;
+}
+
+html[data-theme='ink'] .conn-dot {
+  width: 6px;
+  height: 6px;
+  box-shadow: 0 0 0 2px rgba(169, 71, 50, 0.1);
+}
+
+html[data-theme='ink'] .screen-kicker {
+  border: 1px solid rgba(78, 62, 44, 0.18);
+  border-radius: 3px 5px 3px 4px;
+  background: rgba(239, 226, 204, 0.86);
+  color: var(--orange-deep);
+  letter-spacing: 0.08em;
+}
+
+html[data-theme='ink'] .screen-title {
+  color: #2b2720;
+  font-family: 'GrowBuddy Ink Brush', 'GrowBuddy Ink Serif', 'Noto Serif SC', serif;
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 1.18;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+html[data-theme='ink'] .screen-title::after {
+  content: attr(data-seal);
+  display: inline-grid;
+  place-items: center;
+  width: 21px;
+  min-height: 31px;
+  margin-left: 8px;
+  padding: 2px 0;
+  border-radius: 2px;
+  background: #a94732;
+  color: #fbf3e3;
+  font-family: 'GrowBuddy Ink Serif', 'Noto Serif SC', serif;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: 1px;
+  writing-mode: vertical-rl;
+  vertical-align: 5px;
+  transform: rotate(-2deg);
+  box-shadow: inset 0 0 0 1px rgba(255, 241, 219, 0.24);
+}
+
+html[data-theme='ink'] .section-head h2 {
+  font-family: 'GrowBuddy Ink Brush', 'GrowBuddy Ink Serif', 'Noto Serif SC', serif;
+  font-size: 21px;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+}
+
+html[data-theme='ink'] .today-text h2 {
+  font-family: 'GrowBuddy Ink Brush', 'GrowBuddy Ink Serif', 'Noto Serif SC', serif;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+html[data-theme='ink'] .today-ratio {
+  font-family: 'GrowBuddy Ink Brush', 'GrowBuddy Ink Serif', serif;
+  font-weight: 400;
   letter-spacing: 0;
 }
 
+html[data-theme='ink'] .today-ratio span {
+  font-family: 'GrowBuddy Ink Serif', 'Noto Serif SC', serif;
+}
+
+
 html[data-theme='ink'] .card {
-  border: 1px solid rgba(78, 62, 44, 0.24);
-  border-radius: 16px;
-  background: linear-gradient(180deg, #fcf8ed, #f7efdf);
-  box-shadow: 0 1px 0 rgba(80, 60, 40, 0.08), 0 12px 30px rgba(80, 60, 40, 0.08);
+  border: 1px solid rgba(78, 62, 44, 0.26);
+  border-radius: 18px 24px 17px 22px / 23px 17px 24px 18px;
+  background: var(--ink-grain), linear-gradient(178deg, #fdf8ec, #f7eedc 62%, #f4e8d2);
+  background-blend-mode: multiply, normal;
+  box-shadow:
+    0 1px 0 rgba(80, 60, 40, 0.08),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+    0 12px 30px rgba(80, 60, 40, 0.08);
 }
 
 html[data-theme='ink'] .today-card {
-  border-left: 4px solid #a94732;
-  background: linear-gradient(180deg, #fbf5e6, #f3e8d2);
+  border-left: 1px solid rgba(78, 62, 44, 0.26);
+  border-radius: 20px 27px 18px 25px / 26px 18px 27px 20px;
+  background: var(--ink-grain), linear-gradient(176deg, #fcf6e7, #f5ead5 58%, #f0e2c9);
+  background-blend-mode: multiply, normal;
 }
+
+html[data-theme='ink'] .progress-ring {
+  filter: none;
+}
+
+html[data-theme='ink'] .progress-ring-track {
+  stroke: rgba(74, 63, 48, 0.17);
+}
+
+html[data-theme='ink'] .progress-ring-value {
+  stroke: #a94732;
+}
+
+html[data-theme='ink'] .today-ratio {
+  color: #a94732;
+}
+
 
 html[data-theme='ink'] .today-card::before {
   width: 190px;
@@ -386,67 +682,238 @@ html[data-theme='ink'] .today-card::after {
   background: radial-gradient(circle, rgba(80, 90, 70, 0.08), transparent 68%);
 }
 
-html[data-theme='ink'] .screen-kicker {
-  border: 1px solid rgba(78, 62, 44, 0.18);
-  border-radius: 4px;
-  background: #ead9c1;
-  color: var(--orange-deep);
-}
-
-html[data-theme='ink'] .screen-title {
-  color: #2d2922;
-  font-weight: 700;
-  text-shadow: none;
-}
-
 html[data-theme='ink'] .section-emoji {
-  border: 1px solid rgba(78, 62, 44, 0.16);
-  border-radius: 10px;
-  background: #e7dcc7;
+  width: 31px;
+  height: 31px;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 27px 27px;
+  color: transparent;
+  font-size: 0;
+  box-shadow: none;
+}
+
+html[data-theme='ink'] .section-emoji[data-ink-icon='leaf'] {
+  background-image: url('./assets/ink-icons/leaf.svg');
+}
+
+html[data-theme='ink'] .section-emoji[data-ink-icon='spark'] {
+  background-image: url('./assets/ink-icons/spark.svg');
 }
 
 html[data-theme='ink'] .activity-card {
-  border: 1px solid rgba(78, 62, 44, 0.24);
-  border-radius: 14px;
-  background: linear-gradient(165deg, #fcf8ee, #f6edde);
-  box-shadow: 0 2px 0 rgba(80, 60, 40, 0.05), 0 10px 24px rgba(80, 60, 40, 0.07);
+  border: 1px solid rgba(78, 62, 44, 0.25);
+  border-radius: 16px 26px 14px 23px / 24px 15px 27px 16px;
+  background:
+    var(--ink-grain),
+    radial-gradient(85% 55% at 92% 6%, rgba(174, 137, 91, 0.11), transparent 62%),
+    radial-gradient(60% 42% at 4% 98%, rgba(174, 137, 91, 0.09), transparent 60%),
+    linear-gradient(165deg, #fdf9ef, #f6edde 72%, #f3e7d4);
+  background-blend-mode: multiply, normal, normal, normal;
+  box-shadow:
+    0 2px 0 rgba(80, 60, 40, 0.05),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.4),
+    0 10px 24px rgba(80, 60, 40, 0.07);
 }
 
 html[data-theme='ink'] .activity-card.done {
-  border-color: rgba(79, 103, 80, 0.48);
-  background: linear-gradient(165deg, #eef0df, #e3e8d2);
+  border-color: rgba(79, 103, 80, 0.44);
+  background:
+    var(--ink-grain),
+    radial-gradient(85% 55% at 92% 6%, rgba(91, 115, 85, 0.1), transparent 62%),
+    linear-gradient(165deg, #eef0df, #e4e8d1);
+  background-blend-mode: multiply, normal, normal;
+}
+
+html[data-theme='ink'] .activity-name {
+  font-family: 'GrowBuddy Ink Brush', 'GrowBuddy Ink Serif', 'Noto Serif SC', serif;
+  font-size: 19px;
+  font-weight: 400;
+  letter-spacing: 0.025em;
 }
 
 html[data-theme='ink'] .activity-emoji {
-  border-radius: 10px;
-  background: #efe4d2;
-  box-shadow: inset 0 0 0 1px rgba(78, 62, 44, 0.08);
-  filter: saturate(0.82) contrast(0.98);
+  width: 46px;
+  height: 46px;
+  margin-left: -2px;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-position: left center;
+  background-repeat: no-repeat;
+  background-size: 38px 38px;
+  color: transparent;
+  font-size: 0;
+  box-shadow: none;
+  filter: none;
+}
+
+html[data-theme='ink'] .activity-emoji[data-ink-icon='book'] {
+  background-image: url('./assets/ink-icons/book.svg');
+}
+
+html[data-theme='ink'] .activity-emoji[data-ink-icon='palette'] {
+  background-image: url('./assets/ink-icons/palette.svg');
+}
+
+html[data-theme='ink'] .activity-emoji[data-ink-icon='coin'] {
+  background-image: url('./assets/ink-icons/coin.svg');
+}
+
+html[data-theme='ink'] .activity-emoji[data-ink-icon='receipt'] {
+  background-image: url('./assets/ink-icons/receipt.svg');
+}
+
+html[data-theme='ink'] .activity-emoji[data-ink-icon='ball'] {
+  background-image: url('./assets/ink-icons/ball.svg');
+}
+
+html[data-theme='ink'] .activity-emoji[data-ink-icon='broom'] {
+  background-image: url('./assets/ink-icons/broom.svg');
+}
+
+html[data-theme='ink'] .activity-emoji[data-ink-icon='music'] {
+  background-image: url('./assets/ink-icons/music.svg');
+}
+
+html[data-theme='ink'] .activity-emoji[data-ink-icon='leaf'] {
+  background-image: url('./assets/ink-icons/leaf.svg');
+}
+
+html[data-theme='ink'] .activity-emoji[data-ink-icon='spark'] {
+  background-image: url('./assets/ink-icons/spark.svg');
+}
+
+html[data-theme='ink'] .activity-emoji.tone-reading,
+html[data-theme='ink'] .activity-emoji.tone-sport,
+html[data-theme='ink'] .activity-emoji.tone-habit,
+html[data-theme='ink'] .activity-emoji.tone-chores,
+html[data-theme='ink'] .activity-emoji.tone-talent,
+html[data-theme='ink'] .activity-emoji.tone-create {
+  background-color: transparent;
 }
 
 html[data-theme='ink'] .recent-list li {
   border: 1px solid rgba(78, 62, 44, 0.18);
-  border-radius: 12px;
-  background: #fbf6e9;
+  border-radius: 13px 17px 12px 16px / 16px 12px 18px 13px;
+  background: var(--ink-grain), #fbf6e9;
+  background-blend-mode: multiply, normal;
+}
+
+html[data-theme='ink'] .recent-emoji {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 29px 29px;
+  color: transparent;
+  font-size: 0;
+  filter: none;
+}
+
+html[data-theme='ink'] .recent-emoji[data-ink-icon='book'] {
+  background-image: url('./assets/ink-icons/book.svg');
+}
+
+html[data-theme='ink'] .recent-emoji[data-ink-icon='palette'] {
+  background-image: url('./assets/ink-icons/palette.svg');
+}
+
+html[data-theme='ink'] .recent-emoji[data-ink-icon='coin'] {
+  background-image: url('./assets/ink-icons/coin.svg');
+}
+
+html[data-theme='ink'] .recent-emoji[data-ink-icon='receipt'] {
+  background-image: url('./assets/ink-icons/receipt.svg');
+}
+
+html[data-theme='ink'] .recent-emoji[data-ink-icon='ball'] {
+  background-image: url('./assets/ink-icons/ball.svg');
+}
+
+html[data-theme='ink'] .recent-emoji[data-ink-icon='broom'] {
+  background-image: url('./assets/ink-icons/broom.svg');
+}
+
+html[data-theme='ink'] .recent-emoji[data-ink-icon='music'] {
+  background-image: url('./assets/ink-icons/music.svg');
+}
+
+html[data-theme='ink'] .recent-emoji[data-ink-icon='leaf'] {
+  background-image: url('./assets/ink-icons/leaf.svg');
+}
+
+html[data-theme='ink'] .recent-emoji[data-ink-icon='spark'] {
+  background-image: url('./assets/ink-icons/spark.svg');
+}
+
+html[data-theme='ink'] .today-medal-pill {
+  border: 1px solid rgba(169, 71, 50, 0.24);
+  border-radius: 4px 6px 4px 5px;
+  background: rgba(232, 214, 188, 0.72);
+  box-shadow: none;
+  color: #8d3f2c;
+}
+
+html[data-theme='ink'] .activity-required {
+  border: 1px solid rgba(169, 71, 50, 0.26);
+  border-radius: 3px 5px 3px 4px;
+  background: rgba(241, 224, 211, 0.9);
+  color: #8d3f2c;
+  letter-spacing: 0.04em;
+  transform: rotate(-1.2deg);
 }
 
 html[data-theme='ink'] .tabbar {
-  border: 1px solid rgba(78, 62, 44, 0.26);
-  border-radius: 18px;
-  background: rgba(250, 245, 233, 0.9);
-  box-shadow: 0 14px 34px rgba(80, 60, 40, 0.14);
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  transform: none;
+  border: 0;
+  border-top: 1px solid rgba(78, 62, 44, 0.22);
+  border-radius: 0;
+  background: var(--ink-grain), #f9f2e5;
+  background-blend-mode: multiply, normal;
+  box-shadow:
+    0 -1px 0 rgba(255, 255, 255, 0.55) inset,
+    0 -10px 28px rgba(80, 60, 40, 0.1);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
 html[data-theme='ink'] .tabbar-pill {
-  border-radius: 14px;
-  background: #ead9c1;
-  box-shadow: none;
+  display: none;
 }
 
 html[data-theme='ink'] .tabbar-item {
-  border-radius: 14px;
-  font-weight: 700;
+  border-radius: 11px;
+  font-family: 'GrowBuddy Ink Serif', 'Noto Serif SC', serif;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
+
+html[data-theme='ink'] .tabbar-item.active {
+  color: #a94732;
+}
+
+html[data-theme='ink'] .tabbar-icon svg {
+  stroke-width: 1.45;
+  opacity: 0.9;
+}
+
+html[data-theme='ink'] .tabbar-item.active .tabbar-icon svg {
+  opacity: 1;
+  stroke-width: 1.7;
+}
+
+
 
 html[data-theme='ink'] .btn,
 html[data-theme='ink'] .settings-select {
@@ -574,11 +1041,17 @@ html[data-theme='space'] .screen-kicker {
 
 html[data-theme='space'] .screen-title {
   color: #eafaff;
-  text-shadow: 0 0 18px rgba(95, 227, 255, 0.35);
+  font-size: 30px;
+  letter-spacing: 0.03em;
+  text-shadow:
+    0 0 4px rgba(95, 227, 255, 0.5),
+    0 0 22px rgba(95, 227, 255, 0.35);
 }
 
 html[data-theme='space'] .section-head h2 {
   color: #eafaff;
+  letter-spacing: 0.03em;
+  text-shadow: 0 0 12px rgba(95, 227, 255, 0.18);
 }
 
 html[data-theme='space'] .section-emoji {
@@ -605,10 +1078,17 @@ html[data-theme='space'] .activity-card.done {
 }
 
 html[data-theme='space'] .activity-emoji {
-  border-radius: 12px;
-  background: rgba(95, 227, 255, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(95, 227, 255, 0.18);
-  filter: saturate(0.95);
+  border: 1px solid rgba(95, 227, 255, 0.42);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 24%, rgba(120, 228, 255, 0.26), transparent 54%),
+    radial-gradient(circle at 50% 70%, rgba(45, 105, 160, 0.45), transparent 72%),
+    linear-gradient(160deg, #123a57, #0a2238);
+  box-shadow:
+    inset 0 0 0 1px rgba(95, 227, 255, 0.14),
+    0 0 16px rgba(95, 227, 255, 0.24),
+    0 6px 14px rgba(0, 0, 0, 0.35);
+  filter: saturate(1.12) contrast(1.04) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.3));
 }
 
 html[data-theme='space'] .recent-list li {
@@ -721,22 +1201,50 @@ html[data-theme='block-world'] .settings-state.offline {
 }
 
 html[data-theme='ink'] .today-tag {
-  border: 1px solid rgba(78, 62, 44, 0.16);
-  background: #ead9c1;
-  color: var(--orange-deep);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+html[data-theme='ink'] .today-tag::before {
+  content: '';
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  margin-right: 5px;
+  background: url('./assets/ink-icons/leaf.svg') center / contain no-repeat;
+  vertical-align: -3px;
 }
 
 html[data-theme='ink'] .today-medal-pill {
   border-color: rgba(169, 71, 50, 0.24);
-  background: #f0dfd2;
+  background: rgba(240, 223, 210, 0.72);
   color: var(--orange-deep);
+  filter: none;
+}
+
+html[data-theme='ink'] .today-medal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+html[data-theme='ink'] .today-medal-emoji {
+  width: 17px;
+  height: 17px;
+  background: url('./assets/ink-icons/medal.svg') center / contain no-repeat;
+  font-size: 0;
+  line-height: 1;
 }
 
 html[data-theme='ink'] .conn-badge.tone-warn,
 html[data-theme='ink'] .conn-badge.tone-busy {
-  border-color: rgba(169, 71, 50, 0.2);
-  background: #f0dfd2;
-  color: var(--orange-deep);
+  border-color: rgba(78, 62, 44, 0.2);
+  background: rgba(250, 244, 231, 0.78);
+  color: #8d3f2c;
 }
 
 html[data-theme='ink'] .settings-state.offline {

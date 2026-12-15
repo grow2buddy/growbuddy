@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Activity } from '@shared/types'
+import { inkIconFor } from '../lib/ink-icon'
 
 interface Props {
   activity: Activity
@@ -38,7 +39,11 @@ export default function ActivityCard({ activity, done, required, weekCount, onCl
       onClick={onClick}
       aria-pressed={done}
     >
-      <span className={`activity-emoji tone-${activity.category}`} aria-hidden="true">
+      <span
+        className={`activity-emoji tone-${activity.category}`}
+        data-ink-icon={inkIconFor(activity)}
+        aria-hidden="true"
+      >
         {activity.emoji || (isWork ? '🎨' : '✅')}
       </span>
       <span className="activity-title">

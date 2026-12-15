@@ -12,6 +12,27 @@ export const VIDEO_EXTRA_SECONDS = 90
 /** 电视连续无响应多少次后自动停止投屏（约 3 分钟），避免离线时反复渲染和编码 4K 视频 */
 export const MAX_CAST_FAILURE_STREAK = 6
 
+/**
+ * 自动投屏失败后的重试间隔：首次 30 秒，每连续失败一次翻倍，最长 5 分钟。
+ * 电视被关机或断网时不再每 30 秒重试一次，既省电也少刷告警。
+ */
+export const AUTO_RETRY_BASE_MS = 30_000
+export const AUTO_RETRY_MAX_MS = 300_000
+
+export function autoRetryDelayMs(failStreak: number): number {
+  if (!Number.isFinite(failStreak) || failStreak <= 0) return AUTO_RETRY_BASE_MS
+  const steps = Math.min(8, Math.floor(failStreak))
+  return Math.min(AUTO_RETRY_MAX_MS, AUTO_RETRY_BASE_MS * 2 ** (steps - 1))
+}
+
+/**
+ * 首次推流是异步的，期间会话可能已被 stopSession 中止（电视关机、家长停止）。
+ * 只有当前 session 仍指向刚创建的会话对象时，才允许继续挂定时器。
+ */
+export function canAttachSessionTimers<T>(created: T, active: T | null | undefined): boolean {
+  return created !== null && created !== undefined && created === active
+}
+
 export function shouldStopCastAfterFailures(streak: number): boolean {
   return streak >= MAX_CAST_FAILURE_STREAK
 }

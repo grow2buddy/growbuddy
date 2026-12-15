@@ -52,6 +52,26 @@ function messageOf(error: unknown): string {
   return error instanceof Error && error.message ? error.message : '请求失败'
 }
 
+/**
+ * 电脑端连不上时，同一会话内每 5 分钟只回传一次日志。
+ * 电视端断线会持续重试，若每次都上报，电脑端日志会被同一现象刷满（GB-010）。
+ */
+const OFFLINE_REPORT_INTERVAL_MS = 5 * 60_000
+let lastOfflineReportAt = 0
+
+function reportOffline(action: '请求' | '提交', path: string, error: unknown): void {
+  const now = Date.now()
+  if (now - lastOfflineReportAt < OFFLINE_REPORT_INTERVAL_MS) return
+  lastOfflineReportAt = now
+  reportClientLog('api', `${action}电脑端失败`, {
+    path,
+    reason: error instanceof Error ? error.message : 'network'
+  })
+}
+
+/** 电脑端连不上：既可能是电脑没开机，也可能是电视和电脑不在同一个 Wi-Fi */
+const OFFLINE_MESSAGE = '电脑端未就绪，请确认电脑上的宝贝快长大正在运行，并与电视连接同一个 Wi-Fi'
+
 export async function apiGet<T>(
   path: string,
   params?: Record<string, string | undefined>
@@ -65,11 +85,8 @@ export async function apiGet<T>(
   try {
     response = await fetch(`/tv-link${path}?${search.toString()}`, { cache: 'no-store' })
   } catch (error) {
-    reportClientLog('api', '请求电脑端失败', {
-      path,
-      reason: error instanceof Error ? error.message : 'network'
-    })
-    throw new ApiError('电脑端未就绪，请确认电脑上的宝贝快长大正在运行', 0)
+    reportOffline('请求', path, error)
+    throw new ApiError(OFFLINE_MESSAGE, 0)
   }
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { error?: string } | null
@@ -94,11 +111,8 @@ export async function apiPost<T>(path: string, body: Record<string, unknown>): P
       body: JSON.stringify({ ...body, token: storedToken })
     })
   } catch (error) {
-    reportClientLog('api', '提交电脑端失败', {
-      path,
-      reason: error instanceof Error ? error.message : 'network'
-    })
-    throw new ApiError('电脑端未就绪，请确认电脑上的宝贝快长大正在运行', 0)
+    reportOffline('提交', path, error)
+    throw new ApiError(OFFLINE_MESSAGE, 0)
   }
   const payload = (await response.json().catch(() => null)) as
     | { error?: string }

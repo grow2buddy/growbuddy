@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  autoRetryDelayMs,
+  AUTO_RETRY_BASE_MS,
+  AUTO_RETRY_MAX_MS,
+  canAttachSessionTimers,
   clampDurationMinutes,
   clampRefreshSeconds,
   dueCastSlot,
@@ -261,5 +265,31 @@ describe('分时段引导推送', () => {
     expect(presenceGate(true, null)).toBe(true)
     expect(presenceGate(true, true)).toBe(true)
     expect(presenceGate(true, false)).toBe(false)
+  })
+})
+
+describe('autoRetryDelayMs', () => {
+  it('没有失败时按基础间隔重试', () => {
+    expect(autoRetryDelayMs(0)).toBe(AUTO_RETRY_BASE_MS)
+    expect(autoRetryDelayMs(Number.NaN)).toBe(AUTO_RETRY_BASE_MS)
+  })
+
+  it('连续失败逐次翻倍，并封顶 5 分钟', () => {
+    expect(autoRetryDelayMs(1)).toBe(30_000)
+    expect(autoRetryDelayMs(2)).toBe(60_000)
+    expect(autoRetryDelayMs(3)).toBe(120_000)
+    expect(autoRetryDelayMs(9)).toBe(AUTO_RETRY_MAX_MS)
+    expect(autoRetryDelayMs(999)).toBe(AUTO_RETRY_MAX_MS)
+  })
+})
+
+describe('canAttachSessionTimers', () => {
+  it('会话对象仍指向当前会话时才允许挂定时器', () => {
+    const created = { token: 'a' }
+    expect(canAttachSessionTimers(created, created)).toBe(true)
+    // 首次推流期间被 stopSession 中止，session 已置空
+    expect(canAttachSessionTimers(created, null)).toBe(false)
+    // 中途换了一次投屏，旧会话不能继续写定时器
+    expect(canAttachSessionTimers(created, { token: 'b' })).toBe(false)
   })
 })
