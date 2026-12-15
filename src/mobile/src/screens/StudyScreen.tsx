@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Insight, WorkImage } from '@shared/types'
 import type { ChildStage } from '@shared/epic'
 import { localDayKey, weekdayShort } from '@shared/date'
@@ -210,6 +210,10 @@ export default function StudyScreen() {
   const [periodAnchor, setPeriodAnchor] = useState(today)
 
   const [createOpen, setCreateOpen] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
+  /** 列表末尾的「记一条作业」露出来时就不必再飘一个按钮，避免同屏三个入口 */
+  const addBlockRef = useRef<HTMLButtonElement | null>(null)
+  const [fabVisible, setFabVisible] = useState(false)
   const [completeTarget, setCompleteTarget] = useState<StudyHomework | null>(null)
   const [detailTarget, setDetailTarget] = useState<StudyHomework | null>(null)
   const [reviewTarget, setReviewTarget] = useState<{ subject: string; name: string } | null>(null)
@@ -296,6 +300,32 @@ export default function StudyScreen() {
     setPeriodAnchor(date)
   }
 
+  /** 记作业：在学情页也能直接记，先回到作业页再开弹层 */
+  const openCreate = () => {
+    setView('homework')
+    setCreateOpen(true)
+  }
+
+  const filterActive = statusFilter !== 'all' || subjectFilter !== 'all'
+  const filterSummary =
+    [statusFilter === 'all' ? '' : STATUS_LABELS[statusFilter], subjectFilter === 'all' ? '' : subjectFilter]
+      .filter(Boolean)
+      .join(' · ') || '筛选'
+
+  useEffect(() => {
+    const node = addBlockRef.current
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setFabVisible(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => setFabVisible(!entry.isIntersecting),
+      { rootMargin: '0px 0px -48px 0px' }
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [view, filteredHomework.length])
+
   return (
     <div className="screen study-screen">
       <header className="screen-head">
@@ -320,12 +350,18 @@ export default function StudyScreen() {
 
       <MobileDailyQuote childId={childId} slot={0} />
 
-      <div className="study-segmented segmented">
-        <button type="button" className={view === 'homework' ? 'active' : ''} onClick={() => setView('homework')}>
-          📚 作业
-        </button>
-        <button type="button" className={view === 'stats' ? 'active' : ''} onClick={() => setView('stats')}>
-          📈 学情
+      <div className="study-action-row">
+        <div className="study-segmented segmented">
+          <button type="button" className={view === 'homework' ? 'active' : ''} onClick={() => setView('homework')}>
+            📚 作业
+          </button>
+          <button type="button" className={view === 'stats' ? 'active' : ''} onClick={() => setView('stats')}>
+            📈 学情
+          </button>
+        </div>
+        <button type="button" className="study-add-top" onClick={openCreate}>
+          <span aria-hidden="true">＋</span>
+          记作业
         </button>
       </div>
 
@@ -350,21 +386,32 @@ export default function StudyScreen() {
           </div>
 
           <div className="study-filter-row">
-            <div className="chip-row scroll study-view-row" role="group" aria-label="作业时间视图">
-              {TIME_VIEWS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={`chip ${timeView === option.value ? 'active' : ''}`}
-                  aria-pressed={timeView === option.value}
-                  onClick={() => {
-                    setTimeView(option.value)
-                    setPeriodAnchor(today)
-                  }}
-                >
-                  {option.label}
-                </button>
-              ))}
+            <div className="study-view-line">
+              <div className="chip-row scroll study-view-row" role="group" aria-label="作业时间视图">
+                {TIME_VIEWS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`chip ${timeView === option.value ? 'active' : ''}`}
+                    aria-pressed={timeView === option.value}
+                    onClick={() => {
+                      setTimeView(option.value)
+                      setPeriodAnchor(today)
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className={`study-filter-btn ${filterActive ? 'on' : ''}`}
+                onClick={() => setFilterOpen(true)}
+                aria-label={filterActive ? `筛选：${filterSummary}` : '筛选作业'}
+              >
+                <span aria-hidden="true">☰</span>
+                <em>{filterSummary}</em>
+              </button>
             </div>
 
             {timeView !== 'all' && (
@@ -400,40 +447,6 @@ export default function StudyScreen() {
                     回到{TIME_VIEWS.find((option) => option.value === timeView)?.jump}
                   </button>
                 )}
-              </div>
-            )}
-
-            <div className="chip-row scroll">
-              {(['all', 'assigned', 'done', 'reviewed'] as StatusFilter[]).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={`chip ${statusFilter === value ? 'active' : ''}`}
-                  onClick={() => setStatusFilter(value)}
-                >
-                  {value === 'all' ? '全部' : STATUS_LABELS[value]}
-                </button>
-              ))}
-            </div>
-            {subjectsInUse.length > 1 && (
-              <div className="chip-row scroll">
-                <button
-                  type="button"
-                  className={`chip ghost ${subjectFilter === 'all' ? 'active' : ''}`}
-                  onClick={() => setSubjectFilter('all')}
-                >
-                  全部学科
-                </button>
-                {subjectsInUse.map((subject) => (
-                  <button
-                    key={subject}
-                    type="button"
-                    className={`chip ghost ${subjectFilter === subject ? 'active' : ''}`}
-                    onClick={() => setSubjectFilter(subject)}
-                  >
-                    {subjectEmoji(subject)} {subject}
-                  </button>
-                ))}
               </div>
             )}
           </div>
@@ -542,20 +555,34 @@ export default function StudyScreen() {
                     ? '换个筛选条件或时间范围看看'
                     : timeView === 'day'
                       ? '点上面的日历换一天看看'
-                      : '往前翻一翻时间范围，或者点右下角记一条'
-                  : '点右下角按钮记下今天的作业'
+                      : '往前翻一翻时间范围，或者点下面的「记一条作业」'
+                  : '点下面的「记一条作业」，或者页头的「＋ 记作业」'
               }
             />
           )}
 
+          <button type="button" className="study-add-block" ref={addBlockRef} onClick={openCreate}>
+            <span className="study-add-plus" aria-hidden="true">
+              ＋
+            </span>
+            <span className="study-add-text">
+              <strong>记一条作业</strong>
+              <small>今天的、明天的，顺手就能记下</small>
+            </span>
+            <span className="study-add-arrow" aria-hidden="true">
+              ›
+            </span>
+          </button>
 
           <button
             type="button"
-            className="study-fab"
-            onClick={() => setCreateOpen(true)}
+            className={`study-fab ${fabVisible ? 'show' : ''}`}
+            onClick={openCreate}
             aria-label="记作业"
+            tabIndex={fabVisible ? 0 : -1}
           >
-            ＋
+            <span aria-hidden="true">＋</span>
+            记作业
           </button>
         </>
       ) : (
@@ -656,6 +683,65 @@ export default function StudyScreen() {
           )}
         </div>
       )}
+
+      <Sheet open={filterOpen} title="筛选作业" onClose={() => setFilterOpen(false)}>
+        <div className="study-filter-sheet">
+          <p className="study-filter-label">完成状态</p>
+          <div className="chip-row wrap">
+            {(['all', 'assigned', 'done', 'reviewed'] as StatusFilter[]).map((value) => (
+              <button
+                key={value}
+                type="button"
+                className={`chip ${statusFilter === value ? 'active' : ''}`}
+                onClick={() => setStatusFilter(value)}
+              >
+                {value === 'all' ? '全部' : STATUS_LABELS[value]}
+              </button>
+            ))}
+          </div>
+
+          {subjectsInUse.length > 1 && (
+            <>
+              <p className="study-filter-label">学科</p>
+              <div className="chip-row wrap">
+                <button
+                  type="button"
+                  className={`chip ghost ${subjectFilter === 'all' ? 'active' : ''}`}
+                  onClick={() => setSubjectFilter('all')}
+                >
+                  全部学科
+                </button>
+                {subjectsInUse.map((subject) => (
+                  <button
+                    key={subject}
+                    type="button"
+                    className={`chip ghost ${subjectFilter === subject ? 'active' : ''}`}
+                    onClick={() => setSubjectFilter(subject)}
+                  >
+                    {subjectEmoji(subject)} {subject}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          <div className="study-filter-actions">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                setStatusFilter('all')
+                setSubjectFilter('all')
+              }}
+            >
+              清空筛选
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setFilterOpen(false)}>
+              看结果
+            </button>
+          </div>
+        </div>
+      </Sheet>
 
       <CreateHomeworkSheet
         open={createOpen}

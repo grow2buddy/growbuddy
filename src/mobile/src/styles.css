@@ -2998,26 +2998,264 @@ img {
   background: var(--bg-soft);
 }
 
-/* 记作业悬浮按钮 */
+/* 记作业悬浮按钮：带字的胶囊，光一个「＋」在客厅距离下认不出来 */
 .study-fab {
   position: fixed;
   right: max(18px, calc((100vw - 1180px) / 2 + 18px));
   bottom: calc(96px + env(safe-area-inset-bottom));
-  width: 58px;
-  height: 58px;
-  border-radius: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 52px;
+  padding: 0 20px;
+  border-radius: 999px;
   background: linear-gradient(135deg, #ffbe7a, var(--orange-deep));
   color: #fff;
-  font-size: 30px;
-  font-weight: 300;
-  line-height: 1;
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
   box-shadow: 0 12px 26px rgba(223, 122, 46, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.35);
   z-index: 20;
-  transition: transform 0.2s var(--spring);
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition: transform 0.22s var(--spring), opacity 0.2s ease;
 }
 
-.study-fab:active {
-  transform: scale(0.92) rotate(90deg);
+.study-fab.show {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.study-fab span {
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.study-fab.show:active {
+  transform: scale(0.94);
+}
+
+/* 顶部操作行：作业/学情 + 记作业 */
+
+.study-action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 16px;
+}
+
+.study-action-row .study-segmented {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.study-add-top {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 48px;
+  margin-left: auto;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 15px;
+  background: linear-gradient(135deg, #ffbe7a, var(--orange-deep));
+  color: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 8px 18px rgba(223, 122, 46, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  transition: transform 0.18s var(--spring);
+}
+
+.study-add-top span {
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.study-add-top:active {
+  transform: scale(0.95);
+}
+
+/* 列表末尾的添加入口 */
+
+.study-add-block {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 14px 0 6px;
+  padding: 14px 16px;
+  border: 1.5px dashed rgba(223, 122, 46, 0.42);
+  border-radius: 18px;
+  background: linear-gradient(135deg, #fffaf3, #fff);
+  color: var(--ink);
+  font-family: inherit;
+  text-align: left;
+  transition: transform 0.18s var(--spring), background 0.2s ease;
+}
+
+.study-add-block:active {
+  transform: scale(0.985);
+  background: #fff4e6;
+}
+
+.study-add-plus {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ffbe7a, var(--orange-deep));
+  color: #fff;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.study-add-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.study-add-text strong {
+  font-size: 14.5px;
+  font-weight: 800;
+}
+
+.study-add-text small {
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.study-add-arrow {
+  flex: none;
+  color: #cdba9f;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+/* 时间视图行 + 筛选入口 */
+
+.study-view-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.study-view-line .study-view-row {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+/* 窄屏时让时间视图横向滚动，不要把「按天」「按周」压成竖排 */
+.study-view-line .study-view-row .chip {
+  flex: none;
+  white-space: nowrap;
+}
+
+.study-filter-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  max-width: 46%;
+  height: 38px;
+  padding: 0 13px;
+  border: 1px solid #eadfce;
+  border-radius: 999px;
+  background: #fff;
+  color: #867a66;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.study-filter-btn span {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.study-filter-btn em {
+  overflow: hidden;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.study-filter-btn.on {
+  border-color: transparent;
+  background: linear-gradient(135deg, #1f7a66, #2fa78b);
+  color: #fff;
+  box-shadow: 0 4px 10px rgba(31, 122, 102, 0.22);
+}
+
+.study-filter-btn:active {
+  transform: scale(0.96);
+}
+
+/* 筛选弹层 */
+
+.study-filter-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.study-filter-label {
+  margin: 4px 0 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.study-filter-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.study-filter-actions .btn {
+  flex: 1;
+}
+
+/* 手机上悬浮按钮会压住列表末尾那块「记一条作业」，留出高度；
+   平板上页头按钮和列表末尾那块都在视野里，就不再多一个悬浮按钮 */
+@media (max-width: 819px) {
+  .study-add-block {
+    margin-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 820px) {
+  .study-fab {
+    display: none;
+  }
+
+  .study-view-line .study-view-row {
+    flex: 0 1 auto;
+    width: fit-content;
+  }
+
+  .study-filter-btn {
+    margin-left: auto;
+  }
 }
 
 /* 学情统计 */
