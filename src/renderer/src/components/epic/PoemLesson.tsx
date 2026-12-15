@@ -351,7 +351,10 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
     const response = await api.speechEvaluate({
       refText: current,
       audio: recording.base64,
-      passScore: status?.passScore
+      passScore: status?.passScore,
+      // 存档用：家长在面板里按诗名找得到这一段录音
+      title: segments.length > 1 ? `${poem.title}（第 ${segmentIndex + 1} 段）` : poem.title,
+      poemId: poem.title
     })
     if (!mountedRef.current) return
     setResult(response)

@@ -65,6 +65,7 @@ import {
   rewardCategoryOf
 } from '../lib/constants'
 import CloudSyncCard from './CloudSyncCard'
+import ParentReciteRecordings from './ParentReciteRecordings'
 import MobileInstallCard from './MobileInstallCard'
 import MobileDevicePreview from './MobileDevicePreview'
 import BackupCard from './BackupCard'
@@ -2490,6 +2491,8 @@ export default function ParentPanel({
             </div>
           </section>
         )}
+
+        {tab === 'daily' && <ParentReciteRecordings />}
 
         {tab === 'checkin' && (
           <section className="panel-section">

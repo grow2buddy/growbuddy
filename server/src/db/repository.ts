@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { AdminActionRow, AdminRow, DiagnosticLogRow, DeviceRow, FamilyRow, UserRow } from './index.js'
+import type { AdminActionRow, AdminRow, DiagnosticLogRow, DeviceRow, FamilyRow, SpeechRecordingRow, UserRow } from './index.js'
 
 export interface FamilySummary {
   id: string
@@ -452,5 +452,97 @@ export class Repository {
   cleanupDiagnosticLogs(olderThanDays = 14): void {
     const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000).toISOString()
     this.db.prepare('DELETE FROM diagnostic_logs WHERE created_at < ?').run(cutoff)
+  }
+
+  // ---- 背诵录音存档 ----
+
+  addSpeechRecording(input: {
+    id: string
+    familyId: string
+    deviceId: string
+    deviceName?: string | null
+    refText: string
+    title?: string | null
+    poemId?: string | null
+    score?: number | null
+    pass?: boolean
+    durationMs?: number | null
+    size: number
+  }): SpeechRecordingRow {
+    this.db
+      .prepare(
+        `INSERT INTO speech_recordings
+           (id, family_id, device_id, device_name, ref_text, title, poem_id, score, pass, duration_ms, size, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        input.id,
+        input.familyId,
+        input.deviceId,
+        input.deviceName ?? null,
+        input.refText,
+        input.title ?? null,
+        input.poemId ?? null,
+        input.score ?? null,
+        input.pass ? 1 : 0,
+        input.durationMs ?? null,
+        input.size,
+        this.now()
+      )
+    return this.getSpeechRecording(input.familyId, input.id) as SpeechRecordingRow
+  }
+
+  getSpeechRecording(familyId: string, id: string): SpeechRecordingRow | null {
+    const row = this.db
+      .prepare('SELECT * FROM speech_recordings WHERE family_id = ? AND id = ?')
+      .get(familyId, id) as SpeechRecordingRow | undefined
+    return row ?? null
+  }
+
+  listSpeechRecordings(
+    familyId: string,
+    query: { limit?: number; deviceId?: string; poemId?: string } = {}
+  ): SpeechRecordingRow[] {
+    const limit = Math.min(200, Math.max(1, Math.floor(query.limit ?? 30)))
+    const where = ['family_id = ?']
+    const params: unknown[] = [familyId]
+    if (query.deviceId) {
+      where.push('device_id = ?')
+      params.push(query.deviceId)
+    }
+    if (query.poemId) {
+      where.push('poem_id = ?')
+      params.push(query.poemId)
+    }
+    return this.db
+      .prepare(
+        `SELECT * FROM speech_recordings WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ?`
+      )
+      .all(...params, limit) as SpeechRecordingRow[]
+  }
+
+  deleteSpeechRecording(familyId: string, id: string): boolean {
+    const info = this.db
+      .prepare('DELETE FROM speech_recordings WHERE family_id = ? AND id = ?')
+      .run(familyId, id)
+    return info.changes > 0
+  }
+
+  /** 超出保留条数的老录音：先返回要删的编号，文件删完再删库 */
+  speechRecordingsBeyond(familyId: string, keep = 200): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id FROM speech_recordings WHERE family_id = ? ORDER BY created_at DESC LIMIT -1 OFFSET ?`
+      )
+      .all(familyId, Math.max(0, keep)) as { id: string }[]
+    return rows.map((row) => row.id)
+  }
+
+  /** 家庭里的录音占了多少字节 */
+  speechRecordingBytes(familyId: string): number {
+    const row = this.db
+      .prepare('SELECT COALESCE(SUM(size), 0) AS n FROM speech_recordings WHERE family_id = ?')
+      .get(familyId) as { n: number }
+    return Number(row?.n ?? 0)
   }
 }

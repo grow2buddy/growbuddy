@@ -36,8 +36,22 @@ export interface FamilyRow {
   primary_desktop_id: string | null
 }
 
-export interface AdminRow {
+export interface SpeechRecordingRow {
   id: string
+  family_id: string
+  device_id: string
+  device_name: string | null
+  ref_text: string
+  title: string | null
+  poem_id: string | null
+  score: number | null
+  pass: number
+  duration_ms: number | null
+  size: number
+  created_at: string
+}
+
+export interface AdminRow {  id: string
   email: string
   password_hash: string
   password_salt: string
@@ -150,6 +164,22 @@ CREATE TABLE IF NOT EXISTS diagnostic_logs (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_diag_family ON diagnostic_logs(family_id, created_at);
+CREATE TABLE IF NOT EXISTS speech_recordings (
+  id TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  device_name TEXT,
+  ref_text TEXT NOT NULL,
+  title TEXT,
+  poem_id TEXT,
+  score REAL,
+  pass INTEGER NOT NULL DEFAULT 0,
+  duration_ms INTEGER,
+  size INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rec_family ON speech_recordings(family_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_rec_device ON speech_recordings(device_id, created_at);
 `
 
 /** 老库补列：CREATE TABLE IF NOT EXISTS 不会给已存在的表加字段，这里按 PRAGMA 幂等补齐 */

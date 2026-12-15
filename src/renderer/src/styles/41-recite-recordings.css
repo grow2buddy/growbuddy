@@ -1,0 +1,105 @@
+/* 家长面板 · 背诵录音 */
+
+.recite-recordings-error {
+  margin: 10px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fdecea;
+  color: #a12622;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.recite-recordings-empty {
+  margin: 12px 0 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #fffaf0;
+  border: 2px dashed #f0e0c8;
+  color: var(--ink-soft, #7a6a56);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.recite-recordings-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recite-recording {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #fffdf7;
+  border: 2px solid #f3e8d6;
+}
+
+.recite-recording.is-playing {
+  border-color: var(--orange, #f08a3c);
+  background: #fff8ee;
+}
+
+.recite-recording-play {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: 999px;
+  background: var(--orange, #f08a3c);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.recite-recording-play:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.recite-recording-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.recite-recording-body strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.recite-recording-body > span {
+  font-size: 12px;
+  color: var(--ink-soft, #8a7a66);
+}
+
+.recite-recording-score {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f6ece0;
+  color: #a65a12;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.recite-recording-score.is-pass {
+  background: #e8f5e4;
+  color: #2f7a3a;
+}
+
+.recite-recordings-note {
+  margin: 10px 2px 0;
+  font-size: 12px;
+  color: var(--ink-soft, #8a7a66);
+  line-height: 1.6;
+}

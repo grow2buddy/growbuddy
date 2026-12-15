@@ -24,6 +24,8 @@ export interface SpeechStatus {
   maxSeconds: number
   scoreCoeff?: number
   provider?: string
+  /** 服务端是否会把录音存档（家长可以重听） */
+  archive?: boolean
   /** 客户端展示用：为什么现在不能自动测评 */
   error?: string
 }
@@ -38,6 +40,29 @@ export interface SpeechEvaluateInput {
   /** 覆盖服务端默认过关线 */
   passScore?: number
   sessionId?: string
+  /** 存档用的诗名，家长重听时显示 */
+  title?: string
+  /** 存档用的诗词编号（30 首内置诗用 id，长诗用关卡 id） */
+  poemId?: string
+}
+
+/** 服务端存下来的一条背诵录音 */
+export interface ReciteRecording {
+  id: string
+  /** 哪台设备背的，家长端用来区分手机 / 平板 / 电脑 */
+  deviceId: string
+  deviceName?: string | null
+  /** 诗名 */
+  title?: string | null
+  poemId?: string | null
+  /** 原文（没有诗名时兜底显示） */
+  refText: string
+  score?: number | null
+  pass: boolean
+  /** 录音时长（毫秒） */
+  durationMs?: number | null
+  size: number
+  createdAt: string
 }
 
 export interface SpeechEvaluateResult {
@@ -67,6 +92,8 @@ export interface SpeechEvaluateResult {
   sessionId?: string
   requestId?: string | null
   words?: SpeechWordScore[]
+  /** 这次录音已经存档时给的编号，客户端凭它回放 */
+  recordingId?: string | null
   code?: string
   error?: string
   retryable?: boolean

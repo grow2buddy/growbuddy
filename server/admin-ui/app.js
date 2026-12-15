@@ -593,6 +593,7 @@ function renderSpeech() {
         <div class="card"><div class="label">密钥来源</div><div class="value small">${escapeHtml(sourceText)}</div></div>
         <div class="card"><div class="label">SecretId</div><div class="value small">${escapeHtml(cfg.secretIdMasked || '—')}</div></div>
         <div class="card"><div class="label">过关分数</div><div class="value">${cfg.passScore ?? '—'}</div></div>
+        <div class="card"><div class="label">录音存档</div><div class="value">${cfg.archive !== false ? '已开启' : '已关闭'}</div></div>
       </div>
       <div class="panel">
         <p class="muted">
@@ -624,6 +625,10 @@ function renderSpeech() {
             <input type="checkbox" name="enabled" ${cfg.enabled ? 'checked' : ''} />
             开启古诗自动测评（孩子背完自动打分，默认开启）
           </label>
+          <label class="speech-check">
+            <input type="checkbox" name="archive" ${cfg.archive !== false ? 'checked' : ''} />
+            存档孩子的背诵录音（家长在「背诵录音」里可以回听，每户留最近 200 条 / 最多 400MB）
+          </label>
           <div class="error" id="speech-error"></div>
           <div class="speech-actions">
             <button class="btn" type="submit" id="speech-save">保存</button>
@@ -650,6 +655,7 @@ function renderSpeech() {
     const body = {
       appId: values('appId'),
       enabled: form.querySelector('[name="enabled"]').checked,
+      archive: form.querySelector('[name="archive"]').checked,
       scoreCoeff: Number(values('scoreCoeff')),
       passScore: Number(values('passScore')),
       maxSeconds: Number(values('maxSeconds'))
