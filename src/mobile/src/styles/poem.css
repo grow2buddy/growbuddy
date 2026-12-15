@@ -135,6 +135,11 @@
   overflow-x: auto;
 }
 
+.poem-bands.is-band {
+  margin-top: 0;
+  padding-bottom: 2px;
+}
+
 .poem-band {
   flex: none;
   padding: 8px 16px;
@@ -147,12 +152,50 @@
   cursor: pointer;
 }
 
+.poem-bands.is-band .poem-band {
+  padding: 5px 12px;
+  font-size: 12px;
+  background: transparent;
+}
+
+.poem-bands.is-band .poem-band.is-active {
+  background: var(--card);
+  border-color: var(--orange);
+  color: var(--orange-deep, #a65a12);
+  font-weight: 700;
+  box-shadow: none;
+}
+
 .poem-band.is-active {
   background: var(--orange);
   border-color: transparent;
   color: #fff;
   font-weight: 700;
   box-shadow: var(--shadow-orange);
+}
+
+.poem-band-count {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: inherit;
+}
+
+.poem-band.is-active .poem-band-count {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.poem-empty {
+  margin: 18px 0;
+  padding: 20px 16px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-sm);
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink-soft);
 }
 
 .poem-list {
