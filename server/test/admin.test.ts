@@ -129,6 +129,67 @@ describe('admin 鉴权隔离', () => {
     expect(body.admin.email).toBe(ADMIN_EMAIL)
   })
 
+  it('登录成功后当前浏览器信任 180 天，Cookie 可独立通过后台鉴权', async () => {
+    const handle = await createApp()
+    const login = await loginAdmin(handle.app)
+    expect(login.statusCode).toBe(200)
+
+    const setCookie = String(login.headers['set-cookie'] ?? '')
+    expect(setCookie).toContain('gb_admin_trust=')
+    expect(setCookie).toContain('Max-Age=15552000')
+    expect(setCookie).toContain('Path=/admin')
+    expect(setCookie).toContain('HttpOnly')
+    expect(setCookie).toContain('Secure')
+    expect(setCookie).toContain('SameSite=Strict')
+
+    const cookie = setCookie.split(';', 1)[0]
+    const me = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/me',
+      headers: { cookie }
+    })
+    expect(me.statusCode).toBe(200)
+    expect((me.json() as { admin: { email: string } }).admin.email).toBe(ADMIN_EMAIL)
+
+    // 短期 Bearer 过期后，有效信任 Cookie 仍可让浏览器继续访问
+    const expired = createAdminToken({ sub: handle.adminId, email: ADMIN_EMAIL }, SECRET, -1000)
+    const overview = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/overview',
+      headers: { authorization: `Bearer ${expired}`, cookie }
+    })
+    expect(overview.statusCode).toBe(200)
+  })
+
+  it('过期信任 Cookie 返回 401', async () => {
+    const handle = await createApp()
+    const expired = createAdminToken({ sub: handle.adminId, email: ADMIN_EMAIL }, SECRET, -1000)
+    const response = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/me',
+      headers: { cookie: `gb_admin_trust=${expired}` }
+    })
+    expect(response.statusCode).toBe(401)
+  })
+
+  it('退出登录时清除当前浏览器的信任 Cookie', async () => {
+    const { app } = await createApp()
+    const login = await loginAdmin(app)
+    const cookie = String(login.headers['set-cookie'] ?? '').split(';', 1)[0]
+    const response = await app.inject({
+      method: 'POST',
+      url: '/admin/api/logout',
+      headers: { cookie }
+    })
+    expect(response.statusCode).toBe(200)
+    const setCookie = String(response.headers['set-cookie'] ?? '')
+    expect(setCookie).toContain('gb_admin_trust=')
+    expect(setCookie).toContain('Max-Age=0')
+    expect(setCookie).toContain('HttpOnly')
+    expect(setCookie).toContain('Secure')
+    expect(setCookie).toContain('SameSite=Strict')
+  })
+
   it('家庭设备令牌不能访问后台接口（两套鉴权隔离）', async () => {
     const { app } = await createApp()
     const family = await registerFamily(app, 'parent@example.com')

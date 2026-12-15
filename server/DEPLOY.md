@@ -71,31 +71,16 @@ docker compose exec api node --import tsx scripts/admin-create.ts --email admin@
 
 后台地址：`https://<DOMAIN>/admin/`。
 
-## 4. 后台访问控制（公网必做）
+## 4. 后台访问控制（信任浏览器）
 
-管理后台与中继 API 同源挂载在公网域名下，**上线前必须给 `/admin` 与 `/admin/api` 加一层访问控制**，三档任选：
+管理后台由应用自身执行管理员鉴权，不再依赖 Nginx 来源 IP 白名单：
 
-- **Basic Auth（最快）**：在 Caddyfile 对后台路径加 `basicauth`，用户名密码用 `caddy hash-password` 生成。
-- **来源 IP 白名单**：Caddy / 安全组只放行办公网或家庭出口 IP。
-- **SSH 隧道（最严）**：后台不暴露公网，运维时 `ssh -L 8787:127.0.0.1:8787 user@host` 转发访问。
+- 登录接口保留每分钟 5 次限流；密码校验成功后签发 180 天信任 Cookie。
+- Cookie 使用 `HttpOnly`、`Secure`、`SameSite=Strict`，仅发送到 `/admin` 路径，前端脚本无法读取长期令牌。
+- 浏览器重开或原有 30 分钟短期令牌过期后，信任 Cookie 仍可访问后台；退出登录会清除 Cookie。
+- 每次请求仍会检查管理员是否存在且未停用；停用账号后，其短期令牌和信任 Cookie 都会失效。
 
-> P1 后台为只读；写操作（吊销设备、踢线、改注册开关）在 P2 落地。即便只读，后台也不应裸奔在公网。
-
-Caddy Basic Auth 示例（占位，密码哈希用 `caddy hash-password` 生成后填入）：
-
-```caddyfile
-{$DOMAIN} {
-	encode zstd gzip
-
-	basicauth /admin/* {
-		admin <bcrypt-hash>
-	}
-
-	reverse_proxy api:8787 {
-		flush_interval -1
-	}
-}
-```
+管理页面可以公开访问，但所有 `/admin/api/*` 数据接口都必须通过管理员鉴权。
 
 ## 5. 本地打包上传（方式 B 配套）
 

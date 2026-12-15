@@ -17,6 +17,7 @@ import { registerDesktop } from './routes/desktop.js'
 import { registerAdminAuth } from './routes/admin-auth.js'
 import { registerAdminConsole } from './routes/admin-console.js'
 import { registerDiagnostics } from './routes/diagnostics.js'
+import { registerSpeech } from './routes/speech.js'
 
 export async function buildApp(config?: ServerConfig) {
   const cfg = config ?? loadConfig()
@@ -58,6 +59,7 @@ export async function buildApp(config?: ServerConfig) {
   registerAdminAuth(app, repo, cfg)
   registerAdminConsole(app, repo, hub, cfg)
   registerDiagnostics(app, repo, cfg)
+  registerSpeech(app, repo, cfg)
 
   if (existsSync(cfg.adminUiDir)) {
     const staticPlugin = (await import('@fastify/static')).default

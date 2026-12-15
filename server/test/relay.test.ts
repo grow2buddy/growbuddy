@@ -18,7 +18,16 @@ function makeConfig(): ServerConfig {
     sessionSecret: 'test-secret-test-secret-test-secret',
     allowRegistration: true,
     registrationInviteCode: '',
-    allowedOrigins: []
+    allowedOrigins: [],
+    speech: {
+      enabled: false,
+      secretId: '',
+      secretKey: '',
+      appId: '',
+      scoreCoeff: 1.4,
+      passScore: 60,
+      maxSeconds: 90
+    }
   }
 }
 

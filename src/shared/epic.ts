@@ -1,4 +1,5 @@
 import type { WorkImage } from './types'
+import type { EpicReciteRecord } from './speech'
 import type {
   HardwareAssist,
   HardwareEvidenceMetric,
@@ -380,6 +381,8 @@ export interface EpicStageRecord {
   play: EpicPlayResult
   work?: EpicWork
   tell?: EpicTellTask
+  /** 脱稿背诵的语音评测留痕：默认自动测评，分数与漏读字都在这里 */
+  recite?: EpicReciteRecord
   /** 硬件协助档位只影响提示、统计与独立称号 */
   assist?: HardwareAssist
   hw?: { deviceId?: string; metrics?: Record<string, number>; noHardware?: boolean }

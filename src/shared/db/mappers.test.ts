@@ -227,7 +227,8 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'by',
     'play',
     'work',
-    'tell'
+    'tell',
+    'recite'
   ],
   hardwareEvents: ['id', 'deviceId', 'type', 'at', 'payload'],
   hardwareDrafts: [

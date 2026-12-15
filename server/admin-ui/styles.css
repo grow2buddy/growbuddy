@@ -141,3 +141,12 @@ table.devices th, table.devices td { padding: 9px 6px; vertical-align: top; }
   .cards { grid-template-columns: repeat(2, 1fr); }
   table.devices { display: block; overflow-x: auto; white-space: nowrap; }
 }
+
+/* 语音评测配置表单 */
+.speech-form { max-width: 560px; }
+.speech-form input[type="text"], .speech-form input[type="password"], .speech-form input[type="number"], .speech-form input:not([type]) { width: 100%; }
+.speech-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 14px; }
+.speech-check { display: flex; align-items: center; gap: 8px; margin-top: 16px; color: var(--text); font-size: 14px; }
+.speech-check input { width: 16px; height: 16px; }
+.speech-actions { display: flex; gap: 10px; margin-top: 4px; }
+.card .value.small { font-size: 14px; }

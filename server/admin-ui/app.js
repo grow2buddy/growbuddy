@@ -26,7 +26,7 @@ async function api(path, options = {}) {
   const headers = { ...(options.headers || {}) }
   if (token) headers.Authorization = `Bearer ${token}`
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
-  const res = await fetch(path, { ...options, headers })
+  const res = await fetch(path, { ...options, headers, credentials: 'same-origin' })
   let data = {}
   try { data = await res.json() } catch { /* 空响应 */ }
   if (res.status === 401) {
@@ -79,7 +79,7 @@ function renderLogin() {
     <div class="login-wrap">
       <div class="login-card">
         <h1>GrowBuddy 管理后台</h1>
-        <p>仅限运维管理员登录</p>
+        <p>登录成功后，此浏览器 180 天内免登录</p>
         <form id="login-form">
           <label>邮箱</label>
           <input id="email" type="email" autocomplete="username" required />
@@ -168,6 +168,7 @@ function renderDiagnostics() {
         <h1>诊断日志</h1>
         <div>
           <button class="btn ghost" id="nav-families">家庭列表</button>
+          <button class="btn ghost" id="nav-speech-2">语音评测</button>
           <button class="btn ghost" id="logout">退出登录</button>
         </div>
       </div>
@@ -192,6 +193,7 @@ function renderDiagnostics() {
     </div>`
 
   document.getElementById('nav-families').addEventListener('click', () => loadHome())
+  document.getElementById('nav-speech-2').addEventListener('click', () => void openSpeech())
   document.getElementById('logout').addEventListener('click', async () => {
     try { await api('/admin/api/logout', { method: 'POST' }) } catch { /* 忽略 */ }
     setToken('')
@@ -251,6 +253,7 @@ function renderMain() {
         <h1>GrowBuddy 管理后台</h1>
         <div>
           <span class="who" id="who"></span>
+          <button class="btn ghost" id="nav-speech">语音评测</button>
           <button class="btn ghost" id="nav-diagnostics">诊断日志</button>
           <button class="btn ghost" id="logout">退出登录</button>
         </div>
@@ -288,6 +291,8 @@ function renderMain() {
     state.view = 'diagnostics'
     void refreshDiagnostics()
   })
+
+  document.getElementById('nav-speech').addEventListener('click', () => void openSpeech())
 
   document.getElementById('search-btn').addEventListener('click', () => {
     state.q = document.getElementById('search').value.trim()
@@ -543,9 +548,143 @@ function openEditor({ title, hint, fields, onSubmit, after }) {
   setTimeout(() => mask.querySelector('input')?.focus(), 0)
 }
 
+/* ---------- 语音评测（腾讯云智聆 SOE） ---------- */
+
+async function openSpeech() {
+  state.view = 'speech'
+  state.speech = state.speech || null
+  try {
+    const data = await api('/admin/api/speech')
+    state.speech = data.config
+  } catch (err) {
+    state.error = err.message
+  }
+  renderSpeech()
+}
+
+function renderSpeech() {
+  if (!token) return renderLogin()
+  const cfg = state.speech || {}
+  const statusBadge = cfg.configured
+    ? `<span class="badge online">已配置</span>`
+    : `<span class="badge offline">未配置</span>`
+  const enabledBadge = cfg.enabled
+    ? `<span class="badge online">已启用</span>`
+    : `<span class="badge offline">未启用</span>`
+  const sourceText =
+    cfg.source === 'settings'
+      ? '后台填写'
+      : cfg.source === 'env'
+        ? '环境变量'
+        : '未填写'
+
+  app.innerHTML = `
+    <div class="container">
+      <div class="topbar">
+        <h1>语音评测 · 古诗脱稿背诵</h1>
+        <div>
+          <button class="btn ghost" id="back">家庭列表</button>
+          <button class="btn ghost" id="logout">退出登录</button>
+        </div>
+      </div>
+      <div class="cards">
+        <div class="card"><div class="label">密钥状态</div><div class="value">${statusBadge}</div></div>
+        <div class="card"><div class="label">自动测评</div><div class="value">${enabledBadge}</div></div>
+        <div class="card"><div class="label">密钥来源</div><div class="value small">${escapeHtml(sourceText)}</div></div>
+        <div class="card"><div class="label">SecretId</div><div class="value small">${escapeHtml(cfg.secretIdMasked || '—')}</div></div>
+        <div class="card"><div class="label">过关分数</div><div class="value">${cfg.passScore ?? '—'}</div></div>
+      </div>
+      <div class="panel">
+        <p class="muted">
+          腾讯云「智聆口语评测」的密钥只保存在服务端（AES 加密入库），电脑端与手机 / 平板只调用本站接口，不会下发到客户端。
+          修改后立刻生效，无需重启。
+        </p>
+        <form id="speech-form" class="speech-form">
+          <label>SecretId</label>
+          <input name="secretId" autocomplete="off" placeholder="${cfg.secretIdMasked ? `已配置 ${escapeHtml(cfg.secretIdMasked)}，留空表示不修改` : 'AKID 开头'}" />
+          <label>SecretKey</label>
+          <input name="secretKey" type="password" autocomplete="new-password" placeholder="${cfg.hasSecretKey ? '已配置，留空表示不修改' : '与 SecretId 配对'}" />
+          <label>AppID（控制台 API 密钥页面里的账号 AppID，必填）</label>
+          <input name="appId" value="${escapeHtml(cfg.appId || '')}" autocomplete="off" />
+          <div class="speech-grid">
+            <div>
+              <label>苛刻指数（1.0 宽松 – 4.0 严格）</label>
+              <input name="scoreCoeff" type="number" step="0.1" min="1" max="4" value="${cfg.scoreCoeff ?? 1.4}" />
+            </div>
+            <div>
+              <label>过关分数</label>
+              <input name="passScore" type="number" min="0" max="100" value="${cfg.passScore ?? 60}" />
+            </div>
+            <div>
+              <label>单次录音上限（秒）</label>
+              <input name="maxSeconds" type="number" min="5" max="120" value="${cfg.maxSeconds ?? 90}" />
+            </div>
+          </div>
+          <label class="speech-check">
+            <input type="checkbox" name="enabled" ${cfg.enabled ? 'checked' : ''} />
+            开启古诗自动测评（孩子背完自动打分，默认开启）
+          </label>
+          <div class="error" id="speech-error"></div>
+          <div class="speech-actions">
+            <button class="btn" type="submit" id="speech-save">保存</button>
+            <button class="btn ghost" type="button" id="speech-clear">清除后台密钥</button>
+          </div>
+        </form>
+      </div>
+    </div>`
+
+  const back = () => loadHome()
+  document.getElementById('back').addEventListener('click', back)
+  document.getElementById('logout').addEventListener('click', async () => {
+    try { await api('/admin/api/logout', { method: 'POST' }) } catch { /* 忽略 */ }
+    setToken('')
+    renderLogin()
+  })
+
+  const form = document.getElementById('speech-form')
+  const error = document.getElementById('speech-error')
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    error.textContent = ''
+    const values = (name) => form.querySelector(`[name="${name}"]`).value.trim()
+    const body = {
+      appId: values('appId'),
+      enabled: form.querySelector('[name="enabled"]').checked,
+      scoreCoeff: Number(values('scoreCoeff')),
+      passScore: Number(values('passScore')),
+      maxSeconds: Number(values('maxSeconds'))
+    }
+    if (values('secretId')) body.secretId = values('secretId')
+    if (values('secretKey')) body.secretKey = values('secretKey')
+    const save = document.getElementById('speech-save')
+    save.disabled = true
+    try {
+      const data = await api('/admin/api/speech', { method: 'PATCH', body: JSON.stringify(body) })
+      state.speech = data.config
+      renderSpeech()
+    } catch (err) {
+      error.textContent = err.message
+      save.disabled = false
+    }
+  })
+
+  document.getElementById('speech-clear').addEventListener('click', async () => {
+    if (!window.confirm('清除后会自动退回环境变量里的配置（如果有），确定清除后台密钥吗？')) return
+    try {
+      const data = await api('/admin/api/speech', {
+        method: 'PATCH',
+        body: JSON.stringify({ clearKeys: true })
+      })
+      state.speech = data.config
+      renderSpeech()
+    } catch (err) {
+      error.textContent = err.message
+    }
+  })
+}
+
 /* ---------- 启动 ---------- */
 ;(async function init() {
-  if (!token) return renderLogin()
   try {
     await loadHome()
   } catch {

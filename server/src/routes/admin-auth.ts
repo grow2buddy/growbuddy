@@ -2,7 +2,12 @@ import type { FastifyInstance } from 'fastify'
 import type { ServerConfig } from '../config.js'
 import type { Repository } from '../db/repository.js'
 import { fakeVerify, verifyPassword } from '../auth/password.js'
-import { createAdminToken } from '../auth/admin-token.js'
+import {
+  ADMIN_TRUST_COOKIE,
+  ADMIN_TRUST_MAX_AGE_SECONDS,
+  ADMIN_TRUST_TTL_MS,
+  createAdminToken
+} from '../auth/admin-token.js'
 import { createAdminAuth } from '../auth/admin.js'
 
 function normalizeEmail(value: unknown): string {
@@ -33,13 +38,22 @@ export function registerAdminAuth(app: FastifyInstance, repo: Repository, config
       }
 
       repo.touchAdminLogin(admin.id)
-      const token = createAdminToken({ sub: admin.id, email: admin.email }, config.sessionSecret)
+      const identity = { sub: admin.id, email: admin.email }
+      const token = createAdminToken(identity, config.sessionSecret)
+      const trusted = createAdminToken(identity, config.sessionSecret, ADMIN_TRUST_TTL_MS)
+      reply.header(
+        'Set-Cookie',
+        `${ADMIN_TRUST_COOKIE}=${trusted}; Path=/admin; Max-Age=${ADMIN_TRUST_MAX_AGE_SECONDS}; HttpOnly; Secure; SameSite=Strict`
+      )
       return { ok: true, token, admin: { id: admin.id, email: admin.email } }
     }
   )
 
   app.post('/admin/api/logout', async (request, reply) => {
-    // P1：会话为短期 JWT，登出由前端清除令牌；预留服务端作废钩子
+    reply.header(
+      'Set-Cookie',
+      `${ADMIN_TRUST_COOKIE}=; Path=/admin; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict`
+    )
     return { ok: true }
   })
 

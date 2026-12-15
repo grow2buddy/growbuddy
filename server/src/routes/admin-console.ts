@@ -4,6 +4,8 @@ import type { DeviceRow } from '../db/index.js'
 import type { Repository } from '../db/repository.js'
 import type { OnlineInfo, RelayHub } from '../relay/hub.js'
 import { createAdminAuth } from '../auth/admin.js'
+import { resolveSpeechConfig } from './speech.js'
+import { maskSecret, sealSecret } from '../soe/secret.js'
 
 /** 手机 / 平板没有长连接，最近一次同步在 5 分钟内即视为在线 */
 const MOBILE_ONLINE_WINDOW_MS = 5 * 60 * 1000
@@ -191,8 +193,7 @@ export function registerAdminConsole(
   })
 
   // ---- 编辑设备名称 ----
-  app.patch('/admin/api/devices/:id', { preHandler: [guard] }, async (request, reply) => {
-    const { id } = request.params as { id: string }
+  app.patch('/admin/api/devices/:id', { preHandler: [guard] }, async (request, reply) => {    const { id } = request.params as { id: string }
     const device = repo.getDevice(id)
     if (!device) return reply.code(404).send({ ok: false, error: '设备不存在' })
 
@@ -207,5 +208,89 @@ export function registerAdminConsole(
       after: name
     })
     return { ok: true, name }
+  })
+
+  // ---- 语音评测（腾讯云智聆 SOE）：密钥只在服务端保存，后台可随时替换 ----
+  const speechView = () => {
+    const speech = resolveSpeechConfig(repo, config)
+    return {
+      enabled: speech.enabled,
+      configured: Boolean(speech.secretId && speech.secretKey),
+      source: speech.source,
+      secretIdMasked: maskSecret(speech.secretId),
+      hasSecretKey: Boolean(speech.secretKey),
+      appId: speech.appId,
+      scoreCoeff: speech.scoreCoeff,
+      passScore: speech.passScore,
+      maxSeconds: speech.maxSeconds,
+      envFallback: {
+        configured: Boolean(config.speech.secretId && config.speech.secretKey),
+        enabled: config.speech.enabled
+      }
+    }
+  }
+
+  app.get('/admin/api/speech', { preHandler: [guard] }, async () => {
+    return { ok: true, config: speechView() }
+  })
+
+  app.patch('/admin/api/speech', { preHandler: [guard] }, async (request, reply) => {
+    const body = bodyOf(request)
+    const changed: string[] = []
+
+    const secretId = typeof body.secretId === 'string' ? body.secretId.trim().slice(0, 128) : ''
+    const secretKey = typeof body.secretKey === 'string' ? body.secretKey.trim().slice(0, 128) : ''
+    if (body.clearKeys === true) {
+      repo.setSetting('speech.secret_id', '')
+      repo.setSetting('speech.secret_key', '')
+      changed.push('clearKeys')
+    } else {
+      if (secretId) {
+        repo.setSetting('speech.secret_id', sealSecret(secretId, config.sessionSecret))
+        changed.push('secretId')
+      }
+      if (secretKey) {
+        repo.setSetting('speech.secret_key', sealSecret(secretKey, config.sessionSecret))
+        changed.push('secretKey')
+      }
+    }
+
+    if (body.appId !== undefined) {
+      const appId = typeof body.appId === 'string' ? body.appId.trim().slice(0, 64) : ''
+      repo.setSetting('speech.app_id', appId)
+      changed.push('appId')
+    }
+    if (typeof body.enabled === 'boolean') {
+      repo.setSetting('speech.enabled', body.enabled ? '1' : '0')
+      changed.push('enabled')
+    }
+    if (body.scoreCoeff !== undefined) {
+      const coeff = Number(body.scoreCoeff)
+      if (!Number.isFinite(coeff) || coeff < 1 || coeff > 4) {
+        return reply.code(400).send({ ok: false, error: '苛刻指数需要在 1.0–4.0 之间' })
+      }
+      repo.setSetting('speech.score_coeff', String(Math.round(coeff * 10) / 10))
+      changed.push('scoreCoeff')
+    }
+    if (body.passScore !== undefined) {
+      const pass = Number(body.passScore)
+      if (!Number.isFinite(pass) || pass < 0 || pass > 100) {
+        return reply.code(400).send({ ok: false, error: '过关分数线需要在 0–100 之间' })
+      }
+      repo.setSetting('speech.pass_score', String(Math.round(pass)))
+      changed.push('passScore')
+    }
+    if (body.maxSeconds !== undefined) {
+      const seconds = Number(body.maxSeconds)
+      if (!Number.isFinite(seconds) || seconds < 5 || seconds > 120) {
+        return reply.code(400).send({ ok: false, error: '录音上限需要在 5–120 秒之间' })
+      }
+      repo.setSetting('speech.max_seconds', String(Math.round(seconds)))
+      changed.push('maxSeconds')
+    }
+
+    if (!changed.length) return reply.code(400).send({ ok: false, error: '没有要更新的配置' })
+    audit(request, 'update_speech_config', 'setting', 'speech', { changed })
+    return { ok: true, config: speechView(), changed }
   })
 }
