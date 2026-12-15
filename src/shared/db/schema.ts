@@ -837,8 +837,88 @@ export async function ensureColumn(
   await driver.run(`ALTER TABLE "${table}" ADD COLUMN "${column}" ${type}`)
 }
 
-/** 按顺序执行建表语句，可重复执行 */
-export async function ensureSchema(driver: SqlDriver): Promise<void> {
+/** upsert / delete 依赖的唯一键列：绝大多数表是 id，fragment_states 以 childId 作主键 */
+export function primaryKeyOf(spec: TableSpec): string {
+  return spec.columns.includes('id') ? 'id' : 'childId'
+}
+
+/** 从建表语句里取出指定表的 DDL，供重建表时复用同一份定义 */
+function createTableDdl(table: string): string | null {
+  const prefix = `CREATE TABLE IF NOT EXISTS "${table}"`
+  return SCHEMA_STATEMENTS.find((statement) => statement.startsWith(prefix)) ?? null
+}
+
+/**
+ * 修复缺少主键 / 主键不匹配的老表（GB-001）。
+ *
+ * `CREATE TABLE IF NOT EXISTS` 不会改动已存在的表：如果某张表在旧版本里被建成
+ * 没有 PRIMARY KEY 的形态，`INSERT ... ON CONFLICT("id")` 会在 prepare 阶段直接抛
+ * 「ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint」，
+ * 导致整份数据都写不进库。这里按建表语句重建该表，并把老数据按行序灌回去
+ * （主键冲突时保留最后一条），使 upsert 重新可用。
+ *
+ * 单张表修不动时不抛错（抛错会被上层当成坏库隔离，反而丢数据），
+ * 只在 failed 里报备，让写入路径继续走兜底快照。
+ */
+export async function ensurePrimaryKeys(
+  driver: SqlDriver
+): Promise<{ rebuilt: string[]; failed: string[] }> {
+  const rebuilt: string[] = []
+  const failed: string[] = []
+  for (const { spec } of COLLECTIONS) {
+    const expected = primaryKeyOf(spec)
+    try {
+      const info = await driver.all<{ name: string; pk: number }>(
+        `PRAGMA table_info("${spec.name}")`
+      )
+      if (info.length === 0) continue
+      const pkColumns = info.filter((column) => Number(column.pk) > 0).map((column) => column.name)
+      if (pkColumns.length === 1 && pkColumns[0] === expected) continue
+
+      const ddl = createTableDdl(spec.name)
+      if (!ddl) continue
+
+      const legacy = `${spec.name}__legacy`
+      const pkColumn = `"${expected}"`
+      await driver.transaction(async () => {
+        await driver.run(`DROP TABLE IF EXISTS "${legacy}"`)
+        await driver.run(`ALTER TABLE "${spec.name}" RENAME TO "${legacy}"`)
+        await driver.run(ddl)
+        const legacyColumns = (
+          await driver.all<{ name: string; pk: number }>(`PRAGMA table_info("${legacy}")`)
+        )
+        const shared = spec.columns.filter((column) =>
+          legacyColumns.some((item) => item.name === column)
+        )
+        if (shared.length > 0) {
+          const columnList = shared.map((column) => `"${column}"`).join(', ')
+          // 有主键列时按 rowid 顺序灌入，重复主键保留最后一条；
+          // 老表若是 WITHOUT ROWID 或主键列缺失，退回无序搬运，保证数据不丢
+          const hasPkColumn = shared.includes(expected)
+          const orderBy = hasPkColumn ? ' ORDER BY rowid' : ''
+          const insert = `INSERT OR REPLACE INTO "${spec.name}" (${columnList}) SELECT ${columnList} FROM "${legacy}"`
+          try {
+            await driver.run(`${insert}${orderBy}`)
+          } catch {
+            await driver.run(insert)
+          }
+        }
+        // 主键列全为 NULL 的脏行无法参与 upsert，重建时直接丢弃并在下方报备
+        await driver.run(`DELETE FROM "${spec.name}" WHERE ${pkColumn} IS NULL`)
+        await driver.run(`DROP TABLE "${legacy}"`)
+      })
+      rebuilt.push(spec.name)
+    } catch {
+      failed.push(spec.name)
+    }
+  }
+  return { rebuilt, failed }
+}
+
+/** 按顺序执行建表语句，可重复执行；返回本次被重建/修复失败的表（正常启动都为空） */
+export async function ensureSchema(
+  driver: SqlDriver
+): Promise<{ rebuilt: string[]; failed: string[] }> {
   for (const statement of SCHEMA_STATEMENTS) {
     await driver.run(statement)
   }
@@ -889,4 +969,14 @@ export async function ensureSchema(driver: SqlDriver): Promise<void> {
   await ensureColumn(driver, 'children', 'channels', 'TEXT')
   // v29：桌面作业钟按「今天累计多少分钟」上报，打卡记录带上分钟数
   await ensureColumn(driver, 'checkins', 'minutes', 'INTEGER')
+
+  // 老库可能存在没有主键的表（建表语句变更前的遗留），重建后才能继续用 upsert 写入
+  const repaired = await ensurePrimaryKeys(driver)
+  if (repaired.rebuilt.length > 0) {
+    // 重建时老表连同索引一起被删除，这里重新执行建表/建索引语句把索引补齐
+    for (const statement of SCHEMA_STATEMENTS) {
+      await driver.run(statement)
+    }
+  }
+  return repaired
 }

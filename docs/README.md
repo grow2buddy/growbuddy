@@ -21,6 +21,7 @@ GrowBuddy（宝贝快长大）的正式文档，内容随代码更新。
 | [智能助手](assistant.md) | 模型配置与隐私、总结、提醒、记忆、洞察、作业/上学/书桌检查，含 2 段对话与作品点评演示 | 家长、开发者 |
 | [设备联动](devices.md) | 米家小爱音箱与计时播报、自动关电视、4K 电视投屏、摄像头与书桌检查（投屏设置已独立成「电视投屏」分组），含电视大屏 2 段演示 | 家长、开发者 |
 | [家庭电视大屏](tv.md) | 电视端连接向导、四个页面（今日打卡/成长/亲子点亮/作品展厅）、遥控器操作、排错 | 家长、开发者 |
+| [电视端设计语言](tv-design.md) | 色板与语义色、字号阶梯、间距/圆角/描边/阴影、背景五层、组件库、手绘贴纸、图表、焦点动效、文案规范、清晰度专项、新页自查清单 | 设计、开发者 |
 | [局域网发现协议](lan-discovery.md) | 电脑如何向全屋设备宣告自己：v2 报文、18771 端口、一次性票据换令牌、serverId 记忆、新设备四步接入、安全模型与兼容期 | 开发者、产品 |
 | [桌面学习终端（硬件）](../hardware/docs/hardware-terminal.md) | ESP32-S3-Touch-RLCD-4.2B 的 v2 完整蓝图：8 项信息板桌面、语音播报、电脑端设置（城市/天气/默认孩子）、定位与边界、路线取舍、1bpp UI 规范与像素稿、里程碑、接口契约、风险与待决策 | 产品、开发者 |
 | [桌面终端 · 第一阶段：展示与提醒](../hardware/docs/phase1-display-reminder.md) | **当前要做的范围**：只做 8 项信息板、到点提醒、照片/设置；作业计时与阅读移到 Phase 2；含提醒层像素稿、电脑端提醒排程、协议、6.5/8.5 人日与 18 条验收 | 产品、开发者 |
@@ -46,7 +47,7 @@ GrowBuddy（宝贝快长大）的正式文档，内容随代码更新。
 ## 阅读路径
 
 - **家长用户**：先看 [功能详解](features.md) 了解能做什么，再按 [使用指南](usage.md) 操作；养成玩法见 [养成小屋](pets.md)，主题换装与碎片收集见 [方块大陆 · 主题与碎片商店](theme-and-fragments.md)；史诗先看 [史诗探险](epics.md) 总览，再按孩子兴趣进入 [古诗词](epic-poetry.md)、[星空探索](epic-star.md)、[Python 入门](epic-python.md) 或 [智能硬件](epic-hardware.md)；成长档案与设备分别见 [成长档案](growth.md)、[设备联动](devices.md)；电视端完整说明见 [家庭电视大屏](tv.md)；作业、成绩与知识点复习见 [作业与学习](study.md)。
-- **开发者**：从 [开发与构建](development.md) 跑起来，再看 [数据与架构](data-and-architecture.md) 理解数据流，发布时参考 [打包与发布](packaging.md)；手机端与服务器分别见 [手机与平板端](mobile.md)、[云端同步服务器](server.md)；主题包与碎片逻辑见 [方块大陆 · 主题与碎片商店](theme-and-fragments.md)；书桌硬件端见 [桌面学习终端](../hardware/docs/hardware-terminal.md)，当前第一阶段见 [展示与提醒](../hardware/docs/phase1-display-reminder.md)；给电视、终端、作业钟加新设备时先看 [局域网发现协议](lan-discovery.md)。
+- **开发者**：从 [开发与构建](development.md) 跑起来，再看 [数据与架构](data-and-architecture.md) 理解数据流，发布时参考 [打包与发布](packaging.md)；手机端与服务器分别见 [手机与平板端](mobile.md)、[云端同步服务器](server.md)；主题包与碎片逻辑见 [方块大陆 · 主题与碎片商店](theme-and-fragments.md)；书桌硬件端见 [桌面学习终端](../hardware/docs/hardware-terminal.md)，当前第一阶段见 [展示与提醒](../hardware/docs/phase1-display-reminder.md)；给电视、终端、作业钟加新设备时先看 [局域网发现协议](lan-discovery.md)；改电视端界面、调字号颜色之前先读 [电视端设计语言](tv-design.md)。
 
 ## 相关链接
 

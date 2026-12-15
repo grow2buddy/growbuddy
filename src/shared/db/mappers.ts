@@ -1,5 +1,5 @@
 import type { SqlValue } from './driver'
-import type { TableSpec } from './schema'
+import { primaryKeyOf, type TableSpec } from './schema'
 
 function quote(identifier: string): string {
   return `"${identifier}"`
@@ -44,9 +44,10 @@ export function decodeRow(spec: TableSpec, row: Record<string, unknown>): Record
 /**
  * 主键优先取主键列 id；仅当表没有 id 列（fragment_states 以 childId 作主键）时才用 childId。
  * 注意：绝大多数表带 id 列、同时又有 childId 列，主键仍是 id，不能按「是否含 childId」误判。
+ * 与建表语句共用 primaryKeyOf，避免 SQL 与 DDL 的主键口径各自变化。
  */
 function conflictKeyOf(spec: TableSpec): string {
-  return spec.columns.includes('id') ? 'id' : 'childId'
+  return primaryKeyOf(spec)
 }
 
 /** 生成 INSERT ... ON CONFLICT("id") DO UPDATE，更新集合不含主键 */

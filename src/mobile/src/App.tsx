@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import TabBar, { type TabKey } from './components/TabBar'
 import EmptyState from './components/EmptyState'
 import HomeScreen from './screens/HomeScreen'
@@ -14,6 +14,12 @@ import ScreenTimeWatcher from './components/ScreenTimeWatcher'
 import ErrorBoundary from './components/ErrorBoundary'
 import { syncEngine, useMobileStore } from './lib/store'
 import { onAppResume, onSystemBack, setupNative } from './lib/native'
+import {
+  applyMobileTheme,
+  loadMobileTheme,
+  saveMobileTheme,
+  type MobileThemeId
+} from './lib/theme'
 
 function Splash({ text }: { text: string }) {
   return (
@@ -30,6 +36,16 @@ export default function App() {
   const state = useMobileStore()
   const [tab, setTab] = useState<TabKey>('home')
   const [workPrefill, setWorkPrefill] = useState<string | null>(null)
+  const [theme, setTheme] = useState<MobileThemeId>(() => loadMobileTheme())
+
+  useLayoutEffect(() => {
+    applyMobileTheme(theme)
+  }, [theme])
+
+  const changeTheme = (next: MobileThemeId) => {
+    setTheme(next)
+    saveMobileTheme(next)
+  }
 
   useEffect(() => {
     void setupNative()
@@ -106,7 +122,7 @@ export default function App() {
           {tab === 'ledger' && <LedgerScreen />}
           {tab === 'badges' && <BadgesScreen />}
           {tab === 'feed' && <FeedScreen />}
-          {tab === 'settings' && <SettingsScreen />}
+          {tab === 'settings' && <SettingsScreen theme={theme} onThemeChange={changeTheme} />}
         </ErrorBoundary>
       </main>
       <TabBar tab={tab} onChange={setTab} />

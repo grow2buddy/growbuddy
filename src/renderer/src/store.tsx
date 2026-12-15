@@ -69,6 +69,7 @@ import {
   startEpicInData
 } from './lib/epics/progress'
 import { childShownOn, childrenForChannel } from '@shared/childChannels'
+import { purgeChildData } from '@shared/childPurge'
 import { getEpicPack } from './lib/epics'
 import { epicCastSummary } from './lib/epics/cast'
 import { balanceOf, calibrateBadges, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './lib/badges'
@@ -199,6 +200,24 @@ function uniqueAwardRules(awards: BadgeAward[], rules: BadgeRule[]): BadgeRule[]
     result.push(rule)
   }
   return result
+}
+
+/**
+ * 打卡写入留痕：日后出现「某天零打卡」时，能在日志里分清是没人记还是没记上（GB-005）。
+ * 放在模块级，调用处不用改依赖数组。
+ */
+function logCheckinWrite(
+  data: AppData | null,
+  childId: string,
+  activityName: string,
+  date: string,
+  by: 'child' | 'parent'
+): void {
+  const name = data?.children.find((child) => child.id === childId)?.name ?? childId
+  window.babyAPI?.logEvent?.(
+    'info',
+    `打卡：${name} ${activityName} ${date}${by === 'parent' ? '（家长代记）' : ''}`
+  )
 }
 
 function incomingCheckin(data: AppData, payload: unknown): Checkin {
@@ -948,6 +967,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer)
   }, [toast])
 
+  // 写库失败要让人看得见：静默失败等于悄悄丢数据（GB-001 的兜底提示）
+  useEffect(() => {
+    let lastAt = 0
+    const onSaveFailed = (): void => {
+      const now = Date.now()
+      if (now - lastAt < 60_000) return
+      lastAt = now
+      setToast('保存到本地库失败，本次改动可能没有写入，请检查磁盘空间或重启应用')
+    }
+    window.addEventListener('growbuddy:save-failed', onSaveFailed)
+    return () => window.removeEventListener('growbuddy:save-failed', onSaveFailed)
+  }, [])
+
   // 主进程计时调度到点/临期时推送事件，这里同步数据并提示
   useEffect(() => {
     const api = window.babyAPI
@@ -1565,6 +1597,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (advanced.reachedNames.length > 0) {
         setToast(`目标「${advanced.reachedNames.join('、')}」进度满啦，可以标记完成！`)
       }
+      logCheckinWrite(current, childId, activity.name, date, by)
     },
     [commit, childActivityBlocked]
   )
@@ -1692,6 +1725,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (advanced.reachedNames.length > 0) {
         setToast(`目标「${advanced.reachedNames.join('、')}」进度满啦，可以标记完成！`)
       }
+      logCheckinWrite(current, childId, activity.name, date, by)
       return true
     },
     [commit, childActivityBlocked]
@@ -2341,7 +2375,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!current) return
       const child = current.children.find((c) => c.id === id)
       if (!child) return
-      const remaining = current.children.filter((c) => c.id !== id)
       const imagePaths = [
         ...current.checkins
           .filter((c) => c.childId === id)
@@ -2366,41 +2399,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeImageFiles(imagePaths)
       const childRecordings = (current.recordings ?? []).filter((item) => item.childId === id)
       removeRecordingFiles(childRecordings)
-      const goalIds = new Set(current.goals.filter((goal) => goal.childId === id).map((goal) => goal.id))
-      const goalRuleIds = new Set(
-        current.rules.filter((rule) => rule.type === 'goalDone' && rule.goalId && goalIds.has(rule.goalId)).map((rule) => rule.id)
-      )
-      commit({
-        ...current,
-        children: remaining,
-        goals: current.goals.filter((goal) => goal.childId !== id),
-        checkins: current.checkins.filter((c) => c.childId !== id),
-        recordings: (current.recordings ?? []).filter((item) => item.childId !== id),
-        ledger: (current.ledger ?? []).filter((entry) => entry.childId !== id),
-        rules: current.rules.filter((rule) => !goalRuleIds.has(rule.id)),
-        awards: current.awards.filter((a) => a.childId !== id),
-        redemptions: current.redemptions.filter((r) => r.childId !== id),
-        timers: (current.timers ?? []).filter((timer) => timer.childId !== id),
-        medalAdjustments: current.medalAdjustments.filter((item) => item.childId !== id),
-        epicEnrollments: (current.epicEnrollments ?? []).filter((item) => item.childId !== id),
-        epicStageRecords: (current.epicStageRecords ?? []).filter((item) => item.childId !== id),
-        memories: current.memories.filter((item) => item.childId !== id),
-        assistantTasks: current.assistantTasks.filter(
-          (item) => item.childId === null || item.childId !== id
-        ),
-        taskRuns: current.taskRuns.filter((item) => item.childId !== id),
-        insights: current.insights.filter((item) => item.childId !== id),
-        growthMeasurements: (current.growthMeasurements ?? []).filter(
-          (item) => item.childId !== id
-        ),
-        growthMoments: (current.growthMoments ?? []).filter((item) => item.childId !== id),
-        studyHomework: (current.studyHomework ?? []).filter((item) => item.childId !== id),
-        studyScores: (current.studyScores ?? []).filter((item) => item.childId !== id),
-        studyKnowledge: (current.studyKnowledge ?? []).filter((item) => item.childId !== id),
-        activeChildId: current.activeChildId === id ? (remaining[0]?.id ?? null) : current.activeChildId
-      })
+      // 级联清理全部按 childId 归属的集合（GB-007：补齐 pets/习惯/养成物等漏删项）
+      commit(purgeChildData(current, id))
       setToast(
-        `已删除${child.name}的档案，相关打卡、目标、勋章、兑换和调整记录一并移除${
+        `已删除${child.name}的档案，相关打卡、目标、勋章、养成物、习惯和兑换记录一并移除${
           imagePaths.length > 0 ? '，作品图片文件已清理' : ''
         }`
       )

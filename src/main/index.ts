@@ -50,7 +50,8 @@ import {
   startAppUpdateSchedule,
   stopAppUpdateSchedule
 } from './updater'
-import { closeDatabase, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage, backupDatabaseTo } from './db'
+import { closeDatabase, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage, backupDatabaseTo, saveRescueSnapshot } from './db'
+import { applyGpuFallbackFromDisk, registerGpuCrashGuard } from './gpuFallback'
 import {
   isSnapshotPath,
   listLegacyDatabases,
@@ -172,22 +173,48 @@ logger.info('应用启动', {
 initPerf()
 
 // 作品图片走自定义协议，渲染进程无需文件系统权限
+// corsEnabled 必须为 true：three.js 的 GLTFLoader 用 fetch 取 .glb，
+// 缺了它跨源请求会被拦成 “Failed to fetch”（GB-004）
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'app-media',
-    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true
+    }
   },
   {
     scheme: 'app-pets',
-    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true
+    }
   },
   {
     scheme: 'app-poetry',
-    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true
+    }
   },
   {
     scheme: 'app-themes',
-    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true
+    }
   }
 ])
 
@@ -255,6 +282,10 @@ if (!gotLock) {
   app.on('window-all-closed', () => {
     // 常驻托盘：窗口全部关闭也不退出，只有托盘「退出程序」才真正退出
   })
+
+  // 显卡进程反复崩溃时自动降级到软件渲染（GB-003）
+  const gpuFallbackActive = applyGpuFallbackFromDisk(app.getPath('userData'), logger)
+  registerGpuCrashGuard(app.getPath('userData'), logger, gpuFallbackActive)
 
   app.whenReady()
     .then(async () => {
@@ -1262,7 +1293,13 @@ function registerIpc(): void {
     try {
       return await mainDataStore.saveRenderer(data)
     } catch (error) {
-      logger.error('保存数据失败', error)
+      // 写库失败时先把这次的数据整体留一份，避免用户的操作全部丢失
+      const rescue = await saveRescueSnapshot(data)
+      logger.error(
+        '保存数据失败',
+        error,
+        rescue ? `本次数据已写入保底快照 ${rescue}` : '保底快照写入失败'
+      )
       return false
     }
   })
