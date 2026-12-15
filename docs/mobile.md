@@ -134,9 +134,23 @@ Android 应用私有目录 `growbuddy-mobile/`：
 | `files/upload-*.jpg` | 待上传的本地照片 |
 | `files/media-*.jpg` | 已下载的缩略图 / 原图缓存 |
 
-另外，古诗背诵的成绩与错字明细单独存在 WebView 的 localStorage `growbuddy.poemRecite.v1`（最多 200 首），**不进同步通道**，换设备不会带走；其中只记一个 `recordingId` 指向服务端存档的音频，音频本身不在手机里。Web 预览下上表的 `kv/*.json` 也落在 localStorage（统一前缀见 `src/mobile/src/lib/storage.ts`）。
+另外，古诗背诵的成绩与错字明细单独存在 WebView 的 localStorage `growbuddy.poemRecite.v2:<childId>`（每孩一份，最多 200 首），**不进同步通道**，换设备不会带走；其中只记一个 `recordingId` 指向服务端存档的音频，音频本身不在手机里。Web 预览下上表的 `kv/*.json` 也落在 localStorage（统一前缀见 `src/mobile/src/lib/storage.ts`）。
 
 Web 预览下 JSON 存 localStorage，图片存 IndexedDB。
+
+## 主题字体
+
+三套换肤主题各有一款自带字体，`@font-face` 声明在 `src/mobile/src/themes.css`，文件在 `src/mobile/src/assets/fonts/`：
+
+| 字体名 | 文件 | 用在哪 |
+| --- | --- | --- |
+| `GrowBuddy Ink Brush` | `growbuddy-ink-brush.woff2` | 国风绘本的标题、打卡卡片标题 |
+| `GrowBuddy Ink Serif` | `growbuddy-ink-serif.woff2` | 国风绘本正文与副标题 |
+| `GrowBuddy KuaiLe` | `growbuddy-kuaile.woff2` | 方块大陆的标题 |
+
+- 三款都是 woff2，字符集为 ASCII + 中文标点 + **GB2312 全集（6763 字）**。不要只按源码里出现过的字裁剪：习惯名、奖励名、作品名都是用户运行时输入的，漏字会逐字 fallback 到系统字体，同一行标题里出现两种字形。
+- 重新生成：把源字体（Ma Shan Zheng、Noto Serif SC、ZCOOL KuaiLe，均 OFL）放到 `.font-tmp/`，执行 `python scripts/build-theme-fonts.py`。该目录不入库。
+- 老 Android WebView 不支持 woff2 的情况不需要兼容：`minSdkVersion` 为 23，自带 WebView 是 Chrome 44 以上。
 
 ## 应用更新
 
