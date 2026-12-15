@@ -522,6 +522,16 @@
   border-left-color: #d1811f;
 }
 
+/* 没听清不是孩子的错，用柔和的灰蓝，不跟「读错」抢红色的注意力 */
+.poem-result-misses li.is-unclear {
+  border-left-color: #8a9bb0;
+}
+
+.poem-result-misses li.is-unclear .poem-miss-kind {
+  background: rgba(110, 132, 158, 0.14);
+  color: #5b6f88;
+}
+
 .poem-result-misses li b {
   font-size: 17px;
   line-height: 1.1;
@@ -561,6 +571,33 @@
 
 .poem-last-score b {
   color: #a65a12;
+}
+
+/* 古诗异读字提醒：看 kān、斜 xiá 这类 */
+.poem-reads {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(120, 96, 60, 0.08);
+  color: #6b5c48;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.poem-reads span {
+  color: #9b8a72;
+  letter-spacing: 1px;
+}
+
+.poem-reads b {
+  font-weight: 600;
+  color: #8a3a2c;
+  letter-spacing: 0.5px;
 }
 
 /* 回听存档录音 */

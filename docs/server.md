@@ -121,9 +121,9 @@
 - 鉴权是 HmacSHA1：把 `host + 路径 + 按字典序排好的参数` 拼成原文，用 SecretKey 签名后 Base64，再 URL 编码放进 `signature`。
 - 返回「建议分」（0–100）加逐字数组，字级字段是 `MatchTag`：0 正常、1 增读、2 漏读、3 错读（`PronAccuracy` 为 -1 表示这个音根本没发出来）。服务端把这段结果解析成统一结构 `{ score, accuracy, fluency, completion, words: [{ word, accuracy, matchTag }] }`，桌面端与手机端共用。增读产生的 `*` 占位项在原文里没有对应字，解析时直接丢掉，不会显示成「`*` 读错」。
 - **打分收口**（`server/src/soe/score.ts`）：SOE 的建议分受苛刻指数影响，通常比字级分高，直接拿来展示会出现「总分 95、明细里却有 0 分的字」这种自相矛盾的画面。服务端因此按两条铁律收口：
-  1. 展示分不高于字级平均分——漏读、错读、未录入的字按 0 分计入平均；
-  2. 只要有一个字漏读 / 错读 / 没录进来，分数就压在过关线以下（`min(分数, passScore - 1)`），保证「屏幕上的分数过线」和「每个字都背对了」永远是一回事。
-  完成的判定是 `score >= passScore && completion >= 0.7 && 没有漏读或错读的字`。分数低于过关线但读出来了的字（`weakCount`）只列为「没读准」，不阻断过关。展示的准确度也用同一套字级均分，不再单独取 SOE 的 `PronAccuracy`，否则会出现「准确度 96、明细里却有 0 分的字」。
+  1. 展示分不高于字级平均分——漏读、错读的字按 0 分计入平均，**`PronAccuracy = -1`（引擎没给出音准分，通常是这个字念得又轻又短）归「没听清」，不计入均分**；
+  2. 只要有一个字漏读（`MatchTag 2`）或读错（准确度 < 60），分数就压在过关线以下（`min(分数, passScore - 1)`），保证「屏幕上的分数过线」和「每个字都背对了」永远是一回事。
+  完成的判定是 `score >= passScore && completion >= 0.7 && mistakes === 0 && unclear <= 字数的 20%`。这里 `mistakes` 只数真读错的字，`unclear` 是没评出来的字——后者不阻断过关（真实案例：《望庐山瀑布》28 字里「日」「看」两个字全程 `PronAccuracy = -1`，孩子其实背对了，旧口径把它按 0 分算进平均，89 分误判不过关）。`weak`（60–84 分，读出来了但调子偏）只列进明细提醒，不阻断过关。展示的准确度也用同一套字级均分，不再单独取 SOE 的 `PronAccuracy`，否则会出现「准确度 96、明细里却有 0 分的字」。
 - 默认苛刻指数 `1.4`（偏儿童宽松），**过关线 `90` 分**，单次录音上限 `55` 秒（接口上限 60 秒，留余量），都可以在后台改。后台改完立即生效，客户端下次拉 `/v1/speech/status` 就拿到新值。
 - 每个设备每分钟最多 20 次评测，避免一次误触把免费额度刷光。
 - 评测目前走腾讯云的免费额度，不需要预充值，也不用开通后付费。额度用尽或账户不可用时接口返回 `4004`，客户端提示「资源包用完了」，此时到腾讯云控制台确认额度即可；不想管额度就点「家人陪我确认」，走人工兜底收星。
@@ -133,14 +133,17 @@
 服务端只回逐字结果，把「哪几处没背准」整理成可展示清单的是共享层 `src/shared/speech.ts`，桌面端和手机端用同一份实现：
 
 - `RECITE_PASS_SCORE = 90`：默认过关线，服务端没给值时的兜底。
-- `RECITE_WEAK_ACCURACY = 90`：`MatchTag` 为 0（正常）但准确度低于这个值，也算「没读准」。
+- `RECITE_UNCLEAR_RATIO = 0.2`：没评出来的字占全诗两成以内，才算这遍的成绩可信；再多就说明录音环境不行，让孩子换个安静地方重背。
+- `RECITE_WRONG_ACCURACY = 60`：准确度低于这个值、又不是没评出来的字，算真的读错。
+- `RECITE_WEAK_ACCURACY = 85`：准确度在这个区间，算「音准」——读出来了，调子偏一点，只提醒不阻断。
 - `RECITE_MAX_MISSES = 20`：一次最多列 20 条，避免长诗刷屏。
-- `reciteMissDetails(result, refText)`：用游标在原文汉字序列里往后找每个返回字，处理「明月」重复出现的定位问题；分类规则是 `MatchTag 2` → 漏了、非 0 → 读错、`PronAccuracy < 0` → 漏了（不显示 -1 分）、0 但低于 90 → 没读准；每条带 `word`、原文下标 `index`、`accuracy`（取 0–100 整数）和前后各 2 字的 `context`。
+- `reciteMissDetails(result, refText)`：用游标在原文汉字序列里往后找每个返回字，处理「明月」重复出现的定位问题；分类顺序是 `MatchTag 2` → 漏了、`PronAccuracy < 0` → 没听清（不显示 -1 分）、准确度 < 60 → 读错、< 85 → 音准、其余不提；每条带 `word`、原文下标 `index`、`accuracy`（取 0–100 整数）和前后各 2 字的 `context`。顺序不能换：漏读的字也常常带 `PronAccuracy = -1`，先判 -1 会把「整句漏了」说成「没听清」。
+- `reciteFailText(result)`：把不过关的原因拼成一句话（「2 个字没背对」/「有 3 处没听清」/「完整度不够」），桌面与手机同一份文案。
 - `mergeSegmentResults(results, refTexts)`：长诗分段评测时按段汇总，分数取各段平均、任一段不过则整首不过，错字明细去重后合并。
 
 客户端约定：
 
-- `POST /v1/speech/poem-eval` 的请求体是 `{ refText, audio, title?, poemId? }`，`audio` 为 base64 编码的 WAV（字段名就是 `audio`，不是 `audioBase64`）；可带 `passScore` 覆盖本次过关线。响应 `{ ok, score, accuracy, fluency, completion, pass, passScore, missCount, weakCount, suggestedScore, recordingId, words[] }`，其中 `missCount` 是漏读 + 错读的字数（大于 0 一定不过关），`weakCount` 是读出来但不够准的字数，`suggestedScore` 是腾讯云原始建议分，只用于排查、界面不展示，`recordingId` 是这份录音的存档编号（存档关闭或失败时为 `null`）。
+- `POST /v1/speech/poem-eval` 的请求体是 `{ refText, audio, title?, poemId? }`，`audio` 为 base64 编码的 WAV（字段名就是 `audio`，不是 `audioBase64`）；可带 `passScore` 覆盖本次过关线。响应 `{ ok, score, accuracy, fluency, completion, pass, passScore, missCount, unclearCount, weakCount, reason, suggestedScore, recordingId, words[] }`：`missCount` 是真读错（含漏读）的字数，大于 0 一定不过关；`unclearCount` 是没评出来的字数；`weakCount` 是读出来但不够准的字数；`reason` 是不过关的具体原因（`pass`｜`mistakes`｜`unclear`｜`completion`｜`score`｜`empty`）；`suggestedScore` 是腾讯云原始建议分，只用于排查、界面不展示；`recordingId` 是这份录音的存档编号（存档关闭或失败时为 `null`）。
 - 桌面端 `window.babyAPI.speechStatus()` / `speechEvaluate()` 经主进程转发，主进程用已配对的设备令牌请求本服务；手机 / 平板直接用 `serverUrl + deviceToken` 请求。
 - 录音统一是 16k / 16bit / 单声道 WAV（`src/shared/voice/wavRecorder.ts`），不复用 `MediaRecorder` 的 webm。
 - 服务端没配密钥、设备没配对或断网时，客户端自动退回「家人陪着确认」，不阻断收星。

@@ -85,10 +85,14 @@ export interface SpeechEvaluateResult {
   /** 分数达到过关线、完整度 ≥ 0.7，且没有任何漏读 / 错读的字才算过关 */
   pass?: boolean
   passScore?: number
-  /** 漏读 + 错读的字数，大于 0 一定不过关 */
+  /** 漏读 + 读错的字数，超过允许值就不过关 */
   missCount?: number
-  /** 读出来了但不够准的字数，不阻断过关 */
+  /** 引擎没评出来（PronAccuracy = -1）的字数：不算错，但要提示再念清楚 */
+  unclearCount?: number
+  /** 读出来了但音准偏的字数，不阻断过关 */
   weakCount?: number
+  /** 不过关的原因，客户端照着说人话 */
+  reason?: 'pass' | 'mistakes' | 'unclear' | 'completion' | 'score' | 'empty'
   sessionId?: string
   requestId?: string | null
   words?: SpeechWordScore[]
@@ -101,12 +105,21 @@ export interface SpeechEvaluateResult {
 
 /** 脱稿背诵的及格线：90 分（含）以上才算过 */
 export const RECITE_PASS_SCORE = 90
-/** 单字低于这个分就算「没背准」，要列出来单独练 */
-export const RECITE_WEAK_ACCURACY = 90
+/** 单字低于这个分才算「读错」；60–84 只提示音准 */
+export const RECITE_WRONG_ACCURACY = 60
+/** 单字低于这个分才列出来提醒；85 分以上在引擎口径里已经算读得不错 */
+export const RECITE_WEAK_ACCURACY = 85
 /** 单次最多列多少个错字，防止长诗把界面撑爆 */
 export const RECITE_MAX_MISSES = 20
 
-export type ReciteMissKind = 'missing' | 'wrong' | 'weak'
+/**
+ * 一个字具体怎么了：
+ * - missing 没背出来 / 漏了这一句
+ * - wrong 真的念错了（分数低于 60）
+ * - unclear 引擎没听清、没评出来（不是孩子的错）
+ * - weak 念出来了，只是音准偏了一点
+ */
+export type ReciteMissKind = 'missing' | 'wrong' | 'unclear' | 'weak'
 
 /** 一个字具体错在哪：漏了、读错了，还是读得不够准 */
 export interface ReciteMiss {
@@ -175,10 +188,11 @@ export function reciteMissDetails(
     const accuracy = Number.isFinite(item.accuracy) ? item.accuracy : 0
     const tag = item.matchTag ?? 0
     let kind: ReciteMissKind | null = null
-    if (tag === 2) kind = 'missing'
-    else if (tag !== 0) kind = 'wrong'
-    // 腾讯云对没发出来的音给 -1，这种归到「漏了」，不要显示成 -1 分
-    else if (accuracy < 0) kind = 'missing'
+    // -1 是引擎没评出分，不是孩子读错了，必须排在 tag 判断前面
+    if (accuracy < 0) kind = 'unclear'
+    else if (tag === 2) kind = 'missing'
+    else if (tag !== 0) kind = accuracy < RECITE_WRONG_ACCURACY ? 'wrong' : 'weak'
+    else if (accuracy < RECITE_WRONG_ACCURACY) kind = 'wrong'
     else if (accuracy < minAccuracy) kind = 'weak'
     if (!kind) continue
 
@@ -213,7 +227,8 @@ export function reciteMisses(
 export function reciteMissLabel(kind: ReciteMissKind): string {
   if (kind === 'missing') return '漏了'
   if (kind === 'wrong') return '读错'
-  return '没读准'
+  if (kind === 'unclear') return '没听清'
+  return '音准'
 }
 
 /**
@@ -222,6 +237,31 @@ export function reciteMissLabel(kind: ReciteMissKind): string {
  */
 export function sanitizeMissDetails(list: ReciteMiss[] | undefined | null): ReciteMiss[] {
   return (list ?? []).filter((miss) => Boolean(miss?.word) && HAN_CHAR.test(miss.word))
+}
+
+/**
+ * 没过关时说人话：先分清是「念错了」还是「没听清」，
+ * 孩子照着这句话就知道该练什么，家长也不会以为系统在乱扣分。
+ *
+ * 音准的那几条（weak）也要在标题里交代一句：明细把没听清、音准一起列出来，
+ * 标题只说「2 个字没背对」却列 5 条，孩子和家长都会以为又乱判了。
+ */
+export function reciteFailText(result: SpeechEvaluateResult): string {
+  const wrong = result.missCount ?? 0
+  const unclear = result.unclearCount ?? 0
+  const weak = result.weakCount ?? 0
+  if (wrong > 0 || unclear > 0) {
+    const parts: string[] = []
+    if (wrong > 0) parts.push(`${wrong} 个字没背对`)
+    if (unclear > 0) parts.push(`${unclear} 个字没听清`)
+    if (weak > 0) parts.push(`另有 ${weak} 处音准偏`)
+    return parts.join('，')
+  }
+  if (result.reason === 'completion') return '有句子没背完'
+  if (weak > 0) {
+    return `${weak} 处音准偏低，差一点到 ${result.passScore ?? RECITE_PASS_SCORE} 分`
+  }
+  return `分数还差一点（这次 ${Math.round(result.score ?? 0)} 分）`
 }
 
 /** 单次评测最多 120 字（SOE 段落模式），留一点余量给标点 */

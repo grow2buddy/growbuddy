@@ -220,7 +220,8 @@ export const poetryPack: EpicPack = {
           poem: {
             title: '望庐山瀑布',
             author: '李白',
-            lines: ['日照香炉生紫烟', '遥看瀑布挂前川', '飞流直下三千尺', '疑是银河落九天']
+            lines: ['日照香炉生紫烟', '遥看瀑布挂前川', '飞流直下三千尺', '疑是银河落九天'],
+            pinyin: { 看: 'kān' }
           },
           slots: [
             { id: 's1', accept: 'p1' },

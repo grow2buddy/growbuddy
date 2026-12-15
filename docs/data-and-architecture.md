@@ -81,7 +81,7 @@ renderer store
 
 游戏奖励复用 `rewards` 与 `redemptions`：`rewards` 增加 `gameId`、`playMode`（`time` / `rounds`）、`plays`；`redemptions` 增加 `gameId`、`playMode`、`plays`、`playsUsed`。时间模式复用 `timers`（`source = 'reward'`），局数模式通过 `playsUsed` 记录进度。
 
-`epic_stage_records.recite` 存古诗脱稿背诵的最近一次成绩：JSON 文本列（v19 迁移建列），结构为 `EpicReciteRecord`（见 `src/shared/speech.ts`）——`at`、总分 `score`、`accuracy`、`fluency`、`completion`、是否过关 `pass`、当时的过关线 `passScore`、评测方 `provider`、第几次录音 `attempts`，以及错字 `misses` 与明细 `missDetails[]`（`word` / 原文下标 `index` / 类型 `kind`: `missing`｜`wrong`｜`weak` / 该字得分 `accuracy` / 上下文 `context`）。列是 TEXT + JSON，加字段不需要再迁移。
+`epic_stage_records.recite` 存古诗脱稿背诵的最近一次成绩：JSON 文本列（v19 迁移建列），结构为 `EpicReciteRecord`（见 `src/shared/speech.ts`）——`at`、总分 `score`、`accuracy`、`fluency`、`completion`、是否过关 `pass`、当时的过关线 `passScore`、评测方 `provider`、第几次录音 `attempts`，以及错字 `misses` 与明细 `missDetails[]`（`word` / 原文下标 `index` / 类型 `kind`: `missing`（漏了）｜`wrong`（读错）｜`unclear`（没听清，引擎没给音准分，不算错）｜`weak`（音准偏，只提醒） / 该字得分 `accuracy` / 上下文 `context`）。列是 TEXT + JSON，加字段不需要再迁移。
 
 养成数据见 [养成小屋](pets.md)：`pets` 保存每只养成物的 `id`、`childId`、`speciesId`、`name`、`stageIndex`、`exp`、`mood`、`lastCareDate`、`careToday`、`createdAt`、`redemptionId`；领养记为 `redemptions` 中 `type = 'companion'` 的兑换（`redemptions` 增加 `speciesId`），撤销该兑换时级联删除对应养成物。物种定义是代码常量（`src/renderer/src/lib/pets/catalog.ts`），不入库。
 
