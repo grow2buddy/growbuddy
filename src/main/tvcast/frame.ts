@@ -125,6 +125,11 @@ function weekdayText(now: Date): string {
   return `星期${WEEKDAYS[now.getDay()]}`
 }
 
+/** 页头时钟：24 小时制 HH:mm，和电视端看板右上角那只时钟走同一套写法 */
+export function clockText(now: Date): string {
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+}
+
 function percentText(percent: number): number {
   if (!Number.isFinite(percent)) return 0
   return Math.max(0, Math.min(100, Math.round(percent)))
@@ -556,21 +561,21 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   .family-strip .fam-strong { background: #fff1de; border-color: rgba(251, 146, 60, .45); }
   .family-strip .fam-strong b { color: #c2410c; font-size: 21px; }
   .clock {
-    text-align: right; padding: 14px 24px; border-radius: 26px;
+    text-align: center; padding: 14px 22px; border-radius: 24px;
     background: rgba(255, 255, 255, .72);
     border: 1.5px solid rgba(251, 191, 36, .32);
     box-shadow: 0 10px 24px rgba(146, 64, 14, .08);
   }
   .clock strong {
     display: block;
-    font-size: 38px;
+    font-size: 40px;
     line-height: 1;
     font-weight: 800;
-    letter-spacing: 1px;
+    letter-spacing: 2px;
     color: #9a3412;
     font-variant-numeric: tabular-nums;
   }
-  .clock span { display: block; margin-top: 8px; font-size: 18px; color: #92400e; }
+  .clock span { display: block; margin-top: 8px; font-size: 17px; color: #92400e; }
   main.grid {
     position: relative;
     z-index: 2;
@@ -862,26 +867,29 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   .items li.empty, .items li.more { justify-content: center; color: #a16207; font-size: 16px; }
   .tidy-row {
     margin-top: 8px; display: flex; align-items: center; gap: 10px; min-width: 0;
-    background: #fffaf2; border: 1.5px dashed #f3c98b; border-radius: 14px; padding: 7px 12px;
+    background: linear-gradient(100deg, #fff7ed, #fff1f2);
+    border: 1.5px solid rgba(249, 115, 22, .45); border-radius: 14px; padding: 8px 12px;
+    box-shadow: 0 4px 10px rgba(194, 65, 12, .07);
   }
   .tidy-label {
-    flex: none; font-size: 14px; font-weight: 800; color: #b45309;
-    background: #ffedd5; border-radius: 999px; padding: 3px 10px; white-space: nowrap;
+    flex: none; font-size: 15px; font-weight: 800; color: #fff;
+    background: linear-gradient(120deg, #f97316, #ef4444); border-radius: 999px; padding: 4px 12px;
+    white-space: nowrap; box-shadow: 0 3px 8px rgba(239, 68, 68, .22);
   }
   .tidy-chips { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; overflow: hidden; }
   .tidy-chip {
     flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 5px;
-    font-size: 13.5px; color: #7c2d12; background: #fff; border: 1px solid #fde9cf;
+    font-size: 14px; color: #7c2d12; background: #fff; border: 1px solid #fcd9b6;
     border-radius: 999px; padding: 4px 10px; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis;
   }
   .tidy-chip b { flex: none; font-size: 16px; }
-  .tidy-chip em { flex: none; font-style: normal; font-size: 12px; color: #b45309; }
+  .tidy-chip em { flex: none; font-style: normal; font-size: 12.5px; color: #c2410c; font-weight: 700; }
   .tidy-more { color: #a16207; background: #fff7ed; }
-  .count-1 .tidy-row { margin-top: 12px; padding: 9px 14px; }
-  .count-1 .tidy-label { font-size: 17px; }
+  .count-1 .tidy-row { margin-top: 12px; padding: 10px 14px; }
+  .count-1 .tidy-label { font-size: 18px; padding: 5px 14px; }
   .count-1 .tidy-chip { font-size: 16px; padding: 6px 12px; }
-  .count-1 .tidy-chip em { font-size: 13px; }
+  .count-1 .tidy-chip em { font-size: 13.5px; }
   .award-row {
     margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0;
     background: linear-gradient(120deg, #fff7ed, #fffbeb);
@@ -934,8 +942,8 @@ export function buildTvFrameHtml(data: TvFrameData): string {
       ${familyHtml ? familyHtml : '<p>看看宝贝今天又完成了哪些小目标</p>'}
     </div>
     <div class="clock">
-      <strong>${dateText(data.now)}</strong>
-      <span>${weekdayText(data.now)}</span>
+      <strong>${clockText(data.now)}</strong>
+      <span>${dateText(data.now)} · ${weekdayText(data.now)}</span>
     </div>
   </header>
   ${guideHtml}

@@ -160,6 +160,47 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         handler.post(clockTask);
         startDiscovery();
         handleIntent(getIntent());
+        attachGuard();
+    }
+
+    /**
+     * 接上看板守护。
+     *
+     * 家长亲手打开应用 = 解除「按返回退出」留下的暂停；开机广播或守护拉起则只记一笔来源。
+     * 守护只负责「被系统清掉 / 被按 HOME 切走后拉回来」，不干预频道切换和 MENU 浮层。
+     */
+    private void attachGuard() {
+        Intent intent = getIntent();
+        boolean fromBoot = intent != null && intent.getBooleanExtra("boot", false);
+        boolean fromGuard = intent != null && intent.getBooleanExtra("guard", false);
+        if (!fromBoot && !fromGuard) {
+            TvGuardService.setGuardPaused(this, false);
+        }
+        TvGuardService.noteBoardShown(this, fromBoot ? "boot" : fromGuard ? "guard" : "manual");
+        if (!fromBoot && !fromGuard) return;
+
+        // 开机/守护起来的这一次回报电脑端，日志里能看出「开机广播到了没、几秒接管画面」
+        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        long bootAt = sp.getLong("lastBootAt", 0L);
+        long seconds = bootAt > 0 ? Math.max(0L, (System.currentTimeMillis() - bootAt) / 1000L) : -1L;
+        report("info", "boot",
+                fromBoot ? "开机广播后看板已接管" : "守护把看板拉回来了",
+                "source", fromBoot ? "boot" : "guard",
+                "bootAction", sp.getString("lastBootAction", ""),
+                "seconds", seconds < 0 ? "未知" : String.valueOf(seconds),
+                "guard", TvGuardService.statusText(this));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        TvGuardService.noteBoardForeground(this, true);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        TvGuardService.noteBoardForeground(this, false);
     }
 
     @Override
@@ -1287,6 +1328,8 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         addOverlayRow(card, "电脑端版本", apkVersion);
         addOverlayRow(card, "最近心跳", lastPongText());
         addOverlayRow(card, "开机自启", bootText());
+        addOverlayRow(card, "看板守护", TvGuardService.statusText(this));
+        addOverlayRow(card, "最近拉起", TvGuardService.lastLaunchText(this));
 
         boolean outdated = remoteVersionCode > versionCode();
         if (outdated) {
@@ -1393,9 +1436,31 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
         SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
         long at = sp.getLong("lastBootAt", 0L);
         String action = sp.getString("lastBootAction", "");
-        if (at <= 0) return "本次开机没收到广播";
-        SimpleDateFormat format = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
-        return format.format(new Date(at)) + (action.isEmpty() ? "" : " · " + action);
+        String source = sp.getString("boardShownSource", "");
+        long seconds = sp.getLong("bootShownSeconds", -1L);
+        if (at <= 0) {
+            if ("guard".equals(source)) return "本次没收到开机广播，是守护拉起来的";
+            if ("manual".equals(source)) return "本次没收到开机广播（手动打开）";
+            return "本次开机没收到广播";
+        }
+        SimpleDateFormat format = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault());
+        StringBuilder text = new StringBuilder(format.format(new Date(at)));
+        if (!action.isEmpty()) text.append(" · ").append(shortAction(action));
+        if (seconds >= 0) {
+            text.append(" · 看板 ").append(seconds).append(" 秒后接管");
+        } else if (!"boot".equals(source)) {
+            text.append(" · 看板还没接管");
+        }
+        return text.toString();
+    }
+
+    private String shortAction(String action) {
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action)) return "标准开机";
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) return "升级后";
+        if (action.contains("QUICKBOOT_POWERON")) return "快速开机";
+        if (action.startsWith("com.tcl")) return "TCL 开机";
+        if (action.startsWith("com.hisense")) return "海信开机";
+        return action;
     }
 
     private int versionCode() {
@@ -1459,6 +1524,8 @@ public class MainActivity extends Activity implements ScreenEpic.Host {
             railItems.get(channelIndex).requestFocus();
             return;
         }
+        // 走到这里是真的要退出看板：先让守护别把画面拉回来，否则家长永远退不出去
+        TvGuardService.setGuardPaused(this, true);
         super.onBackPressed();
     }
 

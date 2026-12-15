@@ -15,7 +15,7 @@ import {
   stopCast
 } from './dlna'
 import { encodeDashboardVideo } from './encoder'
-import { buildTvFrameHtml, type TvFrameData } from './frame'
+import { buildTvFrameHtml, clockText, type TvFrameData } from './frame'
 import { buildFrameChildren, buildFrameTimers, dateKeyOf } from './board'
 import { childrenForChannel } from '../../shared/childChannels'
 import { handleTvLinkRequest } from '../tvlink'
@@ -230,6 +230,8 @@ function frameSignature(data: TvFrameData): string {
     .update(
       JSON.stringify({
         date: dateKeyOf(data.now),
+        // 页头时钟走到下一分钟也是一次真实变化，否则电视上会一直停在上次推流那一刻
+        time: clockText(data.now),
         total: data.totalChildren ?? data.children.length,
         children: data.children,
         timers: data.timers ?? [],
