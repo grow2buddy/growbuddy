@@ -91,6 +91,10 @@
 | PATCH | `/admin/api/users/:id` | 修改家庭主账号邮箱（需管理员令牌） |
 | PATCH | `/admin/api/devices/:id` | 修改设备显示名称（需管理员令牌） |
 | GET | `/admin/api/diagnostics/logs` | 诊断日志分页列表，可按家庭 `familyId` 过滤（需管理员令牌） |
+| GET | `/v1/speech/status` | 古诗自动测评是否可用、过关分与录音上限（需设备令牌） |
+| POST | `/v1/speech/poem-eval` | 上传 16k WAV + 诗文，服务端调用腾讯云 SOE 评分（需设备令牌） |
+| GET | `/admin/api/speech` | 读取语音评测配置（密钥脱敏，需管理员令牌） |
+| PATCH | `/admin/api/speech` | 修改密钥 / 苛刻指数 / 过关分 / 启停（需管理员令牌，写审计） |
 | GET | `/admin/` | 后台静态页面（同源挂载） |
 
 设备版本上报：
@@ -98,6 +102,30 @@
 - 电脑连接 `/v1/desktop/ws` 时在 query 上带 `?version=<应用版本>&platform=<windows|macos|linux>`。
 - 手机 / 平板在请求头带 `x-client-version`、`x-client-platform`（`android` / `ios` / `web`）；版本取 APK 实际 `versionName`，浏览器预览用兜底值。
 - 服务端把这些值写入 `devices` 表，管理后台按设备展示；在线状态：电脑看 WebSocket 连接，手机看最近 5 分钟是否有同步。
+
+## 古诗脱稿背诵 · 语音评测
+
+史诗里的古诗关在「趣味闯关」之后默认进入「脱稿背诵」，孩子背完自动打分，不再需要家长手动确认。评测走腾讯云「智聆口语评测（新版）」，**密钥只放服务端**：
+
+- 后台配置（推荐）：管理员登录 `/admin/` → 顶部「语音评测」，填 SecretId / SecretKey / AppID，选苛刻指数与过关分。密钥用 `SESSION_SECRET` 派生的 AES-256-GCM 加密入库，页面只回显尾号，改完立即生效，不用重启。
+- 三样缺一不可：新版接口把 AppID 放在地址路径里，只有 SecretId / SecretKey 调不通，状态页会显示未启用。
+- 环境变量：`SOE_SECRET_ID` / `SOE_SECRET_KEY` / `SOE_APP_ID` / `SOE_ENABLED` / `SOE_SCORE_COEFF` / `SOE_PASS_SCORE` / `SOE_MAX_SECONDS`，见 `.env.example`。后台配置优先于环境变量；后台点「清除后台密钥」会退回环境变量。
+- 密钥可以在腾讯云「API 密钥管理」新建，一个账号四条密钥封顶；建议单独建一把只给这个服务用，方便随时轮换。
+
+评分规则：
+
+- 走新版 WebSocket 接口 `wss://soe.cloud.tencent.com/soe/api/<AppID>`：中文引擎 `server_engine_type=16k_zh`、段落模式 `eval_mode=2`、录音模式 `rec_mode=1`（整段一次上传，上限 60 秒）、WAV 格式 `voice_format=1`。
+- 鉴权是 HmacSHA1：把 `host + 路径 + 按字典序排好的参数` 拼成原文，用 SecretKey 签名后 Base64，再 URL 编码放进 `signature`。
+- 返回「建议分」（0–100）+ 逐字数组（`Tag`：0 正常、1 增读、2 漏读、3 错读）；`完整度 < 0.7` 时即使分数够也不算过关，防止只背一半也拿高分。
+- 默认苛刻指数 `1.4`（偏儿童宽松），过关线 `60` 分，单次录音上限 `55` 秒（接口上限 60 秒，留余量），都可以在后台改。
+- 每个设备每分钟最多 20 次评测，防止误触刷掉资源包。
+- 资源包是预付费的（本家庭是 15 万次），后付费默认关闭；包用尽后接口返回 `4004`，客户端会提示「资源包用完了」，需要到控制台充值或开通后付费。
+
+客户端约定：
+
+- 桌面端 `window.babyAPI.speechStatus()` / `speechEvaluate()` 经主进程转发，主进程用已配对的设备令牌请求本服务；手机 / 平板直接用 `serverUrl + deviceToken` 请求。
+- 录音统一是 16k / 16bit / 单声道 WAV（`src/shared/voice/wavRecorder.ts`），不复用 `MediaRecorder` 的 webm。
+- 服务端没配密钥、设备没配对或断网时，客户端自动退回「家人陪着确认」，不阻断收星。
 
 ## 安全设计
 

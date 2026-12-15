@@ -300,6 +300,9 @@ const api: BabyAPI = {
       error?: string
     }>,
   cloudSyncSyncNow: () => ipcRenderer.invoke('cloudsync:sync-now') as Promise<{ ok: boolean }>,
+  /** 古诗自动测评：状态查询与录音评测都经主进程转发，密钥只在服务端 */
+  speechStatus: () => ipcRenderer.invoke('speech:status'),
+  speechEvaluate: (input) => ipcRenderer.invoke('speech:evaluate', input),
   onCloudSyncState: (callback: (state: CloudSyncState) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: CloudSyncState) => callback(state)
     ipcRenderer.on('cloudsync:state', listener)

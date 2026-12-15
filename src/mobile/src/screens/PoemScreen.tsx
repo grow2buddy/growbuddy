@@ -1,0 +1,377 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { SpeechEvaluateResult, SpeechStatus } from '@shared/speech'
+import { reciteMisses } from '@shared/speech'
+import { WavRecorder } from '@shared/voice/wavRecorder'
+import { useMobileStore } from '../lib/store'
+import {
+  MOBILE_POEMS,
+  POEM_BAND_LABEL,
+  poemRefText,
+  type MobilePoem,
+  type PoemBand
+} from '../lib/poemCatalog'
+import {
+  evaluatePoemRecite,
+  fetchPoemSpeechStatus,
+  loadReciteLogs,
+  saveReciteLog,
+  type PoemReciteLog
+} from '../lib/poemRecite'
+
+type Phase = 'idle' | 'recording' | 'scoring' | 'result'
+
+const BAND_ORDER: (PoemBand | 'all')[] = ['all', 'lower', 'middle', 'upper']
+
+function bandLabel(band: PoemBand | 'all'): string {
+  return band === 'all' ? '全部' : POEM_BAND_LABEL[band]
+}
+
+function formatSeconds(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
+function percent(value: number | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
+  return `${Math.round(Math.min(1, Math.max(0, value)) * 100)}%`
+}
+
+/**
+ * 手机 / 平板「古诗背诵」：选诗 → 脱稿背 → 录音上传服务端 → 腾讯云 SOE 自动评分。
+ * 桌面史诗与这里共用同一套服务端接口和 WAV 录音实现。
+ */
+export default function PoemScreen({ onClose }: { onClose: () => void }) {
+  const state = useMobileStore()
+  const config = state.config
+  const [band, setBand] = useState<PoemBand | 'all'>('all')
+  const [active, setActive] = useState<MobilePoem | null>(null)
+  const [logs, setLogs] = useState<Record<string, PoemReciteLog>>(() => loadReciteLogs())
+  const [status, setStatus] = useState<SpeechStatus | null>(null)
+  const [phase, setPhase] = useState<Phase>('idle')
+  const [elapsed, setElapsed] = useState(0)
+  const [error, setError] = useState('')
+  const [result, setResult] = useState<SpeechEvaluateResult | null>(null)
+  const [showHint, setShowHint] = useState(false)
+  const [attempts, setAttempts] = useState(0)
+  const recorderRef = useRef<WavRecorder | null>(null)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      recorderRef.current?.cancel()
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    void fetchPoemSpeechStatus(config ? { serverUrl: config.serverUrl, deviceToken: config.deviceToken } : null).then(
+      (next) => {
+        if (!cancelled) setStatus(next)
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [config])
+
+  const poems = useMemo(
+    () => (band === 'all' ? MOBILE_POEMS : MOBILE_POEMS.filter((poem) => poem.band === band)),
+    [band]
+  )
+
+  function resetRecite() {
+    recorderRef.current?.cancel()
+    recorderRef.current = null
+    setPhase('idle')
+    setElapsed(0)
+    setError('')
+    setResult(null)
+    setShowHint(false)
+  }
+
+  function openPoem(poem: MobilePoem) {
+    resetRecite()
+    setAttempts(logs[poem.id]?.attempts ?? 0)
+    setActive(poem)
+  }
+
+  async function startRecite() {
+    if (!active) return
+    setError('')
+    setResult(null)
+    setElapsed(0)
+    setShowHint(false)
+    const recorder = new WavRecorder({
+      maxSeconds: status?.maxSeconds ?? 55,
+      onTick: (ms) => {
+        if (mountedRef.current) setElapsed(ms)
+      },
+      onLimit: () => {
+        void finishRecite()
+      }
+    })
+    try {
+      await recorder.start()
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : '打不开麦克风，请在系统设置里允许录音后再试'
+      )
+      setPhase('idle')
+      return
+    }
+    recorderRef.current = recorder
+    setPhase('recording')
+  }
+
+  async function finishRecite() {
+    if (!active) return
+    const recorder = recorderRef.current
+    if (!recorder) return
+    recorderRef.current = null
+    let recording
+    try {
+      recording = await recorder.stop()
+    } catch {
+      setPhase('idle')
+      return
+    }
+    if (recording.durationMs < 1200 || recording.silent) {
+      setPhase('idle')
+      setError('没听见声音，靠近一点、大声一点再背一次')
+      return
+    }
+    setPhase('scoring')
+    setError('')
+    const response = await evaluatePoemRecite(
+      config ? { serverUrl: config.serverUrl, deviceToken: config.deviceToken } : null,
+      { refText: poemRefText(active), audio: recording.base64, passScore: status?.passScore }
+    )
+    if (!mountedRef.current) return
+    setResult(response)
+    setPhase('result')
+    if (!response.ok) {
+      setError(response.error ?? '这次没有评测成功，请再背一次')
+      return
+    }
+    const nextAttempts = attempts + 1
+    setAttempts(nextAttempts)
+    const log: PoemReciteLog = {
+      poemId: active.id,
+      at: new Date().toISOString(),
+      score: response.score ?? 0,
+      accuracy: response.accuracy ?? 0,
+      fluency: response.fluency ?? 0,
+      completion: response.completion ?? 0,
+      pass: Boolean(response.pass),
+      attempts: nextAttempts,
+      misses: reciteMisses(response)
+    }
+    setLogs(saveReciteLog(log))
+  }
+
+  const autoReady = status?.enabled === true
+  const misses = result?.ok ? reciteMisses(result) : []
+
+  return (
+    <div className="poem-screen" role="dialog" aria-label="古诗背诵">
+      <header className="poem-head">
+        <button
+          type="button"
+          className="poem-back"
+          onClick={() => {
+            if (active) {
+              resetRecite()
+              setActive(null)
+              return
+            }
+            onClose()
+          }}
+        >
+          ←
+        </button>
+        <div>
+          <h1>{active ? '脱稿背诵' : '古诗背诵'}</h1>
+          <p>{active ? `${active.title} · ${active.dynasty} · ${active.author}` : '背完自动打分，看看能得多少分'}</p>
+        </div>
+        <button type="button" className="poem-close" onClick={onClose} aria-label="关闭">
+          ✕
+        </button>
+      </header>
+
+      {!active ? (
+        <>
+          <div className={`poem-status${autoReady ? ' is-ready' : ''}`}>
+            {status === null
+              ? '正在准备自动测评…'
+              : autoReady
+                ? `自动测评已就绪 · ${status.passScore} 分过关`
+                : status.error || '自动测评还没准备好，可以让家人听着你背'}
+          </div>
+
+          <div className="poem-bands" role="tablist">
+            {BAND_ORDER.map((item) => (
+              <button
+                key={item}
+                type="button"
+                role="tab"
+                aria-selected={band === item}
+                className={`poem-band${band === item ? ' is-active' : ''}`}
+                onClick={() => setBand(item)}
+              >
+                {bandLabel(item)}
+              </button>
+            ))}
+          </div>
+
+          <ul className="poem-list">
+            {poems.map((poem) => {
+              const log = logs[poem.id]
+              return (
+                <li key={poem.id}>
+                  <button type="button" className="poem-card" onClick={() => openPoem(poem)}>
+                    <span className="poem-card-emoji" aria-hidden="true">
+                      📜
+                    </span>
+                    <span className="poem-card-text">
+                      <strong>{poem.title}</strong>
+                      <small>
+                        {poem.dynasty} · {poem.author} · {POEM_BAND_LABEL[poem.band]}
+                      </small>
+                    </span>
+                    {log ? (
+                      <span className={`poem-card-score${log.pass ? ' is-pass' : ''}`}>
+                        {Math.round(log.score)}
+                        <small>分</small>
+                      </span>
+                    ) : (
+                      <span className="poem-card-go">去背 ▸</span>
+                    )}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          <p className="poem-tip">先在电脑的史诗里学过这首诗，再来这里脱稿背一遍，记得更牢。</p>
+        </>
+      ) : (
+        <div className="poem-recite-panel">
+          <div className="poem-recite-title">
+            <h2>{active.title}</h2>
+            <p>
+              {active.dynasty} · {active.author}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="poem-hint-btn"
+            onClick={() => setShowHint((value) => !value)}
+          >
+            {showHint ? '收起提示' : '😵 忘词了，提示第一句'}
+          </button>
+          {showHint ? <p className="poem-hint-text">{active.hint}……</p> : null}
+
+          <div className="poem-recite-stage">
+            {phase === 'idle' ? (
+              <>
+                <button type="button" className="poem-mic" onClick={() => void startRecite()}>
+                  <span aria-hidden="true">🎤</span>
+                  开始背
+                </button>
+                <p className="poem-recite-note">
+                  {autoReady
+                    ? `点一下开始，背完再点一下结束；${status?.passScore ?? 60} 分过关`
+                    : '现在还不能自动打分，先背给家人听也可以'}
+                </p>
+              </>
+            ) : null}
+
+            {phase === 'recording' ? (
+              <>
+                <div className="poem-recording">
+                  <span className="poem-rec-dot" aria-hidden="true" />
+                  正在听你背 · {formatSeconds(elapsed)}
+                </div>
+                <button type="button" className="poem-mic is-stop" onClick={() => void finishRecite()}>
+                  <span aria-hidden="true">⏹</span>
+                  我背完了
+                </button>
+                <button
+                  type="button"
+                  className="poem-ghost"
+                  onClick={() => {
+                    recorderRef.current?.cancel()
+                    recorderRef.current = null
+                    setPhase('idle')
+                    setElapsed(0)
+                  }}
+                >
+                  取消这次录音
+                </button>
+              </>
+            ) : null}
+
+            {phase === 'scoring' ? <p className="poem-recite-note">小芽正在听你背…几秒就好</p> : null}
+
+            {phase === 'result' && result ? (
+              result.ok ? (
+                <div className={`poem-result${result.pass ? ' is-pass' : ''}`}>
+                  <div className="poem-result-score">
+                    <strong>{Math.round(result.score ?? 0)}</strong>
+                    <span>分</span>
+                  </div>
+                  <div className="poem-result-metrics">
+                    <span>准确度 {Math.round(result.accuracy ?? 0)}</span>
+                    <span>完整度 {percent(result.completion)}</span>
+                    <span>流利度 {percent(result.fluency)}</span>
+                  </div>
+                  <p className="poem-result-verdict">
+                    {result.pass
+                      ? '🎉 背得真好，过关！'
+                      : `再顺一遍就能过（${status?.passScore ?? 60} 分过关，这次 ${Math.round(result.score ?? 0)} 分）`}
+                  </p>
+                  {misses.length > 0 ? (
+                    <p className="poem-result-misses">这几个字再听听：{misses.join('、')}</p>
+                  ) : null}
+                  <div className="poem-result-actions">
+                    <button type="button" className="poem-primary" onClick={resetRecite}>
+                      再背一次
+                    </button>
+                    <button type="button" className="poem-ghost" onClick={() => setActive(null)}>
+                      换一首
+                    </button>
+                  </div>
+                  <p className="poem-recite-note">已记录到本机 · 第 {attempts} 次</p>
+                </div>
+              ) : (
+                <div className="poem-result">
+                  <p className="poem-result-error">{error || '这次没有评测成功，请再背一次'}</p>
+                  <div className="poem-result-actions">
+                    <button type="button" className="poem-primary" onClick={resetRecite}>
+                      再试一次
+                    </button>
+                    <button type="button" className="poem-ghost" onClick={() => setActive(null)}>
+                      换一首
+                    </button>
+                  </div>
+                </div>
+              )
+            ) : null}
+
+            {error && phase !== 'result' ? <p className="poem-result-error">{error}</p> : null}
+          </div>
+
+          <p className="poem-tip">
+            {config?.deviceToken
+              ? '录音只用于这次评分，不会保存在手机上。'
+              : '还没有和电脑配对，自动评分不可用。'}
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}

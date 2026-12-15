@@ -594,6 +594,7 @@ interface Actions {
     work?: EpicWork
     assist?: EpicStageRecord['assist']
     hw?: EpicStageRecord['hw']
+    recite?: EpicStageRecord['recite']
   }) => { newTitles: EpicTitle[]; epicJustDone: boolean; medals: number; pendingTell: boolean; blocked?: boolean }
   saveHardwareDraft: (input: {
     epicId: string
@@ -3766,6 +3767,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       work?: EpicWork
       assist?: EpicStageRecord['assist']
       hw?: EpicStageRecord['hw']
+      recite?: EpicStageRecord['recite']
     }) => {
       const current = dataRef.current
       const childId = current?.activeChildId
@@ -3790,6 +3792,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         work: input.work,
         assist: input.assist,
         hw: input.hw,
+        recite: input.recite,
         pack: input.pack
       })
       commit(

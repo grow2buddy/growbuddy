@@ -10,6 +10,11 @@ import type {
   SyncManifest
 } from '../../shared/sync/types'
 import log from '../logger'
+import type {
+  SpeechEvaluateInput,
+  SpeechEvaluateResult,
+  SpeechStatus
+} from '../../shared/speech'
 import { createSyncCore } from '../sync/core'
 import type { SyncResult } from '../sync/handlers'
 import { resolveMediaPath, saveUploadedMedia } from '../sync/media'
@@ -154,6 +159,56 @@ export class CloudSync {
 
   private broadcast(): void {
     this.options.sendToRenderer('cloudsync:state', this.getState())
+  }
+
+  /**
+   * 语音评测是否可用：服务端没配密钥、没注册云端或断网时返回 enabled=false，
+   * 渲染层据此决定「自动测评」还是退回「家人陪着确认」。
+   */
+  async speechStatus(): Promise<SpeechStatus> {
+    const fallback: SpeechStatus = { ok: false, enabled: false, passScore: 60, maxSeconds: 55 }
+    if (!this.config.deviceToken || !normalizeServerUrl(this.config.serverUrl)) {
+      return { ...fallback, error: '还没有开启云端同步，古诗自动测评需要连上服务器' }
+    }
+    try {
+      const data = await this.api<{
+        ok: boolean
+        enabled: boolean
+        configured?: boolean
+        passScore: number
+        maxSeconds: number
+        scoreCoeff?: number
+        provider?: string
+      }>('GET', '/v1/speech/status')
+      return { ...data, ok: true }
+    } catch (error) {
+      return {
+        ...fallback,
+        error: error instanceof Error ? error.message : '语音评测暂时不可用'
+      }
+    }
+  }
+
+  /** 把一段 16k WAV 交给服务端评测；密钥只在服务端，桌面端不经手 */
+  async speechEvaluate(input: SpeechEvaluateInput): Promise<SpeechEvaluateResult> {
+    if (!this.config.deviceToken || !normalizeServerUrl(this.config.serverUrl)) {
+      return {
+        ok: false,
+        code: 'not_paired',
+        error: '还没有开启云端同步，古诗自动测评需要连上服务器'
+      }
+    }
+    try {
+      return await this.api<SpeechEvaluateResult>('POST', '/v1/speech/poem-eval', input)
+    } catch (error) {
+      const err = error as Error & { code?: string }
+      return {
+        ok: false,
+        code: err.code ?? 'request_failed',
+        error: err.message || '这次录音没有评测成功，请再背一次',
+        retryable: true
+      }
+    }
   }
 
   private async api<T>(
@@ -422,6 +477,10 @@ export class CloudSync {
 
   private registerIpc(): void {
     ipcMain.handle('cloudsync:get-state', () => this.getState())
+    ipcMain.handle('speech:status', () => this.speechStatus())
+    ipcMain.handle('speech:evaluate', async (_event, input: SpeechEvaluateInput) =>
+      this.speechEvaluate(input)
+    )
     ipcMain.handle('cloudsync:register', async (_event, input: Parameters<CloudSync['register']>[0]) =>
       this.register(input)
     )
@@ -454,6 +513,8 @@ export class CloudSync {
     this.disposed = true
     for (const channel of [
       'cloudsync:get-state',
+      'speech:status',
+      'speech:evaluate',
       'cloudsync:register',
       'cloudsync:login',
       'cloudsync:logout',

@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EpicPoem } from '@shared/epic'
+import type { EpicReciteRecord, SpeechEvaluateResult, SpeechStatus } from '@shared/speech'
+import {
+  mergeSegmentResults,
+  reciteMisses,
+  splitPoemSegments
+} from '@shared/speech'
+import { WavRecorder, type WavRecording } from '@shared/voice/wavRecorder'
 import { playPoetryAudio, speak, stopPoetryAudio } from '../../lib/sound'
 import { PoetryText } from './PoetryText'
 
@@ -164,18 +171,87 @@ interface RecallBoardProps {
   /** 每句诗的真人领读 MP3，点单卡看提示时顺便读出该句 */
   lineAudio?: (string | null | undefined)[]
   rate?: number
+  /** 评测成功后把分数交给关卡，收星时一并落库 */
+  onScored?: (result: EpicReciteRecord) => void
   /** 背出来后进入收星 */
   onDone: () => void
 }
 
-/** 脱稿背诵：只给插画提示不给文字，点单张图可偷看并听该句；「全部提示」可整体切换 */
-export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onDone }: RecallBoardProps) {
+type RecitePhase = 'idle' | 'recording' | 'scoring' | 'result'
+
+const DEFAULT_STATUS: SpeechStatus = {
+  ok: false,
+  enabled: false,
+  passScore: 60,
+  maxSeconds: 55,
+  error: '还没打开自动测评'
+}
+
+function formatSeconds(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
+function percent(value: number | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
+  return `${Math.round(Math.min(1, Math.max(0, value)) * 100)}%`
+}
+
+/**
+ * 脱稿背诵：只给插画提示不给文字，默认开启语音自动测评——
+ * 点一下开始背，背完再点一下就自动上传评分，不需要家长手动打分。
+ * 服务端没配密钥 / 没联网时降级成「家人陪着确认」。
+ */
+export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onDone }: RecallBoardProps) {
   const [showAll, setShowAll] = useState(false)
   const [revealed, setRevealed] = useState<Set<number>>(() => new Set())
+  const [status, setStatus] = useState<SpeechStatus | null>(null)
+  const [phase, setPhase] = useState<RecitePhase>('idle')
+  const [elapsed, setElapsed] = useState(0)
+  const [error, setError] = useState('')
+  const [result, setResult] = useState<SpeechEvaluateResult | null>(null)
+  const [lastRecord, setLastRecord] = useState<EpicReciteRecord | null>(null)
+  /** 长诗会自动切成多段，一段一段背 */
+  const segments = useMemo(() => splitPoemSegments(poem.lines), [poem.lines])
+  const [segmentIndex, setSegmentIndex] = useState(0)
+  const [segmentResults, setSegmentResults] = useState<SpeechEvaluateResult[]>([])
+  const recorderRef = useRef<WavRecorder | null>(null)
+  const attemptsRef = useRef(0)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false
+      recorderRef.current?.cancel()
+    }
+  }, [])
 
   useEffect(() => {
     return () => stopPoetryAudio()
   }, [])
+
+  const loadStatus = useCallback(async () => {
+    const api = window.babyAPI
+    if (!api?.speechStatus) {
+      setStatus({ ...DEFAULT_STATUS, error: '这个环境不支持自动测评，可以让家人陪着确认' })
+      return
+    }
+    try {
+      const next = await api.speechStatus()
+      if (!mountedRef.current) return
+      setStatus(next?.ok === false && next.enabled ? { ...next, enabled: false } : next ?? DEFAULT_STATUS)
+    } catch (caught) {
+      if (!mountedRef.current) return
+      setStatus({
+        ...DEFAULT_STATUS,
+        error: caught instanceof Error ? caught.message : '自动测评暂时不可用'
+      })
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadStatus()
+  }, [loadStatus])
 
   function toggleCard(index: number) {
     const nextOpen = !revealed.has(index)
@@ -196,6 +272,146 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onDone }: Rec
       }
     }
   }
+
+  const stopRecorder = useCallback(async (): Promise<WavRecording | null> => {
+    const recorder = recorderRef.current
+    if (!recorder) return null
+    recorderRef.current = null
+    try {
+      return await recorder.stop()
+    } catch {
+      return null
+    }
+  }, [])
+
+  async function startRecite() {
+    setError('')
+    setResult(null)
+    setElapsed(0)
+    const recorder = new WavRecorder({
+      maxSeconds: status?.maxSeconds ?? 55,
+      onTick: (ms) => {
+        if (mountedRef.current) setElapsed(ms)
+      },
+      onLimit: () => {
+        void finishRecite()
+      }
+    })
+    try {
+      await recorder.start()
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : '打不开麦克风，请检查系统或浏览器是否允许录音'
+      )
+      setPhase('idle')
+      return
+    }
+    recorderRef.current = recorder
+    setPhase('recording')
+  }
+
+  async function cancelRecite() {
+    recorderRef.current?.cancel()
+    recorderRef.current = null
+    setPhase('idle')
+    setElapsed(0)
+  }
+
+  async function finishRecite() {
+    const recording = await stopRecorder()
+    if (!recording) {
+      setPhase('idle')
+      return
+    }
+    if (recording.durationMs < 1200 || recording.silent) {
+      setPhase('idle')
+      setError('没听见声音，靠近一点、大声一点再背一次')
+      return
+    }
+    setPhase('scoring')
+    setError('')
+    const api = window.babyAPI
+    if (!api?.speechEvaluate) {
+      setPhase('idle')
+      setError('这个环境不支持自动测评，可以让家人陪着确认')
+      return
+    }
+    const current = segments[segmentIndex] ?? poem.lines.join('')
+    const response = await api.speechEvaluate({
+      refText: current,
+      audio: recording.base64,
+      passScore: status?.passScore
+    })
+    if (!mountedRef.current) return
+    setResult(response)
+    setPhase('result')
+    if (!response.ok) {
+      setError(response.error ?? '这次没有评测成功，请再背一次')
+      return
+    }
+    if (!response.pass) {
+      // 这一段没过：停在结果页，可以只重背这一段
+      return
+    }
+    const nextResults = [...segmentResults, response]
+    setSegmentResults(nextResults)
+    if (segmentIndex < segments.length - 1) {
+      // 还有下一段，等孩子点「背下一段」
+      return
+    }
+
+    attemptsRef.current += 1
+    const merged = mergeSegmentResults(nextResults)
+    const record: EpicReciteRecord = {
+      at: new Date().toISOString(),
+      score: merged.score,
+      accuracy: merged.accuracy,
+      fluency: merged.fluency,
+      completion: merged.completion,
+      pass: merged.pass,
+      passScore: response.passScore ?? status?.passScore ?? 60,
+      provider: response.provider ?? 'tencent-soe',
+      attempts: attemptsRef.current,
+      misses: merged.misses
+    }
+    setLastRecord(record)
+    onScored?.(record)
+    // 长诗多段时，结果卡展示整首的平均分
+    if (segments.length > 1) {
+      setResult({
+        ok: true,
+        score: merged.score,
+        accuracy: merged.accuracy,
+        fluency: merged.fluency,
+        completion: merged.completion,
+        pass: merged.pass,
+        passScore: record.passScore,
+        provider: record.provider,
+        words: response.words
+      })
+    }
+    if (record.pass) speak('背得真好，过关啦', { rate })
+  }
+
+  function retry() {
+    setResult(null)
+    setError('')
+    setPhase('idle')
+  }
+
+  /** 长诗：这一段过了，接着背下一段 */
+  function nextSegment() {
+    setSegmentIndex((index) => index + 1)
+    setResult(null)
+    setError('')
+    setPhase('idle')
+  }
+
+  const autoEnabled = status?.enabled === true
+  const misses = result?.ok ? reciteMisses(result) : []
+  const isLastSegment = segmentIndex >= segments.length - 1
 
   return (
     <div className="poem-recall" data-testid="poem-recall">
@@ -238,6 +454,156 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onDone }: Rec
           )
         })}
       </div>
+
+      <section
+        className={`poem-recite${autoEnabled ? '' : ' is-manual'}`}
+        data-testid="poem-recite"
+        data-phase={phase}
+      >
+        {status === null ? (
+          <p className="poem-recite-note">正在准备自动测评…</p>
+        ) : autoEnabled ? (
+          <>
+            {phase === 'idle' ? (
+              <>
+                {segments.length > 1 ? (
+                  <p className="poem-recite-segment" data-testid="recite-segment">
+                    这首诗比较长，分 {segments.length} 段背 · 现在是第 {segmentIndex + 1} 段
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn primary large poem-recite-record"
+                  onClick={() => void startRecite()}
+                  data-testid="recite-start"
+                >
+                  🎤 {segments.length > 1 ? `开始背第 ${segmentIndex + 1} 段` : '开始背（自动评分）'}
+                </button>
+                <p className="poem-recite-note">
+                  点一下开始，背完再点一下停止；{status.passScore} 分就过关。
+                </p>
+              </>
+            ) : null}
+
+            {phase === 'recording' ? (
+              <>
+                <div className="poem-recite-timer" data-testid="recite-timer">
+                  <span className="poem-recite-dot" aria-hidden="true" />
+                  正在听你背 · {formatSeconds(elapsed)}
+                </div>
+                <div className="poem-recite-actions">
+                  <button
+                    type="button"
+                    className="btn primary large"
+                    onClick={() => void finishRecite()}
+                    data-testid="recite-stop"
+                  >
+                    ⏹ 我背完了
+                  </button>
+                  <button type="button" className="btn ghost" onClick={() => void cancelRecite()}>
+                    取消
+                  </button>
+                </div>
+                <p className="poem-recite-note">忘了可以偷看上面的画面，但别读出来哦。</p>
+              </>
+            ) : null}
+
+            {phase === 'scoring' ? (
+              <p className="poem-recite-note" data-testid="recite-scoring">
+                小芽正在听你背…（几秒就好）
+              </p>
+            ) : null}
+
+            {phase === 'result' && result ? (
+              result.ok ? (
+                <div className={`poem-recite-result${result.pass ? ' is-pass' : ''}`} data-testid="recite-result">
+                  <div className="poem-recite-score">
+                    <strong>{Math.round(result.score ?? 0)}</strong>
+                    <span>分</span>
+                  </div>
+                  <div className="poem-recite-metrics">
+                    <span>准确度 {Math.round(result.accuracy ?? 0)}</span>
+                    <span>完整度 {percent(result.completion)}</span>
+                    <span>流利度 {percent(result.fluency)}</span>
+                  </div>
+                  <p className={`poem-recite-verdict${result.pass ? ' is-pass' : ''}`}>
+                    {result.pass
+                      ? isLastSegment
+                        ? '🎉 背得真好，过关！'
+                        : `✅ 第 ${segmentIndex + 1} 段背对了，接着背下一段`
+                      : `再顺一遍就能过（${status.passScore} 分过关，这次 ${Math.round(result.score ?? 0)} 分）`}
+                  </p>
+                  {segments.length > 1 ? (
+                    <p className="poem-recite-note">
+                      第 {segmentIndex + 1} / {segments.length} 段
+                    </p>
+                  ) : null}
+                  {misses.length > 0 ? (
+                    <p className="poem-recite-misses">这几个字再听听：{misses.join('、')}</p>
+                  ) : null}
+                  <div className="poem-recite-actions">
+                    {result.pass && isLastSegment ? (
+                      <button
+                        type="button"
+                        className="btn primary"
+                        onClick={onDone}
+                        data-testid="recite-finish"
+                      >
+                        继续收星 ▸
+                      </button>
+                    ) : null}
+                    {result.pass && !isLastSegment ? (
+                      <button
+                        type="button"
+                        className="btn primary"
+                        onClick={nextSegment}
+                        data-testid="recite-next-segment"
+                      >
+                        背下一段 ▸
+                      </button>
+                    ) : null}
+                    <button type="button" className="btn ghost" onClick={retry} data-testid="recite-retry">
+                      {result.pass && !isLastSegment ? '重背这一段' : '再背一次'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="poem-recite-result" data-testid="recite-error">
+                  <p className="poem-recite-error" role="alert">
+                    {error || '这次没有评测成功，请再背一次'}
+                  </p>
+                  <div className="poem-recite-actions">
+                    <button type="button" className="btn primary" onClick={retry}>
+                      再试一次
+                    </button>
+                  </div>
+                </div>
+              )
+            ) : null}
+
+            {error && phase !== 'result' ? (
+              <p className="poem-recite-error" role="alert">
+                {error}
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <p className="poem-recite-note">
+              {status.error || '自动测评还没准备好，先请家人听着你背完这一首吧。'}
+            </p>
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => void loadStatus()}
+              data-testid="recite-recheck"
+            >
+              再检查一次自动测评
+            </button>
+          </>
+        )}
+      </section>
+
       <div className="poem-recall-actions">
         <button
           type="button"
@@ -250,10 +616,27 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onDone }: Rec
         >
           {showAll ? '💡 收起全部提示' : '💡 看全部提示'}
         </button>
-        <button type="button" className="btn primary" onClick={onDone} data-testid="recall-finish">
-          我背出来了 ▸
-        </button>
+        {autoEnabled && phase !== 'result' ? (
+          <button
+            type="button"
+            className="btn btn-ghost small"
+            onClick={onDone}
+            data-testid="recall-finish"
+            title="麦克风坏了或环境太吵时，可以请家人听完直接确认"
+          >
+            家人陪我确认
+          </button>
+        ) : null}
+        {!autoEnabled ? (
+          <button type="button" className="btn primary" onClick={onDone} data-testid="recall-finish">
+            我背出来了 ▸
+          </button>
+        ) : null}
       </div>
+
+      {lastRecord && !lastRecord.pass && autoEnabled ? (
+        <p className="poem-recite-note">这已经是第 {lastRecord.attempts} 次啦，慢一点、清楚一点更容易过。</p>
+      ) : null}
     </div>
   )
 }

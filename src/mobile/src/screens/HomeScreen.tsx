@@ -17,6 +17,7 @@ import { medalBalanceOf } from '@shared/habits'
 interface Props {
   onOpenWorks: (activityId: string) => void
   onOpenFeed: () => void
+  onOpenPoem: () => void
 }
 
 function weekStartKey(): string {
@@ -35,7 +36,7 @@ function greeting(): string {
   return '晚上好'
 }
 
-export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
+export default function HomeScreen({ onOpenWorks, onOpenFeed, onOpenPoem }: Props) {
   const state = useMobileStore()
   const parts = state.parts
   const childId = state.activeChildId
@@ -175,6 +176,17 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed }: Props) {
 
       <ScreenTimeBanner />
       <DesktopTimers />
+
+      <button type="button" className="poem-entry" onClick={onOpenPoem}>
+        <span className="poem-entry-emoji" aria-hidden="true">
+          📜
+        </span>
+        <span className="poem-entry-text">
+          <strong>古诗背诵</strong>
+          <small>脱稿背一遍，小芽自动打分</small>
+        </span>
+        <span className="poem-entry-go">去背 ▸</span>
+      </button>
 
       <section className="today-card card">
         <ProgressRing value={ratio} size={116} stroke={11}>
