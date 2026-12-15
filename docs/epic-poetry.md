@@ -38,6 +38,8 @@
 
 背过不等于记住：成绩与错字明细一起写进 `epic_stage_records.recite`（JSON 列，按关卡存最近一次），下次再进这一关可以直接看到上次错在哪几个字。手机 / 平板另有一个独立的「古诗背诵」页，用同一套评测标准练习，详见 [手机与平板端](mobile.md)；评测侧的后台配置、接口与判定规则见 [云端同步服务器](server.md) 的「古诗脱稿背诵 · 语音评测」。
 
+**录音留档，家长能回听**：桌面这一屏和手机 / 平板「古诗背诵」背的每一遍，录音都会随评分一起存到家里的服务器（长诗分段背时按段各存一条，诗名后缀标明第几段），家长在「今日动态 → 背诵录音」里逐条播放，能听见当时在哪一句卡住、语气是迟疑还是背顺了——比只看一个分数更能判断是真会了还是碰巧过了。存档每户保留最近 200 条、最多 400MB，可在后台「语音评测」里关掉；电视与硬件小屏不涉及这部分。
+
 摆错不扣分、不红叉；提示分两层——「偷看一眼原文」看一次，「问问小芽」只给一句提示，不直接说答案。
 
 ## 玩法
@@ -111,7 +113,7 @@
 - 连字字盘与滑行判定：`src/renderer/src/lib/epics/linkGrid.ts`
 - 朗读素材清单：`src/renderer/src/lib/epics/poetryAssets.generated.ts`
 - 结构测试：`src/renderer/src/lib/epics/poetry.test.ts`、`poets.test.ts`、`progress.test.ts`
-- 脱稿背诵与评分：桌面面板 `src/renderer/src/components/epic/PoemLesson.tsx`（评测、分段、结果卡），收星与错字回看 `src/renderer/src/components/epic/EpicStageModal.tsx`，样式 `src/renderer/src/styles/34-epic-ink.css`（`.poem-recite-miss*`、`.epic-done-misses`）
+- 脱稿背诵与评分：桌面面板 `src/renderer/src/components/epic/PoemLesson.tsx`（评测、分段、结果卡），收星与错字回看 `src/renderer/src/components/epic/EpicStageModal.tsx`，样式 `src/renderer/src/styles/34-epic-ink.css`（`.poem-recite-miss*`、`.epic-done-misses`）；家长侧录音回听是 `src/renderer/src/components/ParentReciteRecordings.tsx`，样式 `src/renderer/src/styles/41-recite-recordings.css`
 - 评测与错字规则的唯一实现：`src/shared/speech.ts`（`RECITE_PASS_SCORE=90`、`RECITE_WEAK_ACCURACY=90`、`RECITE_MAX_MISSES=20`、`RECITE_SEGMENT_CHARS=110`、`reciteMissDetails`、`mergeSegmentResults`），测试 `src/shared/speech.test.ts`
 - 服务端转发与判定：`server/src/soe/client.ts`（新版 WSS 协议、HmacSHA1 签名）、`server/src/routes/speech.ts`（`pass` 与限流）、测试 `server/test/speech.test.ts`
 - 成绩落库：`epic_stage_records.recite`（JSON 文本列，v19 迁移后加字段无需再迁移），结构见 `src/shared/speech.ts` 的 `EpicReciteRecord`

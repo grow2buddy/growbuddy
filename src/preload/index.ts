@@ -303,6 +303,10 @@ const api: BabyAPI = {
   /** 古诗自动测评：状态查询与录音评测都经主进程转发，密钥只在服务端 */
   speechStatus: () => ipcRenderer.invoke('speech:status'),
   speechEvaluate: (input) => ipcRenderer.invoke('speech:evaluate', input),
+  /** 家长重听：录音列表与单条音频（data URL） */
+  speechRecordings: (query?: { limit?: number; poemId?: string }) =>
+    ipcRenderer.invoke('speech:recordings', query ?? {}),
+  speechRecordingAudio: (id: string) => ipcRenderer.invoke('speech:recording-audio', id),
   onCloudSyncState: (callback: (state: CloudSyncState) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: CloudSyncState) => callback(state)
     ipcRenderer.on('cloudsync:state', listener)

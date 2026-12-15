@@ -93,6 +93,9 @@
 | GET | `/admin/api/diagnostics/logs` | 诊断日志分页列表，可按家庭 `familyId` 过滤（需管理员令牌） |
 | GET | `/v1/speech/status` | 古诗自动测评是否可用、过关分与录音上限（需设备令牌） |
 | POST | `/v1/speech/poem-eval` | 上传 16k WAV + 诗文，服务端调用腾讯云 SOE 评分（需设备令牌） |
+| GET | `/v1/speech/recordings` | 孩子已存档的背诵录音列表，支持 `limit` / `poemId` / `deviceId`（需设备令牌） |
+| GET | `/v1/speech/recordings/:id/audio` | 取回录音本体，`audio/wav`，支持 `Range` 拖动进度（需设备令牌） |
+| DELETE | `/v1/speech/recordings/:id` | 删掉某一条录音（需设备令牌，只限本家庭） |
 | GET | `/admin/api/speech` | 读取语音评测配置（密钥脱敏，需管理员令牌） |
 | PATCH | `/admin/api/speech` | 修改密钥 / 苛刻指数 / 过关分 / 启停（需管理员令牌，写审计） |
 | GET | `/admin/` | 后台静态页面（同源挂载） |
@@ -122,8 +125,8 @@
   2. 只要有一个字漏读 / 错读 / 没录进来，分数就压在过关线以下（`min(分数, passScore - 1)`），保证「屏幕上的分数过线」和「每个字都背对了」永远是一回事。
   完成的判定是 `score >= passScore && completion >= 0.7 && 没有漏读或错读的字`。分数低于过关线但读出来了的字（`weakCount`）只列为「没读准」，不阻断过关。展示的准确度也用同一套字级均分，不再单独取 SOE 的 `PronAccuracy`，否则会出现「准确度 96、明细里却有 0 分的字」。
 - 默认苛刻指数 `1.4`（偏儿童宽松），**过关线 `90` 分**，单次录音上限 `55` 秒（接口上限 60 秒，留余量），都可以在后台改。后台改完立即生效，客户端下次拉 `/v1/speech/status` 就拿到新值。
-- 每个设备每分钟最多 20 次评测，防止误触刷掉资源包。
-- 资源包是预付费的（本家庭是 15 万次），后付费默认关闭；包用尽后接口返回 `4004`，客户端会提示「资源包用完了」，需要到控制台充值或开通后付费。
+- 每个设备每分钟最多 20 次评测，避免一次误触把免费额度刷光。
+- 评测目前走腾讯云的免费额度，不需要预充值，也不用开通后付费。额度用尽或账户不可用时接口返回 `4004`，客户端提示「资源包用完了」，此时到腾讯云控制台确认额度即可；不想管额度就点「家人陪我确认」，走人工兜底收星。
 
 错字清单由客户端算，不在服务端：
 
@@ -137,10 +140,22 @@
 
 客户端约定：
 
-- `POST /v1/speech/poem-eval` 的请求体是 `{ refText, audio }`，`audio` 为 base64 编码的 WAV（字段名就是 `audio`，不是 `audioBase64`）；可带 `passScore` 覆盖本次过关线。响应 `{ ok, score, accuracy, fluency, completion, pass, passScore, missCount, weakCount, suggestedScore, words[] }`，其中 `missCount` 是漏读 + 错读的字数（大于 0 一定不过关），`weakCount` 是读出来但不够准的字数，`suggestedScore` 是腾讯云原始建议分，只用于排查、界面不展示。
+- `POST /v1/speech/poem-eval` 的请求体是 `{ refText, audio, title?, poemId? }`，`audio` 为 base64 编码的 WAV（字段名就是 `audio`，不是 `audioBase64`）；可带 `passScore` 覆盖本次过关线。响应 `{ ok, score, accuracy, fluency, completion, pass, passScore, missCount, weakCount, suggestedScore, recordingId, words[] }`，其中 `missCount` 是漏读 + 错读的字数（大于 0 一定不过关），`weakCount` 是读出来但不够准的字数，`suggestedScore` 是腾讯云原始建议分，只用于排查、界面不展示，`recordingId` 是这份录音的存档编号（存档关闭或失败时为 `null`）。
 - 桌面端 `window.babyAPI.speechStatus()` / `speechEvaluate()` 经主进程转发，主进程用已配对的设备令牌请求本服务；手机 / 平板直接用 `serverUrl + deviceToken` 请求。
 - 录音统一是 16k / 16bit / 单声道 WAV（`src/shared/voice/wavRecorder.ts`），不复用 `MediaRecorder` 的 webm。
 - 服务端没配密钥、设备没配对或断网时，客户端自动退回「家人陪着确认」，不阻断收星。
+
+## 背诵录音存档
+
+孩子背一遍就留一遍录音，家长事后能重听当时是怎么背的。只在手机 / 平板和电脑端做，电视与硬件小屏不涉及。
+
+- **落盘位置**：`DATA_DIR/recordings/<familyId>/<录音编号>.wav`，和账号库同一个卷（Docker 里是 `./data:/app/data`），容器重建不丢。编号形如 `rec_<uuid>`，家庭与编号都会先过 `isSafeSegment` 白名单（`^[A-Za-z0-9_-]{3,80}$`），挡住 `../` 这类路径穿越。实现见 `server/src/recordings/store.ts`。
+- **写入时机**：评分成功的那一次请求里直接写文件 + 入库，不额外上传一遍音频。`POST /v1/speech/poem-eval` 响应多一个 `recordingId`；请求体里可以带 `title` / `poemId`，家长面板靠它显示诗名。
+- **失败不影响评分**：存档抛错只写一条 `speech.archive failed` 警告日志，这次评分照常返回，只是没有 `recordingId`。
+- **保留策略**：每个家庭最近 200 条，另加 400MB 总量上限，超了按时间从最老的删（先删文件再删库）。一条 55 秒录音约 1.7MB，最坏情况 340MB。
+- **开关**：后台「语音评测」页的「存档孩子的背诵录音」，对应 settings 键 `speech.archive`（默认开启）。关掉后评分照常，只是不留录音；`/v1/speech/status` 与后台配置接口都会回 `archive` 字段。
+- **回放**：`GET /v1/speech/recordings/:id/audio` 支持 `bytes=` 区间请求，拿 206 和 `Content-Range`，`<audio>` 能拖动进度；越界返回 416，文件已被清理返回 410。跨域头手工补齐（`reply.hijack()` 后不受 CORS 插件管辖）。
+- **隔离**：列表、回放、删除都按 `family_id` 过滤，别的家庭拿到的只有 404。
 
 ## 安全设计
 
@@ -149,17 +164,18 @@
 - 配对码 6 位、5 分钟有效、单次使用、最多 5 次失败；接口按 IP 限流。
 - WebSocket 只接受 `Authorization: Bearer`，并校验设备类型必须是桌面端。
 - 单帧大小、操作条数、媒体大小均有限制；上传文件在电脑端还会校验文件头。
-- 不保存业务数据和媒体文件，服务器被拖库也不会泄露孩子的记录。
+- 不保存业务数据和媒体文件，唯一的例外是孩子的背诵录音（家长要回听），它落在 `DATA_DIR/recordings` 下、只在家庭内部可见、每户有 200 条 / 400MB 上限，随时可以在后台关掉存档。
 
 ## 本地开发与测试
 
 ```bash
 cd server
 npm install
-npm test                 # 认证、配对、租户隔离、中继、离线 / 超时
+npm test                 # 认证、配对、租户隔离、中继、离线 / 超时、录音存档
 npm run dev              # tsx watch
 npm run build            # 输出 dist/
 npm run loadtest         # autocannon 压测 /health
+npx tsx scripts/rec-e2e.ts   # 真实链路：真录音 → 真腾讯云 SOE 评分 → 落盘 → 列表 / 回放（读 .env 里的密钥，会消耗免费额度）
 ```
 
 压测与联调时注意：默认不开放注册，本地需要设置 `ALLOW_REGISTRATION=1`。

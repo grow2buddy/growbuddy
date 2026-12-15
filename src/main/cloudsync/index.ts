@@ -11,6 +11,7 @@ import type {
 } from '../../shared/sync/types'
 import log from '../logger'
 import type {
+  ReciteRecording,
   SpeechEvaluateInput,
   SpeechEvaluateResult,
   SpeechStatus
@@ -213,6 +214,69 @@ export class CloudSync {
         error: err.message || '这次录音没有评测成功，请再背一次',
         retryable: true
       }
+    }
+  }
+
+  /** 家长重听：服务端存了哪些录音 */
+  async speechRecordings(query: { limit?: number; poemId?: string } = {}): Promise<{
+    ok: boolean
+    archive: boolean
+    items: ReciteRecording[]
+    error?: string
+  }> {
+    if (!this.config.deviceToken || !normalizeServerUrl(this.config.serverUrl)) {
+      return { ok: false, archive: false, items: [], error: '还没有开启云端同步，听不了存档的录音' }
+    }
+    const params = new URLSearchParams()
+    if (query.limit) params.set('limit', String(query.limit))
+    if (query.poemId) params.set('poemId', query.poemId)
+    const suffix = params.toString() ? `?${params}` : ''
+    try {
+      const data = await this.api<{ archive?: boolean; items?: ReciteRecording[] }>(
+        'GET',
+        `/v1/speech/recordings${suffix}`
+      )
+      return { ok: true, archive: data.archive !== false, items: data.items ?? [] }
+    } catch (error) {
+      return {
+        ok: false,
+        archive: false,
+        items: [],
+        error: error instanceof Error ? error.message : '取不到录音列表'
+      }
+    }
+  }
+
+  /**
+   * 取回一条录音给渲染层播放。
+   * 音频是二进制，走 data URL 交给 <audio src>，渲染层不用经手 token。
+   */
+  async speechRecordingAudio(
+    recordingId: string
+  ): Promise<{ ok: boolean; dataUrl?: string; error?: string }> {
+    const base = normalizeServerUrl(this.config.serverUrl)
+    if (!this.config.deviceToken || !base) {
+      return { ok: false, error: '还没有开启云端同步，听不了存档的录音' }
+    }
+    try {
+      const response = await fetch(
+        `${base}/v1/speech/recordings/${encodeURIComponent(recordingId)}/audio`,
+        {
+          headers: {
+            authorization: `Bearer ${this.config.deviceToken}`,
+            'x-client-version': this.options.version,
+            'x-client-platform': desktopPlatform()
+          }
+        }
+      )
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as ApiError
+        return { ok: false, error: data.error || `这条录音暂时听不了（HTTP ${response.status}）` }
+      }
+      const buffer = Buffer.from(await response.arrayBuffer())
+      return { ok: true, dataUrl: `data:audio/wav;base64,${buffer.toString('base64')}` }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : '这段录音没取回来' }
     }
   }
 
@@ -486,6 +550,12 @@ export class CloudSync {
     ipcMain.handle('speech:evaluate', async (_event, input: SpeechEvaluateInput) =>
       this.speechEvaluate(input)
     )
+    ipcMain.handle('speech:recordings', (_event, query: { limit?: number; poemId?: string } = {}) =>
+      this.speechRecordings(query)
+    )
+    ipcMain.handle('speech:recording-audio', (_event, id: string) =>
+      this.speechRecordingAudio(id)
+    )
     ipcMain.handle('cloudsync:register', async (_event, input: Parameters<CloudSync['register']>[0]) =>
       this.register(input)
     )
@@ -520,6 +590,8 @@ export class CloudSync {
       'cloudsync:get-state',
       'speech:status',
       'speech:evaluate',
+      'speech:recordings',
+      'speech:recording-audio',
       'cloudsync:register',
       'cloudsync:login',
       'cloudsync:logout',

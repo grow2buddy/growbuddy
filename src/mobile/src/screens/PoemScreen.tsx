@@ -12,6 +12,7 @@ import {
 } from '../lib/poemCatalog'
 import {
   evaluatePoemRecite,
+  fetchPoemRecordingUrl,
   fetchPoemSpeechStatus,
   loadReciteLogs,
   saveReciteLog,
@@ -64,7 +65,11 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
   const [showHint, setShowHint] = useState(false)
   const [attempts, setAttempts] = useState(0)
   const [missDetails, setMissDetails] = useState<ReciteMiss[]>([])
+  const [playingId, setPlayingId] = useState<string | null>(null)
+  const [playError, setPlayError] = useState('')
   const recorderRef = useRef<WavRecorder | null>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const audioUrlRef = useRef<string | null>(null)
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -72,6 +77,8 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
     return () => {
       mountedRef.current = false
       recorderRef.current?.cancel()
+      audioRef.current?.pause()
+      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current)
     }
   }, [])
 
@@ -116,6 +123,56 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
     setResult(null)
     setShowHint(false)
     setMissDetails([])
+    setPlayingId(null)
+    setPlayError('')
+    audioRef.current?.pause()
+    audioRef.current = null
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current)
+      audioUrlRef.current = null
+    }
+  }
+
+  /** 回听存档：带 Authorization 取回 blob，再交给 Audio 播放 */
+  async function playRecording(recordingId: string) {
+    if (playingId === recordingId) {
+      audioRef.current?.pause()
+      setPlayingId(null)
+      return
+    }
+    setPlayError('')
+    audioRef.current?.pause()
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current)
+      audioUrlRef.current = null
+    }
+    setPlayingId(recordingId)
+    try {
+      const url = await fetchPoemRecordingUrl(
+        config ? { serverUrl: config.serverUrl, deviceToken: config.deviceToken } : null,
+        recordingId
+      )
+      if (!mountedRef.current) {
+        URL.revokeObjectURL(url)
+        return
+      }
+      audioUrlRef.current = url
+      const audio = new Audio(url)
+      audioRef.current = audio
+      audio.onended = () => {
+        if (mountedRef.current) setPlayingId(null)
+      }
+      audio.onerror = () => {
+        if (!mountedRef.current) return
+        setPlayingId(null)
+        setPlayError('这段录音听不出来，可能已经被清理了')
+      }
+      await audio.play()
+    } catch (caught) {
+      if (!mountedRef.current) return
+      setPlayingId(null)
+      setPlayError(caught instanceof Error ? caught.message : '这段录音暂时听不了')
+    }
   }
 
   function openPoem(poem: MobilePoem) {
@@ -175,7 +232,13 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
     setError('')
     const response = await evaluatePoemRecite(
       config ? { serverUrl: config.serverUrl, deviceToken: config.deviceToken } : null,
-      { refText: poemRefText(active), audio: recording.base64, passScore: status?.passScore }
+      {
+        refText: poemRefText(active),
+        audio: recording.base64,
+        passScore: status?.passScore,
+        title: active.title,
+        poemId: active.id
+      }
     )
     if (!mountedRef.current) return
     setResult(response)
@@ -198,7 +261,8 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
       pass: Boolean(response.pass),
       attempts: nextAttempts,
       misses: details.map((item) => item.word),
-      missDetails: details
+      missDetails: details,
+      recordingId: response.recordingId ?? null
     }
     setLogs(saveReciteLog(log))
   }
@@ -328,6 +392,17 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
             </p>
           ) : null}
 
+          {phase !== 'result' && logs[active.id]?.recordingId ? (
+            <button
+              type="button"
+              className={`poem-listen-link${playingId === logs[active.id]?.recordingId ? ' is-playing' : ''}`}
+              onClick={() => void playRecording(logs[active.id]?.recordingId as string)}
+            >
+              {playingId === logs[active.id]?.recordingId ? '⏸ 停一下上次的录音' : '🔊 听上次背的那一遍'}
+            </button>
+          ) : null}
+          {phase !== 'result' && playError ? <p className="poem-result-error">{playError}</p> : null}
+
           <button
             type="button"
             className="poem-hint-btn"
@@ -421,6 +496,19 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
                       </ul>
                     </div>
                   ) : null}
+                  {result.recordingId ? (
+                    <div className="poem-listen">
+                      <button
+                        type="button"
+                        className={`poem-listen-btn${playingId === result.recordingId ? ' is-playing' : ''}`}
+                        onClick={() => void playRecording(result.recordingId as string)}
+                      >
+                        {playingId === result.recordingId ? '⏸ 停一下' : '🔊 听一遍我刚背的'}
+                      </button>
+                      <small>这段录音已经存到家里，家长在电脑上也能回听</small>
+                    </div>
+                  ) : null}
+                  {playError ? <p className="poem-result-error">{playError}</p> : null}
                   <div className="poem-result-actions">
                     <button type="button" className="poem-primary" onClick={resetRecite}>
                       再背一次
@@ -429,7 +517,9 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
                       换一首
                     </button>
                   </div>
-                  <p className="poem-recite-note">已记录到本机 · 第 {attempts} 次</p>
+                  <p className="poem-recite-note">
+                    已记录到本机 · 第 {attempts} 次{result.recordingId ? ' · 录音已存档' : ''}
+                  </p>
                 </div>
               ) : (
                 <div className="poem-result">
@@ -451,7 +541,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
 
           <p className="poem-tip">
             {config?.deviceToken
-              ? '录音只用于这次评分，不会保存在手机上。'
+              ? '每次背完的录音都存在家里的服务器上，家长可以随时回听你当时是怎么背的。'
               : '还没有和电脑配对，自动评分不可用。'}
           </p>
         </div>

@@ -1,4 +1,4 @@
-import type { ReciteMiss, SpeechEvaluateResult, SpeechStatus } from '@shared/speech'
+import type { ReciteMiss, ReciteRecording, SpeechEvaluateResult, SpeechStatus } from '@shared/speech'
 import { RECITE_PASS_SCORE } from '@shared/speech'
 
 /**
@@ -75,7 +75,7 @@ export async function fetchPoemSpeechStatus(config: PoemSpeechConfig | null): Pr
 
 export async function evaluatePoemRecite(
   config: PoemSpeechConfig | null,
-  input: { refText: string; audio: string; passScore?: number }
+  input: { refText: string; audio: string; passScore?: number; title?: string; poemId?: string }
 ): Promise<SpeechEvaluateResult> {
   const url = config ? baseUrl(config.serverUrl) : ''
   if (!config?.deviceToken || !url) {
@@ -129,6 +129,8 @@ export interface PoemReciteLog {
   misses: string[]
   /** 错字明细：哪句里的哪个字、错在哪、多少分 */
   missDetails?: ReciteMiss[]
+  /** 服务端存档的编号，家长重听时用 */
+  recordingId?: string | null
 }
 
 type LogBook = Record<string, PoemReciteLog>
@@ -162,4 +164,83 @@ export function saveReciteLog(log: PoemReciteLog): LogBook {
     // 存储满了也不影响这次背诵
   }
   return book
+}
+
+/** 服务端存着哪些录音（默认最近 30 条） */
+export async function listPoemRecordings(
+  config: PoemSpeechConfig | null,
+  query: { limit?: number; poemId?: string } = {}
+): Promise<{ archive: boolean; items: ReciteRecording[]; error?: string }> {
+  const url = config ? baseUrl(config.serverUrl) : ''
+  if (!config?.deviceToken || !url) {
+    return { archive: false, items: [], error: '还没有和电脑配对，听不了存档的录音' }
+  }
+  const params = new URLSearchParams()
+  if (query.limit) params.set('limit', String(query.limit))
+  if (query.poemId) params.set('poemId', query.poemId)
+  const suffix = params.toString() ? `?${params}` : ''
+  try {
+    return await withTimeout(
+      async (signal) => {
+        const response = await fetch(`${url}/v1/speech/recordings${suffix}`, {
+          headers: { authorization: `Bearer ${config.deviceToken}` },
+          cache: 'no-store',
+          signal
+        })
+        const data = (await response.json().catch(() => ({}))) as {
+          ok?: boolean
+          archive?: boolean
+          items?: ReciteRecording[]
+          error?: string
+        }
+        if (!response.ok) {
+          return { archive: false, items: [], error: data.error || `服务器返回 ${response.status}` }
+        }
+        return { archive: data.archive !== false, items: data.items ?? [] }
+      },
+      STATUS_TIMEOUT,
+      '取录音列表超时，检查一下网络'
+    )
+  } catch (error) {
+    return {
+      archive: false,
+      items: [],
+      error: error instanceof Error ? error.message : '取不到录音列表'
+    }
+  }
+}
+
+/**
+ * 取回一条录音，给 <audio> 用。
+ * 带 Authorization 的请求不能直接塞 src，所以先取 blob 再转本地地址。
+ */
+export async function fetchPoemRecordingUrl(
+  config: PoemSpeechConfig | null,
+  recordingId: string
+): Promise<string> {
+  const url = config ? baseUrl(config.serverUrl) : ''
+  if (!config?.deviceToken || !url) throw new Error('还没有和电脑配对，听不了存档的录音')
+  const response = await fetch(`${url}/v1/speech/recordings/${encodeURIComponent(recordingId)}/audio`, {
+    headers: { authorization: `Bearer ${config.deviceToken}` }
+  })
+  if (!response.ok) {
+    const data = (await response.json().catch(() => ({}))) as { error?: string }
+    throw new Error(data.error || '这条录音暂时听不了')
+  }
+  const blob = await response.blob()
+  return URL.createObjectURL(blob)
+}
+
+/** 家长清掉某条录音（孩子乱录的） */
+export async function deletePoemRecording(
+  config: PoemSpeechConfig | null,
+  recordingId: string
+): Promise<boolean> {
+  const url = config ? baseUrl(config.serverUrl) : ''
+  if (!config?.deviceToken || !url) return false
+  const response = await fetch(`${url}/v1/speech/recordings/${encodeURIComponent(recordingId)}`, {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${config.deviceToken}` }
+  })
+  return response.ok
 }

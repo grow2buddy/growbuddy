@@ -563,6 +563,54 @@
   color: #a65a12;
 }
 
+/* 回听存档录音 */
+.poem-listen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.poem-listen-btn {
+  padding: 8px 18px;
+  border: 1px solid #d9c7aa;
+  border-radius: 999px;
+  background: #fffdf8;
+  color: #7a4a1d;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.poem-listen-btn.is-playing {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+
+.poem-listen small {
+  font-size: 11px;
+  color: #9b8a72;
+}
+
+.poem-listen-link {
+  align-self: flex-start;
+  padding: 4px 12px;
+  border: 1px dashed #d9c7aa;
+  border-radius: 999px;
+  background: transparent;
+  color: #7a4a1d;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.poem-listen-link.is-playing {
+  border-style: solid;
+  border-color: var(--orange);
+  color: var(--orange);
+}
+
 .poem-result-actions {
   display: flex;
   flex-wrap: wrap;

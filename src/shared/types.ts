@@ -2,7 +2,12 @@ import type { ChildStage, EpicEnrollment, EpicSettings, EpicStageRecord } from '
 import type { FragmentState } from './fragments/types'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from './study'
 import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from './sync/types'
-import type { SpeechEvaluateInput, SpeechEvaluateResult, SpeechStatus } from './speech'
+import type {
+  ReciteRecording,
+  SpeechEvaluateInput,
+  SpeechEvaluateResult,
+  SpeechStatus
+} from './speech'
 import type { MobileOpKind } from './sync/opKinds'
 import type { StoredClientLog } from './clientLogs'
 import type {
@@ -1669,6 +1674,17 @@ export interface BabyAPI {
   speechStatus?: () => Promise<SpeechStatus>
   /** 把 16k WAV 录音交给服务端调用腾讯云 SOE 评测 */
   speechEvaluate?: (input: SpeechEvaluateInput) => Promise<SpeechEvaluateResult>
+  /** 家长重听：孩子已经存档的背诵录音 */
+  speechRecordings?: (query?: { limit?: number; poemId?: string }) => Promise<{
+    ok: boolean
+    archive: boolean
+    items: ReciteRecording[]
+    error?: string
+  }>
+  /** 取一条录音的音频（data URL，可直接给 <audio src>） */
+  speechRecordingAudio?: (
+    id: string
+  ) => Promise<{ ok: boolean; dataUrl?: string; error?: string }>
   onCloudSyncState?: (callback: (state: CloudSyncState) => void) => () => void
   onCloudSyncOps?: (callback: (request: MobileOpsRequest) => void) => () => void
   replyCloudSyncOps?: (requestId: string, results: MobileOpResult[]) => void

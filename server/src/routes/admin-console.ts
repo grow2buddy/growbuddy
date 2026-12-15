@@ -223,6 +223,8 @@ export function registerAdminConsole(
       scoreCoeff: speech.scoreCoeff,
       passScore: speech.passScore,
       maxSeconds: speech.maxSeconds,
+      /** 孩子的录音是否存档，家长能不能回听 */
+      archive: speech.archive,
       envFallback: {
         configured: Boolean(config.speech.secretId && config.speech.secretKey),
         enabled: config.speech.enabled
@@ -263,6 +265,10 @@ export function registerAdminConsole(
     if (typeof body.enabled === 'boolean') {
       repo.setSetting('speech.enabled', body.enabled ? '1' : '0')
       changed.push('enabled')
+    }
+    if (typeof body.archive === 'boolean') {
+      repo.setSetting('speech.archive', body.archive ? '1' : '0')
+      changed.push('archive')
     }
     if (body.scoreCoeff !== undefined) {
       const coeff = Number(body.scoreCoeff)
