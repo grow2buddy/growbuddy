@@ -179,6 +179,9 @@ interface RecallBoardProps {
   /** 每句诗的真人领读 MP3，点单卡看提示时顺便读出该句 */
   lineAudio?: (string | null | undefined)[]
   rate?: number
+  /** 谁在背：录音存档按孩子存，家长回听才对得上人 */
+  childId?: string | null
+  childName?: string
   /** 评测成功后把分数交给关卡，收星时一并落库 */
   onScored?: (result: EpicReciteRecord) => void
   /** 背出来后进入收星 */
@@ -210,7 +213,16 @@ function percent(value: number | undefined): string {
  * 点一下开始背，背完再点一下就自动上传评分，不需要家长手动打分。
  * 服务端没配密钥 / 没联网时降级成「家人陪着确认」。
  */
-export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onDone }: RecallBoardProps) {
+export function RecallBoard({
+  poem,
+  scenes,
+  lineAudio,
+  rate = 0.9,
+  childId,
+  childName,
+  onScored,
+  onDone
+}: RecallBoardProps) {
   const [showAll, setShowAll] = useState(false)
   const [revealed, setRevealed] = useState<Set<number>>(() => new Set())
   const [status, setStatus] = useState<SpeechStatus | null>(null)
@@ -353,9 +365,11 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
       refText: current,
       audio: recording.base64,
       passScore: status?.passScore,
-      // 存档用：家长在面板里按诗名找得到这一段录音
+      // 存档用：家长在面板里按诗名找得到这一段录音，按孩子找得到谁背的
       title: segments.length > 1 ? `${poem.title}（第 ${segmentIndex + 1} 段）` : poem.title,
-      poemId: poem.title
+      poemId: poem.title,
+      childId: childId ?? undefined,
+      childName: childName || undefined
     })
     if (!mountedRef.current) return
     setResult(response)

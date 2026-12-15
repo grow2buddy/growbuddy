@@ -408,6 +408,10 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
               scenes={scenes}
               lineAudio={asset.lineAudio}
               rate={rate}
+              childId={data?.activeChildId ?? null}
+              childName={
+                data?.children.find((child) => child.id === data.activeChildId)?.name ?? ''
+              }
               onScored={setRecite}
               onDone={finishRecall}
             />

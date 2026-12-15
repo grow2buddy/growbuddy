@@ -44,6 +44,9 @@ export interface SpeechRecordingRow {
   ref_text: string
   title: string | null
   poem_id: string | null
+  /** 谁背的：手机端切孩子后，家长回听要按孩子分开 */
+  child_id: string | null
+  child_name: string | null
   score: number | null
   pass: number
   duration_ms: number | null
@@ -172,6 +175,8 @@ CREATE TABLE IF NOT EXISTS speech_recordings (
   ref_text TEXT NOT NULL,
   title TEXT,
   poem_id TEXT,
+  child_id TEXT,
+  child_name TEXT,
   score REAL,
   pass INTEGER NOT NULL DEFAULT 0,
   duration_ms INTEGER,
@@ -208,5 +213,11 @@ export function openDatabase(path: string): Database.Database {
     platform: 'TEXT',
     last_ip: 'TEXT'
   })
+  // 老库里的录音没有孩子维度，补列后老记录保持 NULL（家长端显示成「家人」）
+  ensureColumns(db, 'speech_recordings', {
+    child_id: 'TEXT',
+    child_name: 'TEXT'
+  })
+  db.exec('CREATE INDEX IF NOT EXISTS idx_rec_child ON speech_recordings(child_id, created_at)')
   return db
 }

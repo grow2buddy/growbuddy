@@ -217,8 +217,8 @@ export class CloudSync {
     }
   }
 
-  /** 家长重听：服务端存了哪些录音 */
-  async speechRecordings(query: { limit?: number; poemId?: string } = {}): Promise<{
+  /** 家长重听：服务端存了哪些录音（给 childId 就只取这个孩子的） */
+  async speechRecordings(query: { limit?: number; poemId?: string; childId?: string } = {}): Promise<{
     ok: boolean
     archive: boolean
     items: ReciteRecording[]
@@ -230,6 +230,7 @@ export class CloudSync {
     const params = new URLSearchParams()
     if (query.limit) params.set('limit', String(query.limit))
     if (query.poemId) params.set('poemId', query.poemId)
+    if (query.childId) params.set('childId', query.childId)
     const suffix = params.toString() ? `?${params}` : ''
     try {
       const data = await this.api<{ archive?: boolean; items?: ReciteRecording[] }>(
@@ -550,8 +551,10 @@ export class CloudSync {
     ipcMain.handle('speech:evaluate', async (_event, input: SpeechEvaluateInput) =>
       this.speechEvaluate(input)
     )
-    ipcMain.handle('speech:recordings', (_event, query: { limit?: number; poemId?: string } = {}) =>
-      this.speechRecordings(query)
+    ipcMain.handle(
+      'speech:recordings',
+      (_event, query: { limit?: number; poemId?: string; childId?: string } = {}) =>
+        this.speechRecordings(query)
     )
     ipcMain.handle('speech:recording-audio', (_event, id: string) =>
       this.speechRecordingAudio(id)

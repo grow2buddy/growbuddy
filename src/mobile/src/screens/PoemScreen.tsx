@@ -59,10 +59,14 @@ function percent(value: number | undefined): string {
 export default function PoemScreen({ onClose }: { onClose: () => void }) {
   const state = useMobileStore()
   const config = state.config
+  // 一台平板两个孩子轮流用：背诵进度和录音都按当前孩子分开存
+  const childId = state.activeChildId ?? null
+  const childName =
+    state.parts?.meta.children.find((child) => child.id === childId)?.name ?? ''
   const [band, setBand] = useState<PoemBand | 'all'>('all')
   const [filter, setFilter] = useState<PoemFilter>('all')
   const [active, setActive] = useState<MobilePoem | null>(null)
-  const [logs, setLogs] = useState<Record<string, PoemReciteLog>>(() => loadReciteLogs())
+  const [logs, setLogs] = useState<Record<string, PoemReciteLog>>(() => loadReciteLogs(childId))
   const [status, setStatus] = useState<SpeechStatus | null>(null)
   const [phase, setPhase] = useState<Phase>('idle')
   const [elapsed, setElapsed] = useState(0)
@@ -99,6 +103,14 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
       cancelled = true
     }
   }, [config])
+
+  // 切了孩子就换一份进度，别把哥哥的成绩算到弟弟头上
+  useEffect(() => {
+    setLogs(loadReciteLogs(childId))
+    setActive(null)
+    setResult(null)
+    setPhase('idle')
+  }, [childId])
 
   const bandPoems = useMemo(
     () => (band === 'all' ? MOBILE_POEMS : MOBILE_POEMS.filter((poem) => poem.band === band)),
@@ -243,7 +255,9 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
         audio: recording.base64,
         passScore: status?.passScore,
         title: active.title,
-        poemId: active.id
+        poemId: active.id,
+        childId: childId ?? undefined,
+        childName: childName || undefined
       }
     )
     if (!mountedRef.current) return
@@ -270,7 +284,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
       missDetails: details,
       recordingId: response.recordingId ?? null
     }
-    setLogs(saveReciteLog(log))
+    setLogs(saveReciteLog(log, childId))
   }
 
   const autoReady = status?.enabled === true
@@ -294,7 +308,11 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
         </button>
         <div>
           <h1>{active ? '脱稿背诵' : '古诗背诵'}</h1>
-          <p>{active ? `${active.title} · ${active.dynasty} · ${active.author}` : '背完自动打分，看看能得多少分'}</p>
+          <p>
+            {active
+              ? `${active.title} · ${active.dynasty} · ${active.author}`
+              : `${childName ? `${childName} · ` : ''}背完自动打分，看看能得多少分`}
+          </p>
         </div>
         <button type="button" className="poem-close" onClick={onClose} aria-label="关闭">
           ✕

@@ -93,7 +93,7 @@
 | GET | `/admin/api/diagnostics/logs` | 诊断日志分页列表，可按家庭 `familyId` 过滤（需管理员令牌） |
 | GET | `/v1/speech/status` | 古诗自动测评是否可用、过关分与录音上限（需设备令牌） |
 | POST | `/v1/speech/poem-eval` | 上传 16k WAV + 诗文，服务端调用腾讯云 SOE 评分（需设备令牌） |
-| GET | `/v1/speech/recordings` | 孩子已存档的背诵录音列表，支持 `limit` / `poemId` / `deviceId`（需设备令牌） |
+| GET | `/v1/speech/recordings` | 孩子已存档的背诵录音列表，支持 `limit` / `poemId` / `deviceId` / `childId`（需设备令牌；给 `childId` 只出这个孩子的，没标孩子的老录音不会认领） |
 | GET | `/v1/speech/recordings/:id/audio` | 取回录音本体，`audio/wav`，支持 `Range` 拖动进度（需设备令牌） |
 | DELETE | `/v1/speech/recordings/:id` | 删掉某一条录音（需设备令牌，只限本家庭） |
 | GET | `/admin/api/speech` | 读取语音评测配置（密钥脱敏，需管理员令牌） |

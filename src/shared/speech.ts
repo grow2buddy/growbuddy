@@ -44,6 +44,10 @@ export interface SpeechEvaluateInput {
   title?: string
   /** 存档用的诗词编号（30 首内置诗用 id，长诗用关卡 id） */
   poemId?: string
+  /** 这一段是谁背的：手机端切孩子后，背诵记录和录音都要按孩子分开 */
+  childId?: string
+  /** 孩子名字，存档后家长重听时直接看名字，不用再对 id */
+  childName?: string
 }
 
 /** 服务端存下来的一条背诵录音 */
@@ -52,6 +56,9 @@ export interface ReciteRecording {
   /** 哪台设备背的，家长端用来区分手机 / 平板 / 电脑 */
   deviceId: string
   deviceName?: string | null
+  /** 哪个孩子背的（老录音没有这个字段，家长端会显示成「家人」） */
+  childId?: string | null
+  childName?: string | null
   /** 诗名 */
   title?: string | null
   poemId?: string | null
