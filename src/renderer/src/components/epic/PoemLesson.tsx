@@ -567,7 +567,11 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
                             <b>{miss.word}</b>
                             <span className="poem-recite-miss-kind">{reciteMissLabel(miss.kind)}</span>
                             <span className="poem-recite-miss-score">
-                              {miss.kind === 'missing' ? '没听到' : `${miss.accuracy} 分`}
+                              {miss.kind === 'missing'
+                                ? '没听到'
+                                : miss.accuracy > 0
+                                  ? `${miss.accuracy} 分`
+                                  : '没对上'}
                             </span>
                             {miss.context ? (
                               <em className="poem-recite-miss-context">…{miss.context}…</em>

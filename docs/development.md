@@ -42,6 +42,7 @@ npm install
 | `npm run demo:sync` | 本地起一台真实中继服务器并生成云端同步的 2 段演示，写入 `docs/assets/demo/sync-*`（需先 build 与 server:build、有图形会话） |
 | `npm run demo:habits` | 只生成习惯提醒的 3 段演示（孩子端修复、家长端记一条、公约/周报/设置），写入 `docs/assets/demo/habits-*`；可用 `-- --only=habits-record` 单独重录（需先 build、有图形会话） |
 | `npm run demo:mobile` | 本地起中继服务器与桌面端，再用 Chromium 手机视口打开真实手机端 Web，生成配对/首页打卡/收拾页 3 段演示，写入 `docs/assets/demo/mobile-*`（需先 build、server:build 与 build:mobile、有图形会话） |
+| `npm run demo:poem` | 生成古诗背诵的 3 段演示（过关打分、背错逐条明细、进度与学段筛选），写入 `docs/assets/demo/mobile-poem-*`。演示服务器读 `server/.env` 的腾讯云 SOE 密钥，朗读用 Chromium 的 `--use-file-for-fake-audio-capture` 送进麦克风；样例音频先跑 `pwsh -NoProfile -File scripts/make-poem-demo-audio.ps1` 生成到 `scripts/demo-audio/`（需先 build、server:build 与 build:mobile、有图形会话） |
 | `npm run demo:theme` | 生成方块大陆主题演示（默认世界 → 挖碎片 → 家长试看 → 切主题 → 回退），写入 `docs/assets/demo/theme-block-world.{mp4,gif}`（需先 `npm run dev:web`，用 Chromium 录屏后由内置 ffmpeg 编码） |
 | `npm run fetch:ffmpeg` | 下载内置 ffmpeg 到 `resources/ffmpeg`（已存在则跳过） |
 | `npm run build:tvweb` | 构建电视端 Web 界面到 `resources/tv-web` |

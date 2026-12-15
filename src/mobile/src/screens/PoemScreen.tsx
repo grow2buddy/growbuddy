@@ -405,7 +405,11 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
                             <b>{miss.word}</b>
                             <span className="poem-miss-kind">{reciteMissLabel(miss.kind)}</span>
                             <span className="poem-miss-score">
-                              {miss.kind === 'missing' ? '没听到' : `${miss.accuracy} 分`}
+                              {miss.kind === 'missing'
+                                ? '没听到'
+                                : miss.accuracy > 0
+                                  ? `${miss.accuracy} 分`
+                                  : '没对上'}
                             </span>
                             {miss.context ? <em>…{miss.context}…</em> : null}
                           </li>
