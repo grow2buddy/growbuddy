@@ -148,6 +148,14 @@ describe('reciteMissDetails', () => {
     expect(reciteMissDetails(result({ words }), '')).toHaveLength(RECITE_MAX_MISSES)
   })
 
+  it('treats a -1 accuracy on tag 0 as an unheard character, not a negative score', () => {
+    const details = reciteMissDetails(
+      result({ words: [{ word: '觉', matchTag: 0, accuracy: -1 }] }),
+      refText
+    )
+    expect(details[0]).toMatchObject({ word: '觉', index: 3, kind: 'missing', accuracy: 0 })
+  })
+
   it('labels each kind in plain Chinese', () => {
     expect(reciteMissLabel('missing')).toBe('漏了')
     expect(reciteMissLabel('wrong')).toBe('读错')
