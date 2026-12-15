@@ -234,7 +234,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
             {status === null
               ? '正在准备自动测评…'
               : autoReady
-                ? `自动测评已就绪 · ${status.passScore} 分以上才算过`
+                ? `自动测评已就绪 · ${status.passScore} 分以上、没有背错的字才算过`
                 : status.error || '自动测评还没准备好，可以让家人听着你背'}
           </div>
 
@@ -344,7 +344,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
                 </button>
                 <p className="poem-recite-note">
                   {autoReady
-                    ? `点一下开始，背完再点一下结束；${status?.passScore ?? RECITE_PASS_SCORE} 分以上才算过`
+                    ? `点一下开始，背完再点一下结束；${status?.passScore ?? RECITE_PASS_SCORE} 分以上、没有背错的字才算过`
                     : '现在还不能自动打分，先背给家人听也可以'}
                 </p>
               </>
@@ -392,12 +392,14 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
                   <p className="poem-result-verdict">
                     {result.pass
                       ? '🎉 背得真好，过关！'
-                      : `再顺一遍就能过（${status?.passScore ?? RECITE_PASS_SCORE} 分以上才过，这次 ${Math.round(result.score ?? 0)} 分）`}
+                      : (result.missCount ?? 0) > 0
+                        ? `这遍没过：${result.missCount} 个字没背对`
+                        : `再顺一遍就能过（${status?.passScore ?? RECITE_PASS_SCORE} 分以上才过，这次 ${Math.round(result.score ?? 0)} 分）`}
                   </p>
                   {missDetails.length > 0 ? (
                     <div className="poem-result-misses">
                       <p className="poem-result-misses-title">
-                        这 {missDetails.length} 处没背准，照着改一改：
+                        下面这 {missDetails.length} 处照着改一改：
                       </p>
                       <ul>
                         {missDetails.map((miss) => (
