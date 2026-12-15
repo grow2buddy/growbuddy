@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReciteMiss, SpeechEvaluateResult, SpeechStatus } from '@shared/speech'
-import { RECITE_PASS_SCORE, reciteMissDetails, reciteMissLabel } from '@shared/speech'
+import { RECITE_PASS_SCORE, reciteMissDetails, reciteMissLabel, sanitizeMissDetails } from '@shared/speech'
 import { WavRecorder } from '@shared/voice/wavRecorder'
 import { useMobileStore } from '../lib/store'
 import {
@@ -103,6 +103,9 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
     if (target === 'done') return bandPoems.filter((poem) => Boolean(logs[poem.id])).length
     return bandPoems.length
   }
+
+  // 老记录里可能有增读产生的「*」，回看时统一滤掉
+  const lastMisses = sanitizeMissDetails(active ? logs[active.id]?.missDetails : null)
 
   function resetRecite() {
     recorderRef.current?.cancel()
@@ -318,11 +321,10 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
             </p>
           </div>
 
-          {phase !== 'result' && logs[active.id]?.missDetails?.length ? (
+          {phase !== 'result' && lastMisses.length ? (
             <p className="poem-last-score">
-              上次 <b>{Math.round(logs[active.id].score)} 分</b>，这{' '}
-              {logs[active.id].missDetails!.length} 处要练：
-              {logs[active.id].missDetails!.map((miss) => miss.word).join('、')}
+              上次 <b>{Math.round(logs[active.id]?.score ?? 0)} 分</b>，这 {lastMisses.length} 处要练：
+              {lastMisses.map((miss) => miss.word).join('、')}
             </p>
           ) : null}
 

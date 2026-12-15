@@ -7,6 +7,7 @@ import {
   reciteMissDetails,
   reciteMissLabel,
   reciteMisses,
+  sanitizeMissDetails,
   splitPoemSegments
 } from './speech'
 import type { SpeechEvaluateResult } from './speech'
@@ -121,6 +122,30 @@ describe('reciteMissDetails', () => {
     expect(details[0].kind).toBe('weak')
     expect(details[0].accuracy).toBe(71)
     expect(details[0].index).toBe(8)
+  })
+
+  it('skips the * placeholder inserted for extra reading', () => {
+    const details = reciteMissDetails(
+      result({
+        words: [
+          { word: '春', matchTag: 0, accuracy: 96 },
+          { word: '*', matchTag: 1, accuracy: 0 },
+          { word: '眠', matchTag: 3, accuracy: 0 }
+        ]
+      }),
+      refText
+    )
+    expect(details.map((miss) => miss.word)).toEqual(['眠'])
+  })
+
+  it('cleans * out of historical records before showing them', () => {
+    const legacy = [
+      { word: '径', index: 6, kind: 'weak' as const, accuracy: 89, context: '万径人' },
+      { word: '*', index: -1, kind: 'wrong' as const, accuracy: 0, context: '' }
+    ]
+    expect(sanitizeMissDetails(legacy).map((miss) => miss.word)).toEqual(['径'])
+    expect(sanitizeMissDetails(undefined)).toEqual([])
+    expect(sanitizeMissDetails(null)).toEqual([])
   })
 
   it('keeps characters that are read well out of the list', () => {

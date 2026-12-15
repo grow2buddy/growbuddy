@@ -189,6 +189,14 @@ export function reciteMissLabel(kind: ReciteMissKind): string {
   return '没读准'
 }
 
+/**
+ * 老版本把增读的「*」占位项也存进了历史记录，回看时会出现「* 读错」。
+ * 展示前统一过一遍，只留真正的汉字。
+ */
+export function sanitizeMissDetails(list: ReciteMiss[] | undefined | null): ReciteMiss[] {
+  return (list ?? []).filter((miss) => Boolean(miss?.word) && HAN_CHAR.test(miss.word))
+}
+
 /** 单次评测最多 120 字（SOE 段落模式），留一点余量给标点 */
 export const RECITE_SEGMENT_CHARS = 110
 
