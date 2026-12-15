@@ -130,12 +130,16 @@ function collectFiles() {
 
   const apk = join(ROOT, 'resources', 'mobile', 'GrowBuddyMobile.apk')
   if (existsSync(apk)) {
-    const gradle = existsSync(join(ROOT, 'android', 'app', 'build.gradle'))
-      ? readFileSync(join(ROOT, 'android', 'app', 'build.gradle'), 'utf8')
-      : ''
+    // Android 版本号由 package.json 自动计算，和 gitee-release.mjs 保持同一套规则。
+    const parts = String(PKG.version ?? '').split('.').map(Number)
     const apkVersion =
-      /versionName\s+"([^"]+)"/.exec(gradle)?.[1] ?? null
-    const apkCode = Number(/versionCode\s+(\d+)/.exec(gradle)?.[1] ?? 0)
+      parts.length === 3 && parts.every((part) => Number.isInteger(part) && part >= 0)
+        ? String(PKG.version)
+        : null
+    const apkCode =
+      parts.length === 3 && parts.every((part) => Number.isInteger(part) && part >= 0)
+        ? parts[0] * 10000 + parts[1] * 100 + parts[2]
+        : 0
     if (apkVersion === tagVersion) {
       files.push({ file: apk, role: `手机 / 平板 APK（versionCode ${apkCode}）` })
     } else {
