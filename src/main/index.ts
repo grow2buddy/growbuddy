@@ -50,7 +50,7 @@ import {
   startAppUpdateSchedule,
   stopAppUpdateSchedule
 } from './updater'
-import { closeDatabase, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage, backupDatabaseTo, saveRescueSnapshot } from './db'
+import { closeDatabase, closeDatabaseAndWait, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage, backupDatabaseTo, saveRescueSnapshot } from './db'
 import { applyGpuFallbackFromDisk, registerGpuCrashGuard } from './gpuFallback'
 import {
   isSnapshotPath,
@@ -316,6 +316,12 @@ if (!gotLock) {
         childPhotosDir: childPhotosDir(),
         recordingsDir: recordingsDir(),
         snapshotDatabase: backupDatabaseTo,
+        closeDatabase: closeDatabaseAndWait,
+        relaunch: () => {
+          logger.info('[backup] 恢复完成，重启应用')
+          app.relaunch()
+          app.exit(0)
+        },
         notify: (state) => sendToRenderer('backup:state', state)
       })
       mark('init-backup')

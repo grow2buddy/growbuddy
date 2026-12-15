@@ -1,4 +1,8 @@
 import type { BackupConfig, BackupStatus } from '../../shared/types'
+import { localDateKey } from '../../shared/backup'
+
+export { localDateKey, stampFromFolderName, summarizeRecentDays } from '../../shared/backup'
+export type { BackupDaySummary } from '../../shared/backup'
 
 /** 备份目录命名前缀，清理旧备份时只认这个前缀 + manifest.json */
 export const BACKUP_PREFIX = 'GrowBuddy-Backup-'
@@ -9,7 +13,8 @@ export const RETRY_COOLDOWN_MS = 60 * 60 * 1000
 export const OVERDUE_BACKUP_MS = 24 * 60 * 60 * 1000
 
 export const DEFAULT_BACKUP_CONFIG: BackupConfig = {
-  enabled: false,
+  // 默认就开着：位置会自动落到非系统盘（见 volume.ts），家里电脑坏了才捞得回来
+  enabled: true,
   dir: '',
   time: '22:00',
   includeMedia: true,
@@ -36,11 +41,6 @@ export function formatStamp(date: Date): string {
     `${date.getFullYear()}${pad2(date.getMonth() + 1)}${pad2(date.getDate())}`,
     `${pad2(date.getHours())}${pad2(date.getMinutes())}${pad2(date.getSeconds())}`
   ].join('-')
-}
-
-/** 本地日期键 YYYY-MM-DD */
-export function localDateKey(date: Date): string {
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
 }
 
 export function isTimeString(value: unknown): value is string {
@@ -120,3 +120,4 @@ export function isBackupFolderName(name: string): boolean {
   if (!name.startsWith(BACKUP_PREFIX)) return false
   return /^GrowBuddy-Backup-\d{8}-\d{6}$/.test(name)
 }
+

@@ -238,6 +238,26 @@ export function closeDatabase(): void {
   driver = null
 }
 
+/**
+ * 恢复备份前用：checkpoint 后等文件句柄真正关掉。
+ * closeDatabase 是「发了就走」，Windows 下紧接着改库文件会撞上占用，所以另开一个可等待的版本。
+ */
+export async function closeDatabaseAndWait(): Promise<void> {
+  if (!driver) return
+  const active = driver
+  driver = null
+  try {
+    active.checkpoint()
+  } catch (error) {
+    logger.error('[db] WAL checkpoint 失败', error)
+  }
+  try {
+    await active.close()
+  } catch (error) {
+    logger.error('[db] 关闭数据库失败', error)
+  }
+}
+
 /** Token 用量保留天数，避免记录长期累积 */
 const TOKEN_USAGE_RETENTION_DAYS = 90
 
