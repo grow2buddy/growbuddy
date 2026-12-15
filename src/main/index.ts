@@ -295,7 +295,9 @@ if (!gotLock) {
       if (!isHiddenLaunch && !isTestUserData && !isDemoCapture) createSplashWindow()
 
       await initDatabase()
+      mark('database-opened')
       latestData = await readData()
+      mark('data-read')
       registerMediaProtocol()
       initRecorder()
       createTray()
@@ -316,10 +318,12 @@ if (!gotLock) {
         snapshotDatabase: backupDatabaseTo,
         notify: (state) => sendToRenderer('backup:state', state)
       })
+      mark('init-backup')
       await initMi({
         getData: () => latestData,
         notify: (channel, payload) => sendToRenderer(channel, payload)
       })
+      mark('init-mi')
       initTvCast({
         getData: () => latestData,
         getEpicSummary: () => epicSummary,
@@ -386,6 +390,7 @@ if (!gotLock) {
           return true
         }
       })
+      mark('init-cloudsync')
       await initAi({
         userDataDir: app.getPath('userData'),
         worksDir,
@@ -393,6 +398,7 @@ if (!gotLock) {
         recordUsage: appendTokenUsage,
         listUsage: listTokenUsage
       })
+      mark('init-ai')
       await initHomeBridge({
         store: mainDataStore,
         getData: () => latestData,
@@ -410,6 +416,7 @@ if (!gotLock) {
           runScene: runMiScene
         }
       })
+      mark('init-homebridge')
       initAssistant({
         getData: () => latestData,
         send: (channel, payload) => sendToRenderer(channel, payload),
@@ -436,10 +443,11 @@ if (!gotLock) {
       logger.info('应用初始化完成')
 
       // 开机自启的注册表校验要连开 2～4 个 reg.exe，Electron 45 下能吃掉 2～3 秒。
-      // 现在改成异步：既不挡窗口显示，也不阻塞主线程。
+      // 异步化后再推到首帧之后（6 秒）：这段时间正好和渲染层解析 4MB 包重叠，
+      // 早跑会抢磁盘与 CPU，把 ready-to-show 往后拖。
       setTimeout(() => {
         void syncAutoLaunchFromDataAsync()
-      }, 2000)
+      }, 6000)
 
       // 性能自检：BKHZD_PERF_RESTORE=1 时模拟一次「收起 600ms 后从托盘恢复」，
       // 用来采集恢复耗时基线（托盘点击本身无法自动化）
@@ -1208,6 +1216,15 @@ function createWindow(showOnReady: boolean): void {
   } else {
     void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
   }
+  mark('window-load-start')
+  // 渲染层加载分三段看：文档就绪（可执行 JS）→ 打包产物执行完 → 首帧画出。
+  // 三段之间若有一段特别长，就能直接定位是磁盘读取、脚本解析还是数据/渲染。
+  const contents = mainWindow.webContents
+  contents.once('dom-ready', () => mark('window-dom-ready'))
+  contents.once('did-finish-load', () => mark('window-did-finish-load'))
+  contents.once('did-fail-load', (_event, errorCode, errorDescription) => {
+    logger.warn(`主窗口加载失败：${errorCode} ${errorDescription}`)
+  })
 
   mainWindow.once('ready-to-show', () => {
     mark('main-window-ready-to-show')

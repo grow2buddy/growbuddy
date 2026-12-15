@@ -45,7 +45,18 @@ window.addEventListener('unhandledrejection', (event) => {
 })
 
 void (async () => {
+  // 启动耗时埋点：脚本开始执行 = 打包产物已下载并解析完，能区分「读盘/解析」与「数据加载/渲染」
+  const scriptStart = Date.now()
+  const mark = (name: string, at = Date.now()): void => {
+    try {
+      window.babyAPI?.perfMark?.(name, at)
+    } catch {
+      // 埋点失败不影响启动
+    }
+  }
+  mark('renderer-script-start', scriptStart)
   await initNativeBridge()
+  mark('renderer-bridge-ready')
   ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     <React.StrictMode>
       <AppProvider>
@@ -54,9 +65,13 @@ void (async () => {
       <AppUpdatePrompt />
     </React.StrictMode>
   )
+  mark('renderer-mounted')
   // 等两帧，确保 React 的首屏内容已经画出来，再让启动页淡出，交接时不会闪白
   requestAnimationFrame(() => {
-    requestAnimationFrame(() => window.hideBootSplash?.())
+    requestAnimationFrame(() => {
+      mark('renderer-painted')
+      window.hideBootSplash?.()
+    })
   })
 })().catch((error) => {
   reportError('bootstrap', error)

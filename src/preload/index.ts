@@ -429,3 +429,6 @@ const api: BabyAPI = {
 }
 
 contextBridge.exposeInMainWorld('babyAPI', api)
+
+// 启动耗时埋点：preload 执行完说明桥接层已就绪，可用于区分「脚本解析」与「主进程初始化」
+ipcRenderer.send('app:perf-mark', 'preload-loaded', Date.now())

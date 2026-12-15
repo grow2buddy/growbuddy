@@ -857,7 +857,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void (async () => {
       let initial: AppData
       try {
+        window.babyAPI?.perfMark?.('renderer-data-load-start', Date.now())
         const stored = await loadData()
+        // 启动耗时埋点：读库往返耗时（含主进程 IPC 与库初始化）
+        window.babyAPI?.perfMark?.('renderer-data-loaded', Date.now())
         initial = stored ? normalizeData(stored) : createSeedData()
       } catch (error) {
         // 数据损坏时不能一直卡在加载页：退回空种子数据让界面先可用，再把错误报给主进程日志
