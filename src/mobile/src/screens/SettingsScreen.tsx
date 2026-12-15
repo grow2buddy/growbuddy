@@ -21,6 +21,7 @@ import {
   openAppInstallPermission,
   useAppUpdate
 } from '../lib/appUpdate'
+import { MOBILE_THEMES, mobileThemeOption, type MobileThemeId } from '../lib/theme'
 
 function updateStatusText(update: ReturnType<typeof useAppUpdate>): string {
   if (!update.supported) return '当前环境不支持应用内更新'
@@ -33,10 +34,17 @@ function updateStatusText(update: ReturnType<typeof useAppUpdate>): string {
   return update.lastCheckedAt ? '当前已是最新版本' : '启动后自动检查，每 6 小时再次检查'
 }
 
-export default function SettingsScreen() {
+export default function SettingsScreen({
+  theme,
+  onThemeChange
+}: {
+  theme: MobileThemeId
+  onThemeChange: (id: MobileThemeId) => void
+}) {
   const state = useMobileStore()
   const update = useAppUpdate()
   const config = state.config
+  const activeTheme = mobileThemeOption(theme)
   const { enabled, device, devices } = useScreenTimeTarget()
   const [overlay, setOverlay] = useState<OverlayStatus>({
     supported: false,
@@ -166,6 +174,47 @@ export default function SettingsScreen() {
         </section>
 
         <div className="settings-side">
+          <section className="card settings-card settings-theme">
+            <header className="settings-card-head compact">
+              <span className="settings-head-icon" aria-hidden="true">
+                🎨
+              </span>
+              <div>
+                <h2>主题皮肤</h2>
+                <p>换一种世界，不影响打卡数据</p>
+              </div>
+              <span className="settings-theme-current">{activeTheme.name}</span>
+            </header>
+            <div className="theme-grid" role="radiogroup" aria-label="选择主题">
+              {MOBILE_THEMES.map((option) => {
+                const active = option.id === theme
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={`${option.name}，${option.tagline}`}
+                    className={`theme-tile ${active ? 'active' : ''}`}
+                    onClick={() => onThemeChange(option.id)}
+                  >
+                    <span className="theme-thumb">
+                      <img src={option.cover} alt="" loading="lazy" />
+                    </span>
+                    <span className="theme-info">
+                      <strong>{option.name}</strong>
+                      <small>{option.tagline}</small>
+                    </span>
+                    <span className="theme-check" aria-hidden="true">
+                      ✓
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            <p className="theme-note">只改变本机外观；同一家庭的不同设备可以各选各的。</p>
+          </section>
+
           <section className="card settings-card settings-lan">
             <header className="settings-card-head compact">
               <span className="settings-head-icon mint" aria-hidden="true">

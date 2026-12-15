@@ -314,6 +314,9 @@ interface PoemCardProps {
 
 function PoemCard({ stage, unlocked, done, isPending, templateLabels, onPlay }: PoemCardProps) {
   const icon = poemAsset(stage.id).icon
+  // 有些古诗的封面/音频没打进资源包（如 poem_h3_260），加载失败时退回 emoji 封面，
+  // 不用破图占位，也不影响进入关卡（GB-004）
+  const [iconFailed, setIconFailed] = useState(false)
   const author = stage.game.data.poem?.author
   const status = done ? 'done' : isPending ? 'pending' : unlocked ? 'ready' : 'locked'
   const statusLabel = done ? '✓ 已点亮' : isPending ? '⏳ 待家人确认' : unlocked ? '可学习' : '🔒 待解锁'
@@ -340,13 +343,14 @@ function PoemCard({ stage, unlocked, done, isPending, templateLabels, onPlay }: 
       title={stage.summary}
     >
       <span className="poem-path-cover">
-        {icon ? (
+        {icon && !iconFailed ? (
           <img
             src={icon}
             alt=""
             loading="lazy"
-            onError={(event) => {
-              event.currentTarget.style.display = 'none'
+            onError={() => {
+              setIconFailed(true)
+              window.babyAPI?.logEvent?.('warn', `古诗封面加载失败：${icon}（${stage.id}）`)
             }}
           />
         ) : (

@@ -1,0 +1,894 @@
+/* ==========================================================================
+   手机端主题
+   - 小花园主题完全走 styles.css，不受这里影响
+   - 三个换肤主题只覆盖 CSS 变量和少量必须重绘的组件
+   ========================================================================== */
+
+/* ------------------------------ 主题选择卡片 ------------------------------ */
+
+.settings-theme {
+  padding-bottom: 4px;
+}
+
+.settings-theme-current {
+  flex: none;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--orange) 14%, transparent);
+  color: var(--orange-deep);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 10px;
+}
+
+.theme-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 90px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-soft);
+  color: var(--ink);
+  text-align: left;
+  transition:
+    transform 0.18s var(--spring),
+    border-color 0.18s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.theme-tile:active {
+  transform: scale(0.975);
+}
+
+.theme-tile.active {
+  border-color: var(--orange);
+  background: var(--card);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--orange) 24%, transparent);
+}
+
+.theme-thumb {
+  flex: none;
+  width: 44px;
+  height: 74px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 2px 8px rgba(40, 30, 20, 0.16);
+}
+
+.theme-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.theme-info {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.theme-info strong {
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.theme-info small {
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.theme-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--orange);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 900;
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s var(--spring);
+}
+
+.theme-tile.active .theme-check {
+  opacity: 1;
+  transform: none;
+}
+
+.theme-note {
+  margin: 0 0 12px;
+  color: var(--ink-soft);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+@media (max-width: 370px) {
+  .theme-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .theme-tile {
+    min-height: 78px;
+  }
+}
+
+/* ==========================================================================
+   1. 方块大陆 / 像素沙盒
+   ========================================================================== */
+
+html[data-theme='block-world'] {
+  color-scheme: light;
+  --bg: #dfeacf;
+  --bg-soft: #edf3e1;
+  --card: #fbf7e6;
+  --card-warm: #f2ecd7;
+  --ink: #27301f;
+  --ink-soft: #5d6a4c;
+  --line: rgba(74, 80, 58, 0.25);
+  --line-strong: rgba(74, 80, 58, 0.52);
+  --orange: #c6922e;
+  --orange-deep: #8f6217;
+  --peach: #f2dfb4;
+  --green: #4d8b3c;
+  --green-deep: #2f6428;
+  --mint: #e2edd2;
+  --sun: #deb64a;
+  --coral: #b8654d;
+  --pink: #d99a83;
+  --sky: #6fa8ca;
+  --lavender: #8878a8;
+  --shadow-sm: 0 3px 0 rgba(90, 104, 72, 0.22);
+  --shadow-md: 0 5px 0 rgba(90, 104, 72, 0.2), 0 0 0 2px rgba(74, 80, 58, 0.08);
+  --shadow-orange: 0 4px 0 rgba(47, 100, 40, 0.35);
+  --radius: 6px;
+  --radius-sm: 4px;
+}
+
+html[data-theme='block-world'] body {
+  background:
+    linear-gradient(180deg, #9fd1ee 0%, #cfe6ef 16%, transparent 36%),
+    linear-gradient(180deg, transparent 30%, #c3ddaa 39%, #a8cd8b 68%, #8dbb6d 100%);
+  background-attachment: fixed;
+}
+
+html[data-theme='block-world'] body::before {
+  background: radial-gradient(42% 26% at 50% 0%, rgba(255, 255, 255, 0.55), transparent 70%);
+}
+
+html[data-theme='block-world'] .blob {
+  display: none;
+}
+
+html[data-theme='block-world'] .card {
+  border: 2px solid #6f8059;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fcf8e9, #f4efdb);
+  box-shadow: 0 4px 0 #b6c39c, inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+}
+
+html[data-theme='block-world'] .today-card {
+  border-color: #71865a;
+  background: linear-gradient(180deg, #fbf4d8, #e9f1d4);
+}
+
+html[data-theme='block-world'] .today-card::before {
+  width: 124px;
+  height: 124px;
+  border-radius: 8px;
+  background: repeating-linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.3) 0 8px,
+    transparent 8px 16px
+  );
+  opacity: 0.7;
+}
+
+html[data-theme='block-world'] .screen-kicker {
+  border: 1px solid #7d8f62;
+  border-radius: 4px;
+  background: #e2edcf;
+  color: var(--green-deep);
+}
+
+html[data-theme='block-world'] .screen-title {
+  color: #26351f;
+  font-weight: 900;
+  letter-spacing: -0.2px;
+  text-shadow: 2px 2px 0 rgba(255, 255, 255, 0.7);
+}
+
+html[data-theme='block-world'] .section-emoji {
+  border: 2px solid #a9ba90;
+  border-radius: 4px;
+  background: #e5efd7;
+}
+
+html[data-theme='block-world'] .activity-card {
+  border: 2px solid #c1cfab;
+  border-radius: 6px;
+  box-shadow: 0 3px 0 #c3ceb0;
+}
+
+html[data-theme='block-world'] .activity-card.done {
+  border-color: #6f9b4f;
+  background: linear-gradient(165deg, #edf7df, #dceccc);
+  box-shadow: 0 3px 0 #a9bf8e;
+}
+
+html[data-theme='block-world'] .activity-emoji {
+  border-radius: 4px;
+  background: #eef2dc;
+  box-shadow: 2px 2px 0 #b8c4a2;
+  filter: saturate(1.05) contrast(1.02);
+}
+
+html[data-theme='block-world'] .recent-list li {
+  border: 2px solid #c6d2b2;
+  border-radius: 6px;
+  background: #fbf7e6;
+}
+
+html[data-theme='block-world'] .tabbar {
+  border: 2px solid #6b7d55;
+  border-radius: 8px;
+  background: #f7f3e2;
+  box-shadow: 0 4px 0 #aebb95;
+}
+
+html[data-theme='block-world'] .tabbar-pill {
+  border-radius: 5px;
+  background: #d8e8c2;
+  box-shadow: 2px 2px 0 #a2b58a;
+}
+
+html[data-theme='block-world'] .tabbar-item {
+  border-radius: 4px;
+  font-weight: 800;
+}
+
+html[data-theme='block-world'] .btn,
+html[data-theme='block-world'] .settings-select {
+  border-radius: 6px;
+}
+
+html[data-theme='block-world'] .btn-primary {
+  border: 2px solid #2f5f22;
+  background: linear-gradient(180deg, #6cae50, #3d7a2e);
+  box-shadow: 0 4px 0 #2b5420;
+}
+
+html[data-theme='block-world'] .switch,
+html[data-theme='block-world'] .switch span {
+  border-radius: 4px;
+}
+
+html[data-theme='block-world'] .settings-head-icon {
+  border: 2px solid #a9ba90;
+  border-radius: 10px;
+  background: #e5efd7;
+}
+
+/* ==========================================================================
+   2. 国风绘本 / 水墨宣纸
+   ========================================================================== */
+
+html[data-theme='ink'] {
+  color-scheme: light;
+  --bg: #f1eadb;
+  --bg-soft: #e8dfcc;
+  --card: #fbf6e9;
+  --card-warm: #f5edda;
+  --ink: #2f2a23;
+  --ink-soft: #756856;
+  --line: rgba(78, 62, 44, 0.2);
+  --line-strong: rgba(78, 62, 44, 0.4);
+  --orange: #b05a3f;
+  --orange-deep: #8d3f2c;
+  --peach: #e8d6bc;
+  --green: #4f6750;
+  --green-deep: #3b503c;
+  --mint: #e5e9d8;
+  --sun: #c69b4b;
+  --coral: #a94732;
+  --pink: #c58e7c;
+  --sky: #718c9b;
+  --lavender: #8b7d9c;
+  --shadow-sm: 0 1px 0 rgba(80, 60, 40, 0.08), 0 10px 24px rgba(80, 60, 40, 0.07);
+  --shadow-md: 0 1px 0 rgba(80, 60, 40, 0.1), 0 18px 40px rgba(80, 60, 40, 0.1);
+  --shadow-orange: 0 8px 20px rgba(141, 63, 44, 0.2);
+  --radius: 16px;
+  --radius-sm: 12px;
+}
+
+html[data-theme='ink'] body {
+  background:
+    radial-gradient(55% 35% at 82% 0%, rgba(255, 255, 255, 0.78), transparent 66%),
+    radial-gradient(45% 30% at 8% 24%, rgba(90, 110, 80, 0.12), transparent 70%),
+    repeating-linear-gradient(0deg, rgba(90, 70, 45, 0.022) 0 1px, transparent 1px 4px),
+    linear-gradient(180deg, #f7f1e4, #efe5d2);
+  background-attachment: fixed;
+}
+
+html[data-theme='ink'] body::before {
+  background:
+    radial-gradient(28% 20% at 88% 12%, rgba(60, 80, 60, 0.09), transparent 70%),
+    radial-gradient(24% 18% at 0% 58%, rgba(60, 80, 60, 0.07), transparent 70%);
+}
+
+html[data-theme='ink'] .blob {
+  opacity: 0.22;
+  filter: blur(54px);
+}
+
+html[data-theme='ink'] .blob-a {
+  background: #b8c4a7;
+}
+
+html[data-theme='ink'] .blob-b {
+  background: #d8c4a7;
+}
+
+html[data-theme='ink'] :is(h1, h2, h3, .screen-title, .section-head h2) {
+  font-family: 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
+  letter-spacing: 0;
+}
+
+html[data-theme='ink'] .card {
+  border: 1px solid rgba(78, 62, 44, 0.24);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fcf8ed, #f7efdf);
+  box-shadow: 0 1px 0 rgba(80, 60, 40, 0.08), 0 12px 30px rgba(80, 60, 40, 0.08);
+}
+
+html[data-theme='ink'] .today-card {
+  border-left: 4px solid #a94732;
+  background: linear-gradient(180deg, #fbf5e6, #f3e8d2);
+}
+
+html[data-theme='ink'] .today-card::before {
+  width: 190px;
+  height: 190px;
+  right: -70px;
+  top: -96px;
+  border: 1px solid rgba(78, 62, 44, 0.12);
+  background: radial-gradient(circle, rgba(80, 90, 70, 0.08), transparent 68%);
+}
+
+html[data-theme='ink'] .today-card::after {
+  width: 120px;
+  height: 120px;
+  left: 30%;
+  bottom: -78px;
+  background: radial-gradient(circle, rgba(80, 90, 70, 0.08), transparent 68%);
+}
+
+html[data-theme='ink'] .screen-kicker {
+  border: 1px solid rgba(78, 62, 44, 0.18);
+  border-radius: 4px;
+  background: #ead9c1;
+  color: var(--orange-deep);
+}
+
+html[data-theme='ink'] .screen-title {
+  color: #2d2922;
+  font-weight: 700;
+  text-shadow: none;
+}
+
+html[data-theme='ink'] .section-emoji {
+  border: 1px solid rgba(78, 62, 44, 0.16);
+  border-radius: 10px;
+  background: #e7dcc7;
+}
+
+html[data-theme='ink'] .activity-card {
+  border: 1px solid rgba(78, 62, 44, 0.24);
+  border-radius: 14px;
+  background: linear-gradient(165deg, #fcf8ee, #f6edde);
+  box-shadow: 0 2px 0 rgba(80, 60, 40, 0.05), 0 10px 24px rgba(80, 60, 40, 0.07);
+}
+
+html[data-theme='ink'] .activity-card.done {
+  border-color: rgba(79, 103, 80, 0.48);
+  background: linear-gradient(165deg, #eef0df, #e3e8d2);
+}
+
+html[data-theme='ink'] .activity-emoji {
+  border-radius: 10px;
+  background: #efe4d2;
+  box-shadow: inset 0 0 0 1px rgba(78, 62, 44, 0.08);
+  filter: saturate(0.82) contrast(0.98);
+}
+
+html[data-theme='ink'] .recent-list li {
+  border: 1px solid rgba(78, 62, 44, 0.18);
+  border-radius: 12px;
+  background: #fbf6e9;
+}
+
+html[data-theme='ink'] .tabbar {
+  border: 1px solid rgba(78, 62, 44, 0.26);
+  border-radius: 18px;
+  background: rgba(250, 245, 233, 0.9);
+  box-shadow: 0 14px 34px rgba(80, 60, 40, 0.14);
+}
+
+html[data-theme='ink'] .tabbar-pill {
+  border-radius: 14px;
+  background: #ead9c1;
+  box-shadow: none;
+}
+
+html[data-theme='ink'] .tabbar-item {
+  border-radius: 14px;
+  font-weight: 700;
+}
+
+html[data-theme='ink'] .btn,
+html[data-theme='ink'] .settings-select {
+  border-radius: 10px;
+}
+
+html[data-theme='ink'] .btn-primary {
+  background: linear-gradient(135deg, #bd654a, #8d3f2c);
+  box-shadow: 0 8px 20px rgba(141, 63, 44, 0.24);
+}
+
+html[data-theme='ink'] .settings-head-icon {
+  border: 1px solid rgba(78, 62, 44, 0.18);
+  border-radius: 50%;
+  background: #e7dcc7;
+}
+
+/* ==========================================================================
+   3. 太空探险 / 星舰 HUD
+   ========================================================================== */
+
+html[data-theme='space'] {
+  color-scheme: dark;
+  --bg: #06111f;
+  --bg-soft: #0a1b2d;
+  --card: rgba(10, 30, 48, 0.88);
+  --card-warm: #0f2840;
+  --ink: #e7f7ff;
+  --ink-soft: #8fb6c9;
+  --line: rgba(95, 227, 255, 0.22);
+  --line-strong: rgba(95, 227, 255, 0.44);
+  --orange: #5fe3ff;
+  --orange-deep: #7feaff;
+  --peach: #12354a;
+  --green: #5fe3b0;
+  --green-deep: #8fffd0;
+  --mint: #0d2f3b;
+  --sun: #ffd166;
+  --coral: #ff8fa3;
+  --pink: #ff9ec4;
+  --sky: #5fe3ff;
+  --lavender: #b39dff;
+  --shadow-sm: 0 0 0 1px rgba(95, 227, 255, 0.1), 0 10px 30px rgba(0, 0, 0, 0.34);
+  --shadow-md: 0 0 0 1px rgba(95, 227, 255, 0.16), 0 18px 50px rgba(0, 0, 0, 0.5),
+    0 0 34px rgba(41, 170, 255, 0.12);
+  --shadow-orange: 0 0 18px rgba(95, 227, 255, 0.35), 0 8px 24px rgba(0, 0, 0, 0.3);
+  --radius: 18px;
+  --radius-sm: 14px;
+}
+
+html[data-theme='space'] body {
+  background:
+    radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.9) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 72% 8%, rgba(255, 255, 255, 0.7) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 42% 28%, rgba(127, 234, 255, 0.8) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 88% 42%, rgba(255, 255, 255, 0.65) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 12% 66%, rgba(179, 157, 255, 0.7) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 62% 82%, rgba(255, 255, 255, 0.5) 0 1px, transparent 1.4px),
+    radial-gradient(50% 35% at 80% 8%, rgba(70, 90, 255, 0.22), transparent 70%),
+    radial-gradient(45% 30% at 8% 55%, rgba(0, 190, 255, 0.14), transparent 70%),
+    radial-gradient(60% 40% at 55% 110%, rgba(130, 80, 255, 0.2), transparent 70%),
+    linear-gradient(180deg, #040d18 0%, #071728 48%, #040b14 100%);
+  background-attachment: fixed;
+}
+
+html[data-theme='space'] body::before {
+  background: radial-gradient(38% 26% at 50% 0%, rgba(60, 110, 180, 0.18), transparent 72%);
+}
+
+html[data-theme='space'] .blob {
+  filter: blur(70px);
+  opacity: 0.32;
+}
+
+html[data-theme='space'] .blob-a {
+  background: #1a6cb0;
+}
+
+html[data-theme='space'] .blob-b {
+  background: #5b3bb0;
+}
+
+html[data-theme='space'] .card {
+  border: 1px solid rgba(95, 227, 255, 0.26);
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(15, 42, 66, 0.92), rgba(7, 21, 36, 0.92));
+  box-shadow: 0 0 0 1px rgba(95, 227, 255, 0.06), 0 16px 44px rgba(0, 0, 0, 0.42),
+    0 0 32px rgba(41, 170, 255, 0.08);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+html[data-theme='space'] .today-card {
+  border-color: rgba(95, 227, 255, 0.42);
+  background: linear-gradient(145deg, rgba(14, 42, 68, 0.96), rgba(7, 23, 40, 0.96));
+  box-shadow: 0 0 0 1px rgba(95, 227, 255, 0.12), 0 18px 50px rgba(0, 0, 0, 0.48),
+    0 0 40px rgba(41, 170, 255, 0.14);
+}
+
+html[data-theme='space'] .today-card::before {
+  width: 190px;
+  height: 190px;
+  right: -64px;
+  top: -82px;
+  border: 1px solid rgba(95, 227, 255, 0.28);
+  background: transparent;
+  box-shadow: inset 0 0 42px rgba(95, 227, 255, 0.08);
+}
+
+html[data-theme='space'] .today-card::after {
+  width: 120px;
+  height: 120px;
+  left: 12%;
+  bottom: -76px;
+  background: radial-gradient(circle at 32% 30%, rgba(95, 227, 255, 0.5), rgba(40, 90, 160, 0.18) 52%, transparent 70%);
+  opacity: 0.55;
+}
+
+html[data-theme='space'] .screen-kicker {
+  border: 1px solid rgba(95, 227, 255, 0.26);
+  border-radius: 999px;
+  background: rgba(95, 227, 255, 0.12);
+  color: #8feeff;
+}
+
+html[data-theme='space'] .screen-title {
+  color: #eafaff;
+  text-shadow: 0 0 18px rgba(95, 227, 255, 0.35);
+}
+
+html[data-theme='space'] .section-head h2 {
+  color: #eafaff;
+}
+
+html[data-theme='space'] .section-emoji {
+  border: 1px solid rgba(95, 227, 255, 0.22);
+  border-radius: 10px;
+  background: rgba(95, 227, 255, 0.1);
+}
+
+html[data-theme='space'] .activity-card {
+  border: 1px solid rgba(95, 227, 255, 0.22);
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(13, 38, 60, 0.92), rgba(7, 22, 37, 0.92));
+  box-shadow: 0 0 22px rgba(0, 140, 255, 0.08), 0 12px 30px rgba(0, 0, 0, 0.28);
+}
+
+html[data-theme='space'] .activity-card::after {
+  background: radial-gradient(circle, rgba(95, 227, 255, 0.16), transparent 70%);
+}
+
+html[data-theme='space'] .activity-card.done {
+  border-color: rgba(95, 227, 176, 0.46);
+  background: linear-gradient(160deg, rgba(12, 50, 55, 0.95), rgba(8, 30, 38, 0.95));
+  box-shadow: 0 0 20px rgba(95, 227, 176, 0.1);
+}
+
+html[data-theme='space'] .activity-emoji {
+  border-radius: 12px;
+  background: rgba(95, 227, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(95, 227, 255, 0.18);
+  filter: saturate(0.95);
+}
+
+html[data-theme='space'] .recent-list li {
+  border: 1px solid rgba(95, 227, 255, 0.16);
+  border-radius: 14px;
+  background: rgba(10, 30, 48, 0.72);
+}
+
+html[data-theme='space'] .tabbar {
+  border: 1px solid rgba(95, 227, 255, 0.26);
+  border-radius: 22px;
+  background: rgba(5, 16, 29, 0.86);
+  box-shadow: 0 0 30px rgba(0, 160, 255, 0.18), 0 14px 40px rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme='space'] .tabbar-pill {
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(95, 227, 255, 0.28), rgba(120, 100, 255, 0.32));
+  box-shadow: inset 0 0 0 1px rgba(95, 227, 255, 0.35), 0 0 18px rgba(95, 227, 255, 0.25);
+}
+
+html[data-theme='space'] .tabbar-item {
+  border-radius: 18px;
+}
+
+html[data-theme='space'] .tabbar-item.active {
+  color: #7feaff;
+}
+
+html[data-theme='space'] .btn,
+html[data-theme='space'] .settings-select {
+  border-radius: 12px;
+}
+
+html[data-theme='space'] .btn-primary {
+  border: 1px solid rgba(180, 245, 255, 0.7);
+  background: linear-gradient(135deg, #5fe3ff, #6a8dff);
+  color: #04121f;
+  box-shadow: 0 0 18px rgba(95, 227, 255, 0.35), 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+html[data-theme='space'] .btn-soft {
+  background: rgba(95, 227, 255, 0.12);
+  color: #9ff0ff;
+}
+
+html[data-theme='space'] .btn-ghost {
+  border-color: rgba(95, 227, 255, 0.28);
+  color: #a9cfdd;
+}
+
+html[data-theme='space'] .switch {
+  background: rgba(95, 227, 255, 0.18);
+}
+
+html[data-theme='space'] .switch span {
+  background: #dff9ff;
+}
+
+html[data-theme='space'] .switch.on {
+  background: linear-gradient(135deg, #3fd6ff, #6a8dff);
+}
+
+html[data-theme='space'] .settings-select {
+  border: 1px solid rgba(95, 227, 255, 0.24);
+  background: #0b2236;
+  color: var(--ink);
+}
+
+html[data-theme='space'] .settings-head-icon {
+  border: 1px solid rgba(95, 227, 255, 0.22);
+  border-radius: 12px;
+  background: rgba(95, 227, 255, 0.1);
+}
+
+html[data-theme='space'] .banner.warn {
+  background: rgba(255, 191, 105, 0.12);
+  color: #ffd08a;
+}
+
+html[data-theme='space'] .banner.ok {
+  background: rgba(95, 227, 176, 0.12);
+  color: #8fffd0;
+}
+
+/* 小标签与状态胶囊在这些主题里也需要跟着换色，否则会留下突兀的亮色块 */
+
+html[data-theme='block-world'] .today-tag {
+  border: 1px solid #a9ba90;
+  background: #e5efd7;
+  color: var(--green-deep);
+}
+
+html[data-theme='block-world'] .today-medal-pill {
+  border-color: #c9a24a;
+  background: #f7ecc9;
+  color: #7a5414;
+}
+
+html[data-theme='block-world'] .conn-badge.tone-warn,
+html[data-theme='block-world'] .conn-badge.tone-busy {
+  border-color: #c9a24a;
+  background: #f7ecc9;
+  color: #7a5414;
+}
+
+html[data-theme='block-world'] .settings-state.offline {
+  background: #f7ecc9;
+  color: #7a5414;
+}
+
+html[data-theme='ink'] .today-tag {
+  border: 1px solid rgba(78, 62, 44, 0.16);
+  background: #ead9c1;
+  color: var(--orange-deep);
+}
+
+html[data-theme='ink'] .today-medal-pill {
+  border-color: rgba(169, 71, 50, 0.24);
+  background: #f0dfd2;
+  color: var(--orange-deep);
+}
+
+html[data-theme='ink'] .conn-badge.tone-warn,
+html[data-theme='ink'] .conn-badge.tone-busy {
+  border-color: rgba(169, 71, 50, 0.2);
+  background: #f0dfd2;
+  color: var(--orange-deep);
+}
+
+html[data-theme='ink'] .settings-state.offline {
+  background: #f0dfd2;
+  color: var(--orange-deep);
+}
+
+html[data-theme='space'] .today-tag {
+  border: 1px solid rgba(95, 227, 255, 0.24);
+  background: rgba(95, 227, 255, 0.14);
+  color: #9ff0ff;
+}
+
+html[data-theme='space'] .today-medal-pill {
+  border-color: rgba(255, 209, 102, 0.28);
+  background: rgba(255, 209, 102, 0.12);
+  color: #ffd166;
+}
+
+html[data-theme='space'] .conn-badge.tone-warn,
+html[data-theme='space'] .conn-badge.tone-busy {
+  border-color: rgba(255, 209, 102, 0.22);
+  background: rgba(255, 209, 102, 0.12);
+  color: #ffd166;
+}
+
+html[data-theme='space'] .conn-badge.tone-cloud {
+  border-color: rgba(95, 227, 255, 0.22);
+  background: rgba(95, 227, 255, 0.1);
+  color: #9ff0ff;
+}
+
+html[data-theme='space'] .settings-state.offline {
+  background: rgba(255, 209, 102, 0.12);
+  color: #ffd166;
+}
+
+html[data-theme='space'] .settings-alert-row strong {
+  color: #ffd166;
+}
+
+/* --------------------- 跨页面通用面：防止系统深色串色 --------------------- */
+
+html[data-theme='block-world'] .ledger-summary {
+  border-color: #8a9c72;
+  background: linear-gradient(145deg, #fffceb 0%, #f3f5e2 55%, #e9efd6 100%);
+}
+
+html[data-theme='block-world'] .ledger-summary::after {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.72), transparent 70%);
+}
+
+html[data-theme='block-world'] .timer-row,
+html[data-theme='block-world'] .screen-time-banner {
+  border-color: #8a9c72;
+  background: linear-gradient(135deg, #fbf7e6 0%, #f0f2dc 100%);
+  box-shadow: 0 3px 0 rgba(90, 104, 72, 0.22);
+}
+
+html[data-theme='block-world'] .timer-row.is-ended,
+html[data-theme='block-world'] .screen-time-banner.is-ended {
+  border-color: #b98a70;
+  background: linear-gradient(135deg, #faece2 0%, #f2ddcf 100%);
+}
+
+html[data-theme='block-world'] .progress-ring-track {
+  stroke: #c8c3a3;
+}
+
+html[data-theme='block-world'] .activity-required {
+  border-color: #c9a24a;
+  background: #f7ecc9;
+  color: #7a5414;
+}
+
+html[data-theme='block-world'] .child-chip.active {
+  background: linear-gradient(140deg, #f7f2df, #e9f0da);
+}
+
+html[data-theme='ink'] .ledger-summary {
+  border-color: #cbbca4;
+  background: linear-gradient(145deg, #fcf8ed 0%, #f3ead9 58%, #ecdfc9 100%);
+}
+
+html[data-theme='ink'] .ledger-summary::after {
+  background: radial-gradient(circle, rgba(255, 252, 244, 0.7), transparent 70%);
+}
+
+html[data-theme='ink'] .timer-row,
+html[data-theme='ink'] .screen-time-banner {
+  border-color: #cbbca4;
+  background: linear-gradient(135deg, #fbf5e8 0%, #f1e6d5 100%);
+}
+
+html[data-theme='ink'] .timer-row.is-ended,
+html[data-theme='ink'] .screen-time-banner.is-ended {
+  border-color: #c28c74;
+  background: linear-gradient(135deg, #f9ebe3 0%, #f1ddd2 100%);
+}
+
+html[data-theme='ink'] .progress-ring-track {
+  stroke: rgba(120, 100, 74, 0.22);
+}
+
+html[data-theme='ink'] .activity-required {
+  border-color: #c9a98d;
+  background: #f7e9dc;
+  color: #8a5038;
+}
+
+html[data-theme='ink'] .child-chip.active {
+  background: linear-gradient(140deg, #f6ecdf, #efe1cf);
+}
+
+html[data-theme='space'] .ledger-summary {
+  border-color: rgba(70, 200, 240, 0.32);
+  background: linear-gradient(145deg, rgba(9, 32, 53, 0.94), rgba(5, 17, 31, 0.94));
+  box-shadow: 0 0 22px rgba(31, 207, 255, 0.08), inset 0 0 0 1px rgba(84, 220, 255, 0.08);
+}
+
+html[data-theme='space'] .ledger-summary::after {
+  background: radial-gradient(circle, rgba(60, 210, 255, 0.16), transparent 70%);
+}
+
+html[data-theme='space'] .timer-row,
+html[data-theme='space'] .screen-time-banner {
+  border-color: rgba(70, 200, 240, 0.3);
+  background: linear-gradient(135deg, rgba(10, 32, 52, 0.94), rgba(5, 18, 32, 0.94));
+  box-shadow: 0 0 18px rgba(31, 207, 255, 0.06);
+}
+
+html[data-theme='space'] .timer-row.is-ended,
+html[data-theme='space'] .screen-time-banner.is-ended {
+  border-color: rgba(255, 120, 100, 0.35);
+  background: linear-gradient(135deg, rgba(43, 22, 30, 0.94), rgba(27, 14, 24, 0.94));
+}
+
+html[data-theme='space'] .progress-ring-track {
+  stroke: rgba(120, 220, 255, 0.16);
+}
+
+html[data-theme='space'] .activity-required {
+  border-color: rgba(255, 209, 102, 0.45);
+  background: rgba(255, 180, 60, 0.14);
+  color: #ffd166;
+}
+
+html[data-theme='space'] .child-chip.active {
+  background: linear-gradient(140deg, rgba(16, 48, 72, 0.95), rgba(9, 30, 50, 0.95));
+}
+
+html[data-theme='space'] .ledger-icon.expense {
+  background: rgba(255, 120, 90, 0.16);
+  color: #ff9e85;
+}

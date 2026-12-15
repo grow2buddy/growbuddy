@@ -16,6 +16,22 @@ let driver: BetterSqliteDriver | null = null
 let databasePath = ''
 let writeQueue: Promise<unknown> = Promise.resolve()
 
+/** 兜底快照目录与保留份数：写库彻底失败时至少把这次的数据留在磁盘上 */
+const RESCUE_DIR = 'rescue'
+const RESCUE_KEEP = 5
+
+/**
+ * 表结构与 upsert 不匹配的特征错误（GB-001）。
+ * 这类错误在 prepare 阶段就抛出，会让整份数据都写不进库，必须修表后重试。
+ */
+const SCHEMA_MISMATCH_PATTERN =
+  /ON CONFLICT clause|has no column named|no such column|no such table|no column named/i
+
+function isSchemaMismatch(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  return SCHEMA_MISMATCH_PATTERN.test(message)
+}
+
 function timestamp(): string {
   return new Date().toISOString().replace(/[:.]/g, '-')
 }
@@ -25,7 +41,13 @@ async function openDriver(): Promise<BetterSqliteDriver> {
   try {
     opened = new BetterSqliteDriver(databasePath)
     await opened.init()
-    await ensureSchema(opened)
+    const schema = await ensureSchema(opened)
+    if (schema.rebuilt.length > 0) {
+      logger.warn('[db] 表结构缺少主键，已重建并保留原有数据', schema.rebuilt.join(', '))
+    }
+    if (schema.failed.length > 0) {
+      logger.error('[db] 以下表结构修复失败，写入会走兜底快照', schema.failed.join(', '))
+    }
     return opened
   } catch (error) {
     // 初始化失败时及时释放文件句柄，Windows 下才能成功改名隔离坏库
@@ -107,13 +129,59 @@ export async function readData(): Promise<AppData | null> {
   }
 }
 
+/**
+ * 写库失败时先尝试自愈：重新执行建表/补列/主键检查，再原样重试一次。
+ * 覆盖两类现场问题：老库表缺主键、运行期新增列没补上。
+ */
+async function saveWithRepair(active: BetterSqliteDriver, data: AppData): Promise<void> {
+  try {
+    await saveAppData(active, data)
+    return
+  } catch (error) {
+    if (!isSchemaMismatch(error)) throw error
+    logger.warn('[db] 写入报表结构不匹配，尝试修复后重试', error)
+    const repaired = await ensureSchema(active)
+    logger.warn(
+      '[db] 表结构修复完成，重试写入',
+      `重建：${repaired.rebuilt.join(', ') || '无'}`,
+      `失败：${repaired.failed.join(', ') || '无'}`
+    )
+    await saveAppData(active, data)
+  }
+}
+
 export async function writeData(data: AppData): Promise<boolean> {
   if (!driver) return false
   const active = driver
-  const next = writeQueue.then(() => saveAppData(active, data))
+  const next = writeQueue.then(() => saveWithRepair(active, data))
   writeQueue = next.catch(() => undefined)
   await next
   return true
+}
+
+/**
+ * 保底快照：写库彻底失败时把这次的数据整体落到 rescue 目录，
+ * 避免渲染层改了一大堆却因为一次写库异常全部丢掉。
+ */
+export async function saveRescueSnapshot(data: AppData): Promise<string | null> {
+  try {
+    const dir = join(app.getPath('userData'), RESCUE_DIR)
+    await fs.mkdir(dir, { recursive: true })
+    const dest = join(dir, `data-${timestamp()}.json`)
+    await fs.writeFile(dest, JSON.stringify(data), 'utf8')
+    const names = (await fs.readdir(dir))
+      .filter((name) => name.startsWith('data-') && name.endsWith('.json'))
+      .sort()
+    while (names.length > RESCUE_KEEP) {
+      const name = names.shift()
+      if (!name) break
+      await fs.unlink(join(dir, name)).catch(() => undefined)
+    }
+    return dest
+  } catch (error) {
+    logger.error('[db] 写保底快照失败', error)
+    return null
+  }
 }
 
 /** 生成数据库一致性快照到目标文件，供自动备份使用 */

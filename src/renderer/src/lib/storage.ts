@@ -77,17 +77,33 @@ export async function loadData(): Promise<AppData | null> {
   }
 }
 
-export async function saveData(data: AppData): Promise<void> {
+/** 写库失败时广播，让界面给出明确提示，避免数据没存上却以为已经保存 */
+function notifySaveFailed(): void {
+  try {
+    window.dispatchEvent(new CustomEvent('growbuddy:save-failed'))
+  } catch {
+    // 非浏览器环境（单测/脚本）忽略
+  }
+}
+
+export async function saveData(data: AppData): Promise<boolean> {
   const bridge = api()
   try {
     if (bridge) {
-      await bridge.saveData(data)
-      return
+      const saved = await bridge.saveData(data)
+      if (!saved) {
+        console.error('保存数据失败：主进程未确认写入')
+        notifySaveFailed()
+      }
+      return saved
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
     localStorage.removeItem(LEGACY_STORAGE_KEY)
+    return true
   } catch (error) {
     console.error('保存数据失败', error)
+    notifySaveFailed()
+    return false
   }
 }
 
