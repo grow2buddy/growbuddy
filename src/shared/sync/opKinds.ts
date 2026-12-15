@@ -20,6 +20,8 @@ export const MOBILE_OP_KINDS = [
   'habit.room',
   'habit.repair',
   'habit.help',
+  'habit.retry',
+  'habit.confirm',
   'habit.dispute',
   'habit.revoke',
   'habit.excuse',

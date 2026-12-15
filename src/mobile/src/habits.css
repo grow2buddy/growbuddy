@@ -235,24 +235,6 @@
   border-left: 3px solid var(--line-strong);
 }
 
-.habits-item-open {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.habits-item-open:active {
-  opacity: 0.65;
-}
-
 .habits-item.state-pending_repair {
   border-left-color: var(--orange);
 }
@@ -398,12 +380,54 @@
   color: var(--orange-deep);
 }
 
+/* 定位照缩略图：小方块，点开看大图 */
 .habits-photo {
-  width: 100%;
-  max-height: 180px;
-  object-fit: cover;
-  border-radius: 12px;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  overflow: hidden;
   margin-top: 2px;
+  cursor: zoom-in;
+}
+
+.habits-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.habits-photo:active {
+  opacity: 0.75;
+}
+
+/* 定位照大图预览 */
+.habits-photo-view {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(30, 22, 16, 0.86);
+}
+
+.habits-photo-view img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 14px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+}
+
+.habits-photo-view-tip {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 /* ------------------------------- 公约（只读） ---------------------------- */

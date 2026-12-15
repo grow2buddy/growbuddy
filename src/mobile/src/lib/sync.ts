@@ -1204,6 +1204,20 @@ export class SyncEngine {
     return true
   }
 
+  /** 孩子端：说了弄不了又想自己试试，退回待收拾 */
+  async retryHabit(id: string): Promise<boolean> {
+    if (!id) return false
+    await this.enqueue({ id: uid('op'), kind: 'habit.retry', payload: { id, at: nowISO() } })
+    return true
+  }
+
+  /** 家长端：已经陪孩子一起弄好了，直接确认修好 */
+  async confirmHabitRepair(id: string): Promise<boolean> {
+    if (!id) return false
+    await this.enqueue({ id: uid('op'), kind: 'habit.confirm', payload: { id, at: nowISO() } })
+    return true
+  }
+
   async disputeHabit(id: string): Promise<boolean> {
     await this.enqueue({ id: uid('op'), kind: 'habit.dispute', payload: { id, at: nowISO() } })
     return true
