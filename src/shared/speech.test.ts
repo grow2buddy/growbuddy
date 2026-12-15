@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  RECITE_MAX_MISSES,
+  RECITE_PASS_SCORE,
   RECITE_SEGMENT_CHARS,
   mergeSegmentResults,
+  reciteMissDetails,
+  reciteMissLabel,
   reciteMisses,
   splitPoemSegments
 } from './speech'
@@ -85,5 +89,91 @@ describe('reciteMisses', () => {
       })
     )
     expect(misses).toEqual(['眠', '晓'])
+  })
+})
+
+describe('reciteMissDetails', () => {
+  const refText = '春眠不觉晓，处处闻啼鸟。'
+
+  it('locates each missed character in the original text with context', () => {
+    const details = reciteMissDetails(
+      result({
+        words: [
+          { word: '春', matchTag: 0, accuracy: 96 },
+          { word: '眠', matchTag: 2, accuracy: 0 },
+          { word: '不觉晓', matchTag: 3, accuracy: 18 }
+        ]
+      }),
+      refText
+    )
+    expect(details).toHaveLength(2)
+    expect(details[0]).toMatchObject({ word: '眠', index: 1, kind: 'missing', context: '春眠不觉' })
+    expect(details[1]).toMatchObject({ word: '不觉晓', index: 2, kind: 'wrong' })
+    expect(details[1].context).toBe('春眠不觉晓')
+  })
+
+  it('treats tag 0 but low accuracy as weak', () => {
+    const details = reciteMissDetails(
+      result({ words: [{ word: '啼', matchTag: 0, accuracy: 71.4 }] }),
+      refText
+    )
+    expect(details).toHaveLength(1)
+    expect(details[0].kind).toBe('weak')
+    expect(details[0].accuracy).toBe(71)
+    expect(details[0].index).toBe(8)
+  })
+
+  it('keeps characters that are read well out of the list', () => {
+    const details = reciteMissDetails(
+      result({ words: [{ word: '鸟', matchTag: 0, accuracy: RECITE_PASS_SCORE }] }),
+      refText
+    )
+    expect(details).toEqual([])
+  })
+
+  it('handles a word that is not in the original text', () => {
+    const details = reciteMissDetails(
+      result({ words: [{ word: '鹅', matchTag: 3, accuracy: 10 }] }),
+      refText
+    )
+    expect(details[0]).toMatchObject({ word: '鹅', index: -1, kind: 'wrong', context: '' })
+  })
+
+  it('caps the number of reported misses', () => {
+    const words = Array.from({ length: RECITE_MAX_MISSES + 5 }, (_, index) => ({
+      word: `字${index}`,
+      matchTag: 2,
+      accuracy: 0
+    }))
+    expect(reciteMissDetails(result({ words }), '')).toHaveLength(RECITE_MAX_MISSES)
+  })
+
+  it('labels each kind in plain Chinese', () => {
+    expect(reciteMissLabel('missing')).toBe('漏了')
+    expect(reciteMissLabel('wrong')).toBe('读错')
+    expect(reciteMissLabel('weak')).toBe('没读准')
+  })
+})
+
+describe('mergeSegmentResults miss details', () => {
+  it('collects details per segment with the right source text', () => {
+    const merged = mergeSegmentResults(
+      [
+        result({ words: [{ word: '眠', matchTag: 2, accuracy: 0 }] }),
+        result({ words: [{ word: '啼', matchTag: 0, accuracy: 40 }] })
+      ],
+      ['春眠不觉晓。', '处处闻啼鸟。']
+    )
+    expect(merged.missDetails).toHaveLength(2)
+    expect(merged.missDetails[0]).toMatchObject({ word: '眠', index: 1, kind: 'missing' })
+    expect(merged.missDetails[1]).toMatchObject({ word: '啼', index: 3, kind: 'weak' })
+    expect(merged.misses).toEqual(['眠', '啼'])
+  })
+
+  it('returns empty details when nothing is wrong', () => {
+    const merged = mergeSegmentResults([result({ words: [{ word: '春', matchTag: 0, accuracy: 99 }] })], [
+      '春眠不觉晓。'
+    ])
+    expect(merged.missDetails).toEqual([])
   })
 })

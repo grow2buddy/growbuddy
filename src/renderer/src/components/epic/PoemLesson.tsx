@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EpicPoem } from '@shared/epic'
-import type { EpicReciteRecord, SpeechEvaluateResult, SpeechStatus } from '@shared/speech'
+import type {
+  EpicReciteRecord,
+  ReciteMiss,
+  SpeechEvaluateResult,
+  SpeechStatus
+} from '@shared/speech'
 import {
+  RECITE_PASS_SCORE,
   mergeSegmentResults,
-  reciteMisses,
+  reciteMissDetails,
+  reciteMissLabel,
   splitPoemSegments
 } from '@shared/speech'
 import { WavRecorder, type WavRecording } from '@shared/voice/wavRecorder'
@@ -182,7 +189,7 @@ type RecitePhase = 'idle' | 'recording' | 'scoring' | 'result'
 const DEFAULT_STATUS: SpeechStatus = {
   ok: false,
   enabled: false,
-  passScore: 60,
+  passScore: RECITE_PASS_SCORE,
   maxSeconds: 55,
   error: '还没打开自动测评'
 }
@@ -211,6 +218,8 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
   const [error, setError] = useState('')
   const [result, setResult] = useState<SpeechEvaluateResult | null>(null)
   const [lastRecord, setLastRecord] = useState<EpicReciteRecord | null>(null)
+  /** 这一遍具体错在哪几个字，逐字列出 */
+  const [missDetails, setMissDetails] = useState<ReciteMiss[]>([])
   /** 长诗会自动切成多段，一段一段背 */
   const segments = useMemo(() => splitPoemSegments(poem.lines), [poem.lines])
   const [segmentIndex, setSegmentIndex] = useState(0)
@@ -348,22 +357,25 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
     setResult(response)
     setPhase('result')
     if (!response.ok) {
+      setMissDetails([])
       setError(response.error ?? '这次没有评测成功，请再背一次')
       return
     }
     if (!response.pass) {
-      // 这一段没过：停在结果页，可以只重背这一段
+      // 这一段没过：把没背准的字逐个列出来，可以只重背这一段
+      setMissDetails(reciteMissDetails(response, current))
       return
     }
     const nextResults = [...segmentResults, response]
     setSegmentResults(nextResults)
     if (segmentIndex < segments.length - 1) {
       // 还有下一段，等孩子点「背下一段」
+      setMissDetails([])
       return
     }
 
     attemptsRef.current += 1
-    const merged = mergeSegmentResults(nextResults)
+    const merged = mergeSegmentResults(nextResults, segments.slice(0, nextResults.length))
     const record: EpicReciteRecord = {
       at: new Date().toISOString(),
       score: merged.score,
@@ -371,12 +383,14 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
       fluency: merged.fluency,
       completion: merged.completion,
       pass: merged.pass,
-      passScore: response.passScore ?? status?.passScore ?? 60,
+      passScore: response.passScore ?? status?.passScore ?? RECITE_PASS_SCORE,
       provider: response.provider ?? 'tencent-soe',
       attempts: attemptsRef.current,
-      misses: merged.misses
+      misses: merged.misses,
+      missDetails: merged.missDetails
     }
     setLastRecord(record)
+    setMissDetails(merged.missDetails)
     onScored?.(record)
     // 长诗多段时，结果卡展示整首的平均分
     if (segments.length > 1) {
@@ -398,6 +412,7 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
   function retry() {
     setResult(null)
     setError('')
+    setMissDetails([])
     setPhase('idle')
   }
 
@@ -406,11 +421,11 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
     setSegmentIndex((index) => index + 1)
     setResult(null)
     setError('')
+    setMissDetails([])
     setPhase('idle')
   }
 
   const autoEnabled = status?.enabled === true
-  const misses = result?.ok ? reciteMisses(result) : []
   const isLastSegment = segmentIndex >= segments.length - 1
 
   return (
@@ -480,7 +495,7 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
                   🎤 {segments.length > 1 ? `开始背第 ${segmentIndex + 1} 段` : '开始背（自动评分）'}
                 </button>
                 <p className="poem-recite-note">
-                  点一下开始，背完再点一下停止；{status.passScore} 分就过关。
+                  点一下开始，背完再点一下停止；{status.passScore} 分以上才算过关。
                 </p>
               </>
             ) : null}
@@ -531,15 +546,36 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
                       ? isLastSegment
                         ? '🎉 背得真好，过关！'
                         : `✅ 第 ${segmentIndex + 1} 段背对了，接着背下一段`
-                      : `再顺一遍就能过（${status.passScore} 分过关，这次 ${Math.round(result.score ?? 0)} 分）`}
+                      : `再顺一遍就能过（${status.passScore} 分以上才过，这次 ${Math.round(result.score ?? 0)} 分）`}
                   </p>
                   {segments.length > 1 ? (
                     <p className="poem-recite-note">
                       第 {segmentIndex + 1} / {segments.length} 段
                     </p>
                   ) : null}
-                  {misses.length > 0 ? (
-                    <p className="poem-recite-misses">这几个字再听听：{misses.join('、')}</p>
+                  {missDetails.length > 0 ? (
+                    <div className="poem-recite-misses" data-testid="recite-misses">
+                      <p className="poem-recite-misses-title">
+                        这 {missDetails.length} 处没背准，照着改一改：
+                      </p>
+                      <ul className="poem-recite-miss-list">
+                        {missDetails.map((miss) => (
+                          <li
+                            key={`${miss.index}-${miss.word}`}
+                            className={`poem-recite-miss is-${miss.kind}`}
+                          >
+                            <b>{miss.word}</b>
+                            <span className="poem-recite-miss-kind">{reciteMissLabel(miss.kind)}</span>
+                            <span className="poem-recite-miss-score">
+                              {miss.kind === 'missing' ? '没听到' : `${miss.accuracy} 分`}
+                            </span>
+                            {miss.context ? (
+                              <em className="poem-recite-miss-context">…{miss.context}…</em>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   ) : null}
                   <div className="poem-recite-actions">
                     {result.pass && isLastSegment ? (

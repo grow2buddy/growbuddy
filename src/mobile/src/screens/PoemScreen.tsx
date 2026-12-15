@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { SpeechEvaluateResult, SpeechStatus } from '@shared/speech'
-import { reciteMisses } from '@shared/speech'
+import type { ReciteMiss, SpeechEvaluateResult, SpeechStatus } from '@shared/speech'
+import { RECITE_PASS_SCORE, reciteMissDetails, reciteMissLabel } from '@shared/speech'
 import { WavRecorder } from '@shared/voice/wavRecorder'
 import { useMobileStore } from '../lib/store'
 import {
@@ -53,6 +53,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
   const [result, setResult] = useState<SpeechEvaluateResult | null>(null)
   const [showHint, setShowHint] = useState(false)
   const [attempts, setAttempts] = useState(0)
+  const [missDetails, setMissDetails] = useState<ReciteMiss[]>([])
   const recorderRef = useRef<WavRecorder | null>(null)
   const mountedRef = useRef(true)
 
@@ -89,6 +90,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
     setError('')
     setResult(null)
     setShowHint(false)
+    setMissDetails([])
   }
 
   function openPoem(poem: MobilePoem) {
@@ -159,6 +161,8 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
     }
     const nextAttempts = attempts + 1
     setAttempts(nextAttempts)
+    const details = reciteMissDetails(response, poemRefText(active))
+    setMissDetails(details)
     const log: PoemReciteLog = {
       poemId: active.id,
       at: new Date().toISOString(),
@@ -168,13 +172,13 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
       completion: response.completion ?? 0,
       pass: Boolean(response.pass),
       attempts: nextAttempts,
-      misses: reciteMisses(response)
+      misses: details.map((item) => item.word),
+      missDetails: details
     }
     setLogs(saveReciteLog(log))
   }
 
   const autoReady = status?.enabled === true
-  const misses = result?.ok ? reciteMisses(result) : []
 
   return (
     <div className="poem-screen" role="dialog" aria-label="古诗背诵">
@@ -208,7 +212,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
             {status === null
               ? '正在准备自动测评…'
               : autoReady
-                ? `自动测评已就绪 · ${status.passScore} 分过关`
+                ? `自动测评已就绪 · ${status.passScore} 分以上才算过`
                 : status.error || '自动测评还没准备好，可以让家人听着你背'}
           </div>
 
@@ -266,6 +270,14 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
             </p>
           </div>
 
+          {phase !== 'result' && logs[active.id]?.missDetails?.length ? (
+            <p className="poem-last-score">
+              上次 <b>{Math.round(logs[active.id].score)} 分</b>，这{' '}
+              {logs[active.id].missDetails!.length} 处要练：
+              {logs[active.id].missDetails!.map((miss) => miss.word).join('、')}
+            </p>
+          ) : null}
+
           <button
             type="button"
             className="poem-hint-btn"
@@ -284,7 +296,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
                 </button>
                 <p className="poem-recite-note">
                   {autoReady
-                    ? `点一下开始，背完再点一下结束；${status?.passScore ?? 60} 分过关`
+                    ? `点一下开始，背完再点一下结束；${status?.passScore ?? RECITE_PASS_SCORE} 分以上才算过`
                     : '现在还不能自动打分，先背给家人听也可以'}
                 </p>
               </>
@@ -332,10 +344,26 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
                   <p className="poem-result-verdict">
                     {result.pass
                       ? '🎉 背得真好，过关！'
-                      : `再顺一遍就能过（${status?.passScore ?? 60} 分过关，这次 ${Math.round(result.score ?? 0)} 分）`}
+                      : `再顺一遍就能过（${status?.passScore ?? RECITE_PASS_SCORE} 分以上才过，这次 ${Math.round(result.score ?? 0)} 分）`}
                   </p>
-                  {misses.length > 0 ? (
-                    <p className="poem-result-misses">这几个字再听听：{misses.join('、')}</p>
+                  {missDetails.length > 0 ? (
+                    <div className="poem-result-misses">
+                      <p className="poem-result-misses-title">
+                        这 {missDetails.length} 处没背准，照着改一改：
+                      </p>
+                      <ul>
+                        {missDetails.map((miss) => (
+                          <li key={`${miss.index}-${miss.word}`} className={`is-${miss.kind}`}>
+                            <b>{miss.word}</b>
+                            <span className="poem-miss-kind">{reciteMissLabel(miss.kind)}</span>
+                            <span className="poem-miss-score">
+                              {miss.kind === 'missing' ? '没听到' : `${miss.accuracy} 分`}
+                            </span>
+                            {miss.context ? <em>…{miss.context}…</em> : null}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   ) : null}
                   <div className="poem-result-actions">
                     <button type="button" className="poem-primary" onClick={resetRecite}>
