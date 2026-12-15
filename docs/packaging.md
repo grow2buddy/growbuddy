@@ -148,6 +148,8 @@ npm run dist:mac:arm64    # 只出 Apple Silicon
 
 正式安装版始终先解析 Gitee `releases/latest` 及同发行版的 `artifacts.json`，不会从渲染进程接收任意下载地址或安装路径。当 Windows 安装包超过 Gitee 单附件 100MB 上限时，安装包改挂到 GitHub Release，`artifacts.json` 的 `desktopInstallers` 条目通过 `url` 记录镜像直链；更新器优先使用该直链，没有直链时再按文件名匹配 Gitee 附件。
 
+清单里没有 `desktopInstallers`（例如用 `--skip-installer` 只发手机版）时，桌面端更新器匹配不到本平台且版本号相同的安装包，会安静地显示「已是最新」，不会误装旧包；这种情况桌面端只能靠 `npm run update:local` 在本机更新。
+
 | 平台 | 更新判定与安装方式 |
 | --- | --- |
 | Windows | 数字段比较版本号，只选 `win32/x64/nsis`；确认后由脱离主进程的 PowerShell 等待旧进程退出，执行 NSIS `/S`，成功后重启，异常时记录日志并尝试重开旧版本 |

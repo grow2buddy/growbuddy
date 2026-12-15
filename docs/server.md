@@ -116,13 +116,25 @@
 
 - 走新版 WebSocket 接口 `wss://soe.cloud.tencent.com/soe/api/<AppID>`：中文引擎 `server_engine_type=16k_zh`、段落模式 `eval_mode=2`、录音模式 `rec_mode=1`（整段一次上传，上限 60 秒）、WAV 格式 `voice_format=1`。
 - 鉴权是 HmacSHA1：把 `host + 路径 + 按字典序排好的参数` 拼成原文，用 SecretKey 签名后 Base64，再 URL 编码放进 `signature`。
-- 返回「建议分」（0–100）+ 逐字数组（`Tag`：0 正常、1 增读、2 漏读、3 错读）；`完整度 < 0.7` 时即使分数够也不算过关，防止只背一半也拿高分。
-- 默认苛刻指数 `1.4`（偏儿童宽松），过关线 `60` 分，单次录音上限 `55` 秒（接口上限 60 秒，留余量），都可以在后台改。
+- 返回「建议分」（0–100）加逐字数组，字级字段是 `MatchTag`：0 正常、1 增读、2 漏读、3 错读（`PronAccuracy` 为 -1 表示这个音根本没发出来）。服务端把这段结果解析成统一结构 `{ score, accuracy, fluency, completion, words: [{ word, accuracy, matchTag }] }`，桌面端与手机端共用。
+- 过关判定在服务端：`score >= passScore && completion >= 0.7`。光看分数会把「只背了一半」也放过，所以完整度不够一律不过。
+- 默认苛刻指数 `1.4`（偏儿童宽松），**过关线 `90` 分**，单次录音上限 `55` 秒（接口上限 60 秒，留余量），都可以在后台改。后台改完立即生效，客户端下次拉 `/v1/speech/status` 就拿到新值。
 - 每个设备每分钟最多 20 次评测，防止误触刷掉资源包。
 - 资源包是预付费的（本家庭是 15 万次），后付费默认关闭；包用尽后接口返回 `4004`，客户端会提示「资源包用完了」，需要到控制台充值或开通后付费。
 
+错字清单由客户端算，不在服务端：
+
+服务端只回逐字结果，把「哪几处没背准」整理成可展示清单的是共享层 `src/shared/speech.ts`，桌面端和手机端用同一份实现：
+
+- `RECITE_PASS_SCORE = 90`：默认过关线，服务端没给值时的兜底。
+- `RECITE_WEAK_ACCURACY = 90`：`MatchTag` 为 0（正常）但准确度低于这个值，也算「没读准」。
+- `RECITE_MAX_MISSES = 20`：一次最多列 20 条，避免长诗刷屏。
+- `reciteMissDetails(result, refText)`：用游标在原文汉字序列里往后找每个返回字，处理「明月」重复出现的定位问题；分类规则是 `MatchTag 2` → 漏了、非 0 → 读错、`PronAccuracy < 0` → 漏了（不显示 -1 分）、0 但低于 90 → 没读准；每条带 `word`、原文下标 `index`、`accuracy`（取 0–100 整数）和前后各 2 字的 `context`。
+- `mergeSegmentResults(results, refTexts)`：长诗分段评测时按段汇总，分数取各段平均、任一段不过则整首不过，错字明细去重后合并。
+
 客户端约定：
 
+- `POST /v1/speech/poem-eval` 的请求体是 `{ refText, audio }`，`audio` 为 base64 编码的 WAV（字段名就是 `audio`，不是 `audioBase64`）；可带 `passScore` 覆盖本次过关线。响应 `{ ok, score, accuracy, fluency, completion, pass, passScore, words[] }`。
 - 桌面端 `window.babyAPI.speechStatus()` / `speechEvaluate()` 经主进程转发，主进程用已配对的设备令牌请求本服务；手机 / 平板直接用 `serverUrl + deviceToken` 请求。
 - 录音统一是 16k / 16bit / 单声道 WAV（`src/shared/voice/wavRecorder.ts`），不复用 `MediaRecorder` 的 webm。
 - 服务端没配密钥、设备没配对或断网时，客户端自动退回「家人陪着确认」，不阻断收星。
