@@ -10,12 +10,14 @@
 import type { AppData, HabitObservation } from '../types'
 import {
   addHabitRoom,
+  confirmHabitRepair,
   disputeHabit,
   excuseHabit,
   habitSettings,
   isClosedHabitStatus,
   repairHabitByChild,
   requestHabitHelp,
+  retryHabit,
   revokeHabit,
   revokeHabitBatch
 } from '../habits'
@@ -114,10 +116,17 @@ export function applyHabitRuleToggleOp(
   }
 }
 
-/** 孩子端的三个动作 + 家长端撤销 / 免除，全部只改状态 */
+/** 孩子端的动作 + 家长端撤销 / 免除 / 确认一起弄好，全部只改状态 */
 export function applyHabitSignalOp(
   data: AppData,
-  kind: 'habit.repair' | 'habit.help' | 'habit.dispute' | 'habit.revoke' | 'habit.excuse',
+  kind:
+    | 'habit.repair'
+    | 'habit.help'
+    | 'habit.retry'
+    | 'habit.confirm'
+    | 'habit.dispute'
+    | 'habit.revoke'
+    | 'habit.excuse',
   payload: HabitSignalPayload
 ): HabitOpOutcome {
   const id = payload?.id
@@ -129,6 +138,8 @@ export function applyHabitSignalOp(
   if (
     (kind === 'habit.repair' && (observation.status === 'repaired' || observation.status === 'pending_confirm')) ||
     (kind === 'habit.help' && observation.status === 'pending_help') ||
+    (kind === 'habit.retry' && observation.status === 'pending_repair') ||
+    (kind === 'habit.confirm' && observation.status === 'repaired') ||
     (kind === 'habit.dispute' && observation.status === 'disputed') ||
     (kind === 'habit.revoke' && isClosedHabitStatus(observation.status)) ||
     (kind === 'habit.excuse' &&
@@ -141,11 +152,15 @@ export function applyHabitSignalOp(
       ? repairHabitByChild(data, id, at)
       : kind === 'habit.help'
         ? requestHabitHelp(data, id, at)
-        : kind === 'habit.dispute'
-          ? disputeHabit(data, id, at)
-          : kind === 'habit.excuse'
-            ? excuseHabit(data, id, at)
-            : revokeHabit(data, id, at)
+        : kind === 'habit.retry'
+          ? retryHabit(data, id, at)
+          : kind === 'habit.confirm'
+            ? confirmHabitRepair(data, id, 'parent', at)
+            : kind === 'habit.dispute'
+              ? disputeHabit(data, id, at)
+              : kind === 'habit.excuse'
+                ? excuseHabit(data, id, at)
+                : revokeHabit(data, id, at)
   if (result.reason) {
     // 越界状态按"重复/已处理"处理，避免手机端无限重试
     if (result.reason === 'invalid_status') return { data, changed: false, duplicate: true }

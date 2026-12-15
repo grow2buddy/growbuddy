@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type {
   HabitObservation,
   HabitObservationStatus,
@@ -22,7 +23,7 @@ import PhotoPicker from '../components/PhotoPicker'
 import { syncEngine, useMobileStore } from '../lib/store'
 import { confirm } from '../lib/confirm'
 import { deleteLocalImage } from '../lib/image'
-import { dayLabel, formatTime, todayKey } from '../lib/format'
+import { formatTime, todayKey } from '../lib/format'
 
 type Kind = 'reminder' | 'civil'
 type SubTab = 'today' | 'rules' | 'weekly'
@@ -65,8 +66,8 @@ function canRevoke(observation: HabitObservation): boolean {
   return Date.now() - new Date(observation.at).getTime() < HABIT_LIMITS.cooloffMinutes * 60_000
 }
 
-/** 习惯照片走电脑端媒体链路，按需拉缩略图 */
-function HabitThumb({ name }: { name: string }) {
+/** 习惯照片走电脑端媒体链路，按需拉缩略图；点一下看大图 */
+function HabitThumb({ name, onOpen }: { name: string; onOpen: () => void }) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
@@ -78,7 +79,54 @@ function HabitThumb({ name }: { name: string }) {
     }
   }, [name])
   if (!url) return null
-  return <img className="habits-photo" src={url} alt="定位照" loading="lazy" />
+  return (
+    <button type="button" className="habits-photo" onClick={onOpen} aria-label="看大图">
+      <img src={url} alt="定位照" loading="lazy" />
+    </button>
+  )
+}
+
+/** 定位照大图预览：点背景或按 Esc 关闭 */
+function PhotoPreview({ name, onClose }: { name: string; onClose: () => void }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let alive = true
+    setFailed(false)
+    void syncEngine.mediaUrl(name, 'full').then((next) => {
+      if (!alive) return
+      if (next) setUrl(next)
+      else setFailed(true)
+    })
+    return () => {
+      alive = false
+    }
+  }, [name])
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = previous
+    }
+  }, [onClose])
+  // 页面主体带入场动画（transform）会形成新的包含块，fixed 层必须挂到 body 才铺满视口
+  return createPortal(
+    <div className="habits-photo-view" role="dialog" aria-modal="true" aria-label="定位照预览" onClick={onClose}>
+      {url ? (
+        <img src={url} alt="定位照" onClick={(event) => event.stopPropagation()} />
+      ) : (
+        <p className="habits-photo-view-tip">
+          {failed ? '照片还没同步过来，稍后再看看' : '照片加载中…'}
+        </p>
+      )}
+    </div>,
+    document.body
+  )
 }
 
 export default function HabitsScreen() {
@@ -107,7 +155,7 @@ export default function HabitsScreen() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
-  const [detailId, setDetailId] = useState<string | null>(null)
+  const [previewPhoto, setPreviewPhoto] = useState<string | null>(null)
 
   const source = useMemo(() => ({ habitObservations: observations }), [observations])
   const weekRows = useMemo(
@@ -120,17 +168,6 @@ export default function HabitsScreen() {
     const active = children.find((child) => child.id === activeChildId)
     return active ? [active] : children
   }, [children, activeChildId])
-
-  const childNames = useMemo(() => {
-    const map: Record<string, string> = {}
-    for (const child of children) map[child.id] = child.name
-    return map
-  }, [children])
-
-  const detail = detailId ? observations.find((item) => item.id === detailId) ?? null : null
-  const detailSiblings = detail?.batchId
-    ? observations.filter((item) => item.batchId === detail.batchId && item.id !== detail.id)
-    : []
 
   const todayOf = (childId: string) =>
     observations
@@ -305,36 +342,39 @@ export default function HabitsScreen() {
     const kidCanAct = isMine && observation.status === 'pending_repair'
     return (
       <li key={observation.id} className={`habits-item state-${observation.status}`}>
-        <button
-          type="button"
-          className="habits-item-open"
-          onClick={() => setDetailId(observation.id)}
-          aria-label={`查看「${observation.title}」详情`}
-        >
-          <span className="habits-item-head">
-            <strong>
-              {observation.kind === 'civil' ? '✨ ' : ''}
-              {observation.title}
-              {observation.location && (
-                <span className="habits-item-place">（{observation.location}）</span>
-              )}
-            </strong>
-            <span className={`habits-state state-${observation.status}`}>
-              {STATUS_LABEL[observation.status]}
-            </span>
+        <span className="habits-item-head">
+          <strong>
+            {observation.kind === 'civil' ? '✨ ' : ''}
+            {observation.title}
+            {observation.location && (
+              <span className="habits-item-place">（{observation.location}）</span>
+            )}
+          </strong>
+          <span className={`habits-state state-${observation.status}`}>
+            {STATUS_LABEL[observation.status]}
           </span>
-          <span className="habits-item-sub">
-            {formatTime(observation.at)}
-            {observation.kind === 'reminder' && deadlineText(observation)
-              ? ` · ${deadlineText(observation)}`
-              : ''}
-          </span>
-        </button>
+        </span>
+        <span className="habits-item-sub">
+          {formatTime(observation.at)}
+          {observation.kind === 'reminder' &&
+          observation.status !== 'pending_help' &&
+          deadlineText(observation)
+            ? ` · ${deadlineText(observation)}`
+            : ''}
+          {observation.status === 'pending_help' && observation.updatedAt
+            ? ` · 弄不了 ${formatTime(observation.updatedAt)}`
+            : ''}
+        </span>
         {observation.kind === 'reminder' && observation.expectedAction && (
           <p className="habits-item-do">要做：{observation.expectedAction}</p>
         )}
         {observation.note && <p className="habits-item-note">{observation.note}</p>}
-        {showPhoto && <HabitThumb name={observation.photoName!} />}
+        {showPhoto && (
+          <HabitThumb
+            name={observation.photoName!}
+            onOpen={() => setPreviewPhoto(observation.photoName!)}
+          />
+        )}
 
         {kidCanAct && (
           <div className="habits-actions">
@@ -362,24 +402,53 @@ export default function HabitsScreen() {
           </div>
         )}
 
-        {(observation.status === 'pending_repair' ||
-          observation.status === 'pending_help' ||
-          observation.status === 'expired_deducted') && (
-          <div className="habits-parent-actions">
-            <button type="button" onClick={() => void excuseOne(observation)}>
-              这次不算
+        {isMine && observation.status === 'pending_help' && (
+          <p className="habits-item-hint">已经跟爸爸妈妈说了，等一起弄；想自己先试试也可以。</p>
+        )}
+        {isMine && observation.status === 'pending_help' && (
+          <div className="habits-actions">
+            <button
+              type="button"
+              className="btn btn-soft"
+              onClick={() => void syncEngine.retryHabit(observation.id)}
+            >
+              我再试试
             </button>
-            {observation.batchId && observation.status === 'pending_repair' && (
-              <button type="button" onClick={() => void revokeBatch(observation.batchId!)}>
-                整批撤销
-              </button>
-            )}
+          </div>
+        )}
+
+        {observation.status === 'pending_help' ? (
+          <div className="habits-parent-actions">
+            <button type="button" onClick={() => void syncEngine.confirmHabitRepair(observation.id)}>
+              已经一起弄好了
+            </button>
+            <button type="button" onClick={() => void excuseOne(observation)}>
+              确实弄不了，免除
+            </button>
             {canRevoke(observation) && (
               <button type="button" onClick={() => void revokeOne(observation)}>
                 记错了
               </button>
             )}
           </div>
+        ) : (
+          (observation.status === 'pending_repair' || observation.status === 'expired_deducted') && (
+            <div className="habits-parent-actions">
+              <button type="button" onClick={() => void excuseOne(observation)}>
+                这次不算
+              </button>
+              {observation.batchId && observation.status === 'pending_repair' && (
+                <button type="button" onClick={() => void revokeBatch(observation.batchId!)}>
+                  整批撤销
+                </button>
+              )}
+              {canRevoke(observation) && (
+                <button type="button" onClick={() => void revokeOne(observation)}>
+                  记错了
+                </button>
+              )}
+            </div>
+          )
         )}
 
         {!isMine && observation.status === 'pending_repair' && (
@@ -841,244 +910,10 @@ export default function HabitsScreen() {
         </div>
       </Sheet>
 
-      <HabitDetailSheet
-        observation={detail}
-        rules={rules}
-        siblings={detailSiblings}
-        childNames={childNames}
-        activeChildId={activeChildId}
-        showPhoto={settings.showPhotoToChild !== false}
-        onClose={() => setDetailId(null)}
-        onRepair={(id) => {
-          setDetailId(null)
-          void syncEngine.repairHabit(id)
-        }}
-        onHelp={(id) => {
-          setDetailId(null)
-          void syncEngine.requestHabitHelp(id)
-        }}
-        onDispute={(id) => {
-          setDetailId(null)
-          void syncEngine.disputeHabit(id)
-        }}
-        onExcuse={(observation) => {
-          setDetailId(null)
-          void excuseOne(observation)
-        }}
-        onRevoke={(observation) => {
-          setDetailId(null)
-          void revokeOne(observation)
-        }}
-        onRevokeBatch={(batchId) => {
-          setDetailId(null)
-          void revokeBatch(batchId)
-        }}
-      />
+      {previewPhoto && (
+        <PhotoPreview name={previewPhoto} onClose={() => setPreviewPhoto(null)} />
+      )}
     </div>
-  )
-}
-
-interface HabitDetailProps {
-  observation: HabitObservation | null
-  rules: HabitRule[]
-  siblings: HabitObservation[]
-  childNames: Record<string, string>
-  activeChildId: string | null
-  showPhoto: boolean
-  onClose: () => void
-  onRepair: (id: string) => void
-  onHelp: (id: string) => void
-  onDispute: (id: string) => void
-  onExcuse: (observation: HabitObservation) => void
-  onRevoke: (observation: HabitObservation) => void
-  onRevokeBatch: (batchId: string) => void
-}
-
-/** 详情页的定位照：按需拉原图，区分加载中与拉取失败 */
-function HabitPhotoBlock({ name }: { name: string }) {
-  const [url, setUrl] = useState<string | null>(null)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let alive = true
-    setFailed(false)
-    void syncEngine.mediaUrl(name, 'full').then((next) => {
-      if (!alive) return
-      if (next) setUrl(next)
-      else setFailed(true)
-    })
-    return () => {
-      alive = false
-    }
-  }, [name])
-  return (
-    <section className="hd-block">
-      <span className="hd-label">定位照</span>
-      {url ? (
-        <div className="hd-photos" data-count={1}>
-          <img src={url} alt="定位照" loading="lazy" />
-        </div>
-      ) : (
-        <p className="hd-text">{failed ? '照片还没同步过来，稍后再打开看看' : '照片加载中…'}</p>
-      )}
-    </section>
-  )
-}
-
-function HabitDetailSheet({
-  observation,
-  rules,
-  siblings,
-  childNames,
-  activeChildId,
-  showPhoto,
-  onClose,
-  onRepair,
-  onHelp,
-  onDispute,
-  onExcuse,
-  onRevoke,
-  onRevokeBatch
-}: HabitDetailProps) {
-  if (!observation) return null
-
-  const rule = rules.find((item) => item.id === observation.ruleId) ?? null
-  const isMine = observation.childId === activeChildId
-  const deadline = observation.kind === 'reminder' ? deadlineText(observation) : ''
-  const deadlineDay = todayKey(new Date(observation.repairDeadline))
-  const deadlineLabel =
-    deadlineDay === observation.date
-      ? formatTime(observation.repairDeadline)
-      : `${dayLabel(deadlineDay)} ${formatTime(observation.repairDeadline)}`
-  const parentActions =
-    observation.status === 'pending_repair' ||
-    observation.status === 'pending_help' ||
-    observation.status === 'expired_deducted'
-
-  return (
-    <Sheet open title="记录详情" className="sheet-detail" onClose={onClose}>
-      <header className="hd-hero">
-        <span className="hd-emoji" aria-hidden="true">
-          {observation.kind === 'civil' ? '✨' : rule?.icon || '🧹'}
-        </span>
-        <div className="hd-hero-body">
-          <h4 className="hd-title">{observation.title}</h4>
-          <p className="hd-meta">
-            <span className="hd-meta-group">
-              {observation.kind === 'civil' ? '文明瞬间' : '需要收拾'}
-            </span>
-            <span className="hd-meta-group">
-              {dayLabel(observation.date)} · {formatTime(observation.at)}
-            </span>
-          </p>
-        </div>
-        <span className={`habits-state state-${observation.status}`}>
-          {STATUS_LABEL[observation.status]}
-        </span>
-      </header>
-
-      {observation.expectedAction && (
-        <section className="hd-block">
-          <span className="hd-label">要做</span>
-          <p className="hd-text">{observation.expectedAction}</p>
-        </section>
-      )}
-
-      <section className="hd-block">
-        <span className="hd-label">时间</span>
-        <p className="hd-text">记于 {formatTime(observation.at)}</p>
-        {observation.kind === 'reminder' && (
-          <p className="hd-text">
-            期限 {deadlineLabel}
-            {deadline ? ` · ${deadline}` : ''}
-          </p>
-        )}
-        {observation.repairedAt && (
-          <p className="hd-text">
-            修好于 {formatTime(observation.repairedAt)} ·{' '}
-            {observation.repairedBy === 'parent' ? '家长确认' : '孩子自己点好'}
-          </p>
-        )}
-      </section>
-
-      {(observation.location || observation.note) && (
-        <section className="hd-block">
-          <span className="hd-label">现场</span>
-          <p className="hd-text">
-            {[observation.location, observation.note].filter(Boolean).join(' · ')}
-          </p>
-        </section>
-      )}
-
-      {observation.photoName && showPhoto && <HabitPhotoBlock name={observation.photoName} />}
-
-      {rule && (
-        <section className="hd-block">
-          <span className="hd-label">公约</span>
-          <p className="hd-text">
-            {rule.title} · {rule.expectedAction}
-          </p>
-          <p className="hd-text">
-            {rule.childId ? `${childNames[rule.childId] ?? '孩子'} 专属` : '全家共用'} ·{' '}
-            {WEIGHT_LABEL[rule.weight]} · 扣 {rule.deductMedals} 枚 · {rule.repairWindowHours}h 内修好
-            · 7 天内第 {rule.repeatThreshold} 次超时才扣章
-          </p>
-        </section>
-      )}
-
-      {observation.status === 'expired_deducted' && (
-        <section className="hd-block">
-          <span className="hd-label">结算</span>
-          <p className="hd-text">
-            超时未收拾，已扣 {observation.actualDeducted ?? rule?.deductMedals ?? 1} 枚勋章
-          </p>
-        </section>
-      )}
-
-      {siblings.length > 0 && (
-        <section className="hd-block">
-          <span className="hd-label">同批记录</span>
-          <div className="hd-tags">
-            {siblings.map((item) => (
-              <span key={item.id} className="hd-tag">
-                {childNames[item.childId] ?? '孩子'} · {item.title}
-              </span>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {isMine && observation.status === 'pending_repair' && (
-        <div className="habits-actions">
-          <button type="button" className="btn btn-primary" onClick={() => onRepair(observation.id)}>
-            我修好了
-          </button>
-          <button type="button" className="btn btn-soft" onClick={() => onHelp(observation.id)}>
-            弄不了
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={() => onDispute(observation.id)}>
-            不是我的
-          </button>
-        </div>
-      )}
-
-      {parentActions && (
-        <div className="habits-parent-actions">
-          <button type="button" onClick={() => onExcuse(observation)}>
-            这次不算
-          </button>
-          {observation.batchId && observation.status === 'pending_repair' && (
-            <button type="button" onClick={() => onRevokeBatch(observation.batchId!)}>
-              整批撤销
-            </button>
-          )}
-          {canRevoke(observation) && (
-            <button type="button" onClick={() => onRevoke(observation)}>
-              记错了
-            </button>
-          )}
-        </div>
-      )}
-    </Sheet>
   )
 }
 

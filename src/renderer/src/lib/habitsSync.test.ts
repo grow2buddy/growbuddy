@@ -81,6 +81,27 @@ describe('桌面端接收手机习惯操作', () => {
     expect(disputed.data.habitObservations?.[0].status).toBe('disputed')
   })
 
+  it('弄不了之后孩子可以再试试，退回待收拾', () => {
+    const data = seed()
+    const created = applyHabitCreateOp(data, observation()).data
+    const help = applyHabitSignalOp(created, 'habit.help', { id: 'h1', at: AT }).data
+    const retry = applyHabitSignalOp(help, 'habit.retry', { id: 'h1', at: AT })
+    expect(retry.changed).toBe(true)
+    expect(retry.data.habitObservations?.[0].status).toBe('pending_repair')
+    const again = applyHabitSignalOp(retry.data, 'habit.retry', { id: 'h1', at: AT })
+    expect(again.duplicate).toBe(true)
+  })
+
+  it('家长确认一起弄好了，按家长身份算修复', () => {
+    const data = seed()
+    const created = applyHabitCreateOp(data, observation()).data
+    const help = applyHabitSignalOp(created, 'habit.help', { id: 'h1', at: AT }).data
+    const confirmed = applyHabitSignalOp(help, 'habit.confirm', { id: 'h1', at: AT })
+    expect(confirmed.changed).toBe(true)
+    expect(confirmed.data.habitObservations?.[0].status).toBe('repaired')
+    expect(confirmed.data.habitObservations?.[0].repairedBy).toBe('parent')
+  })
+
   it('撤销已终态记录按重复处理，不报错', () => {
     const data = seed()
     const created = applyHabitCreateOp(data, observation()).data

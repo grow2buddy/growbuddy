@@ -413,6 +413,8 @@ function applyIncomingOp(
   if (
     op.kind === 'habit.repair' ||
     op.kind === 'habit.help' ||
+    op.kind === 'habit.retry' ||
+    op.kind === 'habit.confirm' ||
     op.kind === 'habit.dispute' ||
     op.kind === 'habit.excuse'
   ) {

@@ -204,6 +204,8 @@ function replayOp(parts: SyncParts, op: MobileOp): SyncParts {
   if (
     op.kind === 'habit.repair' ||
     op.kind === 'habit.help' ||
+    op.kind === 'habit.retry' ||
+    op.kind === 'habit.confirm' ||
     op.kind === 'habit.dispute' ||
     op.kind === 'habit.revoke' ||
     op.kind === 'habit.excuse'
@@ -219,6 +221,13 @@ function replayOp(parts: SyncParts, op: MobileOp): SyncParts {
       patched = childRepairPatch(existing, at, payload.autoApprove !== false)
     } else if (op.kind === 'habit.help') {
       patched = existing.status === 'pending_repair' ? { ...existing, status: 'pending_help', updatedAt: at } : null
+    } else if (op.kind === 'habit.retry') {
+      patched = existing.status === 'pending_help' ? { ...existing, status: 'pending_repair', updatedAt: at } : null
+    } else if (op.kind === 'habit.confirm') {
+      patched =
+        existing.status === 'pending_help' || existing.status === 'pending_confirm'
+          ? { ...existing, status: 'repaired', repairedAt: at, repairedBy: 'parent', updatedAt: at }
+          : null
     } else if (op.kind === 'habit.dispute') {
       patched =
         existing.status === 'pending_repair'

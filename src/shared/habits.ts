@@ -646,6 +646,24 @@ export function requestHabitHelp(
   return { data: next, observation: { ...observation, status: 'pending_help' } }
 }
 
+/** 孩子「我再试试」：从等家长一起弄退回待收拾，结算口径不变 */
+export function retryHabit(
+  data: AppData,
+  observationId: string,
+  at = nowISO()
+): HabitActionResult {
+  const observation = (data.habitObservations ?? []).find((item) => item.id === observationId)
+  if (!observation) return { data, reason: 'not_found' }
+  if (observation.status !== 'pending_help') return { data, reason: 'invalid_status' }
+  const next = patchObservation(data, observation, {
+    status: 'pending_repair',
+    repairedAt: undefined,
+    repairedBy: undefined,
+    updatedAt: at
+  })
+  return { data: next, observation: { ...observation, status: 'pending_repair' } }
+}
+
 /** 孩子「我觉得不是我的」：家长裁定，3 天未裁定自动免除 */
 export function disputeHabit(
   data: AppData,
