@@ -1,5 +1,41 @@
 /* 手机 / 平板「古诗背诵」：入口卡片、诗单、脱稿录音与评分 */
 
+/*
+ * 古诗页自己的一组语义色：明细里的读错 / 音准 / 没听清、回听按钮、读音提醒。
+ * 这里只给默认（小花园）的暖色值，方块大陆 / 国风绘本 / 太空探险在 themes.css 里
+ * 覆盖同一批变量——页面内容一行不动，跟着主题走。
+ */
+:root {
+  /* 真读错、漏读：要孩子马上改的，用最重的红 */
+  --poem-fail: #a12622;
+  /* 音准偏：提醒但不阻断 */
+  --poem-warn: #c1751f;
+  /* 没听清：柔和灰蓝，不跟读错抢注意力 */
+  --poem-clear: #8a9bb0;
+  --poem-note: #8a3a2c;
+  --poem-meta: #9b8a72;
+  --poem-meta-strong: #6b5c48;
+  /* 明细行底色与左侧竖线 */
+  --poem-chip: rgba(255, 255, 255, 0.72);
+  --poem-chip-line: #b8a06a;
+  --poem-tag-bg: rgba(166, 58, 43, 0.12);
+  --poem-tag-clear-bg: rgba(110, 132, 158, 0.14);
+  --poem-tag-clear-ink: #5b6f88;
+  /* 回听按钮：虚线边 + 米白底 */
+  --poem-dash: #d9c7aa;
+  --poem-ghost-bg: #fffdf8;
+  --poem-ghost-ink: #7a4a1d;
+  --poem-error-bg: #fdecea;
+  /* 读音提醒胶囊 */
+  --poem-reads-bg: rgba(120, 96, 60, 0.08);
+  --poem-reads-ink: #6b5c48;
+  --poem-reads-name: #9b8a72;
+  --poem-reads-char: #8a3a2c;
+  /* 录音中的脉动红 */
+  --poem-stop-a: #e4574c;
+  --poem-stop-b: #c0392b;
+}
+
 .poem-entry {
   display: flex;
   align-items: center;
@@ -377,17 +413,17 @@
 }
 
 .poem-mic.is-stop {
-  background: linear-gradient(160deg, #e4574c, #c0392b);
+  background: linear-gradient(160deg, var(--poem-stop-a), var(--poem-stop-b));
   animation: poem-breath 1.8s infinite;
 }
 
 @keyframes poem-breath {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(192, 57, 43, 0.35);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--poem-stop-b) 35%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 18px rgba(192, 57, 43, 0);
+    box-shadow: 0 0 0 18px transparent;
   }
 }
 
@@ -397,14 +433,14 @@
   gap: 8px;
   font-size: 16px;
   font-weight: 700;
-  color: #c0392b;
+  color: var(--poem-stop-b);
 }
 
 .poem-rec-dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #e4574c;
+  background: var(--poem-stop-a);
   animation: poem-breath 1.4s infinite;
 }
 
@@ -482,7 +518,7 @@
   padding: 10px 12px;
   border-radius: 14px;
   background: var(--bg-soft);
-  color: #8a3a2c;
+  color: var(--poem-note);
   font-size: 13px;
   line-height: 1.5;
   text-align: left;
@@ -492,7 +528,7 @@
 .poem-result-misses-title {
   margin: 0 0 6px;
   font-size: 13px;
-  color: #8a3a2c;
+  color: var(--poem-note);
 }
 
 .poem-result-misses ul {
@@ -510,52 +546,52 @@
   gap: 6px;
   padding: 5px 9px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.7);
-  border-left: 3px solid #b8a06a;
+  background: var(--poem-chip);
+  border-left: 3px solid var(--poem-chip-line);
 }
 
 .poem-result-misses li.is-missing {
-  border-left-color: #a12622;
+  border-left-color: var(--poem-fail);
 }
 
 .poem-result-misses li.is-wrong {
-  border-left-color: #d1811f;
+  border-left-color: var(--poem-warn);
 }
 
 /* 没听清不是孩子的错，用柔和的灰蓝，不跟「读错」抢红色的注意力 */
 .poem-result-misses li.is-unclear {
-  border-left-color: #8a9bb0;
+  border-left-color: var(--poem-clear);
 }
 
 .poem-result-misses li.is-unclear .poem-miss-kind {
-  background: rgba(110, 132, 158, 0.14);
-  color: #5b6f88;
+  background: var(--poem-tag-clear-bg);
+  color: var(--poem-tag-clear-ink);
 }
 
 .poem-result-misses li b {
   font-size: 17px;
   line-height: 1.1;
-  color: #8a3a2c;
+  color: var(--poem-note);
 }
 
 .poem-miss-kind {
   font-size: 11px;
   padding: 1px 7px;
   border-radius: 999px;
-  background: rgba(166, 58, 43, 0.12);
-  color: #8a3a2c;
+  background: var(--poem-tag-bg);
+  color: var(--poem-note);
 }
 
 .poem-miss-score {
   font-size: 11px;
-  color: #6b5c48;
+  color: var(--poem-meta-strong);
   font-variant-numeric: tabular-nums;
 }
 
 .poem-result-misses li em {
   font-size: 11px;
   font-style: normal;
-  color: #9b8a72;
+  color: var(--poem-meta);
   letter-spacing: 1px;
 }
 
@@ -564,13 +600,13 @@
   padding: 6px 12px;
   border-radius: 12px;
   background: var(--bg-soft);
-  color: #6b5c48;
+  color: var(--poem-meta-strong);
   font-size: 12px;
   line-height: 1.5;
 }
 
 .poem-last-score b {
-  color: #a65a12;
+  color: var(--orange-deep);
 }
 
 /* 古诗异读字提醒：看 kān、斜 xiá 这类 */
@@ -579,24 +615,26 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: center;
+  /* 一条读音时别拉成一整行，跟着内容宽度收成胶囊 */
+  align-self: center;
   gap: 6px;
   margin: 0;
-  padding: 5px 12px;
+  padding: 5px 14px;
   border-radius: 999px;
-  background: rgba(120, 96, 60, 0.08);
-  color: #6b5c48;
+  background: var(--poem-reads-bg);
+  color: var(--poem-reads-ink);
   font-size: 11px;
   line-height: 1.5;
 }
 
 .poem-reads span {
-  color: #9b8a72;
+  color: var(--poem-meta);
   letter-spacing: 1px;
 }
 
 .poem-reads b {
   font-weight: 600;
-  color: #8a3a2c;
+  color: var(--poem-reads-char);
   letter-spacing: 0.5px;
 }
 
@@ -610,10 +648,10 @@
 
 .poem-listen-btn {
   padding: 8px 18px;
-  border: 1px solid #d9c7aa;
+  border: 1px solid var(--poem-dash);
   border-radius: 999px;
-  background: #fffdf8;
-  color: #7a4a1d;
+  background: var(--poem-ghost-bg);
+  color: var(--poem-ghost-ink);
   font: inherit;
   font-size: 13px;
   font-weight: 700;
@@ -627,16 +665,16 @@
 
 .poem-listen small {
   font-size: 11px;
-  color: #9b8a72;
+  color: var(--poem-meta);
 }
 
 .poem-listen-link {
   align-self: flex-start;
   padding: 4px 12px;
-  border: 1px dashed #d9c7aa;
+  border: 1px dashed var(--poem-dash);
   border-radius: 999px;
   background: transparent;
-  color: #7a4a1d;
+  color: var(--poem-ghost-ink);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -673,8 +711,8 @@
   margin: 0;
   padding: 10px 14px;
   border-radius: 12px;
-  background: #fdecea;
-  color: #a12622;
+  background: var(--poem-error-bg);
+  color: var(--poem-fail);
   font-size: 13px;
   line-height: 1.5;
   text-align: center;
@@ -687,8 +725,11 @@
   }
 
   .poem-head {
-    margin-left: max(-16px, calc(340px - 50vw));
-    margin-right: max(-16px, calc(340px - 50vw));
+    /* 负 margin 要把 .poem-screen 的左右 padding 抵消掉、铺满整屏，
+       所以这里取更负的那个：用 max(-16px, 340px - 50vw) 会一直停在 -16px，
+       平板 / 横屏下顶栏只剩几十像素宽，「脱稿背诵」会被压成竖排。 */
+    margin-left: min(-16px, calc(340px - 50vw));
+    margin-right: min(-16px, calc(340px - 50vw));
     padding-left: max(16px, calc(50vw - 340px));
     padding-right: max(16px, calc(50vw - 340px));
   }
