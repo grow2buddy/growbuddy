@@ -1513,7 +1513,14 @@ export interface BackupConfig {
   keep: number
 }
 
-export type BackupPhase = 'idle' | 'database' | 'media' | 'cleanup' | 'done' | 'failed'
+export type BackupPhase =
+  | 'idle'
+  | 'database'
+  | 'media'
+  | 'cleanup'
+  | 'restore'
+  | 'done'
+  | 'failed'
 
 /** 最近一次备份结果，写入 backup-status.json，重启后仍可展示 */
 export interface BackupStatus {
@@ -1541,11 +1548,40 @@ export interface BackupState {
   message: string
 }
 
+/** 备份目录里的一份历史备份（读 manifest.json 得到，供设置页展示最近几天的情况） */
+export interface BackupHistoryEntry {
+  /** 目录名，形如 GrowBuddy-Backup-20261130-210509 */
+  name: string
+  /** 备份目录的绝对路径 */
+  path: string
+  /** 备份创建时间，ISO 字符串 */
+  createdAt: string
+  mode: 'auto' | 'manual'
+  /** 这份备份的字节总量 */
+  bytes: number
+  /** 文件数 */
+  files: number
+  /** 是否包含照片与录屏 */
+  includeMedia: boolean
+}
+
 export interface BackupRunResult {
   ok: boolean
   /** 本次备份目录；失败时为空 */
   path?: string
   message: string
+}
+
+/** 从某份备份恢复的结果 */
+export interface BackupRestoreResult {
+  ok: boolean
+  message: string
+  /** 恢复前留存的当前数据快照目录，后悔时可以再恢复回来 */
+  safetyPath?: string
+  /** 一并恢复的媒体目录名 */
+  media?: string[]
+  /** 已经停过库，调用方会重启应用 */
+  closedDatabase?: boolean
 }
 
 export interface BabyAPI {
@@ -1795,10 +1831,14 @@ export interface BabyAPI {
   voicePreview?: (text: string) => Promise<VoicePreviewResult>
   /** 本机数据自动备份（仅桌面端提供） */
   backupGetState?: () => Promise<BackupState>
+  /** 备份目录里已有的历史备份，按时间倒序（最多 keep 份） */
+  backupHistory?: () => Promise<BackupHistoryEntry[]>
   backupUpdateConfig?: (patch: Partial<BackupConfig>) => Promise<BackupState>
   /** 弹目录选择框；取消返回 null */
   backupPickDir?: () => Promise<string | null>
   backupRun?: () => Promise<BackupRunResult>
+  /** 从指定备份目录恢复；成功后应用会重启 */
+  backupRestore?: (path: string) => Promise<BackupRestoreResult>
   /** 在资源管理器里打开备份目录 */
   backupOpenFolder?: (path?: string) => Promise<boolean>
   onBackupState?: (callback: (state: BackupState) => void) => () => void

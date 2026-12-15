@@ -123,14 +123,25 @@ renderer store
   recordings\      # 录屏与封面（同上）
 ```
 
-- 配置只保存在本机 `backup-config.json`，不随手机 / 平板同步；默认每天 22:00、保留最近 7 份、包含媒体。
+- 配置只保存在本机 `backup-config.json`，不随手机 / 平板同步；默认**开启**、每天 22:00、保留最近 7 份、包含媒体（首次启动没有配置文件时按这套默认值走，用户手动关掉后不会被默认值重新打开）。
+- 设置页的「最近 7 天」由 `backup:history` 现读备份目录得到：遍历名字符合 `GrowBuddy-Backup-YYYYMMDD-HHmmss` 的目录，读各自的 `manifest.json`（缺失时用目录名还原时间），按时间倒序返回；渲染层用 `shared/backup.ts` 的 `summarizeRecentDays` 聚合成 7 个格子，显示当天的份数与体积。
+- 备份目录没配过时自动挑一个（`main/backup/volume.ts`）：先用 `Win32_LogicalDisk` 枚举本机固定磁盘（`DriveType=3`，排除 U 盘、光驱、网络盘），再按「非系统盘 → 非应用安装盘 → 剩余空间大的」排序，逐个试写 `.growbuddy-write-test`，第一个写得进去的就是默认位置，形如 `D:\GrowBuddy-Backup`。整机只有一块盘、或所有盘都写不进去时，退到「文档」下的同名文件夹；再不行才留空让用户手动选。解析磁盘要起一次 PowerShell，所以放在启动流程之后异步跑完再推状态，不拖慢启动。
 - 调度每分钟检查一次：当天到了设定时间且还没有自动备份时执行；手动「立即备份」成功后也算当天已备，避免同日重复。
 - 启动后约一分钟会单独检查一次：距上次成功备份（含手动）超过 24 小时就直接补跑一份，避免 22:00 前关机导致整天漏备；补跑失败后按一小时的冷却间隔继续重试，不用等到当天设定时间。
 - 数据库快照走 SQLite 在线备份，备份期间应用照常读写，不会拿到半套数据；媒体按目录递归复制，正在录制等被占用的单个文件会跳过并在 `manifest.json` 的 `skipped` 中记录，不影响整次备份。
 - 清理只针对带 `manifest.json` 的本应用备份目录，按名字（时间戳）只保留最近 N 份；备份目录不允许选在 `%APPDATA%\GrowBuddy` 内，避免把备份再备份一遍。
 - 备份失败会删掉本次半成品目录，并把原因写进 `backup-status.json` 与设置页提示。
 
-**恢复**：退出应用后，把某份备份里的 `growup.db` 覆盖回 `%APPDATA%\GrowBuddy\`（同时删除同目录的 `growup.db-wal`、`growup.db-shm`），需要时再把 `works\`、`child-photos\`、`recordings\` 覆盖回同名目录，然后启动应用即可。
+**恢复**：设置页每条备份都有「恢复」（两段确认，避免误点），流程是「先留退路再动文件」：
+
+1. 校验目标是当前备份目录里的合法备份（路径不越界、`growup.db` 存在且非空）；
+2. 用 SQLite 在线备份把当前库另存一份到 `%APPDATA%\GrowBuddy\restore-points\YYYYMMDD-HHmmss\growup.db`，这一步失败就整体放弃，现场一点不动；恢复点只保留最近 5 份；
+3. 把备份里的库复制成 `growup.db.restore-tmp` 并核对大小；
+4. 停库（等待句柄真正关闭）→ 删掉 `growup.db-wal`、`growup.db-shm` → 改名顶替 `growup.db`；
+5. `works\`、`child-photos\`、`recordings\` 按目录合并复制（同名覆盖、多出来的旧文件保留）；
+6. 重启应用让新库生效；只要停过库（哪怕后面失败），也会重启，避免内存里的旧状态写坏新库。
+
+不想用界面时也可以手动恢复：退出应用后，把某份备份里的 `growup.db` 覆盖回 `%APPDATA%\GrowBuddy\`（同时删除同目录的 `growup.db-wal`、`growup.db-shm`），需要时再把 `works\`、`child-photos\`、`recordings\` 覆盖回同名目录，然后启动应用即可。
 
 ## 运行日志
 

@@ -13,6 +13,8 @@ import type {
   AssistantReminderEvent,
   BabyAPI,
   BackupConfig,
+  BackupHistoryEntry,
+  BackupRestoreResult,
   BackupRunResult,
   BackupState,
   CameraCaptureResult,
@@ -413,10 +415,13 @@ const api: BabyAPI = {
   voicePreview: (text: string) =>
     ipcRenderer.invoke('voice:preview', text) as Promise<VoicePreviewResult>,
   backupGetState: () => ipcRenderer.invoke('backup:get-state') as Promise<BackupState>,
+  backupHistory: () => ipcRenderer.invoke('backup:history') as Promise<BackupHistoryEntry[]>,
   backupUpdateConfig: (patch: Partial<BackupConfig>) =>
     ipcRenderer.invoke('backup:update-config', patch) as Promise<BackupState>,
   backupPickDir: () => ipcRenderer.invoke('backup:pick-dir') as Promise<string | null>,
   backupRun: () => ipcRenderer.invoke('backup:run') as Promise<BackupRunResult>,
+  backupRestore: (path: string) =>
+    ipcRenderer.invoke('backup:restore', path) as Promise<BackupRestoreResult>,
   backupOpenFolder: (path?: string) =>
     ipcRenderer.invoke('backup:open-folder', path) as Promise<boolean>,
   onBackupState: (callback: (state: BackupState) => void) => {

@@ -95,7 +95,11 @@ describe('backup plan', () => {
 
   it('未启用或没选目录时不自动备份', () => {
     expect(
-      shouldRunAuto({ ...DEFAULT_BACKUP_CONFIG, dir: 'D:\\backup' }, EMPTY_BACKUP_STATUS, at(23, 30))
+      shouldRunAuto(
+        { ...DEFAULT_BACKUP_CONFIG, enabled: false, dir: 'D:\\backup' },
+        EMPTY_BACKUP_STATUS,
+        at(23, 30)
+      )
     ).toBe(false)
     expect(
       shouldRunAuto(
@@ -129,5 +133,13 @@ describe('backup plan', () => {
     expect(config.time).toBe(DEFAULT_BACKUP_CONFIG.time)
     expect(config.includeMedia).toBe(true)
     expect(config.keep).toBe(30)
+  })
+
+  it('自动备份默认开启，目录留空等主进程挑默认位置', () => {
+    expect(DEFAULT_BACKUP_CONFIG.enabled).toBe(true)
+    expect(normalizeBackupConfig({}).enabled).toBe(true)
+    expect(normalizeBackupConfig({}).dir).toBe('')
+    // 用户手动关掉过就保持关闭，不能每次启动又被默认值打开
+    expect(normalizeBackupConfig({ enabled: false }).enabled).toBe(false)
   })
 })

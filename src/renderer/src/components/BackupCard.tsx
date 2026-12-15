@@ -1,5 +1,11 @@
-import { useEffect, useState } from 'react'
-import type { BackupConfig, BackupState } from '@shared/types'
+import { useCallback, useEffect, useState } from 'react'
+import { summarizeRecentDays } from '@shared/backup'
+import type { BackupConfig, BackupHistoryEntry, BackupState } from '@shared/types'
+
+/** 设置页只看最近 7 天，和「保留 7 份」默认值一致 */
+const RECENT_DAYS = 7
+
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 function formatTime(value: string | null): string {
   if (!value) return '还没有备份过'
@@ -26,21 +32,34 @@ function formatBytes(bytes: number): string {
   return `${text} ${units[unit]}`
 }
 
-function statusLabel(state: BackupState): { text: string; ok: boolean } {
-  if (state.running) return { text: '备份中…', ok: true }
-  if (state.status.lastResult === 'fail') return { text: '上次备份失败', ok: false }
-  if (!state.config.enabled) return { text: '未开启', ok: false }
-  if (!state.config.dir) return { text: '待选择目录', ok: false }
-  if (state.status.lastResult === 'ok') return { text: '已开启', ok: true }
-  return { text: '已开启 · 等待首次备份', ok: true }
+function statusLabel(state: BackupState): { text: string; tone: 'ok' | 'off' | 'warn' } {
+  if (state.running) return { text: '备份中…', tone: 'ok' }
+  if (state.status.lastResult === 'fail') return { text: '上次备份失败', tone: 'warn' }
+  if (!state.config.enabled) return { text: '未开启', tone: 'off' }
+  if (!state.config.dir) return { text: '待选择目录', tone: 'off' }
+  if (state.status.lastResult === 'ok') return { text: '已开启', tone: 'ok' }
+  return { text: '已开启 · 等待首次备份', tone: 'ok' }
 }
 
 export default function BackupCard() {
   const api = window.babyAPI
   const [state, setState] = useState<BackupState | null>(null)
+  const [history, setHistory] = useState<BackupHistoryEntry[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [keepDraft, setKeepDraft] = useState('7')
+  /** 正在二次确认的备份路径：恢复会覆盖数据，必须再点一次 */
+  const [confirming, setConfirming] = useState('')
+  const [restoring, setRestoring] = useState(false)
+  const [restoreNotice, setRestoreNotice] = useState('')
+
+  const reloadHistory = useCallback(() => {
+    const load = window.babyAPI?.backupHistory
+    if (!load) return
+    void load()
+      .then((list) => setHistory(list))
+      .catch(() => setHistory([]))
+  }, [])
 
   useEffect(() => {
     if (!api?.backupGetState) return
@@ -54,13 +73,17 @@ export default function BackupCard() {
         if (alive) setError(err instanceof Error ? err.message : '读取备份配置失败')
       })
     const off = api.onBackupState?.((next) => {
-      if (alive) setState(next)
+      if (!alive) return
+      setState(next)
+      // 备份跑完（或目录换掉）后刷新历史，让「最近 7 天」立刻反映结果
+      if (!next.running) reloadHistory()
     })
+    reloadHistory()
     return () => {
       alive = false
       off?.()
     }
-  }, [api])
+  }, [api, reloadHistory])
 
   useEffect(() => {
     if (!state) return
@@ -91,6 +114,10 @@ export default function BackupCard() {
 
   const config = state.config
   const badge = statusLabel(state)
+  const days = summarizeRecentDays(history, RECENT_DAYS)
+  const covered = days.filter((day) => day.count > 0).length
+  const todayKey = days.length > 0 ? days[days.length - 1].date : ''
+  const recent = history.slice(0, RECENT_DAYS)
 
   const update = async (patch: Partial<BackupConfig>) => {
     setError('')
@@ -122,6 +149,34 @@ export default function BackupCard() {
       setError(err instanceof Error ? err.message : '备份失败')
     } finally {
       setBusy(false)
+      reloadHistory()
+    }
+  }
+
+  /**
+   * 恢复所选备份。成功后主进程会重启应用，这里的界面马上就会被替换掉，
+   * 所以只负责把「正在恢复」的状态亮出来，不再往下做清理。
+   */
+  const runRestore = async (entry: BackupHistoryEntry) => {
+    if (!api.backupRestore) {
+      setError('当前版本还不支持在设置页恢复')
+      return
+    }
+    setError('')
+    setRestoreNotice('')
+    setConfirming('')
+    setRestoring(true)
+    try {
+      const result = await api.backupRestore(entry.path)
+      setRestoreNotice(result.message)
+      if (!result.ok) {
+        setError(result.message)
+        // 已经停过库的话应用照样要重启，界面保持禁用
+        setRestoring(result.closedDatabase === true)
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '恢复失败')
+      setRestoring(false)
     }
   }
 
@@ -161,13 +216,13 @@ export default function BackupCard() {
     <div className="settings-card" id="set-backup">
       <div className="settings-card-head">
         <h4>数据备份</h4>
-        <span className={`settings-badge ${badge.ok ? 'ok' : ''}`}>{badge.text}</span>
+        <span className={`settings-badge ${badge.tone}`}>{badge.text}</span>
       </div>
 
       <div className="settings-row">
         <div>
           <strong>自动备份</strong>
-          <p>每天到点自动把本机数据备份到指定目录，电脑关机或休眠时当天不补跑</p>
+          <p>默认开启：每天到点自动把本机数据备份一份，电脑关机或休眠时当天不补跑</p>
         </div>
         <button
           type="button"
@@ -184,7 +239,12 @@ export default function BackupCard() {
       <div className="settings-row sub">
         <div>
           <strong>备份目录</strong>
-          <p title={config.dir}>{config.dir || '还没有选择，点右侧按钮挑一个文件夹'}</p>
+          <p title={config.dir}>
+            {config.dir || '还没有可用位置，点右侧按钮挑一个文件夹'}
+          </p>
+          <p className="hint">
+            默认自动选非系统盘、且不与应用安装在同一块盘的固定磁盘；剩下的盘都不够用时才退回系统盘或「文档」目录。
+          </p>
         </div>
         <div className="settings-inline">
           {config.dir && (
@@ -261,6 +321,106 @@ export default function BackupCard() {
         />
       </div>
 
+      <div className="backup-history">
+        <div className="backup-history-head">
+          <strong>最近 {RECENT_DAYS} 天</strong>
+          <span className="hint">
+            {covered > 0
+              ? `${covered} 天有备份${covered === RECENT_DAYS ? '，每天都备到了' : ''}`
+              : '还没有备份记录'}
+          </span>
+        </div>
+        <div className="backup-days">
+          {days.map((day) => {
+            const date = new Date(`${day.date}T00:00:00`)
+            const isToday = day.date === todayKey
+            const label = isToday ? '今天' : WEEKDAYS[date.getDay()]
+            return (
+              <div
+                key={day.date}
+                className={`backup-day ${day.count > 0 ? 'has' : ''}`}
+                title={
+                  day.count > 0
+                    ? `${day.date} 备份 ${day.count} 份，共 ${formatBytes(day.bytes)}`
+                    : `${day.date} 没有备份`
+                }
+              >
+                <span className="backup-day-label">{label}</span>
+                <span className="backup-day-date">{day.date.slice(5)}</span>
+                <span className="backup-day-size">
+                  {day.count > 0 ? formatBytes(day.bytes) : '—'}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+        {recent.length > 0 && (
+          <ul className="backup-list">
+            {recent.map((entry) => (
+              <li key={entry.path}>
+                <span className="backup-list-time">{formatTime(entry.createdAt)}</span>
+                <span className="backup-list-meta">
+                  {entry.mode === 'manual' ? '手动' : '自动'} · {formatBytes(entry.bytes)}
+                  {entry.includeMedia ? ' · 含照片与录屏' : ' · 仅数据库'}
+                </span>
+                <span className="backup-list-actions">
+                  {confirming === entry.path ? (
+                    <>
+                      <span className="backup-list-warn">会覆盖当前数据</span>
+                      <button
+                        type="button"
+                        className="btn btn-danger small"
+                        disabled={restoring}
+                        onClick={() => void runRestore(entry)}
+                      >
+                        确认恢复
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        disabled={restoring}
+                        onClick={() => setConfirming('')}
+                      >
+                        取消
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-ghost small"
+                        disabled={restoring}
+                        onClick={() => void api.backupOpenFolder?.(entry.path)}
+                      >
+                        打开
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary small"
+                        disabled={restoring}
+                        onClick={() => {
+                          setError('')
+                          setConfirming(entry.path)
+                        }}
+                      >
+                        恢复
+                      </button>
+                    </>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {recent.length > 0 && (
+          <p className="hint">
+            恢复会先把当前数据存一份到 restore-points，再替换数据库与照片；恢复完应用会自动重启，重启前别关窗口。
+          </p>
+        )}
+        {restoring && <p className="hint">正在恢复，马上会重启应用…</p>}
+        {restoreNotice && <p className="hint">{restoreNotice}</p>}
+      </div>
+
       <div className="settings-row sub">
         <div>
           <strong>立即备份</strong>
@@ -287,8 +447,8 @@ export default function BackupCard() {
       <div className="settings-row sub">
         <div>
           <p className="hint">
-            恢复方法：退出应用后，把备份目录里的 growup.db 与 works / child-photos / recordings
-            覆盖回 %APPDATA%\GrowBuddy 即可。
+            也可以手动恢复：退出应用后，把备份目录里的 growup.db 与 works / child-photos /
+            recordings 覆盖回 %APPDATA%\GrowBuddy 即可。
           </p>
         </div>
       </div>
