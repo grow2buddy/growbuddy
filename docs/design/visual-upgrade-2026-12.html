@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>GrowBuddy 视觉升级方向提案</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@400;600;700&family=Noto+Sans+SC:wght@300;400;500;700;900&display=swap" />
+<style>
+  :root{
+    --page:#f4f1ec;
+    --panel:#ffffff;
+    --ink:#211e1b;
+    --ink-2:#57514b;
+    --ink-3:#827a72;
+    --hair:#e2dcd3;
+    --serif:"Noto Serif SC","Songti SC",Georgia,serif;
+    --sans:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--page);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:15px;
+    line-height:1.75;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:0 28px 96px;}
+
+  /* ---------- 页头 ---------- */
+  .top{padding:64px 0 40px;border-bottom:1px solid var(--hair);}
+  .kicker{font-size:12px;letter-spacing:.22em;color:var(--ink-3);text-transform:uppercase;}
+  h1{
+    font-family:var(--serif);
+    font-size:clamp(28px,4vw,44px);
+    font-weight:600;
+    letter-spacing:-.01em;
+    margin:14px 0 0;
+    line-height:1.3;
+  }
+  .lede{margin:16px 0 0;max-width:760px;color:var(--ink-2);font-size:16px;}
+  .meta{margin-top:26px;display:flex;flex-wrap:wrap;gap:10px 26px;font-size:13px;color:var(--ink-3);}
+  .meta b{color:var(--ink);font-weight:500;}
+
+  /* ---------- 现状 ---------- */
+  .sec{padding:56px 0 0;}
+  .sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:8px;}
+  .sec-num{font-family:var(--serif);font-size:13px;color:var(--ink-3);letter-spacing:.1em;}
+  h2{font-family:var(--serif);font-size:24px;font-weight:600;margin:0;letter-spacing:-.01em;}
+  .sec-sub{color:var(--ink-2);margin:6px 0 24px;max-width:820px;}
+
+  table{border-collapse:collapse;width:100%;font-size:13.5px;}
+  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--hair);vertical-align:top;}
+  th{font-weight:500;color:var(--ink-3);font-size:12px;letter-spacing:.06em;background:#faf8f4;}
+  td b{font-weight:600;}
+  code{font-family:"SFMono-Regular",Consolas,monospace;font-size:12.5px;background:#f3efe8;padding:1px 5px;border-radius:4px;}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+  .note{background:#fffdf6;border-left:3px solid #d9a05b;padding:14px 18px;font-size:13.5px;color:var(--ink-2);}
+
+  /* ---------- 方向卡 ---------- */
+  .dir{
+    margin-top:56px;
+    background:var(--panel);
+    border:1px solid var(--hair);
+    border-radius:20px;
+    overflow:hidden;
+  }
+  .dir-grid{display:grid;grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr);}
+  .dir-copy{padding:30px 30px 34px;border-right:1px solid var(--hair);}
+  .tag{
+    display:inline-block;font-size:11.5px;letter-spacing:.12em;
+    padding:4px 10px;border:1px solid var(--ink);border-radius:999px;color:var(--ink);
+  }
+  .dir h3{font-family:var(--serif);font-size:27px;font-weight:600;margin:16px 0 4px;letter-spacing:-.01em;}
+  .dir .en{font-size:12px;letter-spacing:.16em;color:var(--ink-3);text-transform:uppercase;}
+  .dir p{margin:14px 0 0;color:var(--ink-2);font-size:14.5px;}
+  .dir dl{margin:20px 0 0;display:grid;grid-template-columns:auto 1fr;gap:8px 14px;font-size:13px;}
+  .dir dt{color:var(--ink-3);white-space:nowrap;}
+  .dir dd{margin:0;color:var(--ink-2);}
+  .swatches{display:flex;gap:0;margin-top:22px;border-radius:10px;overflow:hidden;border:1px solid var(--hair);}
+  .sw{flex:1;height:56px;position:relative;}
+  .sw span{
+    position:absolute;left:0;bottom:-19px;font-size:10px;color:var(--ink-3);
+    font-family:Consolas,monospace;letter-spacing:0;
+  }
+  .sw-floor{height:19px;}
+  .pros,.cons{margin-top:22px;font-size:13px;line-height:1.7;}
+  .pros span,.cons span{display:inline-block;width:34px;color:var(--ink-3);font-size:11.5px;letter-spacing:.08em;}
+  .cons{color:var(--ink-2);}
+
+  /* ---------- 舞台 ---------- */
+  .stage{
+    padding:34px;
+    background:
+      radial-gradient(circle at 18% 12%, #ffffff 0%, rgba(255,255,255,0) 55%),
+      #efece6;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .mock{width:100%;max-width:430px;}
+
+  /* 公共 mock 骨架 */
+  .m-head{display:flex;align-items:center;gap:12px;}
+  .m-ava{
+    width:52px;height:52px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-size:26px;flex:0 0 auto;
+  }
+  .m-name{font-size:17px;font-weight:700;line-height:1.2;}
+  .m-sub{font-size:11.5px;margin-top:3px;letter-spacing:.02em;}
+  .m-pct{margin-left:auto;font-size:22px;font-weight:800;letter-spacing:-.02em;}
+  .m-tasks{margin-top:14px;display:flex;flex-direction:column;gap:8px;}
+  .m-task{display:flex;align-items:center;gap:9px;font-size:13.5px;padding:9px 11px;}
+  .m-dot{width:17px;height:17px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:10px;}
+  .m-task em{margin-left:auto;font-style:normal;font-size:11.5px;}
+  .m-foot{margin-top:14px;display:flex;align-items:center;gap:10px;}
+  .m-btn{
+    border:0;cursor:default;font-family:inherit;font-size:13.5px;font-weight:700;
+    padding:10px 20px;
+  }
+  .m-chip{font-size:11.5px;padding:6px 11px;font-weight:600;}
+
+  /* ===== 方向 A：手绘纸感 ===== */
+  .a .mock{
+    background:
+      radial-gradient(circle at 20% 10%, rgba(255,255,255,.9), rgba(255,255,255,0) 60%),
+      linear-gradient(#fffdf8,#fff6e6);
+    border-radius:20px;
+    padding:22px;
+    border:2.5px solid rgba(80,47,24,.3);
+    box-shadow:inset 0 0 0 3px #fffdf8, 0 10px 20px -10px rgba(120,70,20,.35);
+    position:relative;
+  }
+  .a .mock::after{
+    content:"";position:absolute;inset:7px;border-radius:14px;
+    border:1px solid rgba(80,47,24,.14);pointer-events:none;
+  }
+  .a .m-ava{background:radial-gradient(circle at 50% 34%,#ffe6c9,#ffd0a0);border:2px solid rgba(249,115,22,.55);}
+  .a .m-name{color:#33261c;font-family:"Yuanti SC","YouYuan",var(--sans);}
+  .a .m-sub{color:#8a6a50;}
+  .a .m-pct{color:#f97316;font-family:"Yuanti SC",var(--sans);}
+  .a .m-task{background:#fff;border:1.6px solid rgba(80,47,24,.24);border-radius:10px;}
+  .a .m-dot{background:#e3f6e8;border:1.6px solid rgba(52,168,83,.5);color:#2b7a43;}
+  .a .m-dot.todo{background:#fff7ec;border:1.6px dashed rgba(80,47,24,.35);color:#a9927c;}
+  .a .m-task em{color:#8a6a50;}
+  .a .m-task.done{background:#f6fdf7;border-color:rgba(52,168,83,.35);}
+  .a .m-btn{background:#f97316;color:#fff;border-radius:999px;box-shadow:0 3px 0 #d15c07;}
+  .a .m-chip{background:#fff3d6;color:#a16207;border-radius:999px;border:1.6px solid rgba(245,185,66,.6);}
+
+  /* ===== 方向 B：软糖黏土 ===== */
+  .b .mock{
+    background:linear-gradient(160deg,#fff1e6 0%,#ffe3d3 100%);
+    border-radius:30px;
+    padding:24px;
+    box-shadow:0 18px 40px -18px rgba(180,90,40,.5), inset 0 2px 0 #fff;
+    border:0;
+  }
+  .b .m-ava{
+    background:radial-gradient(circle at 38% 28%,#ffd9b8,#ff9d5c 70%);
+    box-shadow:inset 0 -3px 6px rgba(160,70,20,.35), inset 0 3px 0 rgba(255,255,255,.75), 0 4px 8px rgba(190,100,40,.3);
+    border:0;
+  }
+  .b .m-name{color:#3f2a3d;font-weight:900;}
+  .b .m-sub{color:#8a6b78;}
+  .b .m-pct{color:#f2652a;font-weight:900;text-shadow:0 1px 0 #fff;}
+  .b .m-task{
+    background:linear-gradient(#fff,#ffeade);
+    border-radius:16px;
+    box-shadow:0 3px 0 rgba(214,140,96,.55), inset 0 1px 0 #fff;
+    color:#4a3446;
+  }
+  .b .m-dot{background:#6ad2c4;box-shadow:inset 0 -2px 3px rgba(20,90,80,.35), inset 0 2px 0 rgba(255,255,255,.7);color:#fff;}
+  .b .m-dot.todo{background:#fff;box-shadow:inset 0 0 0 2px #e7cfc2;color:#b09488;}
+  .b .m-task em{color:#96707f;}
+  .b .m-btn{
+    background:linear-gradient(#ffa04f,#f2652a);
+    color:#fff;border-radius:18px;
+    box-shadow:0 5px 0 #c14a17, 0 10px 16px -6px rgba(193,74,23,.6), inset 0 2px 0 rgba(255,255,255,.45);
+  }
+  .b .m-chip{
+    background:linear-gradient(#fff,#ffe8b8);color:#9a6410;border-radius:999px;
+    box-shadow:0 2px 0 rgba(200,150,60,.5), inset 0 1px 0 #fff;
+  }
+
+  /* ===== 方向 C：绘本水彩 ===== */
+  .c .mock{
+    background:#fbf6ee;
+    border-radius:10px;
+    padding:24px;
+    border:1px solid #e6dccb;
+    position:relative;
+  }
+  .c .mock::before{
+    content:"";position:absolute;right:-10px;top:-14px;width:130px;height:110px;border-radius:50%;
+    background:radial-gradient(circle at 40% 40%,rgba(201,123,90,.22),rgba(201,123,90,0) 70%);
+    filter:blur(2px);
+  }
+  .c .m-ava{background:radial-gradient(circle at 45% 35%,#f0d3bd,#d8b295);border:1px solid #c9a88c;}
+  .c .m-name{color:#5b4a3f;font-family:var(--serif);font-weight:600;letter-spacing:.02em;}
+  .c .m-sub{color:#8e7a6b;font-family:var(--serif);}
+  .c .m-pct{color:#b06a4a;font-family:var(--serif);font-weight:600;}
+  .c .m-task{
+    background:transparent;border:0;border-bottom:1px dashed #ddd0be;
+    border-radius:0;padding:9px 2px;color:#5b4a3f;
+  }
+  .c .m-dot{background:transparent;border:1px solid #a7bcaa;color:#6d8672;border-radius:50%;}
+  .c .m-dot.todo{border:1px solid #d5c7b4;color:#a99a88;border-style:dashed;}
+  .c .m-task em{color:#8e7a6b;font-family:var(--serif);}
+  .c .m-btn{
+    background:#b06a4a;color:#fdf8f2;border-radius:4px;
+    box-shadow:0 1px 0 rgba(120,70,50,.35);letter-spacing:.06em;
+  }
+  .c .m-chip{background:transparent;color:#6d8672;border:1px solid #a7bcaa;border-radius:4px;}
+
+  /* ===== 方向 D：教具极简 ===== */
+  .d .mock{
+    background:#fafaf7;
+    border-radius:8px;
+    padding:24px;
+    border:1px solid #e4e1d8;
+  }
+  .d .m-ava{
+    background:#f0e4d3;border:0;border-radius:6px;
+    width:46px;height:46px;font-size:23px;
+  }
+  .d .m-name{color:#26262a;font-weight:700;letter-spacing:.01em;}
+  .d .m-sub{color:#6f6f74;}
+  .d .m-pct{color:#2f5d50;font-weight:700;font-variant-numeric:tabular-nums;}
+  .d .m-task{
+    background:#fff;border:1px solid #e4e1d8;border-radius:4px;color:#33333a;
+  }
+  .d .m-dot{background:#2f5d50;color:#fff;border-radius:3px;font-size:9px;}
+  .d .m-dot.todo{background:#fff;border:1px solid #cfcabb;color:#a3a094;border-radius:3px;}
+  .d .m-task em{color:#6f6f74;font-variant-numeric:tabular-nums;}
+  .d .m-btn{background:#2f5d50;color:#fff;border-radius:4px;}
+  .d .m-chip{background:#f0e4d3;color:#7a5a34;border-radius:4px;}
+
+  /* ---------- 建议 ---------- */
+  .rec{
+    margin-top:24px;background:#fff;border:1px solid var(--hair);border-radius:20px;
+    padding:30px 32px;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.65fr);gap:32px;
+  }
+  .rec h4{font-family:var(--serif);font-size:19px;font-weight:600;margin:0 0 10px;}
+  .rec p{margin:0 0 12px;color:var(--ink-2);font-size:14.5px;}
+  .steps{list-style:none;padding:0;margin:0;counter-reset:s;}
+  .steps li{
+    counter-increment:s;position:relative;padding-left:34px;margin-bottom:16px;font-size:14px;color:var(--ink-2);
+  }
+  .steps li::before{
+    content:counter(s);position:absolute;left:0;top:1px;width:22px;height:22px;border-radius:50%;
+    background:var(--ink);color:#fff;font-size:11.5px;display:flex;align-items:center;justify-content:center;
+  }
+  .steps b{color:var(--ink);font-weight:600;}
+  .aside{border-left:1px solid var(--hair);padding-left:32px;font-size:13.5px;color:var(--ink-2);}
+  .aside dt{color:var(--ink-3);font-size:12px;letter-spacing:.06em;margin-top:14px;}
+  .aside dd{margin:4px 0 0;color:var(--ink);}
+
+  @media (max-width:920px){
+    .dir-grid{grid-template-columns:1fr;}
+    .dir-copy{border-right:0;border-bottom:1px solid var(--hair);}
+    .rec{grid-template-columns:1fr;}
+    .aside{border-left:0;padding-left:0;border-top:1px solid var(--hair);padding-top:20px;}
+    .split{grid-template-columns:1fr;}
+    .wrap{padding:0 18px 72px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ===== 页头 ===== -->
+  <header class="top">
+    <div class="kicker">GrowBuddy · Visual Direction</div>
+    <h1>视觉升级方向：四个候选，一张孩子卡对比</h1>
+    <p class="lede">
+      同一块内容（孩子卡 + 三条任务 + 主按钮），用四种视觉语言各画一遍。看哪一版最像"你希望孩子在客厅看到的样子"，再决定铺到几端。
+    </p>
+    <div class="meta">
+      <span>提案日期 <b>2026-12-14</b></span>
+      <span>覆盖范围 <b>待选：三端统一 / 单端</b></span>
+      <span>依据 <b>电视端设计语言 1.16.23</b></span>
+    </div>
+  </header>
+
+  <!-- ===== 现状 ===== -->
+  <section class="sec">
+    <div class="sec-head"><span class="sec-num">01</span><h2>先说现状：三端已经分叉</h2></div>
+    <p class="sec-sub">
+      桌面端和电视端是两套令牌，主文字色、强调色、圆角口径都不一样。不先统一，任何"全面升级"都会变成各改各的，越改越不像同一个产品。
+    </p>
+    <table>
+      <thead>
+        <tr><th style="width:22%">令牌</th><th style="width:26%">桌面端（React / CSS）</th><th style="width:26%">电视端（Java 原生）</th><th>冲突程度</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><b>主文字色</b></td><td><code>#3B3355</code> 偏紫</td><td><code>#33261C</code> 偏棕</td><td>同屏并置会像两个品牌</td></tr>
+        <tr><td><b>强调色</b></td><td><code>#FF7A59</code></td><td><code>#F97316</code></td><td>近但不一致，并排能看出色差</td></tr>
+        <tr><td><b>圆角</b></td><td>26px 起（--r-lg 24 / --r-xl 30）</td><td>11–13dp（2.0–2.4vmin）</td><td>电视端明显更"硬"</td></tr>
+        <tr><td><b>标题字体</b></td><td>YouYuan / 圆体</td><td>sans-serif-rounded</td><td>基本一致，可保留</td></tr>
+        <tr><td><b>阴影</b></td><td>紫灰大扩散</td><td>暖棕小扩散</td><td>纸感 vs 玻璃感的差别来源</td></tr>
+      </tbody>
+    </table>
+    <div class="note" style="margin-top:18px;">
+      一句话：桌面端在往"干净的产品界面"走，电视端在往"手绘绘本"走。升级的第一步不是换皮，是定一个共同的原点。
+    </div>
+  </section>
+
+  <!-- ===== 方向 A ===== -->
+  <section class="dir a">
+    <div class="dir-grid">
+      <div class="dir-copy">
+        <span class="tag">方向 A</span>
+        <h3>手绘纸感</h3>
+        <div class="en">Hand-drawn Paper</div>
+        <p>现有路线的完成版：底色再压一点纸纤维感，卡片用"双描边 + 暖棕投影"立起来，标题换手写圆体，插画统一成一stroke的细棕线稿。不是换风格，是把已有的东西做扎实。</p>
+        <dl>
+          <dt>气质</dt><dd>温暖、可信、像孩子自己的手工本</dd>
+          <dt>最适合</dt><dd>孩子端首页、打卡、成长、作品展厅</dd>
+          <dt>三端</dt><dd>电视端零重画，桌面端换令牌即可接近</dd>
+        </dl>
+        <div class="swatches">
+          <div class="sw" style="background:#33261C"><span>#33261C</span></div>
+          <div class="sw" style="background:#F97316"><span>#F97316</span></div>
+          <div class="sw" style="background:#F5B942"><span>#F5B942</span></div>
+          <div class="sw" style="background:#34A853"><span>#34A853</span></div>
+          <div class="sw" style="background:#FFFAF0"><span>#FFFAF0</span></div>
+        </div>
+        <div class="sw-floor"></div>
+        <p class="pros"><span>优势</span>三端已有六成基础；电视端 3 米外已验收过；孩子认得出</p>
+        <p class="cons"><span>风险</span>容易停在"暖色圆角"的中间态，全靠纹理和插画撑质感，插画必须重画整齐</p>
+      </div>
+      <div class="stage">
+        <div class="mock">
+          <div class="m-head">
+            <div class="m-ava">🦊</div>
+            <div><div class="m-name">东东</div><div class="m-sub">五年级 · 连续 12 天</div></div>
+            <div class="m-pct">28%</div>
+          </div>
+          <div class="m-tasks">
+            <div class="m-task done"><span class="m-dot">✓</span><span>刷牙</span><em>07:20</em></div>
+            <div class="m-task"><span class="m-dot todo">○</span><span>口算 20 题</span><em>数学</em></div>
+            <div class="m-task done"><span class="m-dot">✓</span><span>阅读 20 分钟</span><em>20:36</em></div>
+          </div>
+          <div class="m-foot">
+            <button class="m-btn">打个卡</button>
+            <span class="m-chip">本周 12 次</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 方向 B ===== -->
+  <section class="dir b">
+    <div class="dir-grid">
+      <div class="dir-copy">
+        <span class="tag">方向 B</span>
+        <h3>软糖黏土</h3>
+        <div class="en">Gummy &amp; Clay</div>
+        <p>把界面做成橡皮泥：卡片有厚度，按钮按下去有回弹，颜色像糖。孩子一眼记住，家长一眼知道"这是小孩的东西"。</p>
+        <dl>
+          <dt>气质</dt><dd>活泼、有体积、玩具感强</dd>
+          <dt>最适合</dt><dd>孩子端按钮、兑换、宠物小屋、勋章</dd>
+          <dt>三端</dt><dd>电视端要重做阴影，桌面端要重画组件</dd>
+        </dl>
+        <div class="swatches">
+          <div class="sw" style="background:#3F2A3D"><span>#3F2A3D</span></div>
+          <div class="sw" style="background:#F2652A"><span>#F2652A</span></div>
+          <div class="sw" style="background:#6AD2C4"><span>#6AD2C4</span></div>
+          <div class="sw" style="background:#FFE8B8"><span>#FFE8B8</span></div>
+          <div class="sw" style="background:#FFF1E6"><span>#FFF1E6</span></div>
+        </div>
+        <div class="sw-floor"></div>
+        <p class="pros"><span>优势</span>辨识度最高，孩子喜欢；"按下去"的反馈天然适合打卡动作</p>
+        <p class="cons"><span>风险</span>数据密集页（成绩、账本、家长中心）会显得闹，得单独做一版安静的</p>
+      </div>
+      <div class="stage">
+        <div class="mock">
+          <div class="m-head">
+            <div class="m-ava">🦊</div>
+            <div><div class="m-name">东东</div><div class="m-sub">五年级 · 连续 12 天</div></div>
+            <div class="m-pct">28%</div>
+          </div>
+          <div class="m-tasks">
+            <div class="m-task"><span class="m-dot">✓</span><span>刷牙</span><em>07:20</em></div>
+            <div class="m-task"><span class="m-dot todo">○</span><span>口算 20 题</span><em>数学</em></div>
+            <div class="m-task"><span class="m-dot">✓</span><span>阅读 20 分钟</span><em>20:36</em></div>
+          </div>
+          <div class="m-foot">
+            <button class="m-btn">打个卡</button>
+            <span class="m-chip">本周 12 次</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 方向 C ===== -->
+  <section class="dir c">
+    <div class="dir-grid">
+      <div class="dir-copy">
+        <span class="tag">方向 C</span>
+        <h3>绘本水彩</h3>
+        <div class="en">Picture-book Watercolor</div>
+        <p>低饱和水彩晕染，纸本底，宋体标题，信息用细虚线分栏而不是卡片。安静、耐看，像一本给孩子的书。</p>
+        <dl>
+          <dt>气质</dt><dd>安静、有质感、不像软件</dd>
+          <dt>最适合</dt><dd>作品展厅、成长档案、史诗章节页</dd>
+          <dt>三端</dt><dd>电视端要专门提对比度，否则 3 米外糊</dd>
+        </dl>
+        <div class="swatches">
+          <div class="sw" style="background:#5B4A3F"><span>#5B4A3F</span></div>
+          <div class="sw" style="background:#B06A4A"><span>#B06A4A</span></div>
+          <div class="sw" style="background:#8FAE9B"><span>#8FAE9B</span></div>
+          <div class="sw" style="background:#DDD0BE"><span>#DDD0BE</span></div>
+          <div class="sw" style="background:#FBF6EE"><span>#FBF6EE</span></div>
+        </div>
+        <div class="sw-floor"></div>
+        <p class="pros"><span>优势</span>质感最好，展厅和档案类页面会明显高级</p>
+        <p class="cons"><span>风险</span>对比度天然偏低；卡片体系要改成线栏体系，等于重画布局</p>
+      </div>
+      <div class="stage">
+        <div class="mock">
+          <div class="m-head">
+            <div class="m-ava">🦊</div>
+            <div><div class="m-name">东东</div><div class="m-sub">五年级 · 连续十二天</div></div>
+            <div class="m-pct">28%</div>
+          </div>
+          <div class="m-tasks">
+            <div class="m-task"><span class="m-dot">✓</span><span>刷牙</span><em>07:20</em></div>
+            <div class="m-task"><span class="m-dot todo">○</span><span>口算 20 题</span><em>数学</em></div>
+            <div class="m-task"><span class="m-dot">✓</span><span>阅读 20 分钟</span><em>20:36</em></div>
+          </div>
+          <div class="m-foot">
+            <button class="m-btn">打个卡</button>
+            <span class="m-chip">本周 12 次</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 方向 D ===== -->
+  <section class="dir d">
+    <div class="dir-grid">
+      <div class="dir-copy">
+        <span class="tag">方向 D</span>
+        <h3>教具极简</h3>
+        <div class="en">Montessori Plain</div>
+        <p>几何色块、木色与墨绿、强留白，几乎没有插画。把孩子当"能读懂结构的人"，界面像一套教具。</p>
+        <dl>
+          <dt>气质</dt><dd>克制、清楚、不幼稚</dd>
+          <dt>最适合</dt><dd>家长中心、数据报表、账本、设置</dd>
+          <dt>三端</dt><dd>最容易落地，但要接受"玩具感"消失</dd>
+        </dl>
+        <div class="swatches">
+          <div class="sw" style="background:#26262A"><span>#26262A</span></div>
+          <div class="sw" style="background:#2F5D50"><span>#2F5D50</span></div>
+          <div class="sw" style="background:#D9A05B"><span>#D9A05B</span></div>
+          <div class="sw" style="background:#E4E1D8"><span>#E4E1D8</span></div>
+          <div class="sw" style="background:#FAFAF7"><span>#FAFAF7</span></div>
+        </div>
+        <div class="sw-floor"></div>
+        <p class="pros"><span>优势</span>数据页最清楚，开发成本最低，长期不腻</p>
+        <p class="cons"><span>风险</span>和现有"方块大陆"主题气质冲突；孩子端会显得冷淡</p>
+      </div>
+      <div class="stage">
+        <div class="mock">
+          <div class="m-head">
+            <div class="m-ava">🦊</div>
+            <div><div class="m-name">东东</div><div class="m-sub">五年级 · 连续 12 天</div></div>
+            <div class="m-pct">28%</div>
+          </div>
+          <div class="m-tasks">
+            <div class="m-task"><span class="m-dot">✓</span><span>刷牙</span><em>07:20</em></div>
+            <div class="m-task"><span class="m-dot todo">○</span><span>口算 20 题</span><em>数学</em></div>
+            <div class="m-task"><span class="m-dot">✓</span><span>阅读 20 分钟</span><em>20:36</em></div>
+          </div>
+          <div class="m-foot">
+            <button class="m-btn">打个卡</button>
+            <span class="m-chip">本周 12 次</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 对比 ===== -->
+  <section class="sec">
+    <div class="sec-head"><span class="sec-num">02</span><h2>横向对比</h2></div>
+    <p class="sec-sub">按"落地成本 / 孩子喜爱 / 数据页可读 / 与现有资产复用"四个维度打分，5 分制。</p>
+    <table>
+      <thead>
+        <tr><th style="width:18%">方向</th><th>落地成本</th><th>孩子喜爱</th><th>数据页可读</th><th>资产复用</th><th style="width:26%">一句话取舍</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><b>A 手绘纸感</b></td><td>4（省）</td><td>4</td><td>4</td><td>5</td><td>不用推翻任何已完成的东西</td></tr>
+        <tr><td><b>B 软糖黏土</b></td><td>2</td><td>5</td><td>3</td><td>2</td><td>最讨孩子喜欢，也最费工</td></tr>
+        <tr><td><b>C 绘本水彩</b></td><td>3</td><td>3</td><td>2</td><td>2</td><td>只适合内容页，不适合全站</td></tr>
+        <tr><td><b>D 教具极简</b></td><td>5（最省）</td><td>2</td><td>5</td><td>3</td><td>家长端的最优解，孩子端的冷板凳</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ===== 建议 ===== -->
+  <section class="sec">
+    <div class="sec-head"><span class="sec-num">03</span><h2>我的建议：A 做底，局部借 B 和 D</h2></div>
+    <div class="rec">
+      <div>
+        <h4>主基调选 A，不选 B</h4>
+        <p>理由是资产与一致性：电视端 1.16.11 到 1.16.23 十三个版本都在这条路上，桌面端令牌的骨架（奶油底、圆角卡、圆体标题）也和 A 同向。选 B 等于把电视端重画一遍，还得给数据页再设计一套"安静版"，成本翻倍。</p>
+        <h4 style="margin-top:22px;">分三期走，每期都能单独验收</h4>
+        <ol class="steps">
+          <li><b>统一令牌（1 轮）</b>：三端共享一份 tokens（色板、字号阶梯、圆角、阴影、间距），桌面端 <code>00-foundation.css</code> 与电视端 <code>Ui.java</code> 同步改，并补一条对比度校验。</li>
+          <li><b>组件级重做（2 轮）</b>：卡片、按钮、任务行、图表、空态五类组件，桌面端与电视端各出一版，逐屏截图验收。</li>
+          <li><b>插图统一（1 轮）</b>：24 张贴纸按同一笔触重画，补齐桌面端缺失的尺寸档。</li>
+        </ol>
+      </div>
+      <div class="aside">
+        <dl>
+          <dt>孩子端按钮</dt><dd>借 B 的"按下去"反馈（只做按压位移与回弹，不套糖色）</dd>
+          <dt>家长端数据页</dt><dd>借 D 的克制：去掉装饰描边，数字加粗、行距收紧</dd>
+          <dt>展厅与档案</dt><dd>借 C 的一点晕染，只用在页头背景，不进城组件</dd>
+          <dt>不要做的</dt><dd>全站换色板、全站换字体、大面积 3D 质感</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

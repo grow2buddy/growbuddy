@@ -79,3 +79,12 @@ videos/
 hardware/
 docs/ideas/
 release-1.16.27/
+
+# 一次性字体子集化工作区（原始字体包、子集产物、切字脚本）
+/.font-tmp/
+
+# CMake 环境冒烟测试
+/cmtest/
+
+# 设计走查截图（只留本地，入库存文档即可）
+/docs/design/*-shots-*/
