@@ -1801,13 +1801,110 @@
 
 .skin-ink .poem-recite-misses {
   margin: 0;
-  padding: 6px 12px;
+  padding: 8px 12px;
   border-radius: 12px;
-  background: rgba(166, 58, 43, 0.08);
+  background: rgba(166, 58, 43, 0.07);
   color: #8a3a2c;
   font-size: 13px;
   max-width: 100%;
-  word-break: break-all;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.skin-ink .poem-recite-misses-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #8a3a2c;
+}
+
+.skin-ink .poem-recite-miss-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skin-ink .poem-recite-miss {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.62);
+  border-left: 3px solid #c98a4b;
+}
+
+.skin-ink .poem-recite-miss.is-missing {
+  border-left-color: #a12622;
+}
+
+.skin-ink .poem-recite-miss.is-wrong {
+  border-left-color: #d1811f;
+}
+
+.skin-ink .poem-recite-miss.is-weak {
+  border-left-color: #b8a06a;
+}
+
+.skin-ink .poem-recite-miss b {
+  font-size: 16px;
+  line-height: 1.1;
+  color: #8a3a2c;
+}
+
+.skin-ink .poem-recite-miss-kind {
+  font-size: 12px;
+  color: #8a3a2c;
+  background: rgba(166, 58, 43, 0.12);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.skin-ink .poem-recite-miss-score {
+  font-size: 12px;
+  color: #6b5c48;
+  font-variant-numeric: tabular-nums;
+}
+
+.skin-ink .poem-recite-miss-context {
+  font-size: 12px;
+  color: #9b8a72;
+  font-style: normal;
+  letter-spacing: 1px;
+}
+
+.skin-ink .epic-done-misses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  justify-content: center;
+  max-width: 420px;
+}
+
+.skin-ink .epic-done-misses li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(166, 58, 43, 0.1);
+  font-size: 12px;
+  color: #8a3a2c;
+}
+
+.skin-ink .epic-done-misses li b {
+  font-size: 14px;
+}
+
+.skin-ink .epic-done-misses li em {
+  font-style: normal;
+  color: #6b5c48;
+  font-variant-numeric: tabular-nums;
 }
 
 .skin-ink .poem-recite-error {

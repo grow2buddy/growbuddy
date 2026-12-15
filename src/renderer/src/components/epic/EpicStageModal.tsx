@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChildStage, EpicPack, EpicStage, EpicStageRecord, EpicWork } from '@shared/epic'
+import { reciteMissLabel } from '@shared/speech'
 import type { WorkImage } from '@shared/types'
 import { useApp } from '../../store'
 import { prepareImage, persistWorkImage, workImageSrc, type PreparedImage } from '../../lib/image'
@@ -527,7 +528,17 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
                   {Math.round(recite.fluency * 100)}%
                   {recite.attempts > 1 ? ` · 第 ${recite.attempts} 次` : ''}
                 </span>
-                {recite.misses?.length ? (
+                {recite.missDetails?.length ? (
+                  <ul className="epic-done-misses" data-testid="epic-done-misses">
+                    {recite.missDetails.slice(0, 8).map((miss) => (
+                      <li key={`${miss.index}-${miss.word}`} className={`is-${miss.kind}`}>
+                        <b>{miss.word}</b>
+                        <span>{reciteMissLabel(miss.kind)}</span>
+                        {miss.kind === 'missing' ? null : <em>{miss.accuracy} 分</em>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : recite.misses?.length ? (
                   <em>再练练这几个字：{recite.misses.slice(0, 8).join('、')}</em>
                 ) : null}
               </div>

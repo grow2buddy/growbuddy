@@ -613,7 +613,7 @@ function renderSpeech() {
             </div>
             <div>
               <label>过关分数</label>
-              <input name="passScore" type="number" min="0" max="100" value="${cfg.passScore ?? 60}" />
+              <input name="passScore" type="number" min="0" max="100" value="${cfg.passScore ?? 90}" />
             </div>
             <div>
               <label>单次录音上限（秒）</label>

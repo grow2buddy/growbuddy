@@ -54,7 +54,7 @@ function loadSpeechConfig(): SpeechConfig {
     secretKey,
     appId,
     scoreCoeff,
-    passScore: parseNumber(process.env.SOE_PASS_SCORE, 60, 0, 100),
+    passScore: parseNumber(process.env.SOE_PASS_SCORE, 90, 0, 100),
     // 录音模式一次最多 60 秒，留点余量
     maxSeconds: parseNumber(process.env.SOE_MAX_SECONDS, 55, 5, 60)
   }

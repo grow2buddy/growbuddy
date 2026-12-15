@@ -62,6 +62,27 @@ export interface SpeechEvaluateResult {
   retryable?: boolean
 }
 
+/** 脱稿背诵的及格线：90 分（含）以上才算过 */
+export const RECITE_PASS_SCORE = 90
+/** 单字低于这个分就算「没背准」，要列出来单独练 */
+export const RECITE_WEAK_ACCURACY = 90
+/** 单次最多列多少个错字，防止长诗把界面撑爆 */
+export const RECITE_MAX_MISSES = 20
+
+export type ReciteMissKind = 'missing' | 'wrong' | 'weak'
+
+/** 一个字具体错在哪：漏了、读错了，还是读得不够准 */
+export interface ReciteMiss {
+  word: string
+  /** 这个字在原文里的序号（0 起；定位不到时为 -1） */
+  index: number
+  kind: ReciteMissKind
+  /** 该字得分 0–100 */
+  accuracy: number
+  /** 原文里前后各两个字，方便孩子找到位置 */
+  context: string
+}
+
 /** 一次背诵测评在关卡记录里的留痕，供收星页与家长端回看 */
 export interface EpicReciteRecord {
   at: string
@@ -76,23 +97,81 @@ export interface EpicReciteRecord {
   attempts: number
   /** 没背出来 / 背错的字，最多 20 个 */
   misses?: string[]
+  /** 错字明细：哪句里的哪个字、错在哪、多少分 */
+  missDetails?: ReciteMiss[]
+}
+
+const HAN_CHAR = /[\u3400-\u4dbf\u4e00-\u9fff]/
+
+/**
+ * 逐字挑出没背准的地方，带原文位置和上下文。
+ * matchTag：2 漏读、3 错读；其余标记按错读处理；标 0 但准确度不够的算「不够准」。
+ */
+export function reciteMissDetails(
+  result: SpeechEvaluateResult,
+  refText = '',
+  minAccuracy = RECITE_WEAK_ACCURACY
+): ReciteMiss[] {
+  const words = result.words ?? []
+  const chars = refText ? Array.from(refText).filter((char) => HAN_CHAR.test(char)) : []
+  // 错误词可能一次包含多个字，拼成整串再按字符串位置查找才能命中
+  const plainRef = chars.join('')
+  const misses: ReciteMiss[] = []
+  const seen = new Set<string>()
+  let cursor = 0
+
+  for (const item of words) {
+    const word = (item.word ?? '').trim()
+    if (!word) continue
+
+    // words 与原文顺序一致，用游标往后找，避免「明月」重复出现时都定位到第一个
+    let index = -1
+    if (plainRef) {
+      const found = plainRef.indexOf(word, cursor)
+      if (found >= 0) {
+        index = found
+        cursor = found + 1
+      }
+    }
+
+    const accuracy = Number.isFinite(item.accuracy) ? item.accuracy : 0
+    const tag = item.matchTag ?? 0
+    let kind: ReciteMissKind | null = null
+    if (tag === 2) kind = 'missing'
+    else if (tag !== 0) kind = 'wrong'
+    else if (accuracy < minAccuracy) kind = 'weak'
+    if (!kind) continue
+
+    const key = `${word}@${index}`
+    if (seen.has(key)) continue
+    seen.add(key)
+
+    const context =
+      index >= 0
+        ? chars.slice(Math.max(0, index - 2), Math.min(chars.length, index + 3)).join('')
+        : ''
+    misses.push({ word, index, kind, accuracy: Math.round(accuracy), context })
+    if (misses.length >= RECITE_MAX_MISSES) break
+  }
+  return misses
 }
 
 /** 从测评结果里挑出漏读 / 错读的字，给「再背一次」的针对性提示 */
-export function reciteMisses(result: SpeechEvaluateResult): string[] {
-  const words = result.words ?? []
-  const misses: string[] = []
-  for (const item of words) {
-    if (!item.word) continue
-    // 2 缺少（漏读）、3 错读；准确度为负表示完全不匹配，也一并提示
-    const tag = item.matchTag
-    const missing = tag === 2 || tag === 3
-    const weak = item.accuracy >= 0 && item.accuracy < 60
-    if (!missing && !weak) continue
-    misses.push(item.word)
-    if (misses.length >= 20) break
-  }
-  return misses
+export function reciteMisses(
+  result: SpeechEvaluateResult,
+  refText = '',
+  minAccuracy = RECITE_WEAK_ACCURACY
+): string[] {
+  return reciteMissDetails(result, refText, minAccuracy)
+    .map((item) => item.word)
+    .slice(0, RECITE_MAX_MISSES)
+}
+
+/** 错字类型的中文说法 */
+export function reciteMissLabel(kind: ReciteMissKind): string {
+  if (kind === 'missing') return '漏了'
+  if (kind === 'wrong') return '读错'
+  return '没读准'
 }
 
 /** 单次评测最多 120 字（SOE 段落模式），留一点余量给标点 */
@@ -127,28 +206,54 @@ export function splitPoemSegments(lines: string[], maxChars = RECITE_SEGMENT_CHA
 }
 
 /** 把多段评测结果合成一条背诵记录（分数取平均，任一段不过则整首不过） */
-export function mergeSegmentResults(results: SpeechEvaluateResult[]): {
+export function mergeSegmentResults(
+  results: SpeechEvaluateResult[],
+  refTexts: string[] = []
+): {
   score: number
   accuracy: number
   fluency: number
   completion: number
   pass: boolean
   misses: string[]
+  missDetails: ReciteMiss[]
 } {
   const valid = results.filter((item) => item.ok)
   if (!valid.length) {
-    return { score: 0, accuracy: 0, fluency: 0, completion: 0, pass: false, misses: [] }
+    return {
+      score: 0,
+      accuracy: 0,
+      fluency: 0,
+      completion: 0,
+      pass: false,
+      misses: [],
+      missDetails: []
+    }
   }
   const average = (pick: (item: SpeechEvaluateResult) => number | undefined): number => {
     const sum = valid.reduce((total, item) => total + (pick(item) ?? 0), 0)
     return sum / valid.length
   }
+  const details: ReciteMiss[] = []
+  const seen = new Set<string>()
+  results.forEach((item, index) => {
+    if (!item.ok) return
+    const segmentRef = refTexts[index] ?? ''
+    for (const miss of reciteMissDetails(item, segmentRef)) {
+      const key = `${miss.word}@${miss.index}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      details.push(miss)
+      if (details.length >= RECITE_MAX_MISSES) break
+    }
+  })
   return {
     score: average((item) => item.score),
     accuracy: average((item) => item.accuracy),
     fluency: average((item) => item.fluency),
     completion: average((item) => item.completion),
     pass: valid.length === results.length && valid.every((item) => item.pass),
-    misses: [...new Set(valid.flatMap((item) => reciteMisses(item)))].slice(0, 20)
+    misses: details.map((item) => item.word),
+    missDetails: details
   }
 }

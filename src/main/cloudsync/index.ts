@@ -166,7 +166,12 @@ export class CloudSync {
    * 渲染层据此决定「自动测评」还是退回「家人陪着确认」。
    */
   async speechStatus(): Promise<SpeechStatus> {
-    const fallback: SpeechStatus = { ok: false, enabled: false, passScore: 60, maxSeconds: 55 }
+    const fallback: SpeechStatus = {
+      ok: false,
+      enabled: false,
+      passScore: 90,
+      maxSeconds: 55
+    }
     if (!this.config.deviceToken || !normalizeServerUrl(this.config.serverUrl)) {
       return { ...fallback, error: '还没有开启云端同步，古诗自动测评需要连上服务器' }
     }

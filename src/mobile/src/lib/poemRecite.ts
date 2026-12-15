@@ -1,4 +1,5 @@
-import type { SpeechEvaluateResult, SpeechStatus } from '@shared/speech'
+import type { ReciteMiss, SpeechEvaluateResult, SpeechStatus } from '@shared/speech'
+import { RECITE_PASS_SCORE } from '@shared/speech'
 
 /**
  * 手机 / 平板调用服务端的古诗评测。
@@ -39,7 +40,12 @@ async function withTimeout<T>(
 }
 
 export async function fetchPoemSpeechStatus(config: PoemSpeechConfig | null): Promise<SpeechStatus> {
-  const fallback: SpeechStatus = { ok: false, enabled: false, passScore: 60, maxSeconds: 55 }
+  const fallback: SpeechStatus = {
+    ok: false,
+    enabled: false,
+    passScore: RECITE_PASS_SCORE,
+    maxSeconds: 55
+  }
   const url = config ? baseUrl(config.serverUrl) : ''
   if (!config?.deviceToken || !url) {
     return { ...fallback, error: '还没有和电脑配对，古诗自动测评需要连上服务器' }
@@ -121,6 +127,8 @@ export interface PoemReciteLog {
   pass: boolean
   attempts: number
   misses: string[]
+  /** 错字明细：哪句里的哪个字、错在哪、多少分 */
+  missDetails?: ReciteMiss[]
 }
 
 type LogBook = Record<string, PoemReciteLog>

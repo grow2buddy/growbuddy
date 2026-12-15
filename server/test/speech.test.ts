@@ -37,7 +37,7 @@ function makeConfig(enabled = false): ServerConfig {
       secretKey: enabled ? 'testSecretKey' : '',
       appId: enabled ? '1300000001' : '',
       scoreCoeff: 1.4,
-      passScore: 60,
+      passScore: 90,
       maxSeconds: 55
     }
   }
@@ -385,7 +385,7 @@ describe('语音评测接口', () => {
     const body = response.json() as { enabled: boolean; configured: boolean; passScore: number }
     expect(body.enabled).toBe(false)
     expect(body.configured).toBe(false)
-    expect(body.passScore).toBe(60)
+    expect(body.passScore).toBe(90)
   })
 
   it('没配密钥时评测返回 503 并说明原因', async () => {
