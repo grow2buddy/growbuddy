@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { ChildStage, EpicPack, EpicStage, EpicWork } from '@shared/epic'
+import type { ChildStage, EpicPack, EpicStage, EpicStageRecord, EpicWork } from '@shared/epic'
 import type { WorkImage } from '@shared/types'
 import { useApp } from '../../store'
 import { prepareImage, persistWorkImage, workImageSrc, type PreparedImage } from '../../lib/image'
@@ -62,6 +62,8 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
   const [stats, setStats] = useState<Record<string, number>>({})
   const [work, setWork] = useState<EpicWork>({})
   const [note, setNote] = useState('')
+  /** 脱稿背诵的自动测评结果，收星时一起写进关卡记录 */
+  const [recite, setRecite] = useState<EpicStageRecord['recite']>()
   const [code, setCode] = useState('')
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
@@ -87,19 +89,15 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
   const hasScenes = scenes.some(Boolean)
   const lessonSteps: { key: Phase; label: string }[] = useMemo(() => {
     if (!isInk || !poem) return []
-    return hasScenes
-      ? [
-          { key: 'intro', label: '跟我读' },
-          { key: 'story', label: '诗句故事' },
-          { key: 'play', label: '趣味闯关' },
-          { key: 'recall', label: '脱稿背诵' },
-          { key: 'done', label: '收星' }
-        ]
-      : [
-          { key: 'intro', label: '跟我读' },
-          { key: 'play', label: '趣味闯关' },
-          { key: 'done', label: '收星' }
-        ]
+    // 古诗关默认都走「脱稿背诵 + 自动测评」，没有场景图时用诗意占位卡
+    const steps: { key: Phase; label: string }[] = [{ key: 'intro', label: '跟我读' }]
+    if (hasScenes) steps.push({ key: 'story', label: '诗句故事' })
+    steps.push(
+      { key: 'play', label: '趣味闯关' },
+      { key: 'recall', label: '脱稿背诵' },
+      { key: 'done', label: '收星' }
+    )
+    return steps
   }, [isInk, poem, hasScenes])
   const activeStepIndex = lessonSteps.findIndex((step) => step.key === phase)
   const requiredWorkImages =
@@ -130,7 +128,7 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
     if (finished.current) return
     finished.current = true
     setStats(nextStats)
-    if (isInk && poem && hasScenes) {
+    if (isInk && poem) {
       setPhase('recall')
       return
     }
@@ -196,7 +194,7 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
             code: stage.work?.allowCode ? code || undefined : undefined
           }
         : undefined
-    const result = completeEpicStage({ pack, stage, play, work: mergedWork })
+    const result = completeEpicStage({ pack, stage, play, work: mergedWork, recite })
     if (result.blocked) return
     setTitleNames(result.newTitles.map((title) => title.name))
     onClose()
@@ -409,6 +407,7 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
               scenes={scenes}
               lineAudio={asset.lineAudio}
               rate={rate}
+              onScored={setRecite}
               onDone={finishRecall}
             />
           </div>
@@ -518,6 +517,19 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
                     data-testid="work-note"
                   />
                 </label>
+              </div>
+            ) : null}
+            {recite ? (
+              <div className="epic-done-recite" data-testid="epic-done-recite">
+                <strong>{Math.round(recite.score)} 分</strong>
+                <span>
+                  脱稿背诵 · 完整度 {Math.round(recite.completion * 100)}% · 流利度{' '}
+                  {Math.round(recite.fluency * 100)}%
+                  {recite.attempts > 1 ? ` · 第 ${recite.attempts} 次` : ''}
+                </span>
+                {recite.misses?.length ? (
+                  <em>再练练这几个字：{recite.misses.slice(0, 8).join('、')}</em>
+                ) : null}
               </div>
             ) : null}
             {titleNames.length > 0 ? <p className="epic-new-title">新称号：{titleNames.join('、')}</p> : null}

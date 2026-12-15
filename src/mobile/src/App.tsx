@@ -10,6 +10,7 @@ import BadgesScreen from './screens/BadgesScreen'
 import FeedScreen from './screens/FeedScreen'
 import SettingsScreen from './screens/SettingsScreen'
 import PairScreen from './screens/PairScreen'
+import PoemScreen from './screens/PoemScreen'
 import ScreenTimeWatcher from './components/ScreenTimeWatcher'
 import ErrorBoundary from './components/ErrorBoundary'
 import { syncEngine, useMobileStore } from './lib/store'
@@ -35,6 +36,7 @@ function Splash({ text }: { text: string }) {
 export default function App() {
   const state = useMobileStore()
   const [tab, setTab] = useState<TabKey>('home')
+  const [poemOpen, setPoemOpen] = useState(false)
   const [workPrefill, setWorkPrefill] = useState<string | null>(null)
   const [theme, setTheme] = useState<MobileThemeId>(() => loadMobileTheme())
 
@@ -58,13 +60,17 @@ export default function App() {
   useEffect(
     () =>
       onSystemBack(() => {
+        if (poemOpen) {
+          setPoemOpen(false)
+          return true
+        }
         if (tab !== 'home') {
           setTab('home')
           return true
         }
         return false
       }),
-    [tab]
+    [tab, poemOpen]
   )
 
   if (!state.ready) return <Splash text="正在打开小花园…" />
@@ -109,6 +115,7 @@ export default function App() {
                 setTab('works')
               }}
               onOpenFeed={() => setTab('feed')}
+              onOpenPoem={() => setPoemOpen(true)}
             />
           )}
           {tab === 'habits' && <HabitsScreen />}
@@ -126,6 +133,7 @@ export default function App() {
         </ErrorBoundary>
       </main>
       <TabBar tab={tab} onChange={setTab} />
+      {poemOpen ? <PoemScreen onClose={() => setPoemOpen(false)} /> : null}
     </div>
   )
 }

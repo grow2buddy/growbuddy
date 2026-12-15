@@ -1,0 +1,488 @@
+/* 手机 / 平板「古诗背诵」：入口卡片、诗单、脱稿录音与评分 */
+
+.poem-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 12px 0 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(circle at 12% 20%, rgba(244, 162, 89, 0.18), transparent 55%),
+    var(--card);
+  box-shadow: var(--shadow-sm);
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.poem-entry:active {
+  transform: scale(0.99);
+}
+
+.poem-entry-emoji {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--peach);
+  font-size: 22px;
+  flex: none;
+}
+
+.poem-entry-text {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.poem-entry-text strong {
+  font-size: 16px;
+}
+
+.poem-entry-text small {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.poem-entry-go {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--orange-deep);
+}
+
+/* ---------- 全屏古诗页 ---------- */
+
+.poem-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--bg);
+  padding: 0 16px calc(20px + env(safe-area-inset-bottom, 0px));
+}
+
+.poem-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 -16px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+
+.poem-head h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.poem-head p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.poem-back,
+.poem-close {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.poem-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.poem-status {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.poem-status.is-ready {
+  background: var(--mint);
+  color: var(--green-deep);
+}
+
+.poem-bands {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+  overflow-x: auto;
+}
+
+.poem-band {
+  flex: none;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.poem-band.is-active {
+  background: var(--orange);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 700;
+  box-shadow: var(--shadow-orange);
+}
+
+.poem-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.poem-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.poem-card-emoji {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--card-warm);
+  font-size: 20px;
+}
+
+.poem-card-text {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.poem-card-text strong {
+  font-size: 16px;
+  letter-spacing: 1px;
+}
+
+.poem-card-text small {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.poem-card-score {
+  flex: none;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--orange-deep);
+}
+
+.poem-card-score small {
+  font-size: 11px;
+  margin-left: 1px;
+}
+
+.poem-card-score.is-pass {
+  color: var(--green-deep);
+}
+
+.poem-card-go {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--orange-deep);
+}
+
+.poem-tip {
+  margin: 14px 2px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+/* ---------- 背诵 ---------- */
+
+.poem-recite-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.poem-recite-title {
+  text-align: center;
+}
+
+.poem-recite-title h2 {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: 3px;
+}
+
+.poem-recite-title p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.poem-hint-btn {
+  align-self: center;
+  padding: 8px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.poem-hint-text {
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--card-warm);
+  color: var(--ink);
+  font-size: 18px;
+  letter-spacing: 3px;
+  text-align: center;
+}
+
+.poem-recite-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+}
+
+.poem-mic {
+  display: grid;
+  place-items: center;
+  gap: 4px;
+  width: 132px;
+  height: 132px;
+  border: none;
+  border-radius: 50%;
+  background: linear-gradient(160deg, var(--orange), var(--coral));
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  box-shadow: var(--shadow-orange);
+  cursor: pointer;
+}
+
+.poem-mic span {
+  font-size: 32px;
+  line-height: 1;
+}
+
+.poem-mic:active {
+  transform: scale(0.97);
+}
+
+.poem-mic.is-stop {
+  background: linear-gradient(160deg, #e4574c, #c0392b);
+  animation: poem-breath 1.8s infinite;
+}
+
+@keyframes poem-breath {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(192, 57, 43, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 18px rgba(192, 57, 43, 0);
+  }
+}
+
+.poem-recording {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #c0392b;
+}
+
+.poem-rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e4574c;
+  animation: poem-breath 1.4s infinite;
+}
+
+.poem-recite-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.poem-ghost {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.poem-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.poem-result-score {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--orange-deep);
+}
+
+.poem-result-score strong {
+  font-size: 56px;
+  line-height: 1;
+  font-weight: 900;
+}
+
+.poem-result-score span {
+  font-size: 16px;
+}
+
+.poem-result.is-pass .poem-result-score {
+  color: var(--green-deep);
+}
+
+.poem-result-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.poem-result-verdict {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--orange-deep);
+  text-align: center;
+}
+
+.poem-result.is-pass .poem-result-verdict {
+  color: var(--green-deep);
+}
+
+.poem-result-misses {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--bg-soft);
+  color: #8a3a2c;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+  word-break: break-all;
+}
+
+.poem-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.poem-primary {
+  padding: 10px 24px;
+  border: none;
+  border-radius: 999px;
+  background: var(--orange);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: var(--shadow-orange);
+  cursor: pointer;
+}
+
+.poem-result-error {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fdecea;
+  color: #a12622;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+@media (min-width: 720px) {
+  .poem-screen {
+    padding-left: max(16px, calc(50vw - 340px));
+    padding-right: max(16px, calc(50vw - 340px));
+  }
+
+  .poem-head {
+    margin-left: max(-16px, calc(340px - 50vw));
+    margin-right: max(-16px, calc(340px - 50vw));
+    padding-left: max(16px, calc(50vw - 340px));
+    padding-right: max(16px, calc(50vw - 340px));
+  }
+
+  .poem-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

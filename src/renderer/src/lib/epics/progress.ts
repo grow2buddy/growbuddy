@@ -344,6 +344,8 @@ export interface CompleteStageInput {
   work?: EpicWork
   assist?: EpicStageRecord['assist']
   hw?: EpicStageRecord['hw']
+  /** 脱稿背诵的语音评测结果（默认自动测评） */
+  recite?: EpicStageRecord['recite']
   by?: 'child' | 'parent'
   pack: EpicPack
 }
@@ -471,6 +473,7 @@ export function completeStageInData(
     work,
     assist: input.assist ?? previous?.assist,
     hw: input.hw ?? previous?.hw,
+    recite: input.recite ?? previous?.recite,
     // 重玩已确认的关卡时保留原确认状态，不把已点亮的关卡重新变成待确认
     tell: previous ? previous.tell : input.by === 'parent' ? undefined : { requestedAt: at }
   }
