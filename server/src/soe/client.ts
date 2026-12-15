@@ -1,5 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
+import { isHanWord } from './score.js'
 
 /**
  * 腾讯云智聆口语评测（新版）服务端客户端。
@@ -176,7 +177,8 @@ export function parseSoeResult(raw: unknown, sessionId: string): SoeEvaluateResu
         accuracy: num(item.PronAccuracy, 0),
         matchTag: typeof item.MatchTag === 'number' ? item.MatchTag : item.Tag
       }))
-      .filter((item) => item.word)
+      // 增读会在 Words 里塞一个「*」这类占位项，没有对应原文，留下来只会显示成「* 读错」
+      .filter((item) => isHanWord(item.word))
       .slice(0, 200)
     return {
       sessionId,
@@ -205,7 +207,7 @@ export function parseSoeResult(raw: unknown, sessionId: string): SoeEvaluateResu
     const wordMatch = chunk.match(/Word:\s*"?([^",}\]]*?)"?(?=\s+[A-Za-z]+:|,|}|\])/)
     if (!wordMatch) continue
     const word = wordMatch[1].trim()
-    if (!word) continue
+    if (!word || !isHanWord(word)) continue
     const tag = chunk.match(/(?:^|[\s,{])Tag:\s*(\d+)/)?.[1]
     const acc = chunk.match(/PronAccuracy:\s*(-?[\d.]+)/)?.[1]
     words.push({

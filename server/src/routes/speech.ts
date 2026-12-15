@@ -10,6 +10,7 @@ import {
   wavDurationSeconds
 } from '../soe/client.js'
 import { openSecret } from '../soe/secret.js'
+import { finalizeRecite, summarizeRecite } from '../soe/score.js'
 
 /** 单次请求体上限：90 秒 16k WAV ≈ 2.9MB，base64 后约 3.9MB */
 const EVAL_BODY_LIMIT = 6 * 1024 * 1024
@@ -177,16 +178,29 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
           { timeoutMs: 25_000 }
         )
 
-        // 完整度过低时即使分数够，也说明有大段漏背，不能算过
-        const pass = result.score >= passScore && result.completion >= 0.7
+        // 打分收口：展示分不高于字级均分，有错字就压在过关线以下，
+        // 这样「屏幕上的分数过线」和「每个字都背对了」永远是一致的。
+        const summary = summarizeRecite(result.words, passScore)
+        const verdict = finalizeRecite({
+          suggestedScore: result.score,
+          accuracy: result.accuracy,
+          completion: result.completion,
+          summary,
+          passScore
+        })
         app.log.info(
           {
             deviceId: auth.device.id,
             familyId: auth.familyId,
-            score: result.score,
+            score: verdict.score,
+            suggestedScore: Math.round(result.score * 10) / 10,
+            charAverage: Math.round((summary?.average ?? 0) * 10) / 10,
+            blocking: verdict.blocking,
+            weak: verdict.weak,
+            chars: summary?.count ?? 0,
             completion: result.completion,
             fluency: result.fluency,
-            pass,
+            pass: verdict.pass,
             sessionId: result.sessionId
           },
           'speech.poem-eval'
@@ -194,12 +208,15 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
         return {
           ok: true,
           provider: 'tencent-soe',
-          score: Math.round(result.score * 10) / 10,
-          accuracy: Math.round(result.accuracy * 10) / 10,
+          score: verdict.score,
+          suggestedScore: Math.round(result.score * 10) / 10,
+          accuracy: verdict.accuracy,
           fluency: Math.round(result.fluency * 1000) / 1000,
           completion: Math.round(result.completion * 1000) / 1000,
-          pass,
+          pass: verdict.pass,
           passScore,
+          missCount: verdict.blocking,
+          weakCount: verdict.weak,
           sessionId: result.sessionId,
           requestId: result.requestId,
           words: result.words

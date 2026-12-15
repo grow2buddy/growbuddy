@@ -255,6 +255,27 @@ describe('评测结果解析', () => {
     expect(parseSoeResult('{}', 's').score).toBe(0)
     expect(parseSoeResult(null, 's').score).toBe(0)
   })
+
+  it('增读的「*」占位项不进 words，不会显示成读错 0 分', () => {
+    const result = parseSoeResult(
+      {
+        SuggestedScore: 95,
+        PronAccuracy: 96,
+        PronFluency: 0.97,
+        PronCompletion: 0.95,
+        Words: [
+          { Word: '径', PronAccuracy: 89, MatchTag: 0 },
+          { Word: '*', PronAccuracy: 0, MatchTag: 1 },
+          { Word: '寒', PronAccuracy: -1, MatchTag: 3 }
+        ]
+      },
+      's'
+    )
+    expect(result.words).toEqual([
+      { word: '径', accuracy: 89, matchTag: 0 },
+      { word: '寒', accuracy: -1, matchTag: 3 }
+    ])
+  })
 })
 
 describe('录音模式评测流程', () => {

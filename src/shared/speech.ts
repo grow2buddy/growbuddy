@@ -43,17 +43,27 @@ export interface SpeechEvaluateInput {
 export interface SpeechEvaluateResult {
   ok: boolean
   provider?: string
-  /** 建议分 0–100 */
+  /**
+   * 最终得分 0–100。
+   * 取「腾讯云建议分」和「字级平均分」里更低的那个，漏读 / 错读的字按 0 分算，
+   * 保证总分不会高于明细，孩子看到 90 分以上就一定是真背对了。
+   */
   score?: number
+  /** 腾讯云原始建议分，仅用于排查，界面不展示 */
+  suggestedScore?: number
   /** 准确度 0–100 */
   accuracy?: number
   /** 流利度 0–1 */
   fluency?: number
   /** 完整度 0–1（大段漏背会明显下降） */
   completion?: number
-  /** 是否达到过关线且完整度 ≥ 0.7 */
+  /** 分数达到过关线、完整度 ≥ 0.7，且没有任何漏读 / 错读的字才算过关 */
   pass?: boolean
   passScore?: number
+  /** 漏读 + 错读的字数，大于 0 一定不过关 */
+  missCount?: number
+  /** 读出来了但不够准的字数，不阻断过关 */
+  weakCount?: number
   sessionId?: string
   requestId?: string | null
   words?: SpeechWordScore[]
@@ -122,7 +132,8 @@ export function reciteMissDetails(
 
   for (const item of words) {
     const word = (item.word ?? '').trim()
-    if (!word) continue
+    // 「*」这类增读占位项在原文里没有对应字，留着只会显示成「* 读错 0 分」
+    if (!word || !HAN_CHAR.test(word)) continue
 
     // words 与原文顺序一致，用游标往后找，避免「明月」重复出现时都定位到第一个
     let index = -1

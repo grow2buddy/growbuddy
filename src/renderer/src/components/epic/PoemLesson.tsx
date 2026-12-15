@@ -495,7 +495,7 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
                   🎤 {segments.length > 1 ? `开始背第 ${segmentIndex + 1} 段` : '开始背（自动评分）'}
                 </button>
                 <p className="poem-recite-note">
-                  点一下开始，背完再点一下停止；{status.passScore} 分以上才算过关。
+                  点一下开始，背完再点一下停止；{status.passScore} 分以上、没有背错的字才算过关。
                 </p>
               </>
             ) : null}
@@ -546,7 +546,9 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
                       ? isLastSegment
                         ? '🎉 背得真好，过关！'
                         : `✅ 第 ${segmentIndex + 1} 段背对了，接着背下一段`
-                      : `再顺一遍就能过（${status.passScore} 分以上才过，这次 ${Math.round(result.score ?? 0)} 分）`}
+                      : (result.missCount ?? 0) > 0
+                        ? `${segments.length > 1 ? '这一段' : '这遍'}没过：${result.missCount} 个字没背对`
+                        : `再顺一遍就能过（${status.passScore} 分以上才过，这次 ${Math.round(result.score ?? 0)} 分）`}
                   </p>
                   {segments.length > 1 ? (
                     <p className="poem-recite-note">
@@ -556,7 +558,7 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
                   {missDetails.length > 0 ? (
                     <div className="poem-recite-misses" data-testid="recite-misses">
                       <p className="poem-recite-misses-title">
-                        这 {missDetails.length} 处没背准，照着改一改：
+                        下面这 {missDetails.length} 处照着改一改：
                       </p>
                       <ul className="poem-recite-miss-list">
                         {missDetails.map((miss) => (
