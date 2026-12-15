@@ -139,6 +139,8 @@ export function reciteMissDetails(
     let kind: ReciteMissKind | null = null
     if (tag === 2) kind = 'missing'
     else if (tag !== 0) kind = 'wrong'
+    // 腾讯云对没发出来的音给 -1，这种归到「漏了」，不要显示成 -1 分
+    else if (accuracy < 0) kind = 'missing'
     else if (accuracy < minAccuracy) kind = 'weak'
     if (!kind) continue
 
@@ -150,7 +152,7 @@ export function reciteMissDetails(
       index >= 0
         ? chars.slice(Math.max(0, index - 2), Math.min(chars.length, index + 3)).join('')
         : ''
-    misses.push({ word, index, kind, accuracy: Math.round(accuracy), context })
+    misses.push({ word, index, kind, accuracy: Math.max(0, Math.round(accuracy)), context })
     if (misses.length >= RECITE_MAX_MISSES) break
   }
   return misses
