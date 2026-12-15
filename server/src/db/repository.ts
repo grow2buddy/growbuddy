@@ -464,6 +464,8 @@ export class Repository {
     refText: string
     title?: string | null
     poemId?: string | null
+    childId?: string | null
+    childName?: string | null
     score?: number | null
     pass?: boolean
     durationMs?: number | null
@@ -472,8 +474,8 @@ export class Repository {
     this.db
       .prepare(
         `INSERT INTO speech_recordings
-           (id, family_id, device_id, device_name, ref_text, title, poem_id, score, pass, duration_ms, size, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, family_id, device_id, device_name, ref_text, title, poem_id, child_id, child_name, score, pass, duration_ms, size, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         input.id,
@@ -483,6 +485,8 @@ export class Repository {
         input.refText,
         input.title ?? null,
         input.poemId ?? null,
+        input.childId ?? null,
+        input.childName ?? null,
         input.score ?? null,
         input.pass ? 1 : 0,
         input.durationMs ?? null,
@@ -501,7 +505,7 @@ export class Repository {
 
   listSpeechRecordings(
     familyId: string,
-    query: { limit?: number; deviceId?: string; poemId?: string } = {}
+    query: { limit?: number; deviceId?: string; poemId?: string; childId?: string } = {}
   ): SpeechRecordingRow[] {
     const limit = Math.min(200, Math.max(1, Math.floor(query.limit ?? 30)))
     const where = ['family_id = ?']
@@ -513,6 +517,11 @@ export class Repository {
     if (query.poemId) {
       where.push('poem_id = ?')
       params.push(query.poemId)
+    }
+    if (query.childId) {
+      // 只出这个孩子的：以前没标孩子的老录音不认领，也不冒充成别人的
+      where.push('child_id = ?')
+      params.push(query.childId)
     }
     return this.db
       .prepare(

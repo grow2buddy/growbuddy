@@ -13,8 +13,15 @@ export interface PoemSpeechConfig {
 
 const STATUS_TIMEOUT = 8_000
 const EVAL_TIMEOUT = 60_000
-const LOG_KEY = 'growbuddy.poemRecite.v1'
+/** 旧版不分孩子的进度，只迁一次 */
+const LEGACY_LOG_KEY = 'growbuddy.poemRecite.v1'
+const LOG_KEY_PREFIX = 'growbuddy.poemRecite.v2'
 const MAX_LOGS = 200
+
+/** 背诵进度按孩子分开存：一台平板两个孩子轮流用，成绩不会串 */
+function logsKey(childId: string | null | undefined): string {
+  return `${LOG_KEY_PREFIX}:${childId || 'shared'}`
+}
 
 function baseUrl(serverUrl: string): string {
   const text = serverUrl.trim().replace(/\/+$/, '')
@@ -75,7 +82,15 @@ export async function fetchPoemSpeechStatus(config: PoemSpeechConfig | null): Pr
 
 export async function evaluatePoemRecite(
   config: PoemSpeechConfig | null,
-  input: { refText: string; audio: string; passScore?: number; title?: string; poemId?: string }
+  input: {
+    refText: string
+    audio: string
+    passScore?: number
+    title?: string
+    poemId?: string
+    childId?: string
+    childName?: string
+  }
 ): Promise<SpeechEvaluateResult> {
   const url = config ? baseUrl(config.serverUrl) : ''
   if (!config?.deviceToken || !url) {
@@ -135,9 +150,18 @@ export interface PoemReciteLog {
 
 type LogBook = Record<string, PoemReciteLog>
 
-export function loadReciteLogs(): LogBook {
+/** 老版本不分孩子的进度，直接丢掉，别把两个孩子的成绩混进新账里 */
+function dropLegacyLogs(): void {
   try {
-    const raw = localStorage.getItem(LOG_KEY)
+    localStorage.removeItem(LEGACY_LOG_KEY)
+  } catch {
+    // 清不掉也不影响，反正不再读它
+  }
+}
+
+function readBook(key: string): LogBook {
+  try {
+    const raw = localStorage.getItem(key)
     if (!raw) return {}
     const parsed = JSON.parse(raw) as LogBook
     if (!parsed || typeof parsed !== 'object') return {}
@@ -145,7 +169,7 @@ export function loadReciteLogs(): LogBook {
     // 只保留最近 200 首，避免长期使用把本地存储塞满
     if (keys.length > MAX_LOGS) {
       const trimmed: LogBook = {}
-      for (const key of keys.slice(-MAX_LOGS)) trimmed[key] = parsed[key]
+      for (const k of keys.slice(-MAX_LOGS)) trimmed[k] = parsed[k]
       return trimmed
     }
     return parsed
@@ -154,22 +178,30 @@ export function loadReciteLogs(): LogBook {
   }
 }
 
-export function saveReciteLog(log: PoemReciteLog): LogBook {
-  const book = loadReciteLogs()
+/** 读这个孩子的背诵进度 */
+export function loadReciteLogs(childId?: string | null): LogBook {
+  dropLegacyLogs()
+  return readBook(logsKey(childId))
+}
+
+/** 写这个孩子的一条背诵进度 */
+export function saveReciteLog(log: PoemReciteLog, childId?: string | null): LogBook {
+  const key = logsKey(childId)
+  const book = loadReciteLogs(childId)
   const previous = book[log.poemId]
   book[log.poemId] = { ...log, attempts: Math.max(log.attempts, previous?.attempts ?? 0) }
   try {
-    localStorage.setItem(LOG_KEY, JSON.stringify(book))
+    localStorage.setItem(key, JSON.stringify(book))
   } catch {
     // 存储满了也不影响这次背诵
   }
   return book
 }
 
-/** 服务端存着哪些录音（默认最近 30 条） */
+/** 服务端存着哪些录音（给 childId 就只取这个孩子的） */
 export async function listPoemRecordings(
   config: PoemSpeechConfig | null,
-  query: { limit?: number; poemId?: string } = {}
+  query: { limit?: number; poemId?: string; childId?: string } = {}
 ): Promise<{ archive: boolean; items: ReciteRecording[]; error?: string }> {
   const url = config ? baseUrl(config.serverUrl) : ''
   if (!config?.deviceToken || !url) {
@@ -178,6 +210,7 @@ export async function listPoemRecordings(
   const params = new URLSearchParams()
   if (query.limit) params.set('limit', String(query.limit))
   if (query.poemId) params.set('poemId', query.poemId)
+  if (query.childId) params.set('childId', query.childId)
   const suffix = params.toString() ? `?${params}` : ''
   try {
     return await withTimeout(

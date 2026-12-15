@@ -41,7 +41,13 @@ function titleOf(item: ReciteRecording): string {
   return item.refText.length > 10 ? `${item.refText.slice(0, 10)}…` : item.refText
 }
 
-export default function ParentReciteRecordings() {
+interface Props {
+  /** 当前选中的孩子，列表只出这个孩子的录音 */
+  childId: string | null
+  childName: string
+}
+
+export default function ParentReciteRecordings({ childId, childName }: Props) {
   const [items, setItems] = useState<ReciteRecording[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -64,6 +70,10 @@ export default function ParentReciteRecordings() {
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
+    // 换了孩子就停掉上一个孩子正在放的录音
+    audioRef.current?.pause()
+    audioRef.current = null
+    setPlayingId(null)
     const api = window.babyAPI
     if (!api?.speechRecordings) {
       setLoading(false)
@@ -71,7 +81,7 @@ export default function ParentReciteRecordings() {
       setError('这台电脑还没有开启云端同步，配置好之后就能听到孩子的录音')
       return
     }
-    const result = await api.speechRecordings({ limit: 50 })
+    const result = await api.speechRecordings({ limit: 50, childId: childId ?? undefined })
     if (!mountedRef.current) return
     setLoading(false)
     if (!result.ok) {
@@ -81,7 +91,7 @@ export default function ParentReciteRecordings() {
     }
     setArchive(result.archive)
     setItems(result.items)
-  }, [])
+  }, [childId])
 
   useEffect(() => {
     void load()
@@ -139,9 +149,10 @@ export default function ParentReciteRecordings() {
     <section className="panel-section recite-recordings" data-testid="parent-recite-recordings">
       <div className="panel-section-head">
         <div>
-          <h3>背诵录音</h3>
+          <h3>{childName ? `${childName}的背诵录音` : '背诵录音'}</h3>
           <p>
-            孩子在手机、平板或电脑上脱稿背古诗时录的音都在这里，点一下就能听当时是怎么背的
+            {childName ? `${childName}` : '孩子'}
+            在手机、平板或电脑上脱稿背古诗时录的音都在这里，点一下就能听当时是怎么背的
             {archive ? '' : '（录音存档已关闭，只有分数）'}
           </p>
         </div>
@@ -156,7 +167,7 @@ export default function ParentReciteRecordings() {
 
       {!loading && items.length === 0 && !error ? (
         <p className="recite-recordings-empty">
-          还没有录音。孩子在「古诗背诵」里背完一遍，这里就会出现那一段，可以回听。
+          {childName ? `${childName}还` : '还'}没有录音。在「古诗背诵」里背完一遍，这里就会出现那一段，可以回听。
         </p>
       ) : null}
 

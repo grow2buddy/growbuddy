@@ -1711,7 +1711,7 @@ export interface BabyAPI {
   /** 把 16k WAV 录音交给服务端调用腾讯云 SOE 评测 */
   speechEvaluate?: (input: SpeechEvaluateInput) => Promise<SpeechEvaluateResult>
   /** 家长重听：孩子已经存档的背诵录音 */
-  speechRecordings?: (query?: { limit?: number; poemId?: string }) => Promise<{
+  speechRecordings?: (query?: { limit?: number; poemId?: string; childId?: string }) => Promise<{
     ok: boolean
     archive: boolean
     items: ReciteRecording[]

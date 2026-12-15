@@ -323,6 +323,67 @@ describe('背诵录音接口', () => {
   })
 })
 
+describe('录音按孩子分开', () => {
+  it('按 childId 筛只出这个孩子的，没标孩子的老录音不算给任何人', async () => {
+    const config = makeConfig()
+    const db = openDatabase(config.dbPath)
+    const repo = new Repository(db)
+    cleanups.push(async () => {
+      db.close()
+      rmSync(config.dataDir, { recursive: true, force: true })
+    })
+    const family = repo.createFamilyWithUser({
+      familyName: '两个孩子',
+      email: 'kids@example.com',
+      passwordHash: 'x',
+      passwordSalt: 'y',
+      deviceId: 'dev_kids',
+      deviceName: '平板',
+      tokenHash: 'hash'
+    }).family
+
+    repo.addSpeechRecording({
+      id: 'rec_brother',
+      familyId: family.id,
+      deviceId: 'dev_kids',
+      refText: '望庐山瀑布',
+      childId: 'child_gege',
+      childName: '哥哥',
+      size: 1000
+    })
+    repo.addSpeechRecording({
+      id: 'rec_sister',
+      familyId: family.id,
+      deviceId: 'dev_kids',
+      refText: '咏鹅',
+      childId: 'child_didi',
+      childName: '弟弟',
+      size: 1000
+    })
+    // 老版本上传的录音没有孩子维度
+    repo.addSpeechRecording({
+      id: 'rec_legacy',
+      familyId: family.id,
+      deviceId: 'dev_kids',
+      refText: '江雪',
+      size: 1000
+    })
+
+    expect(repo.listSpeechRecordings(family.id).map((row) => row.id).sort()).toEqual([
+      'rec_brother',
+      'rec_legacy',
+      'rec_sister'
+    ])
+    expect(repo.listSpeechRecordings(family.id, { childId: 'child_gege' }).map((row) => row.id)).toEqual([
+      'rec_brother'
+    ])
+    expect(repo.listSpeechRecordings(family.id, { childId: 'child_didi' }).map((row) => row.id)).toEqual([
+      'rec_sister'
+    ])
+    expect(repo.listSpeechRecordings(family.id, { childId: 'child_none' })).toEqual([])
+  })
+})
+
 describe('录音表维护', () => {
   it('超出保留条数时能拿到该删的编号，累计字节算得对', async () => {
     const config = makeConfig()

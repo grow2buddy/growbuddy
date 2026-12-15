@@ -250,6 +250,10 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
           try {
             const title = typeof body.title === 'string' ? body.title.trim().slice(0, 60) : ''
             const poemId = typeof body.poemId === 'string' ? body.poemId.trim().slice(0, 60) : ''
+            // 谁背的：手机端切孩子后背诵进度和录音都按孩子分开，家长回听才对得上人
+            const childId = typeof body.childId === 'string' ? body.childId.trim().slice(0, 60) : ''
+            const childName =
+              typeof body.childName === 'string' ? body.childName.trim().slice(0, 30) : ''
             const file = recordings.save(auth.familyId, id, audio)
             repo.addSpeechRecording({
               id,
@@ -259,6 +263,8 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
               refText,
               title: title || null,
               poemId: poemId || null,
+              childId: childId || null,
+              childName: childName || null,
               score: verdict.score,
               pass: verdict.pass,
               durationMs: Math.round(wavDurationSeconds(audio) * 1000),
@@ -313,7 +319,7 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
     }
   )
 
-  /** 家长 / 孩子回听列表：只给同家庭，按时间倒序 */
+  /** 家长 / 孩子回听列表：只给同家庭，按时间倒序；给 childId 就只出这个孩子的 */
   app.get('/v1/speech/recordings', async (request, reply) => {
     const auth = authenticate(repo, request)
     if (!auth) return reply.code(401).send({ ok: false, error: '设备未配对' })
@@ -323,7 +329,8 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
       .listSpeechRecordings(auth.familyId, {
         limit: Number.isFinite(limit) && limit > 0 ? limit : 30,
         deviceId: typeof query.deviceId === 'string' ? query.deviceId : undefined,
-        poemId: typeof query.poemId === 'string' ? query.poemId : undefined
+        poemId: typeof query.poemId === 'string' ? query.poemId : undefined,
+        childId: typeof query.childId === 'string' && query.childId ? query.childId : undefined
       })
       .map(toRecordingView)
     return { ok: true, archive: resolveSpeechConfig(repo, config).archive, items }
@@ -399,6 +406,8 @@ function toRecordingView(row: SpeechRecordingRow) {
     deviceName: row.device_name,
     title: row.title,
     poemId: row.poem_id,
+    childId: row.child_id,
+    childName: row.child_name,
     refText: row.ref_text,
     score: row.score,
     pass: Boolean(row.pass),

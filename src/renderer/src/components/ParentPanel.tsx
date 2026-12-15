@@ -2492,7 +2492,9 @@ export default function ParentPanel({
           </section>
         )}
 
-        {tab === 'daily' && <ParentReciteRecordings />}
+        {tab === 'daily' && (
+          <ParentReciteRecordings childId={activeChild?.id ?? null} childName={activeChild?.name ?? ''} />
+        )}
 
         {tab === 'checkin' && (
           <section className="panel-section">

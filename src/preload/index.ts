@@ -306,7 +306,7 @@ const api: BabyAPI = {
   speechStatus: () => ipcRenderer.invoke('speech:status'),
   speechEvaluate: (input) => ipcRenderer.invoke('speech:evaluate', input),
   /** 家长重听：录音列表与单条音频（data URL） */
-  speechRecordings: (query?: { limit?: number; poemId?: string }) =>
+  speechRecordings: (query?: { limit?: number; poemId?: string; childId?: string }) =>
     ipcRenderer.invoke('speech:recordings', query ?? {}),
   speechRecordingAudio: (id: string) => ipcRenderer.invoke('speech:recording-audio', id),
   onCloudSyncState: (callback: (state: CloudSyncState) => void) => {
