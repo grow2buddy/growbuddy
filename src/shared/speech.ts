@@ -152,7 +152,9 @@ export function reciteMissDetails(
       index >= 0
         ? chars.slice(Math.max(0, index - 2), Math.min(chars.length, index + 3)).join('')
         : ''
-    misses.push({ word, index, kind, accuracy: Math.max(0, Math.round(accuracy)), context })
+    // 分数向下取整：89.6 分要显示 89，否则会出现「90 分却没背准」的自相矛盾
+    const shown = Number.isFinite(accuracy) && accuracy > 0 ? Math.floor(accuracy) : 0
+    misses.push({ word, index, kind, accuracy: shown, context })
     if (misses.length >= RECITE_MAX_MISSES) break
   }
   return misses

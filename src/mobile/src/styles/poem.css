@@ -133,6 +133,15 @@
   gap: 8px;
   margin: 12px 0;
   overflow-x: auto;
+  /* .poem-screen 是纵向 flex 容器：不禁用收缩时，30 首诗的列表会把这两排筛选胶囊压成 0 高 */
+  flex: none;
+}
+
+.poem-status,
+.poem-tip,
+.poem-list,
+.poem-recite-panel {
+  flex: none;
 }
 
 .poem-bands.is-band {
