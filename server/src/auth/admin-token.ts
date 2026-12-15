@@ -1,6 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
 const TTL_MS = 30 * 60 * 1000
+export const ADMIN_TRUST_COOKIE = 'gb_admin_trust'
+export const ADMIN_TRUST_MAX_AGE_SECONDS = 180 * 24 * 60 * 60
+export const ADMIN_TRUST_TTL_MS = ADMIN_TRUST_MAX_AGE_SECONDS * 1000
 const HEADER = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
 
 export interface AdminTokenPayload {

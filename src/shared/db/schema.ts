@@ -315,9 +315,10 @@ export const COLLECTIONS: CollectionSpec[] = [
         'by',
         'play',
         'work',
-        'tell'
+        'tell',
+        'recite'
       ],
-      jsonColumns: ['play', 'work', 'tell'],
+      jsonColumns: ['play', 'work', 'tell', 'recite'],
       boolColumns: []
     }
   },
@@ -705,7 +706,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS "epic_stage_records" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "epicId" TEXT, "stageId" TEXT,
     "stageTitle" TEXT, "stageEmoji" TEXT, "date" TEXT, "at" TEXT, "by" TEXT,
-    "play" TEXT, "work" TEXT, "tell" TEXT
+    "play" TEXT, "work" TEXT, "tell" TEXT, "recite" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "hw_events" (
     "id" TEXT PRIMARY KEY, "deviceId" TEXT, "type" TEXT, "at" TEXT, "payload" TEXT
@@ -926,6 +927,8 @@ export async function ensureSchema(
   await ensureColumn(driver, 'children', 'stage', 'TEXT')
   // v13：史诗通关记录新增亲子任务（讲给家人听）
   await ensureColumn(driver, 'epic_stage_records', 'tell', 'TEXT')
+  // v19：史诗通关记录新增脱稿背诵语音评测结果
+  await ensureColumn(driver, 'epic_stage_records', 'recite', 'TEXT')
   // v14：奖励新增周期库存与兑换时间限制
   await ensureColumn(driver, 'rewards', 'stockLimit', 'INTEGER')
   await ensureColumn(driver, 'rewards', 'stockReset', 'TEXT')
