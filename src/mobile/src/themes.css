@@ -6,7 +6,7 @@
 
 @font-face {
   font-family: 'GrowBuddy Ink Serif';
-  src: url('./assets/fonts/growbuddy-ink-serif.ttf') format('truetype');
+  src: url('./assets/fonts/growbuddy-ink-serif.woff2') format('woff2');
   font-style: normal;
   font-weight: 400;
   font-display: swap;
@@ -14,7 +14,7 @@
 
 @font-face {
   font-family: 'GrowBuddy Ink Brush';
-  src: url('./assets/fonts/growbuddy-ink-brush.ttf') format('truetype');
+  src: url('./assets/fonts/growbuddy-ink-brush.woff2') format('woff2');
   font-style: normal;
   font-weight: 400;
   font-display: swap;
@@ -22,7 +22,7 @@
 
 @font-face {
   font-family: 'GrowBuddy KuaiLe';
-  src: url('./assets/fonts/growbuddy-kuaile.ttf') format('truetype');
+  src: url('./assets/fonts/growbuddy-kuaile.woff2') format('woff2');
   font-style: normal;
   font-weight: 400;
   font-display: swap;
