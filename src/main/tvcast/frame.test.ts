@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { surfaceQuote } from '../../shared/quotes'
-import { buildTvFrameHtml, escapeHtml, type TvFrameChild } from './frame'
+import { buildTvFrameHtml, clockText, escapeHtml, type TvFrameChild } from './frame'
 
 function child(overrides: Partial<TvFrameChild> = {}): TvFrameChild {
   return {
@@ -30,6 +30,14 @@ describe('escapeHtml', () => {
   })
 })
 
+describe('clockText', () => {
+  it('补零成 24 小时制 HH:mm', () => {
+    expect(clockText(new Date(2026, 11, 15, 7, 5))).toBe('07:05')
+    expect(clockText(new Date(2026, 11, 15, 19, 30))).toBe('19:30')
+    expect(clockText(new Date(2026, 11, 15, 0, 0))).toBe('00:00')
+  })
+})
+
 describe('buildTvFrameHtml', () => {
   it('包含孩子、完成度与任务状态', () => {
     const html = buildTvFrameHtml({ now: new Date('2026-11-20T19:30:00'), children: [child()] })
@@ -42,6 +50,12 @@ describe('buildTvFrameHtml', () => {
     expect(html).toContain('本周打卡')
     expect(html).toContain('最近打卡 19:05')
     expect(html).toContain('还有 1 项待完成')
+  })
+
+  it('页头右上角显示当前时间，日期与星期一一起降为小字', () => {
+    const html = buildTvFrameHtml({ now: new Date('2026-11-20T19:30:00'), children: [child()] })
+    expect(html).toContain('<strong>19:30</strong>')
+    expect(html).toContain('11月20日 · 星期五')
   })
 
   it('收拾板块有任务时按孩子展示待收拾，没有任务时不渲染', () => {

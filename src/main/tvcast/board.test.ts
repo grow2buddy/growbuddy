@@ -179,6 +179,36 @@ describe('buildFrameChildren 待收拾任务', () => {
     const [child] = buildFrameChildren(makeData())
     expect(child.tidy).toBeUndefined()
   })
+
+  it('有待收拾的孩子排在最前，不会被两人位置挤到屏幕外', () => {
+    const data = makeData({
+      children: [
+        { id: 'c1', name: '小星', avatar: '🦊', color: '#ff9f43', createdAt: '2026-01-01' },
+        { id: 'c2', name: '小月', avatar: '🐰', color: '#4a90e2', createdAt: '2026-01-01' },
+        { id: 'c3', name: '小豆', avatar: '🐯', color: '#22c55e', createdAt: '2026-01-01' }
+      ],
+      habitRules: [
+        {
+          id: 'rule_socks',
+          sceneId: 'socks',
+          icon: '🧦',
+          title: '袜子乱丢',
+          expectedAction: '把袜子放进脏衣篮',
+          weight: 1,
+          repeatThreshold: 3,
+          deductMedals: 1,
+          repairWindowHours: 12,
+          enabled: true,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z'
+        }
+      ],
+      habitObservations: [observation({ id: 'h9', childId: 'c3' })]
+    })
+    const frames = buildFrameChildren(data, 2, undefined, 'cast')
+    expect(frames.map((row) => row.name)).toEqual(['小豆', '小星'])
+    expect(frames[0].tidy).toHaveLength(1)
+  })
 })
 
 describe('buildFrameChildren 各端展示过滤', () => {

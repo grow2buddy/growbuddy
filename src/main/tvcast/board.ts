@@ -352,7 +352,11 @@ export function buildFrameChildren(
     }
   })
   // 今天有打卡/勋章等动态的孩子优先，其次当前选中的孩子，再按完成度排序
+  // 有待收拾的孩子排最前：看板只放得下两个孩子，要收拾的事不能被挤到屏幕外
   rows.sort((a, b) => {
+    const tidyA = (a.frame.tidy?.length ?? 0) > 0
+    const tidyB = (b.frame.tidy?.length ?? 0) > 0
+    if (tidyA !== tidyB) return tidyA ? -1 : 1
     const activeA = a.frame.todayCount > 0 || a.frame.awards.length > 0
     const activeB = b.frame.todayCount > 0 || b.frame.awards.length > 0
     if (activeA !== activeB) return activeA ? -1 : 1
