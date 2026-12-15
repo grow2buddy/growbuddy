@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReciteMiss, SpeechEvaluateResult, SpeechStatus } from '@shared/speech'
-import { RECITE_PASS_SCORE, reciteMissDetails, reciteMissLabel, sanitizeMissDetails } from '@shared/speech'
+import {
+  RECITE_PASS_SCORE,
+  reciteFailText,
+  reciteMissDetails,
+  reciteMissLabel,
+  sanitizeMissDetails
+} from '@shared/speech'
 import { WavRecorder } from '@shared/voice/wavRecorder'
 import { useMobileStore } from '../lib/store'
 import {
@@ -385,6 +391,17 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
             </p>
           </div>
 
+          {active.pinyin && Object.keys(active.pinyin).length > 0 ? (
+            <p className="poem-reads">
+              <span>读音提醒</span>
+              {Object.entries(active.pinyin).map(([char, pinyin]) => (
+                <b key={char}>
+                  {char} {pinyin}
+                </b>
+              ))}
+            </p>
+          ) : null}
+
           {phase !== 'result' && lastMisses.length ? (
             <p className="poem-last-score">
               上次 <b>{Math.round(logs[active.id]?.score ?? 0)} 分</b>，这 {lastMisses.length} 处要练：
@@ -421,7 +438,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
                 </button>
                 <p className="poem-recite-note">
                   {autoReady
-                    ? `点一下开始，背完再点一下结束；${status?.passScore ?? RECITE_PASS_SCORE} 分以上、没有背错的字才算过`
+                    ? `点一下开始，背完再点一下结束；${status?.passScore ?? RECITE_PASS_SCORE} 分以上才算过`
                     : '现在还不能自动打分，先背给家人听也可以'}
                 </p>
               </>
@@ -467,11 +484,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
                     <span>流利度 {percent(result.fluency)}</span>
                   </div>
                   <p className="poem-result-verdict">
-                    {result.pass
-                      ? '🎉 背得真好，过关！'
-                      : (result.missCount ?? 0) > 0
-                        ? `这遍没过：${result.missCount} 个字没背对`
-                        : `再顺一遍就能过（${status?.passScore ?? RECITE_PASS_SCORE} 分以上才过，这次 ${Math.round(result.score ?? 0)} 分）`}
+                    {result.pass ? '🎉 背得真好，过关！' : `这遍没过：${reciteFailText(result)}`}
                   </p>
                   {missDetails.length > 0 ? (
                     <div className="poem-result-misses">
@@ -484,11 +497,11 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
                             <b>{miss.word}</b>
                             <span className="poem-miss-kind">{reciteMissLabel(miss.kind)}</span>
                             <span className="poem-miss-score">
-                              {miss.kind === 'missing'
-                                ? '没听到'
-                                : miss.accuracy > 0
-                                  ? `${miss.accuracy} 分`
-                                  : '没对上'}
+                              {miss.kind === 'unclear'
+                                ? '没评出来'
+                                : miss.kind === 'missing'
+                                  ? '没听到'
+                                  : `${miss.accuracy} 分`}
                             </span>
                             {miss.context ? <em>…{miss.context}…</em> : null}
                           </li>

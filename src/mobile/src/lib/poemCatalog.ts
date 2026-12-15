@@ -17,6 +17,11 @@ export interface MobilePoem {
   lines: string[]
   /** 忘词时给的第一句提示 */
   hint: string
+  /**
+   * 异读字读音：同一个字在别的诗里读法不同（还 hái / huán），
+   * 所以按诗登记，背诵前给孩子看一眼，免得引擎判错、家长也糊涂。
+   */
+  pinyin?: Record<string, string>
 }
 
 export const POEM_BAND_LABEL: Record<PoemBand, string> = {
@@ -114,7 +119,8 @@ export const MOBILE_POEMS: MobilePoem[] = [
     dynasty: '清',
     band: 'lower',
     lines: ['草长莺飞二月天，', '拂堤杨柳醉春烟。', '儿童散学归来早，', '忙趁东风放纸鸢。'],
-    hint: '草长莺飞二月天'
+    hint: '草长莺飞二月天',
+    pinyin: { 长: 'zhǎng' }
   },
   {
     id: 'wanglushanpubu',
@@ -123,7 +129,8 @@ export const MOBILE_POEMS: MobilePoem[] = [
     dynasty: '唐',
     band: 'middle',
     lines: ['日照香炉生紫烟，', '遥看瀑布挂前川。', '飞流直下三千尺，', '疑是银河落九天。'],
-    hint: '日照香炉生紫烟'
+    hint: '日照香炉生紫烟',
+    pinyin: { 看: 'kān' }
   },
   {
     id: 'jueju',
@@ -141,7 +148,8 @@ export const MOBILE_POEMS: MobilePoem[] = [
     dynasty: '唐',
     band: 'middle',
     lines: ['朝辞白帝彩云间，', '千里江陵一日还。', '两岸猿声啼不住，', '轻舟已过万重山。'],
-    hint: '朝辞白帝彩云间'
+    hint: '朝辞白帝彩云间',
+    pinyin: { 还: 'huán' }
   },
   {
     id: 'shanxing',
@@ -150,7 +158,8 @@ export const MOBILE_POEMS: MobilePoem[] = [
     dynasty: '唐',
     band: 'middle',
     lines: ['远上寒山石径斜，', '白云生处有人家。', '停车坐爱枫林晚，', '霜叶红于二月花。'],
-    hint: '远上寒山石径斜'
+    hint: '远上寒山石径斜',
+    pinyin: { 斜: 'xiá' }
   },
   {
     id: 'zengwanglun',
@@ -195,7 +204,8 @@ export const MOBILE_POEMS: MobilePoem[] = [
     dynasty: '唐',
     band: 'middle',
     lines: ['独在异乡为异客，', '每逢佳节倍思亲。', '遥知兄弟登高处，', '遍插茱萸少一人。'],
-    hint: '独在异乡为异客'
+    hint: '独在异乡为异客',
+    pinyin: { 为: 'wéi' }
   },
   {
     id: 'wangtianmenshan',
@@ -222,7 +232,8 @@ export const MOBILE_POEMS: MobilePoem[] = [
     dynasty: '唐',
     band: 'upper',
     lines: ['秦时明月汉时关，', '万里长征人未还。', '但使龙城飞将在，', '不教胡马度阴山。'],
-    hint: '秦时明月汉时关'
+    hint: '秦时明月汉时关',
+    pinyin: { 还: 'huán' }
   },
   {
     id: 'liangzhouci',
@@ -258,7 +269,8 @@ export const MOBILE_POEMS: MobilePoem[] = [
     dynasty: '清',
     band: 'upper',
     lines: ['九州生气恃风雷，', '万马齐喑究可哀。', '我劝天公重抖擞，', '不拘一格降人才。'],
-    hint: '九州生气恃风雷'
+    hint: '九州生气恃风雷',
+    pinyin: { 重: 'chóng' }
   },
   {
     id: 'zhushi',
@@ -267,7 +279,8 @@ export const MOBILE_POEMS: MobilePoem[] = [
     dynasty: '清',
     band: 'upper',
     lines: ['咬定青山不放松，', '立根原在破岩中。', '千磨万击还坚劲，', '任尔东西南北风。'],
-    hint: '咬定青山不放松'
+    hint: '咬定青山不放松',
+    pinyin: { 还: 'hái' }
   },
   {
     id: 'shihuiyin',
@@ -285,7 +298,8 @@ export const MOBILE_POEMS: MobilePoem[] = [
     dynasty: '汉',
     band: 'upper',
     lines: ['青青园中葵，', '朝露待日晞。', '阳春布德泽，', '万物生光辉。', '常恐秋节至，', '焜黄华叶衰。', '百川东到海，', '何时复西归？', '少壮不努力，', '老大徒伤悲。'],
-    hint: '青青园中葵'
+    hint: '青青园中葵',
+    pinyin: { 衰: 'cuī' }
   },
   {
     id: 'furonglou',

@@ -4,6 +4,7 @@ import {
   RECITE_PASS_SCORE,
   RECITE_SEGMENT_CHARS,
   mergeSegmentResults,
+  reciteFailText,
   reciteMissDetails,
   reciteMissLabel,
   reciteMisses,
@@ -173,18 +174,32 @@ describe('reciteMissDetails', () => {
     expect(reciteMissDetails(result({ words }), '')).toHaveLength(RECITE_MAX_MISSES)
   })
 
-  it('treats a -1 accuracy on tag 0 as an unheard character, not a negative score', () => {
+  it('treats a -1 accuracy as "engine could not score", not as a wrong word', () => {
     const details = reciteMissDetails(
-      result({ words: [{ word: '觉', matchTag: 0, accuracy: -1 }] }),
+      result({ words: [{ word: '觉', matchTag: 3, accuracy: -1 }] }),
       refText
     )
-    expect(details[0]).toMatchObject({ word: '觉', index: 3, kind: 'missing', accuracy: 0 })
+    expect(details[0]).toMatchObject({ word: '觉', index: 3, kind: 'unclear', accuracy: 0 })
+  })
+
+  it('keeps a real mispronunciation (below 60) separate from an unclear one', () => {
+    const details = reciteMissDetails(
+      result({
+        words: [
+          { word: '觉', matchTag: 3, accuracy: -1 },
+          { word: '晓', matchTag: 3, accuracy: 31 }
+        ]
+      }),
+      refText
+    )
+    expect(details.map((miss) => miss.kind)).toEqual(['unclear', 'wrong'])
   })
 
   it('labels each kind in plain Chinese', () => {
     expect(reciteMissLabel('missing')).toBe('漏了')
     expect(reciteMissLabel('wrong')).toBe('读错')
-    expect(reciteMissLabel('weak')).toBe('没读准')
+    expect(reciteMissLabel('unclear')).toBe('没听清')
+    expect(reciteMissLabel('weak')).toBe('音准')
   })
 })
 
@@ -199,7 +214,7 @@ describe('mergeSegmentResults miss details', () => {
     )
     expect(merged.missDetails).toHaveLength(2)
     expect(merged.missDetails[0]).toMatchObject({ word: '眠', index: 1, kind: 'missing' })
-    expect(merged.missDetails[1]).toMatchObject({ word: '啼', index: 3, kind: 'weak' })
+    expect(merged.missDetails[1]).toMatchObject({ word: '啼', index: 3, kind: 'wrong' })
     expect(merged.misses).toEqual(['眠', '啼'])
   })
 
@@ -208,5 +223,43 @@ describe('mergeSegmentResults miss details', () => {
       '春眠不觉晓。'
     ])
     expect(merged.missDetails).toEqual([])
+  })
+})
+
+describe('reciteFailText', () => {
+  it('先说真的没背对几个字，再把音准的那几处一起交代', () => {
+    expect(
+      reciteFailText(result({ missCount: 2, unclearCount: 1, weakCount: 2, score: 88 }))
+    ).toBe('2 个字没背对，1 个字没听清，另有 2 处音准偏')
+  })
+
+  it('只有真错字时不说音准', () => {
+    expect(reciteFailText(result({ missCount: 2, unclearCount: 0, weakCount: 0 }))).toBe(
+      '2 个字没背对'
+    )
+  })
+
+  it('没评出来时换一种说法，别让孩子以为自己背错', () => {
+    expect(reciteFailText(result({ missCount: 0, unclearCount: 2 }))).toBe('2 个字没听清')
+  })
+
+  it('完整度不够时说清是漏了句子', () => {
+    expect(reciteFailText(result({ missCount: 0, unclearCount: 0, reason: 'completion' }))).toBe(
+      '有句子没背完'
+    )
+  })
+
+  it('只是音准差一点时别写成「念错了」', () => {
+    expect(
+      reciteFailText(
+        result({ missCount: 0, unclearCount: 0, weakCount: 4, reason: 'score', passScore: 90 })
+      )
+    ).toBe('4 处音准偏低，差一点到 90 分')
+  })
+
+  it('分数不够时直接说差多少', () => {
+    expect(
+      reciteFailText(result({ missCount: 0, unclearCount: 0, reason: 'score', score: 88.4 }))
+    ).toBe('分数还差一点（这次 88 分）')
   })
 })

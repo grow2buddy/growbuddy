@@ -212,9 +212,9 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
           { timeoutMs: 25_000 }
         )
 
-        // 打分收口：展示分不高于字级均分，有错字就压在过关线以下，
-        // 这样「屏幕上的分数过线」和「每个字都背对了」永远是一致的。
-        const summary = summarizeRecite(result.words, passScore)
+        // 打分收口：展示分不高于字级均分；引擎没评出的字单独计数（不计入均分、
+        // 不算读错），读错超量或没评出的字太多才压到过关线下。
+        const summary = summarizeRecite(result.words)
         const verdict = finalizeRecite({
           suggestedScore: result.score,
           accuracy: result.accuracy,
@@ -229,12 +229,15 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
             score: verdict.score,
             suggestedScore: Math.round(result.score * 10) / 10,
             charAverage: Math.round((summary?.average ?? 0) * 10) / 10,
-            blocking: verdict.blocking,
+            mistakes: verdict.mistakes,
+            unclear: verdict.unclear,
             weak: verdict.weak,
             chars: summary?.count ?? 0,
+            scored: summary?.scored ?? 0,
             completion: result.completion,
             fluency: result.fluency,
             pass: verdict.pass,
+            reason: verdict.reason,
             sessionId: result.sessionId
           },
           'speech.poem-eval'
@@ -278,8 +281,14 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
           completion: Math.round(result.completion * 1000) / 1000,
           pass: verdict.pass,
           passScore,
-          missCount: verdict.blocking,
+          /** 真的读错的字数 */
+          missCount: verdict.mistakes,
+          /** 引擎没评出来的字数（不算错，但要提示再念清楚） */
+          unclearCount: verdict.unclear,
+          /** 音准偏差的字数 */
           weakCount: verdict.weak,
+          /** 不过关的原因：pass / mistakes / unclear / completion / score / empty */
+          reason: verdict.reason,
           sessionId: result.sessionId,
           requestId: result.requestId,
           recordingId,

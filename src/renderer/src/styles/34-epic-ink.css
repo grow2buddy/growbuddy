@@ -1844,6 +1844,16 @@
   border-left-color: #d1811f;
 }
 
+/* 没听清不是孩子的错，用灰蓝，免得跟「读错」混成一团 */
+.skin-ink .poem-recite-miss.is-unclear {
+  border-left-color: #8a9bb0;
+}
+
+.skin-ink .poem-recite-miss.is-unclear .poem-recite-miss-kind {
+  background: rgba(110, 132, 158, 0.14);
+  color: #5b6f88;
+}
+
 .skin-ink .poem-recite-miss.is-weak {
   border-left-color: #b8a06a;
 }

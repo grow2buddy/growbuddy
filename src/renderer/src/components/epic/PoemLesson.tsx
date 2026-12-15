@@ -9,6 +9,7 @@ import type {
 import {
   RECITE_PASS_SCORE,
   mergeSegmentResults,
+  reciteFailText,
   reciteMissDetails,
   reciteMissLabel,
   splitPoemSegments
@@ -549,9 +550,7 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
                       ? isLastSegment
                         ? '🎉 背得真好，过关！'
                         : `✅ 第 ${segmentIndex + 1} 段背对了，接着背下一段`
-                      : (result.missCount ?? 0) > 0
-                        ? `${segments.length > 1 ? '这一段' : '这遍'}没过：${result.missCount} 个字没背对`
-                        : `再顺一遍就能过（${status.passScore} 分以上才过，这次 ${Math.round(result.score ?? 0)} 分）`}
+                      : `${segments.length > 1 ? '这一段' : '这遍'}没过：${reciteFailText(result)}`}
                   </p>
                   {segments.length > 1 ? (
                     <p className="poem-recite-note">
@@ -572,11 +571,11 @@ export function RecallBoard({ poem, scenes, lineAudio, rate = 0.9, onScored, onD
                             <b>{miss.word}</b>
                             <span className="poem-recite-miss-kind">{reciteMissLabel(miss.kind)}</span>
                             <span className="poem-recite-miss-score">
-                              {miss.kind === 'missing'
-                                ? '没听到'
-                                : miss.accuracy > 0
-                                  ? `${miss.accuracy} 分`
-                                  : '没对上'}
+                              {miss.kind === 'unclear'
+                                ? '没评出来'
+                                : miss.kind === 'missing'
+                                  ? '没听到'
+                                  : `${miss.accuracy} 分`}
                             </span>
                             {miss.context ? (
                               <em className="poem-recite-miss-context">…{miss.context}…</em>
