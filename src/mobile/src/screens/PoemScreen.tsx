@@ -20,10 +20,19 @@ import {
 
 type Phase = 'idle' | 'recording' | 'scoring' | 'result'
 
+type PoemFilter = 'all' | 'todo' | 'done'
+
 const BAND_ORDER: (PoemBand | 'all')[] = ['all', 'lower', 'middle', 'upper']
+const FILTER_ORDER: PoemFilter[] = ['all', 'todo', 'done']
 
 function bandLabel(band: PoemBand | 'all'): string {
-  return band === 'all' ? '全部' : POEM_BAND_LABEL[band]
+  return band === 'all' ? '全部学段' : POEM_BAND_LABEL[band]
+}
+
+function filterLabel(filter: PoemFilter): string {
+  if (filter === 'todo') return '还没背'
+  if (filter === 'done') return '已背过'
+  return '全部'
 }
 
 function formatSeconds(ms: number): string {
@@ -44,6 +53,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
   const state = useMobileStore()
   const config = state.config
   const [band, setBand] = useState<PoemBand | 'all'>('all')
+  const [filter, setFilter] = useState<PoemFilter>('all')
   const [active, setActive] = useState<MobilePoem | null>(null)
   const [logs, setLogs] = useState<Record<string, PoemReciteLog>>(() => loadReciteLogs())
   const [status, setStatus] = useState<SpeechStatus | null>(null)
@@ -77,10 +87,22 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
     }
   }, [config])
 
-  const poems = useMemo(
+  const bandPoems = useMemo(
     () => (band === 'all' ? MOBILE_POEMS : MOBILE_POEMS.filter((poem) => poem.band === band)),
     [band]
   )
+
+  const poems = useMemo(() => {
+    if (filter === 'todo') return bandPoems.filter((poem) => !logs[poem.id])
+    if (filter === 'done') return bandPoems.filter((poem) => Boolean(logs[poem.id]))
+    return bandPoems
+  }, [bandPoems, filter, logs])
+
+  const countFor = (target: PoemFilter): number => {
+    if (target === 'todo') return bandPoems.filter((poem) => !logs[poem.id]).length
+    if (target === 'done') return bandPoems.filter((poem) => Boolean(logs[poem.id])).length
+    return bandPoems.length
+  }
 
   function resetRecite() {
     recorderRef.current?.cancel()
@@ -216,7 +238,23 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
                 : status.error || '自动测评还没准备好，可以让家人听着你背'}
           </div>
 
-          <div className="poem-bands" role="tablist">
+          <div className="poem-bands is-status" role="tablist" aria-label="背诵进度">
+            {FILTER_ORDER.map((item) => (
+              <button
+                key={item}
+                type="button"
+                role="tab"
+                aria-selected={filter === item}
+                className={`poem-band${filter === item ? ' is-active' : ''}`}
+                onClick={() => setFilter(item)}
+              >
+                {filterLabel(item)}
+                <span className="poem-band-count">{countFor(item)}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="poem-bands is-band" role="tablist" aria-label="学段">
             {BAND_ORDER.map((item) => (
               <button
                 key={item}
@@ -230,6 +268,16 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
               </button>
             ))}
           </div>
+
+          {poems.length === 0 ? (
+            <p className="poem-empty">
+              {filter === 'done'
+                ? '这个范围里还没有背过的诗，挑一首开始吧'
+                : filter === 'todo'
+                  ? '这个范围的古诗都背过了，换一换学段接着练'
+                  : '这个学段暂时没有收录古诗'}
+            </p>
+          ) : null}
 
           <ul className="poem-list">
             {poems.map((poem) => {
