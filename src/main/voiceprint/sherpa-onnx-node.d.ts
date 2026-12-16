@@ -4,14 +4,14 @@
  */
 declare module 'sherpa-onnx-node' {
   export interface SpeakerStream {
-    acceptWaveform(input: { samples: Float32Array; sampleRate: number }): void
+    acceptWaveform(input: { samples: Float32Array; sampleRate: number; enableExternalBuffer?: boolean }): void
     inputFinished?(): void
     free?(): void
   }
   export class SpeakerEmbeddingExtractor {
     constructor(config: { model: string; numThreads?: number; debug?: boolean; provider?: string })
     createStream(): SpeakerStream
-    compute(stream: SpeakerStream): Float32Array
+    compute(stream: SpeakerStream, enableExternalBuffer?: boolean): Float32Array
   }
   const sherpa: { SpeakerEmbeddingExtractor: typeof SpeakerEmbeddingExtractor }
   export default sherpa

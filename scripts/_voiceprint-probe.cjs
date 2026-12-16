@@ -31,9 +31,10 @@ const extractor = new sherpa.SpeakerEmbeddingExtractor({
 function embed(file) {
   const wave = sherpa.readWave(file)
   const stream = extractor.createStream()
-  stream.acceptWaveform({ sampleRate: wave.sampleRate, samples: wave.samples })
+  // 跟电脑端一致：关掉外部缓冲区，Electron 里才能跑
+  stream.acceptWaveform({ sampleRate: wave.sampleRate, samples: wave.samples, enableExternalBuffer: false })
   stream.inputFinished?.()
-  const vector = Array.from(extractor.compute(stream))
+  const vector = Array.from(extractor.compute(stream, false))
   stream.free?.()
   return { vector, seconds: wave.samples.length / wave.sampleRate, rate: wave.sampleRate }
 }
