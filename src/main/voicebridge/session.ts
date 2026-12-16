@@ -1,6 +1,6 @@
 import type { ClientMessage, ServerMessage, VoiceState } from './protocol.js'
 import { AUDIO_RATE, MAX_AUDIO_FRAME_SAMPLES, MAX_UTTERANCE_MS, checkAudioFrame } from './protocol.js'
-import { durationMsOf, slicePcm } from './audio.js'
+import { durationMsOf, slicePcm, wavToPcmAt } from './audio.js'
 import { TurnError, runTurn, type TurnDeps, type TurnResult } from './pipeline.js'
 
 /**
@@ -96,6 +96,10 @@ export class VoiceSession {
         return
       case 'abort':
         this.abort()
+        return
+      case 'speak':
+        /* 终端到点提醒：请电脑端合成，再走 notify 下发回来 */
+        void this.notify(message.text)
         return
       case 'listen':
         if (message.state === 'start') {
@@ -224,6 +228,9 @@ export class VoiceSession {
         this.options.socket.sendBinary(frame)
         await sleep(frameMs)
       }
+      // 先清 busy 再发 tts stop：终端收到 stop 会立刻开下一轮 listen（连续对话），
+      // 若此刻还 busy，startListening 的 generation++ 会把这一轮的 onTurn 记账冲掉。
+      this.busy = false
       this.send({ type: 'tts', state: 'stop' })
       const turnInfo = {
         ...result,
@@ -252,6 +259,56 @@ export class VoiceSession {
         this.busy = false
         this.setState('idle')
       }
+    }
+  }
+
+  /**
+   * 主动播报（提醒到点）：电脑端合成，音频走同一条 WS 的 notify 下发。
+   * 提醒优先于对话——正在听/思考/播报就先掐掉这一轮，别让两路声音叠在一起；
+   * 播完不开连续对话窗口（固件那边 notify 有单独分支）。
+   */
+  async notify(text: string): Promise<boolean> {
+    if (this.closed) return false
+    const content = text.replace(/\s+/g, ' ').trim().slice(0, 200)
+    if (!content) return false
+    if (this.busy || this.state !== 'idle') this.abort()
+    this.busy = true
+    const generation = ++this.generation
+    try {
+      const wav = await this.options.deps.synthesize(content)
+      if (generation !== this.generation || this.closed) return false
+      const pcm = wavToPcmAt(wav, AUDIO_RATE)
+      if (!pcm.length) {
+        this.fail('EmptyAudio', '提醒没有合成出声音', true)
+        return false
+      }
+      this.send({ type: 'notify', state: 'start', text: content })
+      const frameSamples = this.options.frameSamples ?? MAX_AUDIO_FRAME_SAMPLES
+      const frameMs = (frameSamples / AUDIO_RATE) * 1000
+      for (const frame of slicePcm(pcm, frameSamples)) {
+        if (generation !== this.generation || this.closed) return false
+        this.options.socket.sendBinary(frame)
+        // 按播放速度下发：终端缓冲只有 10 秒，一次灌完会顶掉后续
+        await sleep(frameMs)
+      }
+      this.send({ type: 'notify', state: 'stop' })
+      this.options.log?.('session.notify', {
+        device: this.options.deviceId,
+        chars: content.length,
+        audioMs: durationMsOf(pcm, AUDIO_RATE)
+      })
+      return true
+    } catch (error) {
+      if (generation === this.generation) {
+        this.options.log?.('session.notify-failed', {
+          device: this.options.deviceId,
+          error: error instanceof Error ? error.message : String(error)
+        })
+        this.fail('NotifyFailed', '提醒语音没合成出来', true)
+      }
+      return false
+    } finally {
+      if (generation === this.generation) this.busy = false
     }
   }
 
