@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { ipcMain } from 'electron'
 import type { AppData } from '../../shared/types'
 import { hasUsableAiProvider, requestAiChat } from '../ai'
+import { terminalVoiceFor } from '../../shared/hardware'
 import { synthesizeWav } from '../voice/tts'
 import log from '../logger'
 import { CloudVoiceError, createCloudVoice } from './cloud.js'
@@ -120,6 +121,12 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
     cloud,
     reply,
     localTts: (text) => synthesizeWav(text),
+    // 每个孩子一套音色：换人说话声音就不一样了
+    voiceType: () => {
+      const snapshot = options.getData()
+      if (!snapshot) return undefined
+      return terminalVoiceFor(snapshot.settings.hardware?.terminal, boundChildId(snapshot))
+    },
     interceptAudio: (deviceId, pcm) => evaluateRecite(deviceId, pcm),
     authorize: (hello, _remote, token) => {
       const devices = options.getData()?.settings.hardware.devices ?? []

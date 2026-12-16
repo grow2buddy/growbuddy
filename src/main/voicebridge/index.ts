@@ -22,6 +22,8 @@ export interface VoiceBridgeOptions {
   reply(deviceId: string, text: string): Promise<ReplyResult>
   /** 本地兜底合成，返回 WAV；不传则不启用兜底 */
   localTts?(text: string): Promise<Buffer>
+  /** 这个孩子该用的云端音色（腾讯云 VoiceType）；没配返回 undefined 用服务端默认 */
+  voiceType?(deviceId: string): number | undefined
   /** 校验设备；不传则只放行（测试用），实际由 main 注入配对校验 */
   authorize?(
     hello: { deviceId: string; deviceCode?: string },
@@ -115,7 +117,10 @@ export class VoiceBridge {
       createTranscriptStream: (handlers) => cloud?.openTranscriptStream(handlers) ?? null,
 
       synthesize: async (text) => {
-        const key = TtsCache.keyOf(text, 'default')
+        // 同一句话不同音色不能共用缓存，否则换了音色还播旧声音
+        const voiceType = this.options.voiceType?.(deviceId)
+        if (voiceType) log?.('bridge.tts-voice', { device: deviceId, voiceType })
+        const key = TtsCache.keyOf(text, voiceType ? String(voiceType) : 'default')
         const hit = cache.get(key)
         if (hit) {
           // 缓存里是 16k PCM，包成 WAV 交给上层统一处理
@@ -123,7 +128,7 @@ export class VoiceBridge {
         }
         if (cloud) {
           try {
-            const wav = await cloud.synthesize(text)
+            const wav = await cloud.synthesize(text, voiceType ? { voiceType } : {})
             cache.set(key, unwrapPcm(wav))
             return wav
           } catch (error) {
