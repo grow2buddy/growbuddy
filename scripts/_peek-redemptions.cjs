@@ -1,0 +1,7 @@
+const Database = require('better-sqlite3')
+const path = require('path')
+const db = new Database(path.join(process.env.APPDATA,'GrowBuddy','growup.db'),{readonly:true})
+const cols = db.prepare('select * from redemptions').all()
+console.log('兑换记录条数', cols.length)
+for (const r of cols.slice(-5)) console.log(' -', r.reward ?? r.name, r.cost ?? '')
+db.close()

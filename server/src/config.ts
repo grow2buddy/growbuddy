@@ -29,6 +29,27 @@ export interface ServerConfig {
   allowedOrigins: string[]
   adminUiDir: string
   speech: SpeechConfig
+  /** 语音对话（腾讯云 ASR / TTS）环境变量回退值；未配置时用内置默认 */
+  voice?: VoiceEnvConfig
+}
+
+/**
+ * 语音对话（小芽）：ASR 一句话识别 + TTS 语音合成。
+ * 密钥与 SOE 同账号，环境变量留空时回退 SOE_*，这样一套账号密钥能同时喂三个服务。
+ */
+export interface VoiceEnvConfig {
+  enabled: boolean
+  secretId: string
+  secretKey: string
+  appId: string
+  asrEngine: string
+  asrMaxSeconds: number
+  ttsVoiceType: number
+  ttsSampleRate: number
+  ttsSpeed: number
+  ttsVolume: number
+  ratePerMinute: number
+  moderation: boolean
 }
 
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
@@ -60,6 +81,28 @@ function loadSpeechConfig(): SpeechConfig {
   }
 }
 
+function loadVoiceConfig(): VoiceEnvConfig {
+  const secretId = (process.env.VOICE_SECRET_ID || process.env.SOE_SECRET_ID || '').trim()
+  const secretKey = (process.env.VOICE_SECRET_KEY || process.env.SOE_SECRET_KEY || '').trim()
+  const appId = (process.env.VOICE_APP_ID || process.env.SOE_APP_ID || '').trim()
+  return {
+    enabled: parseBoolean(process.env.VOICE_ENABLED, Boolean(secretId && secretKey && appId)),
+    secretId,
+    secretKey,
+    appId,
+    asrEngine: (process.env.VOICE_ASR_ENGINE || '16k_zh').trim(),
+    asrMaxSeconds: parseNumber(process.env.VOICE_ASR_MAX_SECONDS, 55, 5, 60),
+    // 502007 智小虎：聊天童声、大模型音色、支持 24k，孩子听得进去
+    ttsVoiceType: parseNumber(process.env.VOICE_TTS_VOICE_TYPE, 502007, 1, 999999),
+    ttsSampleRate: parseNumber(process.env.VOICE_TTS_SAMPLE_RATE, 16000, 8000, 24000),
+    // 儿童可略慢：-0.2 比默认慢一点，听得清
+    ttsSpeed: parseNumber(process.env.VOICE_TTS_SPEED, -0.2, -2, 2),
+    ttsVolume: parseNumber(process.env.VOICE_TTS_VOLUME, 0, -10, 10),
+    ratePerMinute: parseNumber(process.env.VOICE_RATE_PER_MINUTE, 20, 1, 120),
+    moderation: parseBoolean(process.env.VOICE_MODERATION, false)
+  }
+}
+
 export function loadConfig(): ServerConfig {
   const dataDir = resolve(process.env.DATA_DIR || './data')
   const secret = process.env.SESSION_SECRET || ''
@@ -79,6 +122,7 @@ export function loadConfig(): ServerConfig {
       .map((item) => item.trim())
       .filter(Boolean),
     adminUiDir: resolve(process.env.ADMIN_UI_DIR || process.cwd(), 'admin-ui'),
-    speech: loadSpeechConfig()
+    speech: loadSpeechConfig(),
+    voice: loadVoiceConfig()
   }
 }

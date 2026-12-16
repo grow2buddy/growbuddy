@@ -1,4 +1,4 @@
-import type { AppData, Checkin, Redemption, Reward, Timer } from '../../shared/types'
+import type { AppData, Checkin, Redemption, Reward, Timer } from '../types'
 import {
   getRewardStock,
   isRewardSeasonBlocked,
@@ -7,8 +7,8 @@ import {
   redeemFrequencyBlock,
   redeemRestriction,
   redeemStock
-} from '../../shared/rewards'
-import { habitMedalBalance } from '../../shared/habits'
+} from '../rewards'
+import { habitMedalBalance } from '../habits'
 import { currentStreak, syncAwards } from '../../renderer/src/lib/badges'
 import { advanceBoundGoals } from '../../renderer/src/lib/goals'
 import { applyCheckinGrowth } from '../../renderer/src/lib/pets/growth'

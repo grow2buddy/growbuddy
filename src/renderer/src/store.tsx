@@ -638,6 +638,8 @@ interface Actions {
   dismissInsight: (id: string) => void
   markInsightRead: (id: string) => void
   updateAssistantSettings: (patch: Partial<AssistantSettings>) => void
+  /** 小芽（文字对话与终端语音共用同一套业务规则）算出的整份数据落库 */
+  applyData: (next: AppData) => void
   updateAiSettings: (patch: Partial<AiSettings>) => void
   markReminderFired: (key: string) => void
   markDigestRun: (scope: 'daily' | 'weekly', date: string) => void
@@ -1152,6 +1154,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           memory.id === id ? { ...memory, pinned, updatedAt: nowISO() } : memory
         )
       })
+    },
+    [commit]
+  )
+
+  /** 助手（文字/语音共用执行器）算出的整份数据落库 */
+  const applyData = useCallback(
+    (next: AppData) => {
+      commit(next)
     },
     [commit]
   )
@@ -4399,6 +4409,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveInsight,
       dismissInsight,
       markInsightRead,
+      applyData,
       updateAssistantSettings,
       updateAiSettings,
       markReminderFired,
@@ -4517,6 +4528,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveInsight,
       dismissInsight,
       markInsightRead,
+      applyData,
       updateAssistantSettings,
       updateAiSettings,
       markReminderFired,

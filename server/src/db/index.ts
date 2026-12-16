@@ -54,6 +54,23 @@ export interface SpeechRecordingRow {
   created_at: string
 }
 
+/** 小芽对话记录（M4）：孩子说了什么、小芽回了什么，家长端可见 */
+export interface VoiceTurnRow {
+  id: string
+  family_id: string
+  device_id: string
+  child_id: string | null
+  child_name: string | null
+  transcript: string
+  reply: string
+  emotion: string | null
+  /** 从收到音频到 TTS 发完的总耗时 */
+  latency_ms: number | null
+  /** 这一轮播报的音频时长 */
+  audio_ms: number | null
+  created_at: string
+}
+
 export interface AdminRow {  id: string
   email: string
   password_hash: string
@@ -185,6 +202,21 @@ CREATE TABLE IF NOT EXISTS speech_recordings (
 );
 CREATE INDEX IF NOT EXISTS idx_rec_family ON speech_recordings(family_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_rec_device ON speech_recordings(device_id, created_at);
+CREATE TABLE IF NOT EXISTS voice_turns (
+  id TEXT PRIMARY KEY,
+  family_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  child_id TEXT,
+  child_name TEXT,
+  transcript TEXT NOT NULL,
+  reply TEXT NOT NULL,
+  emotion TEXT,
+  latency_ms INTEGER,
+  audio_ms INTEGER,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_turn_family ON voice_turns(family_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_turn_device ON voice_turns(device_id, created_at);
 `
 
 /** 老库补列：CREATE TABLE IF NOT EXISTS 不会给已存在的表加字段，这里按 PRAGMA 幂等补齐 */

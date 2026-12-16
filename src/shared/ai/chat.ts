@@ -28,7 +28,57 @@ export interface MemoryActionDraft {
   tags: string[]
 }
 
-export type AssistantActionDraft = ReminderActionDraft | TaskActionDraft | MemoryActionDraft
+/**
+ * 以下五类与终端语音小芽共用同一个执行器（`shared/ai/business.ts` 的
+ * applyVoiceAction），模型只负责判意图，能不能办、办成什么样由业务函数决定。
+ */
+export interface CheckinActionDraft {
+  type: 'checkin'
+  activity: string
+}
+
+export interface QueryActionDraft {
+  type: 'query'
+  kind: 'today' | 'medals' | 'rewards' | 'timers'
+}
+
+export interface RedeemActionDraft {
+  type: 'redeem'
+  reward: string
+}
+
+export interface TimerActionDraft {
+  type: 'timer'
+  minutes: number
+  title?: string
+}
+
+export interface ReciteActionDraft {
+  type: 'recite'
+  title: string
+}
+
+export type BusinessActionDraft =
+  | CheckinActionDraft
+  | QueryActionDraft
+  | RedeemActionDraft
+  | TimerActionDraft
+  | ReciteActionDraft
+
+export type AssistantActionDraft =
+  | ReminderActionDraft
+  | TaskActionDraft
+  | MemoryActionDraft
+  | BusinessActionDraft
+
+/** 会改动数据的业务动作；query/recite 只回话，不进撤销列表 */
+export function isBusinessWriteDraft(
+  draft: AssistantActionDraft
+): draft is CheckinActionDraft | RedeemActionDraft | TimerActionDraft {
+  return draft.type === 'checkin' || draft.type === 'redeem' || draft.type === 'timer'
+}
+
+const QUERY_KINDS = ['today', 'medals', 'rewards', 'timers'] as const
 
 export interface AssistantChatReply {
   reply: string
@@ -132,6 +182,32 @@ function parseAction(
       content,
       tags: asStringArray(raw.tags, 6, 20)
     }
+  }
+  if (raw.type === 'checkin') {
+    const activity = asString(raw.activity, 30)
+    if (!activity) return null
+    return { type: 'checkin', activity }
+  }
+  if (raw.type === 'query') {
+    const kind = QUERY_KINDS.find((item) => item === raw.kind)
+    if (!kind) return null
+    return { type: 'query', kind }
+  }
+  if (raw.type === 'redeem') {
+    const reward = asString(raw.reward, 30)
+    if (!reward) return null
+    return { type: 'redeem', reward }
+  }
+  if (raw.type === 'timer') {
+    const minutes = Number(raw.minutes)
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) return null
+    const title = asString(raw.title, 20) || undefined
+    return { type: 'timer', minutes, title }
+  }
+  if (raw.type === 'recite') {
+    const title = asString(raw.title, 30)
+    if (!title) return null
+    return { type: 'recite', title }
   }
   return null
 }

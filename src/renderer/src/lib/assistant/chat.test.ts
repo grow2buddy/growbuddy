@@ -191,4 +191,69 @@ describe('小芽对话执行器', () => {
     expect(result.ok).toBe(false)
     expect(result.error).toContain('没听懂')
   })
+
+  it('文字小芽定计时，走的是终端语音同一个执行器，话术以执行结果为准', async () => {
+    vi.stubGlobal('window', {
+      babyAPI: {
+        aiChat: async () => ({
+          ok: true,
+          model: 'mock',
+          text: JSON.stringify({
+            // 模型自己报「成功」不算数，回执要用执行结果
+            reply: '已经给你定好计时啦！',
+            actions: [{ type: 'timer', minutes: 5, title: '写作业' }]
+          })
+        })
+      }
+    })
+    const committed: AppData[] = []
+    const result = await sendAssistantChat({
+      data: data(),
+      question: '定 5 分钟写作业',
+      history: [],
+      actions: {
+        updateAssistantSettings: () => undefined,
+        saveAssistantTask: () => true,
+        saveMemory: () => true,
+        applyData: (next) => committed.push(next),
+        showToast: () => undefined
+      }
+    })
+
+    expect(result.ok).toBe(true)
+    expect(committed).toHaveLength(1)
+    expect(committed[0].timers).toHaveLength(1)
+    expect(committed[0].timers[0]).toMatchObject({ childId: 'c1', title: '写作业', minutes: 5 })
+    expect(result.message?.content).not.toBe('已经给你定好计时啦！')
+    expect(result.message?.content).toContain('写作业 5 分钟')
+    expect(result.message?.actions?.[0]).toMatchObject({ type: 'timer', undone: false })
+  })
+
+  it('文字小芽问勋章：只查不写库，回的是真实余额', async () => {
+    vi.stubGlobal('window', {
+      babyAPI: {
+        aiChat: async () => ({
+          ok: true,
+          model: 'mock',
+          text: JSON.stringify({ reply: '你有 6 枚勋章', actions: [{ type: 'query', kind: 'medals' }] })
+        })
+      }
+    })
+    const committed: AppData[] = []
+    const result = await sendAssistantChat({
+      data: data(),
+      question: '我还有多少勋章',
+      history: [],
+      actions: {
+        updateAssistantSettings: () => undefined,
+        saveAssistantTask: () => true,
+        saveMemory: () => true,
+        applyData: (next) => committed.push(next),
+        showToast: () => undefined
+      }
+    })
+    expect(committed).toHaveLength(0)
+    expect(result.message?.content).toContain('0 枚勋章')
+    expect(result.message?.content).not.toContain('6 枚勋章')
+  })
 })

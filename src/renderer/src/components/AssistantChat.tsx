@@ -77,6 +77,7 @@ export default function AssistantChat({
             updateAssistantSettings: actions.updateAssistantSettings,
             saveAssistantTask: actions.saveAssistantTask,
             saveMemory: actions.saveMemory,
+            applyData: actions.applyData,
             showToast: actions.showToast
           }
         })
@@ -119,6 +120,9 @@ export default function AssistantChat({
       saveMemory: actions.saveMemory,
       deleteAssistantTask: actions.deleteAssistantTask,
       deleteMemory: actions.deleteMemory,
+      undoCheckin: actions.undoCheckin,
+      undoRedeem: actions.undoRedeem,
+      stopTimer: actions.stopTimer,
       showToast: actions.showToast
     })
     if (!changed) return

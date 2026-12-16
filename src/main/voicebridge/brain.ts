@@ -1,6 +1,6 @@
 import type { AiChatRequest, AiChatResult, AppData } from '../../shared/types'
 import type { ReplyResult } from './pipeline.js'
-import { applyVoiceAction, correctTranscript, describeSituation, type ActionResult, type VoiceAction } from './business.js'
+import { applyVoiceAction, correctTranscript, describeSituation, type ActionResult, type VoiceAction } from '../../shared/ai/business.js'
 import { INTENT_RULES, parseVoiceIntent } from './intent.js'
 import { childMode as defaultChildMode, type ChildMode } from './childMode.js'
 import { MOBILE_POEMS } from '../../mobile/src/lib/poemCatalog'

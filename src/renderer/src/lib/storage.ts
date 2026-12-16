@@ -476,7 +476,10 @@ function normalizeChatMessages(input: unknown): AssistantChatMessage[] {
               typeof action.id === 'string' &&
               (action.type === 'createReminder' ||
                 action.type === 'createTask' ||
-                action.type === 'addMemory') &&
+                action.type === 'addMemory' ||
+                action.type === 'checkin' ||
+                action.type === 'redeem' ||
+                action.type === 'timer') &&
               typeof action.label === 'string' &&
               typeof action.targetId === 'string'
           )

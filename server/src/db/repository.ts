@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { AdminActionRow, AdminRow, DiagnosticLogRow, DeviceRow, FamilyRow, SpeechRecordingRow, UserRow } from './index.js'
+import type { AdminActionRow, AdminRow, DiagnosticLogRow, DeviceRow, FamilyRow, SpeechRecordingRow, UserRow, VoiceTurnRow } from './index.js'
 
 export interface FamilySummary {
   id: string
@@ -554,4 +554,76 @@ export class Repository {
       .get(familyId) as { n: number }
     return Number(row?.n ?? 0)
   }
+
+  // ---- 小芽对话记录（M4）----
+
+  addVoiceTurn(input: {
+    id: string
+    familyId: string
+    deviceId: string
+    childId?: string | null
+    childName?: string | null
+    transcript: string
+    reply: string
+    emotion?: string | null
+    latencyMs?: number | null
+    audioMs?: number | null
+  }): VoiceTurnRow {
+    this.db
+      .prepare(
+        `INSERT INTO voice_turns
+           (id, family_id, device_id, child_id, child_name, transcript, reply, emotion, latency_ms, audio_ms, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        input.id,
+        input.familyId,
+        input.deviceId,
+        input.childId ?? null,
+        input.childName ?? null,
+        input.transcript,
+        input.reply,
+        input.emotion ?? null,
+        input.latencyMs ?? null,
+        input.audioMs ?? null,
+        this.now()
+      )
+    return this.db
+      .prepare('SELECT * FROM voice_turns WHERE id = ?')
+      .get(input.id) as VoiceTurnRow
+  }
+
+  listVoiceTurns(
+    familyId: string,
+    query: { limit?: number; deviceId?: string } = {}
+  ): VoiceTurnRow[] {
+    const limit = Math.min(200, Math.max(1, Math.floor(query.limit ?? 30)))
+    const where = ['family_id = ?']
+    const params: unknown[] = [familyId]
+    if (query.deviceId) {
+      where.push('device_id = ?')
+      params.push(query.deviceId)
+    }
+    return this.db
+      .prepare(`SELECT * FROM voice_turns WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ?`)
+      .all(...params, limit) as VoiceTurnRow[]
+  }
+
+  /** 家长清空：只删本家庭的 */
+  clearVoiceTurns(familyId: string): number {
+    const info = this.db.prepare('DELETE FROM voice_turns WHERE family_id = ?').run(familyId)
+    return info.changes
+  }
+
+  /** 每个家庭留最近的 keep 条，别让对话记录把库撑大 */
+  pruneVoiceTurns(familyId: string, keep = 2000): void {
+    this.db
+      .prepare(
+        `DELETE FROM voice_turns WHERE family_id = ? AND id NOT IN (
+           SELECT id FROM voice_turns WHERE family_id = ? ORDER BY created_at DESC LIMIT ?
+         )`
+      )
+      .run(familyId, familyId, Math.max(0, keep))
+  }
 }
+

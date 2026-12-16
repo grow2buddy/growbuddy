@@ -120,3 +120,44 @@ describe('小芽对话提示词', () => {
     expect(messages[2].content).toContain('帮我建一个每天 19 点阅读的提醒')
   })
 })
+
+describe('小芽对话的五类业务动作', () => {
+  it('打卡/查询/兑换/计时/背诗都能解析成草稿', () => {
+    const cases: Array<[unknown, unknown]> = [
+      [{ type: 'checkin', activity: '亲子阅读' }, { type: 'checkin', activity: '亲子阅读' }],
+      [{ type: 'query', kind: 'medals' }, { type: 'query', kind: 'medals' }],
+      [{ type: 'redeem', reward: '看电视' }, { type: 'redeem', reward: '看电视' }],
+      [{ type: 'timer', minutes: 15, title: '写作业' }, { type: 'timer', minutes: 15, title: '写作业' }],
+      [{ type: 'recite', title: '静夜思' }, { type: 'recite', title: '静夜思' }]
+    ]
+    for (const [draft, expected] of cases) {
+      const parsed = parseAssistantChat(JSON.stringify({ reply: '好', actions: [draft] }), options)
+      expect(parsed?.actions, JSON.stringify(draft)).toEqual([expected])
+    }
+  })
+
+  it('分钟越界、查询类型不认识、活动名为空的动作直接丢弃', () => {
+    for (const bad of [
+      { type: 'timer', minutes: 0 },
+      { type: 'timer', minutes: 121 },
+      { type: 'timer', minutes: 5.5 },
+      { type: 'query', kind: 'weather' },
+      { type: 'checkin', activity: '   ' },
+      { type: 'recite', title: '' }
+    ]) {
+      const parsed = parseAssistantChat(JSON.stringify({ reply: '好', actions: [bad] }), options)
+      expect(parsed?.actions, JSON.stringify(bad)).toHaveLength(0)
+    }
+  })
+
+  it('提示词把「只判意图、不许替业务下结论」写清楚', () => {
+    const messages = buildAssistantChatMessages({
+      contextText: '孩子：小满',
+      history: [],
+      question: '帮我打卡亲子阅读'
+    })
+    expect(messages[0].content).toContain('不能自己说"已经打卡成功"')
+    expect(messages[0].content).toContain('checkin')
+    expect(messages[0].content).toContain('redeem')
+  })
+})

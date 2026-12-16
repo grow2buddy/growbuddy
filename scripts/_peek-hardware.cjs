@@ -1,0 +1,7 @@
+const Database = require('better-sqlite3')
+const path = require('path')
+const file = path.join(process.env.APPDATA, 'GrowBuddy', 'growup.db')
+const db = new Database(file, { readonly: true })
+const data = JSON.parse(db.prepare('select data from settings where id=1').get().data)
+console.log('hardware =', JSON.stringify(data.hardware ?? null))
+console.log('voice keys =', Object.keys(data).filter((k) => /voice|hw|hard/i.test(k)))

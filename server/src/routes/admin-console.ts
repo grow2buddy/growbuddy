@@ -5,6 +5,7 @@ import type { Repository } from '../db/repository.js'
 import type { OnlineInfo, RelayHub } from '../relay/hub.js'
 import { createAdminAuth } from '../auth/admin.js'
 import { resolveSpeechConfig } from './speech.js'
+import { resolveVoiceConfig } from '../voice/config.js'
 import { maskSecret, sealSecret } from '../soe/secret.js'
 
 /** 手机 / 平板没有长连接，最近一次同步在 5 分钟内即视为在线 */
@@ -298,5 +299,142 @@ export function registerAdminConsole(
     if (!changed.length) return reply.code(400).send({ ok: false, error: '没有要更新的配置' })
     audit(request, 'update_speech_config', 'setting', 'speech', { changed })
     return { ok: true, config: speechView(), changed }
+  })
+
+  // ---- 语音对话（小芽）：腾讯云 ASR / TTS，与 SOE 同账号，可各自停用 ----
+  const voiceView = () => {
+    const voice = resolveVoiceConfig(repo, config)
+    return {
+      enabled: voice.enabled,
+      configured: Boolean(voice.secretId && voice.secretKey && voice.appId),
+      /** settings=后台单独配的密钥；speech-settings=复用语音评测那套；env=环境变量 */
+      source: voice.source,
+      secretIdMasked: maskSecret(voice.secretId),
+      hasSecretKey: Boolean(voice.secretKey),
+      appId: voice.appId,
+      asrEngine: voice.asrEngine,
+      asrMaxSeconds: voice.asrMaxSeconds,
+      ttsVoiceType: voice.ttsVoiceType,
+      ttsSampleRate: voice.ttsSampleRate,
+      ttsSpeed: voice.ttsSpeed,
+      ttsVolume: voice.ttsVolume,
+      cache: voice.cache,
+      ratePerMinute: voice.ratePerMinute,
+      moderation: voice.moderation,
+      envFallback: {
+        configured: Boolean(
+          (config.voice?.secretId || config.speech.secretId) &&
+            (config.voice?.secretKey || config.speech.secretKey)
+        ),
+        enabled: config.voice?.enabled ?? config.speech.enabled
+      }
+    }
+  }
+
+  app.get('/admin/api/voice', { preHandler: [guard] }, async () => {
+    return { ok: true, config: voiceView() }
+  })
+
+  app.patch('/admin/api/voice', { preHandler: [guard] }, async (request, reply) => {
+    const body = bodyOf(request)
+    const changed: string[] = []
+
+    const secretId = typeof body.secretId === 'string' ? body.secretId.trim().slice(0, 128) : ''
+    const secretKey = typeof body.secretKey === 'string' ? body.secretKey.trim().slice(0, 128) : ''
+    if (body.clearKeys === true) {
+      // 只清 voice.*，绝不动 speech.*：两个功能各自独立轮换密钥
+      repo.setSetting('voice.secret_id', '')
+      repo.setSetting('voice.secret_key', '')
+      repo.setSetting('voice.app_id', '')
+      changed.push('clearKeys')
+    } else {
+      if (secretId) {
+        repo.setSetting('voice.secret_id', sealSecret(secretId, config.sessionSecret))
+        changed.push('secretId')
+      }
+      if (secretKey) {
+        repo.setSetting('voice.secret_key', sealSecret(secretKey, config.sessionSecret))
+        changed.push('secretKey')
+      }
+      if (body.appId !== undefined) {
+        const appId = typeof body.appId === 'string' ? body.appId.trim().slice(0, 64) : ''
+        repo.setSetting('voice.app_id', appId)
+        changed.push('appId')
+      }
+    }
+
+    if (typeof body.enabled === 'boolean') {
+      repo.setSetting('voice.enabled', body.enabled ? '1' : '0')
+      changed.push('enabled')
+    }
+    if (typeof body.cache === 'boolean') {
+      repo.setSetting('voice.tts_cache', body.cache ? '1' : '0')
+      changed.push('cache')
+    }
+    if (typeof body.moderation === 'boolean') {
+      repo.setSetting('voice.moderation', body.moderation ? '1' : '0')
+      changed.push('moderation')
+    }
+    if (typeof body.asrEngine === 'string') {
+      const engine = body.asrEngine.trim().slice(0, 40)
+      if (!/^[0-9a-z_.]+$/i.test(engine)) {
+        return reply.code(400).send({ ok: false, error: 'ASR 引擎名不合法' })
+      }
+      repo.setSetting('voice.asr_engine', engine)
+      changed.push('asrEngine')
+    }
+    if (body.asrMaxSeconds !== undefined) {
+      const seconds = Number(body.asrMaxSeconds)
+      if (!Number.isFinite(seconds) || seconds < 5 || seconds > 60) {
+        return reply.code(400).send({ ok: false, error: '一句话识别上限需要在 5–60 秒之间' })
+      }
+      repo.setSetting('voice.asr_max_seconds', String(Math.round(seconds)))
+      changed.push('asrMaxSeconds')
+    }
+    if (body.ttsVoiceType !== undefined) {
+      const voiceType = Number(body.ttsVoiceType)
+      if (!Number.isInteger(voiceType) || voiceType <= 0) {
+        return reply.code(400).send({ ok: false, error: '音色编号不对' })
+      }
+      repo.setSetting('voice.tts_voice_type', String(voiceType))
+      changed.push('ttsVoiceType')
+    }
+    if (body.ttsSampleRate !== undefined) {
+      const rate = Number(body.ttsSampleRate)
+      if (rate !== 16000 && rate !== 24000) {
+        return reply.code(400).send({ ok: false, error: '采样率只能是 16000 或 24000' })
+      }
+      repo.setSetting('voice.tts_sample_rate', String(rate))
+      changed.push('ttsSampleRate')
+    }
+    if (body.ttsSpeed !== undefined) {
+      const speed = Number(body.ttsSpeed)
+      if (!Number.isFinite(speed) || speed < -2 || speed > 2) {
+        return reply.code(400).send({ ok: false, error: '语速需要在 -2 到 2 之间' })
+      }
+      repo.setSetting('voice.tts_speed', String(Math.round(speed * 10) / 10))
+      changed.push('ttsSpeed')
+    }
+    if (body.ttsVolume !== undefined) {
+      const volume = Number(body.ttsVolume)
+      if (!Number.isFinite(volume) || volume < -10 || volume > 10) {
+        return reply.code(400).send({ ok: false, error: '音量需要在 -10 到 10 之间' })
+      }
+      repo.setSetting('voice.tts_volume', String(Math.round(volume)))
+      changed.push('ttsVolume')
+    }
+    if (body.ratePerMinute !== undefined) {
+      const limit = Number(body.ratePerMinute)
+      if (!Number.isFinite(limit) || limit < 1 || limit > 120) {
+        return reply.code(400).send({ ok: false, error: '每分钟限流需要在 1–120 次之间' })
+      }
+      repo.setSetting('voice.rate_per_minute', String(Math.round(limit)))
+      changed.push('ratePerMinute')
+    }
+
+    if (!changed.length) return reply.code(400).send({ ok: false, error: '没有要更新的配置' })
+    // 审计只记字段名，不记密钥明文
+    audit(request, 'update_voice_config', 'setting', 'voice', { changed })
+    return { ok: true, config: voiceView(), changed }
   })
 }
