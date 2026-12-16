@@ -354,6 +354,9 @@ if (!gotLock) {
       registerIpc()
       registerBackupIpc()
       mark('ipc-registered')
+      // 数据与核心 IPC 就绪后立刻创建窗口：备份、米家、云端、AI、语音桥这些服务
+      // 加起来要几百毫秒，没必要挡在用户看界面之前，让它们和渲染层加载并行跑
+      createWindow(!isHiddenLaunch || pendingShow)
       await initBackup({
         userDataDir: app.getPath('userData'),
         appVersion: app.getVersion(),
@@ -493,7 +496,6 @@ if (!gotLock) {
         icon: windowIcon()
       })
 
-      createWindow(!isHiddenLaunch || pendingShow)
       mark('app-init-done')
       startAppUpdateSchedule()
       pendingShow = false
