@@ -360,3 +360,32 @@ export function createGoalsFromCommon(
 }
 
 
+
+/**
+ * 打卡后自动推进绑定了该项目的进行中目标，封顶不自动完成。
+ *
+ * 原来写在 `store.tsx` 里，语音侧（主进程）也要走同一套规则，
+ * 所以下沉到这里，两边 import 同一份，行为不会分叉。
+ */
+export function advanceBoundGoals(
+  data: AppData,
+  childId: string,
+  activityId: string,
+  date: string
+): { goals: Goal[]; reachedNames: string[] } {
+  const reachedNames: string[] = []
+  const activity = data.activities.find((item) => item.id === activityId)
+  const goals = (data.goals ?? []).map((goal) => {
+    if (goal.childId !== childId || goal.status !== 'active') return goal
+    if (goal.boundActivityId !== activityId || !goalCoversDate(goal, date)) return goal
+    const advanced = pushGoalProgress(goal, goal.stepPerCheckin ?? 1, {
+      by: 'checkin',
+      date,
+      note: activity ? `打卡：${activity.name}` : '打卡'
+    })
+    if (!advanced) return goal
+    if (advanced.reached) reachedNames.push(advanced.goal.name)
+    return advanced.goal
+  })
+  return { goals, reachedNames }
+}

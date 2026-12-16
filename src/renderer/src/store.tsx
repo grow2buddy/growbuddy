@@ -89,7 +89,7 @@ import {
   resolveStreakRepairSettings
 } from './lib/streakRepair'
 import { findLedgerTriggerActivity, formatMoneyCN } from './lib/ledger'
-import { goalCoversDate, pushGoalProgress } from './lib/goals'
+import { advanceBoundGoals, goalCoversDate, pushGoalProgress } from './lib/goals'
 import { clampGameMinutes, clampGamePlays, getGameMeta } from './lib/games/catalog'
 import { gameEmoji } from './lib/games/labels'
 import { BUILTIN_METRIC_IDS } from './lib/growth'
@@ -767,29 +767,7 @@ function hasRunningGameTimer(data: AppData, childId: string): boolean {
   )
 }
 
-/** 打卡后自动推进绑定了该项目的进行中目标，封顶不自动完成 */
-function advanceBoundGoals(
-  data: AppData,
-  childId: string,
-  activityId: string,
-  date: string
-): { goals: Goal[]; reachedNames: string[] } {
-  const reachedNames: string[] = []
-  const activity = data.activities.find((a) => a.id === activityId)
-  const goals = (data.goals ?? []).map((goal) => {
-    if (goal.childId !== childId || goal.status !== 'active') return goal
-    if (goal.boundActivityId !== activityId || !goalCoversDate(goal, date)) return goal
-    const advanced = pushGoalProgress(goal, goal.stepPerCheckin ?? 1, {
-      by: 'checkin',
-      date,
-      note: activity ? `打卡：${activity.name}` : '打卡'
-    })
-    if (!advanced) return goal
-    if (advanced.reached) reachedNames.push(advanced.goal.name)
-    return advanced.goal
-  })
-  return { goals, reachedNames }
-}
+/* 打卡后推进目标：规则已下沉到 lib/goals.ts，语音侧复用同一份 */
 
 /** 由一条任务想法构造助手任务；可关联来源建议以形成闭环追溯 */
 function buildTaskFromIdea(

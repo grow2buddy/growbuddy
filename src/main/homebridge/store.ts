@@ -11,6 +11,7 @@ export function ensureHardwareSettings(data: AppData): HardwareSettings {
     ...current,
     devices: Array.isArray(current?.devices) ? current.devices : [],
     rfidBindings: current?.rfidBindings ?? {},
+    voiceLogEnabled: current?.voiceLogEnabled !== false,
     terminal: normalizeTerminalSettings(current?.terminal),
     ai: { ...defaults.ai, ...(current?.ai ?? {}) }
   }

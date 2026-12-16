@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest'
+import type { AppData, Activity } from '../../shared/types'
+import { DEFAULT_SETTINGS } from '../../renderer/src/lib/seed'
+import { createVoiceBrain, boundChildId, findPoem } from './brain'
+
+/**
+ * 大脑的行为测试：模型说什么都不算数，业务结果说了算。
+ * 这里的关键断言是「回复以执行结果为准」和「落库被真的调用」——
+ * 这两条出问题，孩子会听到「打卡成功」却什么也没记上。
+ */
+
+const CHILD_ID = 'child_1'
+const NOW = '2026-12-16T19:30:00+08:00'
+
+function makeData(): AppData {
+  const read: Activity = {
+    id: 'act_read',
+    name: '阅读',
+    emoji: '📖',
+    category: 'reading',
+    type: 'behavior',
+    weeklyGoal: 5
+  }
+  return {
+    schemaVersion: 1,
+    children: [{ id: CHILD_ID, name: '小满', avatar: '🐻', color: 'sky', createdAt: '2026-12-01T00:00:00.000Z' }],
+    activities: [read],
+    goals: [],
+    checkins: [],
+    ledger: [],
+    rules: [],
+    awards: [],
+    rewards: [],
+    redemptions: [],
+    timers: [],
+    timerPresets: [],
+    medalAdjustments: [],
+    settings: { ...DEFAULT_SETTINGS, checkin: { enabled: false, weekdayStart: '18:00' } },
+    activeChildId: CHILD_ID,
+    memories: [],
+    assistantTasks: [],
+    taskRuns: [],
+    insights: []
+  } as AppData
+}
+
+const permissiveMode = { check: () => ({ action: 'ok', reply: '' }), filterReply: (text: string) => text } as never
+
+describe('语音大脑', () => {
+  it('模型发打卡动作时，回复用执行结果而不是模型的话，并且真的落库', async () => {
+    const data = makeData()
+    const saved: AppData[] = []
+    const brain = createVoiceBrain({
+      getData: () => data,
+      chat: async () => ({ ok: true, text: '{"say":"好，我看看","action":{"type":"checkin","activity":"阅读"}}' }),
+      mutate: async (mutator) => {
+        const draft = structuredClone(data)
+        mutator(draft)
+        saved.push(draft)
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '帮我打阅读的卡')
+    expect(result.text).toContain('打卡成功')
+    expect(result.emotion).toBe('happy')
+    expect(saved).toHaveLength(1)
+    expect(saved[0]?.checkins).toHaveLength(1)
+  })
+
+  it('动作不合法（项目不存在）时不落库，回执说明有哪些可打', async () => {
+    const data = makeData()
+    let mutateCalls = 0
+    const brain = createVoiceBrain({
+      getData: () => data,
+      chat: async () => ({ ok: true, text: '{"say":"好","action":{"type":"checkin","activity":"弹钢琴"}}' }),
+      mutate: async () => {
+        mutateCalls += 1
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '帮我打钢琴的卡')
+    expect(mutateCalls).toBe(0)
+    expect(result.text).toContain('阅读')
+  })
+
+  it('只是聊天就照模型的话说，不碰数据', async () => {
+    const brain = createVoiceBrain({
+      getData: () => makeData(),
+      chat: async () => ({ ok: true, text: '{"say":"月亮本身不发光，是反射太阳的光。"}' }),
+      mutate: async () => {
+        throw new Error('不该走到落库')
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '月亮为什么会亮')
+    expect(result.text).toContain('反射')
+  })
+
+  it('说背古诗时记下待背，下一轮取走一次后清空', async () => {
+    const brain = createVoiceBrain({
+      getData: () => makeData(),
+      chat: async () => ({ ok: true, text: '{"say":"好","action":{"type":"recite","title":"静夜思"}}' }),
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    await brain.reply('dev1', '我想背静夜思')
+    const pending = brain.takeRecite('dev1')
+    expect(pending?.title).toBe('静夜思')
+    expect(pending?.refText).toContain('床前明月光')
+    expect(brain.takeRecite('dev1')).toBeNull()
+  })
+
+  it('诗名不在库里就不进入待背状态', async () => {
+    const brain = createVoiceBrain({
+      getData: () => makeData(),
+      chat: async () => ({ ok: true, text: '{"say":"好","action":{"type":"recite","title":"长恨歌"}}' }),
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '我要背长恨歌')
+    expect(brain.takeRecite('dev1')).toBeNull()
+    expect(result.text).toContain('没有')
+  })
+
+  it('儿童模式拦下来的话不进模型', async () => {
+    let chatCalls = 0
+    const brain = createVoiceBrain({
+      getData: () => makeData(),
+      chat: async () => {
+        chatCalls += 1
+        return { ok: true, text: '{"say":"随便说点什么"}' }
+      },
+      childMode: { check: () => ({ action: 'blocked', reply: '这个话题我们换个说法聊' }), filterReply: (text: string) => text } as never
+    })
+    const result = await brain.reply('dev1', '危险话题')
+    expect(chatCalls).toBe(0)
+    expect(result.text).toContain('换个说法')
+  })
+})
+
+describe('绑定孩子与诗库', () => {
+  it('终端默认孩子优先，其次当前孩子', () => {
+    const data = makeData()
+    expect(boundChildId(data)).toBe(CHILD_ID)
+    const withDefault = makeData()
+    withDefault.settings.hardware.terminal.defaultChildId = CHILD_ID
+    expect(boundChildId(withDefault)).toBe(CHILD_ID)
+  })
+
+  it('诗名带书名号也能找到，原文按句拼起来', () => {
+    expect(findPoem('《静夜思》')?.refText).toContain('低头思故乡')
+    expect(findPoem('不存在的诗')).toBeNull()
+  })
+})

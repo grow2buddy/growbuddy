@@ -41,7 +41,7 @@ import {
 } from './tvcast'
 import { ensureTvToken, initTvLink, shutdownTvLink } from './tvlink'
 import { buildBeaconBody, currentTicket, startLanBeacon, stopLanBeacon } from './discovery'
-import { initCloudSync, shutdownCloudSync } from './cloudsync'
+import { initCloudSync, getCloudSync, shutdownCloudSync } from './cloudsync'
 import { initTvSetup, shutdownTvSetup } from './tvsetup'
 import { registerMobileAdbIpc } from './android'
 import { registerArtifactsIpc } from './artifacts'
@@ -65,6 +65,7 @@ import { synthesizeWav } from './voice/tts'
 import { initRecorder, recordingsDir } from './recorder'
 import { initAi, shutdownAi } from './ai'
 import { initHomeBridge, shutdownHomeBridge } from './homebridge'
+import { initVoiceBridge, shutdownVoiceBridge } from './voicebridge/main'
 import { MainDataStore, rendererSnapshot } from './homebridge/store'
 import { initAssistant, shutdownAssistant } from './assistant'
 import { initPerf, mark, markAt, markToNextFrame } from './perf'
@@ -262,6 +263,7 @@ if (!gotLock) {
     shutdownBackup()
     shutdownAssistant()
     shutdownHomeBridge()
+    shutdownVoiceBridge()
     shutdownAi()
     shutdownMi()
     shutdownTvSetup()
@@ -423,6 +425,12 @@ if (!gotLock) {
         }
       })
       mark('init-homebridge')
+      await initVoiceBridge({
+        getData: () => latestData,
+        getEndpoint: () => getCloudSync()?.voiceEndpoint() ?? null,
+        store: mainDataStore
+      })
+      mark('init-voicebridge')
       initAssistant({
         getData: () => latestData,
         send: (channel, payload) => sendToRenderer(channel, payload),

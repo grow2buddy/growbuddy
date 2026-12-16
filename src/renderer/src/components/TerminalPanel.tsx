@@ -3,7 +3,8 @@ import type {
   HardwareBridgeState,
   HardwareDevicePublic,
   TerminalClip,
-  TerminalReminder
+  TerminalReminder,
+  VoiceTurnRecord
 } from '@shared/hardware'
 import { TERMINAL_LIMITS, normalizeTerminalSettings } from '@shared/hardware'
 import { childrenForChannel } from '@shared/childChannels'
@@ -26,6 +27,17 @@ const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六']
 function localDate(): string {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+/** 对话记录的时间：今天只显示时分，更早补上日期 */
+function turnTime(iso: string): string {
+  const at = new Date(iso)
+  if (Number.isNaN(at.getTime())) return ''
+  const pad = (value: number) => String(value).padStart(2, '0')
+  const clock = `${pad(at.getHours())}:${pad(at.getMinutes())}`
+  const today = localDate()
+  const day = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
+  return day === today ? clock : `${day.slice(5)} ${clock}`
 }
 
 function timeText(value: string | undefined): string {
@@ -68,6 +80,8 @@ export default function TerminalPanel(): JSX.Element {
   const [editing, setEditing] = useState<TerminalReminder | null>(null)
   const [previewText, setPreviewText] = useState('开始啦')
   const [voiceNote, setVoiceNote] = useState('')
+  const [turns, setTurns] = useState<VoiceTurnRecord[]>([])
+  const [turnsNote, setTurnsNote] = useState('')
   const previewAudio = useRef<HTMLAudioElement | null>(null)
 
   const fallbackCity = data?.settings.assistant?.schoolReminder?.city?.trim() ?? ''
@@ -87,6 +101,64 @@ export default function TerminalPanel(): JSX.Element {
     void loadBridge()
     return window.babyAPI?.onHardwareBridgeState?.((next) => setBridge(next))
   }, [loadBridge])
+
+  const loadTurns = useCallback(async () => {
+    const api = window.babyAPI
+    if (!api?.voiceTurns) return
+    setBusy('turns')
+    try {
+      const result = await api.voiceTurns(20)
+      setTurns(result.turns ?? [])
+      setTurnsNote(
+        result.ok
+          ? result.turns.length
+            ? ''
+            : '还没有记录。孩子在终端跟小芽说话后，这里会出现文字。'
+          : `读取失败：${result.error ?? '云端未登录'}`
+      )
+    } catch {
+      setTurnsNote('读取对话记录失败')
+    } finally {
+      setBusy('')
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadTurns()
+  }, [loadTurns])
+
+  const toggleVoiceLog = async (enabled: boolean) => {
+    const api = window.babyAPI
+    if (!data) return
+    if (!api?.setVoiceLog) {
+      setTurnsNote('当前版本不支持切换记录开关')
+      return
+    }
+    try {
+      await api.setVoiceLog(enabled)
+      actions.updateSettings({
+        hardware: { ...data.settings.hardware, voiceLogEnabled: enabled }
+      })
+      setTurnsNote(enabled ? '已开启：之后每轮对话都会记文字' : '已关闭：不再记录新的对话')
+    } catch {
+      setTurnsNote('切换记录开关失败')
+    }
+  }
+
+  const clearTurns = async () => {
+    const api = window.babyAPI
+    if (!api?.clearVoiceTurns) return
+    setBusy('turns')
+    try {
+      const result = await api.clearVoiceTurns()
+      setTurns([])
+      setTurnsNote(result.ok ? `已清空 ${result.removed} 条记录` : `清空失败：${result.error ?? '未知原因'}`)
+    } catch {
+      setTurnsNote('清空对话记录失败')
+    } finally {
+      setBusy('')
+    }
+  }
 
   useEffect(() => {
     setCityDraft(terminal.city)
@@ -552,6 +624,62 @@ export default function TerminalPanel(): JSX.Element {
               </li>
             ))}
           </ul>
+        )}
+      </div>
+
+      <div className="terminal-reminders">
+        <div className="terminal-card-head">
+          <div>
+            <strong>小芽对话记录</strong>
+            <p className="panel-note">
+              孩子对着终端说的每句话和小芽的回答，只记文字、不留录音。开关改完对下一轮生效。
+            </p>
+          </div>
+          <div className="terminal-device-actions">
+            <label className="terminal-switch">
+              <input
+                type="checkbox"
+                checked={data?.settings.hardware.voiceLogEnabled !== false}
+                onChange={(event) => void toggleVoiceLog(event.target.checked)}
+              />
+              记录对话
+            </label>
+            <button type="button" className="btn btn-ghost small" disabled={busy === 'turns'} onClick={() => void loadTurns()}>
+              {busy === 'turns' ? '读取中…' : '刷新'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost small"
+              disabled={busy === 'turns' || turns.length === 0}
+              onClick={() => void clearTurns()}
+            >
+              清空
+            </button>
+          </div>
+        </div>
+
+        {turns.length === 0 ? (
+          <p className="panel-note">{turnsNote || '还没有记录。'}</p>
+        ) : (
+          <>
+            <ul className="terminal-reminder-list">
+              {turns.map((turn) => (
+                <li key={turn.id}>
+                  <div className="terminal-reminder-time">{turnTime(turn.createdAt)}</div>
+                  <div className="terminal-reminder-main">
+                    <strong>孩子：{turn.transcript}</strong>
+                    <p>小芽：{turn.reply}</p>
+                    <p>
+                      {turn.childName ? `${turn.childName} · ` : ''}
+                      {turn.emotion ? `表情 ${turn.emotion} · ` : ''}
+                      {typeof turn.latencyMs === 'number' ? `${(turn.latencyMs / 1000).toFixed(1)} 秒响应` : '—'}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {turnsNote && <p className="panel-note">{turnsNote}</p>}
+          </>
         )}
       </div>
 

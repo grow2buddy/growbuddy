@@ -1,0 +1,231 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { ipcMain } from 'electron'
+import type { AppData } from '../../shared/types'
+import { hasUsableAiProvider, requestAiChat } from '../ai'
+import { synthesizeWav } from '../voice/tts'
+import log from '../logger'
+import { CloudVoiceError, createCloudVoice } from './cloud.js'
+import { createVoiceBrain } from './brain.js'
+import { VoiceBridge, type VoiceBridgeStats } from './index.js'
+
+/**
+ * 把 voicebridge 挂到 Electron 主进程。
+ *
+ * 这里负责三件只有主进程才知道的事：
+ * 1. 鉴权：设备必须是 8788 配过对的（tokenHash 存在 settings.hardware.devices），
+ *    令牌从 WS URL 的 ?token= 带上来。
+ * 2. 云端地址：登录云端同步后才有 serverUrl + deviceToken，所以用动态 endpoint。
+ * 3. 回应与兜底：回应走现有 AI 通道，合成失败退回本机 SAPI（24k → 16k 在 pipeline 里重采样）。
+ */
+
+const logger = log.scope('voicebridge')
+
+export interface InitVoiceBridgeOptions {
+  getData: () => AppData | null
+  /** 云端同步当前的服务地址与设备令牌；没登录时返回 null */
+  getEndpoint: () => { baseUrl: string; token: string } | null
+  /** 本机预览等场景可关掉；默认按设置里的硬件桥开关走 */
+  enabled?: boolean
+  /** 主进程数据仓：用于持久化「记录小芽对话」开关 */
+  store?: { mutate: (mutator: (data: AppData) => void) => Promise<unknown> }
+}
+
+const CHANNELS = [
+  'voicebridge:state',
+  'voicebridge:stats',
+  'voicebridge:turns',
+  'voicebridge:clear-turns',
+  'voicebridge:voice-log'
+] as const
+
+let bridge: VoiceBridge | null = null
+let initialized = false
+
+function hashToken(token: string): Buffer {
+  return createHash('sha256').update(token).digest()
+}
+
+function tokenMatches(token: string, expectedHex: string): boolean {
+  if (!token || !/^[a-f0-9]{64}$/i.test(expectedHex)) return false
+  const actual = hashToken(token)
+  const expected = Buffer.from(expectedHex, 'hex')
+  return actual.length === expected.length && timingSafeEqual(actual, expected)
+}
+
+export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<void> {
+  if (initialized) return
+  initialized = true
+
+  const cloud = createCloudVoice({ endpoint: options.getEndpoint })
+  /**
+   * M5：语音入口走「意图 + 业务动作」的大脑，不再是纯聊天。
+   * 打卡/兑换/计时按界面同一套规则执行并落库（store.mutate），
+   * 模型只负责听出要干什么。
+   */
+  const brain = createVoiceBrain({
+    getData: options.getData,
+    chat: async (input, overrides) => {
+      if (!hasUsableAiProvider()) throw new Error('还没有配置可用的模型服务')
+      return requestAiChat(input, overrides)
+    },
+    mutate: options.store
+      ? (mutator) => options.store!.mutate(mutator as (data: AppData) => void)
+      : undefined,
+    log: (event, data) => logger.info(event, data)
+  })
+  const reply = (deviceId: string, text: string) => brain.reply(deviceId, text)
+
+  /** 背诵评测：这一轮录音不打字，直接送 SOE 打分 */
+  const evaluateRecite = async (deviceId: string, pcm: Buffer) => {
+    const poem = brain.takeRecite(deviceId)
+    if (!poem) return null
+    const startedAt = Date.now()
+    try {
+      const result = await cloud.evaluatePoem({ refText: poem.refText, pcm, title: poem.title })
+      const detail: string[] = []
+      if (result.missCount > 0) detail.push(`有 ${result.missCount} 个字读错了`)
+      else if (result.unclearCount > 0) detail.push(`有 ${result.unclearCount} 个字没听清`)
+      else if (result.weakCount > 0) detail.push(`有 ${result.weakCount} 个字音不太准`)
+      const verdict = result.pass ? '过关啦，很稳！' : `${detail.length ? `${detail.join('，')}，` : ''}再念清楚一点，我们再来一遍。`
+      logger.info('背诵评测', { device: deviceId, poem: poem.title, score: result.score, pass: result.pass, ms: Date.now() - startedAt })
+      return {
+        transcript: `（背诵）${poem.title}`,
+        reply: {
+          text: `《${poem.title}》这一遍 ${Math.round(result.score)} 分。${verdict}`,
+          emotion: result.pass ? 'happy' : 'calm'
+        }
+      }
+    } catch (error) {
+      const message =
+        error instanceof CloudVoiceError ? error.message : '评测服务刚才没应答'
+      logger.warn('背诵评测失败', { device: deviceId, poem: poem.title, error: String(error) })
+      return {
+        transcript: `（背诵）${poem.title}`,
+        reply: { text: `这一遍我没评上分，${message}。要不要再背一次？`, emotion: 'calm' }
+      }
+    }
+  }
+
+  /** 对话记录默认开；家长在终端页关掉后不再上报（只影响新的一轮） */
+  const voiceLogOn = () => options.getData()?.settings.hardware.voiceLogEnabled !== false
+
+  /**
+   * 端口跟着硬件桥走：终端是拿 8788 发现响应里的 bridgePort 再 +1 连语音链路的，
+   * 电脑端如果固定写 8789，而家长设置里端口是 18787，终端就会一直去连 18788 连不上。
+   */
+  const voicePort = () => ((options.getData()?.settings.hardware.port || 8788) + 1)
+
+  bridge = new VoiceBridge({
+    port: voicePort(),
+    cloud,
+    reply,
+    localTts: (text) => synthesizeWav(text),
+    interceptAudio: (deviceId, pcm) => evaluateRecite(deviceId, pcm),
+    authorize: (hello, _remote, token) => {
+      const devices = options.getData()?.settings.hardware.devices ?? []
+      // 早先烧进板子的固件上报的是裸 MAC（A669F4），设备表里存的是 gb-A669F4；
+      // 新固件已统一带前缀，这里留一条兼容，免得已经装在现场的板子全部要重烧。
+      const device =
+        devices.find((item) => item.id === hello.deviceId) ??
+        devices.find((item) => item.id === `gb-${hello.deviceId}`)
+      if (!device || !device.enabled) {
+        logger.warn('终端鉴权失败：设备表里没有这台', { device: hello.deviceId, known: devices.map((item) => item.id) })
+        return false
+      }
+      if (!tokenMatches(token, device.tokenHash)) {
+        logger.warn('终端鉴权失败：令牌对不上', { device: device.id })
+        return false
+      }
+      return true
+    },
+    onTurn: (deviceId, info) => {
+      const transcript = info.transcript.trim()
+      // 落成 info：默认日志级别只写 info 及以上，写 debug 等于没写，现场排查看不到任何一轮对话
+      logger.info('一轮对话', {
+        device: deviceId,
+        transcript,
+        reply: info.reply.slice(0, 40),
+        ms: info.ms,
+        audioMs: info.audioMs
+      })
+      if (!voiceLogOn() || !transcript) return
+      void cloud
+        .uploadVoiceTurn({
+          transcript,
+          reply: info.reply,
+          emotion: info.emotion,
+          latencyMs: info.ms,
+          audioMs: info.audioMs
+        })
+        .catch((error: unknown) => {
+          // 记录失败不该影响孩子对话，只留痕
+          logger.warn('对话记录上报失败', { device: deviceId, error: String(error) })
+        })
+    },
+    // 生命周期类事件写成 info，现场（默认只记 info 以上）才看得见；逐帧事件仍是 debug
+    log: (event, data) => {
+      if (/^(bridge\.|server\.|session\.turn|turn\.)/.test(event)) logger.info(event, data)
+      else logger.debug(event, data)
+    }
+  })
+
+  ipcMain.handle('voicebridge:state', () => ({
+    running: Boolean(bridge),
+    devices: options.getData()?.settings.hardware.devices.map((item) => ({ id: item.id, state: bridge?.stateOf(item.id) ?? 'idle' })) ?? []
+  }))
+  ipcMain.handle('voicebridge:stats', (): VoiceBridgeStats | null => bridge?.stats() ?? null)
+
+  // 家长端「小芽对话记录」：读最近若干轮、一键清空、开关上报
+  ipcMain.handle('voicebridge:turns', async (_event, limit?: number) => {
+    try {
+      const turns = await cloud.listVoiceTurns(typeof limit === 'number' ? limit : 20)
+      return { ok: true as const, turns }
+    } catch (error) {
+      return { ok: false as const, turns: [], error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+  ipcMain.handle('voicebridge:clear-turns', async () => {
+    try {
+      return { ok: true as const, removed: await cloud.clearVoiceTurns() }
+    } catch (error) {
+      return { ok: false as const, removed: 0, error: error instanceof Error ? error.message : String(error) }
+    }
+  })
+  ipcMain.handle('voicebridge:voice-log', async (_event, enabled?: boolean) => {
+    if (typeof enabled === 'boolean' && options.store) {
+      await options.store.mutate((data) => {
+        data.settings.hardware.voiceLogEnabled = enabled
+      })
+    }
+    return { enabled: voiceLogOn() }
+  })
+
+  const settings = options.getData()?.settings
+  const shouldStart = options.enabled ?? Boolean(settings?.hardware.bridgeEnabled)
+  if (shouldStart) {
+    try {
+      const { port } = await bridge.start()
+      logger.info('语音桥已启动', { port })
+    } catch (error) {
+      logger.warn('语音桥启动失败', error)
+    }
+  } else {
+    logger.info('语音桥未启动：硬件桥开关关闭')
+  }
+}
+
+export function shutdownVoiceBridge(): void {
+  if (!initialized) return
+  for (const channel of CHANNELS) ipcMain.removeHandler(channel)
+  const current = bridge
+  bridge = null
+  initialized = false
+  void current?.stop().catch((error) => logger.warn('语音桥停止失败', error))
+}
+
+/** 渲染层/测试用：当前语音桥实例 */
+export function currentVoiceBridge(): VoiceBridge | null {
+  return bridge
+}
+
+
