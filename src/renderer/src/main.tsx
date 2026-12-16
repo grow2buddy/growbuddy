@@ -3,9 +3,11 @@ import ReactDOM from 'react-dom/client'
 import type { RendererErrorReport } from '@shared/types'
 import App from './App'
 import AppUpdatePrompt from './components/AppUpdatePrompt'
+import ErrorBoundary from './components/ErrorBoundary'
 import { AppProvider } from './store'
 import { initNativeBridge } from './lib/native'
 import { initRum, RUM_REPORT_IDS } from '@shared/rum'
+import { APP_VERSION } from '@shared/version'
 import { installResourceFailureMonitor } from './lib/monitor/resourceFailure'
 import './styles.css'
 import './styles/theme.css'
@@ -30,7 +32,7 @@ initRum({
   reportId: RUM_REPORT_IDS.desktop,
   channel: 'desktop',
   platform: navigator.platform || 'desktop-web',
-  version: '1.15.7'
+  version: APP_VERSION
 })
 
 // 捕获 img / media / link / script 加载失败：写本地日志并上报腾讯云观测平台
@@ -59,10 +61,12 @@ void (async () => {
   mark('renderer-bridge-ready')
   ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     <React.StrictMode>
-      <AppProvider>
-        <App />
-      </AppProvider>
-      <AppUpdatePrompt />
+      <ErrorBoundary>
+        <AppProvider>
+          <App />
+        </AppProvider>
+        <AppUpdatePrompt />
+      </ErrorBoundary>
     </React.StrictMode>
   )
   mark('renderer-mounted')

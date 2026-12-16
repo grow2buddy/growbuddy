@@ -58,7 +58,22 @@ function updateState(patch: Partial<AppUpdateState>): AppUpdateState {
       win.webContents.send('app-update:state', next)
     }
   }
+  applyTaskbarProgress(next)
   return next
+}
+
+/** 下载更新时在任务栏显示进度：窗口最小化也知道更新在走 */
+function applyTaskbarProgress(next: AppUpdateState): void {
+  const downloading = next.status === 'downloading' && Boolean(next.totalBytes)
+  const ratio = downloading ? Math.min(1, Math.max(0, next.downloadedBytes / (next.totalBytes || 1))) : -1
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed()) continue
+    try {
+      win.setProgressBar(downloading ? Math.max(0.02, ratio) : -1)
+    } catch {
+      // 任务栏进度只是锦上添花，失败不影响更新
+    }
+  }
 }
 
 function errorMessage(error: unknown): string {

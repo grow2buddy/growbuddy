@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs'
 import { PassThrough } from 'node:stream'
 import log from '../logger'
 import { CHUNK_BYTES, FRAME_BEGIN, FRAME_CHUNK, FRAME_END, FRAME_ERROR, decodeFrame, encodeFrame } from './frames'
+import { nextBackoffBase, withJitter } from './backoff'
 import { downloadTransferId } from './transfer'
 import type { SyncResult } from '../sync/handlers'
 import type { UploadedMedia } from '../sync/media'
@@ -74,6 +75,8 @@ export class CloudTunnel {
   private reconnectTimer: NodeJS.Timeout | null = null
   private readonly uploads = new Map<number, UploadTransfer>()
   private connecting = false
+  /** 连接代次：旧 socket 的回调一律作废，避免强制重连后出现两条连接 */
+  private generation = 0
   /** 最近一次收到服务端任何报文（含 ping）的时间，用于判断链路是否还活着 */
   private lastInboundAt = 0
   private watchdog: NodeJS.Timeout | null = null
@@ -96,6 +99,7 @@ export class CloudTunnel {
 
   stop(): void {
     this.stopped = true
+    this.generation += 1
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
     this.reconnectTimer = null
     this.clearTimers()
@@ -106,6 +110,37 @@ export class CloudTunnel {
     }
     this.socket = null
     this.options.onStatus('disconnected')
+  }
+
+  /**
+   * 立即重建连接（系统唤醒、网络切换、用户点「立即同步」）。
+   *
+   * 与 forceClose 的区别：不排重连定时器，直接连。
+   * 旧连接的回调靠 generation 作废，不会和新连接打架。
+   */
+  reconnect(reason: string): void {
+    if (this.stopped) {
+      this.start()
+      return
+    }
+    logger.info('主动重建云端中继', { reason })
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
+    this.reconnectTimer = null
+    this.clearTimers()
+    this.backoff = 1_000
+    const socket = this.socket
+    this.socket = null
+    this.connecting = false
+    this.generation += 1
+    try {
+      if (socket) {
+        if (typeof socket.terminate === 'function') socket.terminate()
+        else socket.close()
+      }
+    } catch (error) {
+      logger.warn('关闭旧云端中继失败', error)
+    }
+    this.connect()
   }
 
   /** 清掉看门狗与握手定时器，所有关闭路径都要走到 */
@@ -125,6 +160,8 @@ export class CloudTunnel {
     this.clearTimers()
     // 握手阶段的 socket 不会走正常关闭流程，这里必须自己把 connecting 复位，否则后续 connect 全被挡掉
     this.connecting = false
+    // 作废旧 socket 的回调：重连已经由本方法安排，不让 onclose 再算一次退避
+    this.generation += 1
     const socket = this.socket
     this.socket = null
     try {
@@ -136,7 +173,7 @@ export class CloudTunnel {
       logger.warn('强制断开云端中继失败', error)
     }
     // 兜底：terminate 后正常会触发 onclose，但半开链路上回调未必及时，
-    // 这里先把重连排上；onclose 再次调度只是把定时器重置，不会产生多条连接。
+    // 这里先把重连排上；旧 socket 的回调已被 generation 作废，不会重复调度。
     this.scheduleReconnect()
   }
 
@@ -167,6 +204,7 @@ export class CloudTunnel {
     })
     const url = `${this.options.serverUrl.replace(/^http/i, 'ws')}/v1/desktop/ws?${params.toString()}`
     logger.info('正在连接云端中继', { url, platform: this.options.platform, appVersion: this.options.appVersion })
+    const generation = ++this.generation
     try {
       const socket = new WebSocketImpl!(url, {
         headers: { Authorization: `Bearer ${this.options.token}` }
@@ -175,6 +213,7 @@ export class CloudTunnel {
       this.lastInboundAt = Date.now()
       this.openTimer = setTimeout(() => {
         this.openTimer = null
+        if (generation !== this.generation) return
         if (!this.socket || this.socket.readyState === 1) return
         logger.warn('云端中继握手超时', { timeoutMs: OPEN_TIMEOUT_MS })
         this.options.onStatus('error', '连接云端中继超时')
@@ -182,6 +221,7 @@ export class CloudTunnel {
       }, OPEN_TIMEOUT_MS)
       this.openTimer.unref?.()
       socket.onopen = () => {
+        if (generation !== this.generation) return
         this.connecting = false
         this.backoff = 1000
         this.lastInboundAt = Date.now()
@@ -192,11 +232,13 @@ export class CloudTunnel {
         this.startWatchdog()
       }
       socket.onmessage = (event: { data: unknown }) => {
+        if (generation !== this.generation) return
         // 任何从服务端下来的报文（ping / response / 二进制帧）都算链路存活
         this.lastInboundAt = Date.now()
         void this.handleMessage(event.data)
       }
       socket.onclose = (event?: { code?: number; reason?: string }) => {
+        if (generation !== this.generation) return
         this.connecting = false
         this.clearTimers()
         this.socket = null
@@ -209,6 +251,7 @@ export class CloudTunnel {
         this.scheduleReconnect()
       }
       socket.onerror = (event?: { message?: string; error?: unknown }) => {
+        if (generation !== this.generation) return
         this.connecting = false
         if (this.stopped) return
         const message = event?.message || (event?.error instanceof Error ? event.error.message : '') || '云端连接失败'
@@ -227,12 +270,13 @@ export class CloudTunnel {
   private scheduleReconnect(): void {
     if (this.stopped) return
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
+    this.backoff = nextBackoffBase(this.backoff)
+    const delay = withJitter(this.backoff)
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null
-      this.backoff = Math.min(this.backoff * 2, 30_000)
-      logger.info('准备重连云端中继', { retryInMs: this.backoff })
+      logger.info('准备重连云端中继', { retryInMs: delay })
       this.connect()
-    }, this.backoff)
+    }, delay)
   }
 
   private sendJson(payload: unknown): void {
