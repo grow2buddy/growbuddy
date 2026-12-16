@@ -153,6 +153,7 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
     }
     options.log?.('action.done', {
       device: deviceId,
+      childId,
       summary: result.summary,
       ok: result.ok,
       reply: result.reply.slice(0, 30)

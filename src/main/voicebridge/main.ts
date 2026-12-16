@@ -5,7 +5,7 @@ import { hasUsableAiProvider, requestAiChat } from '../ai'
 import { synthesizeWav } from '../voice/tts'
 import log from '../logger'
 import { CloudVoiceError, createCloudVoice } from './cloud.js'
-import { createVoiceBrain } from './brain.js'
+import { boundChildId, createVoiceBrain } from './brain.js'
 import { VoiceBridge, type VoiceBridgeStats } from './index.js'
 
 /**
@@ -143,6 +143,11 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
       // 落成 info：默认日志级别只写 info 及以上，写 debug 等于没写，现场排查看不到任何一轮对话
       logger.info('一轮对话', {
         device: deviceId,
+        // 多个孩子共用一个终端时，这条日志能看出这句话被算到了谁头上
+        childId: (() => {
+          const snapshot = options.getData()
+          return snapshot ? boundChildId(snapshot) : null
+        })(),
         transcript,
         reply: info.reply.slice(0, 40),
         ms: info.ms,
