@@ -159,4 +159,19 @@ describe('声纹引擎', () => {
     expect(engine.startRegistration('child_nobody')).toBe(false)
     expect(engine.registration()).toBeNull()
   })
+
+  it('家长调阈值：存进设置、越界自动夹住', async () => {
+    const data = makeData()
+    const log: Array<[string, unknown]> = []
+    const { engine } = engineFor(data, log)
+    expect(engine.threshold()).toBe(0.65)
+    await engine.setThreshold(0.72)
+    expect(engine.threshold()).toBe(0.72)
+    expect(data.settings.hardware.terminal.voiceprint.threshold).toBe(0.72)
+    await engine.setThreshold(5)
+    expect(engine.threshold()).toBe(0.9)
+    await engine.setThreshold(-1)
+    expect(engine.threshold()).toBe(0.45)
+    expect(log.some(([event]) => event === 'voiceprint.threshold')).toBe(true)
+  })
 })

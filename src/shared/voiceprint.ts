@@ -10,10 +10,29 @@
  * 「你是东东吗」；低于 0.5 就当没认出来，走默认孩子。
  */
 
-/** 认出来：直接用这个孩子的数据与音色 */
-export const VOICEPRINT_MATCH_THRESHOLD = 0.8
-/** 拿不准：还是要问一句，别默默算到别人头上 */
-export const VOICEPRINT_UNCERTAIN_FLOOR = 0.5
+/**
+ * 认出来的默认阈值。真机量过：这台终端远场拾音，同一把嗓子一句话只有 0.6–0.74，
+ * 0.8 永远打不到；而陌生人才 0.15–0.2。家长端可以在这里上下调。
+ */
+export const VOICEPRINT_MATCH_THRESHOLD = 0.65
+/** 拿不准的下界：比阈值低 0.2，最低 0.4（低于这个就完全不像是谁） */
+export const VOICEPRINT_UNCERTAIN_GAP = 0.2
+export const VOICEPRINT_UNCERTAIN_MIN = 0.4
+export const VOICEPRINT_THRESHOLD_MIN = 0.45
+export const VOICEPRINT_THRESHOLD_MAX = 0.9
+
+/** 阈值 → 灰区下界 */
+export function uncertainFloorOf(threshold: number): number {
+  return Math.max(VOICEPRINT_UNCERTAIN_MIN, Math.round((threshold - VOICEPRINT_UNCERTAIN_GAP) * 100) / 100)
+}
+
+/** 家长端调阈值时用：夹到合法区间并保留两位 */
+export function clampThreshold(value: unknown): number {
+  const number = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(number)) return VOICEPRINT_MATCH_THRESHOLD
+  const clamped = Math.min(VOICEPRINT_THRESHOLD_MAX, Math.max(VOICEPRINT_THRESHOLD_MIN, number))
+  return Math.round(clamped * 100) / 100
+}
 /** 注册要录几段 */
 export const VOICEPRINT_SAMPLES = 3
 /**
@@ -48,11 +67,17 @@ export const VOICEPRINT_MAX_VECTORS = 8
 export interface VoiceprintSettings {
   /** 家长中心的总开关；关掉后完全退回「固定默认孩子」 */
   enabled: boolean
+  /** 认人阈值，家长端可调；越高越严（越少认错，也越容易问一句） */
+  threshold: number
   /** 孩子 id → 声纹档案 */
   profiles: Record<string, VoiceprintProfile>
 }
 
-export const DEFAULT_VOICEPRINT_SETTINGS: VoiceprintSettings = { enabled: false, profiles: {} }
+export const DEFAULT_VOICEPRINT_SETTINGS: VoiceprintSettings = {
+  enabled: false,
+  threshold: VOICEPRINT_MATCH_THRESHOLD,
+  profiles: {}
+}
 
 export type VoiceprintStatus = 'match' | 'unsure' | 'none'
 
@@ -117,7 +142,7 @@ export function compareVoiceprints(
   options: CompareOptions = {}
 ): VoiceprintGuess {
   const matchThreshold = options.matchThreshold ?? VOICEPRINT_MATCH_THRESHOLD
-  const floor = options.uncertainFloor ?? VOICEPRINT_UNCERTAIN_FLOOR
+  const floor = options.uncertainFloor ?? uncertainFloorOf(matchThreshold)
   let best: { childId: string; score: number } | null = null
   for (const [childId, profile] of Object.entries(profiles)) {
     if (!profile) continue
@@ -199,7 +224,7 @@ export function normalizeVoiceprints(input: unknown): VoiceprintSettings {
     }
     count += 1
   }
-  return { enabled: source.enabled === true, profiles }
+  return { enabled: source.enabled === true, threshold: clampThreshold(source.threshold), profiles }
 }
 
 /** 这个孩子录过没有 */

@@ -18,8 +18,10 @@ import type { AppData } from '../../shared/types'
 import {
   VOICEPRINT_SAMPLES,
   averageVector,
+  clampThreshold,
   compareVoiceprints,
   normalizeVoiceprints,
+  uncertainFloorOf,
   usableSample,
   type VoiceprintGuess,
   type VoiceprintProfile
@@ -73,6 +75,9 @@ export interface VoiceprintEngine {
   ready(): Promise<boolean>
   enabled(): boolean
   setEnabled(value: boolean): Promise<void>
+  /** 家长端调认人阈值：越高越严 */
+  threshold(): number
+  setThreshold(value: number): Promise<void>
   /** 这一句是谁说的；关闭、没档案、模型不可用时返回 null（调用方按默认孩子处理） */
   identify(pcm: Buffer): Promise<VoiceprintGuess | null>
   /** 注册模式下这一句当样本；不在注册模式返回 null */
@@ -203,6 +208,20 @@ export function createVoiceprintEngine(options: VoiceprintEngineOptions): Voicep
       log('voiceprint.toggle', { enabled: value })
     },
 
+    threshold(): number {
+      return settings().threshold
+    },
+
+    async setThreshold(value: number): Promise<void> {
+      if (!options.store) return
+      const threshold = clampThreshold(value)
+      await options.store.mutate((data) => {
+        const terminal = data.settings.hardware.terminal
+        terminal.voiceprint = { ...normalizeVoiceprints(terminal.voiceprint), threshold }
+      })
+      log('voiceprint.threshold', { threshold, floor: uncertainFloorOf(threshold) })
+    },
+
     async identify(pcm: Buffer): Promise<VoiceprintGuess | null> {
       const current = settings()
       if (!current.enabled) return null
@@ -215,11 +234,12 @@ export function createVoiceprintEngine(options: VoiceprintEngineOptions): Voicep
       if (!Object.keys(candidates).length) return null
       const vector = await embed(pcm)
       if (!vector) return null
-      const guess = compareVoiceprints(vector, candidates)
+      const guess = compareVoiceprints(vector, candidates, { matchThreshold: current.threshold, uncertainFloor: uncertainFloorOf(current.threshold) })
       log('voiceprint.identify', {
         status: guess.status,
         childId: guess.childId,
-        score: Math.round(guess.score * 1000) / 1000
+        score: Math.round(guess.score * 1000) / 1000,
+        threshold: current.threshold
       })
       return guess
     },

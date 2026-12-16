@@ -169,6 +169,10 @@ export interface VoiceprintState {
   /** 模型与运行时是否就绪；false 时整块功能不可用 */
   ready: boolean
   enabled: boolean
+  /** 认人阈值（家长端可调），灰区下界 = 阈值 - 0.2 */
+  threshold: number
+  /** 灰区下界，低于它就算完全不认识 */
+  uncertainFloor: number
   registration: VoiceprintRegistration | null
   profiles: Array<{ childId: string; samples: number; updatedAt: string }>
 }

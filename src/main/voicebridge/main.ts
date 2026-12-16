@@ -9,7 +9,7 @@ import { CloudVoiceError, createCloudVoice } from './cloud.js'
 import { boundChildId, createVoiceBrain } from './brain.js'
 import { VoiceBridge, type VoiceBridgeStats } from './index.js'
 import { createVoiceprintEngine, voiceprintModelPaths } from '../voiceprint/index.js'
-import type { VoiceprintGuess } from '../../shared/voiceprint'
+import { uncertainFloorOf, type VoiceprintGuess } from '../../shared/voiceprint'
 
 /**
  * 把 voicebridge 挂到 Electron 主进程。
@@ -41,6 +41,7 @@ const CHANNELS = [
   'voicebridge:voice-log',
   'voiceprint:state',
   'voiceprint:set-enabled',
+  'voiceprint:set-threshold',
   'voiceprint:start',
   'voiceprint:cancel',
   'voiceprint:clear'
@@ -250,12 +251,21 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
   ipcMain.handle('voiceprint:state', async () => ({
     ready: await voiceprint.ready(),
     enabled: voiceprint.enabled(),
+    threshold: voiceprint.threshold(),
+    uncertainFloor: uncertainFloorOf(voiceprint.threshold()),
     registration: voiceprint.registration(),
     profiles: voiceprint.profiles()
   }))
   ipcMain.handle('voiceprint:set-enabled', async (_event, enabled: boolean) => {
     await voiceprint.setEnabled(enabled === true)
     return { enabled: voiceprint.enabled() }
+  })
+  ipcMain.handle('voiceprint:set-threshold', async (_event, threshold: number) => {
+    await voiceprint.setThreshold(Number(threshold))
+    return {
+      threshold: voiceprint.threshold(),
+      uncertainFloor: uncertainFloorOf(voiceprint.threshold())
+    }
   })
   ipcMain.handle('voiceprint:start', async (_event, childId: string) => {
     const ready = await voiceprint.ready()
