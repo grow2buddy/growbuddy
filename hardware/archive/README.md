@@ -44,13 +44,11 @@
 - `tools/gen-cjk-font.cjs`、`tools/wifi-config.ps1`：生成字库与配网的现役脚本（字库脚本同时被 gb-terminal 的字体流程用到）。
 - `firmware/gb-terminal/build-output/`：设备照片、原理图、屏摄（7 个文件，含 `schematic.pdf`），体积不小但属于硬件档案，暂不动；要不要从这里再拆出去单独归档，等你定。
 
-## 五、一个待你决定的问题
+## 五、版本库约定（2026-12-16 已定）
 
-`hardware/` 整个目录被父仓 `.gitignore` 忽略（第 3 行 `hardware/`），`gb-terminal` 自己是一个独立仓。
-所以**这次整理不会出现在任何 commit 里**——文件已经搬好，但 git 看不见。三个选项：
+父仓已放开 `hardware/`：**本目录（含归档区与 `docs/`）跟着 growbuddy 主仓一起提交**，
+`hardware/firmware/gb-terminal/` 因自带独立 git 仓，在父仓 `.gitignore` 里单独排除，由它自己管历史。
+`hardware/tools/` 也被根级 `tools/` 规则连带忽略，已在 `.gitignore` 里用 `!hardware/tools/` 放回来。
 
-1. 保持现状：归档只在本地，靠文件系统管理（最省事，也最没痕迹）。
-2. 把 `hardware/archive/` 纳入 `gb-terminal` 仓：能进版本历史，但仓库语义变宽（固件仓装历史方案）。
-3. 在父仓放开 `hardware/`（改成只忽略 `build/`、`build-output/`、`sdkconfig` 等产物）：一处能看全，但要接受主仓变大。
-
-我倾向 2，理由是 `hardware/` 的读者就是做固件的人；但这是仓库约定，不擅自动。
+所以归档的东西现在有版本兜底，删了能 `git checkout` 回来。唯一还要留意的：`gb-terminal` 仓目前没有配置远端，
+它自己的提交只在本地（要不要推到哪个远端，等你说）。

@@ -61,9 +61,13 @@ v1 固件里唯一上过真机的是 `archive/v1-firmware/gb-rlcd/`（Arduino + 
 
 ## 版本库约定
 
-`hardware/` 整个目录被父仓 `.gitignore` 忽略；只有 `firmware/gb-terminal/` 自己是一个独立 git 仓。
-因此**归档区的整理不会出现在任何 commit 里**，它是纯本地文件组织。要不要把 `archive/` 也纳入版本管理，
-三个选项写在 `archive/README.md` 最后一节，等你定。
+两个仓，各管各的：
+
+- **父仓（growbuddy）跟踪本目录的文档、归档和脚本**：`README.md`、`docs/`、`archive/`、`tools/`。
+  父仓 `.gitignore` 里放开 `hardware/`，但排除 `hardware/firmware/gb-terminal/`，并把被根级 `tools/` 规则连带忽略的 `hardware/tools/` 放回来。
+- **`firmware/gb-terminal/` 是独立 git 仓**，固件源码、构建说明、小芽文档都在它自己的历史里。
+
+所以归档区和选型文档现在有 git 兜底；固件的改动要在 `gb-terminal` 目录里单独提交。
 
 ## 一句提醒
 
