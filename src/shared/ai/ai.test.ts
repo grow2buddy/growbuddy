@@ -303,6 +303,7 @@ describe('统计与项目健康度', () => {
             city: '',
             weatherEnabled: true,
             voice: { enabled: true, route: 'auto', provider: 'sapi' },
+            voiceTypes: {},
             reminders: []
           },
           ai: { enabled: true, dailyLimit: 20, allowStory: true, allowVision: false, allowAnalysis: true }

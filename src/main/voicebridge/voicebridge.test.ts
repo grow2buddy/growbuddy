@@ -477,8 +477,72 @@ describe('装配层', () => {
     expect(readWavInfo(wav)?.sampleRate).toBe(16_000)
   })
 
-  it('没有云端也没有本地兜底时给中文错误', async () => {
-    const bridge = new VoiceBridge({ port: 0, reply: async () => ({ text: 'x' }) })
+  it('按孩子音色合成：音色传下去，缓存也分开', async () => {
+    const voices: Array<number | undefined> = []
+    const bridge = new VoiceBridge({
+      port: 0,
+      cloud: {
+        status: async () => ({
+          enabled: true,
+          configured: true,
+          source: 'env',
+          asrEngine: '16k_zh',
+          ttsVoiceType: 502007,
+          ttsSampleRate: 16000
+        }),
+        transcribe: async () => '',
+        synthesize: async (_text: string, extra?: { voiceType?: number }) => {
+          voices.push(extra?.voiceType)
+          return buildWav(pcm(300), AUDIO_RATE)
+        },
+        openTranscriptStream: () => null,
+        uploadVoiceTurn: async () => true,
+        listVoiceTurns: async () => [],
+        clearVoiceTurns: async () => 0,
+        evaluatePoem: async () => ({ score: 0, pass: false, passScore: 60, missCount: 0, unclearCount: 0, weakCount: 0, reason: '' })
+      },
+      reply: async () => ({ text: '好的' }),
+      voiceType: () => 101016
+    })
+    const d = (bridge as unknown as { depsFor(id: string): TurnDeps }).depsFor('A669F4')
+    await d.synthesize('打卡成功')
+    await d.synthesize('打卡成功')
+    // 第二次命中缓存，只该合成一次，但音色必须真的传到了云端
+    expect(voices).toEqual([101016])
+  })
+
+  it('没配音色时不下发 voiceType，交给服务端默认', async () => {
+    const voices: Array<number | undefined> = []
+    const bridge = new VoiceBridge({
+      port: 0,
+      cloud: {
+        status: async () => ({
+          enabled: true,
+          configured: true,
+          source: 'env',
+          asrEngine: '16k_zh',
+          ttsVoiceType: 502007,
+          ttsSampleRate: 16000
+        }),
+        transcribe: async () => '',
+        synthesize: async (_text: string, extra?: { voiceType?: number }) => {
+          voices.push(extra?.voiceType)
+          return buildWav(pcm(300), AUDIO_RATE)
+        },
+        openTranscriptStream: () => null,
+        uploadVoiceTurn: async () => true,
+        listVoiceTurns: async () => [],
+        clearVoiceTurns: async () => 0,
+        evaluatePoem: async () => ({ score: 0, pass: false, passScore: 60, missCount: 0, unclearCount: 0, weakCount: 0, reason: '' })
+      },
+      reply: async () => ({ text: '好的' })
+    })
+    const d = (bridge as unknown as { depsFor(id: string): TurnDeps }).depsFor('A669F4')
+    await d.synthesize('你好')
+    expect(voices).toEqual([undefined])
+  })
+
+  it('没有云端也没有本地兜底时给中文错误', async () => {    const bridge = new VoiceBridge({ port: 0, reply: async () => ({ text: 'x' }) })
     const d = (bridge as unknown as { depsFor(id: string): TurnDeps }).depsFor('A669F4')
     await expect(d.transcribe(pcm(200))).rejects.toMatchObject({ code: 'NotConfigured' })
     await expect(d.synthesize('你好')).rejects.toMatchObject({ code: 'NotConfigured' })

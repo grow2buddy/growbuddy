@@ -6,7 +6,7 @@ import type {
   TerminalReminder,
   VoiceTurnRecord
 } from '@shared/hardware'
-import { TERMINAL_LIMITS, normalizeTerminalSettings } from '@shared/hardware'
+import { TERMINAL_LIMITS, TERMINAL_VOICE_OPTIONS, normalizeTerminalSettings } from '@shared/hardware'
 import { childrenForChannel } from '@shared/childChannels'
 import { useApp } from '../store'
 
@@ -530,6 +530,35 @@ export default function TerminalPanel(): JSX.Element {
             固定短语存在设备里，断网也能播；只有「电脑合成」需要电脑在线。设备音量在设备设置里改，安静时段固定 21:30–07:00。
             一次最多 {TERMINAL_LIMITS.voiceText} 字（约 15 秒音频）。
           </p>
+          <div className="terminal-card-head" style={{ marginTop: 12 }}>
+            <strong>小芽音色</strong>
+          </div>
+          <p className="panel-note">
+            这里是终端语音小芽说话的声音，按孩子分开设；不选就跟着服务端默认音色。改完说一句话就能听出区别。
+          </p>
+          {childOptions.length === 0 && <p className="panel-note">还没有孩子在电脑端显示。</p>}
+          {childOptions.map((child) => (
+            <label className="terminal-field" key={child.id}>
+              <span>{child.name}</span>
+              <select
+                value={terminal.voiceTypes?.[child.id] ? String(terminal.voiceTypes[child.id]) : ''}
+                onChange={(event) => {
+                  const next = { ...(terminal.voiceTypes ?? {}) }
+                  const value = Number(event.target.value)
+                  if (!value) delete next[child.id]
+                  else next[child.id] = value
+                  saveTerminal({ voiceTypes: next })
+                }}
+              >
+                <option value="">跟服务端默认</option>
+                {TERMINAL_VOICE_OPTIONS.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.name} · {option.note}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
           <div className="terminal-preview">
             <input
               className="terminal-preview-input"

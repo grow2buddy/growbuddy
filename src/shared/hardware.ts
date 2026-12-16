@@ -234,7 +234,38 @@ export interface HardwareTerminalSettings {
     route: TerminalVoiceRoute
     provider: TerminalVoiceProvider
   }
+  /**
+   * 终端语音小芽的音色：孩子 id → 腾讯云 VoiceType。
+   * 没配的孩子用服务端默认音色，这样换人说话能听出区别。
+   */
+  voiceTypes: Record<string, number>
   reminders: TerminalReminder[]
+}
+
+/** 家长中心可选的音色（都是腾讯云语音合成的 VoiceType，支持 16k） */
+export interface TerminalVoiceOption {
+  id: number
+  name: string
+  note: string
+}
+
+export const TERMINAL_VOICE_OPTIONS: readonly TerminalVoiceOption[] = [
+  { id: 502007, name: '智小虎', note: '聊天童声（默认）' },
+  { id: 101015, name: '智萌', note: '男童声' },
+  { id: 101016, name: '智甜', note: '女童声' },
+  { id: 502006, name: '智小悟', note: '聊天男声' },
+  { id: 501003, name: '智宇', note: '阅读男声' },
+  { id: 501002, name: '智菊', note: '阅读女声' }
+]
+
+/** 某个孩子该用什么音色；没配就返回 undefined，交给服务端默认值 */
+export function terminalVoiceFor(
+  settings: HardwareTerminalSettings | undefined,
+  childId: string | null | undefined
+): number | undefined {
+  if (!settings || !childId) return undefined
+  const value = settings.voiceTypes?.[childId]
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined
 }
 
 export const TERMINAL_LIMITS = {
@@ -264,6 +295,7 @@ export const DEFAULT_HARDWARE_SETTINGS: HardwareSettings = {
       route: 'auto',
       provider: 'sapi'
     },
+    voiceTypes: {},
     reminders: []
   },
   ai: {
@@ -291,8 +323,23 @@ function normalizeReminderDate(value: unknown): string {
     : ''
 }
 
-export function normalizeTerminalSettings(input: unknown): HardwareTerminalSettings {
-  const source = input && typeof input === 'object' ? (input as Partial<HardwareTerminalSettings>) : {}
+/** 音色映射：只留合法的「孩子 id → 正整数」，脏值直接丢，别让它进云端参数 */
+function normalizeVoiceTypes(input: unknown): Record<string, number> {
+  if (!input || typeof input !== 'object') return {}
+  const result: Record<string, number> = {}
+  let count = 0
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (count >= 12) break
+    if (typeof key !== 'string' || !key || key.length > 80) continue
+    const voice = Number(value)
+    if (!Number.isInteger(voice) || voice <= 0 || voice > 999999) continue
+    result[key] = voice
+    count += 1
+  }
+  return result
+}
+
+export function normalizeTerminalSettings(input: unknown): HardwareTerminalSettings {  const source = input && typeof input === 'object' ? (input as Partial<HardwareTerminalSettings>) : {}
   const voice: Partial<HardwareTerminalSettings['voice']> =
     source.voice && typeof source.voice === 'object' ? source.voice : {}
   const route: TerminalVoiceRoute[] = ['auto', 'device', 'mi', 'off']
@@ -313,6 +360,7 @@ export function normalizeTerminalSettings(input: unknown): HardwareTerminalSetti
         ? (voice.provider as TerminalVoiceProvider)
         : 'sapi'
     },
+    voiceTypes: normalizeVoiceTypes(source.voiceTypes),
     reminders: Array.isArray(source.reminders)
       ? source.reminders
           .filter((item): item is TerminalReminder => Boolean(item) && typeof item === 'object')
