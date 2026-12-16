@@ -1,0 +1,11 @@
+const path = require('node:path')
+const Database = require('E:/products/宝贝快长大/node_modules/better-sqlite3')
+const dbPath = path.join(process.env.APPDATA, 'GrowBuddy', 'growup.db')
+const db = new Database(dbPath, { readonly: true })
+const row = db.prepare('select data from settings where id = 1').get()
+const json = JSON.parse(row.data)
+const vp = json?.hardware?.terminal?.voiceprint
+console.log('enabled =', vp?.enabled)
+console.log('profiles =', JSON.stringify(Object.keys(vp?.profiles ?? {})))
+if (vp?.profiles) for (const [id, p] of Object.entries(vp.profiles)) console.log(' ', id, '段数', p.samples, '维度', p.vector?.length, '更新时间', p.updatedAt)
+db.close()

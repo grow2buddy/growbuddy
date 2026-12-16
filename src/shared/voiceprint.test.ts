@@ -97,6 +97,24 @@ describe('声纹判定三档', () => {
     })
     expect(guess.status).toBe('none')
   })
+
+  it('有逐段向量时取最高的一段，不被质心拉平', () => {
+    // 真机上同一把嗓子不同句子差得很大：质心只有 0.6x，其中一段能到 0.8+
+    const a = sample(3, 41, 0.05)
+    const b = sample(3, 42, 0.5)
+    const profile = {
+      childId: 'kid_a',
+      vector: averageVector([a, b]),
+      vectors: [a, b],
+      samples: 2,
+      updatedAt: ''
+    }
+    const query = sample(3, 51, 0.05)
+    const byCentroid = cosineSimilarity(query, profile.vector)
+    const guess = compareVoiceprints(query, { kid_a: profile })
+    expect(guess.score).toBeGreaterThan(byCentroid)
+    expect(guess.score).toBeCloseTo(cosineSimilarity(query, a), 6)
+  })
 })
 
 describe('注册样本能不能用', () => {
@@ -142,5 +160,22 @@ describe('声纹设置收敛', () => {
 
   it('开着开关但一个档案都没有也是合法的（刚打开还没录）', () => {
     expect(normalizeVoiceprints({ enabled: true, profiles: {} })).toEqual({ enabled: true, profiles: {} })
+  })
+
+  it('逐段向量照留；只有逐段没有质心时按逐段补一个质心', () => {
+    const first = sample(5, 61, 0.08)
+    const second = sample(5, 62, 0.08)
+    const result = normalizeVoiceprints({
+      enabled: true,
+      profiles: {
+        withCentroid: { childId: 'withCentroid', vector: base(5), vectors: [first, second], samples: 2 },
+        onlyVectors: { childId: 'onlyVectors', vectors: [first, second], samples: 2 },
+        dirtyVectors: { childId: 'dirtyVectors', vector: base(5), vectors: [[1, 2], first], samples: 2 }
+      }
+    })
+    expect(result.profiles.withCentroid?.vectors).toHaveLength(2)
+    expect(result.profiles.onlyVectors?.vector).toHaveLength(VOICEPRINT_DIM)
+    expect(result.profiles.onlyVectors?.vector[0]).toBeCloseTo(averageVector([first, second])[0] ?? 0, 6)
+    expect(result.profiles.dirtyVectors?.vectors).toHaveLength(1)
   })
 })

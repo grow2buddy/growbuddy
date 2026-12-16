@@ -244,6 +244,70 @@ describe('声纹认人', () => {
     expect(chats).toBe(1)
   })
 
+  it('回答「我是」「我是这样」也算认了，不能一路问下去', async () => {
+    const data = twoKids()
+    let chats = 0
+    const brain = createVoiceBrain({
+      getData: () => data,
+      chat: async () => {
+        chats += 1
+        return queryMedals()
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    await brain.reply('dev1', '我还有多少勋章', { status: 'unsure', childId: OTHER_ID, score: 0.62 })
+    const confirmed = await brain.reply('dev1', '我是。', { status: 'unsure', childId: OTHER_ID, score: 0.6 })
+    expect(confirmed.text).toContain('3 枚')
+    expect(chats).toBe(1)
+  })
+
+  it('问过之后孩子说别的：这句直接按默认孩子办，不追着再问', async () => {
+    const data = twoKids()
+    const events: string[] = []
+    const brain = createVoiceBrain({
+      getData: () => data,
+      chat: queryMedals,
+      now: () => new Date(NOW),
+      childMode: permissiveMode,
+      log: (event) => events.push(event)
+    })
+    const first = await brain.reply('dev1', '我还有多少勋章', {
+      status: 'unsure',
+      childId: OTHER_ID,
+      score: 0.62
+    })
+    expect(first.text).toBe('你是东东吗？')
+    const second = await brain.reply('dev1', '我还有几个勋章', {
+      status: 'unsure',
+      childId: OTHER_ID,
+      score: 0.61
+    })
+    expect(second.text).toContain('7 枚')
+    expect(events).toContain('voiceprint.confirm-dropped')
+  })
+
+  it('问了两次都超时没答，就不再追问，按默认孩子执行', async () => {
+    const data = twoKids()
+    const events: string[] = []
+    let clock = NOW
+    const brain = createVoiceBrain({
+      getData: () => data,
+      chat: queryMedals,
+      now: () => new Date(clock),
+      childMode: permissiveMode,
+      log: (event) => events.push(event)
+    })
+    const unsure = { status: 'unsure' as const, childId: OTHER_ID, score: 0.63 }
+    expect((await brain.reply('dev1', '我还有多少勋章', unsure)).text).toBe('你是东东吗？')
+    clock += 180_000
+    expect((await brain.reply('dev1', '我还有多少勋章', unsure)).text).toBe('你是东东吗？')
+    clock += 180_000
+    const third = await brain.reply('dev1', '我还有多少勋章', unsure)
+    expect(third.text).toContain('7 枚')
+    expect(events).toContain('voiceprint.give-up')
+  })
+
   it('回答「不是」就退回默认孩子，不把话算到别人头上', async () => {
     const brain = createVoiceBrain({
       getData: () => twoKids(),
