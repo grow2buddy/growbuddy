@@ -27,6 +27,8 @@ export type ClientMessage =
   | { type: 'listen'; state: 'start' | 'stop' }
   | { type: 'abort' }
   | { type: 'ping'; ts?: number }
+  /** 终端请电脑端合成一段播报（提醒到点）：音频从下行 notify 回来，不另开通道 */
+  | { type: 'speak'; text: string }
 
 export type ServerMessage =
   | { type: 'ready'; sessionId: string; audio: { rate: number; format: 'pcm16' } }
@@ -34,6 +36,8 @@ export type ServerMessage =
   | { type: 'stt'; text: string; /** true = 边说边出的中间结果（M4 流式识别），终端可只显示不落库 */ partial?: boolean }
   | { type: 'reply'; text: string; emotion?: string }
   | { type: 'tts'; state: 'start' | 'stop'; rate?: number }
+  /** 主动播报（提醒）：state=start 之后紧跟 PCM 二进制帧，state=stop 表示发完 */
+  | { type: 'notify'; state: 'start' | 'stop'; text?: string }
   | { type: 'pong'; ts?: number }
   | { type: 'error'; code: string; message: string; retryable?: boolean }
 
@@ -95,6 +99,12 @@ export function parseClientMessage(raw: string): ClientMessage {
     return { type: 'listen', state }
   }
   if (type === 'abort') return { type: 'abort' }
+  if (type === 'speak') {
+    // 提醒文本会原样进 TTS，限长避免一句报文顶满帧上限
+    const text = cleanText(body.text, 200)
+    if (!text) throw new ProtocolError('BadSpeak', 'speak 缺少要播报的文本')
+    return { type: 'speak', text }
+  }
   if (type === 'ping') {
     const ts = Number(body.ts)
     return { type: 'ping', ts: Number.isFinite(ts) ? ts : undefined }
