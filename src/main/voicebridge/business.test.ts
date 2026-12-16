@@ -193,6 +193,7 @@ describe('背诵', () => {
 describe('识别纠错', () => {
   it('把真机上听错的「多少肾脏」纠回「多少勋章」', () => {
     expect(correctTranscript('还有多少肾脏？')).toBe('还有多少勋章？')
+    expect(correctTranscript('我还有多少胜脏？')).toBe('我还有多少勋章？')
     expect(correctTranscript('我还有几枚熏章')).toBe('我还有几枚勋章')
   })
 

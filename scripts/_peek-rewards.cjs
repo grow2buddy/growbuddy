@@ -1,0 +1,13 @@
+const Database = require('better-sqlite3')
+const path = require('path')
+const db = new Database(path.join(process.env.APPDATA, 'GrowBuddy', 'growup.db'), { readonly: true })
+const rewards = db.prepare('select * from rewards').all()
+console.log('奖励条数', rewards.length)
+for (const r of rewards.slice(0, 15)) console.log(' -', r.name, '|', r.cost, '| stock', r.stock)
+const child = db.prepare('select id,name from children').all()[0]
+const awards = db.prepare('select child_id, medals from awards').all().filter(a=>a.child_id===child.id)
+const adj = db.prepare('select child_id, amount from medal_adjustments').all().filter(a=>a.child_id===child.id)
+const rdm = db.prepare('select child_id, cost from redemptions').all().filter(a=>a.child_id===child.id)
+const bal = awards.reduce((s,a)=>s+(a.medals??1),0)+adj.reduce((s,a)=>s+a.amount,0)-rdm.reduce((s,a)=>s+a.cost,0)
+console.log('孩子', child.name, '勋章余额', bal, '（打卡奖', awards.length, '条）')
+db.close()
