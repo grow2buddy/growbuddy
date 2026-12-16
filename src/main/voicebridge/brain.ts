@@ -1,6 +1,6 @@
 import type { AiChatRequest, AiChatResult, AppData } from '../../shared/types'
 import type { ReplyResult } from './pipeline.js'
-import { applyVoiceAction, describeSituation, type ActionResult, type VoiceAction } from './business.js'
+import { applyVoiceAction, correctTranscript, describeSituation, type ActionResult, type VoiceAction } from './business.js'
 import { INTENT_RULES, parseVoiceIntent } from './intent.js'
 import { childMode as defaultChildMode, type ChildMode } from './childMode.js'
 import { MOBILE_POEMS } from '../../mobile/src/lib/poemCatalog'
@@ -71,6 +71,23 @@ export function findPoem(title: string): { title: string; refText: string } | nu
   if (!poem) return null
   return { title: poem.title, refText: poem.lines.join('') }
 }
+
+/**
+ * 兜底识别：模型该发动作却没发、还自己报了数字时，按关键词走本地查询。
+ *
+ * 真机上就出过这一条——孩子问「我还有多少没打卡」，模型直接说「还有 6 个」，
+ * 实际 17 个。数字这种事不能交给模型，宁可重复查一次。
+ */
+export function inferQueryKind(text: string): 'today' | 'medals' | 'rewards' | 'timers' | null {
+  const value = text ?? ''
+  if (/(勋章|徽章|奖章|星星币)/.test(value)) return 'medals'
+  if (/(兑换|能换|换什么|奖励|变现)/.test(value)) return 'rewards'
+  if (/(计时|倒计时|还剩几分钟|还剩多少分钟|剩几分钟)/.test(value)) return 'timers'
+  if (/(还剩|还有|没做|没打|打卡|没背|没读)/.test(value)) return 'today'
+  return null
+}
+
+const HAS_NUMBER = /[0-9零一二三四五六七八九十百千万两]/
 
 export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
   const pending = new Map<string, PendingRecite>()
@@ -148,6 +165,10 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
       const verdict = mode.check(text)
       if (verdict.action !== 'ok') return { text: verdict.reply, emotion: 'calm' }
 
+      /* 高频词先纠一遍：「多少肾脏」这种听错的，别让它进模型 */
+      const heard = correctTranscript(text)
+      if (heard !== text) options.log?.('turn.corrected', { from: text.slice(0, 30), to: heard.slice(0, 30) })
+
       const current = now()
       const data = options.getData()
       const childId = data ? boundChildId(data) : null
@@ -158,7 +179,7 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
         {
           messages: [
             { role: 'system', content: system },
-            { role: 'user', content: text.slice(0, 500) }
+            { role: 'user', content: heard.slice(0, 500) }
           ],
           temperature: 0.4,
           maxTokens: 220
@@ -181,6 +202,19 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
       }
 
       const clean = intent.say || '嗯，我在听。'
+      /* 模型没发动作却报了数字，而且问的正是「还剩多少 / 多少勋章」这类可查的事：
+       * 不用它的数字，改用本地查询的结果。 */
+      const fallbackKind = inferQueryKind(heard)
+      if (!intent.action && fallbackKind && HAS_NUMBER.test(clean)) {
+        const fallback = await runAction(deviceId, { type: 'query', kind: fallbackKind })
+        if (fallback) {
+          options.log?.('action.inferred', { device: deviceId, kind: fallbackKind, say: clean.slice(0, 20) })
+          return {
+            text: mode.filterReply(fallback.reply) ?? fallback.reply,
+            emotion: 'calm'
+          }
+        }
+      }
       return { text: mode.filterReply(clean) ?? clean, emotion: 'calm' }
     },
 

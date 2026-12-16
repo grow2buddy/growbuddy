@@ -382,25 +382,46 @@ export function applyVoiceAction(data: AppData, action: VoiceAction, context: Ac
   }
 }
 
+/**
+ * 识别纠错：儿童的吐字和麦克风距离让几个高频词老被听错。
+ * 只改「不可能有别的意思」的固定搭配，不做泛化改写——
+ * 把「肾脏」一律改成「勋章」会毁掉正常的身体问题，所以只在「多少/几枚」后面纠。
+ */
+const TRANSCRIPT_FIXES: Array<[RegExp, string]> = [
+  [/(多少|几个|几枚|还有)(肾脏|熏章|寻章|旬章|逊章)/g, '$1勋章'],
+  [/(打)(咖|咔|卡)/g, '$1卡'],
+  [/(兑|对)(换|环|欢)/g, '兑换'],
+  [/(倒|到|道)(计时|记时)/g, '倒计时'],
+  [/(亲|清)子阅读/g, '亲子阅读']
+]
+
+export function correctTranscript(text: string): string {
+  let value = text ?? ''
+  for (const [pattern, replacement] of TRANSCRIPT_FIXES) {
+    value = value.replace(pattern, replacement)
+  }
+  return value
+}
+
 /** 给提示词看的一段现状摘要：模型据此决定要不要发动作 */
 export function describeSituation(data: AppData, childId: string, now = new Date()): string {
   const date = localDate(now)
   const name = childNameOf(data, childId)
   const pending = pendingActivities(data, childId, date)
+  /* 刻意不放任何数字：模型看见「17 项」就会自己念，而它数不准，只能编。
+   * 数量、余额一律由 query 动作查出来再说。 */
   const lines = [
     `孩子：${name}`,
     `今天：${date}`,
-    pending.length ? `还没打卡：${pending.slice(0, 6).map((item) => item.name).join('、')}` : '今天打卡全完成了',
-    `勋章：${habitMedalBalance(data, childId)} 枚`,
-    `连续打卡：${currentStreak(data, childId)} 天`
+    pending.length
+      ? `还没打卡（具体几项别自己说，问就查）：${pending.slice(0, 6).map((item) => item.name).join('、')}`
+      : '今天打卡全完成了'
   ]
   const activities = (data.activities ?? []).filter((item) => !item.archived).slice(0, 10)
   if (activities.length) lines.push(`可打卡项目：${activities.map((item) => item.name).join('、')}`)
   const rewards: Reward[] = (data.rewards ?? []).filter((item) => item.cost > 0).slice(0, 8)
-  if (rewards.length) {
-    lines.push(`可兑换奖励：${rewards.map((item) => `${item.name}(${item.cost}枚)`).join('、')}`)
-  }
+  if (rewards.length) lines.push(`可兑换奖励（只是名字，价码别自己报）：${rewards.map((item) => item.name).join('、')}`)
   const timers = runningTimers(data, childId)
-  if (timers.length) lines.push(`正在计时：${timers.map((timer) => `${timer.title}剩${minutesLeft(timer, now)}分`).join('、')}`)
+  if (timers.length) lines.push(`正在计时：${timers.map((timer) => timer.title).join('、')}（剩多少分钟问就查）`)
   return lines.join('\n')
 }
