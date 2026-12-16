@@ -3984,8 +3984,10 @@ export default function ParentPanel({
                         {active !== null && (
                           <span
                             className={`settings-nav-dot ${active ? 'on' : ''}`}
-                            aria-label={active ? '已开启' : '未开启'}
-                          />
+                            title={active ? `${group.label}已开启` : `${group.label}未开启`}
+                          >
+                            {active ? '开' : '关'}
+                          </span>
                         )}
                       </button>
                     )
@@ -4062,6 +4064,39 @@ export default function ParentPanel({
                   </button>
                 </div>
               )}
+
+                <div className="settings-overview">
+                  <div
+                    className={`settings-overview-tile ${String(data.settings.parentPin ?? '').length === 4 ? 'on' : 'off'}`}
+                  >
+                    <span className="settings-overview-label">家长 PIN</span>
+                    <strong>{String(data.settings.parentPin ?? '').length === 4 ? '已设置' : '未设置'}</strong>
+                    <small>4 位数字，进家长中心时输入</small>
+                  </div>
+                  <div
+                    className={`settings-overview-tile ${(data.settings.parent?.idleMinutes ?? 0) > 0 ? 'on' : 'off'}`}
+                  >
+                    <span className="settings-overview-label">无人自动退出</span>
+                    <strong>
+                      {(data.settings.parent?.idleMinutes ?? 0) > 0
+                        ? `${data.settings.parent?.idleMinutes ?? 0} 分钟`
+                        : '已关闭'}
+                    </strong>
+                    <small>超时自动回到孩子端</small>
+                  </div>
+                  {isDesktop() && (
+                    <div
+                      className={`settings-overview-tile ${data.settings.autoLaunch ? 'on' : 'off'}`}
+                    >
+                      <span className="settings-overview-label">开机自启</span>
+                      <strong>{data.settings.autoLaunch ? '已开启' : '已关闭'}</strong>
+                      <small>{data.settings.autoLaunch ? '开机静默进托盘' : '手动打开 GrowBuddy'}</small>
+                    </div>
+                  )}
+                </div>
+                <p className="settings-overview-tip">
+                  家长离开电脑前，点右上角「返回孩子界面」，孩子端会重新锁上家长中心。
+                </p>
                   </div>
                 )}
 
