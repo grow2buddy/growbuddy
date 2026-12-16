@@ -1,0 +1,173 @@
+import type { CloudVoice } from './cloud.js'
+import { CloudVoiceError } from './cloud.js'
+import { TtsCache } from './ttsCache.js'
+import { TurnError, type ReplyResult, type TurnDeps, type TurnResult } from './pipeline.js'
+import { startVoiceServer, type VoiceServerHandle } from './server.js'
+
+/**
+ * voicebridge 装配层：把「云端 ASR/TTS + 模型回应 + 本地 SAPI 兜底 + 话术缓存」
+ * 拼成一台服务器。main 进程只调 start()/stop()，不关心内部结构。
+ *
+ * 降级顺序（方案 6.2）：
+ *   识别：云端一句话识别 → 失败直接报错（本地没有离线 ASR，不假装能听）
+ *   合成：缓存命中 → 云端 TTS → 本地 SAPI（24k 重采样到 16k）
+ */
+
+export interface VoiceBridgeOptions {
+  port?: number
+  host?: string
+  /** 云语音客户端；未配置时整个语音对话降级为「不可用」并给出原因 */
+  cloud?: CloudVoice | null
+  /** 生成回应（模型调用）；deviceId 用于按孩子切提示词与音色 */
+  reply(deviceId: string, text: string): Promise<ReplyResult>
+  /** 本地兜底合成，返回 WAV；不传则不启用兜底 */
+  localTts?(text: string): Promise<Buffer>
+  /** 校验设备；不传则只放行（测试用），实际由 main 注入配对校验 */
+  authorize?(
+    hello: { deviceId: string; deviceCode?: string },
+    remoteAddress: string,
+    token: string
+  ): boolean
+  /** 一轮说完：电脑端据此上报家长端对话记录（默认开，家长可关） */
+  onTurn?(deviceId: string, info: TurnResult & { ms: number; audioMs: number }): void
+  /** 拿这一轮录音做别的事（背诵评测）；返回 null 表示照常走识别 */
+  interceptAudio?(deviceId: string, pcm: Buffer): Promise<{ transcript: string; reply: ReplyResult } | null>
+  log?(event: string, data?: Record<string, unknown>): void
+}
+
+export interface VoiceBridgeStats {
+  tts: { entries: number; bytes: number; hits: number; misses: number }
+  connections: number
+  source: 'cloud' | 'local-only'
+}
+
+export class VoiceBridge {
+  private handle: VoiceServerHandle | null = null
+  private readonly cache = new TtsCache()
+  private readonly states = new Map<string, string>()
+
+  constructor(private readonly options: VoiceBridgeOptions) {}
+
+  async start(): Promise<{ port: number }> {
+    if (this.handle) return { port: this.handle.port }
+    this.handle = await startVoiceServer({
+      port: this.options.port ?? 8789,
+      host: this.options.host ?? '0.0.0.0',
+      authorize: (hello, remote, token) => this.options.authorize?.(hello, remote, token) ?? true,
+      depsFor: (deviceId) => this.depsFor(deviceId),
+      log: this.options.log,
+      onStateChange: (deviceId, state) => {
+        this.states.set(deviceId, state)
+      },
+      onTurn: (deviceId, info) => this.options.onTurn?.(deviceId, info)
+    })
+    this.options.log?.('bridge.started', { port: this.handle.port, cloud: Boolean(this.options.cloud) })
+    return { port: this.handle.port }
+  }
+
+  async stop(): Promise<void> {
+    const handle = this.handle
+    this.handle = null
+    this.states.clear()
+    if (handle) await handle.close()
+    this.options.log?.('bridge.stopped')
+  }
+
+  stats(): VoiceBridgeStats {
+    return {
+      tts: this.cache.stats(),
+      connections: this.handle?.connections() ?? 0,
+      source: this.options.cloud ? 'cloud' : 'local-only'
+    }
+  }
+
+  /** 终端界面要显示「我在听/说话中」，main 进程按需读这里 */
+  stateOf(deviceId: string): string {
+    return this.states.get(deviceId) ?? 'idle'
+  }
+
+  private depsFor(deviceId: string): TurnDeps {
+    const cloud = this.options.cloud ?? null
+    const localTts = this.options.localTts
+    const cache = this.cache
+    const log = this.options.log
+
+    return {
+      transcribe: async (pcm) => {
+        if (!cloud) {
+          throw new TurnError('NotConfigured', '电脑端还没连上云端语音服务（服务端没配腾讯云密钥）')
+        }
+        try {
+          return await cloud.transcribe(pcm)
+        } catch (error) {
+          if (error instanceof CloudVoiceError) {
+            throw new TurnError(error.code, error.message, error.retryable)
+          }
+          throw new TurnError('AsrFailed', '识别失败了，再说一次试试', true)
+        }
+      },
+
+      reply: (text) => this.options.reply(deviceId, text),
+
+      intercept: (pcm) => this.options.interceptAudio?.(deviceId, pcm) ?? Promise.resolve(null),
+
+      /* M4：能用实时识别就用，建不起流返回 null，runTurn 自动回落整段识别 */
+      createTranscriptStream: (handlers) => cloud?.openTranscriptStream(handlers) ?? null,
+
+      synthesize: async (text) => {
+        const key = TtsCache.keyOf(text, 'default')
+        const hit = cache.get(key)
+        if (hit) {
+          // 缓存里是 16k PCM，包成 WAV 交给上层统一处理
+          return wrapPcm(hit)
+        }
+        if (cloud) {
+          try {
+            const wav = await cloud.synthesize(text)
+            cache.set(key, unwrapPcm(wav))
+            return wav
+          } catch (error) {
+            log?.('bridge.tts-cloud-failed', {
+              device: deviceId,
+              code: error instanceof CloudVoiceError ? error.code : 'Unknown',
+              error: error instanceof Error ? error.message : String(error)
+            })
+            if (!localTts) throw error
+          }
+        }
+        if (!localTts) {
+          throw new TurnError('NotConfigured', '没有可用的语音合成')
+        }
+        const wav = await localTts(text)
+        cache.set(key, unwrapPcm(wav))
+        return wav
+      }
+    }
+  }
+}
+
+/** 把 16k PCM 包成 44 字节 WAV 头（缓存命中时用） */
+function wrapPcm(pcm: Buffer): Buffer {
+  const header = Buffer.alloc(44)
+  header.write('RIFF', 0, 'ascii')
+  header.writeUInt32LE(36 + pcm.length, 4)
+  header.write('WAVE', 8, 'ascii')
+  header.write('fmt ', 12, 'ascii')
+  header.writeUInt32LE(16, 16)
+  header.writeUInt16LE(1, 20)
+  header.writeUInt16LE(1, 22)
+  header.writeUInt32LE(16_000, 24)
+  header.writeUInt32LE(32_000, 28)
+  header.writeUInt16LE(2, 32)
+  header.writeUInt16LE(16, 34)
+  header.write('data', 36, 'ascii')
+  header.writeUInt32LE(pcm.length, 40)
+  return Buffer.concat([header, pcm])
+}
+
+/** 取 WAV 的 PCM 部分；格式不对时原样返回，交给上层判断 */
+function unwrapPcm(wav: Buffer): Buffer {
+  if (wav.length > 44 && wav.toString('ascii', 0, 4) === 'RIFF') return wav.subarray(44)
+  return wav
+}
+

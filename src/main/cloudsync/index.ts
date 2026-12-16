@@ -135,6 +135,16 @@ export class CloudSync {
     this.broadcast()
   }
 
+  /**
+   * 给语音桥用的服务端地址与设备令牌。
+   * 没有登录/没令牌时返回 null —— 语音桥据此把识别标成「未配置」，而不是报网络错误。
+   */
+  voiceEndpoint(): { baseUrl: string; token: string } | null {
+    const baseUrl = normalizeServerUrl(this.config.serverUrl)
+    if (!baseUrl || !this.config.deviceToken) return null
+    return { baseUrl, token: this.config.deviceToken }
+  }
+
   getState(): CloudSyncState {
     const lanState = this.lan.getState()
     return {

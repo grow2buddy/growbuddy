@@ -46,7 +46,7 @@ import type {
 } from '../shared/types'
 import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from '../shared/sync/types'
 import type { StoredClientLog } from '../shared/clientLogs'
-import type { HardwareBridgeState, HardwareEvent } from '../shared/hardware'
+import type { HardwareBridgeState, HardwareEvent, VoiceTurnClearResult, VoiceTurnsResult } from '../shared/hardware'
 
 const api: BabyAPI = {
   reportError: (report: RendererErrorReport) => ipcRenderer.send('app:report-error', report),
@@ -352,6 +352,10 @@ const api: BabyAPI = {
   hardwareBridgeDeleteDevice: (id: string) =>
     ipcRenderer.invoke('hardware:device-delete', id) as Promise<HardwareBridgeState>,
   hardwareBridgeDevices: () => ipcRenderer.invoke('hardware:devices'),
+  voiceTurns: (limit?: number) => ipcRenderer.invoke('voicebridge:turns', limit) as Promise<VoiceTurnsResult>,
+  clearVoiceTurns: () => ipcRenderer.invoke('voicebridge:clear-turns') as Promise<VoiceTurnClearResult>,
+  setVoiceLog: (enabled: boolean) =>
+    ipcRenderer.invoke('voicebridge:voice-log', enabled) as Promise<{ enabled: boolean }>,
   hardwareDeviceAction: (input) => ipcRenderer.invoke('hardware:device-action', input),
   onHardwareEvent: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, event: HardwareEvent) => callback(event)
@@ -444,3 +448,4 @@ contextBridge.exposeInMainWorld('babyAPI', api)
 
 // 启动耗时埋点：preload 执行完说明桥接层已就绪，可用于区分「脚本解析」与「主进程初始化」
 ipcRenderer.send('app:perf-mark', 'preload-loaded', Date.now())
+

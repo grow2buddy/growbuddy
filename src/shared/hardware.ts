@@ -130,6 +130,31 @@ export interface HardwareDevice {
 
 export type HardwareDevicePublic = Omit<HardwareDevice, 'tokenHash'>
 
+/** 小芽说过的一轮话（只存文本，不留音频）：家长端对话记录用 */
+export interface VoiceTurnRecord {
+  id: number
+  deviceId: string
+  childName?: string
+  transcript: string
+  reply: string
+  emotion?: string
+  latencyMs?: number
+  audioMs?: number
+  createdAt: string
+}
+
+export interface VoiceTurnsResult {
+  ok: boolean
+  turns: VoiceTurnRecord[]
+  error?: string
+}
+
+export interface VoiceTurnClearResult {
+  ok: boolean
+  removed: number
+  error?: string
+}
+
 export interface HardwareEvent {
   id: string
   deviceId: string
@@ -152,6 +177,8 @@ export interface HardwareSettings {
   allowCamera: boolean
   allowCast: boolean
   cameraRetentionDays: number
+  /** 小芽每一轮对话的文本要不要记到家长端（默认开，只记文本不留音频） */
+  voiceLogEnabled?: boolean
   /** RFID UID 与孩子的绑定只能由家长配置 */
   rfidBindings: Record<string, string>
   /** 书桌终端：展示、提醒与语音 */
@@ -226,6 +253,7 @@ export const DEFAULT_HARDWARE_SETTINGS: HardwareSettings = {
   allowCamera: false,
   allowCast: true,
   cameraRetentionDays: 30,
+  voiceLogEnabled: true,
   rfidBindings: {},
   terminal: {
     defaultChildId: '',

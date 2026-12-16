@@ -21,7 +21,9 @@ import type {
   HardwareDraft,
   HardwareEvent,
   HardwareSettings,
-  HardwareTutorial
+  HardwareTutorial,
+  VoiceTurnClearResult,
+  VoiceTurnsResult
 } from './hardware'
 
 export type Category = 'reading' | 'sport' | 'habit' | 'chores' | 'talent' | 'create'
@@ -1802,6 +1804,10 @@ export interface BabyAPI {
   hardwareBridgeSetDeviceEnabled?: (id: string, enabled: boolean) => Promise<HardwareBridgeState>
   hardwareBridgeDeleteDevice?: (id: string) => Promise<HardwareBridgeState>
   hardwareBridgeDevices?: () => Promise<HardwareDevicePublic[]>
+  /** 小芽对话记录：家长端查看与清空（只存文本） */
+  voiceTurns?: (limit?: number) => Promise<VoiceTurnsResult>
+  clearVoiceTurns?: () => Promise<VoiceTurnClearResult>
+  setVoiceLog?: (enabled: boolean) => Promise<{ enabled: boolean }>
   /** 家长确认后的固定高层动作；主进程映射到白名单设备路径 */
   hardwareDeviceAction?: (input: HardwareDeviceActionInput) => Promise<HardwareActionResult>
   onHardwareEvent?: (callback: (event: HardwareEvent) => void) => () => void
