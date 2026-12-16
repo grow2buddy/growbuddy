@@ -638,14 +638,20 @@
 }
 
 .pin-input {
-  width: 126px;
+  width: 156px;
   padding: 9px 12px;
   border-radius: 11px;
   border: 2px solid #eee2d1;
   background: #fffcf6;
   font-size: 14px;
-  letter-spacing: 4px;
+  letter-spacing: 3px;
   text-align: center;
+}
+
+.pin-input::placeholder {
+  font-size: 12.5px;
+  letter-spacing: 0;
+  color: var(--ink-faint);
 }
 
 .settings-badge {
