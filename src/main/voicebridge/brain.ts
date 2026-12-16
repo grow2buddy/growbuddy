@@ -4,6 +4,7 @@ import { applyVoiceAction, correctTranscript, describeSituation, type ActionResu
 import { INTENT_RULES, parseVoiceIntent } from './intent.js'
 import { childMode as defaultChildMode, type ChildMode } from './childMode.js'
 import { MOBILE_POEMS } from '../../mobile/src/lib/poemCatalog'
+import type { VoiceprintGuess } from '../../shared/voiceprint.js'
 
 /**
  * 「小芽」的大脑（M5）：一句话进来，先看是不是要办事，再决定回什么。
@@ -36,7 +37,13 @@ export interface VoiceBrainOptions {
 }
 
 export interface VoiceBrain {
-  reply(deviceId: string, text: string): Promise<ReplyResult>
+  /**
+   * speaker 是这一轮声纹的判断结果：
+   * - match：直接按这个孩子算（数据、称呼、音色都换人）；
+   * - unsure：先问一句「你是东东吗」，这一轮不执行，等下一轮确认；
+   * - none / null：走默认孩子。
+   */
+  reply(deviceId: string, text: string, speaker?: VoiceprintGuess | null): Promise<ReplyResult>
   /** 取走待背的诗（下一轮录音拿去评测） */
   takeRecite(deviceId: string): PendingRecite | null
   /** 清掉待背状态（放弃、超时、换话题） */
@@ -89,14 +96,31 @@ export function inferQueryKind(text: string): 'today' | 'medals' | 'rewards' | '
 
 const HAS_NUMBER = /[0-9零一二三四五六七八九十百千万两]/
 
+/** 「你是东东吗」的回答：孩子不会说标准话，常见的几种都认 */
+const AFFIRM = /^(是|对|嗯|恩|没错|是我|是的|对啊|对呀|是呀|就是|嗯嗯)/
+const DENY = /^(不是|不对|错了|不是我|才不是|弄错)/
+
 export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
   const pending = new Map<string, PendingRecite>()
   const mode = options.childMode ?? defaultChildMode
   const now = options.now ?? (() => new Date())
+  /** 声纹拿不准时先问一句，把没执行的那句话存这里等回答 */
+  const pendingConfirm = new Map<string, { childId: string; text: string; at: number }>()
+  const CONFIRM_TTL = 120_000
 
-  async function runAction(deviceId: string, action: VoiceAction): Promise<ActionResult | null> {
+  function nameOf(data: AppData | null, childId: string | null): string {
+    if (!childId) return '你'
+    return data?.children.find((child) => child.id === childId)?.name ?? '你'
+  }
+
+  async function runAction(
+    deviceId: string,
+    action: VoiceAction,
+    overrideChildId?: string | null
+  ): Promise<ActionResult | null> {
     const data = options.getData()
-    const childId = data ? boundChildId(data) : null
+    // 声纹认出来是谁就按谁算；没认出来才回落到固定默认孩子
+    const childId = overrideChildId ?? (data ? boundChildId(data) : null)
 
     if (action.type === 'recite') {
       const poem = findPoem(action.title)
@@ -161,8 +185,63 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
     return result
   }
 
+  /** 真正回答一句话：childId 有值就按这个孩子算，没有就按默认孩子 */
+  async function answer(deviceId: string, heard: string, childIdOverride: string | null): Promise<ReplyResult> {
+    const current = now()
+    const data = options.getData()
+    const childId = childIdOverride ?? (data ? boundChildId(data) : null)
+    const situation = data && childId ? describeSituation(data, childId, current) : `今天：${localDate(current)}`
+    const system = [PERSONA, INTENT_RULES, '现状：', situation].join('\n')
+
+    const result = await options.chat(
+      {
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: heard.slice(0, 500) }
+        ],
+        temperature: 0.4,
+        maxTokens: 220
+      },
+      { timeoutMs: 12_000, maxRetries: 1 }
+    )
+    if (!result.ok || !result.text?.trim()) throw new Error(result.error || '模型没有给出回应')
+
+    const intent = parseVoiceIntent(result.text)
+    if (!intent) throw new Error('模型回复无法解析')
+
+    if (intent.action) {
+      const action = await runAction(deviceId, intent.action, childIdOverride)
+      if (action) {
+        return {
+          text: mode.filterReply(action.reply) ?? action.reply,
+          emotion: action.emotion === 'happy' ? 'happy' : 'calm'
+        }
+      }
+    }
+
+    const clean = intent.say || '嗯，我在听。'
+    /* 模型没发动作却报了数字，而且问的正是「还剩多少 / 多少勋章」这类可查的事：
+     * 不用它的数字，改用本地查询的结果。 */
+    const fallbackKind = inferQueryKind(heard)
+    if (!intent.action && fallbackKind && HAS_NUMBER.test(clean)) {
+      const fallback = await runAction(deviceId, { type: 'query', kind: fallbackKind }, childIdOverride)
+      if (fallback) {
+        options.log?.('action.inferred', { device: deviceId, kind: fallbackKind, say: clean.slice(0, 20) })
+        return {
+          text: mode.filterReply(fallback.reply) ?? fallback.reply,
+          emotion: 'calm'
+        }
+      }
+    }
+    return { text: mode.filterReply(clean) ?? clean, emotion: 'calm' }
+  }
+
   return {
-    async reply(deviceId: string, text: string): Promise<ReplyResult> {
+    async reply(
+      deviceId: string,
+      text: string,
+      speaker?: VoiceprintGuess | null
+    ): Promise<ReplyResult> {
       const verdict = mode.check(text)
       if (verdict.action !== 'ok') return { text: verdict.reply, emotion: 'calm' }
 
@@ -170,53 +249,38 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
       const heard = correctTranscript(text)
       if (heard !== text) options.log?.('turn.corrected', { from: text.slice(0, 30), to: heard.slice(0, 30) })
 
-      const current = now()
       const data = options.getData()
-      const childId = data ? boundChildId(data) : null
-      const situation = data && childId ? describeSituation(data, childId, current) : `今天：${localDate(current)}`
-      const system = [PERSONA, INTENT_RULES, '现状：', situation].join('\n')
+      const defaultChildId = data ? boundChildId(data) : null
 
-      const result = await options.chat(
-        {
-          messages: [
-            { role: 'system', content: system },
-            { role: 'user', content: heard.slice(0, 500) }
-          ],
-          temperature: 0.4,
-          maxTokens: 220
-        },
-        { timeoutMs: 12_000, maxRetries: 1 }
-      )
-      if (!result.ok || !result.text?.trim()) throw new Error(result.error || '模型没有给出回应')
-
-      const intent = parseVoiceIntent(result.text)
-      if (!intent) throw new Error('模型回复无法解析')
-
-      if (intent.action) {
-        const action = await runAction(deviceId, intent.action)
-        if (action) {
-          return {
-            text: mode.filterReply(action.reply) ?? action.reply,
-            emotion: action.emotion === 'happy' ? 'happy' : 'calm'
+      /* 上一轮问过「你是东东吗」：这一轮先看回答，别把「是」当成新指令再走一遍模型 */
+      const waiting = pendingConfirm.get(deviceId)
+      if (waiting) {
+        pendingConfirm.delete(deviceId)
+        if (now().getTime() - waiting.at <= CONFIRM_TTL) {
+          if (AFFIRM.test(heard)) {
+            options.log?.('voiceprint.confirmed', { device: deviceId, childId: waiting.childId })
+            return answer(deviceId, waiting.text, waiting.childId)
+          }
+          if (DENY.test(heard)) {
+            options.log?.('voiceprint.denied', { device: deviceId, childId: waiting.childId })
+            return { text: `好，那我先按${nameOf(data, defaultChildId)}算。`, emotion: 'calm' }
           }
         }
+        // 说的是别的事：刚才那个问题作废，正常往下走
       }
 
-      const clean = intent.say || '嗯，我在听。'
-      /* 模型没发动作却报了数字，而且问的正是「还剩多少 / 多少勋章」这类可查的事：
-       * 不用它的数字，改用本地查询的结果。 */
-      const fallbackKind = inferQueryKind(heard)
-      if (!intent.action && fallbackKind && HAS_NUMBER.test(clean)) {
-        const fallback = await runAction(deviceId, { type: 'query', kind: fallbackKind })
-        if (fallback) {
-          options.log?.('action.inferred', { device: deviceId, kind: fallbackKind, say: clean.slice(0, 20) })
-          return {
-            text: mode.filterReply(fallback.reply) ?? fallback.reply,
-            emotion: 'calm'
-          }
-        }
+      /* 像但拿不准：先问一句，这一轮先不执行，避免把话算到别人头上 */
+      if (speaker?.status === 'unsure' && speaker.childId) {
+        pendingConfirm.set(deviceId, { childId: speaker.childId, text: heard, at: now().getTime() })
+        options.log?.('voiceprint.ask', {
+          device: deviceId,
+          childId: speaker.childId,
+          score: Math.round(speaker.score * 1000) / 1000
+        })
+        return { text: `你是${nameOf(data, speaker.childId)}吗？`, emotion: 'calm' }
       }
-      return { text: mode.filterReply(clean) ?? clean, emotion: 'calm' }
+
+      return answer(deviceId, heard, speaker?.status === 'match' ? speaker.childId : null)
     },
 
     takeRecite(deviceId: string): PendingRecite | null {

@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
 import type { AppData } from '../../shared/types'
 import { hasUsableAiProvider, requestAiChat } from '../ai'
 import { terminalVoiceFor } from '../../shared/hardware'
@@ -8,6 +8,8 @@ import log from '../logger'
 import { CloudVoiceError, createCloudVoice } from './cloud.js'
 import { boundChildId, createVoiceBrain } from './brain.js'
 import { VoiceBridge, type VoiceBridgeStats } from './index.js'
+import { createVoiceprintEngine, voiceprintModelPaths } from '../voiceprint/index.js'
+import type { VoiceprintGuess } from '../../shared/voiceprint'
 
 /**
  * 把 voicebridge 挂到 Electron 主进程。
@@ -36,7 +38,12 @@ const CHANNELS = [
   'voicebridge:stats',
   'voicebridge:turns',
   'voicebridge:clear-turns',
-  'voicebridge:voice-log'
+  'voicebridge:voice-log',
+  'voiceprint:state',
+  'voiceprint:set-enabled',
+  'voiceprint:start',
+  'voiceprint:cancel',
+  'voiceprint:clear'
 ] as const
 
 let bridge: VoiceBridge | null = null
@@ -58,6 +65,17 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
   initialized = true
 
   const cloud = createCloudVoice({ endpoint: options.getEndpoint })
+
+  /**
+   * 声纹认人（M6）：说话人是孩子，就按孩子的数据与音色算；
+   * 认不准先问一句，认不出走默认孩子。模型随包走，找不到就是「不可用」，不联网也不崩。
+   */
+  const voiceprint = createVoiceprintEngine({
+    getData: options.getData,
+    store: options.store,
+    modelPaths: voiceprintModelPaths(process.resourcesPath, app.getAppPath()),
+    log: (event, data) => logger.info(event, data)
+  })
   /**
    * M5：语音入口走「意图 + 业务动作」的大脑，不再是纯聊天。
    * 打卡/兑换/计时按界面同一套规则执行并落库（store.mutate），
@@ -74,7 +92,8 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
       : undefined,
     log: (event, data) => logger.info(event, data)
   })
-  const reply = (deviceId: string, text: string) => brain.reply(deviceId, text)
+  const reply = (deviceId: string, text: string, speaker?: VoiceprintGuess | null) =>
+    brain.reply(deviceId, text, speaker)
 
   /** 背诵评测：这一轮录音不打字，直接送 SOE 打分 */
   const evaluateRecite = async (deviceId: string, pcm: Buffer) => {
@@ -121,13 +140,21 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
     cloud,
     reply,
     localTts: (text) => synthesizeWav(text),
-    // 每个孩子一套音色：换人说话声音就不一样了
-    voiceType: () => {
+    // 每个孩子一套音色：换人说话声音就不一样了；声纹认出来是谁就用谁的音色
+    voiceType: (deviceId, childId) => {
       const snapshot = options.getData()
       if (!snapshot) return undefined
-      return terminalVoiceFor(snapshot.settings.hardware?.terminal, boundChildId(snapshot))
+      return terminalVoiceFor(snapshot.settings.hardware?.terminal, childId ?? boundChildId(snapshot))
     },
-    interceptAudio: (deviceId, pcm) => evaluateRecite(deviceId, pcm),
+    identify: (deviceId, pcm) => voiceprint.identify(pcm),
+    interceptAudio: async (deviceId, pcm) => {
+      // 注册模式优先：这几句只用来攒声纹，不去识别、也不进模型
+      const recorded = await voiceprint.capture(deviceId, pcm)
+      if (recorded) {
+        return { transcript: recorded.transcript, reply: { text: recorded.reply, emotion: 'calm' } }
+      }
+      return evaluateRecite(deviceId, pcm)
+    },
     authorize: (hello, _remote, token) => {
       const devices = options.getData()?.settings.hardware.devices ?? []
       // 早先烧进板子的固件上报的是裸 MAC（A669F4），设备表里存的是 gb-A669F4；
@@ -147,14 +174,16 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
     },
     onTurn: (deviceId, info) => {
       const transcript = info.transcript.trim()
+      const snapshot = options.getData()
+      // 声纹认出来是谁就算谁；没认出来（或没开）才是固定默认孩子
+      const spokenChildId = info.speaker?.childId ?? (snapshot ? boundChildId(snapshot) : null)
+      const spokenChildName = snapshot?.children.find((child) => child.id === spokenChildId)?.name ?? ''
       // 落成 info：默认日志级别只写 info 及以上，写 debug 等于没写，现场排查看不到任何一轮对话
       logger.info('一轮对话', {
         device: deviceId,
         // 多个孩子共用一个终端时，这条日志能看出这句话被算到了谁头上
-        childId: (() => {
-          const snapshot = options.getData()
-          return snapshot ? boundChildId(snapshot) : null
-        })(),
+        childId: spokenChildId,
+        score: info.speaker ? Math.round(info.speaker.score * 1000) / 1000 : null,
         transcript,
         reply: info.reply.slice(0, 40),
         ms: info.ms,
@@ -167,7 +196,9 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
           reply: info.reply,
           emotion: info.emotion,
           latencyMs: info.ms,
-          audioMs: info.audioMs
+          audioMs: info.audioMs,
+          childId: spokenChildId ?? undefined,
+          childName: spokenChildName || undefined
         })
         .catch((error: unknown) => {
           // 记录失败不该影响孩子对话，只留痕
@@ -180,6 +211,9 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
       else logger.debug(event, data)
     }
   })
+
+  /* 模型第一次加载要几百毫秒：开着声纹就在启动时先热一遍，别让孩子第一句话等在那儿 */
+  if (voiceprint.enabled()) void voiceprint.ready()
 
   ipcMain.handle('voicebridge:state', () => ({
     running: Boolean(bridge),
@@ -210,6 +244,34 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
       })
     }
     return { enabled: voiceLogOn() }
+  })
+
+  /* 声纹（M6）：家长端点「录声音」后进注册模式，孩子对着终端说三句就存下 */
+  ipcMain.handle('voiceprint:state', async () => ({
+    ready: await voiceprint.ready(),
+    enabled: voiceprint.enabled(),
+    registration: voiceprint.registration(),
+    profiles: voiceprint.profiles()
+  }))
+  ipcMain.handle('voiceprint:set-enabled', async (_event, enabled: boolean) => {
+    await voiceprint.setEnabled(enabled === true)
+    return { enabled: voiceprint.enabled() }
+  })
+  ipcMain.handle('voiceprint:start', async (_event, childId: string) => {
+    const ready = await voiceprint.ready()
+    if (!ready) return { ok: false as const, error: '声纹模型没加载起来（安装包里的模型文件缺失）' }
+    const started = voiceprint.startRegistration(String(childId ?? ''))
+    return started
+      ? { ok: true as const, registration: voiceprint.registration() }
+      : { ok: false as const, error: '这个孩子不在名单里' }
+  })
+  ipcMain.handle('voiceprint:cancel', async () => {
+    voiceprint.cancelRegistration()
+    return { ok: true as const }
+  })
+  ipcMain.handle('voiceprint:clear', async (_event, childId: string) => {
+    await voiceprint.clearProfile(String(childId ?? ''))
+    return { ok: true as const, profiles: voiceprint.profiles() }
   })
 
   const settings = options.getData()?.settings

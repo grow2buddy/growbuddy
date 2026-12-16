@@ -46,7 +46,7 @@ import type {
 } from '../shared/types'
 import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from '../shared/sync/types'
 import type { StoredClientLog } from '../shared/clientLogs'
-import type { HardwareBridgeState, HardwareEvent, VoiceTurnClearResult, VoiceTurnsResult } from '../shared/hardware'
+import type { HardwareBridgeState, HardwareEvent, VoiceTurnClearResult, VoiceTurnsResult, VoiceprintState } from '../shared/hardware'
 
 const api: BabyAPI = {
   reportError: (report: RendererErrorReport) => ipcRenderer.send('app:report-error', report),
@@ -356,6 +356,22 @@ const api: BabyAPI = {
   clearVoiceTurns: () => ipcRenderer.invoke('voicebridge:clear-turns') as Promise<VoiceTurnClearResult>,
   setVoiceLog: (enabled: boolean) =>
     ipcRenderer.invoke('voicebridge:voice-log', enabled) as Promise<{ enabled: boolean }>,
+  voiceprintState: () => ipcRenderer.invoke('voiceprint:state') as Promise<VoiceprintState>,
+  setVoiceprintEnabled: (enabled: boolean) =>
+    ipcRenderer.invoke('voiceprint:set-enabled', enabled) as Promise<{ enabled: boolean }>,
+  startVoiceprintRegister: (childId: string) =>
+    ipcRenderer.invoke('voiceprint:start', childId) as Promise<{
+      ok: boolean
+      error?: string
+      registration?: VoiceprintState['registration']
+    }>,
+  cancelVoiceprintRegister: () =>
+    ipcRenderer.invoke('voiceprint:cancel') as Promise<{ ok: boolean }>,
+  clearVoiceprint: (childId: string) =>
+    ipcRenderer.invoke('voiceprint:clear', childId) as Promise<{
+      ok: boolean
+      profiles: VoiceprintState['profiles']
+    }>,
   hardwareDeviceAction: (input) => ipcRenderer.invoke('hardware:device-action', input),
   onHardwareEvent: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, event: HardwareEvent) => callback(event)

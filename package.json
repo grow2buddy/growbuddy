@@ -1,6 +1,6 @@
 {
   "name": "growbuddy",
-  "version": "1.16.48",
+  "version": "1.16.49",
   "description": "GrowBuddy — 儿童课外打卡与勋章奖励桌面应用",
   "main": "./out/main/index.js",
   "author": "GrowBuddy",
@@ -64,6 +64,7 @@
     "aegis-web-sdk": "^1.41.18",
     "better-sqlite3": "^13.2.0",
     "electron-log": "^5.4.4",
+    "sherpa-onnx-node": "^2.0.4",
     "ts-fsrs": "^6.0.1",
     "ws": "^8.23.1"
   },
@@ -115,7 +116,9 @@
     "compression": "maximum",
     "asarUnpack": [
       "node_modules/better-sqlite3/**",
-      "node_modules/ws/**"
+      "node_modules/ws/**",
+      "node_modules/sherpa-onnx-node/**",
+      "node_modules/sherpa-onnx-win-x64/**"
     ],
     "files": [
       "out/**/*",
@@ -148,6 +151,10 @@
       {
         "from": "out/renderer/themes",
         "to": "themes"
+      },
+      {
+        "from": "resources/voiceprint",
+        "to": "voiceprint"
       }
     ],
     "win": {

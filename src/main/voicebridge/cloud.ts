@@ -27,6 +27,8 @@ export interface VoiceTurnInput {
   emotion?: string
   latencyMs?: number
   audioMs?: number
+  /** 这一轮算在谁头上：声纹认出来就是那个孩子，认不出是默认孩子 */
+  childId?: string
   childName?: string
 }
 

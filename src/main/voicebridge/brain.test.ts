@@ -180,6 +180,99 @@ describe('语音大脑', () => {
   })
 })
 
+describe('声纹认人', () => {
+  const OTHER_ID = 'child_2'
+
+  function twoKids(): AppData {
+    const data = makeData()
+    data.children = [
+      ...data.children,
+      { id: OTHER_ID, name: '东东', avatar: '🦖', color: 'mint', createdAt: '2026-12-01T00:00:00.000Z' }
+    ] as AppData['children']
+    data.settings.hardware.terminal.defaultChildId = CHILD_ID
+    // 小满 7 枚、东东 3 枚：认成谁，数字就得是谁的
+    data.awards = [
+      { id: 'a1', childId: CHILD_ID, ruleId: 'r1', date: '2026-12-16', at: '2026-12-16T10:00:00.000Z', medals: 7 },
+      { id: 'a2', childId: OTHER_ID, ruleId: 'r1', date: '2026-12-16', at: '2026-12-16T10:05:00.000Z', medals: 3 }
+    ] as AppData['awards']
+    return data
+  }
+
+  const queryMedals = async () => ({
+    ok: true,
+    text: '{"say":"我看看","action":{"type":"query","kind":"medals"}}'
+  })
+
+  it('认出来是东东，就按东东的数据回答，不是默认孩子', async () => {
+    const brain = createVoiceBrain({
+      getData: () => twoKids(),
+      chat: queryMedals,
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '我还有多少勋章', {
+      status: 'match',
+      childId: OTHER_ID,
+      score: 0.91
+    })
+    expect(result.text).toContain('3 枚')
+    expect(result.text).not.toContain('7 枚')
+  })
+
+  it('像但拿不准：先问一句，这一轮不执行；回答「是」之后才按那个人算', async () => {
+    const data = twoKids()
+    let chats = 0
+    const brain = createVoiceBrain({
+      getData: () => data,
+      chat: async () => {
+        chats += 1
+        return queryMedals()
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const asked = await brain.reply('dev1', '我还有多少勋章', {
+      status: 'unsure',
+      childId: OTHER_ID,
+      score: 0.62
+    })
+    expect(asked.text).toBe('你是东东吗？')
+    expect(chats).toBe(0)
+
+    const confirmed = await brain.reply('dev1', '是', { status: 'none', childId: null, score: 0 })
+    expect(confirmed.text).toContain('3 枚')
+    expect(chats).toBe(1)
+  })
+
+  it('回答「不是」就退回默认孩子，不把话算到别人头上', async () => {
+    const brain = createVoiceBrain({
+      getData: () => twoKids(),
+      chat: queryMedals,
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    await brain.reply('dev1', '我还有多少勋章', { status: 'unsure', childId: OTHER_ID, score: 0.58 })
+    const denied = await brain.reply('dev1', '不是我', { status: 'none', childId: null, score: 0 })
+    expect(denied.text).toContain('小满')
+    expect(denied.text).not.toContain('3 枚')
+  })
+
+  it('完全不像：不问，直接按默认孩子', async () => {
+    const brain = createVoiceBrain({
+      getData: () => twoKids(),
+      chat: queryMedals,
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '我还有多少勋章', {
+      status: 'none',
+      childId: null,
+      score: 0.11
+    })
+    expect(result.text).toContain('7 枚')
+  })
+})
+
 describe('绑定孩子与诗库', () => {
   it('终端默认孩子优先，其次当前孩子', () => {
     const data = makeData()

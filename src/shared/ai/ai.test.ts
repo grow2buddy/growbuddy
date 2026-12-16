@@ -304,6 +304,7 @@ describe('统计与项目健康度', () => {
             weatherEnabled: true,
             voice: { enabled: true, route: 'auto', provider: 'sapi' },
             voiceTypes: {},
+            voiceprint: { enabled: false, profiles: {} },
             reminders: []
           },
           ai: { enabled: true, dailyLimit: 20, allowStory: true, allowVision: false, allowAnalysis: true }

@@ -23,7 +23,9 @@ import type {
   HardwareSettings,
   HardwareTutorial,
   VoiceTurnClearResult,
-  VoiceTurnsResult
+  VoiceTurnsResult,
+  VoiceprintRegistration,
+  VoiceprintState
 } from './hardware'
 
 export type Category = 'reading' | 'sport' | 'habit' | 'chores' | 'talent' | 'create'
@@ -1814,6 +1816,16 @@ export interface BabyAPI {
   voiceTurns?: (limit?: number) => Promise<VoiceTurnsResult>
   clearVoiceTurns?: () => Promise<VoiceTurnClearResult>
   setVoiceLog?: (enabled: boolean) => Promise<{ enabled: boolean }>
+  /** 声纹认人：状态、开关、给孩子录声音、清除档案 */
+  voiceprintState?: () => Promise<VoiceprintState>
+  setVoiceprintEnabled?: (enabled: boolean) => Promise<{ enabled: boolean }>
+  startVoiceprintRegister?: (childId: string) => Promise<{
+    ok: boolean
+    error?: string
+    registration?: VoiceprintRegistration | null
+  }>
+  cancelVoiceprintRegister?: () => Promise<{ ok: boolean }>
+  clearVoiceprint?: (childId: string) => Promise<{ ok: boolean; profiles: VoiceprintState['profiles'] }>
   /** 家长确认后的固定高层动作；主进程映射到白名单设备路径 */
   hardwareDeviceAction?: (input: HardwareDeviceActionInput) => Promise<HardwareActionResult>
   onHardwareEvent?: (callback: (event: HardwareEvent) => void) => () => void
