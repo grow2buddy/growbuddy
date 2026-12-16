@@ -388,7 +388,7 @@ export function applyVoiceAction(data: AppData, action: VoiceAction, context: Ac
  * 把「肾脏」一律改成「勋章」会毁掉正常的身体问题，所以只在「多少/几枚」后面纠。
  */
 const TRANSCRIPT_FIXES: Array<[RegExp, string]> = [
-  [/(多少|几个|几枚|还有)(肾脏|熏章|寻章|旬章|逊章)/g, '$1勋章'],
+  [/(多少|几个|几枚|还有)(肾脏|胜脏|肾章|省脏|熏章|寻章|旬章|逊章)/g, '$1勋章'],
   [/(打)(咖|咔|卡)/g, '$1卡'],
   [/(兑|对)(换|环|欢)/g, '兑换'],
   [/(倒|到|道)(计时|记时)/g, '倒计时'],
