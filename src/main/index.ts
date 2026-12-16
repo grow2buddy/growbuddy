@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   nativeImage,
@@ -89,6 +90,19 @@ import {
   writeAutoLaunchItem,
   writeAutoLaunchItemAsync
 } from './autoLaunch'
+import {
+  MAX_ZOOM,
+  MIN_ZOOM,
+  defaultWindowGeometry,
+  ensureVisible,
+  minSizeFor,
+  normalizeWindowGeometry,
+  normalizeZoom,
+  readDesktopState,
+  writeDesktopState,
+  type DesktopState,
+  type Rect
+} from './windowState'
 
 /** 界面与系统菜单里展示的产品名（macOS 菜单栏也会用到） */
 const PRODUCT_LABEL = '宝贝快长大'
@@ -233,7 +247,6 @@ const MAIN_WINDOW_FALLBACK_MS = 6000
 const SPLASH_MAX_MS = 15000
 let displayBlockerId: number | null = null
 let quitting = false
-let hideHintShown = false
 let pendingShow = false
 let latestData: AppData | null = null
 /** 渲染层算好并推送的史诗摘要（投屏看板用，不落库） */
@@ -249,6 +262,17 @@ let trayAlert = false
 let trayStatusText = '今天还没有打卡记录'
 let menuSignature = ''
 
+/** 桌面壳层的持久化状态：窗口位置、缩放、是否提示过「收起到托盘」 */
+const desktopStateFile = join(app.getPath('userData'), 'desktop-state.json')
+let desktopState: DesktopState = readDesktopState(desktopStateFile)
+let desktopStateTimer: ReturnType<typeof setTimeout> | null = null
+/** 渲染进程崩溃后的自动恢复节流：同一时间窗内只自动 reload 一次 */
+let lastRendererRecoveryAt = 0
+/** 托盘单击延时：用来吞掉双击的第二下，避免双击托盘把窗口开了又收起 */
+let trayClickTimer: ReturnType<typeof setTimeout> | null = null
+const TRAY_CLICK_DELAY_MS = 240
+const RENDERER_RECOVERY_WINDOW_MS = 120_000
+
 const gotLock = app.requestSingleInstanceLock()
 
 if (!gotLock) {
@@ -258,6 +282,8 @@ if (!gotLock) {
   app.on('before-quit', () => {
     logger.info('应用开始退出')
     quitting = true
+    captureWindowState()
+    persistDesktopState()
     closeSplashWindow()
     stopAppUpdateSchedule()
     shutdownBackup()
@@ -285,6 +311,11 @@ if (!gotLock) {
     // 常驻托盘：窗口全部关闭也不退出，只有托盘「退出程序」才真正退出
   })
 
+  // 渲染/GPU/网络等子进程被杀或崩溃时留痕，便于对上崩溃转储定位
+  app.on('child-process-gone', (_event, details) => {
+    logger.warn('子进程退出', details)
+  })
+
   // 显卡进程反复崩溃时自动降级到软件渲染（GB-003）
   const gpuFallbackActive = applyGpuFallbackFromDisk(app.getPath('userData'), logger)
   registerGpuCrashGuard(app.getPath('userData'), logger, gpuFallbackActive)
@@ -293,6 +324,18 @@ if (!gotLock) {
     .then(async () => {
       logger.info('应用初始化开始')
       app.setAppUserModelId('com.growbuddy.app')
+
+      // 显示器拔插 / 分辨率变化：把窗口拉回可见区域，孩子不会开出一个"看不见的窗口"
+      screen.on('display-removed', keepWindowOnScreen)
+      screen.on('display-metrics-changed', keepWindowOnScreen)
+
+      // 睡眠唤醒后旧 TCP 往往已经失效：主动重建云端中继，不用等心跳超时
+      powerMonitor.on('suspend', () => logger.info('系统进入睡眠'))
+      powerMonitor.on('resume', () => {
+        logger.info('系统从睡眠恢复，检查云端中继')
+        getCloudSync()?.reconnect('system-resume')
+      })
+
       // 先把启动页亮出来，再跑数据库/备份/AI 等耗时初始化，避免这段时间里用户看不到任何画面
       if (!isHiddenLaunch && !isTestUserData && !isDemoCapture) createSplashWindow()
 
@@ -875,11 +918,96 @@ function applyData(data: AppData | null): void {
   refreshTrayMenu()
 }
 
+/** 当前所有显示器的工作区，主屏排第一：窗口校正都以它为准 */
+function workAreas(): Rect[] {
+  const primary = screen.getPrimaryDisplay()
+  const others = screen.getAllDisplays().filter((display) => display.id !== primary.id)
+  return [primary, ...others].map((display) => display.workArea)
+}
+
+function persistDesktopState(): void {
+  if (desktopStateTimer) {
+    clearTimeout(desktopStateTimer)
+    desktopStateTimer = null
+  }
+  writeDesktopState(desktopStateFile, desktopState)
+}
+
+/** 拖动/缩放会连续触发，落盘节流到 400ms，退出前再强制写一次 */
+function persistDesktopStateSoon(): void {
+  if (desktopStateTimer) clearTimeout(desktopStateTimer)
+  desktopStateTimer = setTimeout(() => {
+    desktopStateTimer = null
+    writeDesktopState(desktopStateFile, desktopState)
+  }, 400)
+  desktopStateTimer.unref?.()
+}
+
+/** 把当前窗口几何写进内存状态（最大化时仍记住还原后的尺寸） */
+function captureWindowState(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  const maximized = mainWindow.isMaximized()
+  let zoom = desktopState.window?.zoom ?? 1
+  if (!mainWindow.webContents.isDestroyed()) {
+    zoom = normalizeZoom(mainWindow.webContents.getZoomFactor())
+  }
+  let bounds = desktopState.window?.bounds
+  try {
+    bounds = mainWindow.getNormalBounds()
+  } catch {
+    // 窗口正在销毁时取不到，沿用上一次的
+  }
+  if (!bounds) return
+  desktopState = { ...desktopState, window: { bounds, maximized, zoom } }
+}
+
+function setZoomFactor(factor: number): void {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return
+  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(factor * 10) / 10))
+  mainWindow.webContents.setZoomFactor(zoom)
+  if (desktopState.window) {
+    desktopState = { ...desktopState, window: { ...desktopState.window, zoom } }
+    persistDesktopStateSoon()
+  }
+}
+
+/** 显示器拔插/分辨率变化后把窗口拉回可见区，避免整块界面留在不存在的屏幕上 */
+function keepWindowOnScreen(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.isMaximized() || mainWindow.isFullScreen()) return
+  const next = ensureVisible(mainWindow.getBounds(), workAreas())
+  if (!next) return
+  logger.warn('显示器变化，窗口已移回可见区域', next)
+  mainWindow.setBounds(next)
+  persistDesktopStateSoon()
+}
+
 function createTray(): void {
   tray = new Tray(trayIcon(false))
   tray.setToolTip('宝贝快长大')
   // macOS 上点击托盘图标即弹出菜单（菜单里有「显示主界面」），不再额外绑定点击切换，避免菜单与窗口同时响应
-  if (process.platform !== 'darwin') tray.on('click', () => toggleMainWindow())
+  if (process.platform !== 'darwin') {
+    // Windows 双击托盘时 click 会连发两次，直接 toggle 等于"开了又收"。
+    // 这里把单击延后 240ms：第二下到达就取消，交给 double-click 处理。
+    tray.on('click', () => {
+      if (trayClickTimer) {
+        clearTimeout(trayClickTimer)
+        trayClickTimer = null
+        return
+      }
+      trayClickTimer = setTimeout(() => {
+        trayClickTimer = null
+        toggleMainWindow()
+      }, TRAY_CLICK_DELAY_MS)
+    })
+    tray.on('double-click', () => {
+      if (trayClickTimer) {
+        clearTimeout(trayClickTimer)
+        trayClickTimer = null
+      }
+      showMainWindow()
+    })
+  }
   refreshTrayMenu(true)
 }
 
@@ -889,6 +1017,7 @@ function showMainWindow(): void {
     return
   }
   if (mainWindow.isMinimized()) mainWindow.restore()
+  keepWindowOnScreen()
   mainWindow.show()
   mainWindow.focus()
   // 托盘恢复 / 再次唤起：量到画面真正刷新为止
@@ -918,7 +1047,13 @@ function quitApp(): void {
  * 菜单栏还会显示 Electron 默认菜单。Windows 保持原有“无菜单”行为。
  */
 function buildApplicationMenu(): void {
-  if (process.platform !== 'darwin') return
+  if (process.platform !== 'darwin') {
+    // 打包版去掉 Electron 默认的英文菜单：autoHideMenuBar 只是"藏起来"，
+    // 按一下 Alt 仍会弹出 File / Edit / View 和 Toggle Developer Tools，很出戏。
+    // 开发版保留，方便开 DevTools。
+    if (app.isPackaged) Menu.setApplicationMenu(null)
+    return
+  }
   const template: MenuItemConstructorOptions[] = [
     {
       label: PRODUCT_LABEL,
@@ -986,6 +1121,29 @@ function buildTrayMenu(): void {
       click: () => toggleAutoLaunchFromTray()
     },
     { label: trayStatusText, enabled: false },
+    { type: 'separator' },
+    {
+      label: '打开日志目录',
+      click: () => {
+        const dir = getLogsDir()
+        if (!dir) return
+        void shell.openPath(dir).then((error) => {
+          if (error) logger.warn('打开日志目录失败', error)
+        })
+      }
+    },
+    {
+      label: '重启应用',
+      click: () => {
+        logger.info('托盘请求重启应用')
+        quitting = true
+        captureWindowState()
+        persistDesktopState()
+        app.relaunch()
+        app.exit(0)
+      }
+    },
+    { label: `版本 v${app.getVersion()}`, enabled: false },
     { type: 'separator' },
     { label: '退出程序', click: () => quitApp() }
   ]
@@ -1168,22 +1326,159 @@ function closeSplashWindow(): void {
   if (win && !win.isDestroyed()) win.destroy()
 }
 
+function attachWindowStateTracking(win: BrowserWindow): void {
+  const save = (): void => {
+    captureWindowState()
+    persistDesktopStateSoon()
+  }
+  win.on('resize', save)
+  win.on('move', save)
+  win.on('maximize', save)
+  win.on('unmaximize', save)
+}
+
+/**
+ * 外链一律交给系统浏览器。
+ * 渲染层里任何 <a target="_blank"> 或 window.open 都不该把应用本身导航走——
+ * 真发生了就只能看着白屏，孩子也回不来。
+ */
+function attachNavigationGuards(win: BrowserWindow): void {
+  const contents = win.webContents
+  contents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  contents.on('will-navigate', (event, url) => {
+    const devUrl = process.env['ELECTRON_RENDERER_URL']
+    const sameApp = devUrl ? url.startsWith(devUrl) : url.startsWith('file://')
+    if (sameApp) return
+    event.preventDefault()
+    logger.info('拦截应用内导航', { url })
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+  })
+}
+
+/** 渲染进程卡死/崩溃时的自救：先自动 reload，短时间反复崩溃才让用户决定 */
+function attachRendererRecovery(win: BrowserWindow): void {
+  const contents = win.webContents
+  let unresponsiveTimer: ReturnType<typeof setTimeout> | null = null
+
+  contents.on('unresponsive', () => {
+    logger.warn('界面暂无响应，等待 10 秒后再提示')
+    if (unresponsiveTimer) clearTimeout(unresponsiveTimer)
+    unresponsiveTimer = setTimeout(() => {
+      unresponsiveTimer = null
+      if (win.isDestroyed() || quitting) return
+      showMainWindow()
+      void dialog
+        .showMessageBox(win, {
+          type: 'warning',
+          title: PRODUCT_LABEL,
+          message: '界面暂时没有响应',
+          detail: '可能是正在处理的图片或视频太久。可以再等一会儿，或者重新加载界面（数据已保存）。',
+          buttons: ['继续等待', '重新加载界面'],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true
+        })
+        .then((result) => {
+          if (result.response === 1 && !win.isDestroyed()) win.webContents.reload()
+        })
+    }, 10_000)
+    unresponsiveTimer.unref?.()
+  })
+
+  contents.on('responsive', () => {
+    if (unresponsiveTimer) clearTimeout(unresponsiveTimer)
+    unresponsiveTimer = null
+  })
+
+  contents.on('render-process-gone', (_event, details) => {
+    logger.error('渲染进程异常退出', details)
+    if (quitting || win.isDestroyed()) return
+    const now = Date.now()
+    if (now - lastRendererRecoveryAt > RENDERER_RECOVERY_WINDOW_MS) {
+      lastRendererRecoveryAt = now
+      logger.warn('界面崩溃，2 分钟内首次自动恢复')
+      setTimeout(() => {
+        if (!win.isDestroyed()) win.webContents.reload()
+      }, 500)
+      return
+    }
+    showMainWindow()
+    void dialog
+      .showMessageBox(win, {
+        type: 'error',
+        title: PRODUCT_LABEL,
+        message: '界面进程连续异常退出',
+        detail: '自动恢复没有成功。可以再试一次，或退出程序后重新打开；打卡与勋章记录都存在本地，不会丢失。',
+        buttons: ['重新加载界面', '退出程序'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true
+      })
+      .then((result) => {
+        if (result.response === 1) {
+          quitApp()
+          return
+        }
+        if (!win.isDestroyed()) win.webContents.reload()
+      })
+  })
+}
+
+/** 桌面端常用缩放/全屏快捷键：没有菜单栏也得能用 */
+function attachWindowShortcuts(win: BrowserWindow): void {
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return
+    if (input.key === 'F11') {
+      event.preventDefault()
+      win.setFullScreen(!win.isFullScreen())
+      return
+    }
+    if (input.key === 'Escape' && win.isFullScreen()) {
+      win.setFullScreen(false)
+      return
+    }
+    const mod = process.platform === 'darwin' ? input.meta : input.control
+    if (!mod || input.alt) return
+    const current = win.webContents.getZoomFactor()
+    if (input.key === '0' || input.key === ')') {
+      event.preventDefault()
+      setZoomFactor(1)
+      return
+    }
+    if (input.key === '=' || input.key === '+') {
+      event.preventDefault()
+      setZoomFactor(current + 0.1)
+      return
+    }
+    if (input.key === '-' || input.key === '_') {
+      event.preventDefault()
+      setZoomFactor(current - 0.1)
+    }
+  })
+}
+
 function createWindow(showOnReady: boolean): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (showOnReady) showMainWindow()
     return
   }
 
-  // 笔记本（尤其 13 寸 MacBook）可用高度可能不足 900，按工作区收敛，避免窗口超出屏幕
-  const workArea = screen.getPrimaryDisplay().workAreaSize
-  const width = Math.max(1024, Math.min(1360, workArea.width))
-  const height = Math.max(700, Math.min(900, workArea.height))
+  // 窗口尺寸按上次的来；换过显示器就按当前工作区校正，笔记本小屏也不会超出屏幕
+  const areas = workAreas()
+  const geometry = normalizeWindowGeometry(desktopState.window, areas) ?? defaultWindowGeometry(areas[0])
+  const min = minSizeFor(areas[0])
+  desktopState = { ...desktopState, window: geometry }
 
   mainWindow = new BrowserWindow({
-    width,
-    height,
-    minWidth: 1024,
-    minHeight: 700,
+    x: geometry.bounds.x,
+    y: geometry.bounds.y,
+    width: geometry.bounds.width,
+    height: geometry.bounds.height,
+    minWidth: min.width,
+    minHeight: min.height,
     show: false,
     backgroundColor: '#FFF7EC',
     autoHideMenuBar: true,
@@ -1195,16 +1490,25 @@ function createWindow(showOnReady: boolean): void {
       contextIsolation: true
     }
   })
-  logger.info('主窗口已创建')
+  if (geometry.maximized) mainWindow.maximize()
+  logger.info('主窗口已创建', { bounds: geometry.bounds, maximized: geometry.maximized, zoom: geometry.zoom })
   mark('main-window-created')
+
+  attachWindowStateTracking(mainWindow)
+  attachNavigationGuards(mainWindow)
+  attachRendererRecovery(mainWindow)
+  attachWindowShortcuts(mainWindow)
 
   mainWindow.on('close', (event) => {
     if (quitting) return
+    captureWindowState()
+    persistDesktopState()
     event.preventDefault()
     mainWindow?.hide()
     // macOS 关闭窗口即收起，符合系统习惯，不再弹托盘气泡（displayBalloon 也只在 Windows 有效）
-    if (!hideHintShown && process.platform === 'win32') {
-      hideHintShown = true
+    if (!desktopState.closeHintShown && process.platform === 'win32') {
+      desktopState = { ...desktopState, closeHintShown: true }
+      persistDesktopState()
       try {
         tray?.displayBalloon({
           icon: windowIcon(),
@@ -1234,8 +1538,21 @@ function createWindow(showOnReady: boolean): void {
   // 渲染层加载分三段看：文档就绪（可执行 JS）→ 打包产物执行完 → 首帧画出。
   // 三段之间若有一段特别长，就能直接定位是磁盘读取、脚本解析还是数据/渲染。
   const contents = mainWindow.webContents
-  contents.once('dom-ready', () => mark('window-dom-ready'))
-  contents.once('did-finish-load', () => mark('window-did-finish-load'))
+  // 文档一就绪就把窗口亮出来：HTML 里自带一层启动页（🌱 + 呼吸光晕），
+  // 比"等 React 首帧再显示"早 3～4 秒，用户点完图标马上有反馈。
+  contents.once('dom-ready', () => {
+    mark('window-dom-ready')
+    if (!showOnReady) return
+    if (showFallbackTimer) clearTimeout(showFallbackTimer)
+    showFallbackTimer = null
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show()
+    closeSplashWindow()
+  })
+  contents.once('did-finish-load', () => {
+    mark('window-did-finish-load')
+    // 缩放要在文档加载完成后设置，否则会被导航重置回 1
+    if (!contents.isDestroyed()) contents.setZoomFactor(desktopState.window?.zoom ?? 1)
+  })
   contents.once('did-fail-load', (_event, errorCode, errorDescription) => {
     logger.warn(`主窗口加载失败：${errorCode} ${errorDescription}`)
   })

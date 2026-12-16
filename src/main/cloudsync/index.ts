@@ -33,6 +33,25 @@ import { CloudTunnel } from './tunnel'
 
 const logger = log.scope('cloudsync')
 
+/** 家庭网络里路由器假死、服务端半开连接时，fetch 会一直挂着；给所有云端请求一个硬超时 */
+const REQUEST_TIMEOUT_MS = 15_000
+/** 主动重连的最小间隔，避免唤醒/网络事件叠加时连开好几条隧道 */
+const RECONNECT_GUARD_MS = 3_000
+
+/** 把底层超时/断网错误翻译成家长看得懂的一句话 */
+function friendlyRequestError(error: unknown): Error {
+  if (error instanceof Error) {
+    if (error.name === 'TimeoutError' || error.name === 'AbortError') {
+      return new Error('连接服务器超时（15 秒），请检查网络或服务器地址')
+    }
+    if (error.name === 'TypeError' && /fetch failed/i.test(error.message)) {
+      return new Error('连不上服务器，请检查网络或服务器地址')
+    }
+    return error
+  }
+  return new Error('网络请求失败')
+}
+
 /** 管理后台展示用的平台标识 */
 function desktopPlatform(): string {
   if (process.platform === 'win32') return 'windows'
@@ -96,6 +115,7 @@ export class CloudSync {
   private readonly lan: LanLink
   private tunnel: CloudTunnel | null = null
   private disposed = false
+  private lastReconnectAt = 0
 
   constructor(options: CloudSyncOptions) {
     this.options = options
@@ -277,7 +297,8 @@ export class CloudSync {
             authorization: `Bearer ${this.config.deviceToken}`,
             'x-client-version': this.options.version,
             'x-client-platform': desktopPlatform()
-          }
+          },
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
         }
       )
       if (!response.ok) {
@@ -287,7 +308,7 @@ export class CloudSync {
       const buffer = Buffer.from(await response.arrayBuffer())
       return { ok: true, dataUrl: `data:audio/wav;base64,${buffer.toString('base64')}` }
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : '这段录音没取回来' }
+      return { ok: false, error: friendlyRequestError(error).message }
     }
   }
 
@@ -303,11 +324,17 @@ export class CloudSync {
     if (this.config.deviceToken) headers.authorization = `Bearer ${this.config.deviceToken}`
     headers['x-client-version'] = this.options.version
     headers['x-client-platform'] = desktopPlatform()
-    const response = await fetch(`${base}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body)
-    })
+    let response: Response
+    try {
+      response = await fetch(`${base}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      })
+    } catch (error) {
+      throw friendlyRequestError(error)
+    }
     const data = (await response.json().catch(() => ({}))) as T & ApiError
     if (!response.ok || data.ok === false) {
       const err = new Error(data.error || `请求失败（HTTP ${response.status}）`) as Error & {
@@ -548,9 +575,27 @@ export class CloudSync {
     return result
   }
 
+  /**
+   * 立即重建云端隧道。
+   *
+   * 用途：系统从睡眠唤醒、网卡切换、用户点「立即同步」。
+   * 这些场景下旧 TCP 往往还是 ESTABLISHED，但中间设备早已把会话清掉，
+   * 单靠心跳最长要等 45 秒；主动重连能做到“合盖打开就能同步”。
+   */
+  reconnect(reason: string, force = false): void {
+    if (!this.config.enabled || !this.config.deviceToken) return
+    const now = Date.now()
+    if (!force && now - this.lastReconnectAt < RECONNECT_GUARD_MS) return
+    this.lastReconnectAt = now
+    logger.info('收到云端重连请求', { reason, status: this.status })
+    if (this.tunnel) this.tunnel.reconnect(reason)
+    else this.startTunnel()
+    this.broadcast()
+  }
+
   async syncNow(): Promise<void> {
     if (this.config.enabled && this.config.deviceToken) {
-      this.startTunnel()
+      this.reconnect('manual-sync', true)
     }
     this.broadcast()
   }
