@@ -79,6 +79,34 @@ export function manualLedgerEntries(entries: LedgerEntry[]): LedgerEntry[] {
   return entries.filter(isManualLedgerEntry)
 }
 
+/** 每周规则默认要求本周期记满 2 次才发放 */
+export const DEFAULT_ALLOWANCE_MIN_RECORDS = 2
+
+/** 每周规则的达标记账次数（1–7，缺省 2） */
+export function allowanceMinRecords(rule: LedgerAllowance): number {
+  const raw = Number(rule.minRecords)
+  if (!Number.isFinite(raw)) return DEFAULT_ALLOWANCE_MIN_RECORDS
+  return Math.min(7, Math.max(1, Math.round(raw)))
+}
+
+/** 周期内孩子手动记账的笔数（自动发放的账目不计入） */
+export function allowanceRecordedCount(
+  entries: LedgerEntry[],
+  childId: string,
+  period: AllowancePeriod,
+  key: string
+): number {
+  const start = periodStart(period, key)
+  const end = period === 'weekly' ? addDays(key, 6) : endOfMonth(start)
+  let count = 0
+  for (const entry of entries) {
+    if (entry.childId !== childId || !isManualLedgerEntry(entry)) continue
+    if (entry.date < start || entry.date > end) continue
+    count += 1
+  }
+  return count
+}
+
 export interface AllowanceGrant {
   childId: string
   amount: number
@@ -95,7 +123,8 @@ export interface AllowanceSettlement {
 /**
  * 结算已结束周期的零花钱。
  * 每周规则在新的一周开始时结算上一周，每月规则在月初结算上个月；
- * 开启「连续记账」时，上一周期每一天都要有孩子手动记的账才发放。
+ * 开启「记账达标」时，每周规则要求上一周至少记满 minRecords 次（默认 2）才发放；
+ * 未达标的周期直接按已结算推进、不做补发，只打一条 info 日志留痕。
  */
 export function settleAllowances(data: AppData, today = todayKey()): AllowanceSettlement {
   const rules = data.ledgerAllowances ?? []
@@ -104,14 +133,6 @@ export function settleAllowances(data: AppData, today = todayKey()): AllowanceSe
   const entries = [...(data.ledger ?? [])]
   const grants: AllowanceGrant[] = []
   let ledgerChanged = false
-
-  const recordedDatesOf = (childId: string): Set<string> => {
-    const dates = new Set<string>()
-    for (const entry of entries) {
-      if (entry.childId === childId && isManualLedgerEntry(entry)) dates.add(entry.date)
-    }
-    return dates
-  }
 
   const nextRules = rules.map((rule) => {
     if (!rule.enabled || rule.amount <= 0) return rule
@@ -130,13 +151,22 @@ export function settleAllowances(data: AppData, today = todayKey()): AllowanceSe
       settled = period
       changed = true
 
-      // 连续记账规则要求整个周期都在规则生效之后，避免启用当周被算作一整周
+      // 规则生效当周不参与判定，避免启用后被算作一整周
       if (rule.requireStreak && periodStart(rule.period, period) < rule.startDate) continue
 
       if (rule.requireStreak) {
-        const days = allowancePeriodDays(rule.period, period)
-        const dates = recordedDatesOf(rule.childId)
-        if (!days.every((day) => dates.has(day))) continue
+        const required = allowanceMinRecords(rule)
+        const recorded = allowanceRecordedCount(entries, rule.childId, rule.period, period)
+        if (recorded < required) {
+          // 未达标也推进结算点：已错过的周期不回头补发，这里留痕便于排查
+          console.info('[零花钱] 周期未达标，未发放', {
+            childId: rule.childId,
+            period,
+            recorded,
+            required
+          })
+          continue
+        }
       }
 
       const note = `自动零花钱 · ${allowancePeriodLabel(rule.period, period)}`
@@ -181,15 +211,34 @@ export function settleAllowances(data: AppData, today = todayKey()): AllowanceSe
   }
 }
 
+export interface AllowancePeriodResult {
+  /** 周期键：周为周一日期，月为 YYYY-MM */
+  period: string
+  label: string
+  recorded: number
+  required: number
+  /** 该周期是否已按规则发放 */
+  granted: boolean
+}
+
 export interface AllowanceStatus {
   rule: LedgerAllowance
   currentPeriod: string
+  /** 本周期孩子手动记账笔数 */
   recorded: number
+  /** 达标所需笔数（未开启达标要求时为 0） */
+  required: number
+  /** 周期总天数，用于文案里的「本周 / 本月」 */
   total: number
+  qualified: boolean
+  /** 还差几笔达标 */
+  remaining: number
   nextGrantDate: string
+  /** 上一周期结果：已结算但没发放时用来告诉孩子原因 */
+  lastPeriod: AllowancePeriodResult | null
 }
 
-/** 给界面展示当前周期的达标进度与下次发放日期 */
+/** 给界面展示当前周期的达标进度、上次发放结果与下次发放日期 */
 export function allowanceStatusOf(
   data: AppData,
   childId: string,
@@ -198,20 +247,42 @@ export function allowanceStatusOf(
   const rule = (data.ledgerAllowances ?? []).find((item) => item.childId === childId)
   if (!rule || !rule.enabled) return null
 
+  const entries = data.ledger ?? []
   const currentPeriod = allowancePeriodOf(rule.period, today)
-  const days = allowancePeriodDays(rule.period, currentPeriod)
-  const dates = new Set(
-    (data.ledger ?? [])
-      .filter((entry) => entry.childId === childId && isManualLedgerEntry(entry))
-      .map((entry) => entry.date)
-  )
+  const required = rule.requireStreak ? allowanceMinRecords(rule) : 0
+  const recorded = allowanceRecordedCount(entries, childId, rule.period, currentPeriod)
+  const total = allowancePeriodDays(rule.period, currentPeriod).length
   const nextPeriod = nextAllowancePeriod(rule.period, currentPeriod)
+
+  const previous = previousAllowancePeriod(rule.period, currentPeriod)
+  const settled = rule.lastSettledPeriod
+  let lastPeriod: AllowancePeriodResult | null = null
+  if (settled && settled >= previous && periodStart(rule.period, previous) >= rule.startDate) {
+    const lastRecorded = allowanceRecordedCount(entries, childId, rule.period, previous)
+    // 是否真的发放过，以账本里该周期的自动发放条目为准（note 带周期标签）
+    const label = allowancePeriodLabel(rule.period, previous)
+    const granted = entries.some(
+      (entry) =>
+        entry.childId === childId && entry.allowanceId === rule.id && entry.note.includes(label)
+    )
+    lastPeriod = {
+      period: previous,
+      label,
+      recorded: lastRecorded,
+      required,
+      granted
+    }
+  }
 
   return {
     rule,
     currentPeriod,
-    recorded: days.filter((day) => dates.has(day)).length,
-    total: days.length,
-    nextGrantDate: rule.period === 'weekly' ? nextPeriod : `${nextPeriod}-01`
+    recorded,
+    required,
+    total,
+    qualified: required === 0 || recorded >= required,
+    remaining: Math.max(0, required - recorded),
+    nextGrantDate: rule.period === 'weekly' ? nextPeriod : `${nextPeriod}-01`,
+    lastPeriod
   }
 }

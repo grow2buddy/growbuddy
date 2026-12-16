@@ -77,6 +77,7 @@ import { undoCheckinInData } from './lib/checkins'
 import { deviceEmoji, LEDGER_DIRECTIONS, LEDGER_NOTE_LIMIT } from './lib/constants'
 import {
   ALLOWANCE_PERIOD_LABEL,
+  DEFAULT_ALLOWANCE_MIN_RECORDS,
   allowancePeriodOf,
   previousAllowancePeriod,
   settleAllowances,
@@ -460,6 +461,7 @@ interface Actions {
     period: AllowancePeriod
     amount: number
     requireStreak: boolean
+    minRecords?: number
   }) => boolean
   shareWork: (id: string) => void
   addChild: (input: {
@@ -2002,6 +2004,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       period: AllowancePeriod
       amount: number
       requireStreak: boolean
+      minRecords?: number
     }) => {
       const current = dataRef.current
       const childId = current?.activeChildId
@@ -2017,6 +2020,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const reset =
         !previous || !previous.enabled || previous.period !== input.period
       const today = todayKey()
+      const minRecords = Math.min(
+        7,
+        Math.max(1, Math.round(Number(input.minRecords) || DEFAULT_ALLOWANCE_MIN_RECORDS))
+      )
       const rule: LedgerAllowance = {
         id: previous?.id ?? uid('allowance'),
         childId,
@@ -2024,6 +2031,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         period: input.period,
         amount,
         requireStreak: input.period === 'weekly' ? input.requireStreak : false,
+        minRecords: input.period === 'weekly' ? minRecords : undefined,
         startDate: reset ? today : previous.startDate,
         lastSettledPeriod: reset
           ? previousAllowancePeriod(input.period, allowancePeriodOf(input.period, today))

@@ -318,8 +318,10 @@ export interface LedgerAllowance {
   period: AllowancePeriod
   /** 每次发放金额，单位：分 */
   amount: number
-  /** 要求上一周期每天都记了账才发放（仅每周规则使用） */
+  /** 要求周期内记账达标才发放；每周规则按「记满 minRecords 次」判定 */
   requireStreak: boolean
+  /** 达标所需的本周期记账次数，默认 2（仅每周规则使用，取值 1–7） */
+  minRecords?: number
   /** 规则生效日期 YYYY-MM-DD，避免启用后补发历史周期 */
   startDate: string
   /** 已结算到的周期：周为周一 YYYY-MM-DD，月为 YYYY-MM */

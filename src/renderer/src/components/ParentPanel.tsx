@@ -385,6 +385,7 @@ export default function ParentPanel({
   const [allowancePeriod, setAllowancePeriod] = useState<AllowancePeriod>('weekly')
   const [allowanceAmount, setAllowanceAmount] = useState('10')
   const [allowanceStreak, setAllowanceStreak] = useState(true)
+  const [allowanceMinRecords, setAllowanceMinRecords] = useState(2)
   const [childDraft, setChildDraft] = useState<Child | null>(null)
   const [photoCameraOpen, setPhotoCameraOpen] = useState(false)
   const [activityDraft, setActivityDraft] = useState<Activity | null>(null)
@@ -593,12 +594,14 @@ export default function ParentPanel({
       setAllowancePeriod('weekly')
       setAllowanceAmount('10')
       setAllowanceStreak(true)
+      setAllowanceMinRecords(2)
       return
     }
     setAllowanceEnabled(allowanceRule.enabled)
     setAllowancePeriod(allowanceRule.period)
     setAllowanceAmount(formatMoney(allowanceRule.amount))
     setAllowanceStreak(allowanceRule.requireStreak)
+    setAllowanceMinRecords(allowanceRule.minRecords ?? 2)
   }, [allowanceRule, activeChild?.id])
 
   useEffect(() => {
@@ -705,7 +708,8 @@ export default function ParentPanel({
       enabled: allowanceEnabled,
       period: allowancePeriod,
       amount: cents,
-      requireStreak: allowanceStreak
+      requireStreak: allowanceStreak,
+      minRecords: allowanceMinRecords
     })
   }
 
@@ -2658,7 +2662,7 @@ export default function ParentPanel({
                       {allowanceEnabled ? '已开启' : '已暂停'}
                     </span>
                   </div>
-                  <p>到期自动记一笔收入；每周规则可要求孩子连续记满一周才发放</p>
+                  <p>到期自动记一笔收入；每周规则可要求孩子记满 N 次才发放</p>
                 </div>
                 <button
                   type="button"
@@ -2716,18 +2720,43 @@ export default function ParentPanel({
                 {allowancePeriod === 'weekly' && (
                   <div className="allowance-field">
                     <div className="allowance-field-text">
-                      <strong>连续记账达标才发放</strong>
-                      <p>本周每天至少记一笔，下周才会到账；未记满则本周不发</p>
+                      <strong>记满次数才发放</strong>
+                      <p>
+                        本周记满 {allowanceMinRecords} 次，下周一自动到账；少记则本周不发，也不补发
+                      </p>
                     </div>
-                    <button
-                      type="button"
-                      className={`switch ${allowanceStreak ? 'on' : ''}`}
-                      aria-pressed={allowanceStreak}
-                      aria-label="连续记满一周才发放"
-                      onClick={() => setAllowanceStreak((value) => !value)}
-                    >
-                      <span />
-                    </button>
+                    <div className="allowance-streak">
+                      {allowanceStreak && (
+                        <div className="allowance-min-records" role="group" aria-label="每周需记账次数">
+                          <button
+                            type="button"
+                            aria-label="减少每周记账次数"
+                            disabled={allowanceMinRecords <= 1}
+                            onClick={() => setAllowanceMinRecords((value) => Math.max(1, value - 1))}
+                          >
+                            −
+                          </button>
+                          <span>{allowanceMinRecords} 次</span>
+                          <button
+                            type="button"
+                            aria-label="增加每周记账次数"
+                            disabled={allowanceMinRecords >= 7}
+                            onClick={() => setAllowanceMinRecords((value) => Math.min(7, value + 1))}
+                          >
+                            +
+                          </button>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        className={`switch ${allowanceStreak ? 'on' : ''}`}
+                        aria-pressed={allowanceStreak}
+                        aria-label="记满次数才发放"
+                        onClick={() => setAllowanceStreak((value) => !value)}
+                      >
+                        <span />
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -2741,7 +2770,9 @@ export default function ParentPanel({
                   <span className="allowance-status-text">
                     {allowanceStatus
                       ? allowanceStatus.rule.requireStreak
-                        ? `本周期已记 ${allowanceStatus.recorded}/${allowanceStatus.total} 天`
+                        ? `本周期已记 ${allowanceStatus.recorded}/${allowanceStatus.required} 次${
+                            allowanceStatus.qualified ? '，已达标' : ''
+                          }`
                         : '到期自动到账'
                       : '保存并开启后，从下一个周期开始自动发放'}
                   </span>
@@ -2755,7 +2786,7 @@ export default function ParentPanel({
                       <span
                         style={{
                           width: `${Math.round(
-                            (allowanceStatus.recorded / Math.max(1, allowanceStatus.total)) * 100
+                            (allowanceStatus.recorded / Math.max(1, allowanceStatus.required)) * 100
                           )}%`
                         }}
                       />

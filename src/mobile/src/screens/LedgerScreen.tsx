@@ -13,6 +13,24 @@ const NOTES: Record<LedgerDirection, string[]> = {
   income: ['零花钱', '压岁钱', '奖励', '帮做家务']
 }
 
+function pad2(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+/** 周一为一周起点，与桌面端结算口径保持一致 */
+function startOfWeekKey(key: string): string {
+  const date = new Date(`${key}T00:00:00`)
+  const offset = (date.getDay() + 6) % 7
+  date.setDate(date.getDate() - offset)
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+}
+
+function addDaysKey(key: string, days: number): string {
+  const date = new Date(`${key}T00:00:00`)
+  date.setDate(date.getDate() + days)
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+}
+
 export default function LedgerScreen() {
   const state = useMobileStore()
   const parts = state.parts
@@ -36,6 +54,37 @@ export default function LedgerScreen() {
   const income = entries.filter((item) => item.direction === 'income').reduce((sum, item) => sum + item.amount, 0)
   const expense = entries.filter((item) => item.direction === 'expense').reduce((sum, item) => sum + item.amount, 0)
   const today = todayKey()
+
+  // 零花钱达标进度：与桌面端同一口径（周一为一周起点，自动发放的账目不计数）
+  const allowanceView = (() => {
+    if (!parts || !childId) return null
+    const rule = parts.ledger.allowances.find((item) => item.childId === childId)
+    if (!rule || !rule.enabled) return null
+    const weekStart = startOfWeekKey(today)
+    const weekEnd = addDaysKey(weekStart, 6)
+    const manual = parts.ledger.entries.filter(
+      (item) => item.childId === childId && !item.allowanceId
+    )
+    const recorded = manual.filter((item) => item.date >= weekStart && item.date <= weekEnd).length
+    const required =
+      rule.period === 'weekly'
+        ? Math.min(7, Math.max(1, Math.round(Number(rule.minRecords) || 2)))
+        : 0
+    const prevStart = addDaysKey(weekStart, -7)
+    const prevEnd = addDaysKey(weekStart, -1)
+    const prevRecorded = manual.filter(
+      (item) => item.date >= prevStart && item.date <= prevEnd
+    ).length
+    const prevSettled = Boolean(rule.lastSettledPeriod && rule.lastSettledPeriod >= prevStart)
+    const prevGranted = parts.ledger.entries.some(
+      (item) =>
+        item.childId === childId &&
+        item.allowanceId === rule.id &&
+        item.date >= weekStart &&
+        item.date <= weekEnd
+    )
+    return { rule, recorded, required, prevRecorded, prevSettled, prevGranted }
+  })()
 
   const openComposer = (next: LedgerDirection) => {
     setDirection(next)
@@ -118,6 +167,32 @@ export default function LedgerScreen() {
               记一笔支出
             </button>
           </div>
+          {allowanceView && (
+            <div className="ledger-allowance-card">
+              <strong>
+                🎁 {allowanceView.rule.period === 'weekly' ? '每周' : '每月'}零花钱{' '}
+                {formatMoney(allowanceView.rule.amount)}
+              </strong>
+              {allowanceView.rule.requireStreak ? (
+                <p className={allowanceView.recorded >= allowanceView.required ? 'done' : ''}>
+                  {allowanceView.recorded >= allowanceView.required
+                    ? `本周已记满 ${allowanceView.required} 次，下周一自动到账`
+                    : `本周已记 ${allowanceView.recorded}/${allowanceView.required} 次，再记 ${
+                        allowanceView.required - allowanceView.recorded
+                      } 次就能领到`}
+                </p>
+              ) : (
+                <p>到期自动到账，记不记账都会发放</p>
+              )}
+              {allowanceView.prevSettled && !allowanceView.prevGranted && (
+                <p className="missed">
+                  {allowanceView.prevRecorded < allowanceView.required
+                    ? `上周只记了 ${allowanceView.prevRecorded} 次，没到 ${allowanceView.required} 次，这周没有发放零花钱`
+                    : '上周的零花钱没有发放'}
+                </p>
+              )}
+            </div>
+          )}
         </section>
 
         <section className="section ledger-section">

@@ -91,40 +91,58 @@ describe('零花钱自动发放', () => {
     expect(second.data.ledger).toHaveLength(1)
   })
 
-  it('连续记账模式下记满一周才发放', () => {
-    const days = allowancePeriodDays('weekly', '2026-11-16')
-    const full = makeData({
+  it('记满 minRecords 次才发放，默认 2 次', () => {
+    const enough = makeData({
       ledgerAllowances: [makeRule({ requireStreak: true, startDate: '2026-11-16' })],
-      ledger: days.map((day, index) => makeLedger(`l${index}`, day))
+      ledger: [makeLedger('l1', '2026-11-16'), makeLedger('l2', '2026-11-18')]
     })
-    const missing = makeData({
-      ledgerAllowances: [makeRule({ requireStreak: true, startDate: '2026-11-16' })],
-      ledger: days.slice(0, 6).map((day, index) => makeLedger(`l${index}`, day))
-    })
+    expect(settleAllowances(enough, '2026-11-23').grants).toHaveLength(1)
 
-    expect(settleAllowances(full, '2026-11-23').grants).toHaveLength(1)
-    const skipped = settleAllowances(missing, '2026-11-23')
+    const onlyOne = makeData({
+      ledgerAllowances: [makeRule({ requireStreak: true, startDate: '2026-11-16' })],
+      ledger: [makeLedger('l1', '2026-11-16')]
+    })
+    const skipped = settleAllowances(onlyOne, '2026-11-23')
     expect(skipped.grants).toHaveLength(0)
-    // 未达标也要推进结算点，避免之后重复检查
+    // 未达标也推进结算点：错过的周期不补发
     expect(skipped.data.ledgerAllowances?.[0].lastSettledPeriod).toBe('2026-11-16')
+    expect(skipped.data.ledger).toHaveLength(1)
   })
 
-  it('自动发放的账目不参与连续记账达标统计', () => {
-    const days = allowancePeriodDays('weekly', '2026-11-16')
+  it('达标次数可以配置为 3 次', () => {
+    const two = makeData({
+      ledgerAllowances: [
+        makeRule({ requireStreak: true, startDate: '2026-11-16', minRecords: 3 })
+      ],
+      ledger: [makeLedger('l1', '2026-11-16'), makeLedger('l2', '2026-11-17')]
+    })
+    expect(settleAllowances(two, '2026-11-23').grants).toHaveLength(0)
+
+    const three = {
+      ...two,
+      ledger: [...two.ledger, makeLedger('l3', '2026-11-19')]
+    }
+    expect(settleAllowances(three, '2026-11-23').grants).toHaveLength(1)
+  })
+
+  it('自动发放的账目不参与达标统计', () => {
     const data = makeData({
       ledgerAllowances: [makeRule({ requireStreak: true, startDate: '2026-11-16' })],
-      ledger: days.slice(0, 6).map((day, index) => makeLedger(`l${index}`, day))
+      ledger: [makeLedger('l1', '2026-11-16')]
     })
     const autoEntry: LedgerEntry = {
-      ...makeLedger('auto', days[6]),
+      ...makeLedger('auto', '2026-11-17'),
       allowanceId: 'allowance_1'
     }
-    const result = settleAllowances({ ...data, ledger: [...data.ledger, autoEntry] }, '2026-11-23')
+    const result = settleAllowances(
+      { ...data, ledger: [...data.ledger, autoEntry] },
+      '2026-11-23'
+    )
 
     expect(result.grants).toHaveLength(0)
   })
 
-  it('启用当周不满一周时不按连续记账发放', () => {
+  it('规则生效前的周期不发放', () => {
     const days = allowancePeriodDays('weekly', '2026-11-16')
     const data = makeData({
       ledgerAllowances: [
@@ -167,7 +185,35 @@ describe('零花钱自动发放', () => {
     })
     const status = allowanceStatusOf(data, CHILD, '2026-11-20')
 
-    expect(status).toMatchObject({ recorded: 3, total: 7, nextGrantDate: '2026-11-23' })
+    expect(status).toMatchObject({
+      recorded: 3,
+      required: 2,
+      total: 7,
+      qualified: true,
+      remaining: 0,
+      nextGrantDate: '2026-11-23'
+    })
+  })
+
+  it('上一周期没达标时给出未发放原因', () => {
+    const data = makeData({
+      ledgerAllowances: [
+        makeRule({
+          requireStreak: true,
+          startDate: '2026-11-16',
+          lastSettledPeriod: '2026-11-16'
+        })
+      ],
+      ledger: [makeLedger('l1', '2026-11-16')]
+    })
+    const status = allowanceStatusOf(data, CHILD, '2026-11-24')
+
+    expect(status?.lastPeriod).toMatchObject({
+      period: '2026-11-16',
+      recorded: 1,
+      required: 2,
+      granted: false
+    })
   })
 
   it('没有规则或已停用时没有展示状态', () => {

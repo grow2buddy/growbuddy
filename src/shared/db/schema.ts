@@ -135,7 +135,7 @@ export const COLLECTIONS: CollectionSpec[] = [
     spec: {
       name: 'ledger_allowances',
       columns: [
-        'id', 'childId', 'enabled', 'period', 'amount', 'requireStreak', 'startDate',
+        'id', 'childId', 'enabled', 'period', 'amount', 'requireStreak', 'minRecords', 'startDate',
         'lastSettledPeriod', 'lastEntryId', 'updatedAt'
       ],
       jsonColumns: [],
@@ -653,7 +653,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS "ledger_allowances" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "enabled" INTEGER, "period" TEXT, "amount" INTEGER,
-    "requireStreak" INTEGER, "startDate" TEXT, "lastSettledPeriod" TEXT, "lastEntryId" TEXT,
+    "requireStreak" INTEGER, "minRecords" INTEGER, "startDate" TEXT, "lastSettledPeriod" TEXT, "lastEntryId" TEXT,
     "updatedAt" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "rules" (
@@ -972,6 +972,8 @@ export async function ensureSchema(
   await ensureColumn(driver, 'children', 'channels', 'TEXT')
   // v29：桌面作业钟按「今天累计多少分钟」上报，打卡记录带上分钟数
   await ensureColumn(driver, 'checkins', 'minutes', 'INTEGER')
+  // v30：零花钱达标口径从「整周每天记账」改为「本周期记满 N 次」，N 默认 2
+  await ensureColumn(driver, 'ledger_allowances', 'minRecords', 'INTEGER')
 
   // 老库可能存在没有主键的表（建表语句变更前的遗留），重建后才能继续用 upsert 写入
   const repaired = await ensurePrimaryKeys(driver)

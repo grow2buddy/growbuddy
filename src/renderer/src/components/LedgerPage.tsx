@@ -155,19 +155,32 @@ export default function LedgerPage() {
               {formatMoneyCN(allowance.rule.amount)}
             </strong>
             {allowance.rule.requireStreak ? (
-              <p>
-                本周已记 {allowance.recorded}/{allowance.total} 天，连续记满一整周，
-                {formatCN(allowance.nextGrantDate)} 自动到账
-              </p>
+              allowance.qualified ? (
+                <p className="ledger-allowance-done">
+                  本周已记 {allowance.recorded} 次，达标啦，{formatCN(allowance.nextGrantDate)} 自动到账
+                </p>
+              ) : (
+                <p>
+                  本周已记 {allowance.recorded}/{allowance.required} 次，再记 {allowance.remaining} 次，
+                  {formatCN(allowance.nextGrantDate)} 就能领到
+                </p>
+              )
             ) : (
               <p>{formatCN(allowance.nextGrantDate)} 自动到账，记不记账都会发放</p>
+            )}
+            {allowance.lastPeriod && !allowance.lastPeriod.granted && (
+              <p className="ledger-allowance-missed">
+                {allowance.lastPeriod.recorded < allowance.lastPeriod.required
+                  ? `上周（${allowance.lastPeriod.label}）只记了 ${allowance.lastPeriod.recorded} 次，没到 ${allowance.lastPeriod.required} 次，这周没有发放零花钱`
+                  : `上周（${allowance.lastPeriod.label}）的零花钱没有发放`}
+              </p>
             )}
           </div>
           {allowance.rule.requireStreak && (
             <span
-              className={`ledger-allowance-progress ${allowance.recorded >= allowance.total ? 'done' : ''}`}
+              className={`ledger-allowance-progress ${allowance.qualified ? 'done' : ''}`}
             >
-              {allowance.recorded}/{allowance.total}
+              {allowance.recorded}/{allowance.required}
             </span>
           )}
         </div>

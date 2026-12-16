@@ -302,6 +302,10 @@ function normalizeLedgerAllowances(input: unknown): LedgerAllowance[] {
       period: raw.period,
       amount: Math.min(999999, amount),
       requireStreak: Boolean(raw.requireStreak),
+      minRecords:
+        typeof raw.minRecords === 'number' && Number.isFinite(raw.minRecords)
+          ? Math.min(7, Math.max(1, Math.round(raw.minRecords)))
+          : undefined,
       startDate:
         typeof raw.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.startDate)
           ? raw.startDate
