@@ -13,6 +13,13 @@ npm run dev
 
 健康检查：`curl http://127.0.0.1:8787/health`
 
+> **不要在 `server/package.json` 里加 `"growbuddy": "file:.."` 这类自引用依赖。**
+> npm 在 Windows 上会把它做成 `server/node_modules/growbuddy` → 仓库根的 junction，
+> 于是任何递归扫描（`git status --ignored`、electron-builder 打包、杀毒/云同步、`Get-ChildItem -Recurse`）
+> 都会沿着链接无限回环：本项目实测刷出 2582 条 `Filename too long` 警告，一次 grep 直接跑满 2 分钟。
+> 更危险的是 `git clean -xdf` 会顺着 junction 删到仓库根。
+> 共享代码请用相对路径导入，例如 `import { isMobileOpKind } from '../../../src/shared/sync/opKinds.js'`（编译后落在 `dist/src/shared/`）。
+
 ## 部署
 
 1. 域名 `sync.example.com` 的 A 记录指向 VPS。
