@@ -359,6 +359,11 @@ const api: BabyAPI = {
   voiceprintState: () => ipcRenderer.invoke('voiceprint:state') as Promise<VoiceprintState>,
   setVoiceprintEnabled: (enabled: boolean) =>
     ipcRenderer.invoke('voiceprint:set-enabled', enabled) as Promise<{ enabled: boolean }>,
+  setVoiceprintThreshold: (threshold: number) =>
+    ipcRenderer.invoke('voiceprint:set-threshold', threshold) as Promise<{
+      threshold: number
+      uncertainFloor: number
+    }>,
   startVoiceprintRegister: (childId: string) =>
     ipcRenderer.invoke('voiceprint:start', childId) as Promise<{
       ok: boolean

@@ -85,6 +85,8 @@ export default function TerminalPanel(): JSX.Element {
   const [turnsNote, setTurnsNote] = useState('')
   const [voiceprint, setVoiceprint] = useState<VoiceprintState | null>(null)
   const [voiceprintNote, setVoiceprintNote] = useState('')
+  /** 滑杆拖动时的临时值：松手才写库，免得拖一次发几十个 IPC */
+  const [thresholdDraft, setThresholdDraft] = useState(0.65)
   const previewAudio = useRef<HTMLAudioElement | null>(null)
 
   const fallbackCity = data?.settings.assistant?.schoolReminder?.city?.trim() ?? ''
@@ -163,6 +165,10 @@ export default function TerminalPanel(): JSX.Element {
     void loadVoiceprint()
   }, [loadVoiceprint])
 
+  useEffect(() => {
+    if (voiceprint) setThresholdDraft(voiceprint.threshold)
+  }, [voiceprint?.threshold])
+
   const registering = Boolean(voiceprint?.registration)
   useEffect(() => {
     if (!registering) return
@@ -181,6 +187,24 @@ export default function TerminalPanel(): JSX.Element {
       )
     } catch {
       setVoiceprintNote('切换声纹开关失败')
+    }
+  }
+
+  const setThreshold = async (value: number): Promise<void> => {
+    const api = window.babyAPI
+    setThresholdDraft(value)
+    if (!api?.setVoiceprintThreshold) return
+    try {
+      const result = await api.setVoiceprintThreshold(value)
+      setVoiceprint((prev) =>
+        prev ? { ...prev, threshold: result.threshold, uncertainFloor: result.uncertainFloor } : prev
+      )
+      setVoiceprintNote(
+        `阈值已设为 ${result.threshold.toFixed(2)}：${result.threshold.toFixed(2)} 以上直接认；` +
+          `${result.uncertainFloor.toFixed(2)}–${result.threshold.toFixed(2)} 会先问一句；更低就按默认孩子。`
+      )
+    } catch {
+      setVoiceprintNote('调整阈值失败')
     }
   }
 
@@ -672,9 +696,37 @@ export default function TerminalPanel(): JSX.Element {
             按声音认孩子
           </label>
           <p className="panel-note">
-            相似度到 0.8 才算认出来，这一句就按那个孩子的数据、称呼和音色算；0.5–0.8 会先问一句「你是东东吗」；
-            认不出或没录过的孩子，仍按默认孩子处理。声纹只存在这台电脑上。
+            相似度到 {(voiceprint?.threshold ?? 0.65).toFixed(2)} 才算认出来，这一句就按那个孩子的数据、称呼和音色算；
+            {(voiceprint?.uncertainFloor ?? 0.45).toFixed(2)}–{(voiceprint?.threshold ?? 0.65).toFixed(2)}{' '}
+            会先问一句「你是东东吗」；更低或没录过的孩子，仍按默认孩子处理。声纹只存在这台电脑上。
           </p>
+          <div className="terminal-field">
+            <span>认人阈值</span>
+            <input
+              type="range"
+              min={0.45}
+              max={0.9}
+              step={0.05}
+              value={thresholdDraft}
+              onChange={(event) => setThresholdDraft(Number(event.target.value))}
+              onPointerUp={() => void setThreshold(thresholdDraft)}
+              onKeyUp={() => void setThreshold(thresholdDraft)}
+            />
+            <strong>{thresholdDraft.toFixed(2)}</strong>
+            <span className="panel-note">越高越严，越不容易认错人，也越容易先问一句</span>
+          </div>
+          <div className="terminal-field">
+            <span>快捷</span>
+            <button type="button" className="btn btn-ghost small" onClick={() => void setThreshold(0.55)}>
+              宽松 0.55
+            </button>
+            <button type="button" className="btn btn-ghost small" onClick={() => void setThreshold(0.65)}>
+              标准 0.65
+            </button>
+            <button type="button" className="btn btn-ghost small" onClick={() => void setThreshold(0.8)}>
+              严格 0.80
+            </button>
+          </div>
           {childOptions.length === 0 && <p className="panel-note">还没有孩子在电脑端显示。</p>}
           {childOptions.map((child) => {
             const profile = voiceprint?.profiles.find((item) => item.childId === child.id)

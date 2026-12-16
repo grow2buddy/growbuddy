@@ -4,9 +4,12 @@ import {
   averageVector,
   compareVoiceprints,
   cosineSimilarity,
+  clampThreshold,
   normalizeVoiceprints,
+  uncertainFloorOf,
   usableSample,
-  VOICEPRINT_DIM
+  VOICEPRINT_DIM,
+  VOICEPRINT_MATCH_THRESHOLD
 } from './voiceprint'
 
 /** 伪随机向量：不同 seed 之间接近正交（模拟「两把不同的嗓子」） */
@@ -74,11 +77,21 @@ describe('声纹判定三档', () => {
     // 一半像 kid_a、一半像别人：相似度落在中间带
     const other = base(20)
     const mixed = base(3).map((value, index) => value * 0.55 + other[index] * 0.85)
-    const guess = compareVoiceprints(mixed, profiles)
+    const guess = compareVoiceprints(mixed, profiles, { matchThreshold: 0.8, uncertainFloor: 0.5 })
     expect(guess.status).toBe('unsure')
     expect(guess.childId).toBe('kid_a')
     expect(guess.score).toBeGreaterThanOrEqual(0.5)
     expect(guess.score).toBeLessThan(0.8)
+  })
+
+  it('默认阈值是 0.65，家长调高就变严、调低就变松', () => {
+    const candidate = sample(3, 81, 0.4)
+    const score = compareVoiceprints(candidate, profiles, { matchThreshold: 1.01 }).score
+    expect(VOICEPRINT_MATCH_THRESHOLD).toBe(0.65)
+    // 同一句话：阈值压低就认，抬到它上面就不认
+    expect(compareVoiceprints(candidate, profiles, { matchThreshold: 0.45, uncertainFloor: 0.3 }).status).toBe('match')
+    expect(compareVoiceprints(candidate, profiles, { matchThreshold: 0.95 }).status).not.toBe('match')
+    expect(score).toBeGreaterThan(0.45)
   })
 
   it('低于下限就不算谁，也不带候选', () => {
@@ -139,8 +152,22 @@ describe('注册样本能不能用', () => {
 
 describe('声纹设置收敛', () => {
   it('默认关闭且没有档案', () => {
-    expect(normalizeVoiceprints(undefined)).toEqual({ enabled: false, profiles: {} })
+    expect(normalizeVoiceprints(undefined)).toEqual({ enabled: false, threshold: 0.65, profiles: {} })
     expect(DEFAULT_VOICEPRINT_SETTINGS.profiles).toEqual({})
+  })
+
+  it('阈值有边界：0.1 拉到 0.45，1.2 压到 0.9，乱填回默认 0.65', () => {
+    expect(clampThreshold(0.1)).toBe(0.45)
+    expect(clampThreshold(1.2)).toBe(0.9)
+    expect(clampThreshold('abc')).toBe(0.65)
+    expect(clampThreshold(undefined)).toBe(0.65)
+    expect(normalizeVoiceprints({ enabled: true, threshold: 0.7321, profiles: {} }).threshold).toBe(0.73)
+  })
+
+  it('灰区下界跟着阈值走，最低不低于 0.4', () => {
+    expect(uncertainFloorOf(0.65)).toBeCloseTo(0.45, 6)
+    expect(uncertainFloorOf(0.9)).toBeCloseTo(0.7, 6)
+    expect(uncertainFloorOf(0.45)).toBeCloseTo(0.4, 6)
   })
 
   it('脏向量、维度不对、非数字一律丢弃，合法的留小数点后 6 位', () => {
@@ -159,7 +186,11 @@ describe('声纹设置收敛', () => {
   })
 
   it('开着开关但一个档案都没有也是合法的（刚打开还没录）', () => {
-    expect(normalizeVoiceprints({ enabled: true, profiles: {} })).toEqual({ enabled: true, profiles: {} })
+    expect(normalizeVoiceprints({ enabled: true, profiles: {} })).toEqual({
+      enabled: true,
+      threshold: 0.65,
+      profiles: {}
+    })
   })
 
   it('逐段向量照留；只有逐段没有质心时按逐段补一个质心', () => {

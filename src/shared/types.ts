@@ -1819,6 +1819,8 @@ export interface BabyAPI {
   /** 声纹认人：状态、开关、给孩子录声音、清除档案 */
   voiceprintState?: () => Promise<VoiceprintState>
   setVoiceprintEnabled?: (enabled: boolean) => Promise<{ enabled: boolean }>
+  /** 调认人阈值：越高越严，0.45–0.9 */
+  setVoiceprintThreshold?: (threshold: number) => Promise<{ threshold: number; uncertainFloor: number }>
   startVoiceprintRegister?: (childId: string) => Promise<{
     ok: boolean
     error?: string
