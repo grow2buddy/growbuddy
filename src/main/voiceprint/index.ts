@@ -256,7 +256,7 @@ export function createVoiceprintEngine(options: VoiceprintEngineOptions): Voicep
       if (!verdict.ok) {
         const reply =
           verdict.reason === 'short'
-            ? '这句太短啦，多说几个字，比如「我是东东，我喜欢画画」。'
+            ? '这句太短啦，多说一点，比如「我是测试，我今天画了一幅画」。'
             : '这句听着跟刚才不太像，是不是换人了？再录一次吧。'
         log('voiceprint.register-reject', { childId: target.childId, reason: verdict.reason, score: verdict.score })
         return { transcript: '（录声音）', reply, done: false }
@@ -280,6 +280,8 @@ export function createVoiceprintEngine(options: VoiceprintEngineOptions): Voicep
           current.profiles[target.childId] = {
             childId: target.childId,
             vector: centroid,
+            // 逐段留着：同一把嗓子不同句子之间只有 0.6–0.85，逐段取最高比只比质心稳
+            vectors: vectors.map((vector) => vector.slice()),
             samples: vectors.length,
             updatedAt: now().toISOString()
           }

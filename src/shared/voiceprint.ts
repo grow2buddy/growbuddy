@@ -16,8 +16,12 @@ export const VOICEPRINT_MATCH_THRESHOLD = 0.8
 export const VOICEPRINT_UNCERTAIN_FLOOR = 0.5
 /** 注册要录几段 */
 export const VOICEPRINT_SAMPLES = 3
-/** 一段至少多长（秒）：太短算不出稳定的声音特征 */
-export const VOICEPRINT_MIN_SECONDS = 1.2
+/**
+ * 一段至少多长（秒）：太短算不出稳定的声音特征。
+ * 真机验过：1.8 秒的「你好」只能到 0.63，一整句四五个字以上才上 0.7，
+ * 所以注册门槛提到 2.5 秒，别让家长拿三句短语凑出一个没用的档案。
+ */
+export const VOICEPRINT_MIN_SECONDS = 2.5
 /** 同一孩子两段之间至少要多像，否则当作「这句换人了」重录 */
 export const VOICEPRINT_SELF_CONSISTENCY = 0.6
 /** CAM++ 的向量维度；对不上的一律视为坏数据 */
@@ -27,11 +31,19 @@ export interface VoiceprintProfile {
   childId: string
   /** 多段平均后的向量（未归一化，比对时算余弦） */
   vector: number[]
+  /**
+   * 每段单独留下的向量。真机上同一个人不同句子之间差得很厉害（0.6–0.85），
+   * 只比质心会被平均值拉平，所以实际比对时逐段取最高分。
+   */
+  vectors?: number[][]
   /** 参与平均的段数 */
   samples: number
   /** ISO 时间，家长端显示「什么时候录的」 */
   updatedAt: string
 }
+
+/** 一个档案最多留几段向量，再多也只比前几段（防止设置文件越滚越大） */
+export const VOICEPRINT_MAX_VECTORS = 8
 
 export interface VoiceprintSettings {
   /** 家长中心的总开关；关掉后完全退回「固定默认孩子」 */
@@ -97,6 +109,7 @@ export interface CompareOptions {
 /**
  * 拿一句的向量去比已注册的档案。
  * 只考虑传进来的候选（一般是「当前在场/有档案的孩子」），不猜别人。
+ * 有逐段向量就取最高的一段，没有才退回质心。
  */
 export function compareVoiceprints(
   vector: readonly number[],
@@ -107,14 +120,31 @@ export function compareVoiceprints(
   const floor = options.uncertainFloor ?? VOICEPRINT_UNCERTAIN_FLOOR
   let best: { childId: string; score: number } | null = null
   for (const [childId, profile] of Object.entries(profiles)) {
-    if (!profile || !Array.isArray(profile.vector) || profile.vector.length !== vector.length) continue
-    const score = cosineSimilarity(vector, profile.vector)
+    if (!profile) continue
+    const score = bestScoreOf(vector, profile)
+    if (score === null) continue
     if (!best || score > best.score) best = { childId, score }
   }
   if (!best) return { status: 'none', childId: null, score: 0 }
   if (best.score >= matchThreshold) return { status: 'match', childId: best.childId, score: best.score }
   if (best.score >= floor) return { status: 'unsure', childId: best.childId, score: best.score }
   return { status: 'none', childId: null, score: best.score }
+}
+
+/** 一个档案跟这句话的最高相似度；档案坏了返回 null */
+export function bestScoreOf(vector: readonly number[], profile: VoiceprintProfile): number | null {
+  const own = Array.isArray(profile.vectors) ? profile.vectors : []
+  let best: number | null = null
+  for (const candidate of own) {
+    if (!Array.isArray(candidate) || candidate.length !== vector.length) continue
+    const score = cosineSimilarity(vector, candidate)
+    if (best === null || score > best) best = score
+  }
+  if (Array.isArray(profile.vector) && profile.vector.length === vector.length) {
+    const score = cosineSimilarity(vector, profile.vector)
+    if (best === null || score > best) best = score
+  }
+  return best
 }
 
 /** 注册时判断这一句能不能用：时长够、且和已录的几段不像就不是同一把嗓子 */
@@ -153,10 +183,17 @@ export function normalizeVoiceprints(input: unknown): VoiceprintSettings {
     if (count >= 12) break
     if (typeof childId !== 'string' || !childId || childId.length > 80) continue
     const profile = value as Partial<VoiceprintProfile> | undefined
-    if (!profile || !isFiniteVector(profile.vector)) continue
+    if (!profile) continue
+    const own = Array.isArray(profile.vectors)
+      ? profile.vectors.filter((item) => isFiniteVector(item)).slice(0, VOICEPRINT_MAX_VECTORS)
+      : []
+    const hasCentroid = isFiniteVector(profile.vector)
+    if (!hasCentroid && !own.length) continue
+    const rounded = (item: number[]) => item.map((one) => Math.round(one * 1e6) / 1e6)
     profiles[childId] = {
       childId,
-      vector: profile.vector.map((item) => Math.round(item * 1e6) / 1e6),
+      vector: hasCentroid ? rounded(profile.vector as number[]) : rounded(averageVector(own)),
+      ...(own.length ? { vectors: own.map(rounded) } : {}),
       samples: Number.isInteger(profile.samples) && (profile.samples as number) > 0 ? (profile.samples as number) : 1,
       updatedAt: typeof profile.updatedAt === 'string' ? profile.updatedAt.slice(0, 40) : ''
     }

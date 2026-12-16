@@ -96,9 +96,31 @@ export function inferQueryKind(text: string): 'today' | 'medals' | 'rewards' | '
 
 const HAS_NUMBER = /[0-9零一二三四五六七八九十百千万两]/
 
-/** 「你是东东吗」的回答：孩子不会说标准话，常见的几种都认 */
-const AFFIRM = /^(是|对|嗯|恩|没错|是我|是的|对啊|对呀|是呀|就是|嗯嗯)/
-const DENY = /^(不是|不对|错了|不是我|才不是|弄错)/
+/**
+ * 「你是东东吗」的回答：孩子不会说标准话，常见的几种都认。
+ * 真机上踩过坑：孩子答「我是」「我是这样」，旧规则只认开头是「是/对/嗯」，
+ * 于是一路问下去，问成死循环。现在先剥掉语气词，再看整句里有没有肯定/否定词。
+ */
+const AFFIRM = /^(对|嗯|恩|是|没错|就是|啊|呀|哦|唉|诶|哎|我|就|也)+$/u
+const AFFIRM_IN = /(是我|我是|就是我|对啊|对呀|对的|嗯对|没错|是的|是呀|是滴|是我呀)/u
+const DENY = /^(不是|不对|错了|才不|弄错|我不是|我不是他)/u
+const DENY_IN = /(不是我|才不是|不是他|不是我呀|认错|弄错)/u
+const FILLER = /[\s，。！？、,.!?~～…·"'“”‘’]/gu
+
+function isAffirm(text: string): boolean {
+  const clean = text.replace(FILLER, '')
+  if (!clean) return false
+  if (DENY_IN.test(clean) || DENY.test(clean)) return false
+  if (AFFIRM.test(clean) || AFFIRM_IN.test(clean)) return true
+  // 「我是测试」「我是东东呀」这种带名字的说法也算认了
+  return /^我?是.{1,4}$/u.test(clean) && !clean.includes('不')
+}
+
+function isDeny(text: string): boolean {
+  const clean = text.replace(FILLER, '')
+  if (!clean) return false
+  return DENY.test(clean) || DENY_IN.test(clean)
+}
 
 export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
   const pending = new Map<string, PendingRecite>()
@@ -106,6 +128,8 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
   const now = options.now ?? (() => new Date())
   /** 声纹拿不准时先问一句，把没执行的那句话存这里等回答 */
   const pendingConfirm = new Map<string, { childId: string; text: string; at: number }>()
+  /** 同一台终端连着问了几次；问够两次就按默认孩子办，不再追问 */
+  const confirmAsked = new Map<string, number>()
   const CONFIRM_TTL = 120_000
 
   function nameOf(data: AppData | null, childId: string | null): string {
@@ -257,29 +281,51 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
       if (waiting) {
         pendingConfirm.delete(deviceId)
         if (now().getTime() - waiting.at <= CONFIRM_TTL) {
-          if (AFFIRM.test(heard)) {
+          if (isAffirm(heard)) {
             options.log?.('voiceprint.confirmed', { device: deviceId, childId: waiting.childId })
+            confirmAsked.delete(deviceId)
             return answer(deviceId, waiting.text, waiting.childId)
           }
-          if (DENY.test(heard)) {
+          if (isDeny(heard)) {
             options.log?.('voiceprint.denied', { device: deviceId, childId: waiting.childId })
+            confirmAsked.delete(deviceId)
             return { text: `好，那我先按${nameOf(data, defaultChildId)}算。`, emotion: 'calm' }
           }
+          /* 说的不是「是/不是」：这句当新的话按默认孩子办，别一个一个问下去 */
+          options.log?.('voiceprint.confirm-dropped', { device: deviceId, heard: heard.slice(0, 20) })
+          confirmAsked.delete(deviceId)
+          return answer(deviceId, heard, null)
         }
-        // 说的是别的事：刚才那个问题作废，正常往下走
+        // 过了两分钟才开口：上一次的问题作废，接着按这一句重新判断
       }
 
-      /* 像但拿不准：先问一句，这一轮先不执行，避免把话算到别人头上 */
+      /* 认出来是谁：清掉追问计数，下次拿不准还能问一次 */
+      if (speaker?.status === 'match') confirmAsked.delete(deviceId)
+
+      /* 像但拿不准：先问一句，这一轮先不执行，避免把话算到别人头上。
+       * 但只问两次——问第三次孩子就烦了，这时按默认孩子办，别把话掉地上。 */
       if (speaker?.status === 'unsure' && speaker.childId) {
-        pendingConfirm.set(deviceId, { childId: speaker.childId, text: heard, at: now().getTime() })
-        options.log?.('voiceprint.ask', {
+        const asked = confirmAsked.get(deviceId) ?? 0
+        if (asked < 2) {
+          confirmAsked.set(deviceId, asked + 1)
+          pendingConfirm.set(deviceId, { childId: speaker.childId, text: heard, at: now().getTime() })
+          options.log?.('voiceprint.ask', {
+            device: deviceId,
+            childId: speaker.childId,
+            score: Math.round(speaker.score * 1000) / 1000,
+            asked: asked + 1
+          })
+          return { text: `你是${nameOf(data, speaker.childId)}吗？`, emotion: 'calm' }
+        }
+        options.log?.('voiceprint.give-up', {
           device: deviceId,
           childId: speaker.childId,
           score: Math.round(speaker.score * 1000) / 1000
         })
-        return { text: `你是${nameOf(data, speaker.childId)}吗？`, emotion: 'calm' }
+        return answer(deviceId, heard, null)
       }
 
+      confirmAsked.delete(deviceId)
       return answer(deviceId, heard, speaker?.status === 'match' ? speaker.childId : null)
     },
 
