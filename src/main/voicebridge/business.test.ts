@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Activity, AppData, Reward } from '../../shared/types'
 import { DEFAULT_SETTINGS } from '../../renderer/src/lib/seed'
-import { applyVoiceAction, describeSituation, pendingActivities } from './business'
+import { applyVoiceAction, correctTranscript, describeSituation, pendingActivities } from './business'
 
 /**
  * M5 语音业务动作的规则测试。
@@ -31,7 +31,7 @@ function activity(overrides: Partial<Activity> = {}): Activity {
 function reward(overrides: Partial<Reward> = {}): Reward {
   return {
     id: 'rwd_tv',
-    name: '看电视 20 分钟',
+    name: '看电视',
     emoji: '📺',
     type: 'screen',
     cost: 5,
@@ -139,7 +139,7 @@ describe('兑换', () => {
     const result = applyVoiceAction(richData(), { type: 'redeem', reward: '看电视' }, { childId: CHILD_ID, now: NOW })
     expect(result.ok).toBe(true)
     expect(result.data?.redemptions).toHaveLength(1)
-    expect(result.data?.redemptions[0]).toMatchObject({ reward: '看电视 20 分钟', cost: 5, rewardId: 'rwd_tv' })
+    expect(result.data?.redemptions[0]).toMatchObject({ reward: '看电视', cost: 5, rewardId: 'rwd_tv' })
     expect(result.reply).toContain('还剩 15 枚')
   })
 
@@ -154,7 +154,7 @@ describe('兑换', () => {
   })
 
   it('库存为 0 时拒绝', () => {
-    const data = richData({ rewards: [reward({ stock: 0, stockPeriod: 'day', stockDate: TODAY })] })
+    const data = richData({ rewards: [reward({ stock: 0 })] })
     const result = applyVoiceAction(data, { type: 'redeem', reward: '看电视' }, { childId: CHILD_ID, now: NOW })
     expect(result.ok).toBe(false)
     expect(result.reply).toMatch(/兑完/)
@@ -190,12 +190,34 @@ describe('背诵', () => {
   })
 })
 
+describe('识别纠错', () => {
+  it('把真机上听错的「多少肾脏」纠回「多少勋章」', () => {
+    expect(correctTranscript('还有多少肾脏？')).toBe('还有多少勋章？')
+    expect(correctTranscript('我还有几枚熏章')).toBe('我还有几枚勋章')
+  })
+
+  it('只纠固定搭配，不改正常的身体问题', () => {
+    expect(correctTranscript('我的肾脏在哪里')).toBe('我的肾脏在哪里')
+  })
+
+  it('兑换、倒计时、打卡的常见谐音也纠', () => {
+    expect(correctTranscript('我要对换零食')).toBe('我要兑换零食')
+    expect(correctTranscript('帮我到计时五分钟')).toBe('帮我倒计时五分钟')
+    expect(correctTranscript('给我打咖')).toBe('给我打卡')
+  })
+})
+
 describe('现状摘要', () => {
-  it('把待打卡、勋章、可兑换写进提示词上下文', () => {
+  it('把待打卡与可兑换写进提示词上下文', () => {
     const text = describeSituation(makeData(), CHILD_ID, NOW)
     expect(text).toContain('小满')
     expect(text).toContain('阅读')
-    expect(text).toContain('勋章')
     expect(text).toContain('看电视')
+  })
+
+  it('摘要里不给数字，避免模型照着念错', () => {
+    const text = describeSituation(makeData(), CHILD_ID, NOW)
+    const body = text.replace(/\d{4}-\d{2}-\d{2}/g, '')
+    expect(body).not.toMatch(/\d/)
   })
 })

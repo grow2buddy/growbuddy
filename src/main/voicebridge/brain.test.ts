@@ -125,6 +125,45 @@ describe('语音大脑', () => {
     expect(result.text).toContain('没有')
   })
 
+  it('模型该查不查、还自己报了数字时，用本地查询结果覆盖它的话', async () => {
+    const data = makeData()
+    data.awards = [{ id: 'a1', childId: CHILD_ID, ruleId: 'r1', date: '2026-12-16', at: '2026-12-16T10:00:00.000Z', medals: 7 }]
+    const brain = createVoiceBrain({
+      getData: () => data,
+      // 真机上的原话：问「还有多少没打卡」，模型直接编了「还有 6 个」
+      chat: async () => ({ ok: true, text: '{"say":"你今天还有 6 个没打卡呢。"}' }),
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '我还有多少没打卡')
+    expect(result.text).toContain('1 项')
+    expect(result.text).not.toContain('6 个')
+  })
+
+  it('问勋章余额时同样不会让模型自己报数', async () => {
+    const data = makeData()
+    data.awards = [{ id: 'a1', childId: CHILD_ID, ruleId: 'r1', date: '2026-12-16', at: '2026-12-16T10:00:00.000Z', medals: 7 }]
+    const brain = createVoiceBrain({
+      getData: () => data,
+      chat: async () => ({ ok: true, text: '{"say":"你有 99 枚勋章哦。"}' }),
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '我还有多少勋章')
+    expect(result.text).toContain('7 枚')
+  })
+
+  it('只是聊天里带个数字，不会被误判成查询', async () => {
+    const brain = createVoiceBrain({
+      getData: () => makeData(),
+      chat: async () => ({ ok: true, text: '{"say":"一个就够了，别贪多。"}' }),
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '为什么乌龟走那么慢')
+    expect(result.text).toContain('一个就够了')
+  })
+
   it('儿童模式拦下来的话不进模型', async () => {
     let chatCalls = 0
     const brain = createVoiceBrain({
