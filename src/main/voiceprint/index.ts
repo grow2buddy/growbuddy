@@ -27,11 +27,16 @@ import {
 
 export interface VoiceprintModel {
   createStream(): {
-    acceptWaveform(input: { samples: Float32Array; sampleRate: number }): void
+    /**
+     * enableExternalBuffer 必须显式关掉：sherpa 默认用外部缓冲区，
+     * 而 Electron 的 V8 不允许外部 ArrayBuffer，会直接报
+     * 「External buffers are not allowed」（真机上就是这么炸的）。
+     */
+    acceptWaveform(input: { samples: Float32Array; sampleRate: number; enableExternalBuffer?: boolean }): void
     inputFinished?(): void
     free?(): void
   }
-  compute(stream: unknown): Float32Array | number[]
+  compute(stream: unknown, enableExternalBuffer?: boolean): Float32Array | number[]
 }
 
 export interface VoiceprintExtractor {
@@ -162,9 +167,9 @@ export function createVoiceprintEngine(options: VoiceprintEngineOptions): Voicep
     const startedAt = Date.now()
     try {
       const stream = model.createStream()
-      stream.acceptWaveform({ samples: pcmToSamples(pcm), sampleRate: rate })
+      stream.acceptWaveform({ samples: pcmToSamples(pcm), sampleRate: rate, enableExternalBuffer: false })
       stream.inputFinished?.()
-      const vector = model.compute(stream)
+      const vector = model.compute(stream, false)
       stream.free?.()
       const list = Array.from(vector as ArrayLike<number>)
       if (!list.length) return null
