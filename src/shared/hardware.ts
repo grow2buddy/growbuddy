@@ -1,3 +1,5 @@
+import { DEFAULT_VOICEPRINT_SETTINGS, normalizeVoiceprints, type VoiceprintSettings } from './voiceprint'
+
 export type HardwareSafety = 'low' | 'medium'
 export type HardwareAssist = 'independent' | 'hint' | 'together' | 'parent'
 export type HardwareBuildMode = 'build' | 'noHardware'
@@ -155,6 +157,22 @@ export interface VoiceTurnClearResult {
   error?: string
 }
 
+/** 正在给孩子录声音的进度（孩子在终端上说一句、加一段） */
+export interface VoiceprintRegistration {
+  childId: string
+  collected: number
+  total: number
+  startedAt: number
+}
+
+export interface VoiceprintState {
+  /** 模型与运行时是否就绪；false 时整块功能不可用 */
+  ready: boolean
+  enabled: boolean
+  registration: VoiceprintRegistration | null
+  profiles: Array<{ childId: string; samples: number; updatedAt: string }>
+}
+
 export interface HardwareEvent {
   id: string
   deviceId: string
@@ -239,6 +257,8 @@ export interface HardwareTerminalSettings {
    * 没配的孩子用服务端默认音色，这样换人说话能听出区别。
    */
   voiceTypes: Record<string, number>
+  /** 声纹认人：认出来用这个孩子的数据，认不准就问一句，认不出走默认孩子 */
+  voiceprint: VoiceprintSettings
   reminders: TerminalReminder[]
 }
 
@@ -296,6 +316,7 @@ export const DEFAULT_HARDWARE_SETTINGS: HardwareSettings = {
       provider: 'sapi'
     },
     voiceTypes: {},
+    voiceprint: { ...DEFAULT_VOICEPRINT_SETTINGS, profiles: {} },
     reminders: []
   },
   ai: {
@@ -361,6 +382,7 @@ export function normalizeTerminalSettings(input: unknown): HardwareTerminalSetti
         : 'sapi'
     },
     voiceTypes: normalizeVoiceTypes(source.voiceTypes),
+    voiceprint: normalizeVoiceprints(source.voiceprint),
     reminders: Array.isArray(source.reminders)
       ? source.reminders
           .filter((item): item is TerminalReminder => Boolean(item) && typeof item === 'object')

@@ -1,5 +1,6 @@
 import { durationMsOf, rmsOf, wavToPcmAt } from './audio.js'
 import { AUDIO_RATE, MAX_UTTERANCE_MS, MIN_UTTERANCE_MS } from './protocol.js'
+import type { VoiceprintGuess } from '../../shared/voiceprint.js'
 
 /**
  * 一轮对话：上行 PCM → 识别 → 生成回应 → 合成 PCM。
@@ -35,8 +36,8 @@ export interface ReplyResult {
 export interface TurnDeps {
   /** 上行：16k 单声道 PCM，返回识别文本 */
   transcribe(pcm: Buffer): Promise<string>
-  /** 生成回应：入参是孩子说的话，出参是要播报的文本 */
-  reply(text: string): Promise<ReplyResult>
+  /** 生成回应：入参是孩子说的话，出参是要播报的文本；speaker 是这一轮认出来的人 */
+  reply(text: string, speaker: VoiceprintGuess | null): Promise<ReplyResult>
   /** 合成：入参是要播的文本，返回 WAV（任意采样率，内部会转 16k） */
   synthesize(text: string): Promise<Buffer>
   /** 播报文本上限，默认 120 字（约 30 秒） */
@@ -57,6 +58,11 @@ export interface TurnDeps {
    * 返回非空表示这一轮不走进识别，直接用它给的文本与回应。
    */
   intercept?(pcm: Buffer): Promise<{ transcript: string; reply: ReplyResult } | null>
+  /**
+   * 声纹认人：拿这一轮录音判断是谁在说话。
+   * 返回 null 表示没开/没档案/认不出，调用方按默认孩子处理。
+   */
+  identify?(pcm: Buffer): Promise<VoiceprintGuess | null>
   log?(event: string, data?: Record<string, unknown>): void
 }
 
@@ -64,6 +70,8 @@ export interface TurnResult {
   transcript: string
   reply: string
   emotion?: string
+  /** 这一轮认出来是谁（没开声纹或没认出来时为 null/undefined） */
+  speaker?: VoiceprintGuess | null
   /** 已转成 16k 单声道 PCM，可直接分帧下发 */
   pcm: Buffer
 }
@@ -118,7 +126,17 @@ export async function runTurn(
     throw new TurnError('NoSpeech', '没听清，再说一遍好吗')
   }
 
-  const reply = await deps.reply(transcript)
+  /* 声纹认人：认出来后面的话就按这个孩子算（数据、音色、称呼都跟着变） */
+  let speaker: VoiceprintGuess | null = null
+  if (deps.identify) {
+    try {
+      speaker = await deps.identify(pcm)
+    } catch (error) {
+      deps.log?.('turn.identify-failed', { error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  const reply = await deps.reply(transcript, speaker)
   const maxChars = deps.maxReplyChars ?? DEFAULT_MAX_REPLY_CHARS
   const replyText = reply.text.replace(/\s+/g, ' ').trim().slice(0, maxChars)
   if (!replyText) throw new TurnError('EmptyReply', '这次没想到该说什么，再问一次吧', true)
@@ -133,8 +151,11 @@ export async function runTurn(
     durationMs,
     transcriptChars: transcript.length,
     replyChars: replyText.length,
+    // 认出来是谁：多个孩子共用一台终端时，这条能对上「这句话算谁头上」
+    speaker: speaker?.childId ?? null,
+    score: speaker ? Math.round(speaker.score * 1000) / 1000 : null,
     audioMs: durationMsOf(outPcm, AUDIO_RATE)
   })
 
-  return { transcript, reply: replyText, emotion: reply.emotion, pcm: outPcm }
+  return { transcript, reply: replyText, emotion: reply.emotion, speaker, pcm: outPcm }
 }

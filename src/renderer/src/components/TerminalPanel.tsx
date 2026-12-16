@@ -4,7 +4,8 @@ import type {
   HardwareDevicePublic,
   TerminalClip,
   TerminalReminder,
-  VoiceTurnRecord
+  VoiceTurnRecord,
+  VoiceprintState
 } from '@shared/hardware'
 import { TERMINAL_LIMITS, TERMINAL_VOICE_OPTIONS, normalizeTerminalSettings } from '@shared/hardware'
 import { childrenForChannel } from '@shared/childChannels'
@@ -82,6 +83,8 @@ export default function TerminalPanel(): JSX.Element {
   const [voiceNote, setVoiceNote] = useState('')
   const [turns, setTurns] = useState<VoiceTurnRecord[]>([])
   const [turnsNote, setTurnsNote] = useState('')
+  const [voiceprint, setVoiceprint] = useState<VoiceprintState | null>(null)
+  const [voiceprintNote, setVoiceprintNote] = useState('')
   const previewAudio = useRef<HTMLAudioElement | null>(null)
 
   const fallbackCity = data?.settings.assistant?.schoolReminder?.city?.trim() ?? ''
@@ -145,8 +148,80 @@ export default function TerminalPanel(): JSX.Element {
     }
   }
 
-  const clearTurns = async () => {
+  /* 声纹：状态靠轮询（注册期间每 1.5 秒看一眼录到第几句） */
+  const loadVoiceprint = useCallback(async () => {
     const api = window.babyAPI
+    if (!api?.voiceprintState) return
+    try {
+      setVoiceprint(await api.voiceprintState())
+    } catch {
+      setVoiceprintNote('读取声纹状态失败')
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadVoiceprint()
+  }, [loadVoiceprint])
+
+  const registering = Boolean(voiceprint?.registration)
+  useEffect(() => {
+    if (!registering) return
+    const timer = window.setInterval(() => void loadVoiceprint(), 1500)
+    return () => window.clearInterval(timer)
+  }, [registering, loadVoiceprint])
+
+  const toggleVoiceprint = async (enabled: boolean): Promise<void> => {
+    const api = window.babyAPI
+    if (!api?.setVoiceprintEnabled) return
+    try {
+      await api.setVoiceprintEnabled(enabled)
+      await loadVoiceprint()
+      setVoiceprintNote(
+        enabled ? '已打开：认出来就按这个孩子算，认不准会先问一句。' : '已关闭：全部按默认孩子。'
+      )
+    } catch {
+      setVoiceprintNote('切换声纹开关失败')
+    }
+  }
+
+  const startVoiceprint = async (childId: string, name: string): Promise<void> => {
+    const api = window.babyAPI
+    if (!api?.startVoiceprintRegister) return
+    try {
+      const result = await api.startVoiceprintRegister(childId)
+      if (!result.ok) {
+        setVoiceprintNote(result.error || '开始录声音失败')
+        return
+      }
+      setVoiceprintNote(
+        `准备好了：让${name}按住终端上的按钮说三句话，中间松开再按，比如「我是${name}，我喜欢画画」。`
+      )
+      await loadVoiceprint()
+    } catch {
+      setVoiceprintNote('开始录声音失败')
+    }
+  }
+
+  const cancelVoiceprint = async (): Promise<void> => {
+    const api = window.babyAPI
+    await api?.cancelVoiceprintRegister?.()
+    setVoiceprintNote('已取消录制。')
+    await loadVoiceprint()
+  }
+
+  const clearVoiceprint = async (childId: string): Promise<void> => {
+    const api = window.babyAPI
+    if (!api?.clearVoiceprint) return
+    try {
+      await api.clearVoiceprint(childId)
+      setVoiceprintNote('已清除这个孩子的声纹。')
+      await loadVoiceprint()
+    } catch {
+      setVoiceprintNote('清除声纹失败')
+    }
+  }
+
+  const clearTurns = async () => {    const api = window.babyAPI
     if (!api?.clearVoiceTurns) return
     setBusy('turns')
     try {
@@ -578,6 +653,71 @@ export default function TerminalPanel(): JSX.Element {
             </button>
           </div>
           {voiceNote && <p className="panel-note">{voiceNote}</p>}
+        </div>
+
+        <div className="terminal-card">
+          <div className="terminal-card-head">
+            <strong>小芽认人（声纹）</strong>
+            <span className="panel-note">
+              {voiceprint?.ready === false ? '模型未就绪' : voiceprint?.enabled ? '已开启' : '未开启'}
+            </span>
+          </div>
+          <label className="terminal-switch">
+            <input
+              type="checkbox"
+              checked={Boolean(voiceprint?.enabled)}
+              disabled={voiceprint?.ready === false}
+              onChange={(event) => void toggleVoiceprint(event.target.checked)}
+            />
+            按声音认孩子
+          </label>
+          <p className="panel-note">
+            相似度到 0.8 才算认出来，这一句就按那个孩子的数据、称呼和音色算；0.5–0.8 会先问一句「你是东东吗」；
+            认不出或没录过的孩子，仍按默认孩子处理。声纹只存在这台电脑上。
+          </p>
+          {childOptions.length === 0 && <p className="panel-note">还没有孩子在电脑端显示。</p>}
+          {childOptions.map((child) => {
+            const profile = voiceprint?.profiles.find((item) => item.childId === child.id)
+            return (
+              <div className="terminal-field" key={child.id}>
+                <span>{child.name}</span>
+                <span className="panel-note">
+                  {profile
+                    ? `已录 ${profile.samples} 段${profile.updatedAt ? ` · ${timeText(profile.updatedAt)}` : ''}`
+                    : '还没录声音'}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost small"
+                  disabled={voiceprint?.ready === false}
+                  onClick={() => void startVoiceprint(child.id, child.name)}
+                >
+                  {profile ? '重录' : '录声音'}
+                </button>
+                {profile && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost small"
+                    onClick={() => void clearVoiceprint(child.id)}
+                  >
+                    清除
+                  </button>
+                )}
+              </div>
+            )
+          })}
+          {voiceprint?.registration && (
+            <p className="panel-note">
+              正在给
+              {childOptions.find((child) => child.id === voiceprint.registration?.childId)?.name ?? '孩子'}
+              录声音：第 {Math.min(voiceprint.registration.collected + 1, voiceprint.registration.total)} /{' '}
+              {voiceprint.registration.total} 句（孩子每说完一句，终端会回一句确认）。
+              <button type="button" className="btn btn-ghost small" onClick={() => void cancelVoiceprint()}>
+                取消
+              </button>
+            </p>
+          )}
+          {voiceprintNote && <p className="panel-note">{voiceprintNote}</p>}
         </div>
       </div>
 

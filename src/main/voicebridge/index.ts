@@ -1,3 +1,4 @@
+import type { VoiceprintGuess } from '../../shared/voiceprint.js'
 import type { CloudVoice } from './cloud.js'
 import { CloudVoiceError } from './cloud.js'
 import { TtsCache } from './ttsCache.js'
@@ -19,11 +20,16 @@ export interface VoiceBridgeOptions {
   /** 云语音客户端；未配置时整个语音对话降级为「不可用」并给出原因 */
   cloud?: CloudVoice | null
   /** 生成回应（模型调用）；deviceId 用于按孩子切提示词与音色 */
-  reply(deviceId: string, text: string): Promise<ReplyResult>
+  reply(deviceId: string, text: string, speaker?: VoiceprintGuess | null): Promise<ReplyResult>
   /** 本地兜底合成，返回 WAV；不传则不启用兜底 */
   localTts?(text: string): Promise<Buffer>
-  /** 这个孩子该用的云端音色（腾讯云 VoiceType）；没配返回 undefined 用服务端默认 */
-  voiceType?(deviceId: string): number | undefined
+  /**
+   * 这个孩子该用的云端音色（腾讯云 VoiceType）；没配返回 undefined 用服务端默认。
+   * childId 是这一轮声纹认出来的孩子，没认出来不传，由调用方回落到默认孩子。
+   */
+  voiceType?(deviceId: string, childId?: string | null): number | undefined
+  /** 声纹认人：这一轮是谁在说话；返回 null 表示没开或认不出 */
+  identify?(deviceId: string, pcm: Buffer): Promise<VoiceprintGuess | null>
   /** 校验设备；不传则只放行（测试用），实际由 main 注入配对校验 */
   authorize?(
     hello: { deviceId: string; deviceCode?: string },
@@ -47,6 +53,8 @@ export class VoiceBridge {
   private handle: VoiceServerHandle | null = null
   private readonly cache = new TtsCache()
   private readonly states = new Map<string, string>()
+  /** 这一轮认出来是谁：合成音色要跟着人走，所以按设备记一下 */
+  private readonly speakerOfDevice = new Map<string, string>()
 
   constructor(private readonly options: VoiceBridgeOptions) {}
 
@@ -71,6 +79,7 @@ export class VoiceBridge {
     const handle = this.handle
     this.handle = null
     this.states.clear()
+    this.speakerOfDevice.clear()
     if (handle) await handle.close()
     this.options.log?.('bridge.stopped')
   }
@@ -109,16 +118,26 @@ export class VoiceBridge {
         }
       },
 
-      reply: (text) => this.options.reply(deviceId, text),
+      reply: (text, speaker) => this.options.reply(deviceId, text, speaker ?? null),
 
       intercept: (pcm) => this.options.interceptAudio?.(deviceId, pcm) ?? Promise.resolve(null),
+
+      /* 声纹：先认人，认出来这一轮就按那个孩子算；认不准把候选交给上面问一句 */
+      identify: async (pcm) => {
+        if (!this.options.identify) return null
+        const guess = await this.options.identify(deviceId, pcm)
+        if (guess?.status === 'match' && guess.childId) this.speakerOfDevice.set(deviceId, guess.childId)
+        else this.speakerOfDevice.delete(deviceId)
+        return guess
+      },
 
       /* M4：能用实时识别就用，建不起流返回 null，runTurn 自动回落整段识别 */
       createTranscriptStream: (handlers) => cloud?.openTranscriptStream(handlers) ?? null,
 
       synthesize: async (text) => {
         // 同一句话不同音色不能共用缓存，否则换了音色还播旧声音
-        const voiceType = this.options.voiceType?.(deviceId)
+        const speaker = this.speakerOfDevice.get(deviceId) ?? null
+        const voiceType = this.options.voiceType?.(deviceId, speaker)
         if (voiceType) log?.('bridge.tts-voice', { device: deviceId, voiceType })
         const key = TtsCache.keyOf(text, voiceType ? String(voiceType) : 'default')
         const hit = cache.get(key)
