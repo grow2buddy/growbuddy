@@ -74,9 +74,6 @@ tools/
 .screenshots/
 e2e/report/
 videos/
-
-# 硬件实验区（hardware/）
-hardware/
 docs/ideas/
 release-1.16.27/
 
@@ -88,3 +85,9 @@ release-1.16.27/
 
 # 设计走查截图（只留本地，入库存文档即可）
 /docs/design/*-shots-*/
+
+# 硬件区：固件工程自带独立 git 仓，由它自己管版本与推送；父仓只跟踪文档、归档和脚本
+hardware/firmware/gb-terminal/
+# 上面第 72 行的 tools/ 会连带忽略 hardware/tools，这里放回来
+!hardware/tools/
+
