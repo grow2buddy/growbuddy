@@ -1,5 +1,5 @@
 import { parseJsonLoose } from '../../shared/ai/json'
-import type { VoiceAction } from './business.js'
+import type { VoiceAction } from '../../shared/ai/business.js'
 
 /**
  * 语音指令的意图层（M5）。

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Activity, AppData, Reward } from '../../shared/types'
+import type { Activity, AppData, Reward } from '../types'
 import { DEFAULT_SETTINGS } from '../../renderer/src/lib/seed'
 import { applyVoiceAction, correctTranscript, describeSituation, pendingActivities } from './business'
 

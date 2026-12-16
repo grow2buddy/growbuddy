@@ -58,16 +58,27 @@ export function buildAssistantChatMessages(input: AssistantChatPromptInput): AiC
   "actions": [
     { "type": "createReminder", "title": "阅读", "emoji": "📚", "times": ["19:00"], "weekdays": null, "childId": null, "channel": "system" },
     { "type": "createTask", "title": "睡前整理书包", "reason": "减少早晨匆忙", "steps": ["把课本放回书包", "检查水杯"], "schedule": { "type": "daily", "time": "19:30" }, "childId": null },
-    { "type": "addMemory", "kind": "habit", "content": "喜欢在睡前读绘本", "tags": ["阅读"] }
+    { "type": "addMemory", "kind": "habit", "content": "喜欢在睡前读绘本", "tags": ["阅读"] },
+    { "type": "checkin", "activity": "亲子阅读" },
+    { "type": "query", "kind": "today|medals|rewards|timers" },
+    { "type": "redeem", "reward": "看电视" },
+    { "type": "timer", "minutes": 15, "title": "写作业" },
+    { "type": "recite", "title": "静夜思" }
   ]
 }`
   const rules = [
     '你在和家长对话，先给结论和可执行建议，不要复述整段数据，回答最多 150 字。',
-    '只有家长明确要求新建提醒、任务或让你记住某事时，才返回 actions；普通提问 actions 必须为空数组。',
-    'actions 最多 3 条，只允许新建，不能修改或删除已有提醒、任务和记忆。',
+    '只有家长明确要求新建提醒、任务、记住某事，或明确要求打卡、查询、兑换、计时、让孩子背诗时，才返回 actions；普通提问 actions 必须为空数组。',
+    'actions 最多 3 条，只允许新建提醒、任务、记忆，以及打卡/查询/兑换/计时/背诗；不能修改或删除已有数据。',
     'createReminder：times 用 24 小时制 HH:mm，最多 3 个；weekdays 为 0-6（0=周日）或 null 表示每天。',
     'createTask：steps 最多 5 条；schedule.type 为 daily/weekly/once，once 需要 date（YYYY-MM-DD），weekly 需要 weekdays。',
     'addMemory：kind 只能是 habit/preference/interest/trait/event/limit，content 一句话不超过 80 字。',
+    'checkin：activity 写家长说的活动名，原样照抄，不要改名。',
+    'query：kind 只能是 today（今天还有什么没做）/medals（还有多少勋章）/rewards（有哪些可兑换）/timers（还有几个计时）。',
+    'redeem：reward 原样照抄家长说的奖励名，不要自己换成一个"更合适"的。',
+    'timer：minutes 是 1-120 的整数；title 是这段计时用来做什么，省略就用"专注"。',
+    'recite：title 是古诗名，原样照抄，不要自己换成别的诗。',
+    '这类动作只写意图，不要替业务下结论：不能自己说"已经打卡成功""还剩 5 枚勋章"，成功了没有、还剩多少，由系统执行后决定。',
     '绑定孩子时使用家庭成员中的 id；不确定或面向全家时填 null。',
     '相对时间按上下文里的今天、明天换算；信息不足时在 reply 中简短反问，不要编造数据或凭空生成动作。',
     '不要输出 Markdown、代码块或额外解释，只输出 JSON。',

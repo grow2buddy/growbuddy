@@ -18,6 +18,7 @@ import { registerAdminAuth } from './routes/admin-auth.js'
 import { registerAdminConsole } from './routes/admin-console.js'
 import { registerDiagnostics } from './routes/diagnostics.js'
 import { registerSpeech } from './routes/speech.js'
+import { registerVoice } from './routes/voice.js'
 
 export async function buildApp(config?: ServerConfig) {
   const cfg = config ?? loadConfig()
@@ -60,6 +61,8 @@ export async function buildApp(config?: ServerConfig) {
   registerAdminConsole(app, repo, hub, cfg)
   registerDiagnostics(app, repo, cfg)
   registerSpeech(app, repo, cfg)
+  // 语音对话（小芽）：腾讯云 ASR / TTS 代理，密钥留在服务端
+  registerVoice(app, repo, cfg)
 
   if (existsSync(cfg.adminUiDir)) {
     const staticPlugin = (await import('@fastify/static')).default

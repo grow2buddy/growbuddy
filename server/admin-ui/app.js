@@ -169,6 +169,7 @@ function renderDiagnostics() {
         <div>
           <button class="btn ghost" id="nav-families">家庭列表</button>
           <button class="btn ghost" id="nav-speech-2">语音评测</button>
+          <button class="btn ghost" id="nav-voice-2">语音对话</button>
           <button class="btn ghost" id="logout">退出登录</button>
         </div>
       </div>
@@ -194,6 +195,7 @@ function renderDiagnostics() {
 
   document.getElementById('nav-families').addEventListener('click', () => loadHome())
   document.getElementById('nav-speech-2').addEventListener('click', () => void openSpeech())
+  document.getElementById('nav-voice-2').addEventListener('click', () => void openVoice())
   document.getElementById('logout').addEventListener('click', async () => {
     try { await api('/admin/api/logout', { method: 'POST' }) } catch { /* 忽略 */ }
     setToken('')
@@ -254,6 +256,7 @@ function renderMain() {
         <div>
           <span class="who" id="who"></span>
           <button class="btn ghost" id="nav-speech">语音评测</button>
+          <button class="btn ghost" id="nav-voice">语音对话</button>
           <button class="btn ghost" id="nav-diagnostics">诊断日志</button>
           <button class="btn ghost" id="logout">退出登录</button>
         </div>
@@ -293,6 +296,7 @@ function renderMain() {
   })
 
   document.getElementById('nav-speech').addEventListener('click', () => void openSpeech())
+  document.getElementById('nav-voice').addEventListener('click', () => void openVoice())
 
   document.getElementById('search-btn').addEventListener('click', () => {
     state.q = document.getElementById('search').value.trim()
@@ -683,6 +687,176 @@ function renderSpeech() {
       })
       state.speech = data.config
       renderSpeech()
+    } catch (err) {
+      error.textContent = err.message
+    }
+  })
+}
+
+/* ---------- 语音对话（小芽）：腾讯云 ASR / TTS ---------- */
+
+async function openVoice() {
+  state.view = 'voice'
+  state.voice = state.voice || null
+  try {
+    const data = await api('/admin/api/voice')
+    state.voice = data.config
+  } catch (err) {
+    state.error = err.message
+  }
+  renderVoice()
+}
+
+function renderVoice() {
+  if (!token) return renderLogin()
+  const cfg = state.voice || {}
+  const statusBadge = cfg.configured
+    ? `<span class="badge online">已配置</span>`
+    : `<span class="badge offline">未配置</span>`
+  const enabledBadge = cfg.enabled
+    ? `<span class="badge online">已启用</span>`
+    : `<span class="badge offline">未启用</span>`
+  const sourceText =
+    cfg.source === 'settings'
+      ? '后台填写'
+      : cfg.source === 'speech-settings'
+        ? '复用语音评测密钥'
+        : cfg.source === 'env'
+          ? '环境变量'
+          : '未填写'
+
+  app.innerHTML = `
+    <div class="container">
+      <div class="topbar">
+        <h1>语音对话 · 小芽</h1>
+        <div>
+          <button class="btn ghost" id="back">家庭列表</button>
+          <button class="btn ghost" id="logout">退出登录</button>
+        </div>
+      </div>
+      <div class="cards">
+        <div class="card"><div class="label">密钥状态</div><div class="value">${statusBadge}</div></div>
+        <div class="card"><div class="label">语音对话</div><div class="value">${enabledBadge}</div></div>
+        <div class="card"><div class="label">密钥来源</div><div class="value small">${escapeHtml(sourceText)}</div></div>
+        <div class="card"><div class="label">识别引擎</div><div class="value small">${escapeHtml(cfg.asrEngine || '—')}</div></div>
+        <div class="card"><div class="label">音色</div><div class="value small">${cfg.ttsVoiceType ?? '—'}</div></div>
+        <div class="card"><div class="label">限流</div><div class="value small">${cfg.ratePerMinute ?? '—'} 次/分钟</div></div>
+      </div>
+      <div class="panel">
+        <p class="muted">
+          终端按住说话 → 电脑端把录音转给本站 → 腾讯云「一句话识别」出文字 → 电脑端生成回应 → 本站「语音合成」出音频。
+          密钥只在服务端加密保存，终端和电脑端都拿不到；与「语音评测」各用各的配置，互不影响。
+        </p>
+        <form id="voice-form" class="speech-form">
+          <label>SecretId</label>
+          <input name="secretId" autocomplete="off" placeholder="${cfg.secretIdMasked ? `已配置 ${escapeHtml(cfg.secretIdMasked)}，留空表示不修改` : 'AKID 开头（留空则复用语音评测那套）'}" />
+          <label>SecretKey</label>
+          <input name="secretKey" type="password" autocomplete="new-password" placeholder="${cfg.hasSecretKey ? '已配置，留空表示不修改' : '与 SecretId 配对'}" />
+          <label>AppID（控制台账号 AppID，一句话识别必填）</label>
+          <input name="appId" value="${escapeHtml(cfg.appId || '')}" autocomplete="off" />
+          <div class="speech-grid">
+            <div>
+              <label>识别引擎</label>
+              <input name="asrEngine" value="${escapeHtml(cfg.asrEngine || '16k_zh')}" autocomplete="off" />
+            </div>
+            <div>
+              <label>一句话识别上限（秒）</label>
+              <input name="asrMaxSeconds" type="number" min="5" max="60" value="${cfg.asrMaxSeconds ?? 55}" />
+            </div>
+            <div>
+              <label>音色编号</label>
+              <input name="ttsVoiceType" type="number" min="1" value="${cfg.ttsVoiceType ?? 502007}" />
+            </div>
+            <div>
+              <label>合成采样率</label>
+              <select name="ttsSampleRate">
+                <option value="16000" ${Number(cfg.ttsSampleRate) === 16000 ? 'selected' : ''}>16000（与终端一致，推荐）</option>
+                <option value="24000" ${Number(cfg.ttsSampleRate) === 24000 ? 'selected' : ''}>24000（电脑端会重采样）</option>
+              </select>
+            </div>
+            <div>
+              <label>语速（-2 慢 – 2 快）</label>
+              <input name="ttsSpeed" type="number" step="0.1" min="-2" max="2" value="${cfg.ttsSpeed ?? -0.2}" />
+            </div>
+            <div>
+              <label>音量（-10 – 10）</label>
+              <input name="ttsVolume" type="number" min="-10" max="10" value="${cfg.ttsVolume ?? 0}" />
+            </div>
+            <div>
+              <label>每设备每分钟上限</label>
+              <input name="ratePerMinute" type="number" min="1" max="120" value="${cfg.ratePerMinute ?? 20}" />
+            </div>
+          </div>
+          <label class="speech-check">
+            <input type="checkbox" name="enabled" ${cfg.enabled ? 'checked' : ''} />
+            开启语音对话（关掉后终端会提示「电脑端未在线」）
+          </label>
+          <label class="speech-check">
+            <input type="checkbox" name="cache" ${cfg.cache !== false ? 'checked' : ''} />
+            缓存固定话术音频（打卡成功、倒计时到点这类句子不重复计费）
+          </label>
+          <label class="speech-check">
+            <input type="checkbox" name="moderation" ${cfg.moderation ? 'checked' : ''} />
+            回应文本过内容安全（多一次调用，慢一点）
+          </label>
+          <div class="error" id="voice-error"></div>
+          <div class="speech-actions">
+            <button class="btn" type="submit" id="voice-save">保存</button>
+            <button class="btn ghost" type="button" id="voice-clear">清除后台密钥</button>
+          </div>
+        </form>
+      </div>
+    </div>`
+
+  document.getElementById('back').addEventListener('click', () => loadHome())
+  document.getElementById('logout').addEventListener('click', async () => {
+    try { await api('/admin/api/logout', { method: 'POST' }) } catch { /* 忽略 */ }
+    setToken('')
+    renderLogin()
+  })
+
+  const form = document.getElementById('voice-form')
+  const error = document.getElementById('voice-error')
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    error.textContent = ''
+    const values = (name) => form.querySelector(`[name="${name}"]`).value.trim()
+    const body = {
+      appId: values('appId'),
+      enabled: form.querySelector('[name="enabled"]').checked,
+      cache: form.querySelector('[name="cache"]').checked,
+      moderation: form.querySelector('[name="moderation"]').checked,
+      asrEngine: values('asrEngine'),
+      asrMaxSeconds: Number(values('asrMaxSeconds')),
+      ttsVoiceType: Number(values('ttsVoiceType')),
+      ttsSampleRate: Number(values('ttsSampleRate')),
+      ttsSpeed: Number(values('ttsSpeed')),
+      ttsVolume: Number(values('ttsVolume')),
+      ratePerMinute: Number(values('ratePerMinute'))
+    }
+    if (values('secretId')) body.secretId = values('secretId')
+    if (values('secretKey')) body.secretKey = values('secretKey')
+    const save = document.getElementById('voice-save')
+    save.disabled = true
+    try {
+      const data = await api('/admin/api/voice', { method: 'PATCH', body: JSON.stringify(body) })
+      state.voice = data.config
+      renderVoice()
+    } catch (err) {
+      error.textContent = err.message
+      save.disabled = false
+    }
+  })
+
+  document.getElementById('voice-clear').addEventListener('click', async () => {
+    if (!window.confirm('清除后语音对话会改用语音评测的密钥或环境变量，确定清除后台这套吗？')) return
+    try {
+      const data = await api('/admin/api/voice', {
+        method: 'PATCH',
+        body: JSON.stringify({ clearKeys: true })
+      })
+      state.voice = data.config
+      renderVoice()
     } catch (err) {
       error.textContent = err.message
     }

@@ -1163,7 +1163,13 @@ export interface AssistantReminder {
   createdAt: string
 }
 
-export type AssistantChatActionType = 'createReminder' | 'createTask' | 'addMemory'
+export type AssistantChatActionType =
+  | 'createReminder'
+  | 'createTask'
+  | 'addMemory'
+  | 'checkin'
+  | 'redeem'
+  | 'timer'
 
 /** 对话中由小芽自动执行、且可单独撤销的一次数据变更 */
 export interface AssistantChatAction {
