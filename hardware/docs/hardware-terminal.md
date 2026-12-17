@@ -18,7 +18,7 @@
 - **保留**：家庭桥协议、NVS 缓存、GB2312 点阵字库、照片解码与抖动。
 - **工期**：第一阶段 6.5 人日，含缓冲 8.5 人日（7–9）；完整蓝图（Phase 1 + Phase 2）约 9.5 人日，含缓冲 12 人日。M0 只做一件事：烧官方固件、量一组基线。
 
-| 维度 | v1（gb-rlcd） | v2 Phase 1（gb-terminal） |
+| 维度 | v1（gb-rlcd） | v2 Phase 1（gb-terminal，外部固件仓） |
 | --- | --- | --- |
 | 构建 | Arduino + arduino-cli | ESP-IDF 6.0.2 + `idf.py` |
 | UI 底座 | 单屏 + 隐藏覆盖层 | Brookesia Phone + 2 个 App + 提醒层 |
@@ -669,7 +669,7 @@
 
 **设备侧：**
 
-- 新增 `components/gb_voice/`：`voice_service.c`（HTTP 入口、队列）、`voice_player.c`（BSP PCM 播放）、`voice_clips.c`（本地短语索引）。
+- 新增 `components/gb_voice/`（**外部固件仓，不在本仓库**）：`voice_service.c`（HTTP 入口、队列）、`voice_player.c`（BSP PCM 播放）、`voice_clips.c`（本地短语索引）。
 - 本地短语第一阶段直接编译进 `gb_voice_clips.c`（7 条，约 277KB PCM，不占 SPIFFS）；24kHz/16bit/mono。Phase 2 再扩到 20 条、≤ 3MB，届时可改放 `storage` SPIFFS。
 - 动态语音：`POST /voice` 收 WAV 到 PSRAM，解析 `RIFF/fmt /data`，只接受 PCM16、24kHz、单声道；最长 15 秒 / 720KB，超限 413。
 - 播放任务独立：HTTP 只入队，不阻塞；P0 清空 P1/P2 立即播，P1 FIFO，P2 队列满则丢最旧。
@@ -892,8 +892,10 @@ settings.hardware.terminal = {
 
 ### 9.2 目录
 
+> 以下目录树属于**外部固件仓，不在本仓库**（本仓库没有 `hardware/firmware/`），路径只用于对齐接口与验收项。
+
 ```
-hardware/firmware/gb-terminal/
+外部固件仓/gb-terminal/
 ├─ CMakeLists.txt
 ├─ sdkconfig.defaults
 ├─ partitions.csv

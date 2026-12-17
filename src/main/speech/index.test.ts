@@ -110,10 +110,15 @@ describe('统一 TTS 路由', () => {
         })
       }
     })
-    await service.speak('打卡成功', { sampleRate: 24_000 })
-    await service.speak('打卡成功', { sampleRate: 24_000 })
+    const first = await service.speak('打卡成功', { sampleRate: 24_000 })
+    const second = await service.speak('打卡成功', { sampleRate: 24_000 })
     expect(calls).toBe(1)
     expect(service.cacheStats().hits).toBeGreaterThanOrEqual(1)
+    // 命中缓存后 WAV 头仍是 24k，不能掉回 TtsCache 的 16k 默认值
+    expect(decodeWav(first.wav).sampleRate).toBe(24_000)
+    expect(decodeWav(second.wav).sampleRate).toBe(24_000)
+    // PCM 长度一致，命中不会把时长放大
+    expect(decodeWav(second.wav).pcm.length).toBe(decodeWav(first.wav).pcm.length)
   })
 
   it('切引擎后不会命中上一个引擎的缓存（不串音）', async () => {

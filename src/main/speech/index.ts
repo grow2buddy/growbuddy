@@ -203,7 +203,8 @@ export function createSpeechService(options: SpeechServiceOptions): SpeechServic
           ? { pcm: result.pcm, sampleRate: request.sampleRate }
           : pcmAt({ pcm: result.pcm, sampleRate: result.sampleRate }, request.sampleRate)
         if (useCache && audio.pcm.length) {
-          cache.set(cacheKeyOf(id, request, settings), Buffer.from(audio.pcm))
+          // 缓存必须带上实际采样率：默认 16k 会让第二次命中把 24k 音频标成 16k
+          cache.set(cacheKeyOf(id, request, settings), Buffer.from(audio.pcm), audio.sampleRate)
         }
         lastProvider = id
         lastError = undefined
