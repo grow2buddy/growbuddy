@@ -193,7 +193,7 @@ export function createSpeechService(options: SpeechServiceOptions): SpeechServic
           lastProvider = id
           lastError = undefined
           log('speech.cache.hit', { provider: id, chars: text.length })
-          return { pcm: hit, sampleRate: request.sampleRate, provider: id }
+          return { pcm: hit.pcm, sampleRate: hit.sampleRate, provider: id }
         }
       }
       try {

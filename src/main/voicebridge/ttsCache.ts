@@ -19,6 +19,8 @@ export interface TtsCacheOptions {
 
 interface Entry {
   pcm: Buffer
+  /** 缓存的是裸 PCM，必须连采样率一起记，不能默认 16k */
+  sampleRate: number
   at: number
 }
 
@@ -59,7 +61,7 @@ export class TtsCache {
     })
   }
 
-  get(key: string): Buffer | null {
+  get(key: string): { pcm: Buffer; sampleRate: number } | null {
     const entry = this.entries.get(key)
     if (!entry) {
       this.misses += 1
@@ -70,17 +72,17 @@ export class TtsCache {
     entry.at = Date.now()
     this.entries.set(key, entry)
     this.hits += 1
-    return entry.pcm
+    return { pcm: entry.pcm, sampleRate: entry.sampleRate }
   }
 
-  set(key: string, pcm: Buffer): void {
+  set(key: string, pcm: Buffer, sampleRate = 16_000): void {
     if (!pcm.length) return
     const existing = this.entries.get(key)
     if (existing) {
       this.bytes -= existing.pcm.length
       this.entries.delete(key)
     }
-    this.entries.set(key, { pcm, at: Date.now() })
+    this.entries.set(key, { pcm, sampleRate, at: Date.now() })
     this.bytes += pcm.length
     this.trim()
   }

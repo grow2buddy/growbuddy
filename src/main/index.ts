@@ -74,10 +74,11 @@ import { initBackup, registerBackupIpc, shutdownBackup } from './backup'
 import { dailyLogFileName } from './logFiles'
 import { fetchWeather } from './weather'
 import { createSpeechService, type SpeechService } from './speech'
+import { previewVoice } from './speech/preview'
 import { initRecorder, recordingsDir } from './recorder'
 import { initAi, shutdownAi } from './ai'
 import { initHomeBridge, shutdownHomeBridge } from './homebridge'
-import { initVoiceBridge, shutdownVoiceBridge } from './voicebridge/main'
+import { currentVoiceBridge, initVoiceBridge, shutdownVoiceBridge } from './voicebridge/main'
 import { createSproutTurn } from './sprout/turn'
 import { MainDataStore, rendererSnapshot } from './homebridge/store'
 import { initAssistant, shutdownAssistant } from './assistant'
@@ -467,6 +468,7 @@ if (!gotLock) {
   const sproutTurn = createSproutTurn({
     getData: () => latestData,
     tts: (input) => speech().speak(input.text, { sampleRate: input.sampleRate }),
+    getBridge: currentVoiceBridge,
     log: (event, data) => logger.info(`[sprout] ${event}`, data ?? {})
   })
   ipcMain.handle(
@@ -2004,28 +2006,13 @@ function registerIpc(): void {
 
   // 书桌终端语音试听：合成后只在本机播放，不经过语音路由，也不写设备队列
   ipcMain.handle('voice:preview', async (_event, text: unknown) => {
-    const clean = typeof text === 'string' ? text.replace(/[\u0000-\u001f]/g, ' ').trim() : ''
-    if (!clean) return { ok: false, error: '先写一句要试听的话' }
-    try {
-      // 试听与设备播报同一口径：24kHz，链路仍是 cache → cloud → sherpa → system-sapi
-      const result = await speech().speak(clean, { sampleRate: 24_000 })
-      // 24kHz / 16bit / 单声道：每秒 48000 字节，去掉 44 字节 WAV 头
-      const seconds = Math.max(
-        0.1,
-        Math.round(((result.wav.length - 44) / (result.sampleRate * 2)) * 10) / 10
-      )
-      return {
-        ok: true,
-        dataUrl: `data:audio/wav;base64,${result.wav.toString('base64')}`,
-        seconds,
-        provider: result.provider,
-        ...(result.modelId ? { model: result.modelId } : {})
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '语音合成失败'
-      logger.warn('书桌终端语音试听失败', message)
-      return { ok: false, error: message }
-    }
+    // 试听与设备播报同一口径：24kHz，链路仍是 cache → cloud → sherpa → system-sapi
+    const result = await previewVoice(
+      (input, options) => speech().speak(input, options),
+      text
+    )
+    if (!result.ok) logger.warn('书桌终端语音试听失败', result.error)
+    return result
   })
 
   ipcMain.handle('weather:fetch', async (_event, city: string) => {

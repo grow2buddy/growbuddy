@@ -832,7 +832,7 @@ settings.hardware.terminal = {
 - `src/shared/hardware.ts`：`TerminalSettings`、`HardwareDevice.fw?`。
 - `src/shared/types.ts`：`HardwareSettings.terminal`。
 - `src/renderer/src/lib/storage.ts`：`normalizeData` 补默认。
-- `src/renderer/src/components/TerminalCard.tsx`（新）：设置卡，挂在 `DevicesPage` 的「书桌终端」区；含连接、显示、天气、提醒、语音。
+- `src/renderer/src/components/TerminalPanel.tsx`：设置卡，挂在 `DevicesPage` 的「书桌终端」区；含连接、显示、天气、提醒、语音。
 - `src/main/weather.ts`：按城市缓存，供 `weather:fetch` 和 `/state` 共用。
 - `src/main/homebridge/server.ts`：`childForDevice` 读默认孩子；`dashboardState` 拼 8 项（不再拼 `timerState`）；新增 `GET /reminders` 与 `remindersVersion`。
 
@@ -1242,7 +1242,7 @@ Body 为 RIFF/WAVE，PCM16、24kHz、单声道，≤ 720KB（约 15 秒）。返
 
 ## 14. 和 T17–T24 的关系
 
-`docs/daily-digest/tasks.md` 第六批是 v1 的计划，部分假设已被实机推翻，按这张表改口：
+早期 v1 的 T17–T24 第六批计划（原稿未随仓库保留）部分假设已被实机推翻，按这张表改口：
 
 | 原任务 | 处置 | 新归属 |
 | --- | --- | --- |

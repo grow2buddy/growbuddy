@@ -60,13 +60,11 @@ export async function initHomeBridge(options: InitHomeBridgeOptions): Promise<vo
     notify: options.notify,
     onEvent,
     onTerminalVoiceFallback: (text) => speakAssistant(text),
-    speakVoice: options.speech
-      ? async (text, sampleRate) => {
-          const speech = options.speech
-          if (!speech) throw new Error('语音合成还没准备好')
-          return (await speech.speak(text, { sampleRate })).wav
-        }
-      : undefined,
+    speakVoice: async (text, sampleRate) => {
+      const speech = options.speech
+      if (!speech) throw new Error('语音合成还没准备好')
+      return (await speech.speak(text, { sampleRate })).wav
+    },
     log: (event, data) => logger.info(event, data)
   })
 
