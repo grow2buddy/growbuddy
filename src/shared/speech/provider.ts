@@ -88,7 +88,12 @@ export const DEFAULT_VOICE_TTS_SETTINGS: VoiceTtsSettings = {
 
 const CHAIN_STEPS: TtsChainStep[] = ['cache', 'cloud', 'sherpa', 'system-sapi']
 
-/** 把设置里的脏值收敛成可用配置；chain 为空（用户全删了）保持为空，交给调用方报 NotConfigured */
+/**
+ * 把设置里的脏值收敛成可用配置。
+ *
+ * - 老版本遗留取值（如 `edge`）过滤后一个 provider 都不剩时，回落默认链，避免带着脏数据进 NotConfigured；
+ * - 用户主动把链路删空（`chain: []`）保持为空，交给调用方报 NotConfigured。
+ */
 export function normalizeVoiceTtsSettings(input: unknown): VoiceTtsSettings {
   const source = input && typeof input === 'object' ? (input as Partial<VoiceTtsSettings>) : {}
   const chain: TtsChainStep[] = []
@@ -97,6 +102,10 @@ export function normalizeVoiceTtsSettings(input: unknown): VoiceTtsSettings {
       if (typeof step !== 'string' || !CHAIN_STEPS.includes(step as TtsChainStep)) continue
       if (chain.includes(step as TtsChainStep)) continue
       chain.push(step as TtsChainStep)
+    }
+    // 传了非空 chain 但全是旧值/脏值：不能把用户卡在 NotConfigured，回落默认链
+    if (source.chain.length > 0 && !chain.some((step) => step !== 'cache')) {
+      chain.splice(0, chain.length, ...DEFAULT_VOICE_TTS_SETTINGS.chain)
     }
   } else {
     chain.push(...DEFAULT_VOICE_TTS_SETTINGS.chain)

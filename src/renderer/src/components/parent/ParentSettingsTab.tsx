@@ -474,7 +474,7 @@ export default function ParentSettingsTab(props: ParentSettingsTabProps) {
                     <span />
                   </button>
                 </div>
-                <div className="settings-row sub">
+                <div className="settings-row sub" id="set-sprout-muted">
                   <div>
                     <strong>说话与声音</strong>
                     <p>关掉声音后小芽只留文字气泡，不再出声</p>
@@ -496,7 +496,7 @@ export default function ParentSettingsTab(props: ParentSettingsTabProps) {
                     </button>
                   </div>
                 </div>
-                <div className="settings-row sub">
+                <div className="settings-row sub" id="set-sprout-voice">
                   <div>
                     <strong>语音对话</strong>
                     <p>长按小芽就能说话；关掉后只保留点按互动</p>
@@ -511,7 +511,7 @@ export default function ParentSettingsTab(props: ParentSettingsTabProps) {
                     <span />
                   </button>
                 </div>
-                <div className="settings-row sub">
+                <div className="settings-row sub" id="set-sprout-size">
                   <div>
                     <strong>位置与大小</strong>
                     <p>拖着小芽就能换边；这里调大小，孩子端也可以直接拖</p>
@@ -529,7 +529,7 @@ export default function ParentSettingsTab(props: ParentSettingsTabProps) {
                     ))}
                   </div>
                 </div>
-                <div className="settings-row sub">
+                <div className="settings-row sub" id="set-sprout-sleep">
                   <div>
                     <strong>免打扰时段</strong>
                     <p>这个时段里小芽只回应孩子主动按的麦，不主动说话、不出声</p>
@@ -550,7 +550,7 @@ export default function ParentSettingsTab(props: ParentSettingsTabProps) {
                     />
                   </div>
                 </div>
-                <div className="settings-row sub">
+                <div className="settings-row sub" id="set-sprout-bubbles">
                   <div>
                     <strong>每天主动说话</strong>
                     <p>一天最多主动开口几次；孩子自己点它、跟它说话不占次数</p>
