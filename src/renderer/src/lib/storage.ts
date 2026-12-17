@@ -19,13 +19,19 @@ import type {
   Timer,
   TimerPreset,
   TvPushSlotKind,
-  WorkImage
+  WorkImage,
+  PetMemory,
+  PetDexEntry,
+  PetAdventureState,
+  ChapterClaim
 } from '@shared/types'
 import type { ChildStage } from '@shared/epic'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '@shared/study'
 import { normalizeKnowledgePoints } from '@shared/study'
 import { normalizeRecording } from '@shared/recordings'
 import { normalizeFragmentState } from '@shared/fragments'
+import { migrateLegacyPetsGrowth } from './pets/growth'
+import { buildInitialPetDex, mergePetDex, withCelebratedStage } from './pets/petDiary'
 import {
   HABIT_DEFAULT_SETTINGS,
   createPresetRules,
@@ -828,10 +834,141 @@ function normalizePets(input: unknown): Pet[] {
           : undefined,
       careToday: Math.max(0, Math.floor(Number(raw.careToday) || 0)),
       createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
-      redemptionId: typeof raw.redemptionId === 'string' ? raw.redemptionId : undefined
+      redemptionId: typeof raw.redemptionId === 'string' ? raw.redemptionId : undefined,
+      celebratedStage:
+        typeof raw.celebratedStage === 'number' && Number.isFinite(raw.celebratedStage)
+          ? Math.max(0, Math.floor(raw.celebratedStage))
+          : undefined
     })
   }
   return pets
+}
+
+/** 养成纪念册：只保留结构合法的条目，按时间倒序由写入侧维护 */
+function normalizePetMemories(input: unknown): PetMemory[] {
+  if (!Array.isArray(input)) return []
+  const result: PetMemory[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<PetMemory>
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.childId !== 'string' ||
+      (raw.type !== 'evolve' && raw.type !== 'postcard' && raw.type !== 'chapter') ||
+      typeof raw.title !== 'string' ||
+      typeof raw.text !== 'string' ||
+      typeof raw.at !== 'string'
+    ) {
+      continue
+    }
+    result.push({
+      id: raw.id,
+      childId: raw.childId,
+      type: raw.type,
+      title: raw.title.slice(0, 60),
+      text: raw.text.slice(0, 400),
+      at: raw.at,
+      petId: typeof raw.petId === 'string' ? raw.petId : undefined,
+      speciesId: typeof raw.speciesId === 'string' ? raw.speciesId : undefined,
+      stageIndex:
+        typeof raw.stageIndex === 'number' && Number.isFinite(raw.stageIndex)
+          ? Math.max(0, Math.floor(raw.stageIndex))
+          : undefined,
+      locationId: typeof raw.locationId === 'string' ? raw.locationId : undefined,
+      themeId: typeof raw.themeId === 'string' ? raw.themeId : undefined,
+      chapterId: typeof raw.chapterId === 'string' ? raw.chapterId : undefined,
+      imageKey: typeof raw.imageKey === 'string' ? raw.imageKey : undefined,
+      source:
+        raw.source === 'checkin' || raw.source === 'care' || raw.source === 'focus' || raw.source === 'system'
+          ? raw.source
+          : undefined
+    })
+  }
+  return result
+}
+
+/** 图鉴进度：按 孩子×物种 去重并保留最高阶段 */
+function normalizePetDex(input: unknown): PetDexEntry[] {
+  if (!Array.isArray(input)) return []
+  const map = new Map<string, PetDexEntry>()
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<PetDexEntry>
+    if (typeof raw.childId !== 'string' || typeof raw.speciesId !== 'string') continue
+    const maxStage = Math.max(0, Math.floor(Number(raw.maxStage) || 0))
+    const key = `${raw.childId}::${raw.speciesId}`
+    const prev = map.get(key)
+    if (!prev || maxStage > prev.maxStage) {
+      map.set(key, { childId: raw.childId, speciesId: raw.speciesId, maxStage })
+    }
+  }
+  return Array.from(map.values())
+}
+
+/** 探险里程状态：每个孩子至多一条 */
+function normalizePetAdventures(input: unknown): PetAdventureState[] {
+  if (!Array.isArray(input)) return []
+  const map = new Map<string, PetAdventureState>()
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<PetAdventureState>
+    if (typeof raw.childId !== 'string') continue
+    map.set(raw.childId, {
+      childId: raw.childId,
+      settledDate: typeof raw.settledDate === 'string' ? raw.settledDate : undefined,
+      settledCheckins:
+        typeof raw.settledCheckins === 'number' && Number.isFinite(raw.settledCheckins)
+          ? Math.max(0, Math.floor(raw.settledCheckins))
+          : undefined,
+      progress: Math.max(0, Math.floor(Number(raw.progress) || 0)),
+      totalPostcards: Math.max(0, Math.floor(Number(raw.totalPostcards) || 0)),
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined
+    })
+  }
+  return Array.from(map.values())
+}
+
+/** 章节奖励领取记录：按稳定 id 去重，保留首次领取快照，避免重复发奖 */
+function normalizeChapterClaims(input: unknown): ChapterClaim[] {
+  if (!Array.isArray(input)) return []
+  const map = new Map<string, ChapterClaim>()
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<ChapterClaim>
+    if (
+      typeof raw.childId !== 'string' ||
+      typeof raw.themeId !== 'string' ||
+      typeof raw.chapterId !== 'string' ||
+      typeof raw.claimedAt !== 'string'
+    ) {
+      continue
+    }
+    const fallbackId = `${raw.childId}::${raw.themeId}::${raw.chapterId}`
+    const id = typeof raw.id === 'string' && raw.id ? raw.id : fallbackId
+    const dedupeKey = fallbackId
+    if (map.has(dedupeKey)) continue
+    const reward = raw.reward && typeof raw.reward === 'object' ? raw.reward : {}
+    map.set(dedupeKey, {
+      id,
+      childId: raw.childId,
+      themeId: raw.themeId,
+      chapterId: raw.chapterId,
+      unlockedDate: typeof raw.unlockedDate === 'string' ? raw.unlockedDate : undefined,
+      claimedAt: raw.claimedAt,
+      rewardVersion: typeof raw.rewardVersion === 'string' ? raw.rewardVersion : 'unknown',
+      reward: {
+        medals:
+          typeof reward.medals === 'number' && Number.isFinite(reward.medals)
+            ? Math.max(0, Math.floor(reward.medals))
+            : undefined,
+        memoryId: typeof reward.memoryId === 'string' ? reward.memoryId : undefined,
+        medalAdjustmentId:
+          typeof reward.medalAdjustmentId === 'string' ? reward.medalAdjustmentId : undefined
+      },
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : raw.claimedAt
+    })
+  }
+  return Array.from(map.values())
 }
 
 const HABIT_STATUS = new Set<HabitObservationStatus>([
@@ -1124,6 +1261,9 @@ export function normalizeData(input: AppData): AppData {  const version = input.
   const legacyIceCream = version < 11
   // schemaVersion < 23 还没有作业与学习，补内置「写作业」打卡项目
   const legacyStudy = version < 23
+  // schemaVersion < 28 养成曲线从“一周满级”拉长为学期档并扩展宠物形态，
+  // 需把旧宠物经验按阶段进度映射到新阈值，避免已领养/已成年宠物降级
+  const legacyPetGrowth = version < 28
   const stageOf = (childId: string): ChildStage => {
     const child = (input.children ?? []).find((item) => item.id === childId)
     return child?.stage && STUDY_STAGES.has(child.stage) ? child.stage : 'lower'
@@ -1232,9 +1372,18 @@ export function normalizeData(input: AppData): AppData {  const version = input.
     | undefined
   const timerSettings = legacySettings?.timer ?? legacySettings?.screenTimer
 
+  const normalizedPets = normalizePets(input.pets)
+  const growthPets = legacyPetGrowth ? migrateLegacyPetsGrowth(normalizedPets) : normalizedPets
+  // 已庆祝标记缺失时按当前阶段兜底，避免老数据/缺列修复后一次性补弹历史进化。
+  const pets = withCelebratedStage(growthPets)
+  const petDex = mergePetDex(normalizePetDex(input.petDex), buildInitialPetDex(pets))
+  const petMemories = normalizePetMemories(input.petMemories)
+  const petAdventures = normalizePetAdventures(input.petAdventures)
+  const chapterClaims = normalizeChapterClaims(input.chapterClaims)
+
   const data: AppData = {
     ...input,
-    schemaVersion: 27,
+    schemaVersion: 29,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -1426,7 +1575,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
     studyHomework: normalizeStudyHomework(input.studyHomework, stageOf),
     studyScores: normalizeStudyScores(input.studyScores, stageOf),
     studyKnowledge: normalizeStudyKnowledge(input.studyKnowledge),
-    pets: normalizePets(input.pets),
+    pets,
     habitRules: normalizeHabitRules(input.habitRules),
     habitObservations: normalizeHabitObservations(input.habitObservations),
     // 主题碎片：新字段，老数据补默认值，保证升级后不白屏
@@ -1437,6 +1586,10 @@ export function normalizeData(input: AppData): AppData {  const version = input.
         todayKey()
       )
     ),
+    petMemories,
+    petDex,
+    petAdventures,
+    chapterClaims,
     settings: {
       parentPin: input.settings?.parentPin ?? DEFAULT_SETTINGS.parentPin,
       autoLaunch: input.settings?.autoLaunch ?? DEFAULT_SETTINGS.autoLaunch,

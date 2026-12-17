@@ -301,7 +301,11 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'tags',
     'images'
   ],
-  pets: ['id', 'childId', 'speciesId', 'name', 'stageIndex', 'exp', 'mood', 'lastCareDate', 'careToday', 'createdAt', 'redemptionId'],
+  pets: ['id', 'childId', 'speciesId', 'name', 'stageIndex', 'exp', 'mood', 'lastCareDate', 'careToday', 'createdAt', 'redemptionId', 'celebratedStage'],
+  petMemories: ['id', 'childId', 'petId', 'speciesId', 'type', 'at', 'title', 'text', 'stageIndex', 'locationId', 'themeId', 'chapterId', 'imageKey', 'source'],
+  petDex: ['id', 'childId', 'speciesId', 'maxStage'],
+  petAdventures: ['childId', 'settledDate', 'settledCheckins', 'progress', 'totalPostcards', 'updatedAt'],
+  chapterClaims: ['id', 'childId', 'themeId', 'chapterId', 'unlockedDate', 'claimedAt', 'rewardVersion', 'reward', 'createdAt'],
   studyHomework: [
     'id',
     'childId',
@@ -721,7 +725,49 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     lastCareDate: '2026-01-06',
     careToday: 1,
     createdAt: '2026-01-05T00:00:00.000Z',
-    redemptionId: 'd1'
+    redemptionId: 'd1',
+    celebratedStage: 1
+  },
+  petMemories: {
+    id: 'memory1',
+    childId: 'c1',
+    petId: 'pet1',
+    speciesId: 'cat',
+    type: 'evolve',
+    at: '2026-01-06T20:00:00.000Z',
+    title: '咪咪 · 少年',
+    text: '长大了一点。',
+    stageIndex: 1,
+    locationId: null,
+    themeId: null,
+    chapterId: null,
+    imageKey: null,
+    source: 'system'
+  },
+  petDex: {
+    id: 'c1::cat',
+    childId: 'c1',
+    speciesId: 'cat',
+    maxStage: 1
+  },
+  petAdventures: {
+    childId: 'c1',
+    settledDate: '2026-01-06',
+    settledCheckins: 3,
+    progress: 4,
+    totalPostcards: 1,
+    updatedAt: '2026-01-06T20:00:00.000Z'
+  },
+  chapterClaims: {
+    id: 'c1::pet-garden::sprout',
+    childId: 'c1',
+    themeId: 'pet-garden',
+    chapterId: 'sprout',
+    unlockedDate: '2026-01-03',
+    claimedAt: '2026-01-03T20:00:00.000Z',
+    rewardVersion: 'v1',
+    reward: { medals: 0, memoryId: 'chapter-memory-1' },
+    createdAt: '2026-01-03T20:00:00.000Z'
   },
   studyHomework: {
     id: 'hw1',

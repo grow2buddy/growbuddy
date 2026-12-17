@@ -240,8 +240,6 @@ const api: BabyAPI = {
     ipcRenderer.invoke('artifacts:ensure-adb') as Promise<ArtifactEnsureResult>,
   artifactsEnsureMobileApk: () =>
     ipcRenderer.invoke('artifacts:ensure-mobile-apk') as Promise<ArtifactEnsureResult>,
-  artifactsEnsurePets: () =>
-    ipcRenderer.invoke('artifacts:ensure-pets') as Promise<ArtifactEnsureResult>,
   artifactsEnsurePoetry: () =>
     ipcRenderer.invoke('artifacts:ensure-poetry') as Promise<ArtifactEnsureResult>,
   artifactsOpenReleasePage: () => ipcRenderer.invoke('artifacts:open-release-page') as Promise<void>,

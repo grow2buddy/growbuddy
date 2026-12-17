@@ -94,8 +94,10 @@ import { advanceBoundGoals, goalCoversDate, pushGoalProgress } from './lib/goals
 import { clampGameMinutes, clampGamePlays, getGameMeta } from './lib/games/catalog'
 import { gameEmoji } from './lib/games/labels'
 import { BUILTIN_METRIC_IDS } from './lib/growth'
-import { getSpecies, INITIAL_MOOD } from './lib/pets/catalog'
+import { EXP_PER_CHECKIN, getSpecies, INITIAL_MOOD } from './lib/pets/catalog'
 import { applyCare, applyCheckinGrowth, settlePetMood } from './lib/pets/growth'
+import { confirmEvolution, settleChildAdventure } from './lib/pets/petDiary'
+import type { PetMemory } from '@shared/types'
 import { mergeHabitTemplate } from './lib/habitTemplate'
 import { mobileCheckinAnnouncements } from './lib/mobileAnnounce'
 import { normalizePenalty, settleRequiredPenalties } from './lib/penalties'
@@ -163,7 +165,7 @@ import {
   dailyEnergy,
   drawFragment,
   energyLeft,
-  fragmentById,
+  findFragmentDef,
   fragmentsOf,
   isThemeComplete,
   normalizeFragmentState,
@@ -178,6 +180,11 @@ import {
   type DrawResult,
   type FragmentState
 } from '@shared/fragments'
+import {
+  claimChapterReward as applyChapterReward,
+  type ClaimChapterResult,
+  type ThemeChapter
+} from '@shared/theme'
 
 export type { DigestOutcome } from '@shared/ai/digest'
 
@@ -536,6 +543,10 @@ interface Actions {
   adoptCompanion: (speciesId: string) => string | null
   /** 照顾一只养成物（喂食/浇水/玩耍），每日限次、免费 */
   carePet: (petId: string, action: CareAction) => void
+  /** 关闭进化仪式：记录已庆祝阶段、图鉴与进化纪念 */
+  dismissPetEvolution: (petId: string, stageIndex: number) => void
+  /** 幂等结算今日探险明信片，返回本次新收到的明信片 */
+  syncPetAdventures: (petId?: string) => PetMemory[]
   adjustMedals: (input: { amount: number; reason: string }) => boolean
   /** 习惯提醒：记一条（或一次记多个孩子），返回创建结果；全部被跳过时返回 null */
   recordHabit: (input: {
@@ -668,9 +679,16 @@ interface Actions {
   /** 今日剩余矿能（按当日完成率实时结算） */
   fragmentEnergyToday: () => number
   /** 开一次箱，能量不足会自己 toast */
-  openFragmentBox: () => DrawResult
+  openFragmentBox: (themeId?: string) => DrawResult
   /** 用通用碎片指定兑换一张 */
   redeemFragment: (fragmentId: string) => boolean
+  /** 领取已达成的主题章节奖励；领取表与勋章/纪念在同一数据提交中落库 */
+  claimChapterReward: (input: {
+    themeId: string
+    chapterId: string
+    chapters: readonly ThemeChapter[]
+    themeName?: string
+  }) => ClaimChapterResult | null
   /** 装备已集齐的主题 */
   equipTheme: (themeId: string) => boolean
   /** 开始 24 小时试穿 */
@@ -1554,7 +1572,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // 打卡驱动养成物成长（失败不阻断打卡主流程）
       let grownData = synced.data
       try {
-        const growth = applyCheckinGrowth(synced.data, childId)
+        const growth = applyCheckinGrowth(synced.data, childId, EXP_PER_CHECKIN, date)
         grownData = growth.data
         if (growth.leveledUp.length > 0) {
           setToast(`${growth.leveledUp.map((p) => p.name).join('、')} 升级啦！`)
@@ -1682,7 +1700,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // 打卡驱动养成物成长（失败不阻断打卡主流程）
       let grownData = synced.data
       try {
-        const growth = applyCheckinGrowth(synced.data, childId)
+        const growth = applyCheckinGrowth(synced.data, childId, EXP_PER_CHECKIN, date)
         grownData = growth.data
         if (growth.leveledUp.length > 0) {
           setToast(`${growth.leveledUp.map((p) => p.name).join('、')} 升级啦！`)
@@ -3183,6 +3201,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
+  const dismissPetEvolution = useCallback(
+    (petId: string, stageIndex: number) => {
+      const current = dataRef.current
+      if (!current || !current.activeChildId) return
+      const next = confirmEvolution(current, {
+        petId,
+        stageIndex,
+        at: new Date().toISOString(),
+        makeId: () => uid('memory')
+      })
+      if (next !== current) commit(next)
+    },
+    [commit]
+  )
+
+  const syncPetAdventures = useCallback(
+    (petId?: string): PetMemory[] => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return []
+      const result = settleChildAdventure(current, {
+        childId,
+        petId,
+        date: todayKey(),
+        at: new Date().toISOString(),
+        makeId: () => uid('memory')
+      })
+      if (result.data !== current) commit(result.data)
+      if (result.postcards.length > 0) {
+        setToast('收到一张新的探险明信片，去「纪念册」看看吧')
+      }
+      return result.postcards
+    },
+    [commit]
+  )
+
   const adjustMedals = useCallback(
     (input: { amount: number; reason: string }) => {
       const current = dataRef.current
@@ -4163,8 +4217,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const dismissCelebration = useCallback(() => setCelebration(null), [])
 
-  // ---------- 主题碎片：读状态、算矿能、开箱、装备 ----------
-  /** 当前阶段只有方块大陆一个主题，先固定；以后加主题时改成从目录取 */
+  // ---------- 主题碎片：读状态、算能量、开箱、装备 ----------
+  /** 碎片商店默认挖掘的主题；页面可切换到 FRAGMENT_CATALOG 中的其他主题并显式传 id */
   const FRAGMENT_THEME_ID = 'block-world'
 
   const fragmentStateOf = useCallback((): FragmentState | null => {
@@ -4217,20 +4271,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return energyLeft(withTodayEnergy(state), todayKey())
   }, [fragmentStateOf, withTodayEnergy])
 
-  const openFragmentBox = useCallback((): DrawResult => {
+  const openFragmentBox = useCallback((themeId: string = FRAGMENT_THEME_ID): DrawResult => {
     const state = fragmentStateOf()
     if (!state) return { kind: 'blocked', reason: 'no-energy' }
+    // 能量、通用碎片跨主题共享，保底与已拥有按 themeId 隔离（见 fragments/logic）
     const today = todayKey()
     const { state: next, result } = drawFragment({
       state: withTodayEnergy(state),
-      themeId: FRAGMENT_THEME_ID,
-      defs: fragmentsOf(FRAGMENT_THEME_ID),
+      themeId,
+      defs: fragmentsOf(themeId),
       today,
       rng: Math.random
     })
     persistFragmentState(next)
     if (result.kind === 'blocked') {
-      setToast(result.reason === 'no-energy' ? '矿能不够啦，今天多完成几项再回来' : '这个主题还没准备好')
+      setToast(result.reason === 'no-energy' ? '今天的能量不够啦，多完成几项再回来' : '这个主题还没准备好')
     }
     return result
   }, [fragmentStateOf, persistFragmentState, withTodayEnergy])
@@ -4239,7 +4294,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (fragmentId: string): boolean => {
       const state = fragmentStateOf()
       if (!state) return false
-      const def = fragmentById(FRAGMENT_THEME_ID, fragmentId)
+      // 碎片 id 全局唯一，按 id 反查所属主题；兑换成功后 logic 会入到对应主题的收藏
+      const def = findFragmentDef(fragmentId)
       if (!def) return false
       const next = redeemGeneric(withTodayEnergy(state), def)
       if (!next) {
@@ -4251,6 +4307,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return true
     },
     [fragmentStateOf, persistFragmentState, withTodayEnergy]
+  )
+
+  const claimChapterReward = useCallback(
+    (input: {
+      themeId: string
+      chapterId: string
+      chapters: readonly ThemeChapter[]
+      themeName?: string
+    }): ClaimChapterResult | null => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return null
+
+      const result = applyChapterReward(current, {
+        ...input,
+        childId,
+        at: nowISO(),
+        claimedDate: todayKey()
+      })
+
+      if (!result.ok) {
+        if (result.reason === 'chapter-locked') setToast('再照料几天，章节完成后就能领取啦')
+        return result
+      }
+
+      if (!result.alreadyClaimed) {
+        commit(result.data)
+        const medals = result.claim.reward.medals ?? 0
+        setToast(medals > 0 ? `章节奖励已领取：${medals} 枚勋章` : '章节纪念已放入成长纪念册')
+      }
+      return result
+    },
+    [commit]
   )
 
   const equipTheme = useCallback(
@@ -4368,6 +4457,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       undoRedeem,
       adoptCompanion,
       carePet,
+      dismissPetEvolution,
+      syncPetAdventures,
       adjustMedals,
       recordHabit,
       repairHabit,
@@ -4436,6 +4527,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       fragmentEnergyToday,
       openFragmentBox,
       redeemFragment,
+      claimChapterReward,
       equipTheme,
       startThemeTrial,
       startParentPreview,
@@ -4487,6 +4579,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       undoRedeem,
       adoptCompanion,
       carePet,
+      dismissPetEvolution,
+      syncPetAdventures,
       adjustMedals,
       recordHabit,
       repairHabit,
@@ -4555,6 +4649,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       fragmentEnergyToday,
       openFragmentBox,
       redeemFragment,
+      claimChapterReward,
       equipTheme,
       startThemeTrial,
       startParentPreview,

@@ -9,6 +9,7 @@ import {
   TRIAL_UNLOCK_AT,
   effectiveThemeId,
   fragmentsOf,
+  FRAGMENT_CATALOG,
   isThemeComplete,
   normalizeFragmentState,
   ownedIds,
@@ -17,8 +18,16 @@ import {
   type DrawResult,
   type FragmentDef
 } from '@shared/fragments'
-import { todayKey as localTodayKey } from '../lib/date'
-import { getTheme, DEFAULT_TERMS, termLabel, type TermKey } from '@shared/theme'
+import { todayKey as localTodayKey, formatFullCN } from '../lib/date'
+import {
+  getTheme,
+  DEFAULT_TERMS,
+  termLabel,
+  careDayDates,
+  chapterClaimMap,
+  chapterProgress,
+  type TermKey
+} from '@shared/theme'
 import { APP_VERSION } from '@shared/version'
 import { themeAssetUrl } from '../lib/epics/poetryAssets'
 import { reportResourceFailure } from '../lib/monitor/resourceFailure'
@@ -61,8 +70,14 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
     return normalizeFragmentState(raw, activeChild?.id ?? 'unknown', today)
   }, [data?.fragmentStates, activeChild?.id, today])
 
-  const themeId = 'block-world'
+  // 多主题：目录里有几套碎片就能切换几套；能量/通用碎片共享，收藏与保底按主题隔离。
+  // 新主题默认优先曝光，方块大陆的进度与保底都保留，可随时切回。
+  const themeChoices = useMemo(() => Object.keys(FRAGMENT_CATALOG), [])
+  const [themeId, setThemeId] = useState<string>('pet-garden')
   const pack = getTheme(APP_VERSION, themeId)
+  // 能量单位跟随当前主题术语（花园=阳光，方块大陆=矿能，直白模式=能量）
+  const energyWord = termLabel('energy', pack.terms, state.termMode)
+  const careWord = termLabel('checkin', pack.terms, state.termMode)
   const tiles = pack.assets?.tiles ?? []
   const tileSrc = (index: number) => themeAssetUrl(tiles[index] ?? '')
   const coverSrc = pack.assets?.cover ? themeAssetUrl(pack.assets.cover) : ''
@@ -84,6 +99,22 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
   const parentLeft = parentPreviewRemainingMs(state, now)
   const equipped = effectiveThemeId(state, now)
   const pitiful = state.pity[themeId] ?? 0
+
+  // 章节旅程按“累计真实照料天数”推进（排除补签、按日期去重），与碎片开箱解耦。
+  // 同时保留排序后的日期，用于从历史打卡派生章节达成日期，不额外落库。
+  const careDates = useMemo(
+    () => careDayDates(data?.checkins ?? [], activeChild?.id),
+    [data?.checkins, activeChild?.id]
+  )
+  const careDays = careDates.length
+  const journey = useMemo(
+    () => chapterProgress(pack.chapters, careDays, careDates),
+    [pack.chapters, careDays, careDates]
+  )
+  const claimMap = useMemo(
+    () => chapterClaimMap(data?.chapterClaims, activeChild?.id, themeId),
+    [data?.chapterClaims, activeChild?.id, themeId]
+  )
 
   // 按孩子端最常看到的顺序列出被改写的词，只挑真的改过的
   const termPairs = useMemo(() => {
@@ -113,14 +144,33 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
     // 先让挖掘动作演完再翻牌，给小孩一个"正在挖"的期待感
     setDigging(true)
     window.setTimeout(() => {
-      const result = actions.openFragmentBox()
+      const result = actions.openFragmentBox(themeId)
       setDigging(false)
       setReveal(result)
     }, 760)
   }
 
+  // 切换主题时关掉上一个主题的开箱/兑换弹窗，避免翻牌图与当前主题错位
+  const switchTheme = (id: string) => {
+    if (id === themeId) return
+    setThemeId(id)
+    setReveal(null)
+    setPending(null)
+    setCoverOpen(false)
+    setDigging(false)
+  }
+
   const handleEquip = (id: string) => {
     if (actions.equipTheme(id)) setCoverOpen(false)
+  }
+
+  const handleClaimChapter = (chapterId: string) => {
+    actions.claimChapterReward({
+      themeId,
+      chapterId,
+      chapters: pack.chapters,
+      themeName: pack.name
+    })
   }
 
   return (
@@ -129,6 +179,35 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
         <button type="button" className="frag-back" onClick={onBack}>
           ← 返回商店
         </button>
+      )}
+      {themeChoices.length > 1 && (
+        <div className="frag-theme-tabs" role="tablist" aria-label="选择主题世界">
+          {themeChoices.map((id) => {
+            const choice = getTheme(APP_VERSION, id)
+            const count = ownedIds(state, id).length
+            const total = fragmentsOf(id).length
+            const activeTab = id === themeId
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab}
+                className={activeTab ? 'active' : ''}
+                onClick={() => switchTheme(id)}
+              >
+                <span className="frag-tab-name">{choice.name}</span>
+                {choice.ui.badge && count === 0 ? (
+                  <i className="frag-tab-badge">{choice.ui.badge}</i>
+                ) : (
+                  <em className="frag-tab-count">
+                    {count}/{total}
+                  </em>
+                )}
+              </button>
+            )
+          })}
+        </div>
       )}
       <section className="frag-hero card">
         {coverSrc && (
@@ -143,17 +222,19 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
         )}
         <div className="frag-hero-text">
           <span className="frag-hero-tag">{equipped === themeId ? '正在这个世界里' : '待解锁的世界'}</span>
-          <h2>{themeId === 'block-world' ? '方块大陆' : themeId}</h2>
+          <h2>{pack.name}</h2>
           <p>
             {complete
-              ? '九块拼图已经集齐，这个世界属于你了。'
-              : `再用每天的努力挖 ${defs.length - ownedNum} 块，就能永久拥有这片世界。`}
+              ? `九块拼图已经集齐，「${pack.name}」属于你了。`
+              : `再用每天的努力集齐 ${defs.length - ownedNum} 块，就能永久拥有「${pack.name}」。`}
           </p>
         </div>
         <div className="frag-energy">
           <div className="frag-energy-top">
             <strong>{energy}</strong>
-            <span>/ {OPEN_COST} 矿能</span>
+            <span>
+              / {OPEN_COST} {energyWord}
+            </span>
           </div>
           <div className="frag-energy-bar" aria-hidden="true">
             <i style={{ width: `${Math.min(100, (energy / OPEN_COST) * 100)}%` }} />
@@ -171,6 +252,72 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
           </div>
         </div>
       </section>
+
+      {journey.length > 0 && (
+        <section className="frag-journey card" aria-label={`${pack.name}成长旅程`}>
+          <div className="frag-journey-head">
+            <h3>{pack.name} · 成长旅程</h3>
+            <span className="frag-journey-days">
+              已{careWord} <b>{careDays}</b> 天
+            </span>
+          </div>
+          <ol className="frag-chapters">
+            {journey.map((item) => (
+              <li key={item.chapter.id} className={`frag-chapter is-${item.status}`}>
+                <div className="frag-chapter-top">
+                  <span className="frag-chapter-dot" aria-hidden="true">
+                    {item.status === 'done' ? '✓' : item.index + 1}
+                  </span>
+                  <span className="frag-chapter-state">
+                    {item.status === 'done'
+                      ? `已达成 · ${item.targetDays} 天`
+                      : item.status === 'active'
+                        ? `${careDays}/${item.targetDays} 天`
+                        : `${item.targetDays} 天`}
+                  </span>
+                </div>
+                <h4>{item.chapter.name}</h4>
+                <p>{item.chapter.intro}</p>
+                {item.chapter.reward && (
+                  <p className="frag-chapter-reward">
+                    奖励：
+                    {item.chapter.reward.medals
+                      ? `${item.chapter.reward.medals} 枚${termLabel('medal', pack.terms, state.termMode)} + `
+                      : ''}
+                    章节纪念
+                  </p>
+                )}
+                {item.status === 'done' && item.unlockedDate && (
+                  <p className="frag-chapter-date">达成于 {formatFullCN(item.unlockedDate)}</p>
+                )}
+                {item.status === 'active' && (
+                  <div className="frag-chapter-bar" aria-hidden="true">
+                    <i style={{ width: `${Math.round(item.ratio * 100)}%` }} />
+                  </div>
+                )}
+                {item.status === 'done' &&
+                  (claimMap.has(item.chapter.id) ? (
+                    <span className="frag-chapter-claimed" data-testid={`chapter-claimed-${item.chapter.id}`}>
+                      ✓ 已收入纪念册
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="frag-chapter-claim"
+                      data-testid={`claim-chapter-${item.chapter.id}`}
+                      onClick={() => handleClaimChapter(item.chapter.id)}
+                    >
+                      {item.chapter.reward?.medals ? '领取章节奖励' : '收下章节纪念'}
+                    </button>
+                  ))}
+              </li>
+            ))}
+          </ol>
+          <p className="frag-journey-note">
+            按每天真实{careWord}记录统计，补签不计入；累计天数不会因漏签清零。
+          </p>
+        </section>
+      )}
 
       <section className="frag-body">
         <section className={`frag-board card${digging ? ' is-digging' : ''}`}>
@@ -195,11 +342,13 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
             {digging ? (
               '正在挖…'
             ) : energy < OPEN_COST ? (
-              '矿能不够，先去完成打卡'
+              `${energyWord}不够，先去完成打卡`
             ) : (
               <>
                 挖掘一次
-                <span className="frag-cost">{OPEN_COST} 矿能</span>
+                <span className="frag-cost">
+                  {OPEN_COST} {energyWord}
+                </span>
               </>
             )}
           </button>
@@ -269,7 +418,7 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
       <section className="frag-theme-card card">
         <div className="frag-theme-info">
           <div className="frag-theme-title">
-            <h3>方块大陆</h3>
+            <h3>{pack.name}</h3>
             <span
               className={`frag-status ${
                 equipped === themeId ? 'live' : complete ? 'owned' : 'locked'
@@ -278,16 +427,17 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
               {equipped === themeId ? (parentLeft > 0 ? '试看中' : '使用中') : complete ? '已拥有' : '未解锁'}
             </span>
           </div>
+          {pack.desc && <p className="frag-theme-desc">{pack.desc}</p>}
           <p>
             {equipped === themeId
-              ? '正在使用。像素方块风，圆角归零、硬阴影描边。'
+              ? `正在使用「${pack.name}」。`
               : complete
-                ? '已集齐，随时可以装备。'
-                : `还差 ${defs.length - ownedNum} 张拼完整。当前仍在默认的暖色世界。`}
+                ? `已集齐，随时可以装备「${pack.name}」。`
+                : `还差 ${defs.length - ownedNum} 张拼完整，当前仍在原来的世界。`}
           </p>
         </div>
         <div className="frag-theme-actions">
-          {(complete || equipped === 'block-world') && (
+          {(complete || equipped === themeId) && (
             <button type="button" className="frag-btn" onClick={() => setCoverOpen(true)}>
               查看完整世界
             </button>
@@ -358,12 +508,12 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
         <h3>这个世界怎么挖出来</h3>
         <ol className="frag-guide-steps">
           <li>
-            <b>攒矿能</b>
-            <span>每天完成打卡、任务、专注，最多换到 {DAILY_ENERGY_CAP} 点矿能，第二天归零重来。</span>
+            <b>攒{energyWord}</b>
+            <span>每天完成打卡、任务、专注，最多换到 {DAILY_ENERGY_CAP} 点{energyWord}，第二天归零重来。</span>
           </li>
           <li>
             <b>挖碎片</b>
-            <span>每 {OPEN_COST} 点矿能挖一次，前 {GUARANTEE_COUNT} 张一定不重复；后 3 张稀有，连挖 {DEFAULT_PITY} 次没中也必出。</span>
+            <span>每 {OPEN_COST} 点{energyWord}挖一次，前 {GUARANTEE_COUNT} 张一定不重复；后 3 张稀有，连挖 {DEFAULT_PITY} 次没中也必出。</span>
           </li>
           <li>
             <b>拼出世界</b>
@@ -403,7 +553,7 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
               <p>通用碎片可以在商店里指定兑换缺的那一张，攒够 {GENERIC_REDEEM_COST} 个就行。</p>
             </div>
           ) : (
-            <p>{reveal.reason === 'no-energy' ? '今天的矿能不够了，明天再来。' : '这个世界还没准备好。'}</p>
+            <p>{reveal.reason === 'no-energy' ? `今天的${energyWord}不够了，明天再来。` : '这个世界还没准备好。'}</p>
           )}
         </Modal>
       )}
@@ -447,16 +597,16 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
             <li>集齐后每次开箱返还 2 个通用碎片</li>
             <li>通用碎片 10 个可指定兑换任意一张</li>
           </ul>
-          <p className="frag-meta-note">每次开箱消耗 {OPEN_COST} 点矿能，每天最多 5 点，且不提供任何付费购买渠道。</p>
+          <p className="frag-meta-note">每次开箱消耗 {OPEN_COST} 点{energyWord}，每天最多 5 点，且不提供任何付费购买渠道。</p>
         </Modal>
       )}
 
       {coverOpen && (
-        <Modal title="方块大陆" onClose={() => setCoverOpen(false)} large>
+        <Modal title={pack.name} onClose={() => setCoverOpen(false)} large>
           <img
             className="frag-cover"
             src={coverSrc}
-            alt="方块大陆全景"
+            alt={`${pack.name}全景`}
             draggable={false}
             onError={(event) => handleImgError(event, '主题封面')}
           />

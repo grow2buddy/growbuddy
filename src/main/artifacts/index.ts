@@ -26,7 +26,6 @@ import {
 import { pickAsset } from './manifest'
 
 const APK_ASSET = 'GrowBuddyMobile.apk'
-const PETS_ASSET = 'pets-models.zip'
 /** 诗词素材按年级拆包，避免单个附件超过 Gitee 100MB 上限 */
 const POETRY_ASSETS: ReadonlyArray<{ key: string; file: string }> = [
   { key: 'a', file: 'poetry-a.zip' },
@@ -73,7 +72,7 @@ function matchingMeta(
 }
 
 /**
- * 公共资源（adb / go2rtc / ffmpeg / 模型 / 诗词）先在最新版本版附件里找，
+ * 公共资源（adb / go2rtc / ffmpeg / 诗词）先在最新版本版附件里找，
  * 找不到再兜底到固定代际号的公共资源发行版；两处都没有时返回 null。
  */
 async function resolveCommonAsset(
@@ -134,14 +133,6 @@ function go2rtcDir(): string {
 
 function go2rtcBinaryPath(): string {
   return join(go2rtcDir(), process.platform === 'win32' ? 'go2rtc.exe' : 'go2rtc')
-}
-
-function petsDir(): string {
-  return join(artifactsRoot(), 'pets')
-}
-
-function petsReady(): boolean {
-  return existsSync(join(petsDir(), 'pets', 'cat', 'animal-cat.glb'))
 }
 
 function poetryDir(): string {
@@ -332,26 +323,14 @@ function bundledGo2rtcPath(): string | null {
   return existsSync(candidate) ? candidate : null
 }
 
-/** 开发态 public 资源根目录：兼容 app.getAppPath() 为项目根或 out/main 的两种情形。 */
-function devPublicSubDir(sub: 'pets' | 'poetry'): string {
+/** 开发态 public 诗词资源根目录：兼容 app.getAppPath() 为项目根或 out/main 的两种情形。 */
+function devPublicPoetryDir(): string {
   const candidates = [
-    join(app.getAppPath(), 'src', 'renderer', 'public', sub),
-    join(__dirname, '..', '..', 'src', 'renderer', 'public', sub),
-    join(process.cwd(), 'src', 'renderer', 'public', sub)
+    join(app.getAppPath(), 'src', 'renderer', 'public', 'poetry'),
+    join(__dirname, '..', '..', 'src', 'renderer', 'public', 'poetry'),
+    join(process.cwd(), 'src', 'renderer', 'public', 'poetry')
   ]
   return candidates.find((dir) => existsSync(dir)) ?? candidates[0]
-}
-
-function devPublicPetsDir(): string {
-  return devPublicSubDir('pets')
-}
-
-function devPetsReady(): boolean {
-  return existsSync(join(devPublicPetsDir(), 'pets', 'cat', 'animal-cat.glb'))
-}
-
-function devPublicPoetryDir(): string {
-  return devPublicSubDir('poetry')
 }
 
 function devPoetryReady(): boolean {
@@ -367,7 +346,6 @@ function devPoetryReady(): boolean {
 let adbTask: Promise<ArtifactEnsureResult> | null = null
 let mobileTask: Promise<ArtifactEnsureResult> | null = null
 let go2rtcTask: Promise<ArtifactEnsureResult> | null = null
-let petsTask: Promise<ArtifactEnsureResult> | null = null
 let poetryTask: Promise<ArtifactEnsureResult> | null = null
 let ffmpegTask: Promise<ArtifactEnsureResult> | null = null
 
@@ -655,67 +633,6 @@ async function runEnsureGo2rtc(onProgress?: ProgressFn): Promise<ArtifactEnsureR
   }
 }
 
-async function runEnsurePets(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
-  const emit: ProgressFn = (progress) => report(emit, onProgress, progress)
-  if (petsReady()) return { ok: true, path: petsDir(), source: 'cache' }
-  if (!app.isPackaged && devPetsReady()) return { ok: true, path: petsDir(), source: 'local' }
-
-  try {
-    const release = await getLatestRelease()
-    const asset = await resolveCommonAsset(release, PETS_ASSET)
-    if (!asset) throw new Error(`版本版与资源版里都没有找到 ${PETS_ASSET}`)
-    const meta = release.manifest?.artifacts.pets
-    const zipPath = join(tmpdir(), `growbuddy-pets-${Date.now()}.zip`)
-    emit({
-      kind: 'pets',
-      phase: 'resolving',
-      received: 0,
-      total: asset.size,
-      source: 'gitee',
-      message: '正在准备养成物模型'
-    })
-    try {
-      await downloadToFile(asset.url, zipPath, {
-        expectedSha256: meta?.sha256,
-        expectedSize: meta?.size ?? asset.size,
-        onProgress: (p) =>
-          emit({
-            kind: 'pets',
-            phase: 'downloading',
-            received: p.received,
-            total: p.total,
-            source: 'gitee'
-          })
-      })
-      emit({
-        kind: 'pets',
-        phase: 'extracting',
-        received: 0,
-        total: null,
-        source: 'gitee',
-        message: '正在解压养成物模型'
-      })
-      await extractZipTo(zipPath, petsDir())
-    } finally {
-      await rm(zipPath, { force: true })
-    }
-    if (!petsReady()) throw new Error('养成物模型解压后不完整')
-    writeMeta(petsDir(), {
-      sha256: meta?.sha256,
-      tag: release.tag,
-      downloadedAt: new Date().toISOString()
-    })
-    emit({ kind: 'pets', phase: 'done', received: 0, total: null, source: 'gitee' })
-    return { ok: true, path: petsDir(), source: 'gitee' }
-  } catch (error) {
-    log.warn('养成物模型下载失败', error)
-    return {
-      ok: false,
-      error: `养成物模型下载失败：${errorMessage(error)}。可打开 ${RELEASES_PAGE} 手动下载 ${PETS_ASSET}。`
-    }
-  }
-}
-
 /** 确保 go2rtc 可用：本地已存在直接复用，否则从 Gitee 发行版下载。 */
 export function ensureGo2rtc(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
   if (!go2rtcTask) {
@@ -788,16 +705,6 @@ export function ensureFfmpeg(onProgress?: ProgressFn): Promise<ArtifactEnsureRes
     })
   }
   return ffmpegTask
-}
-
-/** 确保养成物 3D 模型可用：本地已存在直接复用，否则从 Gitee 发行版下载并解压。 */
-export function ensurePets(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
-  if (!petsTask) {
-    petsTask = runEnsurePets(onProgress).finally(() => {
-      petsTask = null
-    })
-  }
-  return petsTask
 }
 
 async function downloadPoetryPiece(
@@ -897,10 +804,6 @@ export function artifactsStatus(): ArtifactStatus {
       versionName: readMeta(mobileDir())?.versionName
     },
     go2rtc: { ready: Boolean(go2rtcPath), path: go2rtcPath ?? undefined },
-    pets: {
-      ready: petsReady() || (!app.isPackaged && devPetsReady()),
-      path: petsReady() ? petsDir() : undefined
-    },
     poetry: {
       ready: poetryReady() || (!app.isPackaged && devPoetryReady()),
       path: poetryReady() ? poetryDir() : undefined
@@ -908,15 +811,6 @@ export function artifactsStatus(): ArtifactStatus {
     ffmpeg: { ready: Boolean(ffmpegPath), path: ffmpegPath ?? undefined },
     releaseUrl: RELEASES_PAGE
   }
-}
-
-const PETS_MIME: Record<string, string> = {
-  '.glb': 'model/gltf-binary',
-  '.gltf': 'model/gltf+json',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp'
 }
 
 const THEME_MIME: Record<string, string> = {
@@ -947,7 +841,7 @@ function notFoundResponse(): Response {
 }
 
 interface ServeArtifactOptions {
-  /** 协议名，仅用于日志定位，如 app-pets / app-themes */
+  /** 协议名，仅用于日志定位，如 app-poetry / app-themes */
   scheme: string
   /** 优先读取的用户数据缓存目录 */
   cacheDir: string
@@ -967,7 +861,7 @@ async function serveArtifact(request: Request, options: ServeArtifactOptions): P
     const url = new URL(request.url)
     const pathname = decodeURIComponent(url.pathname).replace(/^\/+/, '')
     const host = decodeURIComponent(url.host)
-    // app-pets://models/... 与 app-poetry://assets/... 用虚拟 host，直接取 pathname；
+    // app-poetry://assets/... 用虚拟 host，直接取 pathname；
     // 若未带虚拟 host（如 app-poetry://icons/...），把 host 拼回相对路径。
     const relative =
       host && host !== 'models' && host !== 'assets'
@@ -1013,18 +907,6 @@ async function serveArtifact(request: Request, options: ServeArtifactOptions): P
   }
 }
 
-/** 养成物模型独立协议：读取用户数据目录，开发态回退到 public/pets。 */
-function registerPetsProtocol(): void {
-  protocol.handle('app-pets', (request) =>
-    serveArtifact(request, {
-      scheme: 'app-pets',
-      cacheDir: petsDir(),
-      fallbackDirs: app.isPackaged ? [] : [devPublicPetsDir()],
-      mime: PETS_MIME
-    })
-  )
-}
-
 /** 古诗词素材独立协议：读取用户数据目录，开发态回退到 public/poetry。 */
 function registerPoetryProtocol(): void {
   protocol.handle('app-poetry', (request) =>
@@ -1054,13 +936,11 @@ let registered = false
 export function registerArtifactsIpc(): void {
   if (registered) return
   registered = true
-  registerPetsProtocol()
   registerPoetryProtocol()
   registerThemesProtocol()
   ipcMain.handle('artifacts:status', () => artifactsStatus())
   ipcMain.handle('artifacts:ensure-adb', () => ensureAdb())
   ipcMain.handle('artifacts:ensure-mobile-apk', () => ensureMobileApk())
-  ipcMain.handle('artifacts:ensure-pets', () => ensurePets())
   ipcMain.handle('artifacts:ensure-poetry', () => ensurePoetry())
   ipcMain.handle('artifacts:open-release-page', async () => {
     await shell.openExternal(RELEASES_PAGE)

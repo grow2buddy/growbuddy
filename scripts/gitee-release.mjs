@@ -410,10 +410,6 @@ async function buildArtifacts() {
   copyFileSync(ffmpegSrc, ffmpegOut)
   files.push({ group: 'resource', file: ffmpegOut, role: 'ffmpeg 视频组件' })
 
-  const petsOut = join(ROOT, 'release', 'pets-models.zip')
-  zipDirectory(join(ROOT, 'src', 'renderer', 'public', 'pets'), petsOut)
-  files.push({ group: 'resource', file: petsOut, role: '养成物 3D 模型' })
-
   files.push(...zipPoetryPieces().map((item) => ({ ...item, group: 'resource' })))
 
   for (const item of files) {
@@ -444,7 +440,6 @@ async function buildArtifacts() {
   const adbMeta = files.find((item) => item.name === 'adb-win-x64.zip')
   const go2rtcMeta = files.find((item) => item.name === 'go2rtc-win-x64.exe')
   const ffmpegMeta = files.find((item) => item.name === 'ffmpeg-win-x64.exe')
-  const petsMeta = files.find((item) => item.name === 'pets-models.zip')
   const poetryMeta = Object.fromEntries(
     POETRY_PIECES.map((piece) => {
       const item = files.find((entry) => entry.name === piece.file)
@@ -477,11 +472,6 @@ async function buildArtifacts() {
         file: 'ffmpeg-win-x64.exe',
         size: ffmpegMeta.size,
         sha256: await sha256File(ffmpegMeta.file)
-      },
-      pets: {
-        file: 'pets-models.zip',
-        size: petsMeta.size,
-        sha256: await sha256File(petsMeta.file)
       },
       poetry: Object.fromEntries(
         await Promise.all(

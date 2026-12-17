@@ -12,6 +12,7 @@ import { habitMedalBalance } from '../habits'
 import { currentStreak, syncAwards } from '../../renderer/src/lib/badges'
 import { advanceBoundGoals } from '../../renderer/src/lib/goals'
 import { applyCheckinGrowth } from '../../renderer/src/lib/pets/growth'
+import { EXP_PER_CHECKIN } from '../../renderer/src/lib/pets/catalog'
 import { buildTimer } from '../../renderer/src/lib/timer'
 import { childActivityRestriction } from '../../renderer/src/lib/schedule'
 import { dateKey, nowISO, uid } from '../../renderer/src/lib/date'
@@ -162,7 +163,7 @@ function doCheckin(data: AppData, wanted: string, context: ActionContext): Actio
   let next = synced.data
   let leveledUp: string[] = []
   try {
-    const growth = applyCheckinGrowth(next, childId)
+    const growth = applyCheckinGrowth(next, childId, EXP_PER_CHECKIN, date)
     next = growth.data
     leveledUp = growth.leveledUp.map((pet) => pet.name)
   } catch {
