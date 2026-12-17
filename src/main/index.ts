@@ -39,6 +39,7 @@ import log, {
   initLogging
 } from './logger'
 import { initMi, shutdownMi, speakAssistant } from './mi'
+import { exportCoachLogs, logCoachEvent, requestCoachNotification } from './assistant/coach'
 import { initRemoteClientLogs, listClientLogs } from './clientLogs'
 import { runMiScene } from './mi/tv'
 import {
@@ -73,15 +74,17 @@ import {
 import { initBackup, registerBackupIpc, shutdownBackup } from './backup'
 import { dailyLogFileName } from './logFiles'
 import { fetchWeather } from './weather'
-import { synthesizeWav } from './voice/tts'
+import { createSpeechService, type SpeechService } from './speech'
+import { previewVoice } from './speech/preview'
 import { initRecorder, recordingsDir } from './recorder'
 import { initAi, shutdownAi } from './ai'
 import { initHomeBridge, shutdownHomeBridge } from './homebridge'
-import { initVoiceBridge, shutdownVoiceBridge } from './voicebridge/main'
+import { currentVoiceBridge, initVoiceBridge, shutdownVoiceBridge } from './voicebridge/main'
 import { createSproutTurn } from './sprout/turn'
 import { MainDataStore, rendererSnapshot } from './homebridge/store'
 import { initAssistant, shutdownAssistant } from './assistant'
 import { initPerf, elapsedBetween, mark, markAt, markToNextFrame } from './perf'
+import { exportDiagnosticBundle, registerDiagnosticsIpc } from './diagnostics'
 import {
   captureFrame,
   cleanCameraDir,
@@ -263,6 +266,24 @@ const mainDataStore = new MainDataStore({
   writeData,
   applyData: (data) => applyData(data)
 })
+/**
+ * 统一语音合成入口：第一次用到时才创建，启动阶段不加载任何 TTS 模型。
+ * 云端地址是动态的（登录后才配对），所以这里只传 getter。
+ */
+let speechService: SpeechService | null = null
+function speech(): SpeechService {
+  if (!speechService) {
+    speechService = createSpeechService({
+      getData: () => latestData,
+      getEndpoint: () => getCloudSync()?.voiceEndpoint() ?? null,
+      modelsDir: join(app.getPath('userData'), 'models', 'tts'),
+      log: (event, data) => logger.info(event, data)
+    })
+    // 启动后 idle 预热：只加载盘上已有的离线语音包，失败退避，不顶首帧
+    speechService.warmup()
+  }
+  return speechService
+}
 let autoLaunchEnabled = false
 let trayAlert = false
 let trayStatusText = '今天还没有打卡记录'
@@ -448,6 +469,8 @@ if (!gotLock) {
       // 孩子端小芽：主进程只做「听」和「说」；打卡/兑换/计时由渲染层执行，走界面同一份规则
   const sproutTurn = createSproutTurn({
     getData: () => latestData,
+    tts: (input) => speech().speak(input.text, { sampleRate: input.sampleRate }),
+    getBridge: currentVoiceBridge,
     log: (event, data) => logger.info(`[sprout] ${event}`, data ?? {})
   })
   ipcMain.handle(
@@ -512,6 +535,7 @@ if (!gotLock) {
       mark('init-ai')
       await initHomeBridge({
         store: mainDataStore,
+        speech: speech(),
         getData: () => latestData,
         notify: (channel, payload) => sendToRenderer(channel, payload),
         capabilities: {
@@ -531,7 +555,8 @@ if (!gotLock) {
       await initVoiceBridge({
         getData: () => latestData,
         getEndpoint: () => getCloudSync()?.voiceEndpoint() ?? null,
-        store: mainDataStore
+        store: mainDataStore,
+        speech: speech()
       })
       mark('init-voicebridge')
       initAssistant({
@@ -1107,6 +1132,13 @@ function quitApp(): void {
   app.quit()
 }
 
+/** 托盘 / 菜单共用：导出脱敏诊断包，完成后在文件管理器里定位 */
+function exportDiagnosticsFromMenu(): void {
+  void exportDiagnosticBundle(mainWindow).then((result) => {
+    if (result.ok && result.path) shell.showItemInFolder(result.path)
+  })
+}
+
 /**
  * macOS 必须有应用菜单：否则 Cmd+Q / Cmd+C / Cmd+V 等系统快捷键全部失效，
  * 菜单栏还会显示 Electron 默认菜单。Windows 保持原有“无菜单”行为。
@@ -1124,6 +1156,10 @@ function buildApplicationMenu(): void {
       label: PRODUCT_LABEL,
       submenu: [
         { role: 'about', label: `关于 ${PRODUCT_LABEL}` },
+        {
+          label: '导出诊断包（已脱敏）',
+          click: () => exportDiagnosticsFromMenu()
+        },
         { type: 'separator' },
         {
           label: `显示 ${PRODUCT_LABEL}`,
@@ -1208,6 +1244,7 @@ function buildTrayMenu(): void {
         app.exit(0)
       }
     },
+    { label: '导出诊断包（已脱敏）', click: () => exportDiagnosticsFromMenu() },
     { label: `版本 v${app.getVersion()}`, enabled: false },
     { type: 'separator' },
     { label: '退出程序', click: () => quitApp() }
@@ -1822,6 +1859,7 @@ function registerIpc(): void {
     const error = await shell.openPath(dir)
     return error ? { ok: false, error } : { ok: true }
   })
+  registerDiagnosticsIpc()
 
   ipcMain.handle('data:save', async (_event, data: AppData) => {
     try {
@@ -1916,6 +1954,11 @@ function registerIpc(): void {
     }
   })
 
+  // 成长教练：渲染层生成卡片后请求通知，主进程只做节流、安静时段与开关校验
+  ipcMain.handle('coach:notify', (_event, input) => requestCoachNotification(input))
+  ipcMain.on('coach:log', (_event, event, data) => logCoachEvent(event, data))
+  ipcMain.handle('coach:export-logs', () => exportCoachLogs())
+
   ipcMain.on('display:enter', () => {
     if (!mainWindow) return
     if (displayBlockerId === null) {
@@ -1981,20 +2024,15 @@ function registerIpc(): void {
     return result
   })
 
-  // 书桌终端语音试听：只在本机合成并播放，不经过语音路由，也不写设备队列
+  // 书桌终端语音试听：合成后只在本机播放，不经过语音路由，也不写设备队列
   ipcMain.handle('voice:preview', async (_event, text: unknown) => {
-    const clean = typeof text === 'string' ? text.replace(/[\u0000-\u001f]/g, ' ').trim() : ''
-    if (!clean) return { ok: false, error: '先写一句要试听的话' }
-    try {
-      const wav = await synthesizeWav(clean)
-      // 24kHz / 16bit / 单声道：每秒 48000 字节，去掉 44 字节 WAV 头
-      const seconds = Math.max(0.1, Math.round(((wav.length - 44) / 48000) * 10) / 10)
-      return { ok: true, dataUrl: `data:audio/wav;base64,${wav.toString('base64')}`, seconds }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '语音合成失败'
-      logger.warn('书桌终端语音试听失败', message)
-      return { ok: false, error: message }
-    }
+    // 试听与设备播报同一口径：24kHz，链路仍是 cache → cloud → sherpa → system-sapi
+    const result = await previewVoice(
+      (input, options) => speech().speak(input, options),
+      text
+    )
+    if (!result.ok) logger.warn('书桌终端语音试听失败', result.error)
+    return result
   })
 
   ipcMain.handle('weather:fetch', async (_event, city: string) => {

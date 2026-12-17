@@ -18,11 +18,9 @@ import {
 } from '../../shared/ai/voice/local'
 import { PERSONA } from '../../shared/ai/voice/persona'
 import { hasUsableAiProvider, requestAiChat } from '../ai'
-import { synthesizeWav } from '../voice/tts'
 import { AUDIO_RATE, MAX_UTTERANCE_MS, MIN_UTTERANCE_MS } from '../voicebridge/protocol'
 import { durationMsOf, rmsOf, wavToPcmAt } from '../voicebridge/audio'
 import { boundChildId } from '../voicebridge/brain'
-import { currentVoiceBridge } from '../voicebridge/main'
 
 /**
  * 孩子端小芽的语音编排（只有「听」和「判」）。
@@ -44,8 +42,20 @@ const SILENCE_RMS = 60
 /** 播报上限，与终端一致（约 30 秒） */
 const MAX_REPLY_CHARS = 120
 
+/** 只依赖语音桥这三件事：主进程注入，单测不用背 electron */
+export interface SproutBridgeLike {
+  stats(): { source: 'cloud' | 'local-only' }
+  terminalBusy(): { deviceId: string; state: string } | null
+  transcribeFor(deviceId: string, pcm: Buffer): Promise<string>
+  synthesizeFor(deviceId: string, text: string): Promise<Buffer>
+}
+
 export interface SproutTurnOptions {
   getData: () => AppData | null
+  /** 唯一合成入口：统一 TTS 路由，不允许再直连系统语音 */
+  tts: (input: { text: string; sampleRate: number }) => Promise<{ wav: Buffer; provider: string }>
+  /** 语音桥实例（main 注入 currentVoiceBridge） */
+  getBridge?: () => SproutBridgeLike | null
   log?: (event: string, data?: Record<string, unknown>) => void
 }
 
@@ -75,7 +85,7 @@ export function createSproutTurn(options: SproutTurnOptions) {
     },
     marks: { asr?: number; intent?: number }
   ): Promise<SproutListenResult> {
-    const bridge = currentVoiceBridge()
+    const bridge = options.getBridge?.() ?? null
     if (!bridge || bridge.stats().source !== 'cloud') {
       return { ok: false, kind: 'error', code: 'NotConfigured' }
     }
@@ -252,7 +262,7 @@ export function createSproutTurn(options: SproutTurnOptions) {
     const text = trimReply(input?.text ?? '')
     if (!text) return { ok: false, code: 'Empty' }
 
-    const bridge = currentVoiceBridge()
+    const bridge = options.getBridge?.() ?? null
     // 终端正在说话就别开第二路：两头出声孩子会听不清
     if (bridge?.terminalBusy()) return { ok: false, code: 'TerminalBusy' }
 
@@ -273,12 +283,13 @@ export function createSproutTurn(options: SproutTurnOptions) {
       }
     }
 
+    // 全链都失败就报失败，不再直连系统语音绕过用户配置的 chain
     try {
-      const wav = await synthesizeWav(text)
+      const result = await options.tts({ text, sampleRate: 24_000 })
       return {
         ok: true,
-        wavBase64: wav.toString('base64'),
-        source: 'local',
+        wavBase64: result.wav.toString('base64'),
+        source: result.provider === 'cloud' ? 'cloud' : 'local',
         ttsMs: Date.now() - ttsStarted
       }
     } catch (error) {
@@ -290,7 +301,7 @@ export function createSproutTurn(options: SproutTurnOptions) {
   }
 
   function status(): SproutStatusResult {
-    const bridge = currentVoiceBridge()
+    const bridge = options.getBridge?.() ?? null
     const snapshot = sproutChildMode.snapshot()
     return {
       cloudReady: Boolean(bridge && bridge.stats().source === 'cloud'),

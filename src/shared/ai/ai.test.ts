@@ -279,7 +279,15 @@ describe('统计与项目健康度', () => {
           },
           deskCheck: { deviceId: '', checklist: ['课本'] },
           lastSchoolReminderDate: '',
-          chatMessages: []
+          chatMessages: [],
+          coach: {
+            enabled: false,
+            notify: true,
+            lastEvaluateSlot: '',
+            lastNotifyDate: '',
+            days: {},
+            events: []
+          }
         },
         ai: {
           enabled: false,

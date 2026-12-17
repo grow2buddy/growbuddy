@@ -69,7 +69,7 @@ server/src/routes/sprout.ts  手机端 relay：/v1/sprout/{status,listen,speak}
   → IPC sprout:listen → main/sprout/turn.ts
       三道闸门（<400ms / 静音 RMS / >15s）→ 识别 → 儿童模式 → 本地直答 → 模型判意图
   → 渲染层执行业务动作（checkin / redeem / timer / query / recite）
-  → IPC sprout:speak → 云端音色或本地 SAPI → Web Audio 播放
+  → IPC sprout:speak → 统一 TTS 链（cache → cloud → sherpa → system-sapi）→ Web Audio 播放
 ```
 
 **动作在孩子端执行**：主进程只回「要做什么」，办没办成以 store actions 的结果为准。所以不会出现「小芽说打卡成功了，界面还没打」。

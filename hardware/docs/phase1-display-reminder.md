@@ -4,7 +4,7 @@
 > 版本：Phase 1 草案 ｜ 2026-12-12
 > 范围：**只做展示和提醒。作业计时、阅读、打卡、分钟统计全部不做。**
 > 关系：完整产品蓝图见同目录 `hardware-terminal.md`（v2.4）；本文只定义第一阶段能交付、能验收的部分。两份冲突时，第一阶段以本文为准。
-> 交付状态（2026-12-12）：电脑端设置、`/state`、`/reminders`、`/voice`、Windows TTS 已落地；固件工程 `hardware/firmware/gb-terminal/` 已搭起。本机没有 ESP-IDF，**固件尚未编译、未上板**；电脑端 `npm run typecheck` 与 1070 条测试通过。
+> 交付状态（2026-12-13 实机验收，进度口径见 [hardware/README.md](../README.md)）：电脑端设置、`/state`、`/reminders`、`/voice`、统一 TTS 链（cache → cloud → sherpa → system-sapi）已落地；固件工程属于**外部固件仓 `gb-terminal`，不在本仓库**（包括 `gb-terminal/` 与 `components/gb_voice/`），本仓库只保留协议、接口契约与验收文档。该固件已在 ESP32-S3-Touch-RLCD-4.2B 真机上完成编译、烧录并上板运行，400×300 1bpp 正常出图，配网、时钟与家庭桥配对通过（见 §14）。**最终以真机验收证据为准**；源码完成不等于硬件跑通，本文历史状态与实机记录冲突时以真机记录为准。
 
 ## 0. 一页结论
 
@@ -200,7 +200,7 @@
 | 提醒 | 新建/编辑 | — | 时间、重复（每天/周一至周五/自定义/单次）、文案、语音、启用 |
 | 语音 | 电脑合成 | 开 | 关掉后设备不再请求电脑合成；固定短语仍可播 |
 | 语音 | 路由 | 自动 | `自动（设备优先） / 只走设备 / 只走小爱 / 都不播`；只影响「电脑合成」这条路径，固定短语提醒仍按每条提醒的语音开关执行 |
-| 语音 | 音色 | Windows SAPI | SAPI 离线；Edge TTS 更自然但要联网，第一阶段未接入 |
+| 语音 | 合成引擎 | 自动 | 自动 / 离线语音包 / 系统语音；语音包按需下载，云端更自然但要联网 |
 | 设备 | 固件 / IP / 最后在线 | — | 只读；固件来自 `hello.fw` |
 | 设备 | 解除配对 | — | 二次确认；只删电脑端 token |
 
@@ -292,7 +292,7 @@ settings.hardware.terminal = {
   voice: {
     enabled: true,
     route: 'auto',      // auto | device | mi | off
-    provider: 'sapi'    // sapi | edge
+    provider: 'auto'    // auto | sherpa | sapi
   },
   reminders: [
     {
@@ -345,8 +345,10 @@ settings.hardware.terminal = {
 
 ### 8.2 目录
 
+> 以下目录树属于**外部固件仓，不在本仓库**（本仓库没有 `hardware/firmware/`），路径只用于对齐接口与验收项。
+
 ```
-hardware/firmware/gb-terminal/
+外部固件仓/gb-terminal/
 ├─ CMakeLists.txt
 ├─ sdkconfig.defaults
 ├─ partitions.csv
@@ -438,7 +440,7 @@ hardware/firmware/gb-terminal/
 | 9 | 1bpp 全屏弹层闪烁 | 提醒吓一跳 | 只重绘一次；无动画；白底黑框 |
 | 10 | 中文文案超 30 字 | 两行放不下 | 保存时拦截；端上省略兜底 |
 | 11 | 音频与整屏刷新争用 | 爆音/卡顿 | PCM 双缓冲；M2 实测；必要时改内部 RAM |
-| 12 | 7 条固定短语音色不一致 | 听起来像拼的 | 同一音色一次生成；不混 SAPI/Edge |
+| 12 | 7 条固定短语音色不一致 | 听起来像拼的 | 同一音色一次生成；不混系统语音与语音包 |
 
 ## 12. Phase 2 交接
 
@@ -455,7 +457,9 @@ hardware/firmware/gb-terminal/
 
 **Phase 2 的入口条件**：第一阶段连续跑一周，提醒不漏、不重复、不半夜响；家长确认「只提醒」够用，再讨论要不要加计时。否则不要为了「完整」提前把作业/阅读塞进来。
 
-## 13. 实现落点（2026-12-12）
+## 13. 实现落点（2026-12-12 源码快照）
+
+> 本节原为 2026-12-12 的源码落点快照；固件相关状态已按 §14 实机验收记录更新，当前进度以 §14 与 [hardware/README.md](../README.md) 为准，最终以真机验收证据为准。
 
 | 层 | 落点 | 状态 |
 | --- | --- | --- |
@@ -463,18 +467,20 @@ hardware/firmware/gb-terminal/
 | 设置页 | `src/renderer/src/components/TerminalPanel.tsx`，挂在「设备」页；城市、默认孩子、天气、语音、提醒 CRUD | 已完成 |
 | 家庭桥 | `src/main/homebridge/server.ts`：`/state`、`/reminders`、`/voice`、UDP 发现/自动配对、`childForDevice` | 已完成 |
 | 天气 | `src/main/weather.ts`：wttr.in、15 分钟缓存、失败 2 分钟短路 | 已完成 |
-| 语音合成 | `src/main/voice/tts.ts`：Windows SAPI、24kHz/16bit/mono、串行队列 | 已完成 |
-| 固件骨架 | `hardware/firmware/gb-terminal`：官方 factory + 保留 `Photos`/`Settings`/BSP；删除 10 个 demo | 源码完成，未编译 |
-| 终端 UI | `components/gb_terminal/gb_ui.cpp`：400×300 八项、Dock 2、R0 提醒层、安静时段、稍后/排队 | 源码完成，未上板 |
-| 网络/模型/语音 | `gb_net.cpp`、`gb_model.cpp`、`gb_voice.cpp`、`gb_voice_clips.c` | 源码完成，未上板 |
+| 语音合成 | `src/main/voice/tts.ts`：Windows SAPI 实现（24kHz/16bit/mono、串行队列）；`src/main/speech/*`：统一 provider 路由与 24k 出口 | 已完成 |
+| 固件骨架 | 外部固件仓的 `gb-terminal`（不在本仓库）：官方 factory + 保留 `Photos`/`Settings`/BSP；删除 10 个 demo | 源码完成；2026-12-13 已编译、烧录并上板（§14） |
+| 终端 UI | 外部固件仓的 `components/gb_terminal/gb_ui.cpp`：400×300 八项、Dock 2、R0 提醒层、安静时段、稍后/排队 | 源码完成；2026-12-13 已上板运行（§14） |
+| 网络/模型/语音 | 外部固件仓的 `gb_net.cpp`、`gb_model.cpp`、`gb_voice.cpp`、`gb_voice_clips.c` | 源码完成；编译与上板见 §14，语音待验收 |
 | 验证 | `npm run typecheck`；`npx vitest run` 1070 条 | 通过 |
-| 未验证 | `idf.py build`、烧录、屏幕/触摸/RTC/SHTC3/音频/SD/配网 | 待有 ESP-IDF 与实机 |
+| 后续验证 | 切换孩子、照片 App、设置 App、提醒弹层（稍后/知道了）、语音拉取与播报、`/state` 实际屏显 | 见 §14「仍未验证」，最终以真机验收证据为准 |
 
-上板前先按 `hardware/firmware/gb-terminal/README.md` 第 7 节逐项验收；源码完成不等于硬件跑通。
+上板验收按 §14 与 [hardware/README.md](../README.md) 执行；源码完成不等于硬件跑通，最终以真机验收证据为准。
 
 ## 14. 实机验收记录（2026-12-13）
 
-**已构成、已烧录、已跑起来**：`E:\gbterm-src` 构建副本（中文路径会让 CMake/Ninja 崩，源码在 `hardware/firmware/gb-terminal`，只 `Copy-Item` 改动文件过去，禁止 `robocopy /MIR`），ESP-IDF 6.0.2，`gb_terminal.bin` 3,337,664 B，COM3 烧录，设备侧 400×300 1bpp 正常出图。
+> 本节是本文硬件进度的最终依据；与顶部状态或 §13 源码快照冲突时，以本节的真机验收证据为准。
+
+**已构成、已烧录、已跑起来**：`E:\gbterm-src` 构建副本（中文路径会让 CMake/Ninja 崩，源码在外部固件仓 `gb-terminal`，不在本仓库；只 `Copy-Item` 改动文件过去，禁止 `robocopy /MIR`），ESP-IDF 6.0.2，`gb_terminal.bin` 3,337,664 B，COM3 烧录，设备侧 400×300 1bpp 正常出图。
 
 | 项 | 结论 | 证据 |
 | --- | --- | --- |

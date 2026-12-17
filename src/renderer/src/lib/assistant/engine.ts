@@ -15,6 +15,8 @@ export interface DigestActions {
 export interface DigestRunResult {
   ok: boolean
   usedAI: boolean
+  /** AI 是否启用；用于区分「未启用」与「调用失败」 */
+  aiEnabled: boolean
   error?: string
 }
 
@@ -87,7 +89,8 @@ async function runDigestForAllQueued(
   scope: AssistantDigestScope
 ): Promise<DigestRunResult> {
   const date = dateKey(new Date())
-  let usedAI = aiAvailable(data)
+  const aiEnabled = aiAvailable(data)
+  let usedAI = aiEnabled
   let error: string | undefined
   for (const child of data.children) {
     const result = await runDigestForChild(data, child.id, scope, date)
@@ -96,7 +99,7 @@ async function runDigestForAllQueued(
     if (!result.outcome.model) usedAI = false
   }
   actions.markDigestRun(scope, date)
-  return { ok: !error, usedAI, error }
+  return { ok: !error, usedAI, aiEnabled, error }
 }
 
 let digestQueue: Promise<void> = Promise.resolve()

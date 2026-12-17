@@ -13,8 +13,10 @@ import type {
 } from '@shared/types'
 import { syncAwards } from './badges'
 import { DEFAULT_HARDWARE_SETTINGS } from '@shared/hardware'
+import { DEFAULT_VOICE_TTS_SETTINGS } from '@shared/speech/provider'
 import { DEFAULT_SPROUT_SETTINGS } from '@shared/sprout'
 export { DEFAULT_HARDWARE_SETTINGS }
+import { emptyCoachSettings } from '@shared/ai/coach/stats'
 import { addDays, todayKey, uid } from './date'
 
 export const DEFAULT_ACTIVITIES: Activity[] = [
@@ -756,7 +758,8 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
       checklist: ['课本', '作业本', '文具盒', '水杯']
     },
     lastSchoolReminderDate: '',
-    chatMessages: []
+    chatMessages: [],
+    coach: emptyCoachSettings()
   },
   ai: {
     enabled: false,
@@ -767,6 +770,8 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
     maxTokens: 1200
   },
   hardware: DEFAULT_HARDWARE_SETTINGS,
+  // 语音合成：默认 cache → cloud → sherpa → system-sapi，可调可删
+  voice: { tts: { ...DEFAULT_VOICE_TTS_SETTINGS, chain: [...DEFAULT_VOICE_TTS_SETTINGS.chain] } },
   // 全局小芽：默认开、静音关、语音开，位置靠右下
   sprout: { ...DEFAULT_SPROUT_SETTINGS }
 }

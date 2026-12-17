@@ -61,6 +61,17 @@ function resolveMaxTokens(requested: number | undefined, cap: number | undefined
   return cap ? Math.min(clamped, cap) : clamped
 }
 
+/** 渲染层可传超时/重试，但只接受 5–120 秒与 0–1 次，避免异常参数拖住主进程 */
+function resolveTimeout(requested: number | undefined): number | undefined {
+  if (!Number.isFinite(requested)) return undefined
+  return Math.min(120_000, Math.max(5_000, Math.floor(requested as number)))
+}
+
+function resolveRetries(requested: number | undefined): number | undefined {
+  if (!Number.isFinite(requested)) return undefined
+  return Math.min(1, Math.max(0, Math.floor(requested as number)))
+}
+
 function resolveProvider(providerId?: string) {
   const data = chatContext.getData()
   const preferred = providerId || data?.settings?.ai?.activeProviderId || getActiveProviderId()
@@ -106,8 +117,8 @@ export async function requestAiChat(
     worksDir: runtimeOptions?.worksDir() ?? '',
     temperature: input.temperature ?? settings?.temperature ?? 0.4,
     maxTokens,
-    timeoutMs: overrides.timeoutMs,
-    maxRetries: overrides.maxRetries,
+    timeoutMs: overrides.timeoutMs ?? resolveTimeout(input.timeoutMs),
+    maxRetries: overrides.maxRetries ?? resolveRetries(input.maxRetries),
     reasoningEffort: resolveReasoningEffort(model)
   })
   if (!result.ok) {
