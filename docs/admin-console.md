@@ -2,7 +2,7 @@
 
 > 现状结论：`server/` 是纯 Fastify + WebSocket 中继，业务数据仍留在家庭电脑本地；管理后台通过独立的管理员表与鉴权中间件，只管理账号、家庭、设备、配对码、注册开关与服务运行指标。`server/admin-ui/` 是零构建静态单页，由 `@fastify/static` 同源挂载在 `/admin/`。
 
-> **实现状态（v1.20：P1 + P2 已完成，P3 部分完成）**：管理员表与鉴权、登录 / me / 登出、改密、概览、家庭分页搜索、家庭详情、家庭与设备信息编辑、**设备吊销、家庭踢线、注册开关与邀请码配置、审计流水查询、指标只读页**均已落地并通过测试；引导脚本 `npm run admin:create` 可用。P3 中的管理员新建 / 停用、导出与多实例预留仍未做。下文标注「P1 / P2 / P3」对应分期。
+> **实现状态（v1.20：P1 + P2 已完成，阶段二已落地，P3 部分完成）**：管理员表与鉴权、登录 / me / 登出、改密、概览、家庭分页搜索、家庭详情、家庭与设备信息编辑、**设备吊销、家庭踢线、注册开关与邀请码配置、审计流水查询、指标只读页**均已落地并通过测试；阶段二补齐**跨家庭设备搜索、家庭用量计数、诊断日志多维筛选、Hub 观测计数与指标页、备份脚本与后台只读展示、最小告警**，以及注册 403 文案与审计对象类型 `user` 两个 P1 收尾。引导脚本 `npm run admin:create` 可用。P3 中的管理员新建 / 停用、导出与多实例预留仍未做。下文标注「P1 / P2 / P3」对应分期。
 
 ## 1. 设计原则
 
@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS settings (
 
 > 老库升级：`openDatabase()` 用 `PRAGMA table_info` 幂等补列，`admins.token_version` 缺失时自动 `ALTER TABLE ... DEFAULT 0`；已有索引统一 `CREATE INDEX IF NOT EXISTS`。
 >
+> 阶段二新增索引（均幂等）：`families(created_at)`、`users(family_id, created_at)`、`devices(created_at)`、`devices(last_ip)`、`diagnostic_logs(level, created_at)`、`diagnostic_logs(device_id, created_at)`。设备 ID / 令牌前缀本身已有主键与唯一索引，模糊名称与 IP 仍走 LIKE 扫描，因此后台限制关键词长度（设备 64 / 诊断 60 字符）并强制分页。
+>
 > `ALLOW_REGISTRATION / REGISTRATION_INVITE_CODE` 支持「**库值优先，缺省回退环境变量**」：`Repository.getSettingOrNull(key)` 区分「没配过」与「配置为空」，重启后库值仍生效，避免改完被环境变量覆盖。
 
 ### 3.1 Repository 需补充的方法
@@ -100,6 +102,8 @@ CREATE TABLE IF NOT EXISTS settings (
 | `bumpAdminTokenVersion(id)` | 登出时递增令牌版本，旧 JWT 立即失效 |
 | `updateAdminPassword(id, hash, salt)` | 改密并在同一条 SQL 中递增令牌版本 |
 | `listFamilies({ page, pageSize, q })` | 家庭分页列表，联表带出主邮箱、设备数、在线标记 |
+| `searchDevices({ page, pageSize, q })` | 跨家庭设备搜索（ID / 名称 / 令牌前缀 / IP / 家庭 ID），每页 ≤50 |
+| `getFamilyUsage(familyId)` | 家庭用量计数：最近同步、活跃设备、录音条数 / 字节、小芽对话轮数 |
 | `getFamilyDetail(familyId)` | 家庭详情：用户、设备、未过期配对码（原始值，路由层掩码后下发） |
 | `countOverview()` | 概览计数：家庭数 / 用户数 / 设备数 / 有效配对码 |
 | `getSetting(key, fallback)` / `getSettingOrNull(key)` / `setSetting(key, value)` | 运行时配置读写 |
@@ -159,7 +163,9 @@ CREATE TABLE IF NOT EXISTS settings (
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/admin/api/families?page=1&pageSize=20&q=` | 家庭分页列表，支持按名称 / 邮箱模糊搜索 |
+| GET | `/admin/api/devices?q=&page=1&pageSize=20` | 跨家庭设备搜索：设备 ID / 名称 / 令牌前缀 / IP / 家庭 ID；强制 `pageSize ≤ 50`，关键词最长 64 字符 |
 | GET | `/admin/api/families/:id` | 家庭详情（用户、设备、配对码掩码、在线状态、版本信息） |
+| GET | `/admin/api/families/:id/usage` | 家庭用量：最近同步、活跃设备、在线设备、录音条数 / 字节、小芽对话轮数；只给计数 |
 | PATCH | `/admin/api/families/:id` | 修改家庭名称（1–40 字符，写审计） |
 | PATCH | `/admin/api/users/:id` | 修改家庭主账号邮箱（格式校验 + 唯一性校验，写审计） |
 | PATCH | `/admin/api/devices/:id` | 修改设备显示名称（1–40 字符，写审计） |
@@ -177,6 +183,44 @@ CREATE TABLE IF NOT EXISTS settings (
   "online": true,
   "primaryDesktopId": "dev_...",
   "createdAt": "2026-11-01T10:00:00.000Z"
+}
+```
+
+设备搜索结果项（不含完整令牌哈希）：
+
+```json
+{
+  "id": "dev_...",
+  "name": "客厅电脑",
+  "kind": "desktop",
+  "familyId": "fam_...",
+  "familyName": "我的家",
+  "ownerEmail": "parent@example.com",
+  "online": true,
+  "revoked": false,
+  "primary": true,
+  "appVersion": "1.20.0",
+  "platform": "windows",
+  "lastSeenAt": "2026-12-17T09:30:00.000Z",
+  "lastIp": "203.0.113.9",
+  "tokenHashPrefix": "a1b2c3d4",
+  "pairedAt": "2026-11-01T10:00:00.000Z"
+}
+```
+
+家庭用量响应（只有计数，不返回录音文件名或对话正文）：
+
+```json
+{
+  "ok": true,
+  "usage": {
+    "familyId": "fam_...",
+    "lastSyncedAt": "2026-12-17T09:30:00.000Z",
+    "activeDevices": 3,
+    "onlineDevices": 1,
+    "recordings": { "count": 12, "bytes": 20480000 },
+    "voiceTurns": { "count": 87 }
+  }
 }
 ```
 
@@ -311,21 +355,44 @@ PATCH 请求 / 响应：
 - 密钥同样 AES-256-GCM 加密入库，页面只回显尾号。
 - 关掉语音对话不会影响古诗评测；两者各自轮换密钥、各自启停。
 
-### 4.4.3 运行指标
+### 4.4.3 运行指标与中继观测
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/admin/api/metrics` | 只读技术指标：在线家庭 / 设备数、请求总数、5xx / 4xx 数、分路由 P50 / P95 / P99、APM 开关状态 |
+| GET | `/admin/api/observability` | 进程内中继计数 + 近 5 分钟 HTTP 摘要 + 最近告警 |
 
 - 指标只按**路由模板**聚合（如 `/v1/sync/part/:name`），不记录真实 URL 参数，也不返回家庭 ID、设备 ID 或业务内容。
-- 后台「指标」页展示在线数、5xx 率、P50 / P95 / P99；页面本身不出现家庭 / 设备标识。
-- 指标保存在进程内存，重启清零；单实例口径与在线状态一致。
+- 后台「指标」页展示**当前 / 峰值在线、每分钟消息量、5xx 率、P95**，以及连接数、媒体流量、配对成功 / 失败与最近告警。
+- `observability.relay` 字段：`connections`（当前 / 峰值 / 累计 / 已关闭）、`online`（当前 / 峰值家庭与设备）、`messages`（收 / 发累计与最近一分钟）、`media`（上传 / 下载 / 合计字节）、`pairing`（成功 / 失败 / 成功率）。
+- `observability.http.window` 为近 5 分钟窗口的请求数、5xx 率、P50 / P95 / P99；样本不足时按实际样本计算。
+- 全部计数保存在进程内存，使用固定容量环形窗口（60 个秒桶）统计每分钟消息量，重启清零；单实例口径与在线状态一致。
+- 结构化事件：`relay.ws.connection`（电脑 WS 建连 / 断开）、`relay.admin.action`（后台写操作与登录 / 登出）。
 
 ### 4.4.4 诊断日志
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/admin/api/diagnostics/logs?page=1&pageSize=20&familyId=` | 手机 / 平板临时上报的同步、兑换与报错日志，保留 14 天 |
+| GET | `/admin/api/diagnostics/logs?page=1&pageSize=20&familyId=&level=&topic=&deviceId=&q=` | 手机 / 平板临时上报的同步、兑换与报错日志，保留 14 天 |
+
+- 过滤条件之间为 AND：`familyId` / `deviceId` 精确匹配，`level` 仅接受 `info / warn / error`（非法值按不过滤处理），`topic` 精确匹配，`q` 对消息、设备名与主题做模糊匹配（最长 60 字符）。
+- 响应项带 `family_name`，页面无需依赖家庭列表当前页即可显示家庭名。
+- 后台家庭下拉改为**远程搜索**：输入时请求 `/admin/api/families?q=&pageSize=10`，点选后按家庭 ID 过滤。
+
+### 4.4.5 备份（只读）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/api/backups` | 最近一次备份的时间、总大小、账号库 / 录音大小、路径，以及最近 5 次备份 |
+
+- 备份由 `server/scripts/backup.ts` 完成：数据库 + `recordings/` 一起备，写 `manifest.json` 与 `latest.json`；后台只读读取清单，**不提供下载、删除或一键恢复**。
+- 恢复仍走 CLI 且要求先停服；具体命令见部署指南第 7 节。
+
+### 4.4.6 最小告警
+
+- 5xx 率（近 5 分钟且请求数达到下限）、在线设备为 0（启动 5 分钟后）、数据目录磁盘使用率超阈值时，写一条 `relay.alert` 结构化日志。
+- 同类告警有冷却时间（默认 10 分钟），避免刷屏；配置 `ALERT_WEBHOOK_URL` 时额外 POST 同一份 JSON，失败只记日志。
+- 不接短信 / 邮件 / 通知平台，不做告警确认或静默管理；规则、窗口、阈值与最近告警可在 `/admin/api/observability` 的 `alerts` 字段查看。
 
 ### 4.5 审计
 
@@ -385,13 +452,15 @@ server/
 | 登录页 | 邮箱 + 密码；错误提示；30 分钟 Bearer + 180 天信任 Cookie | 登录、登出 |
 | 概览页 | 五张卡片：家庭数 / 账号数 / 设备数 / 在线家庭 / 在线设备；注册开关状态 | 跳转家庭列表 |
 | 家庭列表 | 分页表格：名称、主邮箱、设备数、电脑在线状态、创建时间；搜索框 | 查看详情 |
-| 家庭详情 | 基本信息（可改名 / 改主账号邮箱）；设备表格（类型、主电脑标记、在线状态、版本、平台、最近活跃、最近 IP、令牌前缀）；配对码掩码 | 修改家庭名 / 邮箱 / 设备名、吊销设备（主电脑二次确认）、断开连接、刷新在线状态 |
+| 设备搜索 | 跨家庭设备表格：设备 ID / 名称、家庭与主邮箱、类型、在线 / 吊销、版本 / 平台、最近活跃、IP、令牌前缀；每页 ≤50 | 按 ID / 名称 / 令牌前缀 / IP / 家庭 ID 搜索、跳转家庭详情 |
+| 家庭详情 | 基本信息（可改名 / 改主账号邮箱）；设备表格（类型、主电脑标记、在线状态、版本、平台、最近活跃、最近 IP、令牌前缀）；**用量只读计数**（最近同步、活跃 / 在线设备、录音条数 / 字节、小芽对话轮数）；配对码掩码 | 修改家庭名 / 邮箱 / 设备名、吊销设备（主电脑二次确认）、断开连接、刷新在线状态 |
 | 注册设置 | 当前开关、生效来源（后台 / 环境变量）、邀请码是否配置与来源、环境变量兜底 | 切换开关、设置 / 清除邀请码 |
-| 审计流水 | 时间、管理员、动作、对象、IP、detail；动作 / 管理员 / 对象类型 / 对象 ID / 时间筛选 | 筛选、翻页 |
-| 指标 | 在线家庭 / 设备、5xx 率、请求总数、运行时长；分路由 P50 / P95 / P99 | 刷新 |
+| 审计流水 | 时间、管理员、动作、对象、IP、detail；动作 / 管理员 / 对象类型（含 `user`）/ 对象 ID / 时间筛选 | 筛选、翻页 |
+| 指标 | **当前 / 峰值在线、每分钟消息量、5xx 率（近 5 分钟）、P95**、消息累计、媒体流量、配对成功 / 失败、连接与告警；分路由 P50 / P95 / P99 | 刷新 |
 | 语音评测 | 密钥状态、来源、自动测评开关、录音存档；SecretId / SecretKey / AppID / 苛刻指数 / 过关分 / 录音上限 | 保存配置、清除后台密钥 |
 | 语音对话 | 密钥状态、来源、识别引擎、音色、采样率、限流 | 保存配置、清除后台密钥 |
-| 诊断日志 | 手机 / 平板上报的同步、兑换与报错日志（保留 14 天） | 按家庭筛选、翻页 |
+| 诊断日志 | 手机 / 平板上报的同步、兑换与报错日志（保留 14 天）；家庭远程搜索，级别 / 主题 / 设备 ID / 关键词过滤 | 组合筛选、翻页 |
+| 备份 | 最近备份时间、总大小、账号库 / 录音大小、路径与最近 5 次备份；命令行提示 | 刷新（只读，不提供下载 / 恢复） |
 
 交互约定：
 
@@ -427,7 +496,7 @@ server/
 补充：
 
 - 静态页与 API 同源，Caddy 无需额外反代配置；若选方案 C，把后台路由绑到内网地址即可。
-- 备份策略：账号库 `data/growup-accounts.db` 与背诵录音目录 `data/recordings/` 必须一起备份；新表随库一起备份。
+- 备份策略：持久化内容不是单一文件，账号库 `data/growup-accounts.db` 与背诵录音目录 `data/recordings/` 必须一起备份；用 `server/scripts/backup.ts`（`npm run backup`）生成一致性快照与清单，后台「备份」页只读展示最近备份，恢复仍走 CLI 且要求停服。新表随库一起备份。
 - 环境变量新增（可选）：`ADMIN_BOOTSTRAP_EMAIL`、`ADMIN_BOOTSTRAP_PASSWORD`（首启后移除）。
 
 ## 9. 分期实施路线
@@ -449,10 +518,22 @@ server/
 4. ✅ 审计流水查询页（动作 / 管理员 / 时间过滤 + 分页），登录 / 失败 / 登出写审计。
 5. ⬜ 部署层 Basic Auth / IP 白名单落地（取决于部署环境，可继续用 Caddy / 安全组）。
 
+### P2.5 — 搜索、观测与备份（阶段二，已完成）
+
+1. ✅ 设备搜索 `GET /admin/api/devices?q=`：设备 ID / 名称 / 令牌前缀 / IP / 家庭 ID，强制每页 ≤50，关键词 64 字符上限；新增 `设备搜索` 页面。
+2. ✅ 家庭用量 `GET /admin/api/families/:id/usage`：最近同步、活跃 / 在线设备、录音条数 / 字节、小芽对话轮数，只给计数。
+3. ✅ 诊断日志 `level / topic / deviceId / q` 过滤与家庭远程搜索；页面不再依赖家庭列表当前页。
+4. ✅ Hub 观测计数（连接、消息、媒体字节、配对成功 / 失败）与 60 秒固定容量环形窗口；`GET /admin/api/observability`；指标页补当前 / 峰值在线、每分钟消息量、5xx 率、P95。
+5. ✅ 结构化事件 `relay.ws.connection` / `relay.admin.action`。
+6. ✅ `server/scripts/backup.ts`：数据库 + `recordings/` 一起备，写 `manifest.json` / `latest.json`；后台只读展示最近备份，恢复仍走 CLI 且要求停服。
+7. ✅ 最小告警：5xx 率、在线数为 0、磁盘超阈值写 `relay.alert` 日志，可选 webhook；不做通知平台集成。
+8. ✅ P1 收尾：注册页 403 文案与「关闭后一律 403」一致；审计对象类型补 `user`。
+9. 性能证据：1 万家庭 / 3 万设备下设备搜索最差一轮 P95 约 26ms（阈值 500ms），脚本 `npm run bench:admin-search` 可复跑。
+
 ### P3 — 完善体验
 
 1. ✅ 改密（校验旧密码、至少 12 位、递增 `token_version`）；⬜ 管理员新建 / 停用后台页面（当前用 `npm run admin:create` 与直接改库）。
-2. ⬜ 搜索 / 筛选优化、导出（CSV）。
+2. ⬜ 导出（CSV）与更多筛选维度；设备搜索已落地，不做业务数据查看 / 导出。
 3. ⬜ 多实例预留：在线状态查询接口与 Redis 路由对齐（与现有单实例限制同步演进）。
 
 ## 10. 代码改动清单（v1.20）
@@ -464,23 +545,34 @@ server/src/
     admin-token.ts        # HMAC-SHA256 JWT 签发 / 校验；载荷含 ver（token_version）
     middleware.ts         # 设备鉴权；解析 x-client-version / x-client-platform
   db/
-    index.ts              # admins 补 token_version；admin_actions 加 (admin_id, created_at) 索引；老库自动 ALTER
-    repository.ts         # 管理员、家庭列表/详情、概览、设置、审计过滤、令牌版本、改密、设备信息上报
+    index.ts              # admins 补 token_version；阶段二搜索 / 诊断索引；老库自动 ALTER
+    repository.ts         # 管理员、家庭列表/详情/用量、设备搜索、诊断过滤、概览、设置、审计
   relay/
-    hub.ts                # listOnline() / onlineByDevice() / closeFamily(4003) / closeDevice(4004)
+    hub.ts                # listOnline() / onlineByDevice() / closeFamily(4003) / closeDevice(4004) / 运行计数
+  observability/
+    relay-stats.ts        # 连接 / 消息 / 媒体字节 / 配对计数与 60 秒固定容量环形窗口
+    alerts.ts             # 最小告警：5xx 率、在线为 0、磁盘阈值；结构化日志 + 可选 webhook
+    metrics.ts            # 新增 windowTotals()（5xx 率与 P95 统一口径）
+  backup/
+    manifest.ts           # 备份清单类型与只读读取（latest.json / 最近 5 次）
   routes/
     admin-auth.ts         # login / logout / me / password；登录成败与登出审计
-    admin-console.ts      # overview / families / detail / 编辑 / revoke / kick / config / actions
-    auth.ts               # 注册按同一份解析判断开关；关闭后一律 403
+    admin-console.ts      # overview / families / devices / usage / detail / 编辑 / revoke / kick / config / actions / backups
+    observability.ts      # GET /admin/api/observability
+    diagnostics.ts        # level / topic / deviceId / q 过滤
+    auth.ts               # 注册按同一份解析判断开关；关闭后一律 403；配对成功 / 失败计数
     desktop.ts            # WS 握手读取 version / platform 并落库
   registration.ts         # 注册开关与邀请码解析 / 加密存储
-  app.ts                  # 注册后台路由；目录存在时挂载 admin-ui 静态页
-  config.ts               # adminUiDir（可用 ADMIN_UI_DIR 覆盖）
-server/admin-ui/          # index.html / app.js / styles.css（零构建静态单页：家庭 / 注册 / 审计 / 指标 / 语音 / 诊断）
+  app.ts                  # 注册后台 / 观测路由；挂载 admin-ui；启动告警检查
+  config.ts               # adminUiDir、告警配置（ALERT_*）
+server/admin-ui/          # 零构建静态单页：家庭 / 设备搜索 / 注册 / 审计 / 指标 / 语音 / 诊断 / 备份
 server/scripts/
   admin-create.ts         # 交互式引导创建管理员（tsx 运行）
+  backup.ts               # 数据库 + recordings/ 一起备份，写清单；容器内编译为 dist/server/scripts/backup.js
+  bench-admin-search.ts   # 1 万家庭 / 3 万设备搜索基准（HTTP 注入，可复跑）
 server/test/
   admin.test.ts           # 鉴权、只读接口、在线状态 / 版本、编辑、吊销 / 踢线、注册开关、审计、指标、老库迁移
+  admin-p2.test.ts        # 设备搜索、家庭用量、诊断过滤、观测计数、备份、告警、P1 文案
 src/main/cloudsync/
   index.ts                # 请求头与 WebSocket query 上报版本 / 平台
   tunnel.ts               # WS 握手携带 version / platform
@@ -489,8 +581,8 @@ src/mobile/src/lib/
   native.ts               # platformLabel()
   transport.ts / sync.ts  # 同步与配对请求上报版本 / 平台
 src/mobile/src/screens/SettingsScreen.tsx  # 复用版本常量
-package.json             # admin:create 脚本；@fastify/static 依赖
-Dockerfile               # 镜像内拷贝 admin-ui
+package.json             # admin:create / backup / bench:admin-search 脚本；@fastify/static 依赖
+server/Dockerfile        # 镜像内拷贝 admin-ui 与 scripts，编译 backup.js
 ```
 
 ### 关键依赖说明

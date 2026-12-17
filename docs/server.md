@@ -39,6 +39,11 @@
 | `ALLOW_REGISTRATION` | 否 | 是否开放注册，默认 `false` |
 | `REGISTRATION_INVITE_CODE` | 否 | 开放注册时要求的邀请码 |
 | `ALLOWED_ORIGINS` | 否 | 允许的跨域来源，逗号分隔；默认允许全部 |
+| `ALERT_ENABLED` | 否 | 最小告警开关，默认 `true`（只写结构化日志） |
+| `ALERT_WEBHOOK_URL` | 否 | 可选 webhook；留空不产生网络请求 |
+| `ALERT_5XX_RATE` | 否 | 5xx 率阈值，默认 `0.05` |
+| `ALERT_DISK_PERCENT` | 否 | 数据目录磁盘使用率阈值，默认 `85` |
+| `ALERT_ONLINE_ZERO` | 否 | 在线设备为 0 是否告警，默认 `true` |
 
 ## Docker 部署
 
@@ -89,7 +94,9 @@
 | POST | `/admin/api/password` | 修改管理员密码（旧密码校验，改完旧 JWT 失效） |
 | GET | `/admin/api/overview` | 后台概览统计（需管理员令牌） |
 | GET | `/admin/api/families` | 家庭分页列表与搜索（需管理员令牌） |
+| GET | `/admin/api/devices` | 跨家庭设备搜索：设备 ID / 名称 / 令牌前缀 / IP / 家庭 ID，每页 ≤50（需管理员令牌） |
 | GET | `/admin/api/families/:id` | 家庭详情：用户、设备、配对码（只回显后 4 位）、在线状态与版本（需管理员令牌） |
+| GET | `/admin/api/families/:id/usage` | 家庭用量只读计数：最近同步、活跃设备、录音条数 / 字节、小芽对话轮数（需管理员令牌） |
 | PATCH | `/admin/api/families/:id` | 修改家庭名称（需管理员令牌） |
 | PATCH | `/admin/api/users/:id` | 修改家庭主账号邮箱（需管理员令牌） |
 | PATCH | `/admin/api/devices/:id` | 修改设备显示名称（需管理员令牌） |
@@ -99,7 +106,9 @@
 | PATCH | `/admin/api/config` | 切换注册开关、设置 / 清除邀请码（需管理员令牌，写审计） |
 | GET | `/admin/api/actions` | 审计流水，支持动作 / 管理员 / 对象类型 / 对象 ID / 时间过滤与分页（需管理员令牌） |
 | GET | `/admin/api/metrics` | 只读技术指标：在线数、5xx / 4xx、P50 / P95 / P99（需管理员令牌） |
-| GET | `/admin/api/diagnostics/logs` | 诊断日志分页列表，可按家庭 `familyId` 过滤（需管理员令牌） |
+| GET | `/admin/api/observability` | 中继观测：连接 / 消息 / 媒体字节 / 配对成功失败、近 5 分钟 5xx 率与 P95、最近告警（需管理员令牌） |
+| GET | `/admin/api/backups` | 最近备份时间、大小、路径，只读；恢复走 CLI 且需停服（需管理员令牌） |
+| GET | `/admin/api/diagnostics/logs` | 诊断日志分页列表，支持 `familyId` / `level` / `topic` / `deviceId` / `q` 过滤（需管理员令牌） |
 | GET | `/admin/api/voice` | 读取语音对话配置（密钥脱敏，需管理员令牌） |
 | PATCH | `/admin/api/voice` | 修改语音对话密钥 / 引擎 / 音色 / 限流（需管理员令牌，写审计） |
 | GET | `/v1/speech/status` | 古诗自动测评是否可用、过关分与录音上限（需设备令牌） |
@@ -178,7 +187,23 @@
 - 配对码 6 位、5 分钟有效、单次使用、最多 5 次失败；接口按 IP 限流。
 - WebSocket 只接受 `Authorization: Bearer`，并校验设备类型必须是桌面端。
 - 单帧大小、操作条数、媒体大小均有限制；上传文件在电脑端还会校验文件头。
-- 不保存业务数据和媒体文件，唯一的例外是孩子的背诵录音（家长要回听），它落在 `DATA_DIR/recordings` 下、只在家庭内部可见、每户有 200 条 / 400MB 上限，随时可以在后台关掉存档。
+- 不保存业务数据和媒体文件。服务端持久化内容只有两类：账号库与孩子背诵录音（家长要回听），后者落在 `DATA_DIR/recordings` 下、只在家庭内部可见、每户有 200 条 / 400MB 上限，随时可以在后台关掉存档。备份时两类必须一起备（见下方「备份与恢复」）。
+
+## 备份与恢复
+
+服务端持久化内容不是单一文件，而是账号库 `DATA_DIR/growup-accounts.db` 与录音目录 `DATA_DIR/recordings/` 两部分，必须一起备份。
+
+```bash
+cd server
+npm run backup                         # 输出到 DATA_DIR/backups，保留最近 7 份
+npm run backup -- --out /backup --keep 14
+docker compose exec api node dist/server/scripts/backup.js   # 容器内执行
+```
+
+- `server/scripts/backup.ts` 用 SQLite `VACUUM INTO` 生成一致性快照（不复制 `-wal` / `-shm`），再复制 `recordings/`，写 `manifest.json` 与 `latest.json`。
+- 管理后台「备份」页只读展示最近备份时间、大小、路径与最近几次备份，不提供下载、删除或一键恢复。
+- 恢复仍走 CLI 且**要求先停服**：`docker compose stop api` → 把备份里的数据库与 `recordings/` 一起还原到 `DATA_DIR` → `docker compose start api`。只还原数据库会出现「有录音记录、文件已丢」。
+- 备份脚本可在服务运行时执行；恢复必须在停服状态下进行。
 
 ## 本地开发与测试
 

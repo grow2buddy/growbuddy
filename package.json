@@ -53,6 +53,8 @@
     "server:test": "npm --prefix server test",
     "server:loadtest": "npm --prefix server run loadtest",
     "server:build": "npm --prefix server run build",
+    "server:backup": "npm --prefix server run backup",
+    "server:bench": "npm --prefix server run bench:admin-search",
     "server:up": "docker compose -f server/docker-compose.yml up -d --build",
     "native:clean": "node scripts/clean-native.mjs",
     "dist": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && electron-builder --win",

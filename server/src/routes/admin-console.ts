@@ -14,6 +14,7 @@ import {
   storeInviteCode
 } from '../registration.js'
 import { deviceList } from './auth.js'
+import { backupsDirOf, listBackups, readLatestBackup } from '../backup/manifest.js'
 
 /** 手机 / 平板没有长连接，最近一次同步在 5 分钟内即视为在线 */
 const MOBILE_ONLINE_WINDOW_MS = 5 * 60 * 1000
@@ -140,6 +141,11 @@ export function registerAdminConsole(
       detail: detail === undefined ? null : detail,
       ip: request.ip
     })
+    // 结构化事件：只带动作与对象，不带 detail 里的前后值或任何业务内容
+    app.log.info(
+      { event: 'relay.admin.action', action, targetType, targetId, adminId: admin.id, result: 'ok' },
+      '管理后台操作'
+    )
   }
 
   app.get('/admin/api/overview', { preHandler: [guard] }, async () => {
@@ -171,6 +177,33 @@ export function registerAdminConsole(
     }
   })
 
+  // ---- 设备搜索：ID / 名称 / 令牌前缀 / IP / 家庭 ID，强制每页 ≤50 ----
+  app.get('/admin/api/devices', { preHandler: [guard] }, async (request) => {
+    const { page, pageSize, q } = parseListQuery(request)
+    const cappedSize = Math.min(50, Math.max(1, pageSize))
+    const keyword = q.trim().slice(0, 64)
+    const { total, items } = repo.searchDevices({ page, pageSize: cappedSize, q: keyword })
+    const onlineByDevice = hub.onlineByDevice()
+    const now = Date.now()
+    return {
+      ok: true,
+      total,
+      page,
+      pageSize: cappedSize,
+      maxPageSize: 50,
+      q: keyword,
+      items: items.map((device) => {
+        const primaryDesktopId = device.primary_desktop_id
+        return {
+          ...deviceView(device, onlineByDevice.get(device.id), now, primaryDesktopId),
+          familyId: device.family_id,
+          familyName: device.family_name,
+          ownerEmail: device.owner_email
+        }
+      })
+    }
+  })
+
   app.get('/admin/api/families/:id', { preHandler: [guard] }, async (request, reply) => {
     const { id } = request.params as { id: string }
     const detail = repo.getFamilyDetail(id)
@@ -195,6 +228,26 @@ export function registerAdminConsole(
           ...item,
           code: maskPairingCode(item.code)
         }))
+      }
+    }
+  })
+
+  // ---- 家庭用量：只给计数，不返录音文件名与对话正文 ----
+  app.get('/admin/api/families/:id/usage', { preHandler: [guard] }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const family = repo.getFamily(id)
+    if (!family) return reply.code(404).send({ ok: false, error: '家庭不存在' })
+    const usage = repo.getFamilyUsage(id)
+    const onlineDevices = hub.listOnline().filter((entry) => entry.familyId === id).length
+    return {
+      ok: true,
+      usage: {
+        familyId: id,
+        lastSyncedAt: usage.lastSyncedAt,
+        activeDevices: usage.activeDevices,
+        onlineDevices,
+        recordings: usage.recordings,
+        voiceTurns: usage.voiceTurns
       }
     }
   })
@@ -405,6 +458,19 @@ export function registerAdminConsole(
       pageSize,
       items,
       actionNames: repo.listAdminActionNames()
+    }
+  })
+
+  // ---- 备份：只读展示最近备份时间 / 大小 / 路径，恢复仍走 CLI 且需停服 ----
+  app.get('/admin/api/backups', { preHandler: [guard] }, async () => {
+    const latest = readLatestBackup(config.dataDir)
+    return {
+      ok: true,
+      backupsDir: backupsDirOf(config.dataDir),
+      latest,
+      items: listBackups(config.dataDir),
+      /** 后台不提供下载 / 恢复入口 */
+      restore: 'cli'
     }
   })
 

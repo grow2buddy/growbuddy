@@ -24,6 +24,7 @@ function clearTrustCookie(): string {
 
 /** 登录成败都落审计；失败时可能连管理员都不存在，用 unknown 占位 */
 function auditLogin(
+  app: FastifyInstance,
   repo: Repository,
   request: FastifyRequest,
   adminId: string,
@@ -38,6 +39,10 @@ function auditLogin(
     detail,
     ip: request.ip
   })
+  app.log.info(
+    { event: 'relay.admin.action', action, targetType: 'admin', adminId, result: action === 'login' ? 'ok' : 'failed' },
+    '管理员登录事件'
+  )
 }
 
 export function registerAdminAuth(app: FastifyInstance, repo: Repository, config: ServerConfig): void {
@@ -54,7 +59,7 @@ export function registerAdminAuth(app: FastifyInstance, repo: Repository, config
       const admin = email ? repo.findAdminByEmail(email) : null
       if (!admin) {
         await fakeVerify(password)
-        auditLogin(repo, request, 'unknown', 'login_failed', {
+        auditLogin(app, repo, request, 'unknown', 'login_failed', {
           email: email || null,
           reason: 'unknown_account'
         })
@@ -62,11 +67,11 @@ export function registerAdminAuth(app: FastifyInstance, repo: Repository, config
       }
       if (admin.disabled) {
         // 与密码错误返回同一状态码与文案，避免外部探测管理员账号是否被停用
-        auditLogin(repo, request, admin.id, 'login_failed', { reason: 'disabled' })
+        auditLogin(app, repo, request, admin.id, 'login_failed', { reason: 'disabled' })
         return reply.code(401).send({ ok: false, error: '邮箱或密码不正确' })
       }
       if (!(await verifyPassword(password, admin.password_hash, admin.password_salt))) {
-        auditLogin(repo, request, admin.id, 'login_failed', { reason: 'bad_password' })
+        auditLogin(app, repo, request, admin.id, 'login_failed', { reason: 'bad_password' })
         return reply.code(401).send({ ok: false, error: '邮箱或密码不正确' })
       }
 
@@ -74,7 +79,7 @@ export function registerAdminAuth(app: FastifyInstance, repo: Repository, config
       const identity = { sub: admin.id, email: admin.email, ver: admin.token_version ?? 0 }
       const token = createAdminToken(identity, config.sessionSecret)
       const trusted = createAdminToken(identity, config.sessionSecret, ADMIN_TRUST_TTL_MS)
-      auditLogin(repo, request, admin.id, 'login', null)
+      auditLogin(app, repo, request, admin.id, 'login', null)
       reply.header('Set-Cookie', trustCookie(trusted))
       return { ok: true, token, admin: { id: admin.id, email: admin.email } }
     }
@@ -93,6 +98,10 @@ export function registerAdminAuth(app: FastifyInstance, repo: Repository, config
         detail: null,
         ip: request.ip
       })
+      app.log.info(
+        { event: 'relay.admin.action', action: 'logout', targetType: 'admin', adminId: auth.admin.id, result: 'ok' },
+        '管理员登出'
+      )
     }
     reply.header('Set-Cookie', clearTrustCookie())
     return { ok: true }
@@ -143,6 +152,16 @@ export function registerAdminAuth(app: FastifyInstance, repo: Repository, config
         detail: { tokenVersion: updated.token_version },
         ip: request.ip
       })
+      app.log.info(
+        {
+          event: 'relay.admin.action',
+          action: 'change_admin_password',
+          targetType: 'admin',
+          adminId: updated.id,
+          result: 'ok'
+        },
+        '管理员修改密码'
+      )
       reply.header('Set-Cookie', trustCookie(trusted))
       return { ok: true, token }
     }

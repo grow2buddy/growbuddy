@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { PassThrough } from 'node:stream'
 import { CHUNK_BYTES, FRAME_BEGIN, FRAME_CHUNK, FRAME_END, FRAME_ERROR, MAX_MEDIA_BYTES, decodeFrame, encodeFrame } from './protocol.js'
+import { RelayStats } from '../observability/relay-stats.js'
 
 export interface RelayResult {
   status: number
@@ -70,14 +71,17 @@ export class DesktopConnection {
   private transferSeq = 1
   private lastPong = Date.now()
   private heartbeat: NodeJS.Timeout | null = null
+  private disposed = false
   private readonly onClose: () => void
+  private readonly stats: RelayStats
 
   constructor(
     familyId: string,
     deviceId: string,
     socket: SocketLike,
     onClose: () => void,
-    info: { appVersion?: string | null; platform?: string | null; ip?: string | null } = {}
+    info: { appVersion?: string | null; platform?: string | null; ip?: string | null } = {},
+    stats: RelayStats = new RelayStats()
   ) {
     this.familyId = familyId
     this.deviceId = deviceId
@@ -87,11 +91,13 @@ export class DesktopConnection {
     this.ip = info.ip ?? null
     this.socket = socket
     this.onClose = onClose
+    this.stats = stats
     socket.on('message', (data: Buffer | string, isBinary?: boolean) => {
       const buffer = Buffer.isBuffer(data) ? data : Buffer.from(String(data))
       if (isBinary) {
         this.handleBinary(buffer)
       } else {
+        this.stats.noteMessage('received')
         this.handleText(buffer.toString('utf8'))
       }
     })
@@ -129,6 +135,7 @@ export class DesktopConnection {
 
   private sendJson(payload: unknown): void {
     if (!this.isOpen()) return
+    this.stats.noteMessage('sent')
     this.socket.send(JSON.stringify(payload))
   }
 
@@ -198,6 +205,7 @@ export class DesktopConnection {
   private handleBinary(data: Buffer): void {
     const frame = decodeFrame(data)
     if (!frame) return
+    this.stats.noteMedia('download', frame.payload.length)
     const transfer = this.downloads.get(frame.transferId)
     if (!transfer) return
     if (frame.kind === FRAME_BEGIN) {
@@ -293,6 +301,8 @@ export class DesktopConnection {
     } catch (error) {
       this.uploads.delete(transferId)
       throw error
+    } finally {
+      this.stats.noteMedia('upload', total)
     }
   }
 
@@ -312,6 +322,8 @@ export class DesktopConnection {
   }
 
   private dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
     if (this.heartbeat) clearInterval(this.heartbeat)
     this.heartbeat = null
     for (const entry of this.pending.values()) {
@@ -335,6 +347,12 @@ export class DesktopConnection {
 
 export class RelayHub {
   private readonly connections = new Map<string, DesktopConnection>()
+  /** 进程内运行计数：连接、消息、媒体字节；重启清零 */
+  readonly stats: RelayStats
+
+  constructor(options: { stats?: RelayStats } = {}) {
+    this.stats = options.stats ?? new RelayStats()
+  }
 
   attach(
     familyId: string,
@@ -347,9 +365,18 @@ export class RelayHub {
     let connection: DesktopConnection
     connection = new DesktopConnection(familyId, deviceId, socket, () => {
       if (this.connections.get(familyId) === connection) this.connections.delete(familyId)
-    }, info)
+      this.stats.noteConnection('close', familyId, deviceId)
+      this.syncOnline()
+    }, info, this.stats)
     this.connections.set(familyId, connection)
+    this.stats.noteConnection('open', familyId, deviceId)
+    this.syncOnline()
     return connection
+  }
+
+  private syncOnline(): void {
+    const online = this.listOnline()
+    this.stats.noteOnline(new Set(online.map((entry) => entry.familyId)).size, online.length)
   }
 
   get(familyId: string): DesktopConnection | null {
