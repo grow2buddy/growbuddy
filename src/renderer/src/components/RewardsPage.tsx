@@ -29,6 +29,9 @@ import GamePlayModal from './game/GamePlayModal'
 import ShopRecordsPage from './ShopRecordsPage'
 import FragmentShopPage from './FragmentShopPage'
 import { COMPANION_SPECIES } from '../lib/pets/catalog'
+import { SPECIES_VOICE_LINES, roleOfSpecies, type VoiceRole } from '@shared/voice'
+import { resolveSproutSettings } from '@shared/sprout'
+import { pickVoiceLine, speakCompanionLine } from '../lib/voice'
 
 export default function RewardsPage() {
   const { data, activeChild, actions } = useApp()
@@ -847,6 +850,19 @@ export default function RewardsPage() {
                               })
                               if (!ok) return
                               actions.adoptCompanion(sp.id)
+                              // 领养成功先让它自己报个到，孩子的第一印象就是"它会说话"
+                              const role = roleOfSpecies(sp.id) as Exclude<VoiceRole, 'sprout'>
+                              void speakCompanionLine({
+                                speciesId: sp.id,
+                                stageIndex: 0,
+                                stageCount: sp.stages.length,
+                                text: pickVoiceLine(SPECIES_VOICE_LINES[role].adopt, `${sp.id}:adopt`),
+                                id: `pet.${sp.id}.adopt`,
+                                kind: sp.kind,
+                                settings: resolveSproutSettings(data.settings.sprout),
+                                priority: 3,
+                                delayMs: 200
+                              })
                             }}
                           >
                             <div className="shop-item-top">

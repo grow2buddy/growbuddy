@@ -1,0 +1,283 @@
+/* ============================================================
+   声音图鉴 / 本周小剧场
+   沿用养成小屋的奶油纸感：暖底、陶土描边、圆角卡片
+   ============================================================ */
+
+.pd-soundbook {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---------------- 小剧场 ---------------- */
+
+.vs-theater {
+  background: linear-gradient(180deg, #fff6e6 0%, #fdebd2 100%);
+  border: 2px dashed #f0d3a8;
+  border-radius: 20px;
+  padding: 14px 16px 16px;
+}
+
+.vs-theater-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.vs-theater-head strong {
+  font-size: 15px;
+  color: #8a5a2b;
+}
+
+.vs-theater-head span {
+  font-size: 12px;
+  color: #b08a5f;
+}
+
+.vs-episodes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.vs-episode {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 12px 14px;
+  text-align: left;
+  background: #fffdf8;
+  border: 2px solid #efdfc9;
+  border-radius: 16px;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.vs-episode:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #e8c79b;
+  box-shadow: 0 8px 16px rgba(180, 130, 80, 0.16);
+}
+
+.vs-episode:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.vs-episode.is-week {
+  border-color: #f0b862;
+  background: linear-gradient(180deg, #fffaf0 0%, #fdeed3 100%);
+}
+
+.vs-episode.is-playing {
+  border-color: #7fbf6a;
+  box-shadow: 0 0 0 3px rgba(127, 191, 106, 0.18);
+}
+
+.vs-episode-emoji {
+  grid-row: 1 / span 2;
+  font-size: 24px;
+}
+
+.vs-episode-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #5b4636;
+}
+
+.vs-episode-turns {
+  grid-column: 2;
+  font-size: 11px;
+  color: #a08b76;
+}
+
+.vs-episode-tag {
+  position: absolute;
+  top: -8px;
+  left: 12px;
+  padding: 1px 8px;
+  font-size: 11px;
+  color: #fff;
+  background: #f0932b;
+  border-radius: 999px;
+}
+
+.vs-episode-play {
+  grid-row: 1 / span 2;
+  grid-column: 3;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+  color: #8a5a2b;
+  background: #ffe8c4;
+  border-radius: 50%;
+}
+
+.vs-episode.is-playing .vs-episode-play {
+  color: #fff;
+  background: #7fbf6a;
+  animation: vs-pulse 1s ease-in-out infinite;
+}
+
+@keyframes vs-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+.vs-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #b08a5f;
+}
+
+/* 点了没声音时给的提示：要看得见，但不该像报错 */
+.vs-hint-alert {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff3e2;
+  border: 1px solid #f0d5b2;
+  color: #a06b32;
+  font-weight: 600;
+}
+
+/* ---------------- 收集进度 ---------------- */
+
+.vs-progress {
+  height: 10px;
+  background: #f4ead9;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.vs-progress i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffd08a, #f0932b);
+  transition: width 0.4s ease;
+}
+
+.vs-progress-text {
+  margin: -4px 0 0;
+  font-size: 12px;
+  color: #a08b76;
+}
+
+/* ---------------- 卡片 ---------------- */
+
+.vs-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vs-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed #efdfc9;
+}
+
+.vs-group-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #5b4636;
+}
+
+.vs-group-name em {
+  font-style: normal;
+  font-size: 16px;
+}
+
+.vs-group-count {
+  font-size: 12px;
+  color: #a08b76;
+}
+
+.vs-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.vs-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 13px;
+  text-align: left;
+  border-radius: 14px;
+  border: 2px solid #f0e3d0;
+  background: #fffdf8;
+  color: #5b4636;
+}
+
+.vs-card.is-on {
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.vs-card.is-on:hover {
+  transform: translateY(-1px);
+  border-color: #e8c79b;
+  box-shadow: 0 6px 14px rgba(180, 130, 80, 0.14);
+}
+
+.vs-card.is-on:active {
+  transform: scale(0.98);
+}
+
+.vs-card.is-locked {
+  justify-content: center;
+  color: #c3b3a0;
+  background: #f8f3eb;
+  border-style: dashed;
+}
+
+.vs-card-text {
+  flex: 1 1 auto;
+  line-height: 1.45;
+}
+
+.vs-card-play {
+  flex: 0 0 auto;
+  font-size: 14px;
+  opacity: 0.75;
+}
+
+.vs-card-lock {
+  font-size: 13px;
+  opacity: 0.6;
+}
+
+/* ---------------- 窄屏 ---------------- */
+
+@media (max-width: 760px) {
+  .vs-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .vs-episodes {
+    grid-template-columns: 1fr;
+  }
+}

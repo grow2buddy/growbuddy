@@ -17,6 +17,8 @@ export type SproutTelemetryName =
   | 'sprout_bubble'
   | 'sprout_voice_turn'
   | 'sprout_voice_error'
+  /** 预合成语音：played / miss / blocked / error，ext2=角色，ext3=原因或变体 */
+  | 'sprout_voice_line'
 
 /** 上报条目：字段名对齐腾讯云 RUM 自定义事件的 ext1–ext3 */
 export interface SproutTelemetryEvent {

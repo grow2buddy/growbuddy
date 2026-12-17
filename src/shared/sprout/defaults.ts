@@ -16,6 +16,8 @@ export const DEFAULT_SPROUT_SETTINGS: SproutSettings = {
   /** 桌面默认能说话；手机端在移动端容器里按需关掉 */
   voiceEnabled: true,
   voiceVolume: 0.9,
+  /** 三类角色默认都能出声；家长可以按类关掉 */
+  voiceRoles: { sprout: true, pet: true, plant: true },
   /** 一天主动说话上限：多了会烦 */
   dailyBubbles: 6,
   guideEnabled: true,
@@ -43,6 +45,11 @@ export function resolveSproutSettings(value?: Partial<SproutSettings> | null): S
       typeof merged.voiceVolume === 'number' && Number.isFinite(merged.voiceVolume)
         ? Math.min(1, Math.max(0, merged.voiceVolume))
         : DEFAULT_SPROUT_SETTINGS.voiceVolume,
+    voiceRoles: {
+      sprout: merged.voiceRoles?.sprout !== false,
+      pet: merged.voiceRoles?.pet !== false,
+      plant: merged.voiceRoles?.plant !== false
+    },
     dailyBubbles:
       typeof merged.dailyBubbles === 'number' && Number.isFinite(merged.dailyBubbles)
         ? Math.min(20, Math.max(0, Math.round(merged.dailyBubbles)))

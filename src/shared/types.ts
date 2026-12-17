@@ -1479,6 +1479,11 @@ export interface SproutSettings {
   voiceEnabled: boolean
   /** 播报音量 0–1 */
   voiceVolume: number
+  /**
+   * 角色声音开关：小芽、宠物、植物各管一类。
+   * 关掉后该类角色只出气泡不出声，另一类不受影响。
+   */
+  voiceRoles: { sprout: boolean; pet: boolean; plant: boolean }
   /** 每天主动说话上限（被动回应不计） */
   dailyBubbles: number
   /** 主动引导：进页面介绍、剩余项提醒 */
@@ -1648,12 +1653,20 @@ export interface AppData {
   petMemories?: PetMemory[]
   /** 图鉴解锁进度（按孩子 × 物种） */
   petDex?: PetDexEntry[]
+  /** 声音图鉴：已听过的台词（按孩子一行，只存 role|hash 弱标识） */
+  voiceHeard?: VoiceHeardRow[]
   /** 探险明信片里程状态（按孩子） */
   petAdventures?: PetAdventureState[]
   /** 主题章节奖励领取记录（按孩子 × 主题 × 章节幂等） */
   chapterClaims?: ChapterClaim[]
   settings: Settings
   activeChildId: string | null
+}
+
+/** 声音图鉴的收集进度：一个孩子一行，`keys` 是 `role|textHash` */
+export interface VoiceHeardRow {
+  childId: string
+  keys: string[]
 }
 
 export interface RendererErrorReport {
