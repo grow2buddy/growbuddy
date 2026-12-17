@@ -32,6 +32,9 @@ import type {
   RtspSaveInput,
   SaveRecordingInput,
   SavedRecording,
+  SproutListenResult,
+  SproutSpeakResult,
+  SproutStatusResult,
   TimerEvent,
   TokenUsageRecord,
   TvCastDevice,
@@ -441,6 +444,13 @@ const api: BabyAPI = {
   weatherFetch: (city: string) => ipcRenderer.invoke('weather:fetch', city) as Promise<WeatherResult>,
   voicePreview: (text: string) =>
     ipcRenderer.invoke('voice:preview', text) as Promise<VoicePreviewResult>,
+  /** 孩子端小芽：录一段 → 主进程识别与判意图（业务动作回渲染层执行） */
+  sproutListen: (input: { wavBase64: string; childId?: string | null }) =>
+    ipcRenderer.invoke('sprout:listen', input) as Promise<SproutListenResult>,
+  /** 孩子端小芽：合成一句播报 */
+  sproutSpeak: (input: { text: string; childId?: string | null }) =>
+    ipcRenderer.invoke('sprout:speak', input) as Promise<SproutSpeakResult>,
+  sproutStatus: () => ipcRenderer.invoke('sprout:status') as Promise<SproutStatusResult>,
   backupGetState: () => ipcRenderer.invoke('backup:get-state') as Promise<BackupState>,
   backupHistory: () => ipcRenderer.invoke('backup:history') as Promise<BackupHistoryEntry[]>,
   backupUpdateConfig: (patch: Partial<BackupConfig>) =>

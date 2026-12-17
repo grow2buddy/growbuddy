@@ -13,6 +13,8 @@ import PairScreen from './screens/PairScreen'
 import PoemScreen from './screens/PoemScreen'
 import ScreenTimeWatcher from './components/ScreenTimeWatcher'
 import ErrorBoundary from './components/ErrorBoundary'
+import SproutCompanion from './components/SproutCompanion'
+import type { SproutPage } from '@shared/sprout'
 import { syncEngine, useMobileStore } from './lib/store'
 import { onAppResume, onSystemBack, setupNative } from './lib/native'
 import {
@@ -31,6 +33,18 @@ function Splash({ text }: { text: string }) {
       <p>{text}</p>
     </div>
   )
+}
+
+/** 手机端的 8 个 Tab → 小芽认识的 10 个页面；习惯、动态与设置没有独立的芽台词 */
+const SPROUT_PAGE_OF: Record<TabKey, SproutPage> = {
+  home: 'home',
+  habits: 'home',
+  works: 'works',
+  study: 'study',
+  ledger: 'ledger',
+  badges: 'badges',
+  feed: 'home',
+  settings: 'home'
 }
 
 export default function App() {
@@ -133,6 +147,16 @@ export default function App() {
         </ErrorBoundary>
       </main>
       <TabBar tab={tab} onChange={setTab} />
+      <SproutCompanion
+        page={SPROUT_PAGE_OF[tab]}
+        hidden={tab === 'settings' || poemOpen}
+        onNavigate={(target) => {
+          const next = (Object.keys(SPROUT_PAGE_OF) as TabKey[]).find(
+            (key) => SPROUT_PAGE_OF[key] === target
+          )
+          if (next) setTab(next)
+        }}
+      />
       {poemOpen ? <PoemScreen onClose={() => setPoemOpen(false)} /> : null}
     </div>
   )

@@ -1,6 +1,6 @@
 import { app, ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
-import type { AppData, MobileOp } from '../../shared/types'
+import type { AppData, MobileOp, SproutListenResult, SproutSpeakResult, SproutStatusResult } from '../../shared/types'
 import { isMobileOpKind } from '../../shared/sync/opKinds'
 import type {
   CloudAuthResult,
@@ -64,6 +64,15 @@ export interface CloudSyncOptions {
   worksDir: () => string
   sendToRenderer: (channel: string, payload: unknown) => boolean
   version: string
+  /**
+   * 手机端小芽的语音能力：手机上没有云端 Key，也没存 AppData，
+   * 所以「听」和「说」都由手机经中转回到电脑端来做（业务动作仍由手机界面执行）。
+   */
+  sprout?: {
+    listen: (input: { wavBase64: string; childId?: string | null }) => Promise<SproutListenResult>
+    speak: (input: { text: string; childId?: string | null }) => Promise<SproutSpeakResult>
+    status: () => SproutStatusResult
+  }
 }
 
 interface ApiError {
@@ -422,6 +431,42 @@ export class CloudSync {
     if (method === 'ops') {
       const payload = (message.payload ?? {}) as { ops?: unknown }
       return this.core.handlers.ops(sanitizeOps(payload.ops))
+    }
+    // 手机端小芽：只借用电脑的耳朵和嗓子，业务动作由手机自己执行
+    if (method === 'sprout-listen') {
+      if (!this.options.sprout) {
+        return { status: 503, code: 'sprout_unavailable', message: '小芽还没准备好' }
+      }
+      const payload = (message.payload ?? {}) as Record<string, unknown>
+      const wavBase64 = typeof payload.wavBase64 === 'string' ? payload.wavBase64 : ''
+      if (!wavBase64) return { status: 400, code: 'bad_request', message: '录音数据不完整' }
+      const result = await this.options.sprout.listen({
+        wavBase64,
+        childId: typeof payload.childId === 'string' ? payload.childId : null
+      })
+      return { status: 200, body: result }
+    }
+    if (method === 'sprout-speak') {
+      if (!this.options.sprout) {
+        return { status: 503, code: 'sprout_unavailable', message: '小芽还没准备好' }
+      }
+      const payload = (message.payload ?? {}) as Record<string, unknown>
+      const text = typeof payload.text === 'string' ? payload.text : ''
+      if (!text.trim()) return { status: 400, code: 'bad_request', message: '没有要念的话' }
+      const result = await this.options.sprout.speak({
+        text,
+        childId: typeof payload.childId === 'string' ? payload.childId : null
+      })
+      return { status: 200, body: result }
+    }
+    if (method === 'sprout-status') {
+      if (!this.options.sprout) {
+        return {
+          status: 200,
+          body: { cloudReady: false, modelReady: false, turnsToday: 0, turnsPerDay: 0, cooldownMs: 0 }
+        }
+      }
+      return { status: 200, body: this.options.sprout.status() }
     }
     return { status: 400, code: 'unknown_method', message: '未知的同步请求' }
   }

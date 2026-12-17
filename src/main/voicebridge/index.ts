@@ -99,6 +99,44 @@ export class VoiceBridge {
     return this.states.get(deviceId) ?? 'idle'
   }
 
+  /**
+   * 屋里有没有硬件终端正在听 / 想 / 说。
+   *
+   * 孩子端小芽用它退让：终端和小芽共用一套云端语音，两边同时开口就是两个
+   * 孩子在说话。桌面 `desktop*` 与手机 `mobile:*` 自己的状态不算在内。
+   */
+  terminalBusy(): { deviceId: string; state: string } | null {
+    for (const [deviceId, state] of this.states) {
+      if (deviceId.startsWith('desktop') || deviceId.startsWith('mobile')) continue
+      if (state === 'listening' || state === 'thinking' || state === 'speaking') {
+        return { deviceId, state }
+      }
+    }
+    return null
+  }
+
+  /**
+   * 孩子端小芽：只识别，不生成回应。
+   * 走的是与硬件终端同一份 deps（云端一句话识别 + 错误语义），
+   * 但业务动作不在这里执行——渲染层拿识别文本去走界面同一份规则。
+   */
+  async transcribeFor(deviceId: string, pcm: Buffer): Promise<string> {
+    return this.depsFor(deviceId).transcribe(pcm)
+  }
+
+  /**
+   * 孩子端小芽：只合成。
+   * 复用同一份 TtsCache 与「按孩子切音色」，所以孩子端听到的声音与终端一致。
+   */
+  async synthesizeFor(deviceId: string, text: string): Promise<Buffer> {
+    return this.depsFor(deviceId).synthesize(text)
+  }
+
+  /** 最近一轮认出来的孩子（终端侧用；孩子端不需要声纹，仅供参考） */
+  speakerOf(deviceId: string): string | null {
+    return this.speakerOfDevice.get(deviceId) ?? null
+  }
+
   private depsFor(deviceId: string): TurnDeps {
     const cloud = this.options.cloud ?? null
     const localTts = this.options.localTts

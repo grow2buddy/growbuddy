@@ -72,9 +72,33 @@ export function playReminderSound(): void {
   playTone(659.25, 0.66, 0.34, 0.09)
 }
 
+/** 小芽的四种小声音：都很轻，不抢界面里的其他音效 */
+export function playSproutSound(name: 'pop' | 'cheer' | 'sad' | 'wake'): void {
+  switch (name) {
+    case 'pop':
+      playTone(880, 0, 0.08, 0.035)
+      playTone(1174.66, 0.05, 0.1, 0.03)
+      break
+    case 'wake':
+      playTone(523.25, 0, 0.1, 0.04)
+      playTone(783.99, 0.09, 0.14, 0.04)
+      playTone(1046.5, 0.2, 0.16, 0.035)
+      break
+    case 'cheer':
+      playTone(659.25, 0, 0.1, 0.05)
+      playTone(783.99, 0.09, 0.1, 0.05)
+      playTone(987.77, 0.18, 0.16, 0.045)
+      playTone(1318.51, 0.3, 0.22, 0.04)
+      break
+    default:
+      playTone(392, 0, 0.12, 0.04)
+      playTone(311.13, 0.1, 0.2, 0.04)
+      break
+  }
+}
+
 /** 史诗关卡：拼对、连对时的轻快提示 */
-export function playEpicSuccessSound(): void {
-  playTone(587.33, 0, 0.12)
+export function playEpicSuccessSound(): void {  playTone(587.33, 0, 0.12)
   playTone(880, 0.1, 0.2)
 }
 

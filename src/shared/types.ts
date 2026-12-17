@@ -1378,6 +1378,89 @@ export interface AssistantReminderEvent {
   key: string
 }
 
+/**
+ * 孩子端全局小芽伙伴（Global Sprout）的界面偏好。
+ * 只在本机保存（桌面 SQLite / 浏览器 localStorage），不进云端同步——
+ * 这是界面偏好，不是孩子数据。
+ */
+export interface SproutSettings {
+  /** 总开关；关掉后孩子端不再渲染小芽 */
+  enabled: boolean
+  /** 尺寸档位：64 / 96 / 128 px */
+  size: 's' | 'm' | 'l'
+  /** 贴哪一边 */
+  edge: 'left' | 'right'
+  /** 竖直位置，0–1 的屏高比例 */
+  offsetY: number
+  /** 静音：不播报、不出音效，只留气泡文字 */
+  muted: boolean
+  /** 是否允许语音对话（麦克风）；手机端默认关闭 */
+  voiceEnabled: boolean
+  /** 播报音量 0–1 */
+  voiceVolume: number
+  /** 每天主动说话上限（被动回应不计） */
+  dailyBubbles: number
+  /** 主动引导：进页面介绍、剩余项提醒 */
+  guideEnabled: boolean
+  /** 免打扰开始 HH:mm */
+  sleepFrom: string
+  /** 免打扰结束 HH:mm */
+  sleepTo: string
+  /** 皮肤：默认绘本 / 方块大陆像素 / 养成园 */
+  skin: 'default' | 'block-world' | 'pet-garden'
+  /** 轻量模式：只保留淡入淡出，不做动作 */
+  reduceMotion: boolean
+}
+
+/** 小芽语音回合要执行的动作；结构与 ai/business.ts 的 VoiceAction 一致，可直接透传 */
+export type SproutAction =
+  | { type: 'checkin'; activity: string }
+  | { type: 'query'; kind: 'today' | 'medals' | 'rewards' | 'timers' }
+  | { type: 'redeem'; reward: string }
+  | { type: 'timer'; minutes: number; title?: string }
+  | { type: 'recite'; title: string }
+
+/** 小芽语音状态：主进程回、渲染层播 */
+export interface SproutStatusResult {
+  /** 云端语音是否可用（未登录 / 服务端未配腾讯云时为 false） */
+  cloudReady: boolean
+  /** 是否有可用模型；只影响闲聊，不影响查询与办事 */
+  modelReady: boolean
+  /** 今天已用轮次与上限 */
+  turnsToday: number
+  turnsPerDay: number
+  /** 冷却剩余毫秒；0 表示可以聊 */
+  cooldownMs: number
+}
+
+/** 一段录音的识别 + 意图结果；业务动作由渲染层执行 */
+export interface SproutListenResult {
+  ok: boolean
+  transcript?: string
+  kind?: 'answer' | 'action' | 'blocked' | 'error'
+  /** 直接要念的话（answer / blocked / 本地直答） */
+  say?: string
+  /** 交给渲染层执行的动作（kind=action 时有值） */
+  action?: SproutAction
+  emotion?: 'happy' | 'calm' | 'thinking'
+  /** 失败原因：TooShort / NoSpeech / AsrFailed / NotConfigured / Limited / NoModel / TerminalBusy */
+  code?: string
+  /** 分段耗时（毫秒），只用于埋点，缺字段就当没测 */
+  timings?: { asr?: number; intent?: number; total?: number }
+}
+
+/** 合成结果：一段 16k 单声道 WAV */
+export interface SproutSpeakResult {
+  ok: boolean
+  wavBase64?: string
+  /** 失败原因：Empty / NotConfigured / SynthFailed / TerminalBusy */
+  code?: string
+  /** 走的是云端音色还是本地兜底 */
+  source?: 'cloud' | 'local'
+  /** 合成耗时（毫秒），只用于埋点 */
+  ttsMs?: number
+}
+
 /** 家长模式的安全策略 */
 export interface ParentSettings {
   /** 家长端无操作多少分钟后自动退出回到孩子端；0 表示关闭 */
@@ -1408,6 +1491,8 @@ export interface Settings {
   hardware: HardwareSettings
   /** 习惯提醒（家庭公约与修复闭环），缺失时按默认值处理 */
   habit?: HabitSettings
+  /** 孩子端全局小芽伙伴，缺失时按默认值处理 */
+  sprout?: SproutSettings
 }
 
 export interface AppData {
@@ -1934,6 +2019,19 @@ export interface BabyAPI {
    * 仅桌面端提供。
    */
   voicePreview?: (text: string) => Promise<VoicePreviewResult>
+  /**
+   * 孩子端小芽：一段录音交给主进程识别与判意图。
+   * 业务动作不在这里执行，渲染层拿到 action 后按界面同一份规则办。
+   * 仅桌面端提供；手机端走服务端中转。
+   */
+  sproutListen?: (input: {
+    wavBase64: string
+    childId?: string | null
+  }) => Promise<SproutListenResult>
+  /** 孩子端小芽：把一句话合成成 WAV（复用云端音色与缓存，失败回落本地） */
+  sproutSpeak?: (input: { text: string; childId?: string | null }) => Promise<SproutSpeakResult>
+  /** 孩子端小芽：云端是否可用、今天还能聊几轮 */
+  sproutStatus?: () => Promise<SproutStatusResult>
   /** 本机数据自动备份（仅桌面端提供） */
   backupGetState?: () => Promise<BackupState>
   /** 备份目录里已有的历史备份，按时间倒序（最多 keep 份） */

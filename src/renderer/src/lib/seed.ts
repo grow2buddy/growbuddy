@@ -13,6 +13,7 @@ import type {
 } from '@shared/types'
 import { syncAwards } from './badges'
 import { DEFAULT_HARDWARE_SETTINGS } from '@shared/hardware'
+import { DEFAULT_SPROUT_SETTINGS } from '@shared/sprout'
 export { DEFAULT_HARDWARE_SETTINGS }
 import { addDays, todayKey, uid } from './date'
 
@@ -765,7 +766,9 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
     temperature: 0.4,
     maxTokens: 1200
   },
-  hardware: DEFAULT_HARDWARE_SETTINGS
+  hardware: DEFAULT_HARDWARE_SETTINGS,
+  // 全局小芽：默认开、静音关、语音开，位置靠右下
+  sprout: { ...DEFAULT_SPROUT_SETTINGS }
 }
 
 interface SeedDay {

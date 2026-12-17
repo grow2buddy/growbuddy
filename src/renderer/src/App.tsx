@@ -17,6 +17,7 @@ import Onboarding from './components/Onboarding'
 import DisplayBoard from './components/DisplayBoard'
 import TimerDock from './components/TimerDock'
 import RecorderDock from './components/RecorderDock'
+import { SproutCompanion } from './components/sprout/SproutCompanion'
 import TimerPage from './components/TimerPage'
 import { shouldShowBoard, isIdleTimeout, hasActiveTask } from './lib/display'
 import { shouldExitParentMode } from './lib/parentIdle'
@@ -443,6 +444,15 @@ export default function App() {
 
       <TimerDock />
       <RecorderDock />
+      {/* 全局小芽：每个一级页面都在，只有一个实例 */}
+      <SproutCompanion
+        page={tab}
+        displayMode={displayMode}
+        parentOpen={parentOpen}
+        pinOpen={pinOpen}
+        gameOpen={gameOpen}
+        onNavigate={setTab}
+      />
       {toast && <div className="toast">{toast}</div>}
       <Celebration />
       {pinOpen && (
