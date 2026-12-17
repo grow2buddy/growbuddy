@@ -136,6 +136,8 @@ export interface EvaluateCoachResult {
   skipped: boolean
   reason?: 'assistant_off' | 'coach_off' | 'ai_off' | 'degraded_weekly_limit'
   generations: CoachGeneration[]
+  /** 因 28 天曝光 ≥20 且零采纳被跳过的触发，写日志供灰度观察，数据恢复后自动复活 */
+  downranked?: string[]
 }
 
 /** 家庭每日评估：7 条规则 → 抑制 → 每孩 1 张、全家 ≤2 张 → 单卡 1 次模型调用 */
@@ -160,11 +162,15 @@ export async function evaluateCoach(input: EvaluateCoachInput): Promise<Evaluate
     data.children.filter((child) => child.id !== childId).map((child) => child.name)
 
   const perChild: CoachCandidate[][] = []
+  const downranked = new Set<string>()
   for (const child of data.children) {
     const candidates = buildCoachCandidates(data, child.id, today)
       .filter((candidate) => {
         const priority = coachTriggerPriority(coach, candidate.trigger, today)
-        if (priority.disabled) return false
+        if (priority.disabled) {
+          downranked.add(candidate.trigger)
+          return false
+        }
         const suppressed = coachSuppression(coach, {
           childId: child.id,
           trigger: candidate.trigger,
@@ -217,7 +223,7 @@ export async function evaluateCoach(input: EvaluateCoachInput): Promise<Evaluate
       })
     )
   }
-  return { skipped: false, generations }
+  return { skipped: false, generations, downranked: [...downranked] }
 }
 
 function weekStartOf(today: string): string {

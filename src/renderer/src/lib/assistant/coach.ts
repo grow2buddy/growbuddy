@@ -98,6 +98,12 @@ export async function runCoachEvaluation(
     date,
     slot: event.slot
   })
+  logCoach('coach.evaluate', {
+    date,
+    slot: event.slot,
+    cards: ids.length,
+    suppressedDownranked: (result.downranked ?? []).join(',')
+  })
 
   for (const generation of result.generations) {
     const fields = {
