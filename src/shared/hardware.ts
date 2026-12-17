@@ -415,6 +415,20 @@ export interface HardwareBridgeState {
   error?: string
   devices: HardwareDevicePublic[]
   pair?: { code: string; expiresAt: string }
+  /**
+   * 最近来敲过门、但没接上的终端（十分钟内）。
+   * 现场最常见的一种：设备认得出、令牌对不上，于是它每 6 秒喊一次 hello 却永远连不上语音，
+   * 家长只看到「按了没反应」。界面上必须把这件事说出来，并指向「添加设备」这一个动作。
+   */
+  knocks?: HardwareBridgeKnock[]
+}
+
+export interface HardwareBridgeKnock {
+  deviceId: string
+  ip: string
+  at: string
+  /** token：设备认得出来但令牌对不上；unknown：电脑端根本没有这台设备 */
+  reason: 'token' | 'unknown'
 }
 
 export interface HardwareAiAudit {

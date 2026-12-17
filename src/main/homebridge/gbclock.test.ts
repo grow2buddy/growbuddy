@@ -243,6 +243,47 @@ describe('书桌终端桥接', () => {
     socket.close()
   })
 
+  it('孩子在界面上要能看见「终端在敲门但令牌对不上」，配对后提示自己消失', async () => {
+    const token = await pairTimer()
+    const socket = createSocket('udp4')
+    await new Promise<void>((resolve) => socket.bind(0, '127.0.0.1', () => resolve()))
+    const send = (body: unknown): void => {
+      socket.send(Buffer.from(JSON.stringify(body), 'utf8'), 18788, '127.0.0.1')
+    }
+    const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+    send({ gb: 'hello', dev: 'gb-A1B2C3', token: 'stale-token' })
+    await wait(200)
+    const state = bridge.state()
+    expect(state.knocks).toHaveLength(1)
+    expect(state.knocks?.[0]).toMatchObject({
+      deviceId: 'gb-A1B2C3',
+      ip: '127.0.0.1',
+      reason: 'token'
+    })
+
+    // 配对窗口一开、设备换成新令牌，提示就该收掉
+    bridge.beginPair()
+    send({ gb: 'hello', dev: 'gb-A1B2C3', token: 'stale-token' })
+    await wait(260)
+    expect(bridge.state().knocks).toBeUndefined()
+    expect((await fetch(`${base}/state`, { headers: { 'X-Device-Token': token } })).status).toBe(401)
+
+    socket.close()
+  })
+
+  it('没配过的终端一直敲门时，界面上要说得出它是谁', async () => {
+    const socket = createSocket('udp4')
+    await new Promise<void>((resolve) => socket.bind(0, '127.0.0.1', () => resolve()))
+    socket.send(Buffer.from(JSON.stringify({ gb: 'hello', dev: 'gb-ZZZ999', token: 'x' }), 'utf8'), 18788, '127.0.0.1')
+    await new Promise((resolve) => setTimeout(resolve, 200))
+
+    const state = bridge.state()
+    expect(state.knocks?.[0]).toMatchObject({ deviceId: 'gb-ZZZ999', ip: '127.0.0.1', reason: 'unknown' })
+
+    socket.close()
+  })
+
   it('孩子列表可读，/state?child= 切换孩子', async () => {
     const token = await pairTimer()
     const children = await (await fetch(`${base}/children`, {

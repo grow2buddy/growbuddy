@@ -2094,6 +2094,31 @@
   padding: 0;
 }
 
+/* 「终端在敲门但没接上」的现场提示：设备每 6 秒喊一次，家长不能只看到「按了没反应」 */
+.terminal-knock {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 2px solid #f6c98f;
+  border-radius: 12px;
+  background: #fff7ea;
+}
+
+.terminal-knock p {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #7a4a12;
+}
+
+.terminal-knock strong {
+  font-size: 13.5px;
+  color: #68380a;
+}
+
 .terminal-device-list li,
 .terminal-reminder-list li {
   display: flex;

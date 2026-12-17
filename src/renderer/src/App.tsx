@@ -204,6 +204,11 @@ export default function App() {
       setParentOpen(false)
       setParentInitialTab(undefined)
       setPinOpen(false)
+      // 闲置退出等于把孩子一个人留在屏幕前：一律回到孩子的首页（时间、零钱、今天要做的事），
+      // 不把家长刚才看的那一页（记账、作品、设备之类）留给孩子
+      const childId = activeChildRef.current?.id
+      if (childId) delete tabByChild.current[childId]
+      setTab('home')
       actions.showToast(`家长端 ${parentIdleMinutes} 分钟无操作，已回到孩子端`)
     }
     const timer = window.setInterval(check, 15000)
