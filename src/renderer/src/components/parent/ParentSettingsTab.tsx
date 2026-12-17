@@ -28,6 +28,8 @@ import { EPIC_PACKS } from '../../lib/epics'
 import { epicMedalsEarned, getEnrollment, recordsOf } from '../../lib/epics/progress'
 import { isAndroid } from '../../lib/native'
 import { isDesktop } from '../../lib/storage'
+import { previewLine } from '../../lib/voice'
+import { SPECIES_VOICE_LINES } from '@shared/voice'
 import packageInfo from '../../../../../package.json'
 import BackupCard from '../BackupCard'
 import CloudSyncCard from '../CloudSyncCard'
@@ -36,8 +38,16 @@ import MobileDevicePreview from '../MobileDevicePreview'
 import MobileInstallCard from '../MobileInstallCard'
 import type { PanelTab, SettingsGroup } from './types'
 
+/** 家长端试听用的两句：都已随包烘好，点了立刻出声，不联网也不计额度 */
+const VOICE_PREVIEWS = {
+  sprout: ['我在呢。', '这一下，长高了一点点。'],
+  pet: [SPECIES_VOICE_LINES.cat.adopt[0], SPECIES_VOICE_LINES.cat.care.feed[0]],
+  plant: [SPECIES_VOICE_LINES.cabbage.adopt[0], SPECIES_VOICE_LINES.cabbage.care.water[0]]
+}
+
 export const SETTINGS_GROUPS: { key: SettingsGroup; label: string; icon: IconName; desc: string }[] = [
   { key: 'basic', label: '常用与安全', icon: 'lock', desc: '家长 PIN、开机自启与图形加速' },
+  { key: 'sprout', label: '全局小芽', icon: 'sprout', desc: '声音包、说话频率与免打扰时段' },
   { key: 'checkin', label: '打卡与兑换', icon: 'checkCircle', desc: '孩子端可用时段' },
   { key: 'display', label: '成长看板', icon: 'monitor', desc: '自动展示与节假日' },
   { key: 'tvcast', label: '电视投屏', icon: 'tv', desc: 'DLNA 投屏与家庭电视大屏' },
@@ -457,7 +467,12 @@ export default function ParentSettingsTab(props: ParentSettingsTabProps) {
                 <p className="settings-overview-tip">
                   家长离开电脑前，点右上角「返回孩子界面」，孩子端会重新锁上家长中心。
                 </p>
+                  </div>
+                )}
 
+                {/* 全局小芽单独一类：形象开关、声音包、说话频率与免打扰都在这里 */}
+                {settingsGroup === 'sprout' && (
+                  <div className="settings-card">
                 <div className="settings-sub-title">孩子端小芽</div>
                 <div className="settings-row" id="set-sprout-enabled">
                   <div>
@@ -511,6 +526,69 @@ export default function ParentSettingsTab(props: ParentSettingsTabProps) {
                     <span />
                   </button>
                 </div>
+                {/* 角色声音：预合成语音包的三类开关，试听读本机音频、不联网 */}
+                {(
+                  [
+                    {
+                      key: 'sprout' as const,
+                      label: '小芽的声音',
+                      desc: '点它、打卡成功、提醒时开口的那几句',
+                      role: 'sprout' as const,
+                      texts: VOICE_PREVIEWS.sprout
+                    },
+                    {
+                      key: 'pet' as const,
+                      label: '宠物的声音',
+                      desc: '领养、照顾、进化时的那几句（拟声 + 短句）',
+                      role: 'cat' as const,
+                      texts: VOICE_PREVIEWS.pet
+                    },
+                    {
+                      key: 'plant' as const,
+                      label: '植物的声音',
+                      desc: '浇水施肥、长大时的"心声"，语气更轻',
+                      role: 'cabbage' as const,
+                      texts: VOICE_PREVIEWS.plant
+                    }
+                  ] as const
+                ).map((item) => (
+                  <div className="settings-row sub" id={`set-sprout-voice-${item.key}`} key={item.key}>
+                    <div>
+                      <strong>{item.label}</strong>
+                      <p>{item.desc}</p>
+                    </div>
+                    <div className="settings-inline">
+                      <button
+                        type="button"
+                        className="chip"
+                        onClick={() => {
+                          const list = item.texts
+                          const text = list[Math.floor(Math.random() * list.length)] ?? list[0]
+                          if (text) void previewLine(text, item.role, sprout.voiceVolume)
+                        }}
+                      >
+                        试听
+                      </button>
+                      <button
+                        type="button"
+                        className={`switch ${sprout.voiceRoles[item.key] ? 'on' : ''}`}
+                        role="switch"
+                        aria-checked={sprout.voiceRoles[item.key]}
+                        onClick={() =>
+                          saveSprout({
+                            voiceRoles: {
+                              ...sprout.voiceRoles,
+                              [item.key]: !sprout.voiceRoles[item.key]
+                            }
+                          })
+                        }
+                      >
+                        <span />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
                 <div className="settings-row sub" id="set-sprout-size">
                   <div>
                     <strong>位置与大小</strong>
@@ -532,7 +610,7 @@ export default function ParentSettingsTab(props: ParentSettingsTabProps) {
                 <div className="settings-row sub" id="set-sprout-sleep">
                   <div>
                     <strong>免打扰时段</strong>
-                    <p>这个时段里小芽只回应孩子主动按的麦，不主动说话、不出声</p>
+                    <p>这个时段里小芽不主动说话；孩子自己点它、点小剧场照样出声，想彻底安静用上面的静音</p>
                   </div>
                   <div className="settings-inline">
                     <input
