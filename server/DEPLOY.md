@@ -75,10 +75,11 @@ docker compose exec api node --import tsx scripts/admin-create.ts --email admin@
 
 管理后台由应用自身执行管理员鉴权，不再依赖 Nginx 来源 IP 白名单：
 
-- 登录接口保留每分钟 5 次限流；密码校验成功后签发 180 天信任 Cookie。
+- 登录接口保留每分钟 5 次限流；密码校验成功后签发 30 分钟短期 JWT，并下发 180 天信任 Cookie。
 - Cookie 使用 `HttpOnly`、`Secure`、`SameSite=Strict`，仅发送到 `/admin` 路径，前端脚本无法读取长期令牌。
-- 浏览器重开或原有 30 分钟短期令牌过期后，信任 Cookie 仍可访问后台；退出登录会清除 Cookie。
-- 每次请求仍会检查管理员是否存在且未停用；停用账号后，其短期令牌和信任 Cookie 都会失效。
+- 浏览器重开或 30 分钟短期令牌过期后，信任 Cookie 仍可访问后台；退出登录会清除 Cookie。
+- 登出或改密会递增 `admins.token_version`，该管理员此前签发的短期 JWT 与信任 Cookie 立即失效。
+- 每次请求仍会检查管理员是否存在且未停用；停用账号后，其短期令牌和信任 Cookie 都会失效，登录也按「邮箱或密码不正确」返回 401。
 
 管理页面可以公开访问，但所有 `/admin/api/*` 数据接口都必须通过管理员鉴权。
 
@@ -112,14 +113,22 @@ curl -i https://<DOMAIN>/admin/api/overview
 
 ## 7. 备份与回滚
 
-- **数据**：唯一持久化文件是 `data/growup-accounts.db`（账号 / 设备 / 配对码 / 管理员 / 审计）。每日备份：
+- **数据**：持久化内容有两部分，必须一起备份：
+  - `data/growup-accounts.db`：账号 / 设备 / 配对码 / 管理员 / 审计；
+  - `data/recordings/`：孩子背诵录音存档（家长回听用，按家庭分目录）。
+
+  两者都在 `DATA_DIR` 挂载卷里。每日备份示例：
 
   ```bash
+  mkdir -p backup
   sqlite3 data/growup-accounts.db ".backup 'backup/growup-accounts-$(date +%F).db'"
-  chmod 600 backup/*.db
+  tar -czf "backup/recordings-$(date +%F).tar.gz" -C data recordings
+  chmod 600 backup/*
   ```
 
-- **回滚**：镜像由 Compose 构建，回滚即 `git checkout <上一版本>` 后 `docker compose up -d --build`；账号库保留不动。
+  先 `.backup` 再打包录音，避免 WAL 写入过程中的不一致；恢复时数据库与 `recordings/` 要一起还原，否则录音记录与文件会对不上。
+
+- **回滚**：镜像由 Compose 构建，回滚即 `git checkout <上一版本>` 后 `docker compose up -d --build`；账号库与录音目录保留不动。
 - **日志**：`docker compose logs -f api`；在线状态在单实例内存中，重启后在线标记清空，设备重连即恢复。
 
 ## 8. 常见问题

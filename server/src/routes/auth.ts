@@ -6,6 +6,7 @@ import type { RelayHub } from '../relay/hub.js'
 import { fakeVerify, hashPassword, verifyPassword } from '../auth/password.js'
 import { createDeviceToken, hashToken } from '../auth/tokens.js'
 import { readClientMeta } from '../auth/middleware.js'
+import { resolveRegistrationConfig } from '../registration.js'
 
 function normalizeEmail(value: unknown): string {
   return typeof value === 'string' ? value.trim().toLowerCase() : ''
@@ -65,13 +66,11 @@ export function registerAuth(
       const password = typeof body.password === 'string' ? body.password : ''
       const familyName = normalizeName(body.familyName, '我的家')
       const deviceName = normalizeName(body.deviceName, '家里的电脑')
-      const inviteCode = typeof body.inviteCode === 'string' ? body.inviteCode.trim() : ''
 
-      const registrationAllowed =
-        config.allowRegistration ||
-        (Boolean(config.registrationInviteCode) && inviteCode === config.registrationInviteCode)
-      if (!registrationAllowed) {
-        return reply.code(403).send({ ok: false, error: '注册未开放，请使用邀请码' })
+      // 本版只有「开 / 关」两态：关掉后即使带正确邀请码也一律 403
+      const registration = resolveRegistrationConfig(repo, config)
+      if (!registration.registrationOpen) {
+        return reply.code(403).send({ ok: false, error: '注册未开放，请联系管理员' })
       }
       if (!validEmail(email)) return reply.code(400).send({ ok: false, error: '邮箱格式不正确' })
       if (!validPassword(password)) {

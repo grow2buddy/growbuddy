@@ -1,6 +1,6 @@
 # GrowBuddy 云端中继服务
 
-服务器**只保存账号、家庭、设备令牌哈希与配对码**；快照、打卡、账目、作品图全部通过 WebSocket 实时转发给电脑，不落盘。
+服务器**只保存账号、家庭、设备令牌哈希、配对码、管理员与运行配置**；快照、打卡、账目、作品图全部通过 WebSocket 实时转发给电脑，不落盘。唯一例外是孩子背诵录音存档（`DATA_DIR/recordings/`，家长回听用，可在后台关闭）。
 
 ## 本地开发
 
@@ -65,20 +65,27 @@ docker compose up -d --build
 
 ## 数据与备份
 
-- `server/data/growup-accounts.db` 是唯一的持久化文件（账号 / 设备 / 配对码），**没有媒体目录**。
+- `server/data/` 下有两类持久化内容，备份必须都包含：
+  - `growup-accounts.db`：账号 / 家庭 / 设备 / 配对码 / 管理员 / 审计；
+  - `recordings/`：孩子背诵录音存档（按 `familyId/录音编号.wav` 存放，家长回听用）。
+- 除背诵录音外**没有通用媒体目录**：作品图等业务数据仍只存在家庭电脑本地，中继只转发不落盘。
 - 每日备份：
 
 ```bash
+mkdir -p backup
 sqlite3 data/growup-accounts.db ".backup 'backup/growup-accounts-$(date +%F).db'"
-chmod 600 backup/*.db
+tar -czf "backup/recordings-$(date +%F).tar.gz" -C data recordings
+chmod 600 backup/*
 ```
 
 - 部署后确认：
 
 ```bash
 find data -maxdepth 2 -type f
-# 只应看到 growup-accounts.db / -wal / -shm
+# 应看到 growup-accounts.db / -wal / -shm，以及 recordings/<familyId>/*.wav
 ```
+
+- 恢复时数据库与 `recordings/` 要一起还原；只还原数据库会出现「有录音记录、文件已丢」。
 
 ## 安全要点
 
