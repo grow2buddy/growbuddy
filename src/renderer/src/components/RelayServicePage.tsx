@@ -112,22 +112,22 @@ export default function RelayServicePage() {
       <div className="panel-section-head">
         <div>
           <h3>中转服务</h3>
-          <p>云端现在能免费提供什么、用掉多少，都在这一页看清楚</p>
+          <p>云端已经提供哪些能力、今天用掉多少，都在这一页看清楚</p>
         </div>
       </div>
 
       <div className="relay-hero">
         <div className="relay-hero-text">
           <span className="relay-hero-pill">
-            <Icon name="sparkle" size={14} />现在全部免费
+            <Icon name="sparkle" size={14} />已默认开通
           </span>
           <h4>
             小芽的云端对话与家庭数据中转，
             <br />
-            现在都不额外收费
+            都已在现有服务里，不必另外开通
           </h4>
           <p>
-            对话与语音由官方服务器提供，手机和平板通过它和家里这台电脑同步；不限家庭数、不限流量，也不用另买订阅。
+            对话与语音由官方服务器提供，手机和平板用它和家里这台电脑保持同步；现阶段无需额外订阅，家庭数量和流量都没有上限。
           </p>
           <div className="relay-hero-chips">
             <span>端到端加密</span>
@@ -151,7 +151,7 @@ export default function RelayServicePage() {
             </dd>
           </div>
           <div>
-            <dt>中转费用</dt>
+            <dt>中转开销</dt>
             <dd>
               ¥0<small>/月</small>
             </dd>
@@ -166,7 +166,7 @@ export default function RelayServicePage() {
               <Icon name="sprout" size={17} />
             </span>
             <h5>小芽的云端对话</h5>
-            <span className="relay-cap-tag">免费</span>
+            <span className="relay-cap-tag">已开通</span>
           </div>
           <p>本机答不上的问题（编故事、看图说话、作业点评）改由云端模型回答，只发这一问的内容，不打包家庭数据。</p>
           <div className="relay-meter" aria-hidden="true">
@@ -237,7 +237,7 @@ export default function RelayServicePage() {
         </div>
         <div>
           <Icon name="coin" size={15} />
-          <span>不设家庭数与流量上限；以后若收费会先公告</span>
+          <span>不设家庭数与流量上限；后续如有调整会提前告知</span>
         </div>
       </div>
 
@@ -321,7 +321,7 @@ export default function RelayServicePage() {
           </div>
 
           <p className="relay-login-lead">
-            登录后自动开启：家庭数据加密中转 · 手机与平板接入 · 小芽的云端对话。全部免费，不绑卡。
+            登录后自动开启：家庭数据加密中转 · 手机与平板接入 · 小芽的云端对话。现阶段无需额外订阅，也不绑卡。
           </p>
 
           <div className="cloud-sync-tabs" role="tablist" aria-label="账号方式">
@@ -365,7 +365,7 @@ export default function RelayServicePage() {
               />
             </label>
             <p className="hint relay-server-note">
-              已默认填入官方免费中转服务器；家里自建服务器时改成自己的地址即可。
+              已默认填入官方中转服务器；家里自建服务器时改成自己的地址即可。
               {serverUrl !== DEFAULT_SERVER_URL && (
                 <button
                   type="button"
