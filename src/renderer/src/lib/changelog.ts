@@ -7,7 +7,7 @@ export interface ChangelogRelease {
 /** 版本更新日志，新的版本追加在数组最前面 */
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    version: '1.19.0',
+    version: '1.19.1',
     date: '2026-12-17',
     items: [
       '成长教练：家长中心「今日动态」顶部会按本地规则挑出一件当下最值得做的小事，配一句带数据依据的建议，可以一键采纳成任务或提醒；默认关闭，在「智能助手」里打开',

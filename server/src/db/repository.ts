@@ -18,6 +18,24 @@ export interface FamilyDetail {
   activePairingCodes: { code: string; deviceKind: string; expiresAt: number; attempts: number }[]
 }
 
+/** 审计流水：带上管理员邮箱，页面不必再查一次 admins 表 */
+export interface AdminActionView extends AdminActionRow {
+  admin_email: string | null
+}
+
+export interface AdminActionQuery {
+  page: number
+  pageSize: number
+  action?: string
+  admin?: string
+  targetType?: string
+  targetId?: string
+  /** ISO 时间下界（含） */
+  from?: string
+  /** ISO 时间上界（含） */
+  to?: string
+}
+
 export interface CreateFamilyInput {
   familyName: string
   email: string
@@ -120,6 +138,15 @@ export class Repository {
 
   setPrimaryDesktop(familyId: string, deviceId: string): void {
     this.db.prepare('UPDATE families SET primary_desktop_id = ? WHERE id = ?').run(deviceId, familyId)
+  }
+
+  /** 吊销主电脑后清掉主电脑标记，避免后台继续展示错误状态 */
+  clearPrimaryDesktop(familyId: string, deviceId: string): void {
+    this.db
+      .prepare(
+        'UPDATE families SET primary_desktop_id = NULL WHERE id = ? AND primary_desktop_id = ?'
+      )
+      .run(familyId, deviceId)
   }
 
   /** 后台编辑：家庭名称 */
@@ -238,7 +265,7 @@ export class Repository {
     const now = this.now()
     this.db
       .prepare(
-        'INSERT INTO admins (id, email, password_hash, password_salt, disabled, created_at, last_login_at) VALUES (?, ?, ?, ?, 0, ?, NULL)'
+        'INSERT INTO admins (id, email, password_hash, password_salt, disabled, created_at, last_login_at, token_version) VALUES (?, ?, ?, ?, 0, ?, NULL, 0)'
       )
       .run(id, input.email, input.passwordHash, input.passwordSalt, now)
     return this.getAdmin(id)!
@@ -252,6 +279,20 @@ export class Repository {
     this.db.prepare('UPDATE admins SET disabled = ? WHERE id = ?').run(disabled ? 1 : 0, id)
   }
 
+  /** 登出：递增令牌版本，旧 JWT / 信任 Cookie 立即失效 */
+  bumpAdminTokenVersion(id: string): void {
+    this.db.prepare('UPDATE admins SET token_version = token_version + 1 WHERE id = ?').run(id)
+  }
+
+  /** 改密与递增令牌版本放在同一条语句里，避免中间状态 */
+  updateAdminPassword(id: string, passwordHash: string, passwordSalt: string): void {
+    this.db
+      .prepare(
+        'UPDATE admins SET password_hash = ?, password_salt = ?, token_version = token_version + 1 WHERE id = ?'
+      )
+      .run(passwordHash, passwordSalt, id)
+  }
+
   // ---- 运行时配置 ----
 
   getSetting(key: string, fallback: string): string {
@@ -259,6 +300,14 @@ export class Repository {
       | { value: string }
       | undefined
     return row ? row.value : fallback
+  }
+
+  /** 区分「没配过」与「配置为空」：注册开关 / 邀请码需要 settings 优先、环境变量兜底 */
+  getSettingOrNull(key: string): string | null {
+    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
+      | { value: string }
+      | undefined
+    return row ? row.value : null
   }
 
   setSetting(key: string, value: string): void {
@@ -380,14 +429,66 @@ export class Repository {
       )
   }
 
-  listAdminActions(query: { page: number; pageSize: number }): { total: number; items: AdminActionRow[] } {
+  listAdminActions(query: AdminActionQuery): {
+    total: number
+    items: AdminActionView[]
+  } {
     const page = Math.max(1, Math.floor(query.page) || 1)
     const pageSize = Math.min(100, Math.max(1, Math.floor(query.pageSize) || 20))
-    const total = (this.db.prepare('SELECT COUNT(*) AS n FROM admin_actions').get() as { n: number }).n
+    const where: string[] = []
+    const params: unknown[] = []
+
+    if (query.action) {
+      where.push('a.action = ?')
+      params.push(query.action)
+    }
+    if (query.admin) {
+      where.push("(a.admin_id = ? OR LOWER(COALESCE(ad.email, '')) LIKE LOWER(?))")
+      params.push(query.admin, `%${query.admin}%`)
+    }
+    if (query.targetType) {
+      where.push('a.target_type = ?')
+      params.push(query.targetType)
+    }
+    if (query.targetId) {
+      where.push('a.target_id = ?')
+      params.push(query.targetId)
+    }
+    if (query.from) {
+      where.push('a.created_at >= ?')
+      params.push(query.from)
+    }
+    if (query.to) {
+      where.push('a.created_at <= ?')
+      params.push(query.to)
+    }
+
+    const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
+    const total = (
+      this.db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM admin_actions a LEFT JOIN admins ad ON ad.id = a.admin_id ${clause}`
+        )
+        .get(...params) as { n: number }
+    ).n
     const items = this.db
-      .prepare('SELECT * FROM admin_actions ORDER BY created_at DESC LIMIT ? OFFSET ?')
-      .all(pageSize, (page - 1) * pageSize) as AdminActionRow[]
+      .prepare(
+        `SELECT a.*, ad.email AS admin_email
+         FROM admin_actions a LEFT JOIN admins ad ON ad.id = a.admin_id
+         ${clause}
+         ORDER BY a.created_at DESC, a.id DESC
+         LIMIT ? OFFSET ?`
+      )
+      .all(...params, pageSize, (page - 1) * pageSize) as AdminActionView[]
     return { total, items }
+  }
+
+  /** 审计页的「动作」筛选项，避免前端硬编码一份和代码不同步的列表 */
+  listAdminActionNames(): string[] {
+    const rows = this.db
+      .prepare('SELECT DISTINCT action FROM admin_actions ORDER BY action ASC')
+      .all() as { action: string }[]
+    return rows.map((row) => row.action)
   }
 
   cleanup(now = Date.now()): void {

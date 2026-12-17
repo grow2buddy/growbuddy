@@ -71,13 +71,16 @@ export interface VoiceTurnRow {
   created_at: string
 }
 
-export interface AdminRow {  id: string
+export interface AdminRow {
+  id: string
   email: string
   password_hash: string
   password_salt: string
   disabled: number
   created_at: string
   last_login_at: string | null
+  /** 令牌版本：登出 / 改密时递增，旧 JWT 立即失效 */
+  token_version: number
 }
 
 export interface AdminActionRow {
@@ -152,7 +155,8 @@ CREATE TABLE IF NOT EXISTS admins (
   password_salt TEXT NOT NULL,
   disabled INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
-  last_login_at TEXT
+  last_login_at TEXT,
+  token_version INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS admin_actions (
   id TEXT PRIMARY KEY,
@@ -165,6 +169,7 @@ CREATE TABLE IF NOT EXISTS admin_actions (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_admin_actions_time ON admin_actions(created_at);
+CREATE INDEX IF NOT EXISTS idx_admin_actions_admin_time ON admin_actions(admin_id, created_at);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -250,6 +255,13 @@ export function openDatabase(path: string): Database.Database {
     child_id: 'TEXT',
     child_name: 'TEXT'
   })
+  // v1.20：管理员令牌版本，老库补列后默认 0，旧令牌继续有效直到首次登出 / 改密
+  ensureColumns(db, 'admins', {
+    token_version: 'INTEGER NOT NULL DEFAULT 0'
+  })
   db.exec('CREATE INDEX IF NOT EXISTS idx_rec_child ON speech_recordings(child_id, created_at)')
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_admin_actions_admin_time ON admin_actions(admin_id, created_at)'
+  )
   return db
 }

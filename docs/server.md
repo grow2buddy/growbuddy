@@ -61,7 +61,7 @@
 
 5. 验证：`curl https://sync.example.com/health` 返回 `{"ok":true,...}`。
 6. 安全组只放行 80 / 443；账号库位于容器挂载的 `data/` 目录。
-7. 建议每天备份 `data/growup-accounts.db`（权限 600）。
+7. 建议每天备份 `data/growup-accounts.db` 与 `data/recordings/`（权限 600）。
 
 `deploy/Caddyfile` 已配置自动 HTTPS 与 `zstd gzip` 压缩。也可把 `app` 容器放在已有的 Nginx / Caddy 后面。
 
@@ -83,14 +83,25 @@
 | POST | `/v1/media` | 上传作品图片 |
 | GET | `/v1/media/:name` | 下载作品图片 |
 | GET | `/v1/desktop/ws` | 电脑端 WebSocket |
-| POST | `/admin/api/login` | 管理员登录（JWT，详见 [管理后台方案](admin-console.md)） |
+| POST | `/admin/api/login` | 管理员登录（30 分钟 JWT + 180 天信任 Cookie，详见 [管理后台方案](admin-console.md)） |
+| POST | `/admin/api/logout` | 管理员登出：递增令牌版本、清信任 Cookie，旧 JWT 立即失效 |
+| GET | `/admin/api/me` | 当前管理员信息（校验令牌版本） |
+| POST | `/admin/api/password` | 修改管理员密码（旧密码校验，改完旧 JWT 失效） |
 | GET | `/admin/api/overview` | 后台概览统计（需管理员令牌） |
 | GET | `/admin/api/families` | 家庭分页列表与搜索（需管理员令牌） |
-| GET | `/admin/api/families/:id` | 家庭详情：用户、设备、配对码、在线状态与版本（需管理员令牌） |
+| GET | `/admin/api/families/:id` | 家庭详情：用户、设备、配对码（只回显后 4 位）、在线状态与版本（需管理员令牌） |
 | PATCH | `/admin/api/families/:id` | 修改家庭名称（需管理员令牌） |
 | PATCH | `/admin/api/users/:id` | 修改家庭主账号邮箱（需管理员令牌） |
 | PATCH | `/admin/api/devices/:id` | 修改设备显示名称（需管理员令牌） |
+| POST | `/admin/api/devices/:id/revoke` | 吊销单台设备并断开其 WS（需管理员令牌；主电脑需二次确认） |
+| POST | `/admin/api/families/:id/kick` | 断开家庭当前电脑连接，按家庭限频 1 次 / 分钟（需管理员令牌） |
+| GET | `/admin/api/config` | 读取注册开关与邀请码状态（settings 优先、环境变量兜底） |
+| PATCH | `/admin/api/config` | 切换注册开关、设置 / 清除邀请码（需管理员令牌，写审计） |
+| GET | `/admin/api/actions` | 审计流水，支持动作 / 管理员 / 对象类型 / 对象 ID / 时间过滤与分页（需管理员令牌） |
+| GET | `/admin/api/metrics` | 只读技术指标：在线数、5xx / 4xx、P50 / P95 / P99（需管理员令牌） |
 | GET | `/admin/api/diagnostics/logs` | 诊断日志分页列表，可按家庭 `familyId` 过滤（需管理员令牌） |
+| GET | `/admin/api/voice` | 读取语音对话配置（密钥脱敏，需管理员令牌） |
+| PATCH | `/admin/api/voice` | 修改语音对话密钥 / 引擎 / 音色 / 限流（需管理员令牌，写审计） |
 | GET | `/v1/speech/status` | 古诗自动测评是否可用、过关分与录音上限（需设备令牌） |
 | POST | `/v1/speech/poem-eval` | 上传 16k WAV + 诗文，服务端调用腾讯云 SOE 评分（需设备令牌） |
 | GET | `/v1/speech/recordings` | 孩子已存档的背诵录音列表，支持 `limit` / `poemId` / `deviceId` / `childId`（需设备令牌；给 `childId` 只出这个孩子的，没标孩子的老录音不会认领） |
