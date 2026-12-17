@@ -177,6 +177,14 @@ const api: BabyAPI = {
   clientLogs: () => ipcRenderer.invoke('clientlog:list') as Promise<StoredClientLog[]>,
   openLogsFolder: () =>
     ipcRenderer.invoke('clientlog:open') as Promise<{ ok: boolean; error?: string }>,
+  exportDiagnostics: () =>
+    ipcRenderer.invoke('diagnostics:export') as Promise<{
+      ok: boolean
+      path?: string
+      bytes?: number
+      error?: string
+      cancelled?: boolean
+    }>,
   onClientLogsChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, list: StoredClientLog[]) => callback(list)
     ipcRenderer.on('clientlog:changed', listener)

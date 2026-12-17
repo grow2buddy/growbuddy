@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_BACKUP_SUBDIR,
@@ -30,7 +30,12 @@ describe('备份默认目录', () => {
       return
     }
     expect(defaultBackupRoot('D:\\')).toBe(join('D:\\', DEFAULT_BACKUP_SUBDIR))
-    expect(defaultBackupRoot('D:')).toBe(join('D:\\', DEFAULT_BACKUP_SUBDIR))
+    // Windows 下 join 会补反斜杠；POSIX 上跑测试时按当前分隔符校验，避免平台差异误报
+    expect(defaultBackupRoot('D:')).toBe(
+      process.platform === 'win32'
+        ? join('D:\\', DEFAULT_BACKUP_SUBDIR)
+        : `D:${sep}${DEFAULT_BACKUP_SUBDIR}`
+    )
   })
 
   it('优先避开系统盘，其次避开安装盘', () => {
