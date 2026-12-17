@@ -23,6 +23,12 @@ describe('备份默认目录', () => {
   })
 
   it('默认根目录是盘符下的同名文件夹', () => {
+    // 盘符是 Windows 概念，其它平台按挂载点验证同样的拼接规则
+    if (process.platform !== 'win32') {
+      expect(defaultBackupRoot('/Volumes/Data')).toBe(join('/Volumes/Data', DEFAULT_BACKUP_SUBDIR))
+      expect(defaultBackupRoot('/Volumes/Data/')).toBe(join('/Volumes/Data', DEFAULT_BACKUP_SUBDIR))
+      return
+    }
     expect(defaultBackupRoot('D:\\')).toBe(join('D:\\', DEFAULT_BACKUP_SUBDIR))
     expect(defaultBackupRoot('D:')).toBe(join('D:\\', DEFAULT_BACKUP_SUBDIR))
   })
