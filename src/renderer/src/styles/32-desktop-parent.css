@@ -2532,6 +2532,91 @@
   max-width: 540px;
 }
 
+/* 一键注册：放在主按钮下面，作为「不想填表」的快捷入口 */
+.relay-quick {
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 1px solid #f0dfc5;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fffaf1, #fdf3e2);
+}
+
+.relay-quick-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.relay-quick-head strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13.5px;
+  color: #5b4a35;
+}
+
+.relay-quick-head .hint {
+  margin: 0 !important;
+  font-size: 12px !important;
+  line-height: 1.65 !important;
+}
+
+.relay-quick-head .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.relay-quick-note {
+  margin: 8px 0 0 !important;
+  font-size: 11.5px !important;
+  line-height: 1.6 !important;
+  color: #9a7f5c;
+}
+
+/* 注册成功后展示一次账号密码 */
+.relay-cred {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+  padding: 14px 16px;
+  border: 1px dashed #e6d3b6;
+  border-radius: 14px;
+  background: #faf5ea;
+}
+
+.relay-cred > div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.relay-cred span {
+  flex: 0 0 40px;
+  font-size: 12px;
+  color: #9a8b76;
+}
+
+.relay-cred code {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #4f4334;
+  letter-spacing: 0.2px;
+  word-break: break-all;
+  user-select: all;
+}
+
+@media (max-width: 720px) {
+  .relay-quick-head {
+    flex-direction: column;
+  }
+
+  .relay-quick-head .btn {
+    width: 100%;
+  }
+}
+
 @media (max-width: 1180px) {
   .relay-hero {
     grid-template-columns: minmax(0, 1fr);
