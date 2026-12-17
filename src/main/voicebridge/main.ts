@@ -10,6 +10,7 @@ import { boundChildId, createVoiceBrain } from './brain.js'
 import { VoiceBridge, type VoiceBridgeStats } from './index.js'
 import { createVoiceprintEngine, voiceprintModelPaths } from '../voiceprint/index.js'
 import { uncertainFloorOf, type VoiceprintGuess } from '../../shared/voiceprint'
+import { reciteFeedback } from './recite.js'
 
 /**
  * 把 voicebridge 挂到 Electron 主进程。
@@ -25,6 +26,22 @@ const logger = log.scope('voicebridge')
 
 /** 声纹模型预热推迟到启动 10 秒后：避开主窗口首帧，又不影响第一句话 */
 const VOICEPRINT_WARMUP_DELAY_MS = 10_000
+
+/**
+ * 识别热词：打卡项目名、奖励名、孩子名，加几个终端上最常用的词。
+ *
+ * 真机记录里「勋章」被听成「肾脏」「胜脏」，「打卡」被听成「算账」，
+ * 项目名也常听岔——这些词提前交给腾讯云，能少错几次。
+ */
+function asrHotwords(data: AppData | null): string[] {
+  const fixed = ['小芽', '打卡', '勋章', '兑换', '倒计时', '古诗', '背诗']
+  if (!data) return fixed
+  const words = new Set<string>(fixed)
+  for (const child of data.children ?? []) if (child.name?.trim()) words.add(child.name.trim())
+  for (const activity of data.activities ?? []) if (activity.name?.trim()) words.add(activity.name.trim())
+  for (const reward of data.rewards ?? []) if (reward.name?.trim()) words.add(reward.name.trim())
+  return [...words].slice(0, 60)
+}
 
 export interface InitVoiceBridgeOptions {
   getData: () => AppData | null
@@ -68,7 +85,10 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
   if (initialized) return
   initialized = true
 
-  const cloud = createCloudVoice({ endpoint: options.getEndpoint })
+  const cloud = createCloudVoice({
+    endpoint: options.getEndpoint,
+    hotwords: () => asrHotwords(options.getData())
+  })
 
   /**
    * 声纹认人（M6）：说话人是孩子，就按孩子的数据与音色算；
@@ -106,18 +126,24 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
     const startedAt = Date.now()
     try {
       const result = await cloud.evaluatePoem({ refText: poem.refText, pcm, title: poem.title })
-      const detail: string[] = []
-      if (result.missCount > 0) detail.push(`有 ${result.missCount} 个字读错了`)
-      else if (result.unclearCount > 0) detail.push(`有 ${result.unclearCount} 个字没听清`)
-      else if (result.weakCount > 0) detail.push(`有 ${result.weakCount} 个字音不太准`)
-      const verdict = result.pass ? '过关啦，很稳！' : `${detail.length ? `${detail.join('，')}，` : ''}再念清楚一点，我们再来一遍。`
-      logger.info('背诵评测', { device: deviceId, poem: poem.title, score: result.score, pass: result.pass, ms: Date.now() - startedAt })
+      const feedback = reciteFeedback({
+        title: poem.title,
+        refText: poem.refText,
+        firstLine: poem.firstLine,
+        evaluation: result
+      })
+      logger.info('背诵评测', {
+        device: deviceId,
+        poem: poem.title,
+        score: result.score,
+        pass: result.pass,
+        miss: result.missCount,
+        unclear: result.unclearCount,
+        ms: Date.now() - startedAt
+      })
       return {
         transcript: `（背诵）${poem.title}`,
-        reply: {
-          text: `《${poem.title}》这一遍 ${Math.round(result.score)} 分。${verdict}`,
-          emotion: result.pass ? 'happy' : 'calm'
-        }
+        reply: { text: feedback.text, emotion: feedback.emotion }
       }
     } catch (error) {
       const message =

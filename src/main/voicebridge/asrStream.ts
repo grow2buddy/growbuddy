@@ -17,6 +17,8 @@ export const ASR_CHUNK_BYTES = 1280
 export interface AsrEndpoint {
   baseUrl: string
   token: string
+  /** 临时热词：打卡项目名、孩子名这类词，服务端会转给腾讯云 */
+  hotwords?: string[]
 }
 
 export interface AsrSocketLike {
@@ -48,9 +50,14 @@ export interface OpenTranscriptOptions {
 const DEFAULT_FINAL_TIMEOUT_MS = 2500
 const WS_OPEN = 1
 
-function toWsUrl(baseUrl: string): string {
+function toWsUrl(baseUrl: string, hotwords: string[] = []): string {
   const trimmed = baseUrl.replace(/\/+$/, '')
-  return `${trimmed.replace(/^http/i, 'ws')}/v1/voice/asr/stream`
+  const url = `${trimmed.replace(/^http/i, 'ws')}/v1/voice/asr/stream`
+  const words = hotwords
+    .map((word) => word.trim())
+    .filter(Boolean)
+    .slice(0, 64)
+  return words.length ? `${url}?hotwords=${encodeURIComponent(words.join(','))}` : url
 }
 
 interface AsrServerMessage {
@@ -67,7 +74,7 @@ export function openTranscriptStream(options: OpenTranscriptOptions): Transcript
   const endpoint = options.endpoint()
   if (!endpoint || !endpoint.baseUrl.trim() || !endpoint.token) return null
 
-  const url = toWsUrl(endpoint.baseUrl)
+  const url = toWsUrl(endpoint.baseUrl, endpoint.hotwords)
   const headers: Record<string, string> = {
     authorization: `Bearer ${endpoint.token}`,
     'x-client-platform': 'desktop-voicebridge'

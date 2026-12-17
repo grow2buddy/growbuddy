@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { buildAsrStreamUrl, createAsrStreamRelay } from '../src/voice/asrStream.js'
+import { buildAsrStreamUrl, buildHotwordList, createAsrStreamRelay } from '../src/voice/asrStream.js'
 
 /** 极简假 socket：只需要 on/send/close/readyState 就能喂满 relay 的用法 */
 class FakeSocket extends EventEmitter {
@@ -77,6 +77,39 @@ describe('腾讯云实时识别 V2 签名', () => {
   })
 })
 
+describe('临时热词表', () => {
+  it('拼成「词|权重」，重词去重，去掉会拆坏表的空格和分隔符', () => {
+    const list = buildHotwordList(['亲子阅读', ' 勋章 ', '勋章', '口,算', '倒计时'], 10)
+    expect(list).toBe('亲子阅读|10,勋章|10,口算|10,倒计时|10')
+  })
+
+  it('单个热词截到 10 个汉字，权重夹在 1–11，最多 128 个', () => {
+    const long = buildHotwordList(['一二三四五六七八九十一二'], 99)
+    expect(long).toBe('一二三四五六七八九十|11')
+
+    const many = buildHotwordList(Array.from({ length: 200 }, (_, i) => `词${i}`))
+    expect(many.split(',')).toHaveLength(128)
+  })
+
+  it('热词带进建连 URL 且不破坏签名', () => {
+    const url = buildAsrStreamUrl({
+      ...creds,
+      timestamp: 1700000000,
+      nonce: 7,
+      hotwords: ['亲子阅读', '勋章']
+    })
+    const { params } = parseUrl(url)
+    expect(params.get('hotword_list')).toBe('亲子阅读|10,勋章|10')
+    const signPath = url.slice('wss://'.length).split('&signature=')[0]!
+    expect(params.get('signature')).toBe(createHmac('sha1', creds.secretKey).update(signPath).digest('base64'))
+  })
+
+  it('没有热词就不带这个参数', () => {
+    const url = buildAsrStreamUrl({ ...creds, timestamp: 1700000000, nonce: 7, hotwords: [] })
+    expect(url).not.toContain('hotword_list')
+  })
+})
+
 describe('实时识别代理', () => {
   it('中间结果回 partial，final 回 final 并收尾', () => {
     const socket = new FakeSocket()
@@ -112,6 +145,16 @@ describe('实时识别代理', () => {
     socket.reply({ code: 4002, message: '鉴权失败' })
     socket.reply({ code: 4003, message: '还有一条错误' })
     expect(errors).toEqual(['AsrStreamFailed'])
+  })
+
+  it('代理把热词带进上游 URL', () => {
+    const socket = new FakeSocket()
+    const relay = createAsrStreamRelay({
+      credentials: creds,
+      hotwords: ['亲子阅读', '勋章'],
+      socketFactory: () => socket as never
+    })
+    expect(new URL(relay.url).searchParams.get('hotword_list')).toBe('亲子阅读|10,勋章|10')
   })
 
   it('音频按二进制原样转发', () => {

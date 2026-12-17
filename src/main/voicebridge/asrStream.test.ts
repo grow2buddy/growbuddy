@@ -73,6 +73,27 @@ describe('openTranscriptStream', () => {
     expect(sockets[0]!.headers.authorization).toBe('Bearer dev-token')
   })
 
+  it('热词随建连参数带上（项目名、勋章这类词），空表不加参数', () => {
+    const sockets: FakeSocket[] = []
+    openTranscriptStream({
+      endpoint: () => ({
+        baseUrl: 'https://growbuddy.example.com',
+        token: 'dev-token',
+        hotwords: ['亲子阅读', '勋章']
+      }),
+      socketFactory: factory(sockets)
+    })
+    const url = new URL(sockets[0]!.url)
+    expect(url.searchParams.get('hotwords')).toBe('亲子阅读,勋章')
+
+    const plain: FakeSocket[] = []
+    openTranscriptStream({
+      endpoint: () => ({ baseUrl: 'https://growbuddy.example.com', token: 'dev-token', hotwords: [] }),
+      socketFactory: factory(plain)
+    })
+    expect(plain[0]!.url).not.toContain('hotwords')
+  })
+
   it('ready 之前先攒着，ready 之后按 1280 字节切片发出', async () => {
     const sockets: FakeSocket[] = []
     const stream = openTranscriptStream({ ...options(), socketFactory: factory(sockets) })!
