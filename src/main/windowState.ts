@@ -25,10 +25,17 @@ export interface WindowGeometry {
   zoom: number
 }
 
+/** 图形加速的用户偏好：auto = 跟着自动判定，on = 强制硬件，off = 强制软件 */
+export type GpuPreference = 'auto' | 'on' | 'off'
+
 export interface DesktopState {
   window?: WindowGeometry
   /** 「窗口已收起到托盘」的气泡是否提示过，只在第一次关闭窗口时出现 */
   closeHintShown: boolean
+  /** 设置页里的「图形加速」偏好，缺省等于 auto */
+  gpu?: GpuPreference
+  /** 「已自动改用软件渲染」的提示是否说过 */
+  slowFrameNoticeShown?: boolean
 }
 
 export const MIN_WINDOW_SIZE = { width: 1024, height: 700 } as const
@@ -158,13 +165,19 @@ export function normalizeZoom(value: unknown): number {
   return isFiniteNumber(value) ? clamp(value, MIN_ZOOM, MAX_ZOOM) : 1
 }
 
+export function normalizeGpuPreference(value: unknown): GpuPreference {
+  return value === 'on' || value === 'off' ? value : 'auto'
+}
+
 export function readDesktopState(file: string): DesktopState {
   try {
     if (!existsSync(file)) return { closeHintShown: false }
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
     return {
       window: parsed.window as WindowGeometry | undefined,
-      closeHintShown: parsed.closeHintShown === true
+      closeHintShown: parsed.closeHintShown === true,
+      gpu: normalizeGpuPreference(parsed.gpu),
+      slowFrameNoticeShown: parsed.slowFrameNoticeShown === true
     }
   } catch {
     // 文件损坏就当作首次启动，不要因为一个 UI 状态文件挡住应用

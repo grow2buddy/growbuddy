@@ -4,6 +4,7 @@ import {
   defaultWindowGeometry,
   ensureVisible,
   minSizeFor,
+  normalizeGpuPreference,
   normalizeWindowGeometry,
   normalizeZoom
 } from './windowState'
@@ -95,5 +96,16 @@ describe('显示器变化后的可见性保证', () => {
     expect(next).not.toBeNull()
     expect(next!.x).toBeGreaterThanOrEqual(0)
     expect(next!.x + next!.width).toBeLessThanOrEqual(primary.width)
+  })
+})
+
+describe('normalizeGpuPreference', () => {
+  it('只认 on / off，其余一律回落到自动', () => {
+    expect(normalizeGpuPreference('on')).toBe('on')
+    expect(normalizeGpuPreference('off')).toBe('off')
+    expect(normalizeGpuPreference('auto')).toBe('auto')
+    expect(normalizeGpuPreference(undefined)).toBe('auto')
+    expect(normalizeGpuPreference('ON')).toBe('auto')
+    expect(normalizeGpuPreference(1)).toBe('auto')
   })
 })

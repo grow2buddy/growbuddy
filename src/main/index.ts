@@ -52,7 +52,8 @@ import {
   stopAppUpdateSchedule
 } from './updater'
 import { closeDatabase, closeDatabaseAndWait, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage, backupDatabaseTo, saveRescueSnapshot } from './db'
-import { applyGpuFallbackFromDisk, registerGpuCrashGuard } from './gpuFallback'
+import { applyGpuFallbackFromDisk, clearGpuFallbackFlag, readGpuFallbackFlag, registerGpuCrashGuard, writeGpuFallbackFlag } from './gpuFallback'
+import { shouldTripSlowFirstFrame } from './gpuGuard'
 import {
   isSnapshotPath,
   listLegacyDatabases,
@@ -69,7 +70,7 @@ import { initHomeBridge, shutdownHomeBridge } from './homebridge'
 import { initVoiceBridge, shutdownVoiceBridge } from './voicebridge/main'
 import { MainDataStore, rendererSnapshot } from './homebridge/store'
 import { initAssistant, shutdownAssistant } from './assistant'
-import { initPerf, mark, markAt, markToNextFrame } from './perf'
+import { initPerf, elapsedBetween, mark, markAt, markToNextFrame } from './perf'
 import {
   captureFrame,
   cleanCameraDir,
@@ -96,11 +97,13 @@ import {
   defaultWindowGeometry,
   ensureVisible,
   minSizeFor,
+  normalizeGpuPreference,
   normalizeWindowGeometry,
   normalizeZoom,
   readDesktopState,
   writeDesktopState,
   type DesktopState,
+  type GpuPreference,
   type Rect
 } from './windowState'
 
@@ -316,8 +319,11 @@ if (!gotLock) {
     logger.warn('子进程退出', details)
   })
 
-  // 显卡进程反复崩溃时自动降级到软件渲染（GB-003）
-  const gpuFallbackActive = applyGpuFallbackFromDisk(app.getPath('userData'), logger)
+  // 显卡进程反复崩溃、或首帧慢到离谱时自动降级到软件渲染（GB-003）
+  const gpuFallbackActive = applyGpuFallbackFromDisk(app.getPath('userData'), logger, {
+    forceOn: normalizeGpuPreference(desktopState.gpu) === 'on',
+    forceOff: normalizeGpuPreference(desktopState.gpu) === 'off'
+  })
   registerGpuCrashGuard(app.getPath('userData'), logger, gpuFallbackActive)
 
   app.whenReady()
@@ -1588,12 +1594,65 @@ function createWindow(showOnReady: boolean): void {
   }
 }
 
+/** 首帧判定只做一次，避免热重载/多窗口重复触发 */
+let firstFrameChecked = false
+
+/**
+ * 「数据就绪 → 首帧」这段如果长到离谱，说明这台机器的显卡合成很慢：
+ *
+ * 实测同一份产物，软件渲染约 350ms，硬件合成约 4000ms（虚拟显卡 / 老驱动的典型表现）。
+ * 记一条降级标记，下次启动自动改用软件渲染；用户手动选过「用显卡渲染」时不插手。
+ */
+function noteSlowFirstFrame(): void {
+  if (firstFrameChecked) return
+  firstFrameChecked = true
+  if (!app.isPackaged) return
+  const preference = normalizeGpuPreference(desktopState.gpu)
+  if (preference !== 'auto') return
+  const elapsed = elapsedBetween('renderer-data-loaded', 'renderer-first-frame')
+  if (!shouldTripSlowFirstFrame(elapsed)) return
+  const userDataDir = app.getPath('userData')
+  if (readGpuFallbackFlag(userDataDir)) return
+  writeGpuFallbackFlag(userDataDir, logger, 'slow-first-frame', `数据就绪到首帧 ${elapsed}ms`)
+  if (desktopState.slowFrameNoticeShown) return
+  desktopState = { ...desktopState, slowFrameNoticeShown: true }
+  persistDesktopStateSoon()
+  try {
+    if (Notification.isSupported()) {
+      new Notification({
+        title: '启动有点慢，已准备改用软件渲染',
+        body: '这台机器的显卡合成较慢，下次启动会自动改用软件渲染。想坚持用显卡可以在「设置 → 图形加速」里改回来。',
+        icon: windowIcon()
+      }).show()
+    }
+  } catch (error) {
+    logger.warn('首帧过慢提示发送失败', error)
+  }
+}
+
+function gpuPreferenceSnapshot(): { mode: GpuPreference; effective: 'on' | 'off'; reason: string } {
+  const mode = normalizeGpuPreference(desktopState.gpu)
+  if (mode === 'on') return { mode, effective: 'on', reason: '设置里指定用显卡渲染' }
+  if (mode === 'off') return { mode, effective: 'off', reason: '设置里指定用软件渲染' }
+  const flag = readGpuFallbackFlag(app.getPath('userData'))
+  if (flag) {
+    return {
+      mode,
+      effective: 'off',
+      reason: flag.reason === 'slow-first-frame' ? '检测到启动过慢，已自动改用软件渲染' : '显卡进程反复崩溃，已自动改用软件渲染'
+    }
+  }
+  return { mode, effective: 'on', reason: '自动：当前使用显卡渲染' }
+}
+
 function registerIpc(): void {
   // 渲染层上报的启动耗时标记（例如今日清单首帧），换算成相对进程创建的耗时
   ipcMain.on('app:perf-mark', (_event, name: unknown, at: unknown) => {
     if (typeof name !== 'string' || !/^[a-z0-9-]{1,40}$/.test(name)) return
     if (typeof at !== 'number' || !Number.isFinite(at)) return
     markAt(name, at)
+    // 首帧画完才有完整的两段耗时：慢到离谱就把「下次用软件渲染」记下来
+    if (name === 'renderer-first-frame') noteSlowFirstFrame()
   })
 
   ipcMain.on('app:report-error', (_event, report: unknown) => {
@@ -1682,6 +1741,21 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('app:get-auto-launch', () => (app.isPackaged ? autoLaunchEnabled : false))
+
+  // 图形加速偏好：设置页读当前状态、改偏好。真正生效要等下一次启动。
+  ipcMain.handle('app:get-gpu-preference', () => gpuPreferenceSnapshot())
+  ipcMain.handle('app:set-gpu-preference', (_event, mode: unknown) => {
+    const next = normalizeGpuPreference(mode)
+    desktopState = { ...desktopState, gpu: next }
+    persistDesktopState()
+    if (next === 'off') {
+      writeGpuFallbackFlag(app.getPath('userData'), logger, 'user-choice', '设置里手动选用软件渲染')
+    } else {
+      clearGpuFallbackFlag(app.getPath('userData'), logger)
+    }
+    logger.info('[gpu] 图形加速偏好已更新', { mode: next })
+    return gpuPreferenceSnapshot()
+  })
   ipcMain.handle('app:is-packaged', () => app.isPackaged)
   ipcMain.handle('app:is-hidden-launch', () => isHiddenLaunch)
 
