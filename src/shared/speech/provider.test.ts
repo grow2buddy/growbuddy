@@ -41,6 +41,21 @@ describe('语音合成配置', () => {
     expect(normalizeVoiceTtsSettings({ chain: [] }).chain).toEqual([])
   })
 
+  it('链路只剩旧值 edge / 只有 cache 时回落默认链，不再一路空到 NotConfigured', () => {
+    expect(normalizeVoiceTtsSettings({ chain: ['edge'] }).chain).toEqual([
+      'cache',
+      'cloud',
+      'sherpa',
+      'system-sapi'
+    ])
+    expect(normalizeVoiceTtsSettings({ chain: ['cache', 'edge'] }).chain).toEqual([
+      'cache',
+      'cloud',
+      'sherpa',
+      'system-sapi'
+    ])
+  })
+
   it('合成引擎把对应 provider 提到 cache 之后', () => {
     expect(preferredTtsProvider('sherpa')).toBe('sherpa')
     expect(preferredTtsProvider('sapi')).toBe('system-sapi')

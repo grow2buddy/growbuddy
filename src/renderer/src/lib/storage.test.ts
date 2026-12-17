@@ -152,7 +152,7 @@ describe('normalizeData - 语音合成配置', () => {
     })
   })
 
-  it('非法引擎被丢掉，但 voice 整块不能变 undefined', () => {
+  it('非法引擎被丢掉并回落默认链，voice 整块不能变 undefined', () => {
     const data = baseData({
       settings: {
         ...DEFAULT_SETTINGS,
@@ -161,7 +161,12 @@ describe('normalizeData - 语音合成配置', () => {
     })
     const normalized = normalizeData(data)
     expect(normalized.settings.voice).toBeDefined()
-    expect(normalized.settings.voice?.tts?.chain).toEqual([])
+    expect(normalized.settings.voice?.tts?.chain).toEqual([
+      'cache',
+      'cloud',
+      'sherpa',
+      'system-sapi'
+    ])
     expect(normalized.settings.voice?.tts?.speed).toBe(1)
   })
 })
