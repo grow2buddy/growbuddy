@@ -9,6 +9,8 @@ const HEADER = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toStrin
 export interface AdminTokenPayload {
   sub: string
   email: string
+  /** 令牌版本：与 admins.token_version 一致，登出 / 改密后旧令牌立即失效 */
+  ver?: number
 }
 
 function base64url(input: Buffer | string): string {
@@ -34,7 +36,7 @@ export function createAdminToken(payload: AdminTokenPayload, secret: string, ttl
 export function verifyAdminToken(
   token: string,
   secret: string
-): (AdminTokenPayload & { exp: number }) | null {
+): (AdminTokenPayload & { exp: number; ver: number }) | null {
   const parts = token.split('.')
   if (parts.length !== 3) return null
   const [headerPart, payloadPart, signaturePart] = parts
@@ -55,5 +57,6 @@ export function verifyAdminToken(
   const sub = typeof decoded.sub === 'string' ? decoded.sub : ''
   const email = typeof decoded.email === 'string' ? decoded.email : ''
   if (!sub || !email) return null
-  return { sub, email, exp }
+  const version = Number(decoded.ver)
+  return { sub, email, exp, ver: Number.isFinite(version) ? version : 0 }
 }

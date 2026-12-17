@@ -13,6 +13,21 @@ let state = {
   q: '',
   detail: null,
   error: '',
+  config: null,
+  metrics: null,
+  actions: {
+    items: [],
+    total: 0,
+    page: 1,
+    pageSize: 20,
+    action: '',
+    admin: '',
+    targetType: '',
+    targetId: '',
+    from: '',
+    to: '',
+    actionNames: []
+  },
   diag: { items: [], total: 0, page: 1, pageSize: 20, familyId: '' }
 }
 
@@ -71,6 +86,59 @@ function kindLabel(kind) {
 
 function versionText(value) {
   return value ? `v${escapeHtml(value)}` : '<span class="muted">未上报</span>'
+}
+
+/* ---------- 顶部导航（各页共用） ---------- */
+const NAV_ITEMS = [
+  ['list', '家庭列表'],
+  ['config', '注册设置'],
+  ['actions', '审计流水'],
+  ['metrics', '指标'],
+  ['speech', '语音评测'],
+  ['voice', '语音对话'],
+  ['diagnostics', '诊断日志']
+]
+
+function topbar(title) {
+  return `
+    <div class="topbar">
+      <h1>${escapeHtml(title)}</h1>
+      <div class="nav-actions">
+        ${NAV_ITEMS.map(([key, label]) => `<button class="btn ghost" data-nav="${key}">${label}</button>`).join('')}
+        <button class="btn ghost" id="change-password">修改密码</button>
+        <button class="btn ghost" id="logout">退出登录</button>
+      </div>
+    </div>`
+}
+
+function navigate(view) {
+  if (view === 'list') return loadHome()
+  if (view === 'config') return openConfig()
+  if (view === 'actions') return openActions()
+  if (view === 'metrics') return openMetrics()
+  if (view === 'speech') return openSpeech()
+  if (view === 'voice') return openVoice()
+  if (view === 'diagnostics') {
+    state.view = 'diagnostics'
+    return refreshDiagnostics()
+  }
+  return loadHome()
+}
+
+function bindTopbar() {
+  document.querySelectorAll('[data-nav]').forEach((button) => {
+    button.addEventListener('click', () => void navigate(button.dataset.nav))
+  })
+  const logout = document.getElementById('logout')
+  if (logout) {
+    logout.addEventListener('click', async () => {
+      try { await api('/admin/api/logout', { method: 'POST' }) } catch { /* 忽略 */ }
+      setToken('')
+      renderLogin()
+    })
+  }
+  const password = document.getElementById('change-password')
+  if (password) password.addEventListener('click', openPasswordDialog)
 }
 
 /* ---------- 登录 ---------- */
@@ -164,15 +232,7 @@ function renderDiagnostics() {
 
   app.innerHTML = `
     <div class="container">
-      <div class="topbar">
-        <h1>诊断日志</h1>
-        <div>
-          <button class="btn ghost" id="nav-families">家庭列表</button>
-          <button class="btn ghost" id="nav-speech-2">语音评测</button>
-          <button class="btn ghost" id="nav-voice-2">语音对话</button>
-          <button class="btn ghost" id="logout">退出登录</button>
-        </div>
-      </div>
+      ${topbar('诊断日志')}
       <div class="panel">
         <div class="toolbar">
           <select id="diag-family" class="diag-select">${familyOptions}</select>
@@ -193,14 +253,7 @@ function renderDiagnostics() {
       </div>
     </div>`
 
-  document.getElementById('nav-families').addEventListener('click', () => loadHome())
-  document.getElementById('nav-speech-2').addEventListener('click', () => void openSpeech())
-  document.getElementById('nav-voice-2').addEventListener('click', () => void openVoice())
-  document.getElementById('logout').addEventListener('click', async () => {
-    try { await api('/admin/api/logout', { method: 'POST' }) } catch { /* 忽略 */ }
-    setToken('')
-    renderLogin()
-  })
+  bindTopbar()
   document.getElementById('diag-refresh').addEventListener('click', () => void refreshDiagnostics())
   document.getElementById('diag-family').addEventListener('change', (e) => {
     diag.familyId = e.target.value
@@ -251,16 +304,7 @@ function renderMain() {
 
   app.innerHTML = `
     <div class="container">
-      <div class="topbar">
-        <h1>GrowBuddy 管理后台</h1>
-        <div>
-          <span class="who" id="who"></span>
-          <button class="btn ghost" id="nav-speech">语音评测</button>
-          <button class="btn ghost" id="nav-voice">语音对话</button>
-          <button class="btn ghost" id="nav-diagnostics">诊断日志</button>
-          <button class="btn ghost" id="logout">退出登录</button>
-        </div>
-      </div>
+      ${topbar('GrowBuddy 管理后台')}
       <div class="cards">
         ${cards.map((c) => `<div class="card"><div class="label">${c.label}</div><div class="value">${c.value}</div></div>`).join('')}
       </div>
@@ -284,19 +328,7 @@ function renderMain() {
       </div>
     </div>`
 
-  document.getElementById('logout').addEventListener('click', async () => {
-    try { await api('/admin/api/logout', { method: 'POST' }) } catch { /* 忽略 */ }
-    setToken('')
-    renderLogin()
-  })
-
-  document.getElementById('nav-diagnostics').addEventListener('click', () => {
-    state.view = 'diagnostics'
-    void refreshDiagnostics()
-  })
-
-  document.getElementById('nav-speech').addEventListener('click', () => void openSpeech())
-  document.getElementById('nav-voice').addEventListener('click', () => void openVoice())
+  bindTopbar()
 
   document.getElementById('search-btn').addEventListener('click', () => {
     state.q = document.getElementById('search').value.trim()
@@ -373,6 +405,7 @@ function renderDetail() {
         <span class="back" id="back">← 返回列表</span>
         <div class="detail-actions">
           <span class="badge ${f.online ? 'online' : 'offline'}">电脑${f.online ? '在线' : '离线'}</span>
+          <button class="btn ghost" id="kick-family">断开连接</button>
           <button class="btn ghost" id="refresh">刷新状态</button>
         </div>
       </div>
@@ -400,7 +433,10 @@ function renderDetail() {
           <tbody>
             ${f.devices.map((d) => `
               <tr>
-                <td>${escapeHtml(d.name)}</td>
+                <td>
+                  ${escapeHtml(d.name)}
+                  ${d.primary ? '<span class="badge primary">主电脑</span>' : ''}
+                </td>
                 <td><span class="badge ${d.kind}">${kindLabel(d.kind)}</span></td>
                 <td>
                   ${d.revoked
@@ -413,7 +449,10 @@ function renderDetail() {
                 <td>${formatTime(d.lastSeenAt)}</td>
                 <td class="muted">${escapeHtml(d.lastIp || '—')}</td>
                 <td class="muted">${escapeHtml(d.tokenHashPrefix)}</td>
-                <td><button class="link" data-edit-device="${escapeHtml(d.id)}">改名</button></td>
+                <td class="device-ops">
+                  <button class="link" data-edit-device="${escapeHtml(d.id)}">改名</button>
+                  ${d.revoked ? '' : `<button class="link danger" data-revoke-device="${escapeHtml(d.id)}">吊销</button>`}
+                </td>
               </tr>`).join('') || '<tr><td colspan="9" class="empty">暂无设备</td></tr>'}
           </tbody>
         </table>
@@ -421,11 +460,12 @@ function renderDetail() {
 
         <div class="section-title">有效配对码（${f.activePairingCodes.length}）</div>
         ${f.activePairingCodes.length
-          ? `<table><thead><tr><th>配对码</th><th>用途</th><th>过期时间</th><th>失败次数</th></tr></thead><tbody>
+          ? `<table><thead><tr><th>配对码（掩码）</th><th>用途</th><th>过期时间</th><th>失败次数</th></tr></thead><tbody>
               ${f.activePairingCodes.map((c) => `
                 <tr><td>${escapeHtml(c.code)}</td><td>${escapeHtml(c.deviceKind)}</td>
                 <td>${formatTime(c.expiresAt)}</td><td>${c.attempts}</td></tr>`).join('')}
-            </tbody></table>`
+            </tbody></table>
+            <div class="muted small">为安全起见后台只显示后 4 位，完整配对码只在生成它的电脑上显示一次。</div>`
           : '<div class="empty">暂无有效配对码</div>'}
       </div>
     </div>`
@@ -435,6 +475,7 @@ function renderDetail() {
     renderMain()
   })
   document.getElementById('refresh').addEventListener('click', () => void refreshDetail())
+  document.getElementById('kick-family').addEventListener('click', () => void kickFamily(f))
 
   document.getElementById('edit-family').addEventListener('click', () => {
     openEditor({
@@ -484,6 +525,57 @@ function renderDetail() {
       })
     })
   })
+
+  document.querySelectorAll('[data-revoke-device]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const device = f.devices.find((item) => item.id === btn.dataset.revokeDevice)
+      if (device) void revokeDevice(f, device)
+    })
+  })
+}
+
+async function kickFamily(family) {
+  const confirmed = window.confirm(
+    `仅断开「${family.name}」当前的电脑连接，客户端会自动重连，不会删除账号或数据。确定吗？`
+  )
+  if (!confirmed) return
+  try {
+    const data = await api(`/admin/api/families/${encodeURIComponent(family.id)}/kick`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    })
+    window.alert(data.kicked ? '已断开当前连接，客户端会自动重连。' : '该家庭当前没有在线的电脑连接。')
+    await refreshDetail()
+  } catch (err) {
+    window.alert(err.message)
+  }
+}
+
+async function revokeDevice(family, device) {
+  const payload = {}
+  if (device.primary) {
+    const typed = window.prompt(
+      `「${device.name}」是这个家庭的主电脑。吊销后它需要重新登录，孩子端会立即断线。\n请输入家庭名称「${family.name}」确认：`
+    )
+    if (typed === null) return
+    if (typed.trim() !== family.name) {
+      window.alert('家庭名称不一致，已取消')
+      return
+    }
+    payload.confirmFamilyName = typed.trim()
+  } else if (!window.confirm(`吊销「${device.name}」后，该设备需要重新登录或配对，确定吗？`)) {
+    return
+  }
+  try {
+    const data = await api(`/admin/api/devices/${encodeURIComponent(device.id)}/revoke`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    })
+    if (data.disconnected) window.alert('设备已吊销，在线连接已断开。')
+    await refreshDetail()
+  } catch (err) {
+    window.alert(err.message)
+  }
 }
 
 /* ---------- 编辑弹窗 ---------- */
@@ -584,13 +676,7 @@ function renderSpeech() {
 
   app.innerHTML = `
     <div class="container">
-      <div class="topbar">
-        <h1>语音评测 · 古诗脱稿背诵</h1>
-        <div>
-          <button class="btn ghost" id="back">家庭列表</button>
-          <button class="btn ghost" id="logout">退出登录</button>
-        </div>
-      </div>
+      ${topbar('语音评测 · 古诗脱稿背诵')}
       <div class="cards">
         <div class="card"><div class="label">密钥状态</div><div class="value">${statusBadge}</div></div>
         <div class="card"><div class="label">自动测评</div><div class="value">${enabledBadge}</div></div>
@@ -642,13 +728,7 @@ function renderSpeech() {
       </div>
     </div>`
 
-  const back = () => loadHome()
-  document.getElementById('back').addEventListener('click', back)
-  document.getElementById('logout').addEventListener('click', async () => {
-    try { await api('/admin/api/logout', { method: 'POST' }) } catch { /* 忽略 */ }
-    setToken('')
-    renderLogin()
-  })
+  bindTopbar()
 
   const form = document.getElementById('speech-form')
   const error = document.getElementById('speech-error')
@@ -727,13 +807,7 @@ function renderVoice() {
 
   app.innerHTML = `
     <div class="container">
-      <div class="topbar">
-        <h1>语音对话 · 小芽</h1>
-        <div>
-          <button class="btn ghost" id="back">家庭列表</button>
-          <button class="btn ghost" id="logout">退出登录</button>
-        </div>
-      </div>
+      ${topbar('语音对话 · 小芽')}
       <div class="cards">
         <div class="card"><div class="label">密钥状态</div><div class="value">${statusBadge}</div></div>
         <div class="card"><div class="label">语音对话</div><div class="value">${enabledBadge}</div></div>
@@ -808,12 +882,7 @@ function renderVoice() {
       </div>
     </div>`
 
-  document.getElementById('back').addEventListener('click', () => loadHome())
-  document.getElementById('logout').addEventListener('click', async () => {
-    try { await api('/admin/api/logout', { method: 'POST' }) } catch { /* 忽略 */ }
-    setToken('')
-    renderLogin()
-  })
+  bindTopbar()
 
   const form = document.getElementById('voice-form')
   const error = document.getElementById('voice-error')
@@ -861,6 +930,416 @@ function renderVoice() {
       error.textContent = err.message
     }
   })
+}
+
+/* ---------- 注册设置 ---------- */
+
+function sourceLabel(source) {
+  if (source === 'settings') return '后台配置'
+  if (source === 'env') return '环境变量'
+  return '未配置'
+}
+
+async function openConfig() {
+  state.view = 'config'
+  try {
+    const data = await api('/admin/api/config')
+    state.config = data.config
+  } catch (err) {
+    state.error = err.message
+  }
+  renderConfig()
+}
+
+function renderConfig() {
+  if (!token) return renderLogin()
+  const cfg = state.config || {}
+  const openBadge = cfg.registrationOpen
+    ? '<span class="badge online">开放</span>'
+    : '<span class="badge offline">已关闭</span>'
+  const inviteBadge = cfg.inviteConfigured
+    ? '<span class="badge online">已配置</span>'
+    : '<span class="badge offline">未配置</span>'
+
+  app.innerHTML = `
+    <div class="container">
+      ${topbar('注册设置')}
+      <div class="cards">
+        <div class="card"><div class="label">当前注册</div><div class="value">${openBadge}</div></div>
+        <div class="card"><div class="label">开关生效来源</div><div class="value small">${escapeHtml(sourceLabel(cfg.source))}</div></div>
+        <div class="card"><div class="label">邀请码</div><div class="value">${inviteBadge}</div></div>
+        <div class="card"><div class="label">邀请码来源</div><div class="value small">${escapeHtml(sourceLabel(cfg.inviteSource))}</div></div>
+        <div class="card"><div class="label">环境变量兜底</div><div class="value small">${cfg.envFallback?.allowRegistration ? '允许注册' : '不允许注册'}${cfg.envFallback?.inviteConfigured ? ' · 有邀请码' : ''}</div></div>
+      </div>
+      <div class="panel">
+        <p class="muted">
+          保存后立即生效，无需重启。这里的设置优先于环境变量 <code>ALLOW_REGISTRATION</code> /
+          <code>REGISTRATION_INVITE_CODE</code>；关闭注册且未配置邀请码时，<code>POST /v1/auth/register</code> 会直接返回 403。
+          邀请码只在服务端加密保存，后台与审计流水都不会显示明文。
+        </p>
+        <form id="config-form" class="speech-form">
+          <label class="speech-check">
+            <input type="checkbox" name="registrationOpen" ${cfg.registrationOpen ? 'checked' : ''} />
+            开放注册（关掉后所有注册一律 403，邀请码也不能绕过）
+          </label>
+          <label>设置新邀请码（留空表示不修改）</label>
+          <input name="inviteCode" autocomplete="off" maxlength="64" placeholder="${cfg.inviteConfigured ? '已配置，输入新值可覆盖' : '4–64 位字母、数字、下划线或短横线'}" />
+          <div class="muted small">保存后旧邀请码立即失效；当前版本注册只由上面的开关决定，邀请码仅保留配置供后续使用。</div>
+          <div class="error" id="config-error"></div>
+          <div class="speech-actions">
+            <button class="btn" type="submit" id="config-save">保存</button>
+            <button class="btn ghost" type="button" id="config-clear">清除邀请码</button>
+          </div>
+        </form>
+      </div>
+    </div>`
+
+  bindTopbar()
+  const form = document.getElementById('config-form')
+  const error = document.getElementById('config-error')
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    error.textContent = ''
+    const body = { registrationOpen: form.querySelector('[name="registrationOpen"]').checked }
+    const invite = form.querySelector('[name="inviteCode"]').value.trim()
+    if (invite) body.inviteCode = invite
+    const save = document.getElementById('config-save')
+    save.disabled = true
+    try {
+      const data = await api('/admin/api/config', { method: 'PATCH', body: JSON.stringify(body) })
+      state.config = data.config
+      renderConfig()
+    } catch (err) {
+      error.textContent = err.message
+      save.disabled = false
+    }
+  })
+
+  document.getElementById('config-clear').addEventListener('click', async () => {
+    if (!window.confirm('清除后环境变量里的邀请码也会被覆盖，确定不再使用邀请码注册吗？')) return
+    try {
+      const data = await api('/admin/api/config', {
+        method: 'PATCH',
+        body: JSON.stringify({ clearInviteCode: true })
+      })
+      state.config = data.config
+      renderConfig()
+    } catch (err) {
+      error.textContent = err.message
+    }
+  })
+}
+
+/* ---------- 审计流水 ---------- */
+
+const ACTION_LABELS = {
+  login: '登录成功',
+  login_failed: '登录失败',
+  logout: '登出',
+  change_admin_password: '修改密码',
+  revoke_device: '吊销设备',
+  kick_family: '家庭踢线',
+  update_config: '修改注册配置',
+  update_family_name: '修改家庭名称',
+  update_user_email: '修改主账号邮箱',
+  update_device_name: '修改设备名称',
+  update_speech_config: '修改语音评测配置',
+  update_voice_config: '修改语音对话配置'
+}
+
+function actionLabel(action) {
+  return ACTION_LABELS[action] ? `${ACTION_LABELS[action]}（${action}）` : action
+}
+
+async function openActions() {
+  state.view = 'actions'
+  try {
+    await loadActions()
+  } catch (err) {
+    state.error = err.message
+  }
+  renderActions()
+}
+
+async function loadActions() {
+  const actions = state.actions
+  const params = new URLSearchParams({
+    page: String(actions.page),
+    pageSize: String(actions.pageSize)
+  })
+  if (actions.action) params.set('action', actions.action)
+  if (actions.admin) params.set('admin', actions.admin)
+  if (actions.targetType) params.set('targetType', actions.targetType)
+  if (actions.targetId) params.set('targetId', actions.targetId)
+  if (actions.from) params.set('from', actions.from)
+  if (actions.to) params.set('to', actions.to)
+  const data = await api(`/admin/api/actions?${params}`)
+  actions.items = data.items || []
+  actions.total = data.total || 0
+  actions.actionNames = data.actionNames || actions.actionNames
+}
+
+function renderActions() {
+  if (!token) return renderLogin()
+  const actions = state.actions
+  const options = [
+    '<option value="">全部动作</option>',
+    ...actions.actionNames.map(
+      (name) => `<option value="${escapeHtml(name)}" ${name === actions.action ? 'selected' : ''}>${escapeHtml(actionLabel(name))}</option>`
+    )
+  ].join('')
+
+  app.innerHTML = `
+    <div class="container">
+      ${topbar('审计流水')}
+      <div class="panel">
+        <div class="toolbar audit-toolbar">
+          <select id="audit-action" class="diag-select">${options}</select>
+          <input id="audit-admin" placeholder="管理员邮箱或 ID" value="${escapeHtml(actions.admin)}" />
+          <select id="audit-target-type" class="diag-select">
+            <option value="">全部对象类型</option>
+            ${['admin', 'family', 'device', 'config', 'setting']
+              .map((type) => `<option value="${type}" ${type === actions.targetType ? 'selected' : ''}>${type}</option>`)
+              .join('')}
+          </select>
+          <input id="audit-target-id" placeholder="对象 ID" value="${escapeHtml(actions.targetId)}" />
+          <label class="inline-label">从 <input id="audit-from" type="date" value="${escapeHtml(actions.from)}" /></label>
+          <label class="inline-label">到 <input id="audit-to" type="date" value="${escapeHtml(actions.to)}" /></label>
+          <button class="btn" id="audit-search">筛选</button>
+          <button class="btn ghost" id="audit-reset">重置</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>时间</th><th>管理员</th><th>动作</th><th>对象</th><th>IP</th><th>详情</th></tr>
+          </thead>
+          <tbody id="audit-rows"></tbody>
+        </table>
+        <div class="pager">
+          <span class="muted" id="audit-count"></span>
+          <button class="btn ghost" id="audit-prev">上一页</button>
+          <button class="btn ghost" id="audit-next">下一页</button>
+        </div>
+      </div>
+    </div>`
+
+  bindTopbar()
+  const tbody = document.getElementById('audit-rows')
+  if (!actions.items.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">暂无审计记录</td></tr>'
+  } else {
+    tbody.innerHTML = actions.items.map((item) => `
+      <tr>
+        <td class="muted small">${formatTime(item.created_at)}</td>
+        <td>${escapeHtml(item.admin_email || item.admin_id || '—')}</td>
+        <td>${escapeHtml(actionLabel(item.action))}</td>
+        <td class="muted small">${escapeHtml(item.target_type)}${item.target_id ? ` / ${escapeHtml(item.target_id)}` : ''}</td>
+        <td class="muted small">${escapeHtml(item.ip || '—')}</td>
+        <td class="muted small diag-extra">${item.detail
+          ? `<details><summary>查看</summary><pre>${escapeHtml(item.detail)}</pre></details>`
+          : '—'}</td>
+      </tr>`).join('')
+  }
+  document.getElementById('audit-count').textContent = `共 ${actions.total} 条`
+
+  const applyFilters = () => {
+    actions.action = document.getElementById('audit-action').value
+    actions.admin = document.getElementById('audit-admin').value.trim()
+    actions.targetType = document.getElementById('audit-target-type').value
+    actions.targetId = document.getElementById('audit-target-id').value.trim()
+    actions.from = document.getElementById('audit-from').value
+    actions.to = document.getElementById('audit-to').value
+    actions.page = 1
+    void refreshActions()
+  }
+  document.getElementById('audit-search').addEventListener('click', applyFilters)
+  document.getElementById('audit-admin').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') applyFilters()
+  })
+  document.getElementById('audit-target-id').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') applyFilters()
+  })
+  document.getElementById('audit-reset').addEventListener('click', () => {
+    actions.action = ''
+    actions.admin = ''
+    actions.targetType = ''
+    actions.targetId = ''
+    actions.from = ''
+    actions.to = ''
+    actions.page = 1
+    void refreshActions()
+  })
+  document.getElementById('audit-prev').addEventListener('click', () => {
+    if (actions.page > 1) {
+      actions.page -= 1
+      void refreshActions()
+    }
+  })
+  document.getElementById('audit-next').addEventListener('click', () => {
+    if (actions.page * actions.pageSize < actions.total) {
+      actions.page += 1
+      void refreshActions()
+    }
+  })
+}
+
+async function refreshActions() {
+  try {
+    await loadActions()
+  } catch (err) {
+    state.error = err.message
+  }
+  renderActions()
+}
+
+/* ---------- 指标（只读） ---------- */
+
+async function openMetrics() {
+  state.view = 'metrics'
+  try {
+    state.metrics = await api('/admin/api/metrics')
+  } catch (err) {
+    state.error = err.message
+  }
+  renderMetrics()
+}
+
+function percentText(value) {
+  const number = Number(value)
+  return Number.isFinite(number) ? `${number}%` : '—'
+}
+
+function renderMetrics() {
+  if (!token) return renderLogin()
+  const metrics = state.metrics || {}
+  const totals = metrics.totals || {}
+  const online = metrics.online || {}
+  const routes = metrics.routes || []
+  const errorRate = totals.requests ? (totals.errors / totals.requests) * 100 : 0
+  const uptimeMinutes = Math.round((metrics.uptimeMs || 0) / 60000)
+
+  app.innerHTML = `
+    <div class="container">
+      ${topbar('运行指标')}
+      <div class="cards">
+        <div class="card"><div class="label">在线家庭</div><div class="value">${online.families ?? '—'}</div></div>
+        <div class="card"><div class="label">在线设备</div><div class="value">${online.devices ?? '—'}</div></div>
+        <div class="card"><div class="label">5xx 率</div><div class="value">${percentText(errorRate.toFixed(2))}</div></div>
+        <div class="card"><div class="label">请求总数</div><div class="value">${totals.requests ?? 0}</div></div>
+        <div class="card"><div class="label">运行时长</div><div class="value small">${uptimeMinutes} 分钟</div></div>
+      </div>
+      <div class="panel">
+        <div class="toolbar">
+          <button class="btn" id="metrics-refresh">刷新</button>
+          <span class="muted">只读。按路由模板聚合，不包含家庭 / 设备标识，也不记录真实 URL 参数。</span>
+        </div>
+        <table>
+          <thead>
+            <tr><th>方法</th><th>路由模板</th><th>请求</th><th>5xx</th><th>4xx</th><th>平均</th><th>P50</th><th>P95</th><th>P99</th></tr>
+          </thead>
+          <tbody id="metrics-rows"></tbody>
+        </table>
+        <div class="muted small">P50 / P95 / P99 基于每个路由最近 ${metrics.window?.maxSamplesPerRoute ?? 2048} 个请求样本；5xx 率按进程启动以来累计请求计算。</div>
+      </div>
+    </div>`
+
+  bindTopbar()
+  const tbody = document.getElementById('metrics-rows')
+  if (!routes.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="empty">还没有请求样本</td></tr>'
+  } else {
+    tbody.innerHTML = routes.map((route) => `
+      <tr>
+        <td>${escapeHtml(route.method)}</td>
+        <td class="muted small">${escapeHtml(route.route)}</td>
+        <td>${route.count}</td>
+        <td>${route.errorCount}</td>
+        <td>${route.clientErrorCount}</td>
+        <td>${route.avgMs} ms</td>
+        <td>${route.p50Ms} ms</td>
+        <td>${route.p95Ms} ms</td>
+        <td>${route.p99Ms} ms</td>
+      </tr>`).join('')
+  }
+  document.getElementById('metrics-refresh').addEventListener('click', () => void openMetrics())
+}
+
+/* ---------- 修改管理员密码 ---------- */
+
+function openPasswordDialog() {
+  const existing = document.getElementById('password-mask')
+  if (existing) existing.remove()
+
+  const mask = document.createElement('div')
+  mask.id = 'password-mask'
+  mask.className = 'modal-mask'
+  mask.innerHTML = `
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3>修改管理员密码</h3>
+        <button class="modal-close" id="password-close" aria-label="关闭">×</button>
+      </div>
+      <div class="muted">改完会立即作废其他浏览器上的旧登录，当前浏览器自动换发新会话。</div>
+      <form id="password-form">
+        <label>当前密码</label>
+        <input name="currentPassword" type="password" autocomplete="current-password" required />
+        <label>新密码（至少 12 位）</label>
+        <input name="newPassword" type="password" autocomplete="new-password" required />
+        <label>再次输入新密码</label>
+        <input name="confirmPassword" type="password" autocomplete="new-password" required />
+        <div class="error" id="password-error"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn ghost" id="password-cancel">取消</button>
+          <button type="submit" class="btn" id="password-save">保存</button>
+        </div>
+      </form>
+    </div>`
+  document.body.appendChild(mask)
+
+  const close = () => mask.remove()
+  const error = mask.querySelector('#password-error')
+  mask.querySelector('#password-close').addEventListener('click', close)
+  mask.querySelector('#password-cancel').addEventListener('click', close)
+  mask.addEventListener('click', (event) => {
+    if (event.target === mask) close()
+  })
+  mask.querySelector('#password-form').addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const values = {}
+    for (const name of ['currentPassword', 'newPassword', 'confirmPassword']) {
+      values[name] = mask.querySelector(`[name="${name}"]`).value
+    }
+    if (values.newPassword.length < 12) {
+      error.textContent = '新密码至少 12 位'
+      return
+    }
+    if (values.newPassword !== values.confirmPassword) {
+      error.textContent = '两次输入的新密码不一致'
+      return
+    }
+    if (values.newPassword === values.currentPassword) {
+      error.textContent = '新密码不能与当前密码相同'
+      return
+    }
+    const save = mask.querySelector('#password-save')
+    save.disabled = true
+    error.textContent = ''
+    try {
+      const data = await api('/admin/api/password', {
+        method: 'POST',
+        body: JSON.stringify({
+          currentPassword: values.currentPassword,
+          newPassword: values.newPassword
+        })
+      })
+      setToken(data.token)
+      close()
+      window.alert('密码已修改，其他浏览器上的旧登录已失效。')
+    } catch (err) {
+      error.textContent = err.message
+      save.disabled = false
+    }
+  })
+  setTimeout(() => mask.querySelector('input')?.focus(), 0)
 }
 
 /* ---------- 启动 ---------- */

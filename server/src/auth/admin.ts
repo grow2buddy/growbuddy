@@ -31,6 +31,8 @@ export function createAdminAuth(repo: Repository, secret: string) {
       if (!payload) continue
       const admin = repo.getAdmin(payload.sub)
       if (!admin || admin.disabled) continue
+      // 登出 / 改密后 token_version 递增，旧 JWT 与信任 Cookie 立即失效
+      if ((admin.token_version ?? 0) !== payload.ver) continue
       return { admin }
     }
     return null
