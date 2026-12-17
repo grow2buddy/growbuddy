@@ -338,8 +338,35 @@ export default function TerminalPanel(): JSX.Element {
     }
   }
 
-  const setDeviceEnabled = async (device: HardwareDevicePublic, enabled: boolean) => {
-    const api = window.babyAPI
+  /**
+   * 配对窗口一关就告诉家长下一步该干什么：
+   * 有设备刚登记上来 → 换令牌成功，终端会自己连回来（不用拔电）；
+   * 一台都没来 → 窗口过期，得先排查网络。
+   */
+  const pairWasOpen = useRef(false)
+  const devicesRef = useRef<HardwareDevicePublic[]>([])
+  useEffect(() => {
+    devicesRef.current = devices
+  }, [devices])
+  useEffect(() => {
+    if (bridge?.pair) {
+      pairWasOpen.current = true
+      return
+    }
+    if (!pairWasOpen.current) return
+    pairWasOpen.current = false
+    const now = Date.now()
+    const paired = devicesRef.current.some(
+      (device) => device.lastSeen && now - Date.parse(device.lastSeen) < 60_000
+    )
+    setMessage(
+      paired
+        ? '已换发新令牌。终端一般几秒内就自己连回来，不用拔电；半分钟还没反应，就按一下终端上的小芽再试。'
+        : '配对窗口已过期，没有设备来登记。确认终端和电脑连的是同一个 Wi-Fi，再点一次「添加设备」。'
+    )
+  }, [bridge?.pair])
+
+  const setDeviceEnabled = async (device: HardwareDevicePublic, enabled: boolean) => {    const api = window.babyAPI
     if (!api?.hardwareBridgeSetDeviceEnabled) return
     setBusy(device.id)
     try {
