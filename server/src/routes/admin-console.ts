@@ -309,6 +309,7 @@ export function registerAdminConsole(
     }
 
     repo.revokeDevice(device.id, family.id)
+    if (isPrimary) repo.clearPrimaryDesktop(family.id, device.id)
     const disconnected = hub.closeDevice(device.id)
     // 被吊销的是手机 / 平板时，电脑端还连着：顺手刷新它的设备列表
     hub.get(family.id)?.sendDevices(deviceList(repo, family.id))
@@ -392,6 +393,8 @@ export function registerAdminConsole(
       pageSize,
       action: queryText(query.action),
       admin: queryText(query.admin, 120),
+      targetType: queryText(query.targetType, 40),
+      targetId: queryText(query.targetId, 120),
       from: from || undefined,
       to: to || undefined
     })

@@ -97,7 +97,7 @@
 | POST | `/admin/api/families/:id/kick` | 断开家庭当前电脑连接，按家庭限频 1 次 / 分钟（需管理员令牌） |
 | GET | `/admin/api/config` | 读取注册开关与邀请码状态（settings 优先、环境变量兜底） |
 | PATCH | `/admin/api/config` | 切换注册开关、设置 / 清除邀请码（需管理员令牌，写审计） |
-| GET | `/admin/api/actions` | 审计流水，支持动作 / 管理员 / 时间过滤与分页（需管理员令牌） |
+| GET | `/admin/api/actions` | 审计流水，支持动作 / 管理员 / 对象类型 / 对象 ID / 时间过滤与分页（需管理员令牌） |
 | GET | `/admin/api/metrics` | 只读技术指标：在线数、5xx / 4xx、P50 / P95 / P99（需管理员令牌） |
 | GET | `/admin/api/diagnostics/logs` | 诊断日志分页列表，可按家庭 `familyId` 过滤（需管理员令牌） |
 | GET | `/admin/api/voice` | 读取语音对话配置（密钥脱敏，需管理员令牌） |

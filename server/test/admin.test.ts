@@ -783,10 +783,16 @@ describe('admin 设备吊销', () => {
       url: `/admin/api/families/${family.familyId}`,
       headers: auth
     })
-    const afterDevice = (after.json() as {
-      family: { devices: Array<{ id: string; revoked: boolean }> }
-    }).family.devices.find((d) => d.id === family.deviceId)!
+    const afterBody = after.json() as {
+      family: {
+        primaryDesktopId: string | null
+        devices: Array<{ id: string; revoked: boolean; primary: boolean }>
+      }
+    }
+    expect(afterBody.family.primaryDesktopId).toBeNull()
+    const afterDevice = afterBody.family.devices.find((d) => d.id === family.deviceId)!
     expect(afterDevice.revoked).toBe(true)
+    expect(afterDevice.primary).toBe(false)
 
     const { db } = openRepo(handle.config)
     const row = db
@@ -1126,6 +1132,70 @@ describe('admin 审计与令牌版本', () => {
       headers: auth
     })
     expect((byAdmin.json() as { total: number }).total).toBeGreaterThanOrEqual(2)
+
+    // targetType / targetId 不能再被静默忽略
+    const byTargetType = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/actions?targetType=family',
+      headers: auth
+    })
+    const targetTypeBody = byTargetType.json() as {
+      total: number
+      items: Array<{ target_type: string; target_id: string | null }>
+    }
+    expect(targetTypeBody.total).toBe(1)
+    expect(targetTypeBody.items[0].target_type).toBe('family')
+
+    const byTargetId = await handle.app.inject({
+      method: 'GET',
+      url: `/admin/api/actions?targetType=family&targetId=${encodeURIComponent(family.familyId)}`,
+      headers: auth
+    })
+    expect((byTargetId.json() as { total: number }).total).toBe(1)
+
+    const wrongTargetId = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/actions?targetType=family&targetId=fam_not_exist',
+      headers: auth
+    })
+    expect((wrongTargetId.json() as { total: number }).total).toBe(0)
+
+    // 同毫秒写入时按 id 做稳定次级排序，翻页不重不漏
+    const { db } = openRepo(handle.config)
+    const insert = db.prepare(
+      `INSERT INTO admin_actions (id, admin_id, action, target_type, target_id, detail, ip, created_at)
+       VALUES (?, ?, 'stable_test', 'config', 'tie', NULL, NULL, '2026-01-01T00:00:00.000Z')`
+    )
+    for (const id of ['act_tie_a', 'act_tie_b', 'act_tie_c']) insert.run(id, handle.adminId)
+    db.close()
+
+    const tieFirst = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/actions?action=stable_test&page=1&pageSize=2',
+      headers: auth
+    })
+    const tieSecond = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/actions?action=stable_test&page=2&pageSize=2',
+      headers: auth
+    })
+    const firstIds = (tieFirst.json() as { total: number; items: Array<{ id: string }> }).items.map(
+      (item) => item.id
+    )
+    const secondIds = (tieSecond.json() as { items: Array<{ id: string }> }).items.map(
+      (item) => item.id
+    )
+    expect((tieFirst.json() as { total: number }).total).toBe(3)
+    expect(firstIds).toEqual(['act_tie_c', 'act_tie_b'])
+    expect(secondIds).toEqual(['act_tie_a'])
+    expect(new Set([...firstIds, ...secondIds]).size).toBe(3)
+
+    const tieByTarget = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/actions?targetType=config&targetId=tie',
+      headers: auth
+    })
+    expect((tieByTarget.json() as { total: number }).total).toBe(3)
 
     const byTime = await handle.app.inject({
       method: 'GET',

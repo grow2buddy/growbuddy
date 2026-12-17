@@ -22,6 +22,8 @@ let state = {
     pageSize: 20,
     action: '',
     admin: '',
+    targetType: '',
+    targetId: '',
     from: '',
     to: '',
     actionNames: []
@@ -978,11 +980,11 @@ function renderConfig() {
         <form id="config-form" class="speech-form">
           <label class="speech-check">
             <input type="checkbox" name="registrationOpen" ${cfg.registrationOpen ? 'checked' : ''} />
-            开放注册（关掉后只能凭邀请码注册）
+            开放注册（关掉后所有注册一律 403，邀请码也不能绕过）
           </label>
           <label>设置新邀请码（留空表示不修改）</label>
           <input name="inviteCode" autocomplete="off" maxlength="64" placeholder="${cfg.inviteConfigured ? '已配置，输入新值可覆盖' : '4–64 位字母、数字、下划线或短横线'}" />
-          <div class="muted small">保存后旧邀请码立即失效；清除后不再接受任何邀请码注册（除非重新开放注册）。</div>
+          <div class="muted small">保存后旧邀请码立即失效；当前版本注册只由上面的开关决定，邀请码仅保留配置供后续使用。</div>
           <div class="error" id="config-error"></div>
           <div class="speech-actions">
             <button class="btn" type="submit" id="config-save">保存</button>
@@ -1067,6 +1069,8 @@ async function loadActions() {
   })
   if (actions.action) params.set('action', actions.action)
   if (actions.admin) params.set('admin', actions.admin)
+  if (actions.targetType) params.set('targetType', actions.targetType)
+  if (actions.targetId) params.set('targetId', actions.targetId)
   if (actions.from) params.set('from', actions.from)
   if (actions.to) params.set('to', actions.to)
   const data = await api(`/admin/api/actions?${params}`)
@@ -1092,6 +1096,13 @@ function renderActions() {
         <div class="toolbar audit-toolbar">
           <select id="audit-action" class="diag-select">${options}</select>
           <input id="audit-admin" placeholder="管理员邮箱或 ID" value="${escapeHtml(actions.admin)}" />
+          <select id="audit-target-type" class="diag-select">
+            <option value="">全部对象类型</option>
+            ${['admin', 'family', 'device', 'config', 'setting']
+              .map((type) => `<option value="${type}" ${type === actions.targetType ? 'selected' : ''}>${type}</option>`)
+              .join('')}
+          </select>
+          <input id="audit-target-id" placeholder="对象 ID" value="${escapeHtml(actions.targetId)}" />
           <label class="inline-label">从 <input id="audit-from" type="date" value="${escapeHtml(actions.from)}" /></label>
           <label class="inline-label">到 <input id="audit-to" type="date" value="${escapeHtml(actions.to)}" /></label>
           <button class="btn" id="audit-search">筛选</button>
@@ -1133,6 +1144,8 @@ function renderActions() {
   const applyFilters = () => {
     actions.action = document.getElementById('audit-action').value
     actions.admin = document.getElementById('audit-admin').value.trim()
+    actions.targetType = document.getElementById('audit-target-type').value
+    actions.targetId = document.getElementById('audit-target-id').value.trim()
     actions.from = document.getElementById('audit-from').value
     actions.to = document.getElementById('audit-to').value
     actions.page = 1
@@ -1142,9 +1155,14 @@ function renderActions() {
   document.getElementById('audit-admin').addEventListener('keydown', (event) => {
     if (event.key === 'Enter') applyFilters()
   })
+  document.getElementById('audit-target-id').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') applyFilters()
+  })
   document.getElementById('audit-reset').addEventListener('click', () => {
     actions.action = ''
     actions.admin = ''
+    actions.targetType = ''
+    actions.targetId = ''
     actions.from = ''
     actions.to = ''
     actions.page = 1
