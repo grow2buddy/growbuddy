@@ -38,7 +38,7 @@ import PinGate from './PinGate'
  * 碎片商店：靠每日完成度攒矿能，开箱集齐 9 张解锁主题。
  *
  * 设计口径见 docs/碎片商店与主题解锁设计_v1.md：
- * - 能量按当日完成率结算，不按打卡条数
+ * - 能量按前一天的完成率结算（今天的打卡计入明天），不按打卡条数
  * - 前 6 张必得不重复，后 3 张 30% 命中 + 8 次保底
  * - 未命中给通用碎片，10 个可指定兑换
  * - 满 6 张可试穿 24 小时
@@ -342,7 +342,7 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
             {digging ? (
               '正在挖…'
             ) : energy < OPEN_COST ? (
-              `${energyWord}不够，先去完成打卡`
+              `${energyWord}不够，今天打卡明天再来`
             ) : (
               <>
                 挖掘一次
@@ -509,7 +509,7 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
         <ol className="frag-guide-steps">
           <li>
             <b>攒{energyWord}</b>
-            <span>每天完成打卡、任务、专注，最多换到 {DAILY_ENERGY_CAP} 点{energyWord}，第二天归零重来。</span>
+            <span>每天按前一天的打卡、任务、专注结算，最多拿到 {DAILY_ENERGY_CAP} 点{energyWord}；今天的努力算到明天，第二天重新结算。</span>
           </li>
           <li>
             <b>挖碎片</b>

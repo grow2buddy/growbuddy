@@ -174,8 +174,6 @@ import type { DigestOutcome } from '@shared/ai/digest'
 import type { TaskSchedule } from '@shared/types'
 import {
   canStartTrial,
-  completionRate,
-  dailyEnergy,
   drawFragment,
   energyLeft,
   findFragmentDef,
@@ -185,7 +183,7 @@ import {
   pruneParentPreview,
   pruneTrial,
   redeemGeneric,
-  rollDay,
+  settleDailyEnergy,
   createFragmentState,
   startParentPreview as startParentPreviewState,
   startTrial,
@@ -4709,31 +4707,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
-  /** 按今天做完了几项结算矿能；纯函数，不在渲染期写数据 */
-  const withTodayEnergy = useCallback((state: FragmentState): FragmentState => {
+  /**
+   * 按「昨天」该孩子的打卡结算今天的矿能/阳光；今天的打卡计入明天。
+   * 纯函数，不在渲染期写数据；多次调用结果一致（同日幂等）。
+   */
+  const withSettledEnergy = useCallback((state: FragmentState): FragmentState => {
     const current = dataRef.current
-    const childId = state.childId
-    const today = todayKey()
-    const activities = (current?.activities ?? []).filter((a) => !a.archived)
-    const doneIds = new Set(
-      (current?.checkins ?? [])
-        .filter((c) => c.childId === childId && c.date === today)
-        .map((c) => c.activityId)
-    )
-    const rate = completionRate(
-      activities.filter((a) => doneIds.has(a.id)).length,
-      activities.length
-    )
-    const earned = dailyEnergy(rate)
-    const day = rollDay(state, today)
-    return earned > day.energyEarned ? { ...day, energyEarned: earned } : day
+    return settleDailyEnergy({
+      state,
+      today: todayKey(),
+      checkins: current?.checkins ?? [],
+      activities: (current?.activities ?? []).filter((a) => !a.archived)
+    })
   }, [])
 
   const fragmentEnergyToday = useCallback((): number => {
     const state = fragmentStateOf()
     if (!state) return 0
-    return energyLeft(withTodayEnergy(state), todayKey())
-  }, [fragmentStateOf, withTodayEnergy])
+    return energyLeft(withSettledEnergy(state), todayKey())
+  }, [fragmentStateOf, withSettledEnergy])
 
   const openFragmentBox = useCallback((themeId: string = FRAGMENT_THEME_ID): DrawResult => {
     const state = fragmentStateOf()
@@ -4741,7 +4733,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // 能量、通用碎片跨主题共享，保底与已拥有按 themeId 隔离（见 fragments/logic）
     const today = todayKey()
     const { state: next, result } = drawFragment({
-      state: withTodayEnergy(state),
+      state: withSettledEnergy(state),
       themeId,
       defs: fragmentsOf(themeId),
       today,
@@ -4749,10 +4741,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })
     persistFragmentState(next)
     if (result.kind === 'blocked') {
-      setToast(result.reason === 'no-energy' ? '今天的能量不够啦，多完成几项再回来' : '这个主题还没准备好')
+      setToast(result.reason === 'no-energy' ? '今天的能量不够啦，今天完成打卡，明天就能挖' : '这个主题还没准备好')
     }
     return result
-  }, [fragmentStateOf, persistFragmentState, withTodayEnergy])
+  }, [fragmentStateOf, persistFragmentState, withSettledEnergy])
 
   const redeemFragment = useCallback(
     (fragmentId: string): boolean => {
@@ -4761,7 +4753,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // 碎片 id 全局唯一，按 id 反查所属主题；兑换成功后 logic 会入到对应主题的收藏
       const def = findFragmentDef(fragmentId)
       if (!def) return false
-      const next = redeemGeneric(withTodayEnergy(state), def)
+      const next = redeemGeneric(withSettledEnergy(state), def)
       if (!next) {
         setToast('通用碎片不够，或者这张已经拿到了')
         return false
@@ -4770,7 +4762,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setToast('换到一张，去格子里看看')
       return true
     },
-    [fragmentStateOf, persistFragmentState, withTodayEnergy]
+    [fragmentStateOf, persistFragmentState, withSettledEnergy]
   )
 
   const claimChapterReward = useCallback(

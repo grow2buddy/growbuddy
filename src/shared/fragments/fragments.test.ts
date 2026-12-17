@@ -20,6 +20,8 @@ import {
   pruneTrial,
   redeemGeneric,
   rollDay,
+  settleDailyEnergy,
+  previousDayKey,
   startParentPreview,
   startTrial,
   stopParentPreview,
@@ -89,6 +91,145 @@ describe('能量结算', () => {
     const state = { ...createFragmentState('c1', TODAY), energyDate: TODAY, energyEarned: 3 }
     expect(energyLeft(state, TODAY)).toBe(3)
     expect(canOpen(state, TODAY)).toBe(false)
+  })
+})
+
+describe('按昨日打卡结算', () => {
+  const DAY = '2026-12-10'
+  const YDAY = '2026-12-09'
+  // 5 项活动：3 项=60% → 5 点；2 项=40% → 3 点；1 项=20% → 1 点
+  const ACTS = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }, { id: 'e' }]
+  const at = (date: string, activityId: string, childId = 'c1', repair = false) => ({
+    childId,
+    activityId,
+    date,
+    repair
+  })
+
+  it('昨天的完成度决定今天的能量，今天没打卡也能挖', () => {
+    const next = settleDailyEnergy({
+      state: createFragmentState('c1', DAY),
+      today: DAY,
+      checkins: [at(YDAY, 'a'), at(YDAY, 'b'), at(YDAY, 'c')],
+      activities: ACTS
+    })
+    expect(next.energyEarned).toBe(5)
+    expect(next.energyDate).toBe(DAY)
+    expect(energyLeft(next, DAY)).toBe(5)
+  })
+
+  it('今天的打卡不计入今天，次日才结算', () => {
+    const todayCheckins = [at(DAY, 'a'), at(DAY, 'b'), at(DAY, 'c')]
+    const now = settleDailyEnergy({
+      state: createFragmentState('c1', DAY),
+      today: DAY,
+      checkins: todayCheckins,
+      activities: ACTS
+    })
+    expect(now.energyEarned).toBe(0)
+
+    const tomorrow = settleDailyEnergy({
+      state: now,
+      today: '2026-12-11',
+      checkins: todayCheckins,
+      activities: ACTS
+    })
+    expect(tomorrow.energyEarned).toBe(5)
+  })
+
+  it('补签不计入真实完成度', () => {
+    const allRepair = settleDailyEnergy({
+      state: createFragmentState('c1', DAY),
+      today: DAY,
+      checkins: [at(YDAY, 'a', 'c1', true), at(YDAY, 'b', 'c1', true), at(YDAY, 'c', 'c1', true)],
+      activities: ACTS
+    })
+    expect(allRepair.energyEarned).toBe(0)
+
+    // 2 项真实 + 1 项补签 → 40% → 3 点
+    const mixed = settleDailyEnergy({
+      state: createFragmentState('c1', DAY),
+      today: DAY,
+      checkins: [at(YDAY, 'a'), at(YDAY, 'b'), at(YDAY, 'c', 'c1', true)],
+      activities: ACTS
+    })
+    expect(mixed.energyEarned).toBe(3)
+  })
+
+  it('新装或昨天无记录默认 0', () => {
+    const next = settleDailyEnergy({
+      state: createFragmentState('c1', DAY),
+      today: DAY,
+      checkins: [],
+      activities: ACTS
+    })
+    expect(next.energyEarned).toBe(0)
+  })
+
+  it('多孩子分别结算，互不影响', () => {
+    const checkins = [at(YDAY, 'a', 'c2'), at(YDAY, 'b', 'c2'), at(YDAY, 'c', 'c2')]
+    const c1 = settleDailyEnergy({
+      state: createFragmentState('c1', DAY),
+      today: DAY,
+      checkins,
+      activities: ACTS
+    })
+    const c2 = settleDailyEnergy({
+      state: createFragmentState('c2', DAY),
+      today: DAY,
+      checkins,
+      activities: ACTS
+    })
+    expect(c1.energyEarned).toBe(0)
+    expect(c2.energyEarned).toBe(5)
+  })
+
+  it('同一天重复结算幂等，已消耗不回收', () => {
+    const checkins = [at(YDAY, 'a'), at(YDAY, 'b'), at(YDAY, 'c')]
+    const first = settleDailyEnergy({
+      state: createFragmentState('c1', DAY),
+      today: DAY,
+      checkins,
+      activities: ACTS
+    })
+    const spent = { ...first, energySpent: OPEN_COST }
+    const again = settleDailyEnergy({ state: spent, today: DAY, checkins, activities: ACTS })
+    expect(again.energyEarned).toBe(5)
+    expect(again.energySpent).toBe(OPEN_COST)
+    expect(energyLeft(again, DAY)).toBe(0)
+  })
+
+  it('跨日清零后按新的前一天重算', () => {
+    const state: FragmentState = {
+      ...createFragmentState('c1', YDAY),
+      energyEarned: 5,
+      energySpent: 5
+    }
+    const next = settleDailyEnergy({
+      state,
+      today: DAY,
+      checkins: [at(YDAY, 'a'), at(YDAY, 'b')],
+      activities: ACTS
+    })
+    expect(next.energyDate).toBe(DAY)
+    expect(next.energyEarned).toBe(3)
+    expect(next.energySpent).toBe(0)
+  })
+
+  it('没有活动时分母为 0，不发放', () => {
+    const next = settleDailyEnergy({
+      state: createFragmentState('c1', DAY),
+      today: DAY,
+      checkins: [at(YDAY, 'a'), at(YDAY, 'b')],
+      activities: []
+    })
+    expect(next.energyEarned).toBe(0)
+  })
+
+  it('前一天跨月、跨年与闰日计算正确', () => {
+    expect(previousDayKey('2026-03-01')).toBe('2026-02-28')
+    expect(previousDayKey('2024-03-01')).toBe('2024-02-29')
+    expect(previousDayKey('2026-01-01')).toBe('2025-12-31')
   })
 })
 

@@ -61,6 +61,50 @@ export function rollDay(state: FragmentState, today: string): FragmentState {
   return { ...state, energyDate: today, energyEarned: 0, energySpent: 0 }
 }
 
+/** 上一个本地日期键，处理跨月与跨年 */
+export function previousDayKey(day: string): string {
+  const [y, m, d] = day.split('-').map(Number)
+  return todayKey(new Date(y, m - 1, d - 1))
+}
+
+/** 结算所需的最小打卡字段；补签（repair）只修连续天数，不算真实打卡 */
+export interface DailyCheckinRef {
+  childId: string
+  activityId: string
+  date: string
+  repair?: boolean
+}
+
+/**
+ * 按「昨天」的真实打卡结算今天的能量（矿能 / 阳光）。
+ * - 依据：结算日前一天该孩子的去重活动完成率，档位见 dailyEnergy；
+ * - 补签不计入：repair=true 沿用「只修连续天数、不算真实打卡」的全库口径；
+ * - 今天及更晚的打卡不计入当天，留到次日结算；
+ * - 昨天无记录（含新装）→ 完成率 0、能量 0；
+ * - 跨日由 rollDay 清零，同一天重复结算只取较大值，不会叠加发放。
+ */
+export function settleDailyEnergy(input: {
+  state: FragmentState
+  today: string
+  checkins: readonly DailyCheckinRef[]
+  activities: readonly { id: string }[]
+}): FragmentState {
+  const { state, today, checkins, activities } = input
+  const yesterday = previousDayKey(today)
+  const doneIds = new Set(
+    checkins
+      .filter((c) => c.childId === state.childId && c.date === yesterday && !c.repair)
+      .map((c) => c.activityId)
+  )
+  const rate = completionRate(
+    activities.filter((a) => doneIds.has(a.id)).length,
+    activities.length
+  )
+  const earned = dailyEnergy(rate)
+  const day = rollDay(state, today)
+  return earned > day.energyEarned ? { ...day, energyEarned: earned } : day
+}
+
 export function ownedIds(state: FragmentState, themeId: string): string[] {
   const list = state.owned?.[themeId]
   return Array.isArray(list) ? list : []
