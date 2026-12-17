@@ -46,6 +46,7 @@ beforeEach(async () => {
     store,
     getData: () => data,
     notify: () => undefined,
+    speakVoice: async () => Buffer.alloc(0),
     onEvent: createHardwareEventHandler({
       store,
       storeCurrent: () => data,

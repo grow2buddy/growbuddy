@@ -4,6 +4,7 @@ import { SpeechError, encodeWav } from '../../shared/speech/provider.js'
 import type { CloudVoice } from './cloud.js'
 import { CloudVoiceError } from './cloud.js'
 import { TtsCache } from './ttsCache.js'
+import { readWavInfo } from './audio.js'
 import { AUDIO_RATE } from './protocol.js'
 import { TurnError, type ReplyResult, type TurnDeps, type TurnResult } from './pipeline.js'
 import { startVoiceServer, type VoiceServerHandle } from './server.js'
@@ -218,13 +219,13 @@ export class VoiceBridge {
         const key = TtsCache.keyOf(text, voiceType ? String(voiceType) : 'default')
         const hit = cache.get(key)
         if (hit) {
-          // 缓存里是 16k PCM，包成 WAV 交给上层统一处理
-          return wrapPcm(hit)
+          // 缓存里是裸 PCM + 它自己的采样率，包 WAV 时不再写死 16k
+          return Buffer.from(encodeWav({ pcm: hit.pcm, sampleRate: hit.sampleRate }))
         }
         if (cloud) {
           try {
             const wav = await cloud.synthesize(text, voiceType ? { voiceType } : {})
-            cache.set(key, unwrapPcm(wav))
+            cache.set(key, unwrapPcm(wav), readWavInfo(wav)?.sampleRate)
             return wav
           } catch (error) {
             log?.('bridge.tts-cloud-failed', {
@@ -239,30 +240,11 @@ export class VoiceBridge {
           throw new TurnError('NotConfigured', '没有可用的语音合成')
         }
         const wav = await localTts(text)
-        cache.set(key, unwrapPcm(wav))
+        cache.set(key, unwrapPcm(wav), readWavInfo(wav)?.sampleRate)
         return wav
       }
     }
   }
-}
-
-/** 把 16k PCM 包成 44 字节 WAV 头（缓存命中时用） */
-function wrapPcm(pcm: Buffer): Buffer {
-  const header = Buffer.alloc(44)
-  header.write('RIFF', 0, 'ascii')
-  header.writeUInt32LE(36 + pcm.length, 4)
-  header.write('WAVE', 8, 'ascii')
-  header.write('fmt ', 12, 'ascii')
-  header.writeUInt32LE(16, 16)
-  header.writeUInt16LE(1, 20)
-  header.writeUInt16LE(1, 22)
-  header.writeUInt32LE(16_000, 24)
-  header.writeUInt32LE(32_000, 28)
-  header.writeUInt16LE(2, 32)
-  header.writeUInt16LE(16, 34)
-  header.write('data', 36, 'ascii')
-  header.writeUInt32LE(pcm.length, 40)
-  return Buffer.concat([header, pcm])
 }
 
 /** 取 WAV 的 PCM 部分；格式不对时原样返回，交给上层判断 */

@@ -3,6 +3,10 @@ import type { AppData } from '../../shared/types'
 import type { HardwareEvent } from '../../shared/hardware'
 import { HomeBridgeServer, isPrivateAddress } from './server'
 import { MainDataStore } from './store'
+import { buildWav, readWavInfo } from '../voicebridge/audio'
+
+/** 终端语音统一由注入的 TTS 路由提供；测试里按用例替换行为 */
+let speakVoice: (text: string, sampleRate: number) => Promise<Buffer>
 
 function makeData(): AppData {
   return {
@@ -36,6 +40,7 @@ beforeEach(async () => {
   eventHandler = undefined
   notices.length = 0
   logs.length = 0
+  speakVoice = async (_text, sampleRate) => buildWav(Buffer.alloc(480), sampleRate)
   const store = new MainDataStore({
     getData: () => data,
     readData: async () => data,
@@ -47,6 +52,7 @@ beforeEach(async () => {
     getData: () => data,
     notify: (channel, payload) => notices.push({ channel, payload }),
     onEvent: (event) => eventHandler?.(event),
+    speakVoice: (text, sampleRate) => speakVoice(text, sampleRate),
     now: () => now,
     log: (event, payload) => logs.push({ event, payload })
   })
@@ -162,6 +168,33 @@ describe('HomeBridgeServer', () => {
     expect(data.hardwareEvents).toHaveLength(200)
     expect(data.hardwareEvents?.[0].id).toBe('old-1')
     expect(data.hardwareEvents?.at(-1)?.id).toBe('new-2')
+  })
+})
+
+describe('POST /voice', () => {
+  it('走注入的统一 TTS，并固定输出 24k', async () => {
+    const token = await pair()
+    let requestedRate = 0
+    speakVoice = async (_text, sampleRate) => {
+      requestedRate = sampleRate
+      return buildWav(Buffer.alloc(480), sampleRate)
+    }
+    const response = await request('/voice', { token, body: { text: '开始啦' } })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain('audio/wav')
+    const wav = Buffer.from(await response.arrayBuffer())
+    expect(requestedRate).toBe(24_000)
+    expect(readWavInfo(wav)?.sampleRate).toBe(24_000)
+  })
+
+  it('全链失败时返回 503，不偷偷改用别的引擎', async () => {
+    const token = await pair()
+    speakVoice = async () => {
+      throw new Error('没有可用的语音合成')
+    }
+    const response = await request('/voice', { token, body: { text: '开始啦' } })
+    expect(response.status).toBe(503)
+    expect(await response.text()).toContain('没有可用的语音合成')
   })
 })
 
