@@ -20,6 +20,9 @@ import { registerDiagnostics } from './routes/diagnostics.js'
 import { registerSpeech } from './routes/speech.js'
 import { registerVoice } from './routes/voice.js'
 import { registerSprout } from './routes/sprout.js'
+import { registerMetrics } from './routes/metrics.js'
+import { HttpMetrics } from './observability/metrics.js'
+import { createApmReporter } from './observability/apm.js'
 
 export async function buildApp(config?: ServerConfig) {
   const cfg = config ?? loadConfig()
@@ -32,6 +35,22 @@ export async function buildApp(config?: ServerConfig) {
   const db = openDatabase(cfg.dbPath)
   const repo = new Repository(db)
   const hub = new RelayHub()
+  const metrics = new HttpMetrics()
+
+  // 只记录路由模板与技术耗时；请求参数和业务内容不进入指标
+  app.addHook('onResponse', async (request, reply) => {
+    const route = (request.routeOptions as { url?: string } | undefined)?.url ?? 'unmatched'
+    metrics.record(route, request.method, reply.statusCode, reply.elapsedTime)
+  })
+
+  const apm = createApmReporter({
+    config: cfg.apm,
+    metrics,
+    logger: {
+      info: (payload, message) => app.log.info(payload, message),
+      warn: (detail, message) => app.log.warn(detail, message)
+    }
+  })
 
   await app.register(helmet)
   await app.register(cors, {
@@ -61,6 +80,7 @@ export async function buildApp(config?: ServerConfig) {
   registerAdminAuth(app, repo, cfg)
   registerAdminConsole(app, repo, hub, cfg)
   registerDiagnostics(app, repo, cfg)
+  registerMetrics(app, repo, cfg, metrics, hub)
   registerSpeech(app, repo, cfg)
   // 语音对话（小芽）：腾讯云 ASR / TTS 代理，密钥留在服务端
   registerVoice(app, repo, cfg)
@@ -85,8 +105,13 @@ export async function buildApp(config?: ServerConfig) {
     }
   }, 60 * 60 * 1000)
 
+  app.addHook('onReady', async () => {
+    apm.start()
+  })
+
   app.addHook('onClose', async () => {
     clearInterval(cleanup)
+    apm.stop()
     hub.closeAll()
     db.close()
   })

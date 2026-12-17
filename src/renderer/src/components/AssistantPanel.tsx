@@ -19,6 +19,7 @@ import AssistantChat from './AssistantChat'
 import { useApp } from '../store'
 import { memoryKindLabel } from '@shared/ai/memory'
 import { buildAssistantNudges } from '@shared/ai/nudge'
+import { coachMetrics } from '@shared/ai/coach/stats'
 import { AI_PROVIDER_PRESETS, findProviderPreset } from '@shared/ai/providers'
 import { taskScheduleLabel, taskStepsForDate } from '@shared/ai/task'
 import { addDays } from '@shared/ai/time'
@@ -323,6 +324,7 @@ export default function AssistantPanel() {
   const [digestError, setDigestError] = useState('')
   const [toolBusy, setToolBusy] = useState<'' | 'desk' | 'school'>('')
   const [toolMsg, setToolMsg] = useState('')
+  const [coachExportMsg, setCoachExportMsg] = useState('')
   const [cameraDevices, setCameraDevices] = useState<RtspPublic[]>([])
   const [miCameras, setMiCameras] = useState<MiCameraDevice[]>([])
   const [miCameraError, setMiCameraError] = useState('')
@@ -599,7 +601,14 @@ export default function AssistantPanel() {
     const result = await runDigestForAll(data, actions, 'daily')
     setBusy(false)
     if (result.error) setDigestError(result.error)
-    else actions.showToast(result.usedAI ? '成长总结已生成' : '已生成本地统计总结')
+    else
+      actions.showToast(
+        !result.aiEnabled
+          ? '已生成本地统计总结（AI 未启用）'
+          : result.usedAI
+            ? 'AI 总结已生成'
+            : 'AI 调用失败，已用本地统计'
+      )
   }
 
   const runDeskCheck = async (): Promise<void> => {
@@ -1239,12 +1248,12 @@ export default function AssistantPanel() {
             icon="🧠"
             tone="sky"
             title="AI 开关与隐私"
-            desc="关闭后所有 AI 功能降级为本地统计与本地提醒"
+            desc="关闭后：成长教练、对话、点评、识别与上学提醒不可用；成长总结与今日建议退化为本地统计"
           >
             <div className="settings-row">
               <div>
                 <strong>启用 AI</strong>
-                <p>关闭后所有 AI 功能降级为本地统计与本地提醒</p>
+                <p>关闭后各功能按下方清单区分，不会静默降级或给出无依据的建议</p>
               </div>
               <label className="assistant-toggle">
                 <input
@@ -1254,6 +1263,13 @@ export default function AssistantPanel() {
                   onChange={(event) => actions.updateAiSettings({ enabled: event.target.checked })}
                 />
               </label>
+            </div>
+            <div className="assistant-note">
+              <strong>关闭 AI 后的可用性</strong>
+              <ul className="assistant-list">
+                <li>可用：成长总结 / 今日建议（本地统计，不调用模型）、提醒、任务、记忆、打卡与记账</li>
+                <li>不可用：成长教练、对话、作品点评、作业检查、成长识别、上学提醒</li>
+              </ul>
             </div>
             <div className="settings-row">
               <div>
@@ -1329,6 +1345,97 @@ export default function AssistantPanel() {
                 />
               </label>
             </div>
+          </Card>
+
+          <Card
+            icon="🌱"
+            tone="mint"
+            title="成长教练（灰度）"
+            desc="默认关闭；开启后每天 07:30 与 17:30 评估一次，每户每天最多 1 条通知"
+          >
+            <div className="settings-row">
+              <div>
+                <strong>启用成长教练</strong>
+                <p>规则纯本地运行，每张卡最多 1 次模型调用；关闭后与 v1.17 行为一致</p>
+              </div>
+              <label className="assistant-toggle">
+                <input
+                  type="checkbox"
+                  checked={assistant.coach.enabled}
+                  disabled={!desktop}
+                  onChange={(event) =>
+                    actions.updateCoachSettings({ enabled: event.target.checked })
+                  }
+                />
+              </label>
+            </div>
+            <div className="settings-row">
+              <div>
+                <strong>教练系统通知</strong>
+                <p>关闭后不再发系统通知，卡片仍出现在「今日动态」；21:30–07:00 自动静音</p>
+              </div>
+              <label className="assistant-toggle">
+                <input
+                  type="checkbox"
+                  checked={assistant.coach.notify}
+                  disabled={!desktop || !assistant.coach.enabled}
+                  onChange={(event) => {
+                    const enabled = event.target.checked
+                    actions.updateCoachSettings({ notify: enabled })
+                    if (!enabled) {
+                      window.babyAPI?.coachLog?.('coach.notify.disabled', { date: todayKey() })
+                    }
+                  }}
+                />
+              </label>
+            </div>
+            {(() => {
+              const metrics = coachMetrics(data, todayKey())
+              return (
+                <div className="assistant-note">
+                  <strong>近 28 天本地汇总</strong>
+                  <ul className="assistant-list">
+                    <li>
+                      曝光→打开 {Math.round(metrics.openRate * 100)}% · 采纳率{' '}
+                      {Math.round(metrics.adoptRate * 100)}%
+                    </li>
+                    <li>
+                      采纳任务 7 日完成率 {Math.round(metrics.task7dCompletionRate * 100)}% · 3
+                      天未打卡恢复率 {Math.round(metrics.recoveryRate * 100)}%
+                    </li>
+                    <li>
+                      降级率 {Math.round(metrics.fallbackRate * 100)}% · 解析失败率{' '}
+                      {Math.round(metrics.parseFailRate * 100)}% · 单日最多通知{' '}
+                      {metrics.notifyPerDayMax} 条
+                    </li>
+                    <li>
+                      通知关闭率 {Math.round(metrics.notifyCloseRate * 100)}%（总开关关闭{' '}
+                      {metrics.coachOffEvents} 次 · 助手开关关闭 {metrics.assistantOffEvents} 次，单列）
+                    </li>
+                  </ul>
+                </div>
+              )
+            })()}
+            <div className="settings-row">
+              <div>
+                <strong>导出最近 7 天日志</strong>
+                <p>灰度复盘用；导出到你自己选择的位置，日志本地保留 30 天</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost small"
+                disabled={!desktop}
+                onClick={async () => {
+                  const result = await window.babyAPI?.coachExportLogs?.()
+                  setCoachExportMsg(
+                    result?.ok ? `已导出：${result.path}` : result?.error ?? '当前端不支持导出'
+                  )
+                }}
+              >
+                选择位置并导出
+              </button>
+            </div>
+            {coachExportMsg && <p className="assistant-note">{coachExportMsg}</p>}
           </Card>
 
           <Card

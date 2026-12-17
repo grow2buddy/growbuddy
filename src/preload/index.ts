@@ -22,6 +22,8 @@ import type {
   CameraFirewallAuthorizeResult,
   CameraFirewallStatus,
   CaptureSource,
+  CoachNotifyRequest,
+  CoachNotifyResult,
   MiCameraListResult,
   MiHome,
   MiState,
@@ -184,6 +186,14 @@ const api: BabyAPI = {
   clientLogs: () => ipcRenderer.invoke('clientlog:list') as Promise<StoredClientLog[]>,
   openLogsFolder: () =>
     ipcRenderer.invoke('clientlog:open') as Promise<{ ok: boolean; error?: string }>,
+  exportDiagnostics: () =>
+    ipcRenderer.invoke('diagnostics:export') as Promise<{
+      ok: boolean
+      path?: string
+      bytes?: number
+      error?: string
+      cancelled?: boolean
+    }>,
   onClientLogsChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, list: StoredClientLog[]) => callback(list)
     ipcRenderer.on('clientlog:changed', listener)
@@ -428,6 +438,30 @@ const api: BabyAPI = {
     ipcRenderer.on('assistant:school', listener)
     return () => ipcRenderer.removeListener('assistant:school', listener)
   },
+  onCoachEvaluate: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: { date: string; slot: string; notify: boolean }
+    ) => callback(payload)
+    ipcRenderer.on('coach:evaluate', listener)
+    return () => ipcRenderer.removeListener('coach:evaluate', listener)
+  },
+  onCoachOpen: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: { insightId: string }) =>
+      callback(payload)
+    ipcRenderer.on('coach:open', listener)
+    return () => ipcRenderer.removeListener('coach:open', listener)
+  },
+  coachNotify: (input: CoachNotifyRequest) =>
+    ipcRenderer.invoke('coach:notify', input) as Promise<CoachNotifyResult>,
+  coachLog: (event: string, data?: Record<string, string | number | boolean>) =>
+    ipcRenderer.send('coach:log', event, data),
+  coachExportLogs: () =>
+    ipcRenderer.invoke('coach:export-logs') as Promise<{
+      ok: boolean
+      path?: string
+      error?: string
+    }>,
   cameraListDevices: () => ipcRenderer.invoke('camera:list') as Promise<RtspPublic[]>,
   cameraListMiDevices: () =>
     ipcRenderer.invoke('camera:list-mi') as Promise<MiCameraListResult>,

@@ -19,6 +19,22 @@ let inited = false
 /** 每个标记相对原点的耗时，供「两段之间差多少」这类判断使用 */
 const marks = new Map<string, number>()
 
+export interface PerfMark {
+  name: string
+  /** 相对进程创建的耗时（毫秒） */
+  deltaMs: number
+  at: string
+  extra?: Record<string, unknown>
+}
+
+/** 诊断包用：保留最近 200 个标记，只存固定字段，不读业务数据 */
+const recentMarks: PerfMark[] = []
+const MAX_MARKS = 200
+
+export function getPerfMarks(): PerfMark[] {
+  return recentMarks.map((item) => ({ ...item }))
+}
+
 export function initPerf(): void {
   if (inited) return
   inited = true
@@ -38,6 +54,13 @@ export function markAt(name: string, atMs: number, extra?: Record<string, unknow
   marks.set(name, delta)
   const tail = extra && Object.keys(extra).length > 0 ? ` ${JSON.stringify(extra)}` : ''
   logger.info(`[perf] ${name} +${delta}ms${tail}`)
+  recentMarks.push({
+    name,
+    deltaMs: delta,
+    at: new Date().toISOString(),
+    extra: extra && Object.keys(extra).length > 0 ? { ...extra } : undefined
+  })
+  if (recentMarks.length > MAX_MARKS) recentMarks.splice(0, recentMarks.length - MAX_MARKS)
 }
 
 /** 两个标记之间相隔多少毫秒；任一不存在返回 null */

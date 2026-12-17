@@ -44,6 +44,7 @@ import { isAndroid } from './native'
 import { resolveStreakRepairSettings } from './streakRepair'
 import { normalizePenalty } from './penalties'
 import { normalizeTerminalSettings } from '@shared/hardware'
+import { normalizeCoachSettings } from '@shared/ai/coach/stats'
 import {
   DEFAULT_REWARDS,
   DEFAULT_RULES,
@@ -1707,7 +1708,8 @@ export function normalizeData(input: AppData): AppData {  const version = input.
           typeof input.settings?.assistant?.lastSchoolReminderDate === 'string'
             ? input.settings.assistant.lastSchoolReminderDate
             : '',
-        chatMessages: normalizeChatMessages(input.settings?.assistant?.chatMessages)
+        chatMessages: normalizeChatMessages(input.settings?.assistant?.chatMessages),
+        coach: normalizeCoachSettings(input.settings?.assistant?.coach)
       },
       ai: {
         ...DEFAULT_SETTINGS.ai,
