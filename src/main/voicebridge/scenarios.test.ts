@@ -215,6 +215,72 @@ describe('整轮对话里的场景', () => {
     expect(result.pcm.length).toBeGreaterThan(0)
   })
 
+  it('问时间：认不准也直接报时，不出「你是测试吗」', async () => {
+    const chatSpy = vi.fn(async () => ({ ok: true, text: '{"say":"现在是下午哦"}' }))
+    const brain = createVoiceBrain({
+      getData: () => replayData(),
+      chat: chatSpy,
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await runTurn(
+      pcm(600),
+      turnDeps({
+        transcribe: async () => '现在是几点？',
+        reply: (text, speaker) => brain.reply('dev1', text, speaker),
+        identify: async () => ({ status: 'unsure', childId: CHILD_ID, score: 0.62 })
+      })
+    )
+    expect(result.reply).toContain('7 点 30 分')
+    expect(result.reply).not.toContain('你是')
+    expect(chatSpy).not.toHaveBeenCalled()
+    expect(result.pcm.length).toBeGreaterThan(0)
+  })
+
+  it('闲聊：认不准也照常答，不拿声纹确认挡路', async () => {
+    const chatSpy = vi.fn(async () => ({
+      ok: true,
+      text: '{"say":"因为地球转到背对太阳的那一边啦。"}'
+    }))
+    const brain = createVoiceBrain({
+      getData: () => replayData(),
+      chat: chatSpy,
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await runTurn(
+      pcm(600),
+      turnDeps({
+        transcribe: async () => '为什么晚上天会黑',
+        reply: (text, speaker) => brain.reply('dev1', text, speaker),
+        identify: async () => ({ status: 'unsure', childId: CHILD_ID, score: 0.61 })
+      })
+    )
+    expect(result.reply).toContain('背对太阳')
+    expect(result.reply).not.toContain('你是')
+    expect(chatSpy).toHaveBeenCalledTimes(1)
+    expect(result.pcm.length).toBeGreaterThan(0)
+  })
+
+  it('问自己的勋章：认不准就先问一句，别把账算到别人头上', async () => {
+    const brain = createVoiceBrain({
+      getData: () => replayData(),
+      chat: async () => ({ ok: true, text: '{"say":"我看看"}' }),
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await runTurn(
+      pcm(600),
+      turnDeps({
+        transcribe: async () => '我还有多少勋章',
+        reply: (text, speaker) => brain.reply('dev1', text, speaker),
+        identify: async () => ({ status: 'unsure', childId: CHILD_ID, score: 0.63 })
+      })
+    )
+    expect(result.reply).toContain('吗')
+    expect(result.pcm.length).toBeGreaterThan(0)
+  })
+
   it('声音太小的一轮不送识别，提示靠近一点', async () => {
     let transcribed = 0
     await expect(

@@ -355,18 +355,133 @@ describe('本地直答与系统指令', () => {
     return data
   }
 
-  it('「退出」不再卡在「你是东东吗」里', async () => {
+  it('声纹拿不准也不挡闲聊：「你好」直接答，退出照样生效', async () => {
     const brain = createVoiceBrain({
       getData: () => twoKids(),
       chat: async () => ({ ok: true, text: '{"say":"我在"}' }),
       now: () => new Date(NOW),
       childMode: permissiveMode
     })
-    const asked = await brain.reply('dev1', '你好', { status: 'unsure', childId: OTHER_ID, score: 0.6 })
-    expect(asked.text).toBe('你是东东吗？')
+    const greet = await brain.reply('dev1', '你好', { status: 'unsure', childId: OTHER_ID, score: 0.6 })
+    expect(greet.text).toBe('我在')
+    expect(greet.text).not.toContain('你是')
     const bye = await brain.reply('dev1', '退出。', { status: 'unsure', childId: OTHER_ID, score: 0.6 })
     expect(bye.text).toContain('安静')
     expect(bye.text).not.toContain('东东')
+  })
+
+  it('问几点、念首诗这种谁问都一样的话，拿不准也不先确认', async () => {
+    let chats = 0
+    const brain = createVoiceBrain({
+      getData: () => twoKids(),
+      chat: async () => {
+        chats += 1
+        return { ok: true, text: '{"say":"我在"}' }
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const unsure = { status: 'unsure' as const, childId: OTHER_ID, score: 0.61 }
+    const clock = await brain.reply('dev1', '现在是几点？', unsure)
+    expect(clock.text).toBe('现在是晚上 7 点 30 分。')
+    const poem = await brain.reply('dev1', '你能念一首古诗吗？', unsure)
+    expect(poem.text).toContain('我给你念')
+    expect(chats).toBe(0)
+  })
+
+  it('闲聊和常识问题直接答，不先问「你是东东吗」', async () => {
+    let chats = 0
+    const brain = createVoiceBrain({
+      getData: () => twoKids(),
+      chat: async () => {
+        chats += 1
+        return { ok: true, text: '{"say":"晚上天变黑，是因为地球转过去背对太阳了。"}' }
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '为什么晚上天会变黑', {
+      status: 'unsure',
+      childId: OTHER_ID,
+      score: 0.64
+    })
+    expect(result.text).toContain('背对太阳')
+    expect(result.text).not.toContain('你是')
+    expect(chats).toBe(1)
+  })
+
+  it('拿不准又要打卡：先确认，答「是」后直接执行，不再问模型', async () => {
+    const events: string[] = []
+    let chats = 0
+    let mutations = 0
+    const brain = createVoiceBrain({
+      getData: () => twoKids(),
+      chat: async () => {
+        chats += 1
+        return { ok: true, text: '{"say":"好","action":{"type":"checkin","activity":"阅读"}}' }
+      },
+      mutate: async () => {
+        mutations += 1
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode,
+      log: (event) => events.push(event)
+    })
+    const asked = await brain.reply('dev1', '帮我打阅读的卡', {
+      status: 'unsure',
+      childId: OTHER_ID,
+      score: 0.66
+    })
+    expect(asked.text).toBe('你是东东吗？')
+    expect(mutations).toBe(0)
+    const done = await brain.reply('dev1', '是我', { status: 'none', childId: null, score: 0 })
+    expect(done.text).not.toContain('你是')
+    expect(mutations).toBe(1)
+    // 动作在确认前已经解析好，确认后直接执行，模型只调了一次
+    expect(chats).toBe(1)
+    expect(events).toContain('voiceprint.ask')
+    expect(events).toContain('voiceprint.confirmed')
+  })
+
+  it('拿不准又问我自己的事（没被本地规则接住）：仍然先确认', async () => {
+    let chats = 0
+    const brain = createVoiceBrain({
+      getData: () => twoKids(),
+      chat: async () => {
+        chats += 1
+        return { ok: true, text: '{"say":"你今天挺棒的"}' }
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '我今天表现怎么样', {
+      status: 'unsure',
+      childId: OTHER_ID,
+      score: 0.7
+    })
+    expect(result.text).toBe('你是东东吗？')
+    expect(chats).toBe(0)
+  })
+
+  it('点名问别的孩子：没有身份歧义，拿不准也直接查', async () => {
+    let chats = 0
+    const brain = createVoiceBrain({
+      getData: () => twoKids(),
+      chat: async () => {
+        chats += 1
+        return { ok: true, text: '{"say":"我看看"}' }
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '东东有多少个勋章', {
+      status: 'unsure',
+      childId: CHILD_ID,
+      score: 0.63
+    })
+    expect(result.text).toContain('3 枚')
+    expect(result.text).not.toContain('你是')
+    expect(chats).toBe(0)
   })
 
   it('问几点直接本地答，不调模型', async () => {
