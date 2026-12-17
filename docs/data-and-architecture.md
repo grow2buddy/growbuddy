@@ -58,7 +58,7 @@ renderer store
 
 ## 数据库表
 
-共 33 张表（`src/shared/db/schema.ts`）：
+共 36 张表（`src/shared/db/schema.ts`）：
 
 | 分类 | 表 |
 | --- | --- |
@@ -69,13 +69,15 @@ renderer store
 | 勋章 | `rules`、`awards`、`badge_rounds`、`medal_adjustments` |
 | 奖励与兑换 | `rewards`、`redemptions` |
 | 养成 | `pets` |
+| 主题与碎片 | `fragment_states` |
 | 计时器 | `timers`、`timer_presets` |
 | 史诗 | `epic_enrollments`、`epic_stage_records` |
 | 录屏 | `recordings` |
+| 智能硬件 | `hw_events`、`hw_drafts` |
 | 习惯提醒 | `habit_rules`、`habit_observations` |
 | 成长档案 | `growth_metrics`、`growth_measurements`、`growth_moments` |
 | 作业与学习 | `study_homework`、`study_scores`、`study_knowledge` |
-| 智能助手 | `memories`、`assistant_tasks`、`task_runs`、`insights` |
+| 智能助手 | `memories`、`assistant_tasks`、`task_runs`、`insights`、`token_usage` |
 
 `recordings` 保存录屏元信息：`id`、`childId`、来源 `kind`（`work` / `checkin` / `epic` / `free`）与可选的 `activityId` / `epicId` / `stageId`、`title`、`path`（文件名）、`thumb`、`durationSec`、`size`、`mime`、`date`、`at`、`by`、`shared` / `sharedAt`；视频与封面本体存放在 `recordings/` 目录，数据库只记录文件名。
 
