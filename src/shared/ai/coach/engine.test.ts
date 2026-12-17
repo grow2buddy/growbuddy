@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AiChatResult, AppData, Checkin } from '../../types'
 import { evaluateCoach, generateCoachCard } from './engine'
 import { buildCoachCandidates } from './rules'
+import { emptyCoachCounter, emptyCoachDay } from './stats'
 
 function checkin(id: string, childId: string, date: string): Checkin {
   return { id, childId, activityId: 'a1', date, at: `${date}T19:00:00.000Z`, by: 'child' }
@@ -164,5 +165,26 @@ describe('教练生成与评估', () => {
     expect(result.generations.length).toBe(2)
     expect(calls).toBe(2)
     expect(result.generations.every((item) => item.source === 'template')).toBe(true)
+  })
+
+  it('28 天曝光 ≥20 且零采纳的触发不再出卡，并回报 downranked', async () => {
+    const source = data()
+    const days = source.settings.assistant.coach.days
+    for (let day = 1; day <= 16; day += 1) {
+      const date = `2026-12-${String(day).padStart(2, '0')}`
+      days[date] = {
+        ...emptyCoachDay(),
+        cards: { 'inactive_3d|c1': { ...emptyCoachCounter(), exposed: 2 } }
+      }
+    }
+    const result = await evaluateCoach({
+      data: source,
+      today: '2026-12-17',
+      now: '2026-12-17T09:00:00.000Z',
+      chat: async (): Promise<AiChatResult> => ({ ok: false, error: 'offline' })
+    })
+    expect(result.skipped).toBe(false)
+    expect(result.downranked).toContain('inactive_3d')
+    expect(result.generations.every((item) => item.candidate.trigger !== 'inactive_3d')).toBe(true)
   })
 })
