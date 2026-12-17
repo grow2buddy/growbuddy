@@ -68,6 +68,9 @@ const LINES: Record<LineScene, string[]> = {
   sleep: ['我先睡会儿，你叫我。', '晚安，明天见。', '眯一会儿。']
 }
 
+/** 只读快照：语音包烘焙、覆盖度检查与运行时配置都从这里取句子 */
+export const SPROUT_LINES: Record<LineScene, string[]> = LINES
+
 /** 简单的字符串散列，保证同一个种子挑到同一句 */
 function hash(value: string): number {
   let result = 0

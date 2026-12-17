@@ -8,7 +8,9 @@ export default defineConfig({
   base: './',
   resolve: {
     alias: {
-      '@shared': resolve(__dirname, 'src/shared')
+      '@shared': resolve(__dirname, 'src/shared'),
+      // 手机端复用桌面同一份预合成语音播放器，避免两端行为分叉
+      '@renderer': resolve(__dirname, 'src/renderer/src')
     }
   },
   plugins: [react()],

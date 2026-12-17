@@ -13,9 +13,22 @@ import {
 import { canCareToday, settlePetMood } from '../lib/pets/growth'
 import { petSpriteFile } from '../lib/pets/sprites'
 import { pickTrickForm, unlockedTrickForms, type TrickForm } from '../lib/pets/trick'
+import { SPECIES_VOICE_LINES, roleOfSpecies, theaterLinesFor, type TheaterEpisode, type VoiceCard, type VoiceRole } from '@shared/voice'
+import { resolveSproutSettings } from '@shared/sprout'
+import {
+  companionVoiceGate,
+  pickVoiceLine,
+  speakCompanionLine,
+  speakSequence,
+  sproutVoiceGate,
+  stopSequence,
+  voicePlayer,
+  type VoiceSpeakResult
+} from '../lib/voice'
 import type { CareAction, Pet } from '@shared/types'
 import PetArt2D from './pets2d/PetArt2D'
 import { EvolutionModal, MemoryBookPanel, PetDexPanel } from './pets2d/PetDiary'
+import { SoundBookPanel } from './pets2d/SoundBook'
 
 /** 真实阶段由经验推导；冗余的 stageIndex 仅作兜底 */
 function realStageIndex(p: Pet): number {
@@ -40,7 +53,7 @@ function moodBubble(mood: number): string {
   return '今天超开心的！'
 }
 
-type TabKey = 'pets' | 'dex' | 'memories'
+type TabKey = 'pets' | 'dex' | 'memories' | 'voices'
 type RosterFilter = 'all' | 'pet' | 'plant'
 
 export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
@@ -120,6 +133,135 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
     actions.syncPetAdventures()
   }, [data, activeChild, today, actions])
 
+  const voiceSettings = resolveSproutSettings(data?.settings?.sprout)
+  const heardKeys = (data?.voiceHeard ?? []).find((row) => row.childId === activeChild?.id)?.keys ?? []
+  const [showPlaying, setShowPlaying] = useState<string | null>(null)
+
+  /** 被拦时给孩子一句能读懂的话：点了没反应最像"坏了" */
+  const [voiceHint, setVoiceHint] = useState<string | null>(null)
+  const hintTimer = useRef<number | null>(null)
+  const showVoiceHint = (result: VoiceSpeakResult | string | null) => {
+    const text =
+      result === 'quiet'
+        ? '现在是休息时间，等白天再听吧'
+        : result === 'muted'
+          ? '声音被关掉了，请在家长设置里打开'
+          : result === 'disabled'
+            ? '这个伙伴的声音还关着，请在家长设置里打开'
+            : result === 'busy'
+              ? '正在放别的声音，等它说完再点'
+              : result === 'missing' || result === 'blocked'
+                ? '这段声音还没准备好'
+                : null
+    if (hintTimer.current !== null) window.clearTimeout(hintTimer.current)
+    hintTimer.current = null
+    setVoiceHint(text)
+    if (text) {
+      hintTimer.current = window.setTimeout(() => {
+        hintTimer.current = null
+        setVoiceHint(null)
+      }, 4200)
+    }
+  }
+  useEffect(
+    () => () => {
+      if (hintTimer.current !== null) window.clearTimeout(hintTimer.current)
+    },
+    []
+  )
+
+  /** 图鉴回听：孩子主动点的，不占每日额度、夜里也能听，但尊重静音与角色开关 */
+  const playGalleryCard = (card: VoiceCard) => {
+    stopSequence()
+    const gate =
+      card.role === 'sprout'
+        ? sproutVoiceGate(voiceSettings, false)
+        : companionVoiceGate(
+            voiceSettings,
+            card.role === 'cabbage' || card.role === 'carrot' || card.role === 'wheat'
+              ? 'plant'
+              : 'pet',
+            false
+          )
+    void voicePlayer
+      .speak(card.text, {
+        role: card.role,
+        id: `gallery.${card.key}`,
+        priority: 3,
+        ...gate
+      })
+      .then((result) => {
+        if (result !== 'played') showVoiceHint(voicePlayer.lastBlockReason)
+      })
+  }
+
+  /** 进化仪式：打开弹窗时它先开口，用当前阶段的专属那句 */
+  const spokenEvolve = useRef('')
+  useEffect(() => {
+    if (!evolveId) return
+    const pet = pets.find((item) => item.id === evolveId)
+    const species = pet ? getSpecies(pet.speciesId) : undefined
+    if (!pet || !species) return
+    const stage = realStageIndex(pet)
+    const key = `${pet.id}:${stage}`
+    if (spokenEvolve.current === key) return
+    spokenEvolve.current = key
+    const role = roleOfSpecies(species.id) as Exclude<VoiceRole, 'sprout'>
+    const line = SPECIES_VOICE_LINES[role].evolve[Math.min(stage, SPECIES_VOICE_LINES[role].evolve.length - 1)]
+    void speakCompanionLine({
+      speciesId: species.id,
+      stageIndex: stage,
+      stageCount: species.stages.length,
+      text: line,
+      id: `pet.${species.id}.evolve.${stage}`,
+      kind: species.kind,
+      settings: voiceSettings,
+      priority: 2,
+      delayMs: 320
+    })
+  }, [evolveId, pets, voiceSettings])
+
+  /** 心情低的时候进来看它：轻轻说一句，一天一次 */
+  const spokenMood = useRef('')
+  useEffect(() => {
+    if (!focusedPet) return
+    const species = getSpecies(focusedPet.speciesId)
+    if (!species) return
+    const mood = settlePetMood(focusedPet, today).mood
+    if (mood >= 35) return
+    const key = `${focusedPet.id}:${today}`
+    if (spokenMood.current === key) return
+    spokenMood.current = key
+    const role = roleOfSpecies(species.id) as Exclude<VoiceRole, 'sprout'>
+    void speakCompanionLine({
+      speciesId: species.id,
+      stageIndex: stageIndexOf(species, focusedPet.exp),
+      stageCount: species.stages.length,
+      text: pickVoiceLine(SPECIES_VOICE_LINES[role].moodLow, key),
+      id: `pet.${species.id}.mood`,
+      kind: species.kind,
+      settings: voiceSettings,
+      priority: 2,
+      delayMs: 700
+    })
+  }, [focusedPet, today, voiceSettings])
+
+  useEffect(() => () => stopSequence(), [])
+
+  // 切走标签页或换伙伴时，小剧场立刻收声，不在后台继续念（首次挂载不打断进页问候）
+  const lastPanelKey = useRef('')
+  useEffect(() => {
+    const key = `${tab}|${selectedId ?? ''}`
+    if (!lastPanelKey.current) {
+      lastPanelKey.current = key
+      return
+    }
+    if (lastPanelKey.current === key) return
+    lastPanelKey.current = key
+    stopSequence()
+    setShowPlaying(null)
+  }, [tab, selectedId])
+
   if (!data || !activeChild) return null
 
   const selected = pets.find((p) => p.id === selectedId) ?? pets[0] ?? null
@@ -129,7 +271,8 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
   const tabs: { key: TabKey; label: string; icon: string; badge?: number }[] = [
     { key: 'pets', label: '我的伙伴', icon: '🐾' },
     { key: 'dex', label: '成长图鉴', icon: '📖' },
-    { key: 'memories', label: '纪念册', icon: '💌', badge: memories.length }
+    { key: 'memories', label: '纪念册', icon: '💌', badge: memories.length },
+    { key: 'voices', label: '声音图鉴', icon: '🔊' }
   ]
 
   const tabBar = (
@@ -202,6 +345,15 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
         )}
         {tab === 'dex' && <PetDexPanel dex={dex} />}
         {tab === 'memories' && <MemoryBookPanel memories={memories} />}
+        {tab === 'voices' && (
+          <SoundBookPanel
+            heard={heardKeys}
+            playingId={null}
+            hint={voiceHint}
+            onPlayCard={playGalleryCard}
+            onPlayEpisode={() => undefined}
+          />
+        )}
       </div>
     )
   }
@@ -225,6 +377,54 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
   const displayStage = species.stages[displayStageIndex] ?? stage
   const selectedSprite = petSpriteFile(selected.speciesId, displayStageIndex)
   const bubbleText = trickLine ?? moodBubble(displayMood)
+
+  const speciesRole = roleOfSpecies(species.id) as Exclude<VoiceRole, 'sprout'>
+  const speciesVoice = SPECIES_VOICE_LINES[speciesRole]
+
+  /** 让这只养成物说一句：心情低用蔫版，否则按阶段变声；事件语音晚一点开口给音效让位 */
+  const speakPet = (text: string, id: string, priority: 2 | 3, delayMs = 240) =>
+    speakCompanionLine({
+      speciesId: species.id,
+      stageIndex,
+      stageCount: species.stages.length,
+      text,
+      id,
+      kind: species.kind,
+      settings: voiceSettings,
+      priority,
+      delayMs,
+      mood: displayMood
+    })
+
+  /** 小剧场：小芽 + 当前伙伴演一段，播完自动收尾 */
+  const playEpisode = async (episode: TheaterEpisode) => {
+    stopSequence()
+    setShowPlaying(episode.id)
+    setVoiceHint(null)
+    const result = await speakSequence(theaterLinesFor(episode, speciesRole), {
+      id: episode.id,
+      gapMs: 260,
+      // 孩子主动点开的一场戏，不占"主动出声"的每日额度
+      priority: 3,
+      ...companionVoiceGate(voiceSettings, species.kind, false)
+    })
+    setShowPlaying((current) => (current === episode.id ? null : current))
+    if (result !== 'played') showVoiceHint(voicePlayer.lastBlockReason)
+  }
+
+  /** 摸一下：只出声，不动数据；连点有 2.4 秒冷却，免得变成复读机 */
+  const lastPetAt = useRef(0)
+  const petIt = () => {
+    const now = Date.now()
+    if (now - lastPetAt.current < 2400) return
+    lastPetAt.current = now
+    void speakPet(
+      pickVoiceLine(speciesVoice.pet, `${selected.id}:${today}`),
+      `pet.${species.id}.pet`,
+      3,
+      0
+    )
+  }
 
   /** 播放一次变形/还原的弹跳与闪光 */
   const playCastPop = (duration = 1400) => {
@@ -256,7 +456,9 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
 
     clearTrickTimers()
     setTrick({ petId: selected.id, form })
-    setTrickLine('主人，我给你变个术法！✨')
+    const castLine = speciesVoice.trick[0] ?? '主人，我给你变个术法！✨'
+    setTrickLine(castLine)
+    void speakPet(castLine, `pet.${species.id}.trick`, 3, 0)
     playCastPop(1500)
     trickTimers.current.push(
       window.setTimeout(() => setTrickLine(`看，我是${form.label}的我呀`), 1600)
@@ -292,7 +494,15 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
       {tab === 'pets' && (
         <div className="pd2-layout">
           {/* 左：沉浸式儿童房舞台 + 悬浮 HUD */}
-          <section className={`pd2-stage-card${casting ? ' is-casting' : ''}`}>
+          <section
+            className={`pd2-stage-card${casting ? ' is-casting' : ''}`}
+            onClick={(event) => {
+              const target = event.target as HTMLElement
+              // 按钮和 HUD 有自己的动作，点画面（立绘 / 空地）才算"摸一下"
+              if (target.closest('button') || target.closest('.pd2-hud')) return
+              petIt()
+            }}
+          >
             <PetArt2D
               key={selected.id}
               speciesId={selected.speciesId}
@@ -429,6 +639,18 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
                         actions.carePet(selected.id, ca.action)
                         careNonce.current += 1
                         setCareTrigger({ action: ca.action, nonce: careNonce.current })
+                        const line = maxed
+                          ? pickVoiceLine(speciesVoice.max, `${selected.id}:max`)
+                          : pickVoiceLine(
+                              speciesVoice.care[ca.action],
+                              `${selected.id}:${ca.action}:${today}`
+                            )
+                        void speakPet(
+                          line,
+                          `pet.${species.id}.care.${ca.action}`,
+                          3,
+                          0
+                        )
                       }}
                     >
                       <span className="pd2-care-ico" aria-hidden="true">
@@ -534,6 +756,16 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
 
       {tab === 'dex' && <PetDexPanel dex={dex} />}
       {tab === 'memories' && <MemoryBookPanel memories={memories} />}
+      {tab === 'voices' && (
+        <SoundBookPanel
+          heard={heardKeys}
+          speciesRole={speciesRole}
+          playingId={showPlaying}
+          hint={voiceHint}
+          onPlayCard={playGalleryCard}
+          onPlayEpisode={(episode) => void playEpisode(episode)}
+        />
+      )}
 
       {evolvePet && <EvolutionModal pet={evolvePet} onClose={closeEvolve} />}
     </div>

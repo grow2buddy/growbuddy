@@ -16,7 +16,9 @@ import {
 } from '@shared/sprout'
 import { SproutArt } from '@shared/sprout/SproutArt'
 import type { SproutAction } from '@shared/types'
+import { voiceTextHash } from '@shared/voice'
 import { WavRecorder } from '@shared/voice/wavRecorder'
+import { sproutVoiceGate, voicePlayer } from '@renderer/lib/voice'
 import { syncEngine, useMobileStore } from '../lib/store'
 
 /**
@@ -157,6 +159,32 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page])
 
+  /**
+   * 气泡出声：和电脑端同一份语音包、同一套闸门。
+   * 没命中音频（比如「按左边的 🎤 就能跟我说话」这种动态提示）就只留文字。
+   */
+  const lastSpokenBubble = useRef('')
+  useEffect(() => {
+    const bubble = state.bubble
+    if (!bubble) return
+    const key = `${bubble.text}|${bubble.proactive}`
+    if (lastSpokenBubble.current === key) return
+    lastSpokenBubble.current = key
+    if (voicePhase !== 'idle') return
+    const priority = state.phase === 'celebrating' ? 2 : bubble.proactive ? 1 : 3
+    void voicePlayer.speak(bubble.text, {
+      role: 'sprout',
+      id: voiceTextHash(bubble.text),
+      priority,
+      delayMs: priority === 3 ? 60 : 240,
+      ...sproutVoiceGate(SETTINGS, false)
+    })
+  }, [state.bubble, state.phase, voicePhase])
+
+  useEffect(() => {
+    if (voicePhase !== 'idle') voicePlayer.stop()
+  }, [voicePhase])
+
   useEffect(() => {
     if (hidden) dispatch({ type: 'hide', reason: 'parent' })
     else dispatch({ type: 'show' })
@@ -177,6 +205,7 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
       recorderRef.current?.cancel()
       recorderRef.current = null
       audioRef.current?.pause()
+      voicePlayer.stop()
     }
   }, [])
 

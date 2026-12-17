@@ -8,6 +8,8 @@ import { useSprout } from '../../lib/sprout/useSprout'
 import { useSproutVoice, type UseSproutVoiceResult } from '../../lib/sprout/voiceTurn'
 import { SproutArt } from '@shared/sprout/SproutArt'
 import type { SproutHiddenReason, SproutPage } from '@shared/sprout'
+import { easterLineFor, voiceTextHash } from '@shared/voice'
+import { sproutVoiceGate, voicePlayer } from '../../lib/voice'
 
 /**
  * 孩子端的全局小芽：每个一级页面都在，只有一个实例。
@@ -130,6 +132,60 @@ export function SproutCompanion({
   })
   voiceRef.current = voice
 
+  /**
+   * 气泡出声：预合成语音包命中就播，没命中只留文字。
+   * 语音对话（按住说话）自己会出声，这里让位；免打扰、静音、角色开关都走同一套闸门。
+   */
+  const lastSpokenBubble = useRef('')
+  useEffect(() => {
+    const bubble = state.bubble
+    if (!bubble || hiddenReason) return
+    const key = `${bubble.text}|${bubble.tone}|${bubble.proactive}`
+    if (lastSpokenBubble.current === key) return
+    lastSpokenBubble.current = key
+    if (voice.phase !== 'idle') return
+    const priority = state.phase === 'celebrating' ? 2 : bubble.proactive ? 1 : 3
+    void voicePlayer.speak(bubble.text, {
+      role: 'sprout',
+      id: voiceTextHash(bubble.text),
+      priority,
+      delayMs: priority === 3 ? 60 : 240,
+      ...sproutVoiceGate(settingsRef.current, false)
+    })
+  }, [state.bubble, state.phase, hiddenReason, voice.phase])
+
+  // 开始说话 / 躲起来 / 静音：手上的气泡语音立刻停
+  useEffect(() => {
+    if (voice.phase !== 'idle' || hiddenReason || settings.muted) voicePlayer.stop()
+  }, [voice.phase, hiddenReason, settings.muted])
+
+  useEffect(() => () => voicePlayer.stop(), [page])
+
+  /** 彩蛋：一年里只有几天能听到的那一句，一天最多一次 */
+  useEffect(() => {
+    if (page !== 'home' || hiddenReason || settings.muted) return
+    const storageKey = `growbuddy-sprout-easter-${todayKey()}`
+    try {
+      if (window.localStorage.getItem(storageKey)) return
+    } catch {
+      // 存不下就每次都试，最多说一句
+    }
+    const line = easterLineFor({
+      now: Date.now(),
+      birthday: app.activeChild?.birthday
+    })
+    if (!line) return
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(storageKey, '1')
+      } catch {
+        // 忽略
+      }
+      dispatch({ type: 'say', text: line.text, face: 'happy', proactive: true })
+    }, 2600)
+    return () => window.clearTimeout(timer)
+  }, [page, hiddenReason, settings.muted, app.activeChild?.birthday, dispatch])
+
   // 打卡 / 目标 / 勋章 / 实物装置：界面在庆祝，小芽一起高兴
   const lastCelebration = useRef('')
   useEffect(() => {
@@ -222,6 +278,8 @@ export function SproutCompanion({
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 && event.pointerType === 'mouse') return
+    // 孩子一碰就把上一句停下，避免叠着说
+    voicePlayer.stop()
     const target = event.currentTarget
     try {
       target.setPointerCapture(event.pointerId)

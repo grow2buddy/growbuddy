@@ -1,0 +1,3019 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-17T13:46:36.526Z",
+  "format": {
+    "codec": "mp3",
+    "bitrate": 48000,
+    "sampleRate": 24000,
+    "channels": 1
+  },
+  "voices": {
+    "sprout": {
+      "voiceType": 403000,
+      "speed": 0.05
+    },
+    "cat": {
+      "voiceType": 403008,
+      "speed": 0.1
+    },
+    "dog": {
+      "voiceType": 403022,
+      "speed": 0.1
+    },
+    "bunny": {
+      "voiceType": 403008,
+      "speed": 0.15
+    },
+    "fox": {
+      "voiceType": 403022,
+      "speed": 0.2
+    },
+    "cabbage": {
+      "voiceType": 402001,
+      "speed": -0.15
+    },
+    "carrot": {
+      "voiceType": 402001,
+      "speed": -0.12
+    },
+    "wheat": {
+      "voiceType": 402001,
+      "speed": -0.18
+    }
+  },
+  "entries": [
+    {
+      "id": "pet.bunny.adopt.0",
+      "role": "bunny",
+      "text": "吱吱，我来了。",
+      "textHash": "2947340b85f4",
+      "file": "bunny/403008-2947340b85f4.mp3",
+      "ms": 1180,
+      "bytes": 7293,
+      "sha256": "172d6b0435c3ca28c17edef52bdfb6b5b4c9ffb046eb5f3c559d87cef1f3354b"
+    },
+    {
+      "id": "pet.bunny.adopt.1",
+      "role": "bunny",
+      "text": "蹦蹦，这里好软呀。",
+      "textHash": "bc3639a4f88c",
+      "file": "bunny/403008-bc3639a4f88c.mp3",
+      "ms": 2160,
+      "bytes": 13197,
+      "sha256": "242ab9d5ff5f99bcb8500e8f280072dd4b139fc19c6cfd0bf20a5387550b2041"
+    },
+    {
+      "id": "pet.bunny.care.feed.0",
+      "role": "bunny",
+      "text": "咔嚓咔嚓，真好吃。",
+      "textHash": "3d0acb5e98ff",
+      "file": "bunny/403008-3d0acb5e98ff.mp3",
+      "ms": 1780,
+      "bytes": 10893,
+      "sha256": "2c3985637e2688d30d689e777ad16cd41ab8c9b17e58145887be992e0e42567e"
+    },
+    {
+      "id": "pet.bunny.care.feed.0@grown",
+      "role": "bunny",
+      "text": "咔嚓咔嚓，真好吃。",
+      "textHash": "3d0acb5e98ff",
+      "file": "bunny/403008-3d0acb5e98ff-grown.mp3",
+      "variant": "grown",
+      "ms": 1850,
+      "bytes": 11325,
+      "sha256": "167af54293f9543340503617e0d53b76f9c63af7cdf596221899500d6d9a434a"
+    },
+    {
+      "id": "pet.bunny.care.feed.0@low",
+      "role": "bunny",
+      "text": "咔嚓咔嚓，真好吃。",
+      "textHash": "3d0acb5e98ff",
+      "file": "bunny/403008-3d0acb5e98ff-low.mp3",
+      "variant": "low",
+      "ms": 1920,
+      "bytes": 11757,
+      "sha256": "843c9cfa689fc07036fa60fbe1bbf69b09e968eddb9e0dda47c7899705c65121"
+    },
+    {
+      "id": "pet.bunny.care.feed.0@young",
+      "role": "bunny",
+      "text": "咔嚓咔嚓，真好吃。",
+      "textHash": "3d0acb5e98ff",
+      "file": "bunny/403008-3d0acb5e98ff-young.mp3",
+      "variant": "young",
+      "ms": 1940,
+      "bytes": 11901,
+      "sha256": "4c10d4ec680ee410b5f201fa1c62981c94ec91e9fbc03191b9712dcfd71d9a01"
+    },
+    {
+      "id": "pet.bunny.care.play.0",
+      "role": "bunny",
+      "text": "蹦！我跳得可高了。",
+      "textHash": "6b3bf3927467",
+      "file": "bunny/403008-6b3bf3927467.mp3",
+      "ms": 1900,
+      "bytes": 11613,
+      "sha256": "79eb09e84b9ecfdc718d54582db9d787dc981fc7c1a2de41207b067bc2de0944"
+    },
+    {
+      "id": "pet.bunny.care.play.0@grown",
+      "role": "bunny",
+      "text": "蹦！我跳得可高了。",
+      "textHash": "6b3bf3927467",
+      "file": "bunny/403008-6b3bf3927467-grown.mp3",
+      "variant": "grown",
+      "ms": 1700,
+      "bytes": 10461,
+      "sha256": "15deb939b251bef2bc39129c7d90229b9a97e8b627640066ae17bd7ab0e49432"
+    },
+    {
+      "id": "pet.bunny.care.play.0@low",
+      "role": "bunny",
+      "text": "蹦！我跳得可高了。",
+      "textHash": "6b3bf3927467",
+      "file": "bunny/403008-6b3bf3927467-low.mp3",
+      "variant": "low",
+      "ms": 2040,
+      "bytes": 12477,
+      "sha256": "0ae1e91f4319e5a3d3ec860aa16e359a4a8b0e683c2314a2d66ba08fe67495cc"
+    },
+    {
+      "id": "pet.bunny.care.play.0@young",
+      "role": "bunny",
+      "text": "蹦！我跳得可高了。",
+      "textHash": "6b3bf3927467",
+      "file": "bunny/403008-6b3bf3927467-young.mp3",
+      "variant": "young",
+      "ms": 1920,
+      "bytes": 11757,
+      "sha256": "04c8aac0c31cd30f2cc19f0632c9fed72cdfc8265505fb59312b35bf10c12025"
+    },
+    {
+      "id": "pet.bunny.care.water.0",
+      "role": "bunny",
+      "text": "咕嘟，喝饱啦。",
+      "textHash": "e62c7a95c0df",
+      "file": "bunny/403008-e62c7a95c0df.mp3",
+      "ms": 1460,
+      "bytes": 9021,
+      "sha256": "11a1bcc6b422c851bf7078088b18c028748faec4e872e681321ba72b221ac673"
+    },
+    {
+      "id": "pet.bunny.care.water.0@grown",
+      "role": "bunny",
+      "text": "咕嘟，喝饱啦。",
+      "textHash": "e62c7a95c0df",
+      "file": "bunny/403008-e62c7a95c0df-grown.mp3",
+      "variant": "grown",
+      "ms": 1460,
+      "bytes": 9021,
+      "sha256": "492bedb101536994978107f11efc703c60c4ec07ba0f289de4dcd755d7d7f77d"
+    },
+    {
+      "id": "pet.bunny.care.water.0@low",
+      "role": "bunny",
+      "text": "咕嘟，喝饱啦。",
+      "textHash": "e62c7a95c0df",
+      "file": "bunny/403008-e62c7a95c0df-low.mp3",
+      "variant": "low",
+      "ms": 1370,
+      "bytes": 8445,
+      "sha256": "9330d56a16a88b21e93a63ed1db41a0e6b82a18a2d9e6f2dc14e23c864150955"
+    },
+    {
+      "id": "pet.bunny.care.water.0@young",
+      "role": "bunny",
+      "text": "咕嘟，喝饱啦。",
+      "textHash": "e62c7a95c0df",
+      "file": "bunny/403008-e62c7a95c0df-young.mp3",
+      "variant": "young",
+      "ms": 1490,
+      "bytes": 9165,
+      "sha256": "fb05fb493d230aed02a59b1ea2d6983737ba065f5050f65fdbdc69a321e52c75"
+    },
+    {
+      "id": "pet.bunny.evolve.0",
+      "role": "bunny",
+      "text": "我长大了一点点，耳朵也更长了。",
+      "textHash": "10f692923c53",
+      "file": "bunny/403008-10f692923c53.mp3",
+      "ms": 2540,
+      "bytes": 15501,
+      "sha256": "93aa5d3e7df716e5c0a8f1c105f2d6b0708a1c03a726714647477acea7072e7a"
+    },
+    {
+      "id": "pet.bunny.evolve.1",
+      "role": "bunny",
+      "text": "我能跳上小台阶啦。",
+      "textHash": "8931d8e9c865",
+      "file": "bunny/403008-8931d8e9c865.mp3",
+      "ms": 1390,
+      "bytes": 8589,
+      "sha256": "c468ea0e5210f42a4ad075fde3323e4e9e44d87607f877c20579f57ff2ad46e1"
+    },
+    {
+      "id": "pet.bunny.evolve.2",
+      "role": "bunny",
+      "text": "我跑起来像一阵风。",
+      "textHash": "3ccce1f3ffcd",
+      "file": "bunny/403008-3ccce1f3ffcd.mp3",
+      "ms": 1610,
+      "bytes": 9885,
+      "sha256": "4e0181e3b7d31f595b98c8446d73448bf2f322d4f21d6528e0b8c77c462e310f"
+    },
+    {
+      "id": "pet.bunny.evolve.3",
+      "role": "bunny",
+      "text": "我已经是大兔子啦。",
+      "textHash": "0bab5addfd9c",
+      "file": "bunny/403008-0bab5addfd9c.mp3",
+      "ms": 1320,
+      "bytes": 8157,
+      "sha256": "91e8e7aee6308fb9f547b4be89df889680cc79e33fa5287c0f9f4876b4e3f68b"
+    },
+    {
+      "id": "pet.bunny.evolve.4",
+      "role": "bunny",
+      "text": "我陪你的日子，一蹦一蹦就过去了。",
+      "textHash": "45b2ef4eb2ec",
+      "file": "bunny/403008-45b2ef4eb2ec.mp3",
+      "ms": 2810,
+      "bytes": 17085,
+      "sha256": "44a2d05b6bf091ce40199e25c0d42b636c70b153fe92bf50d4975147050771c4"
+    },
+    {
+      "id": "pet.bunny.evolve.5",
+      "role": "bunny",
+      "text": "我们拉过勾的，一直在一起。",
+      "textHash": "5410519fab78",
+      "file": "bunny/403008-5410519fab78.mp3",
+      "ms": 2660,
+      "bytes": 16221,
+      "sha256": "4afd57d0172f8f8d901e3648263c738f536531a04661f463440b663cf2dfbdd5"
+    },
+    {
+      "id": "pet.bunny.max.0",
+      "role": "bunny",
+      "text": "我已经长到最可爱啦。",
+      "textHash": "2ff8511c02d5",
+      "file": "bunny/403008-2ff8511c02d5.mp3",
+      "ms": 1680,
+      "bytes": 10317,
+      "sha256": "9ff5ef7a567487be4a1f6b02a7225e9235c8a51d7be0ddd771810a36314a1649"
+    },
+    {
+      "id": "pet.bunny.mood.0",
+      "role": "bunny",
+      "text": "我今天有点安静，你能陪陪我吗？",
+      "textHash": "8f357779b26a",
+      "file": "bunny/403008-8f357779b26a.mp3",
+      "ms": 3120,
+      "bytes": 18957,
+      "sha256": "f30573727212e7fec6981fc797db41451c9e4c58082b38ceb068b9aecd4145e0"
+    },
+    {
+      "id": "pet.bunny.pet.0",
+      "role": "bunny",
+      "text": "呼……好舒服。",
+      "textHash": "3f93d70729df",
+      "file": "bunny/403008-3f93d70729df.mp3",
+      "ms": 1700,
+      "bytes": 10461,
+      "sha256": "6f9bd7f1cab078252b19e2c17a64448dd0ee1c66d7254796d2bb65b580daaf18"
+    },
+    {
+      "id": "pet.bunny.pet.1",
+      "role": "bunny",
+      "text": "再摸一下耳朵嘛。",
+      "textHash": "358bb49c6862",
+      "file": "bunny/403008-358bb49c6862.mp3",
+      "ms": 1270,
+      "bytes": 7869,
+      "sha256": "cb469e6c119dfe49f06ea2df64ccdbab988a7276a0272692574ff25ecda23417"
+    },
+    {
+      "id": "pet.bunny.trick.0",
+      "role": "bunny",
+      "text": "看，我变了个样子。",
+      "textHash": "cf1db36e7f7d",
+      "file": "bunny/403008-cf1db36e7f7d.mp3",
+      "ms": 1700,
+      "bytes": 10461,
+      "sha256": "ac34d8fd2bef465c6d7d3fee4cd7e8581f40ec35bb29d1bfbb0854ac74d9d223"
+    },
+    {
+      "id": "pet.bunny.trick.1",
+      "role": "bunny",
+      "text": "这是我新学的术法。",
+      "textHash": "c54ca72cb776",
+      "file": "bunny/403008-c54ca72cb776.mp3",
+      "ms": 1440,
+      "bytes": 8877,
+      "sha256": "f2b10f3e62cbfaaf2c781e2b9e76497cc2a5762b7bffab3c37959ecfacdbd820"
+    },
+    {
+      "id": "theater.rain.bunny.1",
+      "role": "bunny",
+      "text": "那我们在家做什么呀？",
+      "textHash": "c2226c0c2a1d",
+      "file": "bunny/403008-c2226c0c2a1d.mp3",
+      "ms": 1370,
+      "bytes": 8445,
+      "sha256": "3dd3902977734e098c9381a8f9cf5665bf74c5a9e93113805a861205f871ad46"
+    },
+    {
+      "id": "theater.rain.bunny.3",
+      "role": "bunny",
+      "text": "我把最大的那滴水留给它。",
+      "textHash": "53d55cc93388",
+      "file": "bunny/403008-53d55cc93388.mp3",
+      "ms": 2280,
+      "bytes": 13917,
+      "sha256": "3b5323856f22a2856eeff454a1921ee4d6122a1b77a88eff67f503505ac1a6ab"
+    },
+    {
+      "id": "theater.seed.bunny.1",
+      "role": "bunny",
+      "text": "我想种一颗星星出来。",
+      "textHash": "03a9c8480112",
+      "file": "bunny/403008-03a9c8480112.mp3",
+      "ms": 1680,
+      "bytes": 10317,
+      "sha256": "563c867c2b1da09629f874d48199dda702db76fe7946e9bd624fa7075e75b127"
+    },
+    {
+      "id": "theater.seed.bunny.3",
+      "role": "bunny",
+      "text": "那我陪你一起晒。",
+      "textHash": "4b100046a02d",
+      "file": "bunny/403008-4b100046a02d.mp3",
+      "ms": 1200,
+      "bytes": 7437,
+      "sha256": "c9fffe77fe2395251c29cf02c99749d7db202ea779fe1cd2db9bc2bf5d8d198e"
+    },
+    {
+      "id": "pet.cabbage.adopt.0",
+      "role": "cabbage",
+      "text": "我是一颗小卷心菜，请多浇水。",
+      "textHash": "3e20f8395e4a",
+      "file": "cabbage/402001-3e20f8395e4a.mp3",
+      "ms": 2810,
+      "bytes": 17085,
+      "sha256": "30d778ebb369e38ee09fd0930a76bb2a43b7a27f7a1000ded1bbbe86331ddc39"
+    },
+    {
+      "id": "pet.cabbage.adopt.1",
+      "role": "cabbage",
+      "text": "我扎根啦，这里阳光正好。",
+      "textHash": "52cb1e74460b",
+      "file": "cabbage/402001-52cb1e74460b.mp3",
+      "ms": 2350,
+      "bytes": 14349,
+      "sha256": "b05f81b1b14bfe0d098360be4e0c912fa6c5a777e5e0efc545ec156d0cf10c91"
+    },
+    {
+      "id": "pet.cabbage.care.feed.0",
+      "role": "cabbage",
+      "text": "肥料香香的，我要长胖了。",
+      "textHash": "623deb42ab7e",
+      "file": "cabbage/402001-623deb42ab7e.mp3",
+      "ms": 2540,
+      "bytes": 15501,
+      "sha256": "c84397429b452b3216d7fd0b8b8485fe3fbdb8e2d3e2a385d0d4ccc748b3eaf2"
+    },
+    {
+      "id": "pet.cabbage.care.feed.0@grown",
+      "role": "cabbage",
+      "text": "肥料香香的，我要长胖了。",
+      "textHash": "623deb42ab7e",
+      "file": "cabbage/402001-623deb42ab7e-grown.mp3",
+      "variant": "grown",
+      "ms": 2590,
+      "bytes": 15789,
+      "sha256": "a3b159a58796564b4da375479326a23442bf54d30fd0f5d8e233c309b44d1192"
+    },
+    {
+      "id": "pet.cabbage.care.feed.0@low",
+      "role": "cabbage",
+      "text": "肥料香香的，我要长胖了。",
+      "textHash": "623deb42ab7e",
+      "file": "cabbage/402001-623deb42ab7e-low.mp3",
+      "variant": "low",
+      "ms": 2540,
+      "bytes": 15501,
+      "sha256": "68f895f10680760b9f5e86735a84b874b17bd8d00b762d66840af6b0ab19b65e"
+    },
+    {
+      "id": "pet.cabbage.care.feed.0@young",
+      "role": "cabbage",
+      "text": "肥料香香的，我要长胖了。",
+      "textHash": "623deb42ab7e",
+      "file": "cabbage/402001-623deb42ab7e-young.mp3",
+      "variant": "young",
+      "ms": 2590,
+      "bytes": 15789,
+      "sha256": "a3b159a58796564b4da375479326a23442bf54d30fd0f5d8e233c309b44d1192"
+    },
+    {
+      "id": "pet.cabbage.care.play.0",
+      "role": "cabbage",
+      "text": "我们一起摇一摇叶子。",
+      "textHash": "afa9e429dac8",
+      "file": "cabbage/402001-afa9e429dac8.mp3",
+      "ms": 1420,
+      "bytes": 8733,
+      "sha256": "2e62bc5911ff19aece5b6dded7f9141cf0e07997b2f911c0e10cca36703583cd"
+    },
+    {
+      "id": "pet.cabbage.care.play.0@grown",
+      "role": "cabbage",
+      "text": "我们一起摇一摇叶子。",
+      "textHash": "afa9e429dac8",
+      "file": "cabbage/402001-afa9e429dac8-grown.mp3",
+      "variant": "grown",
+      "ms": 1460,
+      "bytes": 9021,
+      "sha256": "05e22ab946c77536f29e1f44180dff5e1effe6199468f24a15642f9bbe45b059"
+    },
+    {
+      "id": "pet.cabbage.care.play.0@low",
+      "role": "cabbage",
+      "text": "我们一起摇一摇叶子。",
+      "textHash": "afa9e429dac8",
+      "file": "cabbage/402001-afa9e429dac8-low.mp3",
+      "variant": "low",
+      "ms": 1510,
+      "bytes": 9309,
+      "sha256": "7bfb38d3dbb2f0d6a4dbbd4f08b80a8dd8286c1770f9a1c57b5a8be109f4fde3"
+    },
+    {
+      "id": "pet.cabbage.care.play.0@young",
+      "role": "cabbage",
+      "text": "我们一起摇一摇叶子。",
+      "textHash": "afa9e429dac8",
+      "file": "cabbage/402001-afa9e429dac8-young.mp3",
+      "variant": "young",
+      "ms": 1340,
+      "bytes": 8301,
+      "sha256": "2b25a3cc7d46b1cadcd1b65d635212c0102aa04e8bdafe0ce3adb3bdfef7440d"
+    },
+    {
+      "id": "pet.cabbage.care.water.0",
+      "role": "cabbage",
+      "text": "我喝饱水啦，叶子舒展开了。",
+      "textHash": "376fd7e98e36",
+      "file": "cabbage/402001-376fd7e98e36.mp3",
+      "ms": 2540,
+      "bytes": 15501,
+      "sha256": "763b5cbeb8806688b88e031b2cd927600f59ab5b586ba56da670f9cd053555b4"
+    },
+    {
+      "id": "pet.cabbage.care.water.0@grown",
+      "role": "cabbage",
+      "text": "我喝饱水啦，叶子舒展开了。",
+      "textHash": "376fd7e98e36",
+      "file": "cabbage/402001-376fd7e98e36-grown.mp3",
+      "variant": "grown",
+      "ms": 2620,
+      "bytes": 15933,
+      "sha256": "7c552a2a3942a70c59032debc5df2a01003192874c374e7ee010991675c791c5"
+    },
+    {
+      "id": "pet.cabbage.care.water.0@low",
+      "role": "cabbage",
+      "text": "我喝饱水啦，叶子舒展开了。",
+      "textHash": "376fd7e98e36",
+      "file": "cabbage/402001-376fd7e98e36-low.mp3",
+      "variant": "low",
+      "ms": 2660,
+      "bytes": 16221,
+      "sha256": "680b6dc5b63049c8bc32fcabe6c1791af061a3365254dbe10292d6a49ce59f18"
+    },
+    {
+      "id": "pet.cabbage.care.water.0@young",
+      "role": "cabbage",
+      "text": "我喝饱水啦，叶子舒展开了。",
+      "textHash": "376fd7e98e36",
+      "file": "cabbage/402001-376fd7e98e36-young.mp3",
+      "variant": "young",
+      "ms": 2350,
+      "bytes": 14349,
+      "sha256": "4429db676038692b308c24172cf16d7e47c143c28a0d24cefae458f3160ef7d4"
+    },
+    {
+      "id": "pet.cabbage.evolve.0",
+      "role": "cabbage",
+      "text": "我长出更多叶子了。",
+      "textHash": "5cc1cadd223f",
+      "file": "cabbage/402001-5cc1cadd223f.mp3",
+      "ms": 1560,
+      "bytes": 9597,
+      "sha256": "0e3b03aea0bc57b97c43e1870924e7d7b2608a888220af53268fc5091c61cbb5"
+    },
+    {
+      "id": "pet.cabbage.evolve.1",
+      "role": "cabbage",
+      "text": "我的心开始卷起来啦。",
+      "textHash": "52961485ab77",
+      "file": "cabbage/402001-52961485ab77.mp3",
+      "ms": 2020,
+      "bytes": 12333,
+      "sha256": "fecae50ae9bec37496d78ca63b07a48172013873483f6a7f736674bba8220588"
+    },
+    {
+      "id": "pet.cabbage.evolve.2",
+      "role": "cabbage",
+      "text": "我结球啦，圆滚滚的。",
+      "textHash": "0d0c09e4f650",
+      "file": "cabbage/402001-0d0c09e4f650.mp3",
+      "ms": 2230,
+      "bytes": 13629,
+      "sha256": "f5ce96f8b77bc38c40690cdcca60d15ca0ece0c59ec87c012eda6708880bb4dc"
+    },
+    {
+      "id": "pet.cabbage.evolve.3",
+      "role": "cabbage",
+      "text": "我已经成熟啦，谢谢你每天来。",
+      "textHash": "0add68ab02d0",
+      "file": "cabbage/402001-0add68ab02d0.mp3",
+      "ms": 2660,
+      "bytes": 16221,
+      "sha256": "bb6911237e3e3b7d1d5bab861710d5bde6782761172f5f1ae16ff6efe7969aa4"
+    },
+    {
+      "id": "pet.cabbage.max.0",
+      "role": "cabbage",
+      "text": "我已经长到最好啦。",
+      "textHash": "5fa07573ad19",
+      "file": "cabbage/402001-5fa07573ad19.mp3",
+      "ms": 1660,
+      "bytes": 10173,
+      "sha256": "0f8115d32d4856ddb80673c601086f0f89f56ea0be8a548aa52719fd7b9b78a2"
+    },
+    {
+      "id": "pet.cabbage.mood.0",
+      "role": "cabbage",
+      "text": "今天土有点干，我有点没力气。",
+      "textHash": "7dd9efec9970",
+      "file": "cabbage/402001-7dd9efec9970.mp3",
+      "ms": 3240,
+      "bytes": 19677,
+      "sha256": "1ac406bfb69b9f9a2c7d266cb525e9315b6ebd7802659059c62243ad9cb98aa3"
+    },
+    {
+      "id": "pet.cabbage.pet.0",
+      "role": "cabbage",
+      "text": "叶子被摸得痒痒的。",
+      "textHash": "e65f90bb52ab",
+      "file": "cabbage/402001-e65f90bb52ab.mp3",
+      "ms": 1630,
+      "bytes": 10029,
+      "sha256": "87fd5c868f6ad021f517af33b43fe370bc79022f05aca75461d9527213a95067"
+    },
+    {
+      "id": "pet.cabbage.pet.1",
+      "role": "cabbage",
+      "text": "轻轻的，我在长呢。",
+      "textHash": "6f576a27272e",
+      "file": "cabbage/402001-6f576a27272e.mp3",
+      "ms": 2060,
+      "bytes": 12621,
+      "sha256": "77954e88eb3e8a889122f8ed478a5cd8c9077e1fc71569d5506446198f70af7d"
+    },
+    {
+      "id": "pet.cabbage.trick.0",
+      "role": "cabbage",
+      "text": "风一吹，我换了个样子。",
+      "textHash": "85c9e6846471",
+      "file": "cabbage/402001-85c9e6846471.mp3",
+      "ms": 2040,
+      "bytes": 12477,
+      "sha256": "f2afd30417c315731da5e19ee61e0ee189bb4829a65d69cd0ba221333a52e4ac"
+    },
+    {
+      "id": "pet.cabbage.trick.1",
+      "role": "cabbage",
+      "text": "看我的叶子。",
+      "textHash": "b5f157b98843",
+      "file": "cabbage/402001-b5f157b98843.mp3",
+      "ms": 790,
+      "bytes": 4989,
+      "sha256": "e395384819e91fbc74d5b01644a5de419041e6971456b21415444a328c699756"
+    },
+    {
+      "id": "theater.rain.cabbage.1",
+      "role": "cabbage",
+      "text": "那我们在家做什么呀？",
+      "textHash": "c2226c0c2a1d",
+      "file": "cabbage/402001-c2226c0c2a1d.mp3",
+      "ms": 1490,
+      "bytes": 9165,
+      "sha256": "09eb3845caa41de3443ca9e6d7fd147ad8e2b0e69a13b193f6d30dab9aba6663"
+    },
+    {
+      "id": "theater.rain.cabbage.3",
+      "role": "cabbage",
+      "text": "我把最大的那滴水留给它。",
+      "textHash": "53d55cc93388",
+      "file": "cabbage/402001-53d55cc93388.mp3",
+      "ms": 1970,
+      "bytes": 12045,
+      "sha256": "a523266538f67e74519a2f66c45d92afe3e95f0148b0721f02e0c212c0272d19"
+    },
+    {
+      "id": "theater.seed.cabbage.1",
+      "role": "cabbage",
+      "text": "我想种一颗星星出来。",
+      "textHash": "03a9c8480112",
+      "file": "cabbage/402001-03a9c8480112.mp3",
+      "ms": 1680,
+      "bytes": 10317,
+      "sha256": "be8d5308517bfca172226490a72be6ba8efb9421cb9305d09d0a412e7df81994"
+    },
+    {
+      "id": "theater.seed.cabbage.3",
+      "role": "cabbage",
+      "text": "那我陪你一起晒。",
+      "textHash": "4b100046a02d",
+      "file": "cabbage/402001-4b100046a02d.mp3",
+      "ms": 1130,
+      "bytes": 7005,
+      "sha256": "4b4eedebe07ccad35b90f8b75f9a87d09a159781d8dc79f4dc19145e8070f694"
+    },
+    {
+      "id": "pet.carrot.adopt.0",
+      "role": "carrot",
+      "text": "我是一根小胡萝卜，土里见。",
+      "textHash": "e2f740d9250d",
+      "file": "carrot/402001-e2f740d9250d.mp3",
+      "ms": 2570,
+      "bytes": 15645,
+      "sha256": "2d33666c569f27807ac2bab3358515cea0e564a027765058ed7cd4bd8f5c54aa"
+    },
+    {
+      "id": "pet.carrot.adopt.1",
+      "role": "carrot",
+      "text": "我发芽啦。",
+      "textHash": "f6c2775e1d44",
+      "file": "carrot/402001-f6c2775e1d44.mp3",
+      "ms": 1030,
+      "bytes": 6429,
+      "sha256": "fbc7a76926a410ad4454adf37c4e7132c15d3ec68b327444884e4a9a4a07687d"
+    },
+    {
+      "id": "pet.carrot.care.feed.0",
+      "role": "carrot",
+      "text": "肥料进土里了，我闻到了。",
+      "textHash": "3ba28a2fb5e7",
+      "file": "carrot/402001-3ba28a2fb5e7.mp3",
+      "ms": 2330,
+      "bytes": 14205,
+      "sha256": "57f334582a9fdc8ca88dc49584ee686e2dfe85c00eb9fc668338b5ab39017cce"
+    },
+    {
+      "id": "pet.carrot.care.feed.0@grown",
+      "role": "carrot",
+      "text": "肥料进土里了，我闻到了。",
+      "textHash": "3ba28a2fb5e7",
+      "file": "carrot/402001-3ba28a2fb5e7-grown.mp3",
+      "variant": "grown",
+      "ms": 2330,
+      "bytes": 14205,
+      "sha256": "331319b460e378c1a7041df5ff11045f6442f14ad026a860c0f499b19d559cc8"
+    },
+    {
+      "id": "pet.carrot.care.feed.0@low",
+      "role": "carrot",
+      "text": "肥料进土里了，我闻到了。",
+      "textHash": "3ba28a2fb5e7",
+      "file": "carrot/402001-3ba28a2fb5e7-low.mp3",
+      "variant": "low",
+      "ms": 2420,
+      "bytes": 14781,
+      "sha256": "28f4918eec8e4d4bb6f9ee126625e76f957eb7e5bdd87cc45599e7f4a160f6e2"
+    },
+    {
+      "id": "pet.carrot.care.feed.0@young",
+      "role": "carrot",
+      "text": "肥料进土里了，我闻到了。",
+      "textHash": "3ba28a2fb5e7",
+      "file": "carrot/402001-3ba28a2fb5e7-young.mp3",
+      "variant": "young",
+      "ms": 2330,
+      "bytes": 14205,
+      "sha256": "331319b460e378c1a7041df5ff11045f6442f14ad026a860c0f499b19d559cc8"
+    },
+    {
+      "id": "pet.carrot.care.play.0",
+      "role": "carrot",
+      "text": "土松一松，我能喘气啦。",
+      "textHash": "5cc2c8689698",
+      "file": "carrot/402001-5cc2c8689698.mp3",
+      "ms": 2230,
+      "bytes": 13629,
+      "sha256": "e4b615fe856aa5b74f7b365773f75b6b135d10ef128c999967687b5ee9e80637"
+    },
+    {
+      "id": "pet.carrot.care.play.0@grown",
+      "role": "carrot",
+      "text": "土松一松，我能喘气啦。",
+      "textHash": "5cc2c8689698",
+      "file": "carrot/402001-5cc2c8689698-grown.mp3",
+      "variant": "grown",
+      "ms": 2280,
+      "bytes": 13917,
+      "sha256": "ea966c60f4a85f14ba4850e7d7796c8ef62f22c49838eaa2bd1644461d4c43d2"
+    },
+    {
+      "id": "pet.carrot.care.play.0@low",
+      "role": "carrot",
+      "text": "土松一松，我能喘气啦。",
+      "textHash": "5cc2c8689698",
+      "file": "carrot/402001-5cc2c8689698-low.mp3",
+      "variant": "low",
+      "ms": 2260,
+      "bytes": 13773,
+      "sha256": "888a4bf84f0e23ed6f150a747705cd204325cfd397cad94c2a1b744f552697e6"
+    },
+    {
+      "id": "pet.carrot.care.play.0@young",
+      "role": "carrot",
+      "text": "土松一松，我能喘气啦。",
+      "textHash": "5cc2c8689698",
+      "file": "carrot/402001-5cc2c8689698-young.mp3",
+      "variant": "young",
+      "ms": 2020,
+      "bytes": 12333,
+      "sha256": "e46975a4d9f67a7cc9db20de8e902f49c83ed39483344c54dcf58ae36a1a2e69"
+    },
+    {
+      "id": "pet.carrot.care.water.0",
+      "role": "carrot",
+      "text": "水渗下去了，根在喝。",
+      "textHash": "7200bd023b5d",
+      "file": "carrot/402001-7200bd023b5d.mp3",
+      "ms": 2140,
+      "bytes": 13053,
+      "sha256": "32147204b313bf342ce8e2d667c381366deb7e8921a905a11d270e48092b365e"
+    },
+    {
+      "id": "pet.carrot.care.water.0@grown",
+      "role": "carrot",
+      "text": "水渗下去了，根在喝。",
+      "textHash": "7200bd023b5d",
+      "file": "carrot/402001-7200bd023b5d-grown.mp3",
+      "variant": "grown",
+      "ms": 2090,
+      "bytes": 12765,
+      "sha256": "d7ce85b25e7856d564adc6c6336a9e5ab61939f3596272edec27c744ae5824f7"
+    },
+    {
+      "id": "pet.carrot.care.water.0@low",
+      "role": "carrot",
+      "text": "水渗下去了，根在喝。",
+      "textHash": "7200bd023b5d",
+      "file": "carrot/402001-7200bd023b5d-low.mp3",
+      "variant": "low",
+      "ms": 1870,
+      "bytes": 11469,
+      "sha256": "0ab786e8f6dca536bea9ddc344011ae6b630d0ac637c0ff0ce89ca88f61e3557"
+    },
+    {
+      "id": "pet.carrot.care.water.0@young",
+      "role": "carrot",
+      "text": "水渗下去了，根在喝。",
+      "textHash": "7200bd023b5d",
+      "file": "carrot/402001-7200bd023b5d-young.mp3",
+      "variant": "young",
+      "ms": 2090,
+      "bytes": 12765,
+      "sha256": "d7ce85b25e7856d564adc6c6336a9e5ab61939f3596272edec27c744ae5824f7"
+    },
+    {
+      "id": "pet.carrot.evolve.0",
+      "role": "carrot",
+      "text": "我的根开始变粗了。",
+      "textHash": "d6479a4382b7",
+      "file": "carrot/402001-d6479a4382b7.mp3",
+      "ms": 1540,
+      "bytes": 9453,
+      "sha256": "46b9ba965b74f43a0f3717046db9498b6dbef97f7a7d668f987b30b808c30dac"
+    },
+    {
+      "id": "pet.carrot.evolve.1",
+      "role": "carrot",
+      "text": "我在地底下偷偷用力。",
+      "textHash": "ae9ae95b67c3",
+      "file": "carrot/402001-ae9ae95b67c3.mp3",
+      "ms": 1560,
+      "bytes": 9597,
+      "sha256": "b4c6a0c1472b03b8ea6027bc879c6fd924d7346f7fc2c3be8f4c29acce8128f7"
+    },
+    {
+      "id": "pet.carrot.evolve.2",
+      "role": "carrot",
+      "text": "我的橙色露出来了。",
+      "textHash": "24ef2da21766",
+      "file": "carrot/402001-24ef2da21766.mp3",
+      "ms": 1630,
+      "bytes": 10029,
+      "sha256": "9f90e126e4d6b394148238c438c3075083e3f2baa349e1efd0649b25819271c9"
+    },
+    {
+      "id": "pet.carrot.evolve.3",
+      "role": "carrot",
+      "text": "我成熟啦，可以拔我了吗？",
+      "textHash": "5099eac4ae70",
+      "file": "carrot/402001-5099eac4ae70.mp3",
+      "ms": 2230,
+      "bytes": 13629,
+      "sha256": "8978f838082a6ea070bb492142f0110b7658bd3862cca89540004298f9f06a6f"
+    },
+    {
+      "id": "pet.carrot.max.0",
+      "role": "carrot",
+      "text": "我已经长得最甜啦。",
+      "textHash": "586ce58d4540",
+      "file": "carrot/402001-586ce58d4540.mp3",
+      "ms": 1660,
+      "bytes": 10173,
+      "sha256": "51c07e9d2fbcd4f1ff555185d2e1ef23a873ab4f0f121e413a87cab6fc42c914"
+    },
+    {
+      "id": "pet.carrot.mood.0",
+      "role": "carrot",
+      "text": "土有点硬，我使不上劲。",
+      "textHash": "0b4573bf4bef",
+      "file": "carrot/402001-0b4573bf4bef.mp3",
+      "ms": 2020,
+      "bytes": 12333,
+      "sha256": "173940a2a96bd8c87d0cf633a45c456fb18f5a24b5d107fffc894001549ad889"
+    },
+    {
+      "id": "pet.carrot.pet.0",
+      "role": "carrot",
+      "text": "别拔我，我还没长够。",
+      "textHash": "fc1194dbfd40",
+      "file": "carrot/402001-fc1194dbfd40.mp3",
+      "ms": 2450,
+      "bytes": 14925,
+      "sha256": "f8b947325281800f517b4e1d1a14da6e038c74599b804fb53d9400aaac89098e"
+    },
+    {
+      "id": "pet.carrot.pet.1",
+      "role": "carrot",
+      "text": "摸摸叶子就好。",
+      "textHash": "204502e91e0c",
+      "file": "carrot/402001-204502e91e0c.mp3",
+      "ms": 1250,
+      "bytes": 7725,
+      "sha256": "840271814154ee48a7a349c560c73c830e1f91202e005a0c6671c5cb0b76dc62"
+    },
+    {
+      "id": "pet.carrot.trick.0",
+      "role": "carrot",
+      "text": "叶子晃一晃，我变啦。",
+      "textHash": "cdae5efe738b",
+      "file": "carrot/402001-cdae5efe738b.mp3",
+      "ms": 1970,
+      "bytes": 12045,
+      "sha256": "c6479e9eb86200b17d2589caddefa7635a7e17a6137cb1b65b905ca22a22ac3d"
+    },
+    {
+      "id": "pet.carrot.trick.1",
+      "role": "carrot",
+      "text": "看，我又长了一截。",
+      "textHash": "ad4ae28e3d1e",
+      "file": "carrot/402001-ad4ae28e3d1e.mp3",
+      "ms": 1800,
+      "bytes": 11037,
+      "sha256": "bd9c0255bf6297ec3320079bc5db9ea003438da86b1140e3faeb65bfd47513c6"
+    },
+    {
+      "id": "theater.rain.carrot.1",
+      "role": "carrot",
+      "text": "那我们在家做什么呀？",
+      "textHash": "c2226c0c2a1d",
+      "file": "carrot/402001-c2226c0c2a1d.mp3",
+      "ms": 1460,
+      "bytes": 9021,
+      "sha256": "e8536487292375839895ea57a162eea11711190b723705563d52d715903dd719"
+    },
+    {
+      "id": "theater.rain.carrot.3",
+      "role": "carrot",
+      "text": "我把最大的那滴水留给它。",
+      "textHash": "53d55cc93388",
+      "file": "carrot/402001-53d55cc93388.mp3",
+      "ms": 1940,
+      "bytes": 11901,
+      "sha256": "516cf892fafca36a6a132d33edb271d15b0939e9484b4659b222552de6c0e04c"
+    },
+    {
+      "id": "theater.seed.carrot.1",
+      "role": "carrot",
+      "text": "我想种一颗星星出来。",
+      "textHash": "03a9c8480112",
+      "file": "carrot/402001-03a9c8480112.mp3",
+      "ms": 1680,
+      "bytes": 10317,
+      "sha256": "ad38afdd50c95de2b9658b3cf2dbbac991739af1e73b579071cfddf02639ba17"
+    },
+    {
+      "id": "theater.seed.carrot.3",
+      "role": "carrot",
+      "text": "那我陪你一起晒。",
+      "textHash": "4b100046a02d",
+      "file": "carrot/402001-4b100046a02d.mp3",
+      "ms": 1220,
+      "bytes": 7581,
+      "sha256": "604bbac1964a4e580eb275453021bbd2be4e1069f10d276ca1c49e953ba6f864"
+    },
+    {
+      "id": "pet.cat.adopt.0",
+      "role": "cat",
+      "text": "喵，我来啦。以后请多关照。",
+      "textHash": "fa2bf0046443",
+      "file": "cat/403008-fa2bf0046443.mp3",
+      "ms": 3120,
+      "bytes": 18957,
+      "sha256": "dee71984549b0d1ad221db9d8d4b75ee6d9302e74cf7b985f0beeada226c47fb"
+    },
+    {
+      "id": "pet.cat.adopt.1",
+      "role": "cat",
+      "text": "喵呜，这个家闻起来就很舒服。",
+      "textHash": "caa9ec7e37ef",
+      "file": "cat/403008-caa9ec7e37ef.mp3",
+      "ms": 3460,
+      "bytes": 20973,
+      "sha256": "78b0ebc1fc209b4b7d0ff911eef2f62a4f578b646b6a778a11838b26d6b7dd43"
+    },
+    {
+      "id": "pet.cat.care.feed.0",
+      "role": "cat",
+      "text": "喵，小口小口吃。",
+      "textHash": "976dd67910fd",
+      "file": "cat/403008-976dd67910fd.mp3",
+      "ms": 2380,
+      "bytes": 14493,
+      "sha256": "b398402dbec36c62ff06b3bbf4b0029869ec1e6da58ee97b531df4109266148b"
+    },
+    {
+      "id": "pet.cat.care.feed.0@grown",
+      "role": "cat",
+      "text": "喵，小口小口吃。",
+      "textHash": "976dd67910fd",
+      "file": "cat/403008-976dd67910fd-grown.mp3",
+      "variant": "grown",
+      "ms": 2180,
+      "bytes": 13341,
+      "sha256": "385a66cce76156c041adf16891a7abe05321a29e0959d157cb8e22006070b2b6"
+    },
+    {
+      "id": "pet.cat.care.feed.0@low",
+      "role": "cat",
+      "text": "喵，小口小口吃。",
+      "textHash": "976dd67910fd",
+      "file": "cat/403008-976dd67910fd-low.mp3",
+      "variant": "low",
+      "ms": 2590,
+      "bytes": 15789,
+      "sha256": "ec8ddf0deadc28fc08a09c994c3338d37c76701daa22aee7dff11dd2c5616077"
+    },
+    {
+      "id": "pet.cat.care.feed.0@young",
+      "role": "cat",
+      "text": "喵，小口小口吃。",
+      "textHash": "976dd67910fd",
+      "file": "cat/403008-976dd67910fd-young.mp3",
+      "variant": "young",
+      "ms": 2180,
+      "bytes": 13341,
+      "sha256": "385a66cce76156c041adf16891a7abe05321a29e0959d157cb8e22006070b2b6"
+    },
+    {
+      "id": "pet.cat.care.play.0",
+      "role": "cat",
+      "text": "喵，追到啦！",
+      "textHash": "0351eb4cebe9",
+      "file": "cat/403008-0351eb4cebe9.mp3",
+      "ms": 1340,
+      "bytes": 8301,
+      "sha256": "24e2b752643bb63e8c7530803926b896a2056cbd2fbbb979718800d61ac61866"
+    },
+    {
+      "id": "pet.cat.care.play.0@grown",
+      "role": "cat",
+      "text": "喵，追到啦！",
+      "textHash": "0351eb4cebe9",
+      "file": "cat/403008-0351eb4cebe9-grown.mp3",
+      "variant": "grown",
+      "ms": 1730,
+      "bytes": 10605,
+      "sha256": "90f2b0abcac1c2d0c7d9194e284bb3eb3e98d6b2ec9be34fd5c326bd5fc9a32c"
+    },
+    {
+      "id": "pet.cat.care.play.0@low",
+      "role": "cat",
+      "text": "喵，追到啦！",
+      "textHash": "0351eb4cebe9",
+      "file": "cat/403008-0351eb4cebe9-low.mp3",
+      "variant": "low",
+      "ms": 2180,
+      "bytes": 13341,
+      "sha256": "79fc848156402a2bcddeb2afe0564406a27270a00016daf08c192387d529c110"
+    },
+    {
+      "id": "pet.cat.care.play.0@young",
+      "role": "cat",
+      "text": "喵，追到啦！",
+      "textHash": "0351eb4cebe9",
+      "file": "cat/403008-0351eb4cebe9-young.mp3",
+      "variant": "young",
+      "ms": 1730,
+      "bytes": 10605,
+      "sha256": "90f2b0abcac1c2d0c7d9194e284bb3eb3e98d6b2ec9be34fd5c326bd5fc9a32c"
+    },
+    {
+      "id": "pet.cat.care.water.0",
+      "role": "cat",
+      "text": "喵，水是甜的。",
+      "textHash": "6e1a9095d625",
+      "file": "cat/403008-6e1a9095d625.mp3",
+      "ms": 1990,
+      "bytes": 12189,
+      "sha256": "9a4c28036a04a4cfc5b36b1d72ecf0fd70067e25b28a5a28081d07da92c7bb31"
+    },
+    {
+      "id": "pet.cat.care.water.0@grown",
+      "role": "cat",
+      "text": "喵，水是甜的。",
+      "textHash": "6e1a9095d625",
+      "file": "cat/403008-6e1a9095d625-grown.mp3",
+      "variant": "grown",
+      "ms": 2040,
+      "bytes": 12477,
+      "sha256": "47067d951d5818cc46ffcb39cf86598ed269e7b37f8dd1b5623840e4e00f6e85"
+    },
+    {
+      "id": "pet.cat.care.water.0@low",
+      "role": "cat",
+      "text": "喵，水是甜的。",
+      "textHash": "6e1a9095d625",
+      "file": "cat/403008-6e1a9095d625-low.mp3",
+      "variant": "low",
+      "ms": 1920,
+      "bytes": 11757,
+      "sha256": "6aa76b0b4437a681b918bf6b7e5ceb476bf183fe5979f77ceb6f899ea836fbb3"
+    },
+    {
+      "id": "pet.cat.care.water.0@young",
+      "role": "cat",
+      "text": "喵，水是甜的。",
+      "textHash": "6e1a9095d625",
+      "file": "cat/403008-6e1a9095d625-young.mp3",
+      "variant": "young",
+      "ms": 1680,
+      "bytes": 10317,
+      "sha256": "97339952497fca075cbb16a72de05fa5a8294be67c8d5df5893d4b4b736829a3"
+    },
+    {
+      "id": "pet.cat.evolve.0",
+      "role": "cat",
+      "text": "喵，我长大了一点点。",
+      "textHash": "aa4fd35deb49",
+      "file": "cat/403008-aa4fd35deb49.mp3",
+      "ms": 2450,
+      "bytes": 14925,
+      "sha256": "a9b8316b545f5c3722c4f9168a4ddc8336fa6bc96aab2f89ac5781c8451cf549"
+    },
+    {
+      "id": "pet.cat.evolve.1",
+      "role": "cat",
+      "text": "喵，胡须都变长啦。",
+      "textHash": "48f1ecd2960c",
+      "file": "cat/403008-48f1ecd2960c.mp3",
+      "ms": 2380,
+      "bytes": 14493,
+      "sha256": "2899018bc056a6b6b00ddea6947f85330306941f23c59f9746ec73c24be964a2"
+    },
+    {
+      "id": "pet.cat.evolve.2",
+      "role": "cat",
+      "text": "喵，我现在跑得更快了。",
+      "textHash": "acca3d968a86",
+      "file": "cat/403008-acca3d968a86.mp3",
+      "ms": 2400,
+      "bytes": 14637,
+      "sha256": "1dea7c085879545056f5645d5b2358df59206d38b9c66a48284e0b4bbeee56ae"
+    },
+    {
+      "id": "pet.cat.evolve.3",
+      "role": "cat",
+      "text": "喵，我已经是大猫啦。",
+      "textHash": "a1a384932a2c",
+      "file": "cat/403008-a1a384932a2c.mp3",
+      "ms": 1990,
+      "bytes": 12189,
+      "sha256": "1db9dae2e8f1fa9bb21729c6969e19c980c404999d79d832448c0bd8625656a6"
+    },
+    {
+      "id": "pet.cat.evolve.4",
+      "role": "cat",
+      "text": "喵，我陪你的日子又多了一截。",
+      "textHash": "fd3d745a888d",
+      "file": "cat/403008-fd3d745a888d.mp3",
+      "ms": 2660,
+      "bytes": 16221,
+      "sha256": "5d229fa194c439bac1a1553be2439a5be9a2161d364f7f6a179467808f548f12"
+    },
+    {
+      "id": "pet.cat.evolve.5",
+      "role": "cat",
+      "text": "喵，我们已经是老朋友了。",
+      "textHash": "a70569886a3a",
+      "file": "cat/403008-a70569886a3a.mp3",
+      "ms": 2210,
+      "bytes": 13485,
+      "sha256": "f946cde6dc6db591eb705e7a45eeaf7a157867f2bb1b9cc471f0d9806c0fd9af"
+    },
+    {
+      "id": "pet.cat.max.0",
+      "role": "cat",
+      "text": "喵，我已经长到最好啦，谢谢你。",
+      "textHash": "1fec5638604f",
+      "file": "cat/403008-1fec5638604f.mp3",
+      "ms": 3070,
+      "bytes": 18669,
+      "sha256": "e8b94568db0216689e9d98a12a55c708ac8fee83f9fde50f450cc63a8cd36e33"
+    },
+    {
+      "id": "pet.cat.mood.0",
+      "role": "cat",
+      "text": "喵……今天有点想你。",
+      "textHash": "ce0008a67905",
+      "file": "cat/403008-ce0008a67905.mp3",
+      "ms": 2860,
+      "bytes": 17373,
+      "sha256": "c153204a6627106e8bae044012415a03c636efc48ea9db8b6f851b6bc9f86c7a"
+    },
+    {
+      "id": "pet.cat.pet.0",
+      "role": "cat",
+      "text": "呼噜呼噜。",
+      "textHash": "92651645feff",
+      "file": "cat/403008-92651645feff.mp3",
+      "ms": 960,
+      "bytes": 5997,
+      "sha256": "6ea86e9a29f389b4c54ff2d42e96f1bfb31aa8506b861cb87ef175eaf71ef18d"
+    },
+    {
+      "id": "pet.cat.pet.1",
+      "role": "cat",
+      "text": "喵，再摸一下。",
+      "textHash": "7b485436e6ee",
+      "file": "cat/403008-7b485436e6ee.mp3",
+      "ms": 2350,
+      "bytes": 14349,
+      "sha256": "59b5bdfb7225975e8e280e1a07cbacbb748619941d0644bbe3cc2e1428bc9331"
+    },
+    {
+      "id": "pet.cat.trick.0",
+      "role": "cat",
+      "text": "喵，看我的术法。",
+      "textHash": "f319177edeaa",
+      "file": "cat/403008-f319177edeaa.mp3",
+      "ms": 1750,
+      "bytes": 10749,
+      "sha256": "3af0821fabfbcf97fca2046948e49c7fbf68037605809b2a8e8d2d65e49ed999"
+    },
+    {
+      "id": "pet.cat.trick.1",
+      "role": "cat",
+      "text": "喵，我变了个样子。",
+      "textHash": "ef476354576b",
+      "file": "cat/403008-ef476354576b.mp3",
+      "ms": 2020,
+      "bytes": 12333,
+      "sha256": "b3ea01fdcdffdcab928f352747234d81b852c650a662a55e98d23ff85ead684f"
+    },
+    {
+      "id": "theater.rain.cat.1",
+      "role": "cat",
+      "text": "那我们在家做什么呀？",
+      "textHash": "c2226c0c2a1d",
+      "file": "cat/403008-c2226c0c2a1d.mp3",
+      "ms": 1420,
+      "bytes": 8733,
+      "sha256": "f6a2bc50d868eb2e3b581ee5649ccec660a401aada301154238c17df9b266751"
+    },
+    {
+      "id": "theater.rain.cat.3",
+      "role": "cat",
+      "text": "我把最大的那滴水留给它。",
+      "textHash": "53d55cc93388",
+      "file": "cat/403008-53d55cc93388.mp3",
+      "ms": 2110,
+      "bytes": 12909,
+      "sha256": "fb9cb18092616254fbafe574cfc1c875a726e6d3b42b42c8b5654c643c0f204c"
+    },
+    {
+      "id": "theater.seed.cat.1",
+      "role": "cat",
+      "text": "我想种一颗星星出来。",
+      "textHash": "03a9c8480112",
+      "file": "cat/403008-03a9c8480112.mp3",
+      "ms": 1750,
+      "bytes": 10749,
+      "sha256": "2da415fd62588cdc8493c0315edaafad661061728f727bf9b3cdc04fd7421842"
+    },
+    {
+      "id": "theater.seed.cat.3",
+      "role": "cat",
+      "text": "那我陪你一起晒。",
+      "textHash": "4b100046a02d",
+      "file": "cat/403008-4b100046a02d.mp3",
+      "ms": 1200,
+      "bytes": 7437,
+      "sha256": "755ab38620884e8555a27b8876d4fa714af2cad5546bd358d69daf66463bc24a"
+    },
+    {
+      "id": "pet.dog.adopt.0",
+      "role": "dog",
+      "text": "汪！我来啦，以后一起玩。",
+      "textHash": "86c56f7578dd",
+      "file": "dog/403022-86c56f7578dd.mp3",
+      "ms": 2380,
+      "bytes": 14493,
+      "sha256": "3fb5b1e755ca8c28c22169a0b48b076e19f65e7e963cd47b405345625fb2e859"
+    },
+    {
+      "id": "pet.dog.adopt.1",
+      "role": "dog",
+      "text": "汪！这个家好大，我闻一圈。",
+      "textHash": "6582d9f9a9c9",
+      "file": "dog/403022-6582d9f9a9c9.mp3",
+      "ms": 3940,
+      "bytes": 23853,
+      "sha256": "647960120c1e223f58e302486e97fc2e3eb43326ca097241b8323883c7ddbfcd"
+    },
+    {
+      "id": "pet.dog.care.feed.0",
+      "role": "dog",
+      "text": "汪！我吃饱啦，谢谢你。",
+      "textHash": "01f6dd57b05a",
+      "file": "dog/403022-01f6dd57b05a.mp3",
+      "ms": 3220,
+      "bytes": 19533,
+      "sha256": "759c4ac82be71b75a86a2825818c4f260b49d90733fbbb7274c4fd9c2537bd6d"
+    },
+    {
+      "id": "pet.dog.care.feed.0@grown",
+      "role": "dog",
+      "text": "汪！我吃饱啦，谢谢你。",
+      "textHash": "01f6dd57b05a",
+      "file": "dog/403022-01f6dd57b05a-grown.mp3",
+      "variant": "grown",
+      "ms": 2780,
+      "bytes": 16941,
+      "sha256": "7d57619ea48a4b5ea9c18b2b0f8d24912f4ba667b4c82a993a6a27880659bebc"
+    },
+    {
+      "id": "pet.dog.care.feed.0@low",
+      "role": "dog",
+      "text": "汪！我吃饱啦，谢谢你。",
+      "textHash": "01f6dd57b05a",
+      "file": "dog/403022-01f6dd57b05a-low.mp3",
+      "variant": "low",
+      "ms": 2590,
+      "bytes": 15789,
+      "sha256": "3e678b6a9eeff776017c5a7b001b5311e01c6a6f4854a350e8ad136e541a6112"
+    },
+    {
+      "id": "pet.dog.care.feed.0@young",
+      "role": "dog",
+      "text": "汪！我吃饱啦，谢谢你。",
+      "textHash": "01f6dd57b05a",
+      "file": "dog/403022-01f6dd57b05a-young.mp3",
+      "variant": "young",
+      "ms": 2780,
+      "bytes": 16941,
+      "sha256": "7d57619ea48a4b5ea9c18b2b0f8d24912f4ba667b4c82a993a6a27880659bebc"
+    },
+    {
+      "id": "pet.dog.care.play.0",
+      "role": "dog",
+      "text": "汪！球给我，球给我！",
+      "textHash": "8955af77d2a9",
+      "file": "dog/403022-8955af77d2a9.mp3",
+      "ms": 2930,
+      "bytes": 17805,
+      "sha256": "42ee7f014673bf48a364b74f59d1cd17969fff847b9aaf7d94bbba2e37ddf33e"
+    },
+    {
+      "id": "pet.dog.care.play.0@grown",
+      "role": "dog",
+      "text": "汪！球给我，球给我！",
+      "textHash": "8955af77d2a9",
+      "file": "dog/403022-8955af77d2a9-grown.mp3",
+      "variant": "grown",
+      "ms": 3170,
+      "bytes": 19245,
+      "sha256": "7cdb5d4d1583f4a5c561025f8eef5c60a446b81aae306214ab978c9e298d745d"
+    },
+    {
+      "id": "pet.dog.care.play.0@low",
+      "role": "dog",
+      "text": "汪！球给我，球给我！",
+      "textHash": "8955af77d2a9",
+      "file": "dog/403022-8955af77d2a9-low.mp3",
+      "variant": "low",
+      "ms": 2830,
+      "bytes": 17229,
+      "sha256": "5cb2056c81030a7f8df65ed45eac673255db356ac8eef6a1aeb421400fba6675"
+    },
+    {
+      "id": "pet.dog.care.play.0@young",
+      "role": "dog",
+      "text": "汪！球给我，球给我！",
+      "textHash": "8955af77d2a9",
+      "file": "dog/403022-8955af77d2a9-young.mp3",
+      "variant": "young",
+      "ms": 2590,
+      "bytes": 15789,
+      "sha256": "c9c93ee42ecb15b3969459539ac74f71626a5bc45b7a39dbfc93643ec73b75af"
+    },
+    {
+      "id": "pet.dog.care.water.0",
+      "role": "dog",
+      "text": "汪！水真好喝。",
+      "textHash": "a4c8ceaf5827",
+      "file": "dog/403022-a4c8ceaf5827.mp3",
+      "ms": 2040,
+      "bytes": 12477,
+      "sha256": "0576440e16ef354f147a6d135bd558aa9f9343dce184a971bfb51272824b9a56"
+    },
+    {
+      "id": "pet.dog.care.water.0@grown",
+      "role": "dog",
+      "text": "汪！水真好喝。",
+      "textHash": "a4c8ceaf5827",
+      "file": "dog/403022-a4c8ceaf5827-grown.mp3",
+      "variant": "grown",
+      "ms": 2040,
+      "bytes": 12477,
+      "sha256": "0576440e16ef354f147a6d135bd558aa9f9343dce184a971bfb51272824b9a56"
+    },
+    {
+      "id": "pet.dog.care.water.0@low",
+      "role": "dog",
+      "text": "汪！水真好喝。",
+      "textHash": "a4c8ceaf5827",
+      "file": "dog/403022-a4c8ceaf5827-low.mp3",
+      "variant": "low",
+      "ms": 1700,
+      "bytes": 10461,
+      "sha256": "2dd024e94869e4391a9e113d4793802c6d7b277cecdc1d766b329dfd8af5d378"
+    },
+    {
+      "id": "pet.dog.care.water.0@young",
+      "role": "dog",
+      "text": "汪！水真好喝。",
+      "textHash": "a4c8ceaf5827",
+      "file": "dog/403022-a4c8ceaf5827-young.mp3",
+      "variant": "young",
+      "ms": 1680,
+      "bytes": 10317,
+      "sha256": "b4ddd15685b618214603f302d3fcc586384275a9e3dc951bfdd340347ad9375d"
+    },
+    {
+      "id": "pet.dog.evolve.0",
+      "role": "dog",
+      "text": "汪！我长大了一点点。",
+      "textHash": "3b63393d7a17",
+      "file": "dog/403022-3b63393d7a17.mp3",
+      "ms": 2420,
+      "bytes": 14781,
+      "sha256": "5a9d31a62230b6fd89f2611f4d36443b860c762253e33d60d694bb505eefd1e5"
+    },
+    {
+      "id": "pet.dog.evolve.1",
+      "role": "dog",
+      "text": "汪！我现在能跑一整圈了。",
+      "textHash": "c88c31df8ad9",
+      "file": "dog/403022-c88c31df8ad9.mp3",
+      "ms": 2450,
+      "bytes": 14925,
+      "sha256": "ec5d581d2eb90fe85082bb4008fb49564a7df954229f699d81ce09a37d21be93"
+    },
+    {
+      "id": "pet.dog.evolve.2",
+      "role": "dog",
+      "text": "汪！我学会听口令啦。",
+      "textHash": "7fb3fd126cf3",
+      "file": "dog/403022-7fb3fd126cf3.mp3",
+      "ms": 2090,
+      "bytes": 12765,
+      "sha256": "e6b4cf658b1e71fb6949dd3b601fd6799bbb13151e7b8a20097e3845a9fe87d8"
+    },
+    {
+      "id": "pet.dog.evolve.3",
+      "role": "dog",
+      "text": "汪！我已经是大狗啦。",
+      "textHash": "5d749a072d81",
+      "file": "dog/403022-5d749a072d81.mp3",
+      "ms": 2040,
+      "bytes": 12477,
+      "sha256": "c188efc37209580da4faa962b6cfa35b766bc1c92a58dc79f8da37e4a60ac327"
+    },
+    {
+      "id": "pet.dog.evolve.4",
+      "role": "dog",
+      "text": "汪！我会一直守着你的。",
+      "textHash": "2b997e576d4d",
+      "file": "dog/403022-2b997e576d4d.mp3",
+      "ms": 2420,
+      "bytes": 14781,
+      "sha256": "055eebbfb6557b1dccf480d86f9164d9bf1c6187544fd7696c0674c1944fa06a"
+    },
+    {
+      "id": "pet.dog.evolve.5",
+      "role": "dog",
+      "text": "汪！我们是最好的搭档。",
+      "textHash": "8689ba07c45f",
+      "file": "dog/403022-8689ba07c45f.mp3",
+      "ms": 1900,
+      "bytes": 11613,
+      "sha256": "f0e8bc220fbeb570f7a3f065eea9ca99c644abf4d71651bcf8570519d5a3671a"
+    },
+    {
+      "id": "pet.dog.max.0",
+      "role": "dog",
+      "text": "汪！我长到最大只啦。",
+      "textHash": "d313fa49d6ae",
+      "file": "dog/403022-d313fa49d6ae.mp3",
+      "ms": 2140,
+      "bytes": 13053,
+      "sha256": "82d9ac5b8d2a6ebc810ad9b6538f0d722fa030b6c3b40547aede9f925dfab61a"
+    },
+    {
+      "id": "pet.dog.mood.0",
+      "role": "dog",
+      "text": "呜……今天有点想你陪我。",
+      "textHash": "d5ad3030be65",
+      "file": "dog/403022-d5ad3030be65.mp3",
+      "ms": 3170,
+      "bytes": 19245,
+      "sha256": "1bc4df19f76c594795eac50ab7e2ae6af663b2b194c8e2ca9a5d8e220b31d4ea"
+    },
+    {
+      "id": "pet.dog.pet.0",
+      "role": "dog",
+      "text": "汪！好舒服。",
+      "textHash": "7dd0b6c0e6c7",
+      "file": "dog/403022-7dd0b6c0e6c7.mp3",
+      "ms": 1730,
+      "bytes": 10605,
+      "sha256": "4428427577a66c4fd9429f76fcf757b122b94641749d0f1225437fe552e441d9"
+    },
+    {
+      "id": "pet.dog.pet.1",
+      "role": "dog",
+      "text": "汪汪！再摸一下。",
+      "textHash": "9056c2de6154",
+      "file": "dog/403022-9056c2de6154.mp3",
+      "ms": 1510,
+      "bytes": 9309,
+      "sha256": "ace8eddc0b72c75600830268c04996f17a6c27cdae102715a3d55ddd17930b76"
+    },
+    {
+      "id": "pet.dog.trick.0",
+      "role": "dog",
+      "text": "汪！看我变个术法。",
+      "textHash": "c18132749b21",
+      "file": "dog/403022-c18132749b21.mp3",
+      "ms": 1700,
+      "bytes": 10461,
+      "sha256": "b7785aa099fa787d02b55718a76e05045914f433aded87c1b00d33fb3a0cf8ee"
+    },
+    {
+      "id": "pet.dog.trick.1",
+      "role": "dog",
+      "text": "汪！我帅不帅？",
+      "textHash": "bce6e1b1c3d4",
+      "file": "dog/403022-bce6e1b1c3d4.mp3",
+      "ms": 1580,
+      "bytes": 9741,
+      "sha256": "caa6b7228d15a90bd60f165723dad57186f1be2005abd37e34a300bf4a3f07b0"
+    },
+    {
+      "id": "theater.rain.dog.1",
+      "role": "dog",
+      "text": "那我们在家做什么呀？",
+      "textHash": "c2226c0c2a1d",
+      "file": "dog/403022-c2226c0c2a1d.mp3",
+      "ms": 1510,
+      "bytes": 9309,
+      "sha256": "8cb7047cc0253e279d61c233081186e96c3bbdd9b2c44f7eaae7985ca303832b"
+    },
+    {
+      "id": "theater.rain.dog.3",
+      "role": "dog",
+      "text": "我把最大的那滴水留给它。",
+      "textHash": "53d55cc93388",
+      "file": "dog/403022-53d55cc93388.mp3",
+      "ms": 1680,
+      "bytes": 10317,
+      "sha256": "6181d991157fb9e20b318e7592f0e6569c891a5ac8656913ad7ce40247a18c87"
+    },
+    {
+      "id": "theater.seed.dog.1",
+      "role": "dog",
+      "text": "我想种一颗星星出来。",
+      "textHash": "03a9c8480112",
+      "file": "dog/403022-03a9c8480112.mp3",
+      "ms": 1420,
+      "bytes": 8733,
+      "sha256": "6914e7654a1df0f0823ce21893b184afbb09ede6053cb00d78bba46a6886881f"
+    },
+    {
+      "id": "theater.seed.dog.3",
+      "role": "dog",
+      "text": "那我陪你一起晒。",
+      "textHash": "4b100046a02d",
+      "file": "dog/403022-4b100046a02d.mp3",
+      "ms": 1180,
+      "bytes": 7293,
+      "sha256": "60fe963a6456188277ec1a2a5b698b5860772f16e6c5843f580d06b2ac463aed"
+    },
+    {
+      "id": "pet.fox.adopt.0",
+      "role": "fox",
+      "text": "我来了，尾巴先到。",
+      "textHash": "e9ebba0b1921",
+      "file": "fox/403022-e9ebba0b1921.mp3",
+      "ms": 1780,
+      "bytes": 10893,
+      "sha256": "f2f18d4add74c289df962b305e2d80cb0a9b575d558c35ff239120285c7ce087"
+    },
+    {
+      "id": "pet.fox.adopt.1",
+      "role": "fox",
+      "text": "这片草地归我们啦。",
+      "textHash": "c60af95f699b",
+      "file": "fox/403022-c60af95f699b.mp3",
+      "ms": 1490,
+      "bytes": 9165,
+      "sha256": "2ba6c156e4bf9833d2a4bbde2db5c8c48eb81babb5289ca3802b1896c98d6402"
+    },
+    {
+      "id": "pet.fox.care.feed.0",
+      "role": "fox",
+      "text": "这个我喜欢，谢谢你。",
+      "textHash": "ef437a7b6f05",
+      "file": "fox/403022-ef437a7b6f05.mp3",
+      "ms": 1660,
+      "bytes": 10173,
+      "sha256": "3da6fe21495b669508c324f209d274615b22541b6b3dff68724d8ac81f9c73a0"
+    },
+    {
+      "id": "pet.fox.care.feed.0@grown",
+      "role": "fox",
+      "text": "这个我喜欢，谢谢你。",
+      "textHash": "ef437a7b6f05",
+      "file": "fox/403022-ef437a7b6f05-grown.mp3",
+      "variant": "grown",
+      "ms": 1990,
+      "bytes": 12189,
+      "sha256": "7f113c472f909a4eec46c3744978cca3699daa739ec19687523f4fb26adac5bd"
+    },
+    {
+      "id": "pet.fox.care.feed.0@low",
+      "role": "fox",
+      "text": "这个我喜欢，谢谢你。",
+      "textHash": "ef437a7b6f05",
+      "file": "fox/403022-ef437a7b6f05-low.mp3",
+      "variant": "low",
+      "ms": 2060,
+      "bytes": 12621,
+      "sha256": "92da7b90027647549dcee51b119c533c8d30dd7592c82060c5d6b88c0aa48c4c"
+    },
+    {
+      "id": "pet.fox.care.feed.0@young",
+      "role": "fox",
+      "text": "这个我喜欢，谢谢你。",
+      "textHash": "ef437a7b6f05",
+      "file": "fox/403022-ef437a7b6f05-young.mp3",
+      "variant": "young",
+      "ms": 1610,
+      "bytes": 9885,
+      "sha256": "dc5778ca1013d41aab9f604855ceca7f4daeb22ff68fc282deb95e9d52e10540"
+    },
+    {
+      "id": "pet.fox.care.play.0",
+      "role": "fox",
+      "text": "接住我的尾巴呀！",
+      "textHash": "748df7cd37c1",
+      "file": "fox/403022-748df7cd37c1.mp3",
+      "ms": 1080,
+      "bytes": 6717,
+      "sha256": "c44e11287a1ab795472021ad75bac05340081217c6dbf254926207457b861c66"
+    },
+    {
+      "id": "pet.fox.care.play.0@grown",
+      "role": "fox",
+      "text": "接住我的尾巴呀！",
+      "textHash": "748df7cd37c1",
+      "file": "fox/403022-748df7cd37c1-grown.mp3",
+      "variant": "grown",
+      "ms": 1150,
+      "bytes": 7149,
+      "sha256": "ca3ab4f5914e6ddeace0eac60ed5875bc635d576c760dc35448cc6d7bb413d18"
+    },
+    {
+      "id": "pet.fox.care.play.0@low",
+      "role": "fox",
+      "text": "接住我的尾巴呀！",
+      "textHash": "748df7cd37c1",
+      "file": "fox/403022-748df7cd37c1-low.mp3",
+      "variant": "low",
+      "ms": 1250,
+      "bytes": 7725,
+      "sha256": "26b6e4534a25ad8b9dc4f30d48653d796b9e4bc933eff328664cd967c89fd0b1"
+    },
+    {
+      "id": "pet.fox.care.play.0@young",
+      "role": "fox",
+      "text": "接住我的尾巴呀！",
+      "textHash": "748df7cd37c1",
+      "file": "fox/403022-748df7cd37c1-young.mp3",
+      "variant": "young",
+      "ms": 1080,
+      "bytes": 6717,
+      "sha256": "c44e11287a1ab795472021ad75bac05340081217c6dbf254926207457b861c66"
+    },
+    {
+      "id": "pet.fox.care.water.0",
+      "role": "fox",
+      "text": "喝一口，精神多了。",
+      "textHash": "e3d7f10b3c40",
+      "file": "fox/403022-e3d7f10b3c40.mp3",
+      "ms": 1870,
+      "bytes": 11469,
+      "sha256": "8b37cc350478fc8a7266ce87a6dd72498d53c8bdf0d43c682734841a00b41360"
+    },
+    {
+      "id": "pet.fox.care.water.0@grown",
+      "role": "fox",
+      "text": "喝一口，精神多了。",
+      "textHash": "e3d7f10b3c40",
+      "file": "fox/403022-e3d7f10b3c40-grown.mp3",
+      "variant": "grown",
+      "ms": 1940,
+      "bytes": 11901,
+      "sha256": "244af928acfab236ff32e2c632cacb682aa91542b2c7c5c21b70eff8fa86578b"
+    },
+    {
+      "id": "pet.fox.care.water.0@low",
+      "role": "fox",
+      "text": "喝一口，精神多了。",
+      "textHash": "e3d7f10b3c40",
+      "file": "fox/403022-e3d7f10b3c40-low.mp3",
+      "variant": "low",
+      "ms": 1900,
+      "bytes": 11613,
+      "sha256": "808e8ab956d432263cf3c98eb79beea155e7561cc30a1ad66ca092b089f3e9d5"
+    },
+    {
+      "id": "pet.fox.care.water.0@young",
+      "role": "fox",
+      "text": "喝一口，精神多了。",
+      "textHash": "e3d7f10b3c40",
+      "file": "fox/403022-e3d7f10b3c40-young.mp3",
+      "variant": "young",
+      "ms": 1990,
+      "bytes": 12189,
+      "sha256": "e2ab65163e14256924e134d014739bb4421026b73c726ab40ed0ba40db08c6bb"
+    },
+    {
+      "id": "pet.fox.evolve.0",
+      "role": "fox",
+      "text": "我长大了一点点，尾巴也更蓬了。",
+      "textHash": "c07f07893f1a",
+      "file": "fox/403022-c07f07893f1a.mp3",
+      "ms": 2810,
+      "bytes": 17085,
+      "sha256": "924e5a71812ccc18748d0de69e5a10ea5689b264a47c2e4b8797227193f83fd4"
+    },
+    {
+      "id": "pet.fox.evolve.1",
+      "role": "fox",
+      "text": "我现在藏得可好了。",
+      "textHash": "3b15feae091d",
+      "file": "fox/403022-3b15feae091d.mp3",
+      "ms": 1390,
+      "bytes": 8589,
+      "sha256": "48dab342003bf5912b1c1446f5010f2fb98fcdf1343ccde3d56b50a662064ca6"
+    },
+    {
+      "id": "pet.fox.evolve.2",
+      "role": "fox",
+      "text": "我跑起来连风都追不上。",
+      "textHash": "88791570b5b7",
+      "file": "fox/403022-88791570b5b7.mp3",
+      "ms": 1780,
+      "bytes": 10893,
+      "sha256": "f9a105e7c48a0eeebc4fe0828d156e39ec1c9b6fd0aec57446fdf6f370215068"
+    },
+    {
+      "id": "pet.fox.evolve.3",
+      "role": "fox",
+      "text": "我已经是大狐狸啦。",
+      "textHash": "f5b46961084c",
+      "file": "fox/403022-f5b46961084c.mp3",
+      "ms": 1580,
+      "bytes": 9741,
+      "sha256": "fb28f8a78f9273b0f0470a353c2e3ab17af48cdb81922639cd8b5f55b2e00084"
+    },
+    {
+      "id": "pet.fox.evolve.4",
+      "role": "fox",
+      "text": "你每一次来，我都记着。",
+      "textHash": "7bbbe742a37f",
+      "file": "fox/403022-7bbbe742a37f.mp3",
+      "ms": 2260,
+      "bytes": 13773,
+      "sha256": "c05b94a8c489c2d8b824869c7280abc4ca1ef9567ee73f2d8b146101e6feab71"
+    },
+    {
+      "id": "pet.fox.evolve.5",
+      "role": "fox",
+      "text": "我们俩，谁也别走开。",
+      "textHash": "f51b62bcf0f3",
+      "file": "fox/403022-f51b62bcf0f3.mp3",
+      "ms": 2020,
+      "bytes": 12333,
+      "sha256": "00c015dd0d9d2f10aedc6196c7d4ca7f680ad9e1184e36a4d4c368e277fee6f1"
+    },
+    {
+      "id": "pet.fox.max.0",
+      "role": "fox",
+      "text": "我已经长到最漂亮啦。",
+      "textHash": "621bdf58084d",
+      "file": "fox/403022-621bdf58084d.mp3",
+      "ms": 1680,
+      "bytes": 10317,
+      "sha256": "366de1bf4c18b64a8dfaeed87b06115b268dc9f3b1596a2a4566be8de0991bd1"
+    },
+    {
+      "id": "pet.fox.mood.0",
+      "role": "fox",
+      "text": "今天有点没精神，你来啦就好。",
+      "textHash": "bcb963fa9998",
+      "file": "fox/403022-bcb963fa9998.mp3",
+      "ms": 3140,
+      "bytes": 19101,
+      "sha256": "d2ff0dbe44ad165c2f1bad3f8d90e3263cbe060de6db2892c4ed551484df0eba"
+    },
+    {
+      "id": "pet.fox.pet.0",
+      "role": "fox",
+      "text": "唔，舒服。",
+      "textHash": "b6720eb6ecde",
+      "file": "fox/403022-b6720eb6ecde.mp3",
+      "ms": 1270,
+      "bytes": 7869,
+      "sha256": "8b717305622f70ebb66bef9bbc35abdec07dc7882e60224acbd59b1462e98d83"
+    },
+    {
+      "id": "pet.fox.pet.1",
+      "role": "fox",
+      "text": "尾巴可以摸，轻轻的。",
+      "textHash": "28369c57f3a2",
+      "file": "fox/403022-28369c57f3a2.mp3",
+      "ms": 2640,
+      "bytes": 16077,
+      "sha256": "c187e89d9bb07b1242d6dfc525c8c7ddd0da5202c7aca4c282519917057dd69e"
+    },
+    {
+      "id": "pet.fox.trick.0",
+      "role": "fox",
+      "text": "看我变个戏法。",
+      "textHash": "c6199b937dd0",
+      "file": "fox/403022-c6199b937dd0.mp3",
+      "ms": 1100,
+      "bytes": 6861,
+      "sha256": "d3016ccc04d90178b96ccb13fe6497d1bec3066230060abd2e8844e22e9948bd"
+    },
+    {
+      "id": "pet.fox.trick.1",
+      "role": "fox",
+      "text": "别眨眼，我要变了。",
+      "textHash": "142e1074a911",
+      "file": "fox/403022-142e1074a911.mp3",
+      "ms": 1820,
+      "bytes": 11181,
+      "sha256": "d4e2464a2e59f02b812a51b9f3fd2e237af0d2acecd6274d5d1d5f8f19606cbb"
+    },
+    {
+      "id": "theater.rain.fox.1",
+      "role": "fox",
+      "text": "那我们在家做什么呀？",
+      "textHash": "c2226c0c2a1d",
+      "file": "fox/403022-c2226c0c2a1d.mp3",
+      "ms": 1700,
+      "bytes": 10461,
+      "sha256": "f7885f9c68c642014208be7a1632d0b5bb7b4db0d9c25053671805a7aeed4272"
+    },
+    {
+      "id": "theater.rain.fox.3",
+      "role": "fox",
+      "text": "我把最大的那滴水留给它。",
+      "textHash": "53d55cc93388",
+      "file": "fox/403022-53d55cc93388.mp3",
+      "ms": 2060,
+      "bytes": 12621,
+      "sha256": "aaaac09586e24c81dbff382d7241f791335bf0b2054b217599e12c2eaa118279"
+    },
+    {
+      "id": "theater.seed.fox.1",
+      "role": "fox",
+      "text": "我想种一颗星星出来。",
+      "textHash": "03a9c8480112",
+      "file": "fox/403022-03a9c8480112.mp3",
+      "ms": 1390,
+      "bytes": 8589,
+      "sha256": "03cb7adbf38e1bb8afad5b5759457d0298bd9a8be372127d283adbad6b69fc09"
+    },
+    {
+      "id": "theater.seed.fox.3",
+      "role": "fox",
+      "text": "那我陪你一起晒。",
+      "textHash": "4b100046a02d",
+      "file": "fox/403022-4b100046a02d.mp3",
+      "ms": 1080,
+      "bytes": 6717,
+      "sha256": "294390e9c9e869cc7abb098a745c4a34c121cd5039237f9ffef8f7e6bec400b0"
+    },
+    {
+      "id": "easter.birthday",
+      "role": "sprout",
+      "text": "今天是你的生日，我记得呢。",
+      "textHash": "1809a78b1fe6",
+      "file": "sprout/403000-1809a78b1fe6.mp3",
+      "ms": 2500,
+      "bytes": 15213,
+      "sha256": "5725e58ce2c2c9a069c9efdbd5f03e908874b6ea09c047a23a76bd817b186097"
+    },
+    {
+      "id": "easter.children",
+      "role": "sprout",
+      "text": "儿童节快乐，今天可以多玩一会儿。",
+      "textHash": "bbb23bddfa2a",
+      "file": "sprout/403000-bbb23bddfa2a.mp3",
+      "ms": 2860,
+      "bytes": 17373,
+      "sha256": "c5e7136e8917cecbcfdfdfe85fcf339c0f6a5a2bdf9b77cb163249a86be8df55"
+    },
+    {
+      "id": "easter.newyear",
+      "role": "sprout",
+      "text": "新的一年，我们慢慢来。",
+      "textHash": "87f1865d5e24",
+      "file": "sprout/403000-87f1865d5e24.mp3",
+      "ms": 2160,
+      "bytes": 13197,
+      "sha256": "d1ace3d74dd5fb275330dad954d4be2aa9e8b9c3c6373b431e3b5e8dcf1fd0ce"
+    },
+    {
+      "id": "easter.school",
+      "role": "sprout",
+      "text": "开学啦，书包收好了吗？",
+      "textHash": "76075167e77e",
+      "file": "sprout/403000-76075167e77e.mp3",
+      "ms": 2110,
+      "bytes": 12909,
+      "sha256": "091b246887fe5bcb2ec595ab3c8a117380996ab5e6438e6beb1337e249b89352"
+    },
+    {
+      "id": "easter.summer",
+      "role": "sprout",
+      "text": "暑假第一天，先歇一口气吧。",
+      "textHash": "16c0076581c6",
+      "file": "sprout/403000-16c0076581c6.mp3",
+      "ms": 2640,
+      "bytes": 16077,
+      "sha256": "a015a4e091de823dc85d0d1c922d11f142264c226417cfdffd9ce64c41a8c6c9"
+    },
+    {
+      "id": "sprout.celebrate.badge.0",
+      "role": "sprout",
+      "text": "去墙上看看新朋友。",
+      "textHash": "94204363d5dd",
+      "file": "sprout/403000-94204363d5dd.mp3",
+      "ms": 1630,
+      "bytes": 10029,
+      "sha256": "28e636e433cdc44d60d732c9a28c814458cd3a26b8e68d3a089aeac42b4b1b86"
+    },
+    {
+      "id": "sprout.celebrate.badge.1",
+      "role": "sprout",
+      "text": "新勋章到手了。",
+      "textHash": "06df8031a696",
+      "file": "sprout/403000-06df8031a696.mp3",
+      "ms": 1250,
+      "bytes": 7725,
+      "sha256": "68de4f0ade80959fcc2c427b074f67ef7d04ee6aad3c5b8e353c63502c202232"
+    },
+    {
+      "id": "sprout.celebrate.badge.2",
+      "role": "sprout",
+      "text": "又多一枚，收好。",
+      "textHash": "889e9ddcd1df",
+      "file": "sprout/403000-889e9ddcd1df.mp3",
+      "ms": 1900,
+      "bytes": 11613,
+      "sha256": "2481565ee54bd28403b7b87f60331e5f08f14c55ce785b11df5199f1719cbe00"
+    },
+    {
+      "id": "sprout.celebrate.checkin.0",
+      "role": "sprout",
+      "text": "这一下，长高了一点点。",
+      "textHash": "72d87f36c701",
+      "file": "sprout/403000-72d87f36c701.mp3",
+      "ms": 2210,
+      "bytes": 13485,
+      "sha256": "83bc65e823e673991dd14d21de98bcdb521f07c8bc780287c69f23900eb1497c"
+    },
+    {
+      "id": "sprout.celebrate.checkin.1",
+      "role": "sprout",
+      "text": "记上了，做得不错。",
+      "textHash": "5ea123b63084",
+      "file": "sprout/403000-5ea123b63084.mp3",
+      "ms": 1700,
+      "bytes": 10461,
+      "sha256": "87ad71fb38b399e51b89358b632a5099bcfe35a0d7892916886d223f258416ea"
+    },
+    {
+      "id": "sprout.celebrate.checkin.2",
+      "role": "sprout",
+      "text": "又完成一件，稳。",
+      "textHash": "c5b9efb65938",
+      "file": "sprout/403000-c5b9efb65938.mp3",
+      "ms": 2020,
+      "bytes": 12333,
+      "sha256": "b511efd20f1121c841b3c88e4038a9b7b7a2f20b9c2b08e5ce1406314f823b73"
+    },
+    {
+      "id": "sprout.celebrate.epic.0",
+      "role": "sprout",
+      "text": "这一关过了。",
+      "textHash": "8d40d88e7f14",
+      "file": "sprout/403000-8d40d88e7f14.mp3",
+      "ms": 910,
+      "bytes": 5709,
+      "sha256": "8d4e720ef198369481f3e681b81d58b29d2b8e62526f5db6f7dfa9c909a7a25e"
+    },
+    {
+      "id": "sprout.celebrate.epic.1",
+      "role": "sprout",
+      "text": "真做出来了，厉害。",
+      "textHash": "577239739b87",
+      "file": "sprout/403000-577239739b87.mp3",
+      "ms": 1920,
+      "bytes": 11757,
+      "sha256": "d610160fa28f3f83274eb97cca1d159ade1387a88a1ac663c13f9f6956642ca5"
+    },
+    {
+      "id": "sprout.celebrate.epic.2",
+      "role": "sprout",
+      "text": "闯关成功，歇会儿吧。",
+      "textHash": "899057790701",
+      "file": "sprout/403000-899057790701.mp3",
+      "ms": 1970,
+      "bytes": 12045,
+      "sha256": "6ecd33fdb92b52c1b7835931890ee26fa1d79a9cfeddced70a34f76a64fccb96"
+    },
+    {
+      "id": "sprout.celebrate.goal.0",
+      "role": "sprout",
+      "text": "又往前走了一格。",
+      "textHash": "99b8110c6498",
+      "file": "sprout/403000-99b8110c6498.mp3",
+      "ms": 1250,
+      "bytes": 7725,
+      "sha256": "82180334285dc0fad35465fa08e5776d090ef426dbb522b974b4a8772a906f70"
+    },
+    {
+      "id": "sprout.celebrate.goal.1",
+      "role": "sprout",
+      "text": "离终点近了一点。",
+      "textHash": "ca7cf289d87b",
+      "file": "sprout/403000-ca7cf289d87b.mp3",
+      "ms": 1180,
+      "bytes": 7293,
+      "sha256": "8a6c89ecb764e505a06415b3c0743ffcb12fdb9d7a6dc46eca14949b29ac3134"
+    },
+    {
+      "id": "sprout.celebrate.goal.2",
+      "role": "sprout",
+      "text": "这一步算数。",
+      "textHash": "43af659a8338",
+      "file": "sprout/403000-43af659a8338.mp3",
+      "ms": 980,
+      "bytes": 6141,
+      "sha256": "adf71084eb7fa08b7a0ca66f1d877a52cadbfc75887ffcb76d0197c60ac2cd50"
+    },
+    {
+      "id": "sprout.celebrate.petStage.0",
+      "role": "sprout",
+      "text": "它长大啦，是你喂出来的。",
+      "textHash": "cf08e06a2bd1",
+      "file": "sprout/403000-cf08e06a2bd1.mp3",
+      "ms": 2350,
+      "bytes": 14349,
+      "sha256": "a78a261a918b4edf5728b4da2571b75d4e39561e724611a8e5fe3a43eb46215a"
+    },
+    {
+      "id": "sprout.celebrate.petStage.1",
+      "role": "sprout",
+      "text": "你看，它换样子了。",
+      "textHash": "dd2ab2e6c63f",
+      "file": "sprout/403000-dd2ab2e6c63f.mp3",
+      "ms": 1780,
+      "bytes": 10893,
+      "sha256": "08a01ef44aee8571c12501a82f26d1590b09b9c1a26659bfbf508e2255c2f0d1"
+    },
+    {
+      "id": "sprout.celebrate.petStage.2",
+      "role": "sprout",
+      "text": "它记得你每天来。",
+      "textHash": "2983a49a97cc",
+      "file": "sprout/403000-2983a49a97cc.mp3",
+      "ms": 1420,
+      "bytes": 8733,
+      "sha256": "2c7f01e0a02944d564973d15e8eb1ac8daca1fc432bbba0b1ef4f7878dca7723"
+    },
+    {
+      "id": "sprout.deny.medals.0",
+      "role": "sprout",
+      "text": "还差一点，我知道哪几项最快。",
+      "textHash": "648a9ccd6028",
+      "file": "sprout/403000-648a9ccd6028.mp3",
+      "ms": 2620,
+      "bytes": 15933,
+      "sha256": "af84eade7847f9f47958655e7ead314d44d876785f80ce50e8dda62adf5cc4cc"
+    },
+    {
+      "id": "sprout.deny.medals.1",
+      "role": "sprout",
+      "text": "勋章还不够，先做两件小的？",
+      "textHash": "50ab1d06caf9",
+      "file": "sprout/403000-50ab1d06caf9.mp3",
+      "ms": 2520,
+      "bytes": 15357,
+      "sha256": "01a4641aefb0463a06a249046c3b5eb5311c79139060a290e24587ccc2877a9f"
+    },
+    {
+      "id": "sprout.deny.medals.2",
+      "role": "sprout",
+      "text": "差几枚，要不要看看能补的？",
+      "textHash": "2bcf19ef4fab",
+      "file": "sprout/403000-2bcf19ef4fab.mp3",
+      "ms": 2450,
+      "bytes": 14925,
+      "sha256": "ec920618560d1077375af67f9906091deb0971ae4b70cc3bf767d88d07976372"
+    },
+    {
+      "id": "sprout.deny.soldOut.0",
+      "role": "sprout",
+      "text": "这个被换完了，换一个？",
+      "textHash": "cbeb268efc1f",
+      "file": "sprout/403000-cbeb268efc1f.mp3",
+      "ms": 2040,
+      "bytes": 12477,
+      "sha256": "fcc9e41ffb757486b1bf7f227bca4b60f4b499cca1d4463ce2ad0e90ee33eb8c"
+    },
+    {
+      "id": "sprout.deny.soldOut.1",
+      "role": "sprout",
+      "text": "今天没有库存了，明天再来。",
+      "textHash": "872d136607d5",
+      "file": "sprout/403000-872d136607d5.mp3",
+      "ms": 2420,
+      "bytes": 14781,
+      "sha256": "fde7bbd4428e6fd3cf53b23b7734ce169b27116da90b876f29a2081f9c730598"
+    },
+    {
+      "id": "sprout.deny.window.0",
+      "role": "sprout",
+      "text": "现在不是兑换的时段，晚点我提醒你。",
+      "textHash": "1bfb6a8f2f8a",
+      "file": "sprout/403000-1bfb6a8f2f8a.mp3",
+      "ms": 3020,
+      "bytes": 18381,
+      "sha256": "b2e440ec6aa9785106552fe8f2be437d4b14f390f0a6ad5d2d767a0d344bd9e0"
+    },
+    {
+      "id": "sprout.deny.window.1",
+      "role": "sprout",
+      "text": "这个时间换不了，等开放了我叫你。",
+      "textHash": "7cb5256458b7",
+      "file": "sprout/403000-7cb5256458b7.mp3",
+      "ms": 2860,
+      "bytes": 17373,
+      "sha256": "db937132bb4cf41b35d9f88cc38470118a026b905b9ce02c5768f445d78a1e03"
+    },
+    {
+      "id": "sprout.greeting.back.0",
+      "role": "sprout",
+      "text": "你回来啦。",
+      "textHash": "f247fc4ad866",
+      "file": "sprout/403000-f247fc4ad866.mp3",
+      "ms": 910,
+      "bytes": 5709,
+      "sha256": "d9722f7687eb8d8fb0fddd2b20e96171980b395a9825e51ee64135f2730260cf"
+    },
+    {
+      "id": "sprout.greeting.back.1",
+      "role": "sprout",
+      "text": "我在呢。",
+      "textHash": "48d17ca8903a",
+      "file": "sprout/403000-48d17ca8903a.mp3",
+      "ms": 790,
+      "bytes": 4989,
+      "sha256": "b9b9d12da281049fffa60f2090edf9de1ad708d725b92ef6463faeab527d7ccf"
+    },
+    {
+      "id": "sprout.greeting.back.2",
+      "role": "sprout",
+      "text": "回来啦，先歇一下也行。",
+      "textHash": "587c38c1d9a5",
+      "file": "sprout/403000-587c38c1d9a5.mp3",
+      "ms": 2180,
+      "bytes": 13341,
+      "sha256": "25957f087f606ca9657174e4222ff39fcae18407555e94b643ab54357a6cba2e"
+    },
+    {
+      "id": "sprout.greeting.morning.0",
+      "role": "sprout",
+      "text": "早上好，今天慢慢来。",
+      "textHash": "ab2f274581b1",
+      "file": "sprout/403000-ab2f274581b1.mp3",
+      "ms": 2450,
+      "bytes": 14925,
+      "sha256": "8b946e96b9981f51014701f6614a924892ad1f3a44630ba720f5c1f42dba9110"
+    },
+    {
+      "id": "sprout.greeting.morning.1",
+      "role": "sprout",
+      "text": "早呀，先看看今天要做什么。",
+      "textHash": "e448bcb69b41",
+      "file": "sprout/403000-e448bcb69b41.mp3",
+      "ms": 2690,
+      "bytes": 16365,
+      "sha256": "e2e6fa947c599242dd62653faf4de652dc6b4d01a2a7a4526b4aff7e18d49fe8"
+    },
+    {
+      "id": "sprout.greeting.morning.2",
+      "role": "sprout",
+      "text": "早上好，我在这儿等你。",
+      "textHash": "d8bd342bf5c9",
+      "file": "sprout/403000-d8bd342bf5c9.mp3",
+      "ms": 2140,
+      "bytes": 13053,
+      "sha256": "2e85b5d06b0d68a6ac18a1c2512043b4d76f314406840419a7b46d461ed067b0"
+    },
+    {
+      "id": "sprout.remaining.0",
+      "role": "sprout",
+      "text": "还有 {n} 项，先做哪个？",
+      "textHash": "77ddbc424cfe",
+      "file": "sprout/403000-77ddbc424cfe.mp3",
+      "ms": 2380,
+      "bytes": 14493,
+      "sha256": "3f64350f0ebd4be30a9416c92c49302c44e4af3c83124976925002057a73a2ac"
+    },
+    {
+      "id": "sprout.remaining.1",
+      "role": "sprout",
+      "text": "今天还剩 {n} 项，我陪你。",
+      "textHash": "3a2458f5d9f5",
+      "file": "sprout/403000-3a2458f5d9f5.mp3",
+      "ms": 2860,
+      "bytes": 17373,
+      "sha256": "9e55a54c74960d1ae6f495f094192e0eb11efeeee1fa1e141a51562fd2be50c8"
+    },
+    {
+      "id": "sprout.remaining.1.0",
+      "role": "sprout",
+      "text": "还有 1 项，先做哪个？",
+      "textHash": "fff916554e91",
+      "file": "sprout/403000-fff916554e91.mp3",
+      "ms": 2090,
+      "bytes": 12765,
+      "sha256": "aa857845e441e304459cdc6cb35c8f4eb2b8936c716e8a6b155fcb193192fe24"
+    },
+    {
+      "id": "sprout.remaining.1.1",
+      "role": "sprout",
+      "text": "今天还剩 1 项，我陪你。",
+      "textHash": "6757e2d0a88b",
+      "file": "sprout/403000-6757e2d0a88b.mp3",
+      "ms": 2160,
+      "bytes": 13197,
+      "sha256": "c7fd6b87016b6d7d7eda641695a4ff016b22d05ac077b6c0cd74128fa071e0e5"
+    },
+    {
+      "id": "sprout.remaining.1.2",
+      "role": "sprout",
+      "text": "剩 1 项了，挑一件开始？",
+      "textHash": "7653c19b345a",
+      "file": "sprout/403000-7653c19b345a.mp3",
+      "ms": 2230,
+      "bytes": 13629,
+      "sha256": "062484e48404cfb84ca1f76d0c3af73ccd5bbccc8398e12c499fd3119f22da75"
+    },
+    {
+      "id": "sprout.remaining.10.0",
+      "role": "sprout",
+      "text": "还有 10 项，先做哪个？",
+      "textHash": "c19f5927979a",
+      "file": "sprout/403000-c19f5927979a.mp3",
+      "ms": 2210,
+      "bytes": 13485,
+      "sha256": "307f45d22422bda0746d3958a3b5b8db5c0ac3b0f39a7a4651d5f3096aa81831"
+    },
+    {
+      "id": "sprout.remaining.10.1",
+      "role": "sprout",
+      "text": "今天还剩 10 项，我陪你。",
+      "textHash": "60d49e4827ac",
+      "file": "sprout/403000-60d49e4827ac.mp3",
+      "ms": 2420,
+      "bytes": 14781,
+      "sha256": "bbf1633b9dabd54ae0fa4f09d46f7741904cdddc01a4e4c0289a51d687cf6829"
+    },
+    {
+      "id": "sprout.remaining.10.2",
+      "role": "sprout",
+      "text": "剩 10 项了，挑一件开始？",
+      "textHash": "9b1d19c120ad",
+      "file": "sprout/403000-9b1d19c120ad.mp3",
+      "ms": 2570,
+      "bytes": 15645,
+      "sha256": "a949cdda1a8c851e25b328a7d7b2c6dacb77aa87f77db1b3e365f91f994d5c89"
+    },
+    {
+      "id": "sprout.remaining.11.0",
+      "role": "sprout",
+      "text": "还有 11 项，先做哪个？",
+      "textHash": "a69d32bca03f",
+      "file": "sprout/403000-a69d32bca03f.mp3",
+      "ms": 2090,
+      "bytes": 12765,
+      "sha256": "7465cf8d7ec7b6a758659a13621dda8e82da28e8c3d5404fe4c7ba32186adf64"
+    },
+    {
+      "id": "sprout.remaining.11.1",
+      "role": "sprout",
+      "text": "今天还剩 11 项，我陪你。",
+      "textHash": "2804dcf980f6",
+      "file": "sprout/403000-2804dcf980f6.mp3",
+      "ms": 2500,
+      "bytes": 15213,
+      "sha256": "808129c76ebf875963048e2868f14bbbeee2db0d2db6f0cbda1ce998e5065af1"
+    },
+    {
+      "id": "sprout.remaining.11.2",
+      "role": "sprout",
+      "text": "剩 11 项了，挑一件开始？",
+      "textHash": "4a0a4bbaa7bc",
+      "file": "sprout/403000-4a0a4bbaa7bc.mp3",
+      "ms": 2210,
+      "bytes": 13485,
+      "sha256": "9f1839405b8f18225fcf1b0a659e8c6689134ad3a41dfbb5f25552dda260a9f4"
+    },
+    {
+      "id": "sprout.remaining.12.0",
+      "role": "sprout",
+      "text": "还有 12 项，先做哪个？",
+      "textHash": "dd38a535a8e4",
+      "file": "sprout/403000-dd38a535a8e4.mp3",
+      "ms": 2300,
+      "bytes": 14061,
+      "sha256": "ed9944e027b5c488a488d20a7bf3ec0d039b9b6034e5e6923cb7803f57c52f96"
+    },
+    {
+      "id": "sprout.remaining.12.1",
+      "role": "sprout",
+      "text": "今天还剩 12 项，我陪你。",
+      "textHash": "9ae14efada41",
+      "file": "sprout/403000-9ae14efada41.mp3",
+      "ms": 2350,
+      "bytes": 14349,
+      "sha256": "2738591e646a3ce5f45c34c4b759a1dbe86a66a041d005e89063f7a40f663317"
+    },
+    {
+      "id": "sprout.remaining.12.2",
+      "role": "sprout",
+      "text": "剩 12 项了，挑一件开始？",
+      "textHash": "2c9ab9c32eca",
+      "file": "sprout/403000-2c9ab9c32eca.mp3",
+      "ms": 2810,
+      "bytes": 17085,
+      "sha256": "b0644a794824d5cabac2c95a9cd2d170afcaa1fbbc978271faaead02a2758627"
+    },
+    {
+      "id": "sprout.remaining.2",
+      "role": "sprout",
+      "text": "剩 {n} 项了，挑一件开始？",
+      "textHash": "49d1015cf173",
+      "file": "sprout/403000-49d1015cf173.mp3",
+      "ms": 3410,
+      "bytes": 20685,
+      "sha256": "97f42de7f21db083a4a28a7f31b1ece862c91e5eba08779ee61ed7ba6d61e410"
+    },
+    {
+      "id": "sprout.remaining.2.0",
+      "role": "sprout",
+      "text": "还有 2 项，先做哪个？",
+      "textHash": "75f2095c5735",
+      "file": "sprout/403000-75f2095c5735.mp3",
+      "ms": 1970,
+      "bytes": 12045,
+      "sha256": "87757d23ae5685aac692731e7392df8cae5706c735ab875f38cfc9e220f5389e"
+    },
+    {
+      "id": "sprout.remaining.2.1",
+      "role": "sprout",
+      "text": "今天还剩 2 项，我陪你。",
+      "textHash": "c2fb75eb01d5",
+      "file": "sprout/403000-c2fb75eb01d5.mp3",
+      "ms": 1940,
+      "bytes": 11901,
+      "sha256": "c6710f7cad6ea892a9555c5ff46a04340f633545a775051d009d76e78f941c3a"
+    },
+    {
+      "id": "sprout.remaining.2.2",
+      "role": "sprout",
+      "text": "剩 2 项了，挑一件开始？",
+      "textHash": "70016ad2bb68",
+      "file": "sprout/403000-70016ad2bb68.mp3",
+      "ms": 2500,
+      "bytes": 15213,
+      "sha256": "3cf670bc54d24847d537b22d6677cc7ea61b57707ec21e73e8e36701041da9e5"
+    },
+    {
+      "id": "sprout.remaining.3.0",
+      "role": "sprout",
+      "text": "还有 3 项，先做哪个？",
+      "textHash": "4be870475fda",
+      "file": "sprout/403000-4be870475fda.mp3",
+      "ms": 2260,
+      "bytes": 13773,
+      "sha256": "f61b7167cc650a2a8edcad83e97daf7659e65c3018410d616c2c9f609d7eedf5"
+    },
+    {
+      "id": "sprout.remaining.3.1",
+      "role": "sprout",
+      "text": "今天还剩 3 项，我陪你。",
+      "textHash": "f4bc5b625b20",
+      "file": "sprout/403000-f4bc5b625b20.mp3",
+      "ms": 1850,
+      "bytes": 11325,
+      "sha256": "1b4c8b1d6307ca2a1823a6cdf8ad0539fcf8cb10a16de06c257dc73d1939fb5b"
+    },
+    {
+      "id": "sprout.remaining.3.2",
+      "role": "sprout",
+      "text": "剩 3 项了，挑一件开始？",
+      "textHash": "b6a092194276",
+      "file": "sprout/403000-b6a092194276.mp3",
+      "ms": 2540,
+      "bytes": 15501,
+      "sha256": "f489de7d663bafd19b07ecb82b6e44070be220f282dc7b6fcaa4a84f4384b031"
+    },
+    {
+      "id": "sprout.remaining.4.0",
+      "role": "sprout",
+      "text": "还有 4 项，先做哪个？",
+      "textHash": "5ad73b86687f",
+      "file": "sprout/403000-5ad73b86687f.mp3",
+      "ms": 2210,
+      "bytes": 13485,
+      "sha256": "404cb4e0c036fe31d91035676273635f99866417f8befaafa23713adc39b18eb"
+    },
+    {
+      "id": "sprout.remaining.4.1",
+      "role": "sprout",
+      "text": "今天还剩 4 项，我陪你。",
+      "textHash": "c3585ff5b46a",
+      "file": "sprout/403000-c3585ff5b46a.mp3",
+      "ms": 2160,
+      "bytes": 13197,
+      "sha256": "393c339e2a11f1597bcb959e58bf252023624aceb49894e9f418da6a21b19faa"
+    },
+    {
+      "id": "sprout.remaining.4.2",
+      "role": "sprout",
+      "text": "剩 4 项了，挑一件开始？",
+      "textHash": "4a523c40c984",
+      "file": "sprout/403000-4a523c40c984.mp3",
+      "ms": 2180,
+      "bytes": 13341,
+      "sha256": "e0f0814e57c96f7fa1e0c556d8f31d2f9e7b74da3ad64179afbdaf6f90b56833"
+    },
+    {
+      "id": "sprout.remaining.5.0",
+      "role": "sprout",
+      "text": "还有 5 项，先做哪个？",
+      "textHash": "62b61ca97124",
+      "file": "sprout/403000-62b61ca97124.mp3",
+      "ms": 2140,
+      "bytes": 13053,
+      "sha256": "7d26b6c276198e4e9ccf78e81995e82f6221ea3f23be57e22b160039537b5ff1"
+    },
+    {
+      "id": "sprout.remaining.5.1",
+      "role": "sprout",
+      "text": "今天还剩 5 项，我陪你。",
+      "textHash": "6a36ed840db5",
+      "file": "sprout/403000-6a36ed840db5.mp3",
+      "ms": 2160,
+      "bytes": 13197,
+      "sha256": "1cec10db31adf16ba26c788345507dfb433aa0574b7e1c0936ff9c83273882b1"
+    },
+    {
+      "id": "sprout.remaining.5.2",
+      "role": "sprout",
+      "text": "剩 5 项了，挑一件开始？",
+      "textHash": "97b117df5093",
+      "file": "sprout/403000-97b117df5093.mp3",
+      "ms": 2760,
+      "bytes": 16797,
+      "sha256": "81a775a5e14e21d6452f3ff7b3c1eee2e23c3f3761f8d24665999a940d484c3d"
+    },
+    {
+      "id": "sprout.remaining.6.0",
+      "role": "sprout",
+      "text": "还有 6 项，先做哪个？",
+      "textHash": "fd0e96b079c9",
+      "file": "sprout/403000-fd0e96b079c9.mp3",
+      "ms": 2260,
+      "bytes": 13773,
+      "sha256": "5bf56f8df280518acf9af201fc172668c3a26df80ed4445f4fae17806aa627c3"
+    },
+    {
+      "id": "sprout.remaining.6.1",
+      "role": "sprout",
+      "text": "今天还剩 6 项，我陪你。",
+      "textHash": "72ef03ff66ff",
+      "file": "sprout/403000-72ef03ff66ff.mp3",
+      "ms": 2020,
+      "bytes": 12333,
+      "sha256": "a5f5fae9b6f38a1cc816bf7df8d1ea019f1a2a51ecdc944133de9aaf9445d763"
+    },
+    {
+      "id": "sprout.remaining.6.2",
+      "role": "sprout",
+      "text": "剩 6 项了，挑一件开始？",
+      "textHash": "7ea938b6d7a1",
+      "file": "sprout/403000-7ea938b6d7a1.mp3",
+      "ms": 2380,
+      "bytes": 14493,
+      "sha256": "1096acaceded53825f60d1758b3ffbe4f8f3ae62edf815f0cf69deca462a7814"
+    },
+    {
+      "id": "sprout.remaining.7.0",
+      "role": "sprout",
+      "text": "还有 7 项，先做哪个？",
+      "textHash": "b363b3bb826e",
+      "file": "sprout/403000-b363b3bb826e.mp3",
+      "ms": 2350,
+      "bytes": 14349,
+      "sha256": "0bcd7079ae948ebd06d8fa48fd32f5feb59e85e19bbf4c73b4c26559b669fd2a"
+    },
+    {
+      "id": "sprout.remaining.7.1",
+      "role": "sprout",
+      "text": "今天还剩 7 项，我陪你。",
+      "textHash": "a46185c6c04a",
+      "file": "sprout/403000-a46185c6c04a.mp3",
+      "ms": 1990,
+      "bytes": 12189,
+      "sha256": "8e8c3870993d67907fd41bcc601ca809bf3f425087db4780a2e11aba9b9b7bc7"
+    },
+    {
+      "id": "sprout.remaining.7.2",
+      "role": "sprout",
+      "text": "剩 7 项了，挑一件开始？",
+      "textHash": "2a2c6d6d5eaf",
+      "file": "sprout/403000-2a2c6d6d5eaf.mp3",
+      "ms": 2330,
+      "bytes": 14205,
+      "sha256": "baef68e9b271ecdb47eb2b95e34a39b36bc611df0f929db89eb04d21d7c3ce1c"
+    },
+    {
+      "id": "sprout.remaining.8.0",
+      "role": "sprout",
+      "text": "还有 8 项，先做哪个？",
+      "textHash": "98859cea8b13",
+      "file": "sprout/403000-98859cea8b13.mp3",
+      "ms": 2110,
+      "bytes": 12909,
+      "sha256": "9ca07d3c5da8faf2d0dc575147c2efd86837363019b3361431090e748781565a"
+    },
+    {
+      "id": "sprout.remaining.8.1",
+      "role": "sprout",
+      "text": "今天还剩 8 项，我陪你。",
+      "textHash": "bddf7da91994",
+      "file": "sprout/403000-bddf7da91994.mp3",
+      "ms": 2210,
+      "bytes": 13485,
+      "sha256": "260a68719f17e15d54e31a59c16286ae657ef4d42ce6ece70d25a524e722adbb"
+    },
+    {
+      "id": "sprout.remaining.8.2",
+      "role": "sprout",
+      "text": "剩 8 项了，挑一件开始？",
+      "textHash": "2f19f204e5bd",
+      "file": "sprout/403000-2f19f204e5bd.mp3",
+      "ms": 2570,
+      "bytes": 15645,
+      "sha256": "b0b31c20c0f7ddd8331e52dbfc9f931b5c99054bf363a5a60875a692427c13d5"
+    },
+    {
+      "id": "sprout.remaining.9.0",
+      "role": "sprout",
+      "text": "还有 9 项，先做哪个？",
+      "textHash": "78c9a36d93b7",
+      "file": "sprout/403000-78c9a36d93b7.mp3",
+      "ms": 2260,
+      "bytes": 13773,
+      "sha256": "5326aaa38b457efeb4665ca644fbce517ef9ba776bacf9e21c494ab99322c81f"
+    },
+    {
+      "id": "sprout.remaining.9.1",
+      "role": "sprout",
+      "text": "今天还剩 9 项，我陪你。",
+      "textHash": "34f5d67872df",
+      "file": "sprout/403000-34f5d67872df.mp3",
+      "ms": 2020,
+      "bytes": 12333,
+      "sha256": "780c4067d8a2af6f9f4e7d5c307e6e3b88f829d5a22125aa9136cc8701522234"
+    },
+    {
+      "id": "sprout.remaining.9.2",
+      "role": "sprout",
+      "text": "剩 9 项了，挑一件开始？",
+      "textHash": "736f5cc36ccb",
+      "file": "sprout/403000-736f5cc36ccb.mp3",
+      "ms": 2570,
+      "bytes": 15645,
+      "sha256": "95cb2140f4bc6f73a0c606a53481c1d704ec8f6cf915cb8e8b11439be83482d4"
+    },
+    {
+      "id": "sprout.tap.1",
+      "role": "sprout",
+      "text": "怎么啦？",
+      "textHash": "474f35881d01",
+      "file": "sprout/403000-474f35881d01.mp3",
+      "ms": 430,
+      "bytes": 2829,
+      "sha256": "30d29033964b5c81bd75969165b852f3e096dbdaf6fa226a73d73ec89e86e8c4"
+    },
+    {
+      "id": "sprout.tap.2",
+      "role": "sprout",
+      "text": "我听着呢。",
+      "textHash": "406f67dc8686",
+      "file": "sprout/403000-406f67dc8686.mp3",
+      "ms": 840,
+      "bytes": 5277,
+      "sha256": "19103a6884ae3f43fd5d596fc8635aa91806f70632760169e808825facb7b7c9"
+    },
+    {
+      "id": "sprout.tap.3",
+      "role": "sprout",
+      "text": "嗯，我在。",
+      "textHash": "3ca9c50ffe06",
+      "file": "sprout/403000-3ca9c50ffe06.mp3",
+      "ms": 1030,
+      "bytes": 6429,
+      "sha256": "088bbcf8c47845b65a76a35be38ac9f17a7446231cdc96feb24bdc669f00d9cf"
+    },
+    {
+      "id": "sprout.tapMany.0",
+      "role": "sprout",
+      "text": "别挠啦，叶子要掉了。",
+      "textHash": "85d329c84ffd",
+      "file": "sprout/403000-85d329c84ffd.mp3",
+      "ms": 2180,
+      "bytes": 13341,
+      "sha256": "5006fb929e3ebdf0d923e4a9164e4735d1d67046862731cd40741e6435a2b84a"
+    },
+    {
+      "id": "sprout.tapMany.1",
+      "role": "sprout",
+      "text": "好啦好啦，我站不稳了。",
+      "textHash": "a713b0294fae",
+      "file": "sprout/403000-a713b0294fae.mp3",
+      "ms": 1970,
+      "bytes": 12045,
+      "sha256": "6d29da14ba06bc9540679b32a4492eed681f97615e5422c6d4043db0dc07c780"
+    },
+    {
+      "id": "sprout.tapMany.2",
+      "role": "sprout",
+      "text": "再点我就害羞了。",
+      "textHash": "5119f74c10f0",
+      "file": "sprout/403000-5119f74c10f0.mp3",
+      "ms": 1510,
+      "bytes": 9309,
+      "sha256": "4f2701d40416b513c1b5b649b2287ffdafc95a7b7f0e546b758f9f033eae0cc5"
+    },
+    {
+      "id": "sprout.wake.0",
+      "role": "sprout",
+      "text": "我醒啦。",
+      "textHash": "7a927c12d87b",
+      "file": "sprout/403000-7a927c12d87b.mp3",
+      "ms": 860,
+      "bytes": 5421,
+      "sha256": "aa4d21a23240d099bcbe03a7b1a97f984b9339c32f7ea51ce982ae463c819c4d"
+    },
+    {
+      "id": "sprout.wake.1",
+      "role": "sprout",
+      "text": "嗯？你叫我？",
+      "textHash": "e966f55e24b9",
+      "file": "sprout/403000-e966f55e24b9.mp3",
+      "ms": 1920,
+      "bytes": 11757,
+      "sha256": "9d0a1d6ed6a0cc28b71418401b4a3f39f8040692260efde4ccf91f0b50e03366"
+    },
+    {
+      "id": "sprout.wake.2",
+      "role": "sprout",
+      "text": "我没睡着，只是闭了会儿眼。",
+      "textHash": "62ccf6270da1",
+      "file": "sprout/403000-62ccf6270da1.mp3",
+      "ms": 2450,
+      "bytes": 14925,
+      "sha256": "9137158b2ce7f638b7a26645e5d78abf384d7c9ad6277e121b6820f46a06db59"
+    },
+    {
+      "id": "theater.rain.sprout.0",
+      "role": "sprout",
+      "text": "外面下雨了，今天我们不出门。",
+      "textHash": "25a2668d7ab6",
+      "file": "sprout/403000-25a2668d7ab6.mp3",
+      "ms": 2810,
+      "bytes": 17085,
+      "sha256": "0cde4cd1e0065575f76c2f4a9cba30b3f7ca97a43de87ab31ef601cec52f41fe"
+    },
+    {
+      "id": "theater.rain.sprout.2",
+      "role": "sprout",
+      "text": "把水壶借给窗台的花，它比我们更需要。",
+      "textHash": "b1e3582438b7",
+      "file": "sprout/403000-b1e3582438b7.mp3",
+      "ms": 3460,
+      "bytes": 20973,
+      "sha256": "2de9a2d69db3cee45647ee2db486e0d44bf65383d9e15f196d69086b1f4e991f"
+    },
+    {
+      "id": "theater.rain.sprout.4",
+      "role": "sprout",
+      "text": "你真是个好朋友。",
+      "textHash": "8c7f4e6cec69",
+      "file": "sprout/403000-8c7f4e6cec69.mp3",
+      "ms": 1370,
+      "bytes": 8445,
+      "sha256": "ee99a84b35dc3bffad31dd8ef5046284744dd3a0dde0783a4333d1051c99200d"
+    },
+    {
+      "id": "theater.seed.sprout.0",
+      "role": "sprout",
+      "text": "听说你把小铲子埋进土里了？",
+      "textHash": "a88c841847a4",
+      "file": "sprout/403000-a88c841847a4.mp3",
+      "ms": 2330,
+      "bytes": 14205,
+      "sha256": "7d5f81e0b441644d8ad9368d60bffbb619e09aa7c3f9744451517e82bf475be6"
+    },
+    {
+      "id": "theater.seed.sprout.2",
+      "role": "sprout",
+      "text": "星星要等晚上才发芽，白天先晒太阳。",
+      "textHash": "af547191d691",
+      "file": "sprout/403000-af547191d691.mp3",
+      "ms": 3380,
+      "bytes": 20541,
+      "sha256": "f8148a6ad674228cc881aebc617d87fbaad7f0d29b8b48c43a09a9819f88a524"
+    },
+    {
+      "id": "theater.seed.sprout.4",
+      "role": "sprout",
+      "text": "好，我们慢慢数到一百。",
+      "textHash": "0dbeb9677f29",
+      "file": "sprout/403000-0dbeb9677f29.mp3",
+      "ms": 2260,
+      "bytes": 13773,
+      "sha256": "d272b7b02ad95bd385acc74a5e89ec076968e4a893492111febb0aeb83bbdec0"
+    },
+    {
+      "id": "pet.wheat.adopt.0",
+      "role": "wheat",
+      "text": "我是一株小麦，风一吹就点头。",
+      "textHash": "fcd0dfd33337",
+      "file": "wheat/402001-fcd0dfd33337.mp3",
+      "ms": 2930,
+      "bytes": 17805,
+      "sha256": "86b4240088c70a65e43953f6eba422459d83c79b86f12c92fb5db9150413e68c"
+    },
+    {
+      "id": "pet.wheat.adopt.1",
+      "role": "wheat",
+      "text": "我在田里站好了。",
+      "textHash": "0c55fe524ba5",
+      "file": "wheat/402001-0c55fe524ba5.mp3",
+      "ms": 1270,
+      "bytes": 7869,
+      "sha256": "564810ed08f5074b015f2c8ee8b88d574d5b4798405d93c5c95305d91122e5ef"
+    },
+    {
+      "id": "pet.wheat.care.feed.0",
+      "role": "wheat",
+      "text": "肥料撒下来，我接住了。",
+      "textHash": "510ed4984e7b",
+      "file": "wheat/402001-510ed4984e7b.mp3",
+      "ms": 2020,
+      "bytes": 12333,
+      "sha256": "2f0dda3c72548b35ce38fcebeb76b1dc189ec876ce60067d81f4d1e42e4c4a83"
+    },
+    {
+      "id": "pet.wheat.care.feed.0@grown",
+      "role": "wheat",
+      "text": "肥料撒下来，我接住了。",
+      "textHash": "510ed4984e7b",
+      "file": "wheat/402001-510ed4984e7b-grown.mp3",
+      "variant": "grown",
+      "ms": 2090,
+      "bytes": 12765,
+      "sha256": "e75e5709165ed0074f91a243157a8c0c4fa4fb9b270110b39e67102890476a11"
+    },
+    {
+      "id": "pet.wheat.care.feed.0@low",
+      "role": "wheat",
+      "text": "肥料撒下来，我接住了。",
+      "textHash": "510ed4984e7b",
+      "file": "wheat/402001-510ed4984e7b-low.mp3",
+      "variant": "low",
+      "ms": 2140,
+      "bytes": 13053,
+      "sha256": "007e65a77835bb1a5c675a5687db757f7e7979d27b8ba9acd1815395e4711d4c"
+    },
+    {
+      "id": "pet.wheat.care.feed.0@young",
+      "role": "wheat",
+      "text": "肥料撒下来，我接住了。",
+      "textHash": "510ed4984e7b",
+      "file": "wheat/402001-510ed4984e7b-young.mp3",
+      "variant": "young",
+      "ms": 1970,
+      "bytes": 12045,
+      "sha256": "2f81a4a37e39f80b7d2a7bbcfcebb8ae5fd3a278adfcad6fefd9b2bb5d1c0be1"
+    },
+    {
+      "id": "pet.wheat.care.play.0",
+      "role": "wheat",
+      "text": "风来了，我们一起晃。",
+      "textHash": "a89749c381de",
+      "file": "wheat/402001-a89749c381de.mp3",
+      "ms": 1900,
+      "bytes": 11613,
+      "sha256": "04c8c2b58824d7d4d62971a0a27002f852f6f834ee460edfe9b74f6fbdbec9ca"
+    },
+    {
+      "id": "pet.wheat.care.play.0@grown",
+      "role": "wheat",
+      "text": "风来了，我们一起晃。",
+      "textHash": "a89749c381de",
+      "file": "wheat/402001-a89749c381de-grown.mp3",
+      "variant": "grown",
+      "ms": 2060,
+      "bytes": 12621,
+      "sha256": "3724204f052c83a0786d383a3903873871737a8d2041e36c18ea7a4e2bb96bd5"
+    },
+    {
+      "id": "pet.wheat.care.play.0@low",
+      "role": "wheat",
+      "text": "风来了，我们一起晃。",
+      "textHash": "a89749c381de",
+      "file": "wheat/402001-a89749c381de-low.mp3",
+      "variant": "low",
+      "ms": 1940,
+      "bytes": 11901,
+      "sha256": "d870f969eb571eae59ea45be2f1c75a1fb5384caf5d56c3b048d1a45bcc34f5c"
+    },
+    {
+      "id": "pet.wheat.care.play.0@young",
+      "role": "wheat",
+      "text": "风来了，我们一起晃。",
+      "textHash": "a89749c381de",
+      "file": "wheat/402001-a89749c381de-young.mp3",
+      "variant": "young",
+      "ms": 1900,
+      "bytes": 11613,
+      "sha256": "efaf0622cb9d27bc0b8aa6b9770c6e2a63e8dbdcd26adb54927ed9c4b137d569"
+    },
+    {
+      "id": "pet.wheat.care.water.0",
+      "role": "wheat",
+      "text": "喝饱了，穗子更沉了。",
+      "textHash": "53d23b490f16",
+      "file": "wheat/402001-53d23b490f16.mp3",
+      "ms": 2180,
+      "bytes": 13341,
+      "sha256": "378e6a8793b465e67d3d3734fbb8a5b67f0efe0ede0104d42f3326ed1bb1f412"
+    },
+    {
+      "id": "pet.wheat.care.water.0@grown",
+      "role": "wheat",
+      "text": "喝饱了，穗子更沉了。",
+      "textHash": "53d23b490f16",
+      "file": "wheat/402001-53d23b490f16-grown.mp3",
+      "variant": "grown",
+      "ms": 2260,
+      "bytes": 13773,
+      "sha256": "6a29e5ca1a8cef5cdedf5b4f55045c2aa51fadf2f6dc955047c5d5c814f5d8c9"
+    },
+    {
+      "id": "pet.wheat.care.water.0@low",
+      "role": "wheat",
+      "text": "喝饱了，穗子更沉了。",
+      "textHash": "53d23b490f16",
+      "file": "wheat/402001-53d23b490f16-low.mp3",
+      "variant": "low",
+      "ms": 2330,
+      "bytes": 14205,
+      "sha256": "67b789df46e8a6871b8612800c4fb44e8efaf7988708b7d7571087b2b2ac3b90"
+    },
+    {
+      "id": "pet.wheat.care.water.0@young",
+      "role": "wheat",
+      "text": "喝饱了，穗子更沉了。",
+      "textHash": "53d23b490f16",
+      "file": "wheat/402001-53d23b490f16-young.mp3",
+      "variant": "young",
+      "ms": 2180,
+      "bytes": 13341,
+      "sha256": "d74c2f62bc869b41348c52bcfc553bc71b77965d949cd8365330cd107cf2ca9c"
+    },
+    {
+      "id": "pet.wheat.evolve.0",
+      "role": "wheat",
+      "text": "我分蘖啦，变多了。",
+      "textHash": "a649bb944415",
+      "file": "wheat/402001-a649bb944415.mp3",
+      "ms": 1900,
+      "bytes": 11613,
+      "sha256": "7f8b8fea0823f7c14f37e0aedb46ba5877375a67a44a2b57b2a16e8c177baa80"
+    },
+    {
+      "id": "pet.wheat.evolve.1",
+      "role": "wheat",
+      "text": "我抽穗了，头上沉沉的。",
+      "textHash": "36e48e28f57b",
+      "file": "wheat/402001-36e48e28f57b.mp3",
+      "ms": 2330,
+      "bytes": 14205,
+      "sha256": "1bb3cb08cb2ae9e9718a97396642ea1a051ed9ef0b63597e8ff5b247957538b6"
+    },
+    {
+      "id": "pet.wheat.evolve.2",
+      "role": "wheat",
+      "text": "我的颗粒饱满了。",
+      "textHash": "2e6f276bc2db",
+      "file": "wheat/402001-2e6f276bc2db.mp3",
+      "ms": 1510,
+      "bytes": 9309,
+      "sha256": "b05e9a851c79034c45709d97c1b6fa727a6b8386800bf34f9cc1b0b3bf94baef"
+    },
+    {
+      "id": "pet.wheat.evolve.3",
+      "role": "wheat",
+      "text": "我成熟啦，金灿灿的。",
+      "textHash": "e5f80f16a971",
+      "file": "wheat/402001-e5f80f16a971.mp3",
+      "ms": 2470,
+      "bytes": 15069,
+      "sha256": "00975cfe0b52cf085f2083d2b7d39b91eb7f36f429ad3bbfeb90b9f013591857"
+    },
+    {
+      "id": "pet.wheat.max.0",
+      "role": "wheat",
+      "text": "我已经是最饱满的一株啦。",
+      "textHash": "c709f0e83088",
+      "file": "wheat/402001-c709f0e83088.mp3",
+      "ms": 2060,
+      "bytes": 12621,
+      "sha256": "9d8f16d7a0215d2b94edf5490f85be79dc5d84117e712c5d1ca941e0bc82985a"
+    },
+    {
+      "id": "pet.wheat.mood.0",
+      "role": "wheat",
+      "text": "今天风大，我有点站不稳。",
+      "textHash": "8e09635d3858",
+      "file": "wheat/402001-8e09635d3858.mp3",
+      "ms": 2690,
+      "bytes": 16365,
+      "sha256": "5de9e6bcd736e585d76d9c496718e23ae5198bffb4ef2781d84ddee5bb38cd96"
+    },
+    {
+      "id": "pet.wheat.pet.0",
+      "role": "wheat",
+      "text": "沙沙，好痒。",
+      "textHash": "12831f9028ca",
+      "file": "wheat/402001-12831f9028ca.mp3",
+      "ms": 1610,
+      "bytes": 9885,
+      "sha256": "30b8758f967e56642d86444fddb06e48d49571b6a2983cca46fa9f3c5421ea46"
+    },
+    {
+      "id": "pet.wheat.pet.1",
+      "role": "wheat",
+      "text": "轻一点，颗粒要掉了。",
+      "textHash": "dc1ad3807ae5",
+      "file": "wheat/402001-dc1ad3807ae5.mp3",
+      "ms": 2090,
+      "bytes": 12765,
+      "sha256": "ed20498cbc44d9939ab8bd2883c47c09f825a1e76bf276673701c70e71bb65d0"
+    },
+    {
+      "id": "pet.wheat.trick.0",
+      "role": "wheat",
+      "text": "风一吹，我换了个姿势。",
+      "textHash": "42a304ef3a86",
+      "file": "wheat/402001-42a304ef3a86.mp3",
+      "ms": 1580,
+      "bytes": 9741,
+      "sha256": "349a86797923d5d7a3ef232a0fcd7fc269767324b8b3993ed05d654de873355b"
+    },
+    {
+      "id": "pet.wheat.trick.1",
+      "role": "wheat",
+      "text": "看我的穗子。",
+      "textHash": "f205676ea5d3",
+      "file": "wheat/402001-f205676ea5d3.mp3",
+      "ms": 860,
+      "bytes": 5421,
+      "sha256": "c41ab96da8e454c5df25b93224d704b119409d9a2e05e35c14dd4af4dd6548b7"
+    },
+    {
+      "id": "theater.rain.wheat.1",
+      "role": "wheat",
+      "text": "那我们在家做什么呀？",
+      "textHash": "c2226c0c2a1d",
+      "file": "wheat/402001-c2226c0c2a1d.mp3",
+      "ms": 1440,
+      "bytes": 8877,
+      "sha256": "654510351779c61ac9ad5d1d46178da089fcf4119405c19e11c59b6fd7a24544"
+    },
+    {
+      "id": "theater.rain.wheat.3",
+      "role": "wheat",
+      "text": "我把最大的那滴水留给它。",
+      "textHash": "53d55cc93388",
+      "file": "wheat/402001-53d55cc93388.mp3",
+      "ms": 1970,
+      "bytes": 12045,
+      "sha256": "0d86f38a4c35540b48812d293ce4185fa59ec708838444cd01dffed0c9be7dc4"
+    },
+    {
+      "id": "theater.seed.wheat.1",
+      "role": "wheat",
+      "text": "我想种一颗星星出来。",
+      "textHash": "03a9c8480112",
+      "file": "wheat/402001-03a9c8480112.mp3",
+      "ms": 1680,
+      "bytes": 10317,
+      "sha256": "b4c44277c6fdbdeef34a133719b2111b31495b3e8b60bad1cd5a6554c8bc1988"
+    },
+    {
+      "id": "theater.seed.wheat.3",
+      "role": "wheat",
+      "text": "那我陪你一起晒。",
+      "textHash": "4b100046a02d",
+      "file": "wheat/402001-4b100046a02d.mp3",
+      "ms": 1340,
+      "bytes": 8301,
+      "sha256": "6beb43ebc9e096c04e6f93f90b606ad718f21ab4605f692151d1aeae3800b75a"
+    }
+  ]
+}

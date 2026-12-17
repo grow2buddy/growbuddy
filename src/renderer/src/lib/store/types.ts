@@ -1,5 +1,6 @@
 /** 全局 Store 的对外类型：从 store.tsx 拆出，便于子模块按需引用 */
 
+import type { VoiceRole } from '@shared/voice'
 import type {
   Activity,
   AiSettings,
@@ -177,6 +178,8 @@ export interface Actions {
   carePet: (petId: string, action: CareAction) => void
   /** 关闭进化仪式：记录已庆祝阶段、图鉴与进化纪念 */
   dismissPetEvolution: (petId: string, stageIndex: number) => void
+  /** 声音图鉴：记一句听过的台词（内部按 role + 文本指纹去重） */
+  markVoiceHeard: (role: VoiceRole, text: string) => void
   /** 幂等结算今日探险明信片，返回本次新收到的明信片 */
   syncPetAdventures: (petId?: string) => PetMemory[]
   adjustMedals: (input: { amount: number; reason: string }) => boolean

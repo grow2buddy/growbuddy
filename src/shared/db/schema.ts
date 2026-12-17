@@ -316,6 +316,17 @@ export const COLLECTIONS: CollectionSpec[] = [
     }
   },
   {
+    key: 'voiceHeard',
+    // 声音图鉴的收集进度：每个孩子一行，已听台词以 `role|textHash` 存成 JSON 数组。
+    // 没有 id 列，主键直接用 childId（与 fragment_states 同一套写法）。
+    spec: {
+      name: 'voice_heard',
+      columns: ['childId', 'keys'],
+      jsonColumns: ['keys'],
+      boolColumns: []
+    }
+  },
+  {
     key: 'timers',
     spec: {
       name: 'timers',
@@ -904,6 +915,9 @@ export const SCHEMA_STATEMENTS: string[] = [
     "energyDate" TEXT, "energyEarned" INTEGER, "energySpent" INTEGER, "generic" INTEGER,
     "trialThemeId" TEXT, "trialUntil" INTEGER, "trialCooldownUntil" INTEGER,
     "parentPreviewThemeId" TEXT, "parentPreviewUntil" INTEGER, "termMode" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "voice_heard" (
+    "childId" TEXT PRIMARY KEY, "keys" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "habit_observations" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "ruleId" TEXT, "batchId" TEXT, "kind" TEXT,

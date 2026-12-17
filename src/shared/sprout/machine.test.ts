@@ -22,6 +22,7 @@ function settings(patch: Partial<SproutSettings> = {}): SproutSettings {
     muted: false,
     voiceEnabled: true,
     voiceVolume: 0.9,
+    voiceRoles: { sprout: true, pet: true, plant: true },
     dailyBubbles: 6,
     guideEnabled: true,
     sleepFrom: '21:30',

@@ -145,6 +145,8 @@ import {
 import { childActivityRestriction } from './lib/schedule'
 import { createEmptyData, createSeedData } from './lib/seed'
 import { saveData } from './lib/storage'
+import { setVoiceHeardSink } from './lib/voice'
+import { heardKey, type VoiceRole } from '@shared/voice'
 import { buildTimer, type NewTimerInput } from './lib/timer'
 import { reviewKnowledgeCard } from './lib/studySchedule'
 import { filterFreshInsights } from './lib/insightPolicy'
@@ -2827,6 +2829,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
+  /** 声音图鉴：记一句"听过了"。只存 role|hash，同一句写一次就够 */
+  const markVoiceHeard = useCallback(
+    (role: VoiceRole, text: string) => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return
+      const key = heardKey(role, text)
+      const rows = current.voiceHeard ?? []
+      const index = rows.findIndex((row) => row.childId === childId)
+      const existing = index >= 0 ? rows[index] : { childId, keys: [] as string[] }
+      if (existing.keys.includes(key)) return
+      const nextRow = { childId, keys: [...existing.keys, key].slice(-4000) }
+      const nextRows =
+        index >= 0 ? rows.map((row, i) => (i === index ? nextRow : row)) : [...rows, nextRow]
+      commit({ ...current, voiceHeard: nextRows })
+    },
+    [commit]
+  )
+
+  // 播放器只知道"播成功了一句"，由 store 决定落到哪个孩子身上
+  useEffect(() => {
+    setVoiceHeardSink(markVoiceHeard)
+    return () => setVoiceHeardSink(null)
+  }, [markVoiceHeard])
+
   const syncPetAdventures = useCallback(
     (petId?: string): PetMemory[] => {
       const current = dataRef.current
@@ -4069,6 +4096,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       adoptCompanion,
       carePet,
       dismissPetEvolution,
+      markVoiceHeard,
       syncPetAdventures,
       adjustMedals,
       recordHabit,
@@ -4199,6 +4227,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       adoptCompanion,
       carePet,
       dismissPetEvolution,
+      markVoiceHeard,
       syncPetAdventures,
       adjustMedals,
       recordHabit,

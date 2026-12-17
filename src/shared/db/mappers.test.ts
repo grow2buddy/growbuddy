@@ -306,6 +306,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
   petDex: ['id', 'childId', 'speciesId', 'maxStage'],
   petAdventures: ['childId', 'settledDate', 'settledCheckins', 'progress', 'totalPostcards', 'updatedAt'],
   chapterClaims: ['id', 'childId', 'themeId', 'chapterId', 'unlockedDate', 'claimedAt', 'rewardVersion', 'reward', 'createdAt'],
+  voiceHeard: ['childId', 'keys'],
   studyHomework: [
     'id',
     'childId',
@@ -768,6 +769,10 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     rewardVersion: 'v1',
     reward: { medals: 0, memoryId: 'chapter-memory-1' },
     createdAt: '2026-01-03T20:00:00.000Z'
+  },
+  voiceHeard: {
+    childId: 'c1',
+    keys: ['sprout|ab12cd34ef56', 'dog|654321fedcba']
   },
   studyHomework: {
     id: 'hw1',
