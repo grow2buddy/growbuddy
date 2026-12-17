@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   nativeImage,
@@ -18,7 +19,17 @@ import {
 import { dirname, join, normalize, sep } from 'path'
 import { randomBytes } from 'crypto'
 import { hostname } from 'node:os'
-import { copyFileSync, cpSync, createReadStream, existsSync, mkdirSync, promises as fs } from 'fs'
+import {
+  copyFileSync,
+  cpSync,
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  promises as fs
+} from 'fs'
 import { Readable } from 'stream'
 import type { AppData, RendererErrorReport, RtspSaveInput } from '../shared/types'
 import type { TvEpicCard } from '../shared/tv'
@@ -51,7 +62,8 @@ import {
   stopAppUpdateSchedule
 } from './updater'
 import { closeDatabase, closeDatabaseAndWait, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage, backupDatabaseTo, saveRescueSnapshot } from './db'
-import { applyGpuFallbackFromDisk, registerGpuCrashGuard } from './gpuFallback'
+import { applyGpuFallbackFromDisk, clearGpuFallbackFlag, readGpuFallbackFlag, registerGpuCrashGuard, writeGpuFallbackFlag } from './gpuFallback'
+import { shouldTripSlowFirstFrame } from './gpuGuard'
 import {
   isSnapshotPath,
   listLegacyDatabases,
@@ -68,7 +80,7 @@ import { initHomeBridge, shutdownHomeBridge } from './homebridge'
 import { initVoiceBridge, shutdownVoiceBridge } from './voicebridge/main'
 import { MainDataStore, rendererSnapshot } from './homebridge/store'
 import { initAssistant, shutdownAssistant } from './assistant'
-import { initPerf, mark, markAt, markToNextFrame } from './perf'
+import { initPerf, elapsedBetween, mark, markAt, markToNextFrame } from './perf'
 import {
   captureFrame,
   cleanCameraDir,
@@ -89,9 +101,28 @@ import {
   writeAutoLaunchItem,
   writeAutoLaunchItemAsync
 } from './autoLaunch'
+import {
+  MAX_ZOOM,
+  MIN_ZOOM,
+  defaultWindowGeometry,
+  ensureVisible,
+  minSizeFor,
+  normalizeGpuPreference,
+  normalizeWindowGeometry,
+  normalizeZoom,
+  readDesktopState,
+  writeDesktopState,
+  type DesktopState,
+  type GpuPreference,
+  type Rect
+} from './windowState'
 
 /** 界面与系统菜单里展示的产品名（macOS 菜单栏也会用到） */
 const PRODUCT_LABEL = '宝贝快长大'
+/** 任务栏分组标识：必须与安装包 appId 一致，快捷方式才认得出是同一个应用 */
+const APP_USER_MODEL_ID = 'com.growbuddy.app'
+// Windows 上要在建窗口之前设置，任务栏才会按这个 ID 归组并使用我们的图标
+if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID)
 
 const isHiddenLaunch = process.argv.includes('--hidden')
 /** macOS 菜单栏与「关于」面板显示的产品名，需在 ready 前设置 */
@@ -221,7 +252,6 @@ const MAIN_WINDOW_FALLBACK_MS = 6000
 const SPLASH_MAX_MS = 15000
 let displayBlockerId: number | null = null
 let quitting = false
-let hideHintShown = false
 let pendingShow = false
 let latestData: AppData | null = null
 /** 渲染层算好并推送的史诗摘要（投屏看板用，不落库） */
@@ -237,6 +267,17 @@ let trayAlert = false
 let trayStatusText = '今天还没有打卡记录'
 let menuSignature = ''
 
+/** 桌面壳层的持久化状态：窗口位置、缩放、是否提示过「收起到托盘」 */
+const desktopStateFile = join(app.getPath('userData'), 'desktop-state.json')
+let desktopState: DesktopState = readDesktopState(desktopStateFile)
+let desktopStateTimer: ReturnType<typeof setTimeout> | null = null
+/** 渲染进程崩溃后的自动恢复节流：同一时间窗内只自动 reload 一次 */
+let lastRendererRecoveryAt = 0
+/** 托盘单击延时：用来吞掉双击的第二下，避免双击托盘把窗口开了又收起 */
+let trayClickTimer: ReturnType<typeof setTimeout> | null = null
+const TRAY_CLICK_DELAY_MS = 240
+const RENDERER_RECOVERY_WINDOW_MS = 120_000
+
 const gotLock = app.requestSingleInstanceLock()
 
 if (!gotLock) {
@@ -246,6 +287,8 @@ if (!gotLock) {
   app.on('before-quit', () => {
     logger.info('应用开始退出')
     quitting = true
+    captureWindowState()
+    persistDesktopState()
     closeSplashWindow()
     stopAppUpdateSchedule()
     shutdownBackup()
@@ -273,16 +316,39 @@ if (!gotLock) {
     // 常驻托盘：窗口全部关闭也不退出，只有托盘「退出程序」才真正退出
   })
 
-  // 显卡进程反复崩溃时自动降级到软件渲染（GB-003）
-  const gpuFallbackActive = applyGpuFallbackFromDisk(app.getPath('userData'), logger)
+  // 渲染/GPU/网络等子进程被杀或崩溃时留痕，便于对上崩溃转储定位
+  app.on('child-process-gone', (_event, details) => {
+    logger.warn('子进程退出', details)
+  })
+
+  // 显卡进程反复崩溃、或首帧慢到离谱时自动降级到软件渲染（GB-003）
+  const gpuFallbackActive = applyGpuFallbackFromDisk(app.getPath('userData'), logger, {
+    forceOn: normalizeGpuPreference(desktopState.gpu) === 'on',
+    forceOff: normalizeGpuPreference(desktopState.gpu) === 'off'
+  })
   registerGpuCrashGuard(app.getPath('userData'), logger, gpuFallbackActive)
 
   app.whenReady()
     .then(async () => {
       logger.info('应用初始化开始')
-      app.setAppUserModelId('com.growbuddy.app')
-      // 先把启动页亮出来，再跑数据库/备份/AI 等耗时初始化，避免这段时间里用户看不到任何画面
-      if (!isHiddenLaunch && !isTestUserData && !isDemoCapture) createSplashWindow()
+      // 模块加载期设置过一次，但 Electron 初始化应用身份时会把它冲掉（实测任务栏仍按默认身份认人），
+      // 这里在建任何窗口之前再压一次，保证窗口归属我们自己的 AUMID
+      if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID)
+
+      // 显示器拔插 / 分辨率变化：把窗口拉回可见区域，孩子不会开出一个"看不见的窗口"
+      screen.on('display-removed', keepWindowOnScreen)
+      screen.on('display-metrics-changed', keepWindowOnScreen)
+
+      // Windows 靠开始菜单里的快捷方式认人：有带 AUMID 的快捷方式，任务栏才稳定显示我们的名字和图标，
+      // 而不是被机器上别的 Electron 快捷方式抢走身份（曾出现过任务栏变成 Electron 原子图标）
+      ensureStartMenuShortcut()
+
+      // 睡眠唤醒后旧 TCP 往往已经失效：主动重建云端中继，不用等心跳超时
+      powerMonitor.on('suspend', () => logger.info('系统进入睡眠'))
+      powerMonitor.on('resume', () => {
+        logger.info('系统从睡眠恢复，检查云端中继')
+        getCloudSync()?.reconnect('system-resume')
+      })
 
       await initDatabase()
       mark('database-opened')
@@ -299,6 +365,13 @@ if (!gotLock) {
       registerIpc()
       registerBackupIpc()
       mark('ipc-registered')
+      // 数据与核心 IPC 就绪后立刻创建窗口：备份、米家、云端、AI、语音桥这些服务
+      // 加起来要几百毫秒，没必要挡在用户看界面之前，让它们和渲染层加载并行跑
+      createWindow(!isHiddenLaunch || pendingShow)
+      // 启动页放在主窗口之后创建：Windows 的任务栏按钮是按「进程里第一个窗口」的身份建的，
+      // 启动页先建会让按钮顶着 Electron 的默认图标和标题，之后再改也不刷新。
+      // 代价只是启动页晚 0.3 秒左右出现，主界面照样在数据读完后立刻开载。
+      if (!isHiddenLaunch && !isTestUserData && !isDemoCapture) createSplashWindow()
       await initBackup({
         userDataDir: app.getPath('userData'),
         appVersion: app.getVersion(),
@@ -438,7 +511,6 @@ if (!gotLock) {
         icon: windowIcon()
       })
 
-      createWindow(!isHiddenLaunch || pendingShow)
       mark('app-init-done')
       startAppUpdateSchedule()
       pendingShow = false
@@ -802,6 +874,12 @@ function assetPath(name: string): string {
 }
 
 function windowIcon(): string {
+  // Windows 的任务栏、Alt-Tab、悬停预览更认多尺寸 ICO：
+  // 只给一张 512px PNG 时，系统要自己缩，小尺寸下容易糊，个别环境还会退回 Electron 默认图标。
+  if (process.platform === 'win32') {
+    const ico = assetPath('icon.ico')
+    if (existsSync(ico)) return ico
+  }
   return assetPath('icon.png')
 }
 
@@ -863,11 +941,96 @@ function applyData(data: AppData | null): void {
   refreshTrayMenu()
 }
 
+/** 当前所有显示器的工作区，主屏排第一：窗口校正都以它为准 */
+function workAreas(): Rect[] {
+  const primary = screen.getPrimaryDisplay()
+  const others = screen.getAllDisplays().filter((display) => display.id !== primary.id)
+  return [primary, ...others].map((display) => display.workArea)
+}
+
+function persistDesktopState(): void {
+  if (desktopStateTimer) {
+    clearTimeout(desktopStateTimer)
+    desktopStateTimer = null
+  }
+  writeDesktopState(desktopStateFile, desktopState)
+}
+
+/** 拖动/缩放会连续触发，落盘节流到 400ms，退出前再强制写一次 */
+function persistDesktopStateSoon(): void {
+  if (desktopStateTimer) clearTimeout(desktopStateTimer)
+  desktopStateTimer = setTimeout(() => {
+    desktopStateTimer = null
+    writeDesktopState(desktopStateFile, desktopState)
+  }, 400)
+  desktopStateTimer.unref?.()
+}
+
+/** 把当前窗口几何写进内存状态（最大化时仍记住还原后的尺寸） */
+function captureWindowState(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  const maximized = mainWindow.isMaximized()
+  let zoom = desktopState.window?.zoom ?? 1
+  if (!mainWindow.webContents.isDestroyed()) {
+    zoom = normalizeZoom(mainWindow.webContents.getZoomFactor())
+  }
+  let bounds = desktopState.window?.bounds
+  try {
+    bounds = mainWindow.getNormalBounds()
+  } catch {
+    // 窗口正在销毁时取不到，沿用上一次的
+  }
+  if (!bounds) return
+  desktopState = { ...desktopState, window: { bounds, maximized, zoom } }
+}
+
+function setZoomFactor(factor: number): void {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return
+  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(factor * 10) / 10))
+  mainWindow.webContents.setZoomFactor(zoom)
+  if (desktopState.window) {
+    desktopState = { ...desktopState, window: { ...desktopState.window, zoom } }
+    persistDesktopStateSoon()
+  }
+}
+
+/** 显示器拔插/分辨率变化后把窗口拉回可见区，避免整块界面留在不存在的屏幕上 */
+function keepWindowOnScreen(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.isMaximized() || mainWindow.isFullScreen()) return
+  const next = ensureVisible(mainWindow.getBounds(), workAreas())
+  if (!next) return
+  logger.warn('显示器变化，窗口已移回可见区域', next)
+  mainWindow.setBounds(next)
+  persistDesktopStateSoon()
+}
+
 function createTray(): void {
   tray = new Tray(trayIcon(false))
   tray.setToolTip('宝贝快长大')
   // macOS 上点击托盘图标即弹出菜单（菜单里有「显示主界面」），不再额外绑定点击切换，避免菜单与窗口同时响应
-  if (process.platform !== 'darwin') tray.on('click', () => toggleMainWindow())
+  if (process.platform !== 'darwin') {
+    // Windows 双击托盘时 click 会连发两次，直接 toggle 等于"开了又收"。
+    // 这里把单击延后 240ms：第二下到达就取消，交给 double-click 处理。
+    tray.on('click', () => {
+      if (trayClickTimer) {
+        clearTimeout(trayClickTimer)
+        trayClickTimer = null
+        return
+      }
+      trayClickTimer = setTimeout(() => {
+        trayClickTimer = null
+        toggleMainWindow()
+      }, TRAY_CLICK_DELAY_MS)
+    })
+    tray.on('double-click', () => {
+      if (trayClickTimer) {
+        clearTimeout(trayClickTimer)
+        trayClickTimer = null
+      }
+      showMainWindow()
+    })
+  }
   refreshTrayMenu(true)
 }
 
@@ -877,6 +1040,7 @@ function showMainWindow(): void {
     return
   }
   if (mainWindow.isMinimized()) mainWindow.restore()
+  keepWindowOnScreen()
   mainWindow.show()
   mainWindow.focus()
   // 托盘恢复 / 再次唤起：量到画面真正刷新为止
@@ -906,7 +1070,13 @@ function quitApp(): void {
  * 菜单栏还会显示 Electron 默认菜单。Windows 保持原有“无菜单”行为。
  */
 function buildApplicationMenu(): void {
-  if (process.platform !== 'darwin') return
+  if (process.platform !== 'darwin') {
+    // 打包版去掉 Electron 默认的英文菜单：autoHideMenuBar 只是"藏起来"，
+    // 按一下 Alt 仍会弹出 File / Edit / View 和 Toggle Developer Tools，很出戏。
+    // 开发版保留，方便开 DevTools。
+    if (app.isPackaged) Menu.setApplicationMenu(null)
+    return
+  }
   const template: MenuItemConstructorOptions[] = [
     {
       label: PRODUCT_LABEL,
@@ -974,6 +1144,29 @@ function buildTrayMenu(): void {
       click: () => toggleAutoLaunchFromTray()
     },
     { label: trayStatusText, enabled: false },
+    { type: 'separator' },
+    {
+      label: '打开日志目录',
+      click: () => {
+        const dir = getLogsDir()
+        if (!dir) return
+        void shell.openPath(dir).then((error) => {
+          if (error) logger.warn('打开日志目录失败', error)
+        })
+      }
+    },
+    {
+      label: '重启应用',
+      click: () => {
+        logger.info('托盘请求重启应用')
+        quitting = true
+        captureWindowState()
+        persistDesktopState()
+        app.relaunch()
+        app.exit(0)
+      }
+    },
+    { label: `版本 v${app.getVersion()}`, enabled: false },
     { type: 'separator' },
     { label: '退出程序', click: () => quitApp() }
   ]
@@ -1060,6 +1253,7 @@ function splashHtml(): string {
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<title>宝贝快长大</title>
 <style>
   html,body{margin:0;height:100%;background:transparent;overflow:hidden;-webkit-user-select:none;user-select:none;
     font-family:-apple-system,'Segoe UI','Microsoft YaHei','PingFang SC','Hiragino Sans GB',sans-serif}
@@ -1120,6 +1314,9 @@ function createSplashWindow(): void {
     hasShadow: true,
     backgroundColor: '#00000000',
     title: PRODUCT_LABEL,
+    // 启动页也在任务栏/悬停预览里露脸，必须带自己的图标，
+    // 否则那几秒里看到的是 Electron 默认的原子图标
+    icon: windowIcon(),
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -1128,8 +1325,11 @@ function createSplashWindow(): void {
   })
   splashWindow = win
   win.setMenuBarVisibility(false)
+  // skipTaskbar 在个别 Windows 版本 + 透明窗口组合下会失效，建完再压一次
+  win.setSkipTaskbar(true)
   win.once('ready-to-show', () => {
     if (!win.isDestroyed() && !win.isVisible()) win.show()
+    if (!win.isDestroyed()) win.setSkipTaskbar(true)
   })
   win.on('closed', () => {
     if (splashWindow === win) splashWindow = null
@@ -1156,22 +1356,220 @@ function closeSplashWindow(): void {
   if (win && !win.isDestroyed()) win.destroy()
 }
 
+function attachWindowStateTracking(win: BrowserWindow): void {
+  const save = (): void => {
+    captureWindowState()
+    persistDesktopStateSoon()
+  }
+  win.on('resize', save)
+  win.on('move', save)
+  win.on('maximize', save)
+  win.on('unmaximize', save)
+}
+
+/**
+ * 外链一律交给系统浏览器。
+ * 渲染层里任何 <a target="_blank"> 或 window.open 都不该把应用本身导航走——
+ * 真发生了就只能看着白屏，孩子也回不来。
+ */
+function attachNavigationGuards(win: BrowserWindow): void {
+  const contents = win.webContents
+  contents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  contents.on('will-navigate', (event, url) => {
+    const devUrl = process.env['ELECTRON_RENDERER_URL']
+    const sameApp = devUrl ? url.startsWith(devUrl) : url.startsWith('file://')
+    if (sameApp) return
+    event.preventDefault()
+    logger.info('拦截应用内导航', { url })
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+  })
+}
+
+/** 渲染进程卡死/崩溃时的自救：先自动 reload，短时间反复崩溃才让用户决定 */
+function attachRendererRecovery(win: BrowserWindow): void {
+  const contents = win.webContents
+  let unresponsiveTimer: ReturnType<typeof setTimeout> | null = null
+
+  contents.on('unresponsive', () => {
+    logger.warn('界面暂无响应，等待 10 秒后再提示')
+    if (unresponsiveTimer) clearTimeout(unresponsiveTimer)
+    unresponsiveTimer = setTimeout(() => {
+      unresponsiveTimer = null
+      if (win.isDestroyed() || quitting) return
+      showMainWindow()
+      void dialog
+        .showMessageBox(win, {
+          type: 'warning',
+          title: PRODUCT_LABEL,
+          message: '界面暂时没有响应',
+          detail: '可能是正在处理的图片或视频太久。可以再等一会儿，或者重新加载界面（数据已保存）。',
+          buttons: ['继续等待', '重新加载界面'],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true
+        })
+        .then((result) => {
+          if (result.response === 1 && !win.isDestroyed()) win.webContents.reload()
+        })
+    }, 10_000)
+    unresponsiveTimer.unref?.()
+  })
+
+  contents.on('responsive', () => {
+    if (unresponsiveTimer) clearTimeout(unresponsiveTimer)
+    unresponsiveTimer = null
+  })
+
+  contents.on('render-process-gone', (_event, details) => {
+    logger.error('渲染进程异常退出', details)
+    if (quitting || win.isDestroyed()) return
+    const now = Date.now()
+    if (now - lastRendererRecoveryAt > RENDERER_RECOVERY_WINDOW_MS) {
+      lastRendererRecoveryAt = now
+      logger.warn('界面崩溃，2 分钟内首次自动恢复')
+      setTimeout(() => {
+        if (!win.isDestroyed()) win.webContents.reload()
+      }, 500)
+      return
+    }
+    showMainWindow()
+    void dialog
+      .showMessageBox(win, {
+        type: 'error',
+        title: PRODUCT_LABEL,
+        message: '界面进程连续异常退出',
+        detail: '自动恢复没有成功。可以再试一次，或退出程序后重新打开；打卡与勋章记录都存在本地，不会丢失。',
+        buttons: ['重新加载界面', '退出程序'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true
+      })
+      .then((result) => {
+        if (result.response === 1) {
+          quitApp()
+          return
+        }
+        if (!win.isDestroyed()) win.webContents.reload()
+      })
+  })
+}
+
+/** 桌面端常用缩放/全屏快捷键：没有菜单栏也得能用 */
+function attachWindowShortcuts(win: BrowserWindow): void {
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return
+    if (input.key === 'F11') {
+      event.preventDefault()
+      win.setFullScreen(!win.isFullScreen())
+      return
+    }
+    if (input.key === 'Escape' && win.isFullScreen()) {
+      win.setFullScreen(false)
+      return
+    }
+    const mod = process.platform === 'darwin' ? input.meta : input.control
+    if (!mod || input.alt) return
+    const current = win.webContents.getZoomFactor()
+    if (input.key === '0' || input.key === ')') {
+      event.preventDefault()
+      setZoomFactor(1)
+      return
+    }
+    if (input.key === '=' || input.key === '+') {
+      event.preventDefault()
+      setZoomFactor(current + 0.1)
+      return
+    }
+    if (input.key === '-' || input.key === '_') {
+      event.preventDefault()
+      setZoomFactor(current - 0.1)
+    }
+  })
+}
+
+/**
+ * 在开始菜单里放一个带 AppUserModelID 的快捷方式，并清掉冒用这个身份的旧快捷方式。
+ *
+ * Windows 的任务栏按钮身份（名字 + 图标）不完全看窗口标题：它按 AUMID 去开始菜单里
+ * 找对应的 .lnk，找到谁就用谁的「文件名 + 图标」。我们开发时用 `npm start` 跑 Electron，
+ * Electron 会替我们建 `Electron.lnk`（指向 node_modules 里的 electron.exe，图标是原子），
+ * 但它带的是我们正式版的 AUMID。于是打包版一启动，任务栏就被这个开发用快捷方式冒名，
+ * 显示成 "Electron" + 原子图标 —— 实测改窗口标题、改窗口图标都无效。
+ *
+ * 这里做两件事：
+ * 1. 把「AUMID 是我们的、但目标不是当前 exe」的快捷方式改名（.stale 后缀，可还原）；
+ * 2. 每次启动都重写自己的快捷方式（覆盖写，保证 appUserModelId 一定在）。
+ * 顺带让开始菜单搜索也能直接找到应用。
+ */
+function ensureStartMenuShortcut(): void {
+  if (process.platform !== 'win32' || !app.isPackaged) return
+  try {
+    const programsDir = join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')
+    const shortcutPath = join(programsDir, `${PRODUCT_LABEL}.lnk`)
+    const exePath = app.getPath('exe')
+    mkdirSync(programsDir, { recursive: true })
+
+    // 1. 清理冒名的旧快捷方式（只动那些声明自己是我们 AUMID 的）
+    let entries: string[] = []
+    try {
+      entries = readdirSync(programsDir)
+    } catch (error) {
+      logger.warn('读取开始菜单目录失败', error)
+    }
+    for (const name of entries) {
+      if (!name.toLowerCase().endsWith('.lnk')) continue
+      const candidate = join(programsDir, name)
+      if (normalize(candidate) === normalize(shortcutPath)) continue
+      try {
+        const bytes = readFileSync(candidate)
+        // .lnk 里的字符串是 UTF-16LE，直接按字节找 AUMID 即可，无需解析结构
+        if (!bytes.includes(Buffer.from(APP_USER_MODEL_ID, 'utf16le'))) continue
+        renameSync(candidate, `${candidate}.stale`)
+        logger.warn('已停用冒用本应用身份的快捷方式', { candidate })
+      } catch (error) {
+        logger.warn('检查快捷方式失败', { candidate, error })
+      }
+    }
+
+    // 2. 重写自己的快捷方式
+    const created = shell.writeShortcutLink(shortcutPath, 'create', {
+      target: exePath,
+      cwd: dirname(exePath),
+      description: PRODUCT_LABEL,
+      icon: exePath,
+      iconIndex: 0,
+      appUserModelId: APP_USER_MODEL_ID
+    })
+    if (created) logger.info('开始菜单快捷方式已就绪', { shortcutPath })
+    else logger.warn('写开始菜单快捷方式失败', { shortcutPath })
+  } catch (error) {
+    // 快捷方式只是身份与入口的补强，失败不影响启动
+    logger.warn('处理开始菜单快捷方式异常', error)
+  }
+}
+
 function createWindow(showOnReady: boolean): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (showOnReady) showMainWindow()
     return
   }
 
-  // 笔记本（尤其 13 寸 MacBook）可用高度可能不足 900，按工作区收敛，避免窗口超出屏幕
-  const workArea = screen.getPrimaryDisplay().workAreaSize
-  const width = Math.max(1024, Math.min(1360, workArea.width))
-  const height = Math.max(700, Math.min(900, workArea.height))
+  // 窗口尺寸按上次的来；换过显示器就按当前工作区校正，笔记本小屏也不会超出屏幕
+  const areas = workAreas()
+  const geometry = normalizeWindowGeometry(desktopState.window, areas) ?? defaultWindowGeometry(areas[0])
+  const min = minSizeFor(areas[0])
+  desktopState = { ...desktopState, window: geometry }
 
   mainWindow = new BrowserWindow({
-    width,
-    height,
-    minWidth: 1024,
-    minHeight: 700,
+    x: geometry.bounds.x,
+    y: geometry.bounds.y,
+    width: geometry.bounds.width,
+    height: geometry.bounds.height,
+    minWidth: min.width,
+    minHeight: min.height,
     show: false,
     backgroundColor: '#FFF7EC',
     autoHideMenuBar: true,
@@ -1183,16 +1581,25 @@ function createWindow(showOnReady: boolean): void {
       contextIsolation: true
     }
   })
-  logger.info('主窗口已创建')
+  if (geometry.maximized) mainWindow.maximize()
+  logger.info('主窗口已创建', { bounds: geometry.bounds, maximized: geometry.maximized, zoom: geometry.zoom })
   mark('main-window-created')
+
+  attachWindowStateTracking(mainWindow)
+  attachNavigationGuards(mainWindow)
+  attachRendererRecovery(mainWindow)
+  attachWindowShortcuts(mainWindow)
 
   mainWindow.on('close', (event) => {
     if (quitting) return
+    captureWindowState()
+    persistDesktopState()
     event.preventDefault()
     mainWindow?.hide()
     // macOS 关闭窗口即收起，符合系统习惯，不再弹托盘气泡（displayBalloon 也只在 Windows 有效）
-    if (!hideHintShown && process.platform === 'win32') {
-      hideHintShown = true
+    if (!desktopState.closeHintShown && process.platform === 'win32') {
+      desktopState = { ...desktopState, closeHintShown: true }
+      persistDesktopState()
       try {
         tray?.displayBalloon({
           icon: windowIcon(),
@@ -1222,8 +1629,21 @@ function createWindow(showOnReady: boolean): void {
   // 渲染层加载分三段看：文档就绪（可执行 JS）→ 打包产物执行完 → 首帧画出。
   // 三段之间若有一段特别长，就能直接定位是磁盘读取、脚本解析还是数据/渲染。
   const contents = mainWindow.webContents
-  contents.once('dom-ready', () => mark('window-dom-ready'))
-  contents.once('did-finish-load', () => mark('window-did-finish-load'))
+  // 文档一就绪就把窗口亮出来：HTML 里自带一层启动页（🌱 + 呼吸光晕），
+  // 比"等 React 首帧再显示"早 3～4 秒，用户点完图标马上有反馈。
+  contents.once('dom-ready', () => {
+    mark('window-dom-ready')
+    if (!showOnReady) return
+    if (showFallbackTimer) clearTimeout(showFallbackTimer)
+    showFallbackTimer = null
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show()
+    closeSplashWindow()
+  })
+  contents.once('did-finish-load', () => {
+    mark('window-did-finish-load')
+    // 缩放要在文档加载完成后设置，否则会被导航重置回 1
+    if (!contents.isDestroyed()) contents.setZoomFactor(desktopState.window?.zoom ?? 1)
+  })
   contents.once('did-fail-load', (_event, errorCode, errorDescription) => {
     logger.warn(`主窗口加载失败：${errorCode} ${errorDescription}`)
   })
@@ -1257,12 +1677,65 @@ function createWindow(showOnReady: boolean): void {
   }
 }
 
+/** 首帧判定只做一次，避免热重载/多窗口重复触发 */
+let firstFrameChecked = false
+
+/**
+ * 「数据就绪 → 首帧」这段如果长到离谱，说明这台机器的显卡合成很慢：
+ *
+ * 实测同一份产物，软件渲染约 350ms，硬件合成约 4000ms（虚拟显卡 / 老驱动的典型表现）。
+ * 记一条降级标记，下次启动自动改用软件渲染；用户手动选过「用显卡渲染」时不插手。
+ */
+function noteSlowFirstFrame(): void {
+  if (firstFrameChecked) return
+  firstFrameChecked = true
+  if (!app.isPackaged) return
+  const preference = normalizeGpuPreference(desktopState.gpu)
+  if (preference !== 'auto') return
+  const elapsed = elapsedBetween('renderer-data-loaded', 'renderer-first-frame')
+  if (!shouldTripSlowFirstFrame(elapsed)) return
+  const userDataDir = app.getPath('userData')
+  if (readGpuFallbackFlag(userDataDir)) return
+  writeGpuFallbackFlag(userDataDir, logger, 'slow-first-frame', `数据就绪到首帧 ${elapsed}ms`)
+  if (desktopState.slowFrameNoticeShown) return
+  desktopState = { ...desktopState, slowFrameNoticeShown: true }
+  persistDesktopStateSoon()
+  try {
+    if (Notification.isSupported()) {
+      new Notification({
+        title: '启动有点慢，已准备改用软件渲染',
+        body: '这台机器的显卡合成较慢，下次启动会自动改用软件渲染。想坚持用显卡可以在「设置 → 图形加速」里改回来。',
+        icon: windowIcon()
+      }).show()
+    }
+  } catch (error) {
+    logger.warn('首帧过慢提示发送失败', error)
+  }
+}
+
+function gpuPreferenceSnapshot(): { mode: GpuPreference; effective: 'on' | 'off'; reason: string } {
+  const mode = normalizeGpuPreference(desktopState.gpu)
+  if (mode === 'on') return { mode, effective: 'on', reason: '设置里指定用显卡渲染' }
+  if (mode === 'off') return { mode, effective: 'off', reason: '设置里指定用软件渲染' }
+  const flag = readGpuFallbackFlag(app.getPath('userData'))
+  if (flag) {
+    return {
+      mode,
+      effective: 'off',
+      reason: flag.reason === 'slow-first-frame' ? '检测到启动过慢，已自动改用软件渲染' : '显卡进程反复崩溃，已自动改用软件渲染'
+    }
+  }
+  return { mode, effective: 'on', reason: '自动：当前使用显卡渲染' }
+}
+
 function registerIpc(): void {
   // 渲染层上报的启动耗时标记（例如今日清单首帧），换算成相对进程创建的耗时
   ipcMain.on('app:perf-mark', (_event, name: unknown, at: unknown) => {
     if (typeof name !== 'string' || !/^[a-z0-9-]{1,40}$/.test(name)) return
     if (typeof at !== 'number' || !Number.isFinite(at)) return
     markAt(name, at)
+    // 首帧画完才有完整的两段耗时：慢到离谱就把「下次用软件渲染」记下来
+    if (name === 'renderer-first-frame') noteSlowFirstFrame()
   })
 
   ipcMain.on('app:report-error', (_event, report: unknown) => {
@@ -1351,6 +1824,21 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('app:get-auto-launch', () => (app.isPackaged ? autoLaunchEnabled : false))
+
+  // 图形加速偏好：设置页读当前状态、改偏好。真正生效要等下一次启动。
+  ipcMain.handle('app:get-gpu-preference', () => gpuPreferenceSnapshot())
+  ipcMain.handle('app:set-gpu-preference', (_event, mode: unknown) => {
+    const next = normalizeGpuPreference(mode)
+    desktopState = { ...desktopState, gpu: next }
+    persistDesktopState()
+    if (next === 'off') {
+      writeGpuFallbackFlag(app.getPath('userData'), logger, 'user-choice', '设置里手动选用软件渲染')
+    } else {
+      clearGpuFallbackFlag(app.getPath('userData'), logger)
+    }
+    logger.info('[gpu] 图形加速偏好已更新', { mode: next })
+    return gpuPreferenceSnapshot()
+  })
   ipcMain.handle('app:is-packaged', () => app.isPackaged)
   ipcMain.handle('app:is-hidden-launch', () => isHiddenLaunch)
 

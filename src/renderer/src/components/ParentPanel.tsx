@@ -11,6 +11,7 @@ import type {
   GamePlayMode,
   Goal,
   GoalMilestone,
+  GpuPreferenceState,
   MiDevice,
   MiScene,
   MiState,
@@ -219,7 +220,7 @@ type SettingsGroup = 'basic' | 'checkin' | 'display' | 'tvcast' | 'smart' | 'mob
 
 
 const SETTINGS_GROUPS: { key: SettingsGroup; label: string; icon: IconName; desc: string }[] = [
-  { key: 'basic', label: '常用与安全', icon: 'lock', desc: '家长 PIN 与开机自启' },
+  { key: 'basic', label: '常用与安全', icon: 'lock', desc: '家长 PIN、开机自启与图形加速' },
   { key: 'checkin', label: '打卡与兑换', icon: 'checkCircle', desc: '孩子端可用时段' },
   { key: 'display', label: '成长看板', icon: 'monitor', desc: '自动展示与节假日' },
   { key: 'tvcast', label: '电视投屏', icon: 'tv', desc: 'DLNA 投屏与家庭电视大屏' },
@@ -238,6 +239,7 @@ const SETTINGS_SEARCH_INDEX: {
   { group: 'basic', key: 'pin', label: '家长 PIN', keywords: 'pin 密码 家长中心 进入 1234' },
   { group: 'basic', key: 'parent-idle', label: '家长端自动退出', keywords: '家长 自动 退出 无操作 闲置 孩子端 防误入' },
   { group: 'basic', key: 'auto-launch', label: '开机自启', keywords: '自启 开机 启动 托盘 静默' },
+  { group: 'basic', key: 'gpu-acceleration', label: '图形加速', keywords: '显卡 gpu 硬件加速 软件渲染 卡顿 启动慢 首屏' },
   { group: 'basic', key: 'quit', label: '退出程序', keywords: '退出 关闭 程序 结束' },
   { group: 'checkin', key: 'checkin-enabled', label: '孩子端打卡时段', keywords: '打卡 时段 限制 时间 开放' },
   { group: 'checkin', key: 'checkin-start', label: '工作日开放时间', keywords: '工作日 打卡 开放 时间' },
@@ -412,6 +414,8 @@ export default function ParentPanel({
   const [adjustAmount, setAdjustAmount] = useState(1)
   const [adjustReason, setAdjustReason] = useState('')
   const [pinDraft, setPinDraft] = useState('')
+  /** 图形加速偏好（桌面端才有）；null 表示还没读到 */
+  const [gpuPreference, setGpuPreference] = useState<GpuPreferenceState | null>(null)
   const [changelogOpen, setChangelogOpen] = useState(false)
   const [holidayDraft, setHolidayDraft] = useState('')
   const [miState, setMiState] = useState<MiState | null>(null)
@@ -650,6 +654,19 @@ export default function ParentPanel({
       element.classList.remove('setting-flash')
     }
   }, [settingHighlight])
+
+  // 图形加速偏好只有桌面端有：挂载时读一次，用于设置页那一行的开关状态
+  useEffect(() => {
+    const api = window.babyAPI
+    if (!isDesktop() || !api?.getGpuPreference) return
+    let cancelled = false
+    void api.getGpuPreference().then((state) => {
+      if (!cancelled) setGpuPreference(state)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   if (!data || !activeChild) return null
 
@@ -1751,6 +1768,22 @@ export default function ParentPanel({
     } else {
       actions.showToast(actual ? '已开启开机自启，开机后静默进入托盘' : '已关闭开机自启')
     }
+  }
+
+  /** 图形加速开关：只改偏好，下次启动生效 */
+  const toggleGpuAcceleration = async () => {    const api = window.babyAPI
+    if (!isDesktop() || !api?.setGpuPreference) {
+      actions.showToast('当前是网页预览，安装版才支持切换图形加速')
+      return
+    }
+    const next = gpuPreference?.effective === 'on' ? 'off' : 'auto'
+    const state = await api.setGpuPreference(next)
+    setGpuPreference(state)
+    actions.showToast(
+      next === 'off'
+        ? '已改用软件渲染，重启应用后生效'
+        : '已改回显卡渲染，重启应用后生效；如果启动还是慢，会自动切回软件渲染'
+    )
   }
 
   const jumpToSetting = (group: SettingsGroup, key: string) => {
@@ -3984,8 +4017,10 @@ export default function ParentPanel({
                         {active !== null && (
                           <span
                             className={`settings-nav-dot ${active ? 'on' : ''}`}
-                            aria-label={active ? '已开启' : '未开启'}
-                          />
+                            title={active ? `${group.label}已开启` : `${group.label}未开启`}
+                          >
+                            {active ? '开' : '关'}
+                          </span>
                         )}
                       </button>
                     )
@@ -4062,6 +4097,62 @@ export default function ParentPanel({
                   </button>
                 </div>
               )}
+
+              {isDesktop() && (
+                <div className="settings-row" id="set-gpu-acceleration">
+                  <div>
+                    <strong>图形加速</strong>
+                    <p>
+                      用显卡渲染动画更顺；虚拟显卡、老驱动上会拖慢启动，改用软件渲染后首屏能快好几秒。切换后重启生效
+                    </p>
+                    <p className={`settings-hint ${gpuPreference?.effective === 'off' ? 'warn' : ''}`}>
+                      {gpuPreference ? gpuPreference.reason : '正在读取…'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className={`switch ${gpuPreference?.effective === 'on' ? 'on' : ''}`}
+                    role="switch"
+                    aria-checked={gpuPreference?.effective === 'on'}
+                    onClick={() => void toggleGpuAcceleration()}
+                  >
+                    <span />
+                  </button>
+                </div>
+              )}
+
+                <div className="settings-overview">
+                  <div
+                    className={`settings-overview-tile ${String(data.settings.parentPin ?? '').length === 4 ? 'on' : 'off'}`}
+                  >
+                    <span className="settings-overview-label">家长 PIN</span>
+                    <strong>{String(data.settings.parentPin ?? '').length === 4 ? '已设置' : '未设置'}</strong>
+                    <small>4 位数字，进家长中心时输入</small>
+                  </div>
+                  <div
+                    className={`settings-overview-tile ${(data.settings.parent?.idleMinutes ?? 0) > 0 ? 'on' : 'off'}`}
+                  >
+                    <span className="settings-overview-label">无人自动退出</span>
+                    <strong>
+                      {(data.settings.parent?.idleMinutes ?? 0) > 0
+                        ? `${data.settings.parent?.idleMinutes ?? 0} 分钟`
+                        : '已关闭'}
+                    </strong>
+                    <small>超时自动回到孩子端</small>
+                  </div>
+                  {isDesktop() && (
+                    <div
+                      className={`settings-overview-tile ${data.settings.autoLaunch ? 'on' : 'off'}`}
+                    >
+                      <span className="settings-overview-label">开机自启</span>
+                      <strong>{data.settings.autoLaunch ? '已开启' : '已关闭'}</strong>
+                      <small>{data.settings.autoLaunch ? '开机静默进托盘' : '手动打开 GrowBuddy'}</small>
+                    </div>
+                  )}
+                </div>
+                <p className="settings-overview-tip">
+                  家长离开电脑前，点右上角「返回孩子界面」，孩子端会重新锁上家长中心。
+                </p>
                   </div>
                 )}
 

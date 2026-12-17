@@ -23,6 +23,9 @@ import { uncertainFloorOf, type VoiceprintGuess } from '../../shared/voiceprint'
 
 const logger = log.scope('voicebridge')
 
+/** 声纹模型预热推迟到启动 10 秒后：避开主窗口首帧，又不影响第一句话 */
+const VOICEPRINT_WARMUP_DELAY_MS = 10_000
+
 export interface InitVoiceBridgeOptions {
   getData: () => AppData | null
   /** 云端同步当前的服务地址与设备令牌；没登录时返回 null */
@@ -213,8 +216,20 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
     }
   })
 
-  /* 模型第一次加载要几百毫秒：开着声纹就在启动时先热一遍，别让孩子第一句话等在那儿 */
-  if (voiceprint.enabled()) void voiceprint.ready()
+  /**
+   * 模型第一次加载要 2 秒左右，而且是同步占用主线程。
+   * 以前在初始化里直接热一遍，等于把主窗口的首帧往后推 2 秒；
+   * 现在挪到启动 10 秒后（idle 时段）预热，孩子第一次说话时模型早已就绪，
+   * 启动阶段则完全不受影响。
+   */
+  if (voiceprint.enabled()) {
+    const warmup = setTimeout(() => {
+      void voiceprint.ready().catch((error: unknown) => {
+        logger.warn('声纹模型预热失败', { error: String(error) })
+      })
+    }, VOICEPRINT_WARMUP_DELAY_MS)
+    warmup.unref?.()
+  }
 
   ipcMain.handle('voicebridge:state', () => ({
     running: Boolean(bridge),

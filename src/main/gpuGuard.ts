@@ -18,10 +18,28 @@ export const GPU_CRASH_WINDOW_MS = 60 * 60 * 1000
 /** 降级标记有效期：过期后重新尝试硬件加速 */
 export const GPU_FALLBACK_TTL_DAYS = 7
 
+/**
+ * 首帧耗时超过这个数就认为「显卡合成这条路过慢」。
+ *
+ * 实测同一份产物：软件渲染 data-loaded→首帧约 350ms，硬件合成约 4000ms。
+ * 阈值取 2500ms，只抓明显的量级问题，不会误伤一般机器。
+ */
+export const SLOW_FIRST_FRAME_MS = 2500
+
 export interface GpuFallbackFlag {
   disabledAt: string
   crashes: number
   reason: string
+  /** 具体数字，比如首帧耗时、崩溃原因，方便事后核对 */
+  detail?: string
+}
+
+/** 首帧是否慢到应该下次改用软件渲染 */
+export function shouldTripSlowFirstFrame(
+  elapsedMs: number | null | undefined,
+  threshold = SLOW_FIRST_FRAME_MS
+): boolean {
+  return typeof elapsedMs === 'number' && Number.isFinite(elapsedMs) && elapsedMs > threshold
 }
 
 /** 记录一次崩溃时刻，只保留窗口内的记录 */

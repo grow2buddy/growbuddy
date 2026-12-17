@@ -186,7 +186,7 @@ export default function DevicesPage(): JSX.Element {
             </select>
           )}
           <input
-            className="device-search"
+            className="device-search device-search-input"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="搜索设备名称或型号"
@@ -211,11 +211,18 @@ export default function DevicesPage(): JSX.Element {
         </div>
       </div>
 
-      {error && <p className="panel-note">{error}</p>}
-      {!miLoggedIn && (
-        <p className="panel-note">
-          尚未登录小米账号，米家设备与米家摄像头不会显示；可到「小芽助手 → 摄像头」完成登录。
-        </p>
+      {!miLoggedIn ? (
+        <div className="device-notice">
+          <span className="device-notice-icon" aria-hidden="true">
+            🏠
+          </span>
+          <div>
+            <strong>还没连接米家账号</strong>
+            <p>米家设备与米家摄像头暂时不会出现在清单里，到「小芽助手 → 摄像头」登录后刷新即可。</p>
+          </div>
+        </div>
+      ) : (
+        error && <p className="panel-note">{error}</p>
       )}
       {selectedHome && selectedHome.deviceIds.length === 0 && (
         <p className="panel-note">
@@ -224,10 +231,18 @@ export default function DevicesPage(): JSX.Element {
       )}
 
       <div className="device-summary">
-        <span>共 {filtered.length} 台</span>
-        <span className="device-summary-online">可用 {onlineRows.length}</span>
-        <span className="device-summary-offline">非同一局域网 {offNetworkRows.length}</span>
-        <span className="device-summary-offline">离线或不可用 {offlineRows.length}</span>
+        <span className="device-summary-chip">
+          共 <b>{filtered.length}</b> 台
+        </span>
+        <span className="device-summary-chip online">
+          可用 <b>{onlineRows.length}</b>
+        </span>
+        <span className="device-summary-chip">
+          非同一局域网 <b>{offNetworkRows.length}</b>
+        </span>
+        <span className="device-summary-chip">
+          离线或不可用 <b>{offlineRows.length}</b>
+        </span>
         {updatedAt && <span className="device-summary-time">更新于 {timeLabel(updatedAt)}</span>}
       </div>
 
@@ -305,9 +320,17 @@ export default function DevicesPage(): JSX.Element {
       )}
 
       {!loading && filtered.length === 0 && (
-        <p className="panel-note">
-          {keyword ? '没有匹配的设备' : '还没有发现设备，先在「小芽助手 → 摄像头」或米家账号中添加'}
-        </p>
+        <div className="device-empty">
+          <span aria-hidden="true">🛰️</span>
+          <div>
+            <strong>{keyword ? '没有匹配的设备' : '还没有发现设备'}</strong>
+            <p>
+              {keyword
+                ? '换个名称或型号再搜一次'
+                : '先到「小芽助手 → 摄像头」添加摄像头，或在米家账号里同步设备'}
+            </p>
+          </div>
+        </div>
       )}
     </section>
 
