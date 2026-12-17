@@ -14,6 +14,8 @@ import { gameEmoji, gameRewardLabel } from '../../lib/games/labels'
 import { workImageSrc } from '../../lib/image'
 import { formatMoneyCN } from '../../lib/ledger'
 import { buildGuideSuggestions } from '../../lib/parentGuide'
+import { selectCoachInsight } from '../../lib/assistant/coach'
+import CoachCard from '../CoachCard'
 import { TABS } from './tabs'
 import type { PanelTab } from './types'
 
@@ -52,6 +54,8 @@ export default function ParentDailyTab({
   const guideSuggestions = guideDismissed
     ? []
     : buildGuideSuggestions(data, activeChild?.id ?? null)
+  const coachInsight =
+    dailyDate === isoToday ? selectCoachInsight(data, activeChild.id, isoToday) : null
 
   // 今日动态：按所选日期汇总孩子当天的打卡、作品、目标、勋章、奖励与记账
   const activityById = new Map(data.activities.map((activity) => [activity.id, activity]))
@@ -201,6 +205,8 @@ export default function ParentDailyTab({
               {formatCN(dailyDate)} · {weekdayCN(dailyDate)}
               {dailyDate === isoToday ? ' · 今天' : ' · 历史记录'}
             </p>
+
+            {coachInsight && <CoachCard insight={coachInsight} />}
 
             {guideSuggestions.length > 0 && (
               <section className="guide-card" aria-label="使用引导">

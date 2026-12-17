@@ -38,6 +38,24 @@ renderer store
 - 桌面端写操作都在事务内完成，避免中途失败留下半套数据。
 - 浏览器预览降级为 localStorage（`growbuddy:data:v1`）；Android 使用 Capacitor SQLite 驱动（`src/renderer/src/lib/db/`）。
 
+### 成长教练数据流（v1.18，不新增表）
+
+```
+AppData（打卡 / 周目标 / 学习 / 公约修复）
+  → shared/ai/coach/rules.ts（7 条本地规则 → facts + 本地标题）
+  → shared/ai/coach/prompt.ts（只传结构化 facts）
+  → 模型（1 次，temperature 0.3，maxTokens ≤300，20 秒超时）
+  → shared/ai/coach/validate.ts（数字白名单 / 姓名 / 动作 / 长度）
+  → 失败：shared/ai/coach/templates.ts 本地模板
+  → insights（kind=parentSuggestion，data.coach 存事实、动作、状态与来源）
+  → settings.assistant.coach.days（按日聚合，保留 90 天）
+```
+
+- 卡片状态以 `insight.data.coach.state` 为准（unread / exposed / opened / adopted / snoozed / dismissed），不依赖 `insights.read`。
+- 采纳任务只写 `sourceInsightId` 反查来源，不改 `assistant_tasks.source` 枚举；采纳提醒时在 `data.coach.adoptedReminder` 保存 id、标题与时间快照。
+- 任务被删除时先把 7 日完成结论写进 `data.coach.adoptedTask` 快照，再级联清理 `task_runs`，保证完成率仍可复算。
+- 通知开关、教练开关与助手开关的关闭分别写 append-only 事件（`settings.assistant.coach.events`），可区分统计。
+
 ## 手机 / 平板同步
 
 手机端是独立应用（`src/mobile/`），不直接打开 SQLite，而是通过桌面端的同步接口读写数据：

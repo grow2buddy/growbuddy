@@ -15,6 +15,7 @@
 | 硬件 / 固件进度变化（编译、烧录、上板、语音链路） | `hardware/README.md`（当前进度主口径）、`hardware/docs/phase1-display-reminder.md`（顶部交付状态 + §14 实机验收记录；§13 为历史快照）、`hardware/docs/hardware-terminal.md`（涉及状态时）、`hardware/archive/README.md`（历史归档说明） | `hardware/README.md` 的「当前在做什么」、真机串口 / 帧缓冲 / 上板验收记录；冲突时以真机证据为准 |
 | 新增 / 改名 / 删除文档 | `docs/README.md`（文档列表与阅读路径）、`README.md`（相关入口链接）、被移动文档内的「返回文档索引」 | `docs/` 目录 |
 | 新增 / 删除功能演示 | `docs/README.md`（对应文档的「含 N 段演示」）、`docs/features.md`（「功能演示」数量与表格）、`docs/<功能>.md`（独立文档的演示段） | `docs/assets/demo/` |
+| 新增教练触发规则 / 通知类型 / 卡片动作（v1.18） | `docs/assistant.md`（成长教练）、`docs/usage.md`（今日动态操作）、`docs/observability.md`（教练事件与 8 个指标）、`docs/features.md`（智能助手仍 8 个子页） | `src/shared/ai/coach/rules.ts`、`src/shared/ai/coach/types.ts`、`src/main/assistant/coach.ts` |
 
 ## 高频变更的落地顺序
 

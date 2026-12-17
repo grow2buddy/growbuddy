@@ -12,6 +12,7 @@ import type {
   CareAction,
   CheckinSettings,
   Child,
+  CoachSettings,
   DisplaySettings,
   GamePlayMode,
   Goal,
@@ -54,6 +55,8 @@ import type {
 } from '@shared/epic'
 import type { HardwareDraft } from '@shared/hardware'
 import type { DigestOutcome } from '@shared/ai/digest'
+import type { CoachGeneration } from '@shared/ai/coach/engine'
+import type { CoachCardEvent } from '@shared/ai/coach/types'
 import type { HabitRecordSkip } from '@shared/habits'
 import type { DrawResult } from '@shared/fragments'
 import type { NewTimerInput } from '../timer'
@@ -279,6 +282,24 @@ export interface Actions {
   updateAiSettings: (patch: Partial<AiSettings>) => void
   markReminderFired: (key: string) => void
   markDigestRun: (scope: 'daily' | 'weekly', date: string) => void
+  /** 保存一次教练评估生成的卡片，写入 insights 与 coach.stats，返回洞察 id */
+  saveCoachGenerations: (input: {
+    generations: CoachGeneration[]
+    date: string
+    slot: string
+  }) => string[]
+  /** 卡片事件：曝光/打开/稍后/不再提示 */
+  coachCardEvent: (insightId: string, event: CoachCardEvent) => void
+  /** 采纳为任务，返回任务 id；同名未完成任务直接复用 */
+  adoptCoachTask: (insightId: string) => string | null
+  /** 采纳为提醒，返回提醒 id */
+  adoptCoachReminder: (insightId: string) => string | null
+  /** 10 秒内撤销采纳，清理关联 id 与刚创建的任务/提醒 */
+  undoCoachAdoption: (insightId: string) => void
+  /** 记录通知发送结果：sent 计入频次，suppressed 单列 */
+  recordCoachNotify: (date: string, sent: boolean, reason?: string) => void
+  /** 教练开关（含通知开关）：状态变更写 append-only 事件 */
+  updateCoachSettings: (patch: Partial<CoachSettings>) => void
   saveGrowthMoment: (moment: GrowthMoment) => boolean
   deleteGrowthMoment: (id: string) => void
   saveGrowthMeasurement: (measurement: GrowthMeasurement) => boolean
