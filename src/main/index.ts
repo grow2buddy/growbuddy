@@ -39,6 +39,7 @@ import log, {
   initLogging
 } from './logger'
 import { initMi, shutdownMi, speakAssistant } from './mi'
+import { exportCoachLogs, logCoachEvent, requestCoachNotification } from './assistant/coach'
 import { initRemoteClientLogs, listClientLogs } from './clientLogs'
 import { runMiScene } from './mi/tv'
 import {
@@ -82,6 +83,7 @@ import { createSproutTurn } from './sprout/turn'
 import { MainDataStore, rendererSnapshot } from './homebridge/store'
 import { initAssistant, shutdownAssistant } from './assistant'
 import { initPerf, elapsedBetween, mark, markAt, markToNextFrame } from './perf'
+import { exportDiagnosticBundle, registerDiagnosticsIpc } from './diagnostics'
 import {
   captureFrame,
   cleanCameraDir,
@@ -1107,6 +1109,13 @@ function quitApp(): void {
   app.quit()
 }
 
+/** 托盘 / 菜单共用：导出脱敏诊断包，完成后在文件管理器里定位 */
+function exportDiagnosticsFromMenu(): void {
+  void exportDiagnosticBundle(mainWindow).then((result) => {
+    if (result.ok && result.path) shell.showItemInFolder(result.path)
+  })
+}
+
 /**
  * macOS 必须有应用菜单：否则 Cmd+Q / Cmd+C / Cmd+V 等系统快捷键全部失效，
  * 菜单栏还会显示 Electron 默认菜单。Windows 保持原有“无菜单”行为。
@@ -1124,6 +1133,10 @@ function buildApplicationMenu(): void {
       label: PRODUCT_LABEL,
       submenu: [
         { role: 'about', label: `关于 ${PRODUCT_LABEL}` },
+        {
+          label: '导出诊断包（已脱敏）',
+          click: () => exportDiagnosticsFromMenu()
+        },
         { type: 'separator' },
         {
           label: `显示 ${PRODUCT_LABEL}`,
@@ -1208,6 +1221,7 @@ function buildTrayMenu(): void {
         app.exit(0)
       }
     },
+    { label: '导出诊断包（已脱敏）', click: () => exportDiagnosticsFromMenu() },
     { label: `版本 v${app.getVersion()}`, enabled: false },
     { type: 'separator' },
     { label: '退出程序', click: () => quitApp() }
@@ -1822,6 +1836,7 @@ function registerIpc(): void {
     const error = await shell.openPath(dir)
     return error ? { ok: false, error } : { ok: true }
   })
+  registerDiagnosticsIpc()
 
   ipcMain.handle('data:save', async (_event, data: AppData) => {
     try {
@@ -1915,6 +1930,11 @@ function registerIpc(): void {
       logger.error('主动提醒通知失败', error)
     }
   })
+
+  // 成长教练：渲染层生成卡片后请求通知，主进程只做节流、安静时段与开关校验
+  ipcMain.handle('coach:notify', (_event, input) => requestCoachNotification(input))
+  ipcMain.on('coach:log', (_event, event, data) => logCoachEvent(event, data))
+  ipcMain.handle('coach:export-logs', () => exportCoachLogs())
 
   ipcMain.on('display:enter', () => {
     if (!mainWindow) return

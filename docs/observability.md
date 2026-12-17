@@ -12,9 +12,9 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 
 | 端 | 当前形态 | 现有可观测能力 | 当前状态 |
 | --- | --- | --- | --- |
-| 云端中继服务 | Fastify + Node 22，Docker Compose 部署 | Fastify 控制台日志；健康检查 `/health`；账号库与在线状态在进程内 | 待接入：OpenTelemetry Node 自动埋点接 APM；结构化日志进 CLS；补关键业务指标与告警 |
+| 云端中继服务 | Fastify + Node 22，Docker Compose 部署 | Fastify 控制台日志；健康检查 `/health`；账号库与在线状态在进程内 | 已补本地指标：路由级 P50/P95/P99、错误数、在线设备；APM 开关默认关闭，打开后才输出结构化日志 / OTLP |
 | 桌面渲染层 | Electron Renderer + React | 已接 RUM Web SDK；`error` / `unhandledrejection` / bootstrap 异常仍转入主进程日志 | 已接入：JS 错误、Promise 异常、接口测速、静态资源测速、SPA PV；后续补页面切换事件 |
-| 桌面主进程 | Electron Main + electron-log | 按天写本地日志；崩溃转储在 `crashDumps/`；渲染异常转主进程 | 待接入：先保留本地日志；错误与崩溃经受控桥接上报；补充启动、退出、同步、更新、AI 调用失败标签 |
+| 桌面主进程 | Electron Main + electron-log | 按天写本地日志；崩溃转储在 `crashDumps/`；渲染异常转主进程 | 已补本地脱敏诊断包：版本、运行环境、数据库完整性、启动耗时与 warn/error 模板摘要；应用不自动上传 |
 | 手机/平板 H5 | Capacitor WebView + React | 已接 RUM Web SDK；`ErrorBoundary`、请求超时/离线错误分类、版本与平台请求头保留 | 已接入：WebView 内 JS 错误、接口测速、页面 PV；原生崩溃能力待后续评估 |
 | 电视 Web | React Web，内嵌电视 WebView | 已接 RUM Web SDK；`apiGet/apiPost` 统一捕获连接失败 | 已接入：加载失败、轮询失败、连接电脑超时、静态资源与接口测速 |
 | Android 原生壳 | Capacitor Android 工程 | 原生插件只做状态栏、返回键、屏幕时间、更新安装 | 第二阶段评估原生 Android 监控；当前先复用 WebView 侧错误与接口指标 |
@@ -59,8 +59,8 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 | 桌面渲染层 RUM | Electron Renderer React | 已接入，类型检查与构建通过 | `src/shared/rum.ts`、`src/renderer/src/main.tsx` |
 | Mobile H5 RUM | Capacitor WebView / 浏览器预览 | 已接入，类型检查与构建通过 | `src/shared/rum.ts`、`src/mobile/src/main.tsx` |
 | TV Web RUM | 电视 WebView React | 已接入，类型检查与构建通过 | `src/shared/rum.ts`、`src/tv/main.tsx` |
-| 中继服务 APM/CLS | Fastify/Node 链路、日志、指标 | 待接入 | 服务端环境模板已补占位配置，代码尚未初始化 OTLP/日志上报 |
-| 桌面主进程崩溃/错误 | Electron Main | 待接入 | 继续沿用 `src/main/logger.ts` 本地日志，后续再做受控上报 |
+| 中继服务 APM/CLS | Fastify/Node 链路、日志、指标 | 本地指标已接入；APM 可选（默认关闭） | `server/src/observability/*`、`server/src/routes/metrics.ts`；`APM_ENABLED=false` 时不产生任何上报 |
+| 桌面主进程崩溃/错误 | Electron Main | 已补本地脱敏诊断包 | `src/main/diagnostics/*`；托盘 / 家长中心「导出诊断包」，只在本机保存 |
 
 ### 第 0 步：控制台准备（不改代码）
 
@@ -186,6 +186,35 @@ Mobile 与 TV 已通过 `src/shared/rum.ts` 接入独立 RUM 应用，入口分�
 | `update.result` | 更新模块 | `fromVersion`、`toVersion`、`result` | 安装目录用户名 |
 | `ai.call.result` | AI 网关 | `result`、`durationMs`、`modelTier` | 提示词、点评正文、API Key |
 
+### 成长教练（v1.18，本地日志，不上传）
+
+教练日志统一由 `src/main/assistant/coach.ts` 的 `logCoachEvent` 写入当天 `main-YYYY-MM-DD.log`，字段白名单：`trigger`、`childId`、`source`、`latencyMs`、`provider`、`model`、`reason`、`priority`、`date`、`slot`、`cards`、`via`、`parseFail`、`insightId`、`taskId`、`deviatedMs`、`suppressedDownranked` 与各指标数值；不写姓名、对话正文、图片与 Key。
+
+| 事件 | 说明 |
+| --- | --- |
+| `coach.gen.call` | 一次模型调用（解析失败率分母） |
+| `coach.gen.parse_fail` | JSON / 字段 / 数字校验失败，与降级独立计数 |
+| `coach.gen.fallback` | 本次卡片使用本地模板 |
+| `coach.gen.skip` | 开关关闭或降频导致未评估 |
+| `coach.evaluate` | 一次评估的卡片数与 `suppressedDownranked`（28 天曝光 ≥20 且零采纳被跳过的触发，不落库） |
+| `coach.card.created` / `exposed` / `opened` / `adopted_task` / `adopted_reminder` / `snoozed` / `dismissed` | 卡片生命周期 |
+| `coach.notify.sent` / `coach.notify.suppressed` | 发送成功与抑制（抑制不计入频次） |
+| `coach.notify.disabled` | 教练通知由开转关（append-only 事件同时写 settings） |
+| `coach.weekly.summary` | 每周日 07:30 输出一次本地汇总 |
+
+对应 8 个指标口径见 v1.18 迭代计划第 2.2 节，均可从 `settings.assistant.coach` 与 `insights` 复算：
+
+1. 曝光→打开：打开卡片数 / 曝光卡片数（曝光 = 可见面积 ≥50% 且连续 1 秒，切页或滚出视口重新计时）；主口径为合并打开率，另按 `exposedVia` / `openedVia` 拆出两个子口径：卡片曝光后打开率（`openRateByCard`）与通知直点打开率（`openRateByNotification`，分母为发出通知的卡片数），周报同时输出三者；
+2. 采纳率：采纳任务或提醒的卡片数 / 曝光卡片数；
+3. 采纳任务 7 日完成率：只认 `task_runs.status=done`，起点为 `assistant_tasks.createdAt`；`data.coach.adoptedAt` 偏差 >5 分钟时写 `deviatedMs`；
+4. 3 天未打卡孩子 48 小时恢复率：按 R1「每孩首触发」只取每个孩子最早送达的 `inactive_3d` 卡片，观察起点取 `exposedAt` 与 `notifiedAt` 的较早者（都没有则用卡片 `at`），48 小时内有非补卡打卡即算恢复；
+5. 通知关闭率：只算 `coach.notify` true→false 的 append-only 事件；教练总开关与助手总开关关闭单独计数；
+6. 降级率：模板卡片数 / 生成次数；
+7. 解析失败率：解析失败次数 / 模型调用次数；
+8. 每户每日通知条数：只计 `coach.notify.sent`，抑制与系统权限拒绝不计。
+
+日志按天切分，保留 30 天（`src/main/logFiles.ts`）；灰度期每周复盘可在「小芽助手 → 模型 → 成长教练」点「选择位置并导出」，把最近 7 天 `main-*.log` 复制到用户选择的目录（不写死临时目录）。
+
 ## 6. 隐私与脱敏规则
 
 1. **禁止上报：** 孩子姓名、昵称、头像、照片、作品视频、作业内容、成绩单、日记、AI 对话正文、身体指标、零花钱明细、密码、设备令牌、API Key、家庭邮箱明文。
@@ -216,16 +245,19 @@ RUM_APP_ID_TV=p0LJWFkmaQGxPr8yJZ
 RUM_HOST_URL=https://rumt-zh.com
 ```
 
-### 服务端 APM / CLS（待接入）
+### 服务端 APM / CLS（可选，默认关闭）
 
 服务端凭证只通过 `.env` 或 Docker 环境变量注入，不写入仓库；以下占位键已补到 `server/.env.example` 与 `server/.env.production.example`：
 
 ```env
-# APM / OpenTelemetry
-OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=<apm-endpoint>
-OTEL_SERVICE_NAME=growbuddy-relay
-OTEL_RESOURCE_ATTRIBUTES=token=<apm-token>,env=prod
+# APM 开关：默认 false，本地 /admin/api/metrics 始终可查
+APM_ENABLED=false
+# 打开后每 N 秒输出结构化指标日志；配置 metrics endpoint 才推送 OTLP
+APM_EXPORT_INTERVAL_SECONDS=60
 OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=<apm-metrics-endpoint>
+OTEL_SERVICE_NAME=growbuddy-relay
+OTEL_RESOURCE_ATTRIBUTES=env=prod
+OTEL_EXPORTER_OTLP_HEADERS=token=<apm-token>
 
 # CLS 日志（可选，接入结构化日志时启用）
 CLS_ENDPOINT=<cls-endpoint>
@@ -265,5 +297,7 @@ CLS_SECRET_KEY=<cls-secret-key>
 - 桌面端二次打包并覆盖安装后，`D:\GrowBuddy\resources\app.asar` 已检索到桌面上报 ID、`rumt-zh.com`、`aegis` 与 `initRum`；应用进程已重新启动。
 - 2026-12-07 23:30 左右初次复查控制台：桌面应用 `growbuddy-desktop-web` 显示“请求量 0 / 暂无数据”；随后确认运行中的安装包与进程均已更新。
 - 2026-12-07 23:41 左右二次复查控制台：桌面应用 `growbuddy-desktop-web` 已收到 **2 条请求量**，说明 Electron 渲染层 RUM SDK 已成功连通腾讯云上报链路；当前样本量仍很少，后续需在桌面渲染进程 DevTools Network 中继续观察 `/collect`、`/collect/events`、`/speed` 等请求及返回码，确认错误、接口测速与 PV 数据是否持续上报。
+
+- 2026-12-17：中继服务补本地路由耗时指标（P50/P95/P99）与可选 APM 开关；桌面主进程补脱敏诊断包。`npm run typecheck`、`npm test`、`npm run server:test`、`npm run server:build` 与 `npm run verify` 均通过。
 
 参考官方资料：Node.js 通过 OpenTelemetry-JS 接入 APM；Web RUM 通过 `aegis-web-sdk` 按控制台生成的版本接入；APM 与 CLS 可通过 `traceId`、`spanId` 做日志关联。RUM 403 通常来自页面域名校验或上报 ID/地域域名不匹配；非 Web 应用域名校验可在应用设置中放开或填写 `*`。

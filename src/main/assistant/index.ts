@@ -7,6 +7,7 @@ import {
   weekKey
 } from '../../shared/ai/time'
 import { isTaskDue, taskDueKey } from '../../shared/ai/task'
+import { initCoach, shutdownCoach } from './coach'
 
 interface InitAssistantOptions {
   getData: () => AppData | null
@@ -176,6 +177,12 @@ export function initAssistant(initOptions: InitAssistantOptions): void {
   setTimeout(tickDigest, 4_000)
   setTimeout(tickSchool, 5_000)
   setInterval(tickSchool, 60_000)
+  initCoach({
+    getData: initOptions.getData,
+    send: initOptions.send,
+    showWindow: initOptions.showWindow,
+    icon: initOptions.icon
+  })
 }
 
 export function shutdownAssistant(): void {
@@ -183,6 +190,7 @@ export function shutdownAssistant(): void {
   if (digestTimer) clearInterval(digestTimer)
   reminderTimer = null
   digestTimer = null
+  shutdownCoach()
   fired.clear()
   options = null
   getData = null

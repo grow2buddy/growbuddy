@@ -1,0 +1,31 @@
+/** 家长中心页签：从 ParentPanel 拆出子页面后共用的类型定义 */
+
+export type PanelTab =
+  | 'assistant'
+  | 'daily'
+  | 'checkin'
+  | 'timers'
+  | 'devices'
+  | 'children'
+  | 'growth'
+  | 'study'
+  | 'activities'
+  | 'goals'
+  | 'ledger'
+  | 'works'
+  | 'badges'
+  | 'habits'
+  | 'rewards'
+  | 'medals'
+  | 'relay'
+  | 'settings'
+
+export type SettingsGroup =
+  | 'basic'
+  | 'checkin'
+  | 'display'
+  | 'tvcast'
+  | 'smart'
+  | 'mobile'
+  | 'epic'
+  | 'about'

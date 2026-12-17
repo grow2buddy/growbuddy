@@ -4,7 +4,7 @@
 > 版本：Phase 1 草案 ｜ 2026-12-12
 > 范围：**只做展示和提醒。作业计时、阅读、打卡、分钟统计全部不做。**
 > 关系：完整产品蓝图见同目录 `hardware-terminal.md`（v2.4）；本文只定义第一阶段能交付、能验收的部分。两份冲突时，第一阶段以本文为准。
-> 交付状态（2026-12-12）：电脑端设置、`/state`、`/reminders`、`/voice`、Windows TTS 已落地；固件工程 `hardware/firmware/gb-terminal/` 已搭起。本机没有 ESP-IDF，**固件尚未编译、未上板**；电脑端 `npm run typecheck` 与 1070 条测试通过。
+> 交付状态（2026-12-13 实机验收，进度口径见 [hardware/README.md](../README.md)）：电脑端设置、`/state`、`/reminders`、`/voice`、Windows TTS 已落地；固件工程 `hardware/firmware/gb-terminal/` 已在 ESP32-S3-Touch-RLCD-4.2B 真机上完成编译、烧录并上板运行，400×300 1bpp 正常出图，配网、时钟与家庭桥配对通过（见 §14）。**最终以真机验收证据为准**；源码完成不等于硬件跑通，本文历史状态与实机记录冲突时以真机记录为准。
 
 ## 0. 一页结论
 
@@ -455,7 +455,9 @@ hardware/firmware/gb-terminal/
 
 **Phase 2 的入口条件**：第一阶段连续跑一周，提醒不漏、不重复、不半夜响；家长确认「只提醒」够用，再讨论要不要加计时。否则不要为了「完整」提前把作业/阅读塞进来。
 
-## 13. 实现落点（2026-12-12）
+## 13. 实现落点（2026-12-12 源码快照）
+
+> 本节原为 2026-12-12 的源码落点快照；固件相关状态已按 §14 实机验收记录更新，当前进度以 §14 与 [hardware/README.md](../README.md) 为准，最终以真机验收证据为准。
 
 | 层 | 落点 | 状态 |
 | --- | --- | --- |
@@ -464,15 +466,17 @@ hardware/firmware/gb-terminal/
 | 家庭桥 | `src/main/homebridge/server.ts`：`/state`、`/reminders`、`/voice`、UDP 发现/自动配对、`childForDevice` | 已完成 |
 | 天气 | `src/main/weather.ts`：wttr.in、15 分钟缓存、失败 2 分钟短路 | 已完成 |
 | 语音合成 | `src/main/voice/tts.ts`：Windows SAPI、24kHz/16bit/mono、串行队列 | 已完成 |
-| 固件骨架 | `hardware/firmware/gb-terminal`：官方 factory + 保留 `Photos`/`Settings`/BSP；删除 10 个 demo | 源码完成，未编译 |
-| 终端 UI | `components/gb_terminal/gb_ui.cpp`：400×300 八项、Dock 2、R0 提醒层、安静时段、稍后/排队 | 源码完成，未上板 |
-| 网络/模型/语音 | `gb_net.cpp`、`gb_model.cpp`、`gb_voice.cpp`、`gb_voice_clips.c` | 源码完成，未上板 |
+| 固件骨架 | `hardware/firmware/gb-terminal`：官方 factory + 保留 `Photos`/`Settings`/BSP；删除 10 个 demo | 源码完成；2026-12-13 已编译、烧录并上板（§14） |
+| 终端 UI | `components/gb_terminal/gb_ui.cpp`：400×300 八项、Dock 2、R0 提醒层、安静时段、稍后/排队 | 源码完成；2026-12-13 已上板运行（§14） |
+| 网络/模型/语音 | `gb_net.cpp`、`gb_model.cpp`、`gb_voice.cpp`、`gb_voice_clips.c` | 源码完成；编译与上板见 §14，语音待验收 |
 | 验证 | `npm run typecheck`；`npx vitest run` 1070 条 | 通过 |
-| 未验证 | `idf.py build`、烧录、屏幕/触摸/RTC/SHTC3/音频/SD/配网 | 待有 ESP-IDF 与实机 |
+| 后续验证 | 切换孩子、照片 App、设置 App、提醒弹层（稍后/知道了）、语音拉取与播报、`/state` 实际屏显 | 见 §14「仍未验证」，最终以真机验收证据为准 |
 
-上板前先按 `hardware/firmware/gb-terminal/README.md` 第 7 节逐项验收；源码完成不等于硬件跑通。
+上板验收按 §14 与 [hardware/README.md](../README.md) 执行；源码完成不等于硬件跑通，最终以真机验收证据为准。
 
 ## 14. 实机验收记录（2026-12-13）
+
+> 本节是本文硬件进度的最终依据；与顶部状态或 §13 源码快照冲突时，以本节的真机验收证据为准。
 
 **已构成、已烧录、已跑起来**：`E:\gbterm-src` 构建副本（中文路径会让 CMake/Ninja 崩，源码在 `hardware/firmware/gb-terminal`，只 `Copy-Item` 改动文件过去，禁止 `robocopy /MIR`），ESP-IDF 6.0.2，`gb_terminal.bin` 3,337,664 B，COM3 烧录，设备侧 400×300 1bpp 正常出图。
 

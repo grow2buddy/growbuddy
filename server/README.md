@@ -20,6 +20,23 @@ npm run dev
 > 更危险的是 `git clean -xdf` 会顺着 junction 删到仓库根。
 > 共享代码请用相对路径导入，例如 `import { isMobileOpKind } from '../../../src/shared/sync/opKinds.js'`（编译后落在 `dist/src/shared/`）。
 
+## 接口耗时指标
+
+每个 HTTP 路由都会在进程内记录最近 2048 次耗时（按路由模板聚合，不记录真实 URL 参数），
+管理员登录后可查询 P50 / P95 / P99、错误数与在线设备数：
+
+```bash
+TOKEN=$(curl -s http://127.0.0.1:8787/admin/api/login \
+  -H 'content-type: application/json' \
+  -d '{"email":"admin@example.com","password":"..."}' | jq -r .token)
+curl -s "http://127.0.0.1:8787/admin/api/metrics?route=/v1/sync/manifest" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+`APM_ENABLED` 默认 `false`。保持关闭时没有任何上报；打开后每 60 秒输出一条结构化指标日志，
+只有同时配置 `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` 才会按 OTLP/HTTP JSON 推送技术指标。
+指标只包含路由模板、方法、状态码与耗时，不包含家庭、设备或业务内容。
+
 ## 部署
 
 1. 域名 `sync.example.com` 的 A 记录指向 VPS。

@@ -7,12 +7,15 @@ import { isDesktop } from '../storage'
 import { playTimerWarningSound } from '../sound'
 import { runDigestForAll } from './engine'
 import { requestSchoolReminder } from './phase2'
+import { openCoachCardFromNotification, runCoachEvaluation, type CoachEvaluateEvent } from './coach'
 
 interface EngineOptions {
   onOpenAssistant: () => void
+  /** 教练通知点击：打开家长中心「今日动态」 */
+  onOpenParentDaily?: () => void
 }
 
-export function useAssistantEngine({ onOpenAssistant }: EngineOptions): {
+export function useAssistantEngine({ onOpenAssistant, onOpenParentDaily }: EngineOptions): {
   running: boolean
   lastError: string | null
 } {
@@ -20,6 +23,7 @@ export function useAssistantEngine({ onOpenAssistant }: EngineOptions): {
   const dataRef = useRef(data)
   const actionsRef = useRef(actions)
   const openRef = useRef(onOpenAssistant)
+  const openDailyRef = useRef(onOpenParentDaily)
   const [running, setRunning] = useState(false)
   const [lastError, setLastError] = useState<string | null>(null)
   const digestPending = useRef(0)
@@ -33,6 +37,9 @@ export function useAssistantEngine({ onOpenAssistant }: EngineOptions): {
   useEffect(() => {
     openRef.current = onOpenAssistant
   }, [onOpenAssistant])
+  useEffect(() => {
+    openDailyRef.current = onOpenParentDaily
+  }, [onOpenParentDaily])
 
   const handleDigest = useCallback(async (scope: AssistantDigestScope) => {
     const current = dataRef.current
@@ -43,11 +50,25 @@ export function useAssistantEngine({ onOpenAssistant }: EngineOptions): {
       const result = await runDigestForAll(current, actionsRef.current, scope)
       setLastError(result.error ?? null)
       actionsRef.current.showToast(
-        result.usedAI ? '成长总结已更新' : '已生成本地统计总结（未启用 AI）'
+        !result.aiEnabled
+          ? '已生成本地统计总结（AI 未启用）'
+          : result.usedAI
+            ? 'AI 总结已更新'
+            : 'AI 调用失败，已用本地统计'
       )
     } finally {
       digestPending.current = Math.max(0, digestPending.current - 1)
       if (digestPending.current === 0) setRunning(false)
+    }
+  }, [])
+
+  const handleCoach = useCallback(async (event: CoachEvaluateEvent) => {
+    const current = dataRef.current
+    if (!current) return
+    try {
+      await runCoachEvaluation(current, actionsRef.current, event)
+    } catch (error) {
+      setLastError(error instanceof Error ? error.message : '成长教练评估失败')
     }
   }, [])
 
@@ -82,13 +103,23 @@ export function useAssistantEngine({ onOpenAssistant }: EngineOptions): {
     const offSchool = api.onAssistantSchool?.(() => {
       void handleSchool()
     })
+    const offCoach = api.onCoachEvaluate?.((event) => {
+      void handleCoach(event)
+    })
+    const offCoachOpen = api.onCoachOpen?.((event) => {
+      const current = dataRef.current
+      if (current) openCoachCardFromNotification(event.insightId, current, actionsRef.current)
+      ;(openDailyRef.current ?? openRef.current)()
+    })
     return () => {
       offReminder?.()
       offDigest?.()
       offOpen?.()
       offSchool?.()
+      offCoach?.()
+      offCoachOpen?.()
     }
-  }, [handleDigest, handleSchool])
+  }, [handleCoach, handleDigest, handleSchool])
 
   // 浏览器 / Android 无主进程调度，本地兜底检查提醒与总结时间
   useEffect(() => {
