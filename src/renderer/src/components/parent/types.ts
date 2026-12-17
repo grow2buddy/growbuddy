@@ -22,6 +22,7 @@ export type PanelTab =
 
 export type SettingsGroup =
   | 'basic'
+  | 'sprout'
   | 'checkin'
   | 'display'
   | 'tvcast'

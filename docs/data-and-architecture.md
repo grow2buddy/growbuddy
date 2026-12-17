@@ -76,7 +76,7 @@ AppData（打卡 / 周目标 / 学习 / 公约修复）
 
 ## 数据库表
 
-共 36 张表（`src/shared/db/schema.ts`）：
+共 41 张表（`src/shared/db/schema.ts`）：
 
 | 分类 | 表 |
 | --- | --- |
@@ -86,7 +86,7 @@ AppData（打卡 / 周目标 / 学习 / 公约修复）
 | 记账 | `ledger`、`ledger_allowances` |
 | 勋章 | `rules`、`awards`、`badge_rounds`、`medal_adjustments` |
 | 奖励与兑换 | `rewards`、`redemptions` |
-| 养成 | `pets` |
+| 养成 | `pets`、`pet_memories`、`pet_dex`、`pet_adventures`、`chapter_claims` |
 | 主题与碎片 | `fragment_states` |
 | 计时器 | `timers`、`timer_presets` |
 | 史诗 | `epic_enrollments`、`epic_stage_records` |
@@ -96,6 +96,7 @@ AppData（打卡 / 周目标 / 学习 / 公约修复）
 | 成长档案 | `growth_metrics`、`growth_measurements`、`growth_moments` |
 | 作业与学习 | `study_homework`、`study_scores`、`study_knowledge` |
 | 智能助手 | `memories`、`assistant_tasks`、`task_runs`、`insights`、`token_usage` |
+| 角色语音 | `voice_heard` |
 
 `recordings` 保存录屏元信息：`id`、`childId`、来源 `kind`（`work` / `checkin` / `epic` / `free`）与可选的 `activityId` / `epicId` / `stageId`、`title`、`path`（文件名）、`thumb`、`durationSec`、`size`、`mime`、`date`、`at`、`by`、`shared` / `sharedAt`；视频与封面本体存放在 `recordings/` 目录，数据库只记录文件名。
 
@@ -104,6 +105,8 @@ AppData（打卡 / 周目标 / 学习 / 公约修复）
 `epic_stage_records.recite` 存古诗脱稿背诵的最近一次成绩：JSON 文本列（v19 迁移建列），结构为 `EpicReciteRecord`（见 `src/shared/speech.ts`）——`at`、总分 `score`、`accuracy`、`fluency`、`completion`、是否过关 `pass`、当时的过关线 `passScore`、评测方 `provider`、第几次录音 `attempts`，以及错字 `misses` 与明细 `missDetails[]`（`word` / 原文下标 `index` / 类型 `kind`: `missing`（漏了）｜`wrong`（读错）｜`unclear`（没听清，引擎没给音准分，不算错）｜`weak`（音准偏，只提醒） / 该字得分 `accuracy` / 上下文 `context`）。列是 TEXT + JSON，加字段不需要再迁移。
 
 养成数据见 [养成小屋](pets.md)：`pets` 保存每只养成物的 `id`、`childId`、`speciesId`、`name`、`stageIndex`、`exp`、`mood`、`lastCareDate`、`careToday`、`createdAt`、`redemptionId`；领养记为 `redemptions` 中 `type = 'companion'` 的兑换（`redemptions` 增加 `speciesId`），撤销该兑换时级联删除对应养成物。物种定义是代码常量（`src/renderer/src/lib/pets/catalog.ts`），不入库。
+
+声音图鉴的收集进度在 `voice_heard`：每个孩子一行（`childId` 主键），`keys` 是 `role|textHash` 的 JSON 数组，只存弱标识、不存台词原文；台词表变化时旧 key 自然失效，不影响读取。写入由 `AppData.voiceHeard` 走同一套全量同步（`saveAppData` 按 `childId` upsert），详见 [角色语音包](voice-pack.md)。
 
 常用索引：打卡按孩子+日期、记账按孩子+日期、勋章按孩子+规则、史诗记录按孩子+史诗、任务执行按任务+日期等。
 

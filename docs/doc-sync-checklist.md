@@ -32,7 +32,7 @@
 rg -o 'CREATE TABLE IF NOT EXISTS "[a-z_]+"' src/shared/db/schema.ts | sort -u | wc -l
 ```
 
-当前基线为 36 张表（不含 `ensureColumn` 使用的 `${table}` 模板）。
+当前基线为 41 张表（不含 `ensureColumn` 使用的 `${table}` 模板）。
 
 ### 2. 加孩子端页签
 
