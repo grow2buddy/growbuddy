@@ -78,6 +78,7 @@ import { initRecorder, recordingsDir } from './recorder'
 import { initAi, shutdownAi } from './ai'
 import { initHomeBridge, shutdownHomeBridge } from './homebridge'
 import { initVoiceBridge, shutdownVoiceBridge } from './voicebridge/main'
+import { createSproutTurn } from './sprout/turn'
 import { MainDataStore, rendererSnapshot } from './homebridge/store'
 import { initAssistant, shutdownAssistant } from './assistant'
 import { initPerf, elapsedBetween, mark, markAt, markToNextFrame } from './perf'
@@ -444,6 +445,41 @@ if (!gotLock) {
         getData: () => latestData,
         notify: (channel, payload) => sendToRenderer(channel, payload)
       })
+      // 孩子端小芽：主进程只做「听」和「说」；打卡/兑换/计时由渲染层执行，走界面同一份规则
+  const sproutTurn = createSproutTurn({
+    getData: () => latestData,
+    log: (event, data) => logger.info(`[sprout] ${event}`, data ?? {})
+  })
+  ipcMain.handle(
+    'sprout:listen',
+    async (_event, input: { wavBase64?: string; childId?: string | null }) => {
+      try {
+        return await sproutTurn.listen({
+          wavBase64: typeof input?.wavBase64 === 'string' ? input.wavBase64 : '',
+          childId: typeof input?.childId === 'string' ? input.childId : null
+        })
+      } catch (error) {
+        logger.warn('[sprout] 识别失败', error instanceof Error ? error.message : String(error))
+        return { ok: false, kind: 'error', code: 'AsrFailed' }
+      }
+    }
+  )
+  ipcMain.handle(
+    'sprout:speak',
+    async (_event, input: { text?: string; childId?: string | null }) => {
+      try {
+        return await sproutTurn.speak({
+          text: typeof input?.text === 'string' ? input.text : '',
+          childId: typeof input?.childId === 'string' ? input.childId : null
+        })
+      } catch (error) {
+        logger.warn('[sprout] 合成失败', error instanceof Error ? error.message : String(error))
+        return { ok: false, code: 'SynthFailed' }
+      }
+    }
+  )
+  ipcMain.handle('sprout:status', async () => sproutTurn.status())
+
       registerMobileAdbIpc()
       registerArtifactsIpc()
       registerAppUpdateIpc()
@@ -451,6 +487,12 @@ if (!gotLock) {
         getData: () => latestData,
         worksDir,
         version: app.getVersion(),
+        // 手机端小芽经由中转问电脑要「听」和「说」的能力
+        sprout: {
+          listen: (input) => sproutTurn.listen(input),
+          speak: (input) => sproutTurn.speak(input),
+          status: () => sproutTurn.status()
+        },
         sendToRenderer: (channel, payload) => {
           if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) {
             return false

@@ -31,6 +31,7 @@ import { normalizeKnowledgePoints } from '@shared/study'
 import { normalizeRecording } from '@shared/recordings'
 import { normalizeFragmentState } from '@shared/fragments'
 import { migrateLegacyPetsGrowth } from './pets/growth'
+import { resolveSproutSettings } from '@shared/sprout'
 import { buildInitialPetDex, mergePetDex, withCelebratedStage } from './pets/petDiary'
 import {
   HABIT_DEFAULT_SETTINGS,
@@ -1769,7 +1770,9 @@ export function normalizeData(input: AppData): AppData {  const version = input.
           HABIT_DEFAULT_SETTINGS.photoRetentionDays
         ),
         rooms: normalizeHabitRooms(input.settings?.habit?.rooms)
-      }
+      },
+      // 小芽设置是本机界面偏好；老数据没有这一块，读的时候按默认补齐
+      sprout: resolveSproutSettings(input.settings?.sprout)
     }
   }
 

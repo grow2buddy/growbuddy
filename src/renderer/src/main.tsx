@@ -6,8 +6,9 @@ import AppUpdatePrompt from './components/AppUpdatePrompt'
 import ErrorBoundary from './components/ErrorBoundary'
 import { AppProvider } from './store'
 import { initNativeBridge } from './lib/native'
-import { initRum, RUM_REPORT_IDS } from '@shared/rum'
+import { initRum, reportRumEvent, RUM_REPORT_IDS } from '@shared/rum'
 import { APP_VERSION } from '@shared/version'
+import { setSproutTelemetrySink } from '@shared/sprout'
 import { installResourceFailureMonitor } from './lib/monitor/resourceFailure'
 import './styles.css'
 import './styles/theme.css'
@@ -34,6 +35,9 @@ initRum({
   platform: navigator.platform || 'desktop-web',
   version: APP_VERSION
 })
+
+// 小芽的角色事件接到 RUM（只报枚举与数字，台词与识别文本不上报）
+setSproutTelemetrySink((event) => reportRumEvent(event))
 
 // 捕获 img / media / link / script 加载失败：写本地日志并上报腾讯云观测平台
 installResourceFailureMonitor()

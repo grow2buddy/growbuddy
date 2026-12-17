@@ -20,6 +20,7 @@ import type {
   RewardType,
   RuleType,
   StockReset,
+  SproutSettings,
   TimerPreset,
   TvCastDevice,
   TvCastFirewallStatus,
@@ -31,6 +32,7 @@ import type {
 } from '@shared/types'
 import { CHILD_CHANNELS, childShownOn, resolveChannels } from '@shared/childChannels'
 import { CHILD_GRADE_LABELS, stageFromGrade } from '@shared/study'
+import { resolveSproutSettings } from '@shared/sprout'
 import { useApp } from '../store'
 import { balanceOf, getBadgeProgress } from '../lib/badges'
 import { summarizeManualAdjustments, ADJUST_QUICK_AMOUNTS } from '../lib/medalAdjust'
@@ -680,6 +682,11 @@ export default function ParentPanel({
   const tvCast = data.settings.tvCast
   const timerSettings = data.settings.timer
   const epicSettings = data.settings.epic
+  // 孩子端小芽：读的时候兜默认，写的时候整块覆盖，避免老数据缺字段
+  const sprout = resolveSproutSettings(data.settings.sprout)
+  const saveSprout = (patch: Partial<SproutSettings>) => {
+    actions.updateSettings({ sprout: { ...sprout, ...patch } })
+  }
   const tvCandidates = [...miAllDevices].sort(
     (a, b) => Number(Boolean(b.isTv)) - Number(Boolean(a.isTv))
   )
@@ -4153,6 +4160,115 @@ export default function ParentPanel({
                 <p className="settings-overview-tip">
                   家长离开电脑前，点右上角「返回孩子界面」，孩子端会重新锁上家长中心。
                 </p>
+
+                <div className="settings-sub-title">孩子端小芽</div>
+                <div className="settings-row" id="set-sprout-enabled">
+                  <div>
+                    <strong>全局小芽</strong>
+                    <p>孩子端每个页面右下角都有一只小芽，会跳、会说话，也能听懂话帮你打卡</p>
+                  </div>
+                  <button
+                    type="button"
+                    className={`switch ${sprout.enabled ? 'on' : ''}`}
+                    role="switch"
+                    aria-checked={sprout.enabled}
+                    onClick={() => saveSprout({ enabled: !sprout.enabled })}
+                  >
+                    <span />
+                  </button>
+                </div>
+                <div className="settings-row sub">
+                  <div>
+                    <strong>说话与声音</strong>
+                    <p>关掉声音后小芽只留文字气泡，不再出声</p>
+                  </div>
+                  <div className="settings-inline">
+                    <button
+                      type="button"
+                      className={`chip ${!sprout.muted ? 'chip-active' : ''}`}
+                      onClick={() => saveSprout({ muted: false })}
+                    >
+                      出声
+                    </button>
+                    <button
+                      type="button"
+                      className={`chip ${sprout.muted ? 'chip-active' : ''}`}
+                      onClick={() => saveSprout({ muted: true })}
+                    >
+                      静音
+                    </button>
+                  </div>
+                </div>
+                <div className="settings-row sub">
+                  <div>
+                    <strong>语音对话</strong>
+                    <p>长按小芽就能说话；关掉后只保留点按互动</p>
+                  </div>
+                  <button
+                    type="button"
+                    className={`switch ${sprout.voiceEnabled ? 'on' : ''}`}
+                    role="switch"
+                    aria-checked={sprout.voiceEnabled}
+                    onClick={() => saveSprout({ voiceEnabled: !sprout.voiceEnabled })}
+                  >
+                    <span />
+                  </button>
+                </div>
+                <div className="settings-row sub">
+                  <div>
+                    <strong>位置与大小</strong>
+                    <p>拖着小芽就能换边；这里调大小，孩子端也可以直接拖</p>
+                  </div>
+                  <div className="settings-inline">
+                    {(['s', 'm', 'l'] as const).map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        className={`chip ${sprout.size === size ? 'chip-active' : ''}`}
+                        onClick={() => saveSprout({ size })}
+                      >
+                        {size === 's' ? '小' : size === 'm' ? '中' : '大'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="settings-row sub">
+                  <div>
+                    <strong>免打扰时段</strong>
+                    <p>这个时段里小芽只回应孩子主动按的麦，不主动说话、不出声</p>
+                  </div>
+                  <div className="settings-inline">
+                    <input
+                      type="time"
+                      className="num-input"
+                      value={sprout.sleepFrom}
+                      onChange={(event) => saveSprout({ sleepFrom: event.target.value })}
+                    />
+                    <span>—</span>
+                    <input
+                      type="time"
+                      className="num-input"
+                      value={sprout.sleepTo}
+                      onChange={(event) => saveSprout({ sleepTo: event.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="settings-row sub">
+                  <div>
+                    <strong>每天主动说话</strong>
+                    <p>一天最多主动开口几次；孩子自己点它、跟它说话不占次数</p>
+                  </div>
+                  <input
+                    type="number"
+                    className="num-input"
+                    min={0}
+                    max={20}
+                    value={sprout.dailyBubbles}
+                    onChange={(event) =>
+                      saveSprout({ dailyBubbles: Number(event.target.value) || 0 })
+                    }
+                  />
+                </div>
                   </div>
                 )}
 

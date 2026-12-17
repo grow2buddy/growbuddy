@@ -3,6 +3,7 @@ import type { ReplyResult } from './pipeline.js'
 import { applyVoiceAction, correctTranscript, describeSituation, type ActionResult, type VoiceAction } from '../../shared/ai/business.js'
 import { INTENT_RULES, parseVoiceIntent } from './intent.js'
 import { childMode as defaultChildMode, type ChildMode } from './childMode.js'
+import { PERSONA } from '../../shared/ai/voice/persona'
 import { MOBILE_POEMS } from '../../mobile/src/lib/poemCatalog'
 import type { VoiceprintGuess } from '../../shared/voiceprint.js'
 import {
@@ -69,13 +70,6 @@ export interface VoiceBrain {
    */
   hasPendingConfirm(deviceId: string): boolean
 }
-
-const PERSONA = [
-  '你是「小芽」，住在孩子书桌上的伴学灯，说话像温柔的大人，句子短、口语化。',
-  '只用中文，不用表情符号、不用 Markdown、不用列表；一次只问一件事；',
-  '不知道的事就说不确定，别编；涉及受伤、被欺负，先让他找身边的大人。',
-  '孩子想听书、听歌、看视频时，先老实说播放做不到，再给一个能做到的替代（讲个短故事、念一首诗），别只回一句不会。'
-].join('\n')
 
 function localDate(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`

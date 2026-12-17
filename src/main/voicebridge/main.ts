@@ -148,7 +148,12 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
     voiceType: (deviceId, childId) => {
       const snapshot = options.getData()
       if (!snapshot) return undefined
-      return terminalVoiceFor(snapshot.settings.hardware?.terminal, childId ?? boundChildId(snapshot))
+      const terminal = snapshot.settings.hardware?.terminal
+      // 孩子端小芽：前面坐着的是家长当前切到的孩子，不该沿用「终端默认孩子」
+      if (deviceId.startsWith('desktop') || deviceId.startsWith('mobile')) {
+        return terminalVoiceFor(terminal, childId ?? snapshot.activeChildId ?? undefined)
+      }
+      return terminalVoiceFor(terminal, childId ?? boundChildId(snapshot))
     },
     identify: (deviceId, pcm) => voiceprint.identify(pcm),
     // 刚问过「你是测试吗」：下一句多半只有一个「是」，别按 400ms 最短时长把它丢掉

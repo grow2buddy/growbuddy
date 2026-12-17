@@ -138,6 +138,31 @@ export interface ResourceFailureReport {
 }
 
 /**
+ * 手动上报一条业务事件到腾讯云可观测平台（Aegis RUM 自定义事件）。
+ *
+ * 约定：ext 只放枚举名、短码和数字明细，**不放台词、识别文本、孩子姓名**这类内容；
+ * SDK 未初始化或上报本身失败时静默跳过。
+ */
+export function reportRumEvent(event: {
+  name: string
+  ext1?: string
+  ext2?: string
+  ext3?: string
+}): void {
+  if (!rumInstance || !event?.name) return
+  try {
+    rumInstance.reportEvent({
+      name: event.name,
+      ext1: event.ext1?.slice(0, 100),
+      ext2: event.ext2?.slice(0, 100),
+      ext3: event.ext3?.slice(0, 200)
+    })
+  } catch {
+    // 监控通道异常不能反向影响业务
+  }
+}
+
+/**
  * 手动上报一次资源加载失败到腾讯云可观测平台（Aegis RUM 自定义事件）。
  * SDK 未初始化或上报本身失败时静默跳过，绝不影响应用离线功能。
  */

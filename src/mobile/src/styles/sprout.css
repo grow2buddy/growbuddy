@@ -1,0 +1,368 @@
+/* 手机端小芽：右下角一只，点它互动、按麦克风跟它说话，气泡在头顶 */
+
+.sprout {
+  position: fixed;
+  right: 14px;
+  bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.sprout-body {
+  width: 94px;
+  /* 200 × 250 的画布：高度按比例给，头才不会被压扁。
+     同时写死 height，老 WebView（Chrome < 88）不认 aspect-ratio 时也不会塌成 0。 */
+  height: 117.5px;
+  aspect-ratio: 200 / 250;
+  height: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.16s ease;
+}
+
+.sprout-body:active {
+  transform: scale(0.96);
+}
+
+.sprout-body.is-listening {
+  transform: scale(1.04);
+}
+
+.sprout-art {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 4px 8px rgba(76, 107, 60, 0.18));
+}
+
+/* ---------- 一直有的小动作 ---------- */
+
+.sprout-body-group {
+  transform-origin: 100px 238px;
+  animation: sprout-m-breathe 4.4s ease-in-out infinite;
+}
+
+.sprout--sleep .sprout-body-group {
+  animation: sprout-m-breathe 6.4s ease-in-out infinite;
+  opacity: 0.9;
+}
+
+/* 叶子先按 -52° 长在头顶（SVG transform 在外层 g），摆动只在内层做 */
+.sprout-leaf--left {
+  transform-origin: 100px 66px;
+  animation: sprout-m-leaf 4.8s ease-in-out infinite;
+}
+
+.sprout-leaf--right {
+  transform-origin: 100px 66px;
+  animation: sprout-m-leaf 4.8s ease-in-out 0.7s infinite reverse;
+}
+
+@keyframes sprout-m-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  50% {
+    transform: translateY(-1.6px) scaleY(1.015);
+  }
+}
+
+@keyframes sprout-m-leaf {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(3.5deg);
+  }
+}
+
+/* ---------- 动作 ---------- */
+
+.sprout-art--hop .sprout-body-group {
+  animation: sprout-m-hop 0.52s cubic-bezier(0.3, 0.8, 0.4, 1);
+}
+
+@keyframes sprout-m-hop {
+  0% {
+    transform: translateY(0);
+  }
+  32% {
+    transform: translateY(-14px) scaleY(1.04);
+  }
+  64% {
+    transform: translateY(-4px) scaleY(0.99);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+.sprout-art--cheer .sprout-body-group {
+  animation: sprout-m-cheer 0.66s ease-in-out 2;
+}
+
+@keyframes sprout-m-cheer {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-11px) rotate(-6deg);
+  }
+  50% {
+    transform: translateY(0) scaleY(0.96);
+  }
+  75% {
+    transform: translateY(-9px) rotate(6deg);
+  }
+}
+
+.sprout-art--wave .sprout-leaf--right {
+  animation: sprout-m-wave 0.6s ease-in-out 2;
+}
+
+/* 水彩稿模式没有独立叶子元素，招手改成整只轻轻摆两下 */
+.sprout-art--watercolor.sprout-art--wave .sprout-body-group {
+  animation: sprout-m-wave-body 0.6s ease-in-out 2;
+}
+
+@keyframes sprout-m-wave-body {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  30% {
+    transform: rotate(-5deg) translateY(-2px);
+  }
+  62% {
+    transform: rotate(3.5deg) translateY(-1px);
+  }
+}
+
+@keyframes sprout-m-wave {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  30% {
+    transform: rotate(-24deg);
+  }
+  62% {
+    transform: rotate(12deg);
+  }
+}
+
+.sprout-art--think .sprout-body-group {
+  animation: sprout-m-think 2.6s ease-in-out infinite;
+}
+
+@keyframes sprout-m-think {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-2.5deg);
+  }
+}
+
+.sprout-art--sleep .sprout-body-group {
+  animation: sprout-m-breathe 6s ease-in-out infinite;
+}
+
+.sprout-art--sad .sprout-body-group {
+  animation: sprout-m-sad 1.1s ease-in-out 1;
+}
+
+@keyframes sprout-m-sad {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  45% {
+    transform: translateY(2px) rotate(-2deg);
+  }
+  75% {
+    transform: translateY(1px) rotate(1.5deg);
+  }
+}
+
+.sprout-art--lean {
+  transform: rotate(-3deg);
+  transform-origin: 100px 220px;
+}
+
+/* 说话：身体轻晃 + 嘴按 120ms 开合 */
+.sprout-art--speak .sprout-body-group {
+  animation: sprout-m-speak 1.5s ease-in-out infinite;
+}
+
+@keyframes sprout-m-speak {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  30% {
+    transform: translateY(-1.4px) rotate(-1.6deg);
+  }
+  70% {
+    transform: translateY(-0.6px) rotate(1.6deg);
+  }
+}
+
+.sprout-mouth--talk {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sprout-m-talk 0.24s ease-in-out infinite;
+}
+
+@keyframes sprout-m-talk {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.34);
+  }
+}
+
+/* 被吓一跳：后仰一下再回来 */
+.sprout-art--surprised .sprout-body-group {
+  animation: sprout-m-surprised 0.42s cubic-bezier(0.34, 1.4, 0.5, 1);
+}
+
+@keyframes sprout-m-surprised {
+  0% {
+    transform: rotate(0deg) translateY(0) scale(1);
+  }
+  40% {
+    transform: rotate(-8deg) translateY(-6px) scale(0.97);
+  }
+  100% {
+    transform: rotate(0deg) translateY(0) scale(1);
+  }
+}
+
+.sprout-art--drag {
+  transform: scale(1.04) rotate(-2deg);
+  transform-origin: 100px 220px;
+}
+
+.sprout-art--still,
+.sprout-art--still .sprout-body-group,
+.sprout-art--still .sprout-leaf--left,
+.sprout-art--still .sprout-leaf--right,
+.sprout-art--still .sprout-mouth--talk {
+  animation: none !important;
+}
+
+/* ---------- 麦克风 ---------- */
+
+.sprout-mic {
+  position: absolute;
+  left: -44px;
+  bottom: 20px;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #cfe3b6;
+  background: #fffdf7;
+  color: #4c6b3c;
+  font-size: 17px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 4px 10px rgba(76, 107, 60, 0.18);
+}
+
+.sprout-mic.is-on {
+  background: #e8f6d9;
+  border-color: #94bd6a;
+  animation: sprout-m-mic 1s ease-in-out infinite;
+}
+
+.sprout-mic:disabled {
+  opacity: 0.45;
+}
+
+@keyframes sprout-m-mic {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(120, 176, 90, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(120, 176, 90, 0);
+  }
+}
+
+/* ---------- 气泡 ---------- */
+
+.sprout-bubble {
+  max-width: 188px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  background: #fffdf7;
+  border: 2px solid #cfe3b6;
+  border-radius: 13px;
+  color: #33502a;
+  font-size: 12.5px;
+  line-height: 1.5;
+  box-shadow: 0 8px 18px rgba(76, 107, 60, 0.16);
+  pointer-events: none;
+  animation: sprout-m-pop 0.2s ease-out;
+}
+
+.sprout-bubble--happy {
+  border-color: #f3d79b;
+  background: #fffbf0;
+}
+
+.sprout-bubble--sad {
+  border-color: #cfd9e6;
+  background: #f7fafd;
+}
+
+.sprout-bubble--voice {
+  border-color: #94bd6a;
+  color: #3f5c30;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes sprout-m-pop {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sprout-body-group,
+  .sprout-leaf--left,
+  .sprout-leaf--right,
+  .sprout-mouth--talk,
+  .sprout-art--hop .sprout-body-group,
+  .sprout-art--cheer .sprout-body-group,
+  .sprout-art--think .sprout-body-group,
+  .sprout-art--speak .sprout-body-group,
+  .sprout-art--surprised .sprout-body-group {
+    animation: none !important;
+  }
+}
+

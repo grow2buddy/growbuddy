@@ -91,3 +91,4 @@ hardware/firmware/gb-terminal/
 # 上面第 72 行的 tools/ 会连带忽略 hardware/tools，这里放回来
 !hardware/tools/
 
+.sprout-preview/
