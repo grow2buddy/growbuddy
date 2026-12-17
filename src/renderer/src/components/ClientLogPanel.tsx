@@ -48,6 +48,22 @@ export default function ClientLogPanel(): JSX.Element {
     setHint(result.ok ? '已打开日志目录，文件名为 clients-日期.log' : result.error ?? '打开失败')
   }
 
+  const exportBundle = async (): Promise<void> => {
+    const api = window.babyAPI
+    if (!api?.exportDiagnostics) return
+    setHint('正在整理诊断包…')
+    const result = await api.exportDiagnostics()
+    if (result.cancelled) {
+      setHint('已取消导出')
+      return
+    }
+    setHint(
+      result.ok
+        ? `诊断包已保存：${result.path ?? ''}（仅含技术信息，不含孩子数据）`
+        : result.error ?? '导出失败，请稍后重试'
+    )
+  }
+
   const recent = logs.slice(0, 12)
 
   return (
@@ -65,6 +81,9 @@ export default function ClientLogPanel(): JSX.Element {
           </button>
           <button type="button" className="btn btn-ghost" onClick={() => void openFolder()}>
             打开日志目录
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => void exportBundle()}>
+            导出诊断包
           </button>
         </div>
       </div>

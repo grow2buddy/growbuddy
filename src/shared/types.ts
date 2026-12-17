@@ -1684,6 +1684,14 @@ export interface BabyAPI {
   clientLogs?: () => Promise<StoredClientLog[]>
   /** 打开日志目录，便于家长或开发者查看原始文件 */
   openLogsFolder?: () => Promise<{ ok: boolean; error?: string }>
+  /** 导出脱敏诊断包（只含技术元数据与日志摘要，不含业务数据） */
+  exportDiagnostics?: () => Promise<{
+    ok: boolean
+    path?: string
+    bytes?: number
+    error?: string
+    cancelled?: boolean
+  }>
   onClientLogsChanged?: (callback: (list: StoredClientLog[]) => void) => () => void
   onTvEpicConfirm: (callback: (request: TvEpicConfirmRequest) => void) => () => void
   replyTvEpicConfirm: (requestId: string, result: TvEpicConfirmResult) => void
