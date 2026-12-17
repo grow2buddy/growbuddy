@@ -16,6 +16,8 @@ const logger = log.scope('perf')
 /** 原点：进程创建时刻（毫秒时间戳）；取不到时退回模块加载时刻 */
 let origin = Date.now()
 let inited = false
+/** 每个标记相对原点的耗时，供「两段之间差多少」这类判断使用 */
+const marks = new Map<string, number>()
 
 export function initPerf(): void {
   if (inited) return
@@ -33,8 +35,17 @@ export function mark(name: string, extra?: Record<string, unknown>): void {
 /** 由渲染层上报的时刻换算成相对进程创建的耗时 */
 export function markAt(name: string, atMs: number, extra?: Record<string, unknown>): void {
   const delta = Math.max(0, Math.round(atMs - origin))
+  marks.set(name, delta)
   const tail = extra && Object.keys(extra).length > 0 ? ` ${JSON.stringify(extra)}` : ''
   logger.info(`[perf] ${name} +${delta}ms${tail}`)
+}
+
+/** 两个标记之间相隔多少毫秒；任一不存在返回 null */
+export function elapsedBetween(from: string, to: string): number | null {
+  const start = marks.get(from)
+  const end = marks.get(to)
+  if (typeof start !== 'number' || typeof end !== 'number') return null
+  return Math.max(0, end - start)
 }
 
 /**

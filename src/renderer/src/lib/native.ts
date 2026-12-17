@@ -152,6 +152,9 @@ function createBridge(): BabyAPI {
     saveData: androidSaveData,
     setAutoLaunch: async (enabled: boolean) => enabled,
     getAutoLaunch: async () => false,
+    // 手机端不涉及桌面显卡加速，固定按「自动 + 硬件渲染」回报
+    getGpuPreference: async () => ({ mode: 'auto', effective: 'on', reason: '自动：当前使用显卡渲染' }),
+    setGpuPreference: async (mode) => ({ mode, effective: 'on', reason: '手机端不支持切换' }),
     saveWorkImage,
     deleteWorkImage,
     clearWorkImages,
