@@ -91,6 +91,8 @@ export default function TerminalPanel(): JSX.Element {
 
   const fallbackCity = data?.settings.assistant?.schoolReminder?.city?.trim() ?? ''
   const devices = bridge?.devices ?? []
+  /** 最近来敲过门、但没接上的终端：令牌对不上或电脑端没配过它 */
+  const knocks = bridge?.knocks ?? []
 
   const loadBridge = useCallback(async () => {
     const api = window.babyAPI
@@ -489,6 +491,33 @@ export default function TerminalPanel(): JSX.Element {
                 ? `家庭桥没有启动：${bridge.error ?? '未知原因'}`
                 : '家庭桥关闭时，设备仍会用最后一次缓存显示和提醒'}
           </p>
+          {knocks.length > 0 && (
+            <div className="terminal-knock" role="status">
+              {knocks.map((knock) => {
+                const device = devices.find((item) => item.id === knock.deviceId)
+                if (knock.reason === 'token') {
+                  return (
+                    <p key={`${knock.deviceId}-${knock.ip}`}>
+                      <strong>「{device?.name ?? knock.deviceId}」的令牌对不上</strong>
+                      <span>
+                        {timeText(knock.at)}它还在敲门（{knock.ip}），所以按了没反应。点右上「添加设备」，
+                        它会在两分钟内换一块新令牌连回来，不用拆机也不用重新配网。
+                      </span>
+                    </p>
+                  )
+                }
+                return (
+                  <p key={`${knock.deviceId}-${knock.ip}`}>
+                    <strong>有一台没配过的终端在连接：{knock.deviceId}</strong>
+                    <span>
+                      {knock.ip} · {timeText(knock.at)}。这是你家的设备，就点右上「添加设备」，
+                      配对窗口开着时它会自己登记上来。
+                    </span>
+                  </p>
+                )
+              })}
+            </div>
+          )}
           {devices.length === 0 ? (
             <p className="panel-note">还没有设备。点「添加设备」后，在设备设置里完成配网。</p>
           ) : (

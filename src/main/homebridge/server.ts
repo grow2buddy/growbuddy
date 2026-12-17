@@ -31,6 +31,9 @@ const TIMER_DEVICE_PREFIX = 'gb-'
 const NON_TIMER_ACTIVITIES = new Set(['act_read'])
 const LOCK_MS = 10 * 60_000
 const MAX_FAILURES = 5
+/** 「敲门没接上」的提示只保留十分钟、最多二十秒推一次最新状态 */
+const KNOCK_VISIBLE_MS = 10 * 60_000
+const KNOCK_NOTIFY_MS = 20_000
 const CAPS = new Set([
   'light',
   'sensor',
@@ -202,6 +205,14 @@ export class HomeBridgeServer {
   private readonly failures = new Map<string, FailureState>()
   private readonly requests = new Map<string, number[]>()
   private readonly seenEventIds = new Set<string>()
+  /**
+   * 「敲门但没接上」的终端：设备每 6 秒喊一次 hello，不记下来界面就只剩一句「按了没反应」。
+   * 只留内存、十分钟自然过期，不写库（每 6 秒一次写库没必要）。
+   */
+  private readonly knocks = new Map<
+    string,
+    { deviceId: string; ip: string; at: number; reason: 'token' | 'unknown'; notifiedAt: number }
+  >()
   private eventQueue: Promise<unknown> = Promise.resolve()
   private readonly now: () => number
   private readonly discoveryPort: number
@@ -220,14 +231,57 @@ export class HomeBridgeServer {
     const pair = this.pairSession && this.pairSession.expiresAt > this.now()
       ? { code: this.pairSession.code, expiresAt: new Date(this.pairSession.expiresAt).toISOString() }
       : undefined
+    const fresh = this.now() - KNOCK_VISIBLE_MS
+    const knocks = [...this.knocks.values()]
+      .filter((item) => item.at >= fresh)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, 3)
+      .map((item) => ({
+        deviceId: item.deviceId,
+        ip: item.ip,
+        at: new Date(item.at).toISOString(),
+        reason: item.reason
+      }))
     return {
       enabled: hardware?.bridgeEnabled ?? false,
       running: Boolean(this.server?.listening),
       port: this.actualPort || hardware?.port || 8787,
       error: this.lastError,
       devices: (hardware?.devices ?? []).map(publicDevice),
-      pair
+      pair,
+      ...(knocks.length ? { knocks } : {})
     }
+  }
+
+  /**
+   * 记一笔「这台终端来敲过门但没接上」。
+   * 设备每 6 秒喊一次，界面不能跟着每 6 秒刷一次，所以同一台最多 20 秒推一次状态。
+   */
+  private noteKnock(key: string, deviceId: string, ip: string, reason: 'token' | 'unknown'): void {
+    const at = this.now()
+    const previous = this.knocks.get(key)
+    this.knocks.set(key, {
+      deviceId,
+      ip,
+      at,
+      reason,
+      notifiedAt: previous?.notifiedAt ?? 0
+    })
+    if (previous && at - previous.notifiedAt < KNOCK_NOTIFY_MS) return
+    this.knocks.get(key)!.notifiedAt = at
+    this.options.log?.('hardware.knock', { device: deviceId, ip, reason })
+    this.emitState()
+  }
+
+  private clearKnock(deviceId: string, ip?: string): void {
+    let changed = false
+    for (const [key, item] of this.knocks) {
+      if (item.deviceId === deviceId || (ip && item.ip === ip)) {
+        this.knocks.delete(key)
+        changed = true
+      }
+    }
+    if (changed) this.emitState()
   }
 
   private emitState(): void {
@@ -400,23 +454,31 @@ export class HomeBridgeServer {
       if (!known.enabled) return
       if (matched) {
         // 已配对：设备重启后只会带着旧令牌喊一声，把端口和孩子名再告诉它一次
+        this.clearKnock(known.id, rinfo.address)
         this.replyBridge(rinfo, known, token)
         return
       }
       // 认得出这台设备，但它手里的令牌对不上（换过机、清过 NVS、重装过电脑端都可能）。
       // 端口不是秘密，先让它知道该连哪儿；修令牌得人点头——电脑端开一次配对窗口就换发新令牌。
+      // 这件事必须让家长在界面上看见，否则现场只有「按了没反应」。
       const session = this.pairSession
       if (session && session.expiresAt > this.now()) {
         this.options.log?.('hardware.repair', { dev, remote: rinfo.address })
+        this.clearKnock(known.id, rinfo.address)
         void this.pairTimerDevice(known.id, rinfo)
         return
       }
+      this.noteKnock(`dev:${known.id}`, known.id, rinfo.address, 'token')
       this.replyBridge(rinfo, known, '')
       return
     }
 
     const session = this.pairSession
-    if (!session || session.expiresAt <= this.now()) return
+    if (!session || session.expiresAt <= this.now()) {
+      // 电脑端压根没配过它：也要留一条，别让家长对着一台一直喊的终端猜
+      this.noteKnock(`unknown:${rinfo.address}`, deviceId, rinfo.address, 'unknown')
+      return
+    }
     // 作业钟没法让人输入 6 位码：配对窗口开着就收；设备主动带了码就必须对上
     const code = typeof body.code === 'string' ? body.code : ''
     if (code && code !== session.code) return
@@ -496,6 +558,7 @@ export class HomeBridgeServer {
     })
     if (!saved) return
     this.pairSession = null
+    this.clearKnock(deviceId, rinfo.address)
     this.emitState()
     const device = this.getData()?.settings.hardware.devices.find((item) => item.id === deviceId)
     if (device) this.replyBridge(rinfo, device, token)
