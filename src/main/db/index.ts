@@ -129,6 +129,83 @@ export async function readData(): Promise<AppData | null> {
   }
 }
 
+export interface DatabaseDiagnostics {
+  available: boolean
+  schemaVersion: number | null
+  quickCheck: string
+  journalMode: string
+  pageSize: number | null
+  pageCount: number | null
+  freelistCount: number | null
+  sizeBytes: number
+  walBytes: number
+  shmBytes: number
+  tableNames: string[]
+  error?: string
+}
+
+async function fileSize(path: string): Promise<number> {
+  try {
+    const info = await fs.stat(path)
+    return info.isFile() ? info.size : 0
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * 诊断包使用的数据库健康信息。
+ *
+ * 只读取结构 / 完整性 / 文件大小，不读取任何业务表内容，
+ * 也不返回每张表的行数，避免把「家里有几个孩子」这类信息带出去。
+ */
+export async function getDatabaseDiagnostics(): Promise<DatabaseDiagnostics | null> {
+  if (!driver || !databasePath) return null
+  try {
+    const quickRows = await driver.all<Record<string, string>>('PRAGMA quick_check(1)')
+    const quickCheck = Object.values(quickRows[0] ?? {})[0] ?? 'unknown'
+    const journal = await driver.all<{ journal_mode?: string }>('PRAGMA journal_mode')
+    const pageSize = await driver.all<{ page_size?: number }>('PRAGMA page_size')
+    const pageCount = await driver.all<{ page_count?: number }>('PRAGMA page_count')
+    const freelist = await driver.all<{ freelist_count?: number }>('PRAGMA freelist_count')
+    const meta = await driver.all<{ value?: string }>(
+      'SELECT "value" FROM "meta" WHERE "key" = ?',
+      ['schemaVersion']
+    )
+    const tables = await driver.all<{ name: string }>(
+      `SELECT "name" FROM "sqlite_master" WHERE "type" = 'table' AND "name" NOT LIKE 'sqlite_%' ORDER BY "name"`
+    )
+    return {
+      available: true,
+      schemaVersion: meta[0]?.value ? Number(meta[0].value) : null,
+      quickCheck,
+      journalMode: journal[0]?.journal_mode ?? 'unknown',
+      pageSize: pageSize[0]?.page_size ?? null,
+      pageCount: pageCount[0]?.page_count ?? null,
+      freelistCount: freelist[0]?.freelist_count ?? null,
+      sizeBytes: await fileSize(databasePath),
+      walBytes: await fileSize(`${databasePath}-wal`),
+      shmBytes: await fileSize(`${databasePath}-shm`),
+      tableNames: tables.map((row) => row.name)
+    }
+  } catch (error) {
+    return {
+      available: false,
+      schemaVersion: null,
+      quickCheck: 'error',
+      journalMode: 'unknown',
+      pageSize: null,
+      pageCount: null,
+      freelistCount: null,
+      sizeBytes: await fileSize(databasePath),
+      walBytes: 0,
+      shmBytes: 0,
+      tableNames: [],
+      error: error instanceof Error ? error.message : String(error)
+    }
+  }
+}
+
 /**
  * 写库失败时先尝试自愈：重新执行建表/补列/主键检查，再原样重试一次。
  * 覆盖两类现场问题：老库表缺主键、运行期新增列没补上。
