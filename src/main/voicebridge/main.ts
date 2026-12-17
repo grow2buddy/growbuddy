@@ -11,6 +11,7 @@ import { VoiceBridge, type VoiceBridgeStats } from './index.js'
 import { createVoiceprintEngine, voiceprintModelPaths } from '../voiceprint/index.js'
 import { uncertainFloorOf, type VoiceprintGuess } from '../../shared/voiceprint'
 import { reciteFeedback } from './recite.js'
+import { asrHotwords } from './hotwords.js'
 
 /**
  * 把 voicebridge 挂到 Electron 主进程。
@@ -26,22 +27,6 @@ const logger = log.scope('voicebridge')
 
 /** 声纹模型预热推迟到启动 10 秒后：避开主窗口首帧，又不影响第一句话 */
 const VOICEPRINT_WARMUP_DELAY_MS = 10_000
-
-/**
- * 识别热词：打卡项目名、奖励名、孩子名，加几个终端上最常用的词。
- *
- * 真机记录里「勋章」被听成「肾脏」「胜脏」，「打卡」被听成「算账」，
- * 项目名也常听岔——这些词提前交给腾讯云，能少错几次。
- */
-function asrHotwords(data: AppData | null): string[] {
-  const fixed = ['小芽', '打卡', '勋章', '兑换', '倒计时', '古诗', '背诗']
-  if (!data) return fixed
-  const words = new Set<string>(fixed)
-  for (const child of data.children ?? []) if (child.name?.trim()) words.add(child.name.trim())
-  for (const activity of data.activities ?? []) if (activity.name?.trim()) words.add(activity.name.trim())
-  for (const reward of data.rewards ?? []) if (reward.name?.trim()) words.add(reward.name.trim())
-  return [...words].slice(0, 60)
-}
 
 export interface InitVoiceBridgeOptions {
   getData: () => AppData | null

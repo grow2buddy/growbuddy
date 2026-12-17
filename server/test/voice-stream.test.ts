@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { buildAsrStreamUrl, buildHotwordList, createAsrStreamRelay } from '../src/voice/asrStream.js'
+import { buildAsrStreamUrl, buildHotwordList, createAsrStreamRelay, parseHotwordsQuery } from '../src/voice/asrStream.js'
 
 /** 极简假 socket：只需要 on/send/close/readyState 就能喂满 relay 的用法 */
 class FakeSocket extends EventEmitter {
@@ -107,6 +107,15 @@ describe('临时热词表', () => {
   it('没有热词就不带这个参数', () => {
     const url = buildAsrStreamUrl({ ...creds, timestamp: 1700000000, nonce: 7, hotwords: [] })
     expect(url).not.toContain('hotword_list')
+  })
+})
+
+describe('热词查询参数', () => {
+  it('逗号拆分、去空白、丢空项，最多 64 个', () => {
+    expect(parseHotwordsQuery(' 亲子阅读 , ,勋章,')).toEqual(['亲子阅读', '勋章'])
+    expect(parseHotwordsQuery(undefined)).toEqual([])
+    expect(parseHotwordsQuery(['a'])).toEqual([])
+    expect(parseHotwordsQuery(Array.from({ length: 100 }, (_, i) => `词${i}`).join(','))).toHaveLength(64)
   })
 })
 

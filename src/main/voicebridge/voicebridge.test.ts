@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
+import { createVoiceBrain } from './brain.js'
+import { DEFAULT_SETTINGS } from '../../renderer/src/lib/seed'
 import {
   AUDIO_RATE,
   MAX_AUDIO_FRAME_SAMPLES,
@@ -318,6 +320,84 @@ describe('会话状态机', () => {
     expect(capture.texts.some((item) => item.code === 'Busy')).toBe(true)
     gate.release()
     await waitFor(() => session.currentState === 'idle')
+  })
+
+  describe('真机场景走完整会话', () => {
+    const NOW = '2026-12-16T19:30:00+08:00'
+    const scene = () =>
+      ({
+        children: [{ id: 'c1', name: '小满', avatar: '🐻', color: 'sky', createdAt: '2026-12-01T00:00:00.000Z' }],
+        activities: [
+          { id: 'a1', name: '户外运动', emoji: '🏃', category: 'sport', type: 'behavior', weeklyGoal: 5 }
+        ],
+        goals: [],
+        checkins: [],
+        ledger: [],
+        rules: [],
+        awards: [],
+        rewards: [],
+        redemptions: [],
+        timers: [],
+        timerPresets: [],
+        medalAdjustments: [],
+        settings: { ...DEFAULT_SETTINGS, checkin: { enabled: false, weekdayStart: '18:00' } },
+        activeChildId: 'c1',
+        memories: [],
+        assistantTasks: [],
+        taskRuns: [],
+        insights: []
+      }) as unknown as AppData
+
+    const permissive = {
+      check: () => ({ action: 'ok', reply: '' }),
+      filterReply: (text: string) => text
+    } as never
+
+    async function speakWithBrain(
+      transcript: string,
+      speaker: { status: 'match' | 'unsure' | 'none'; childId: string | null; score: number }
+    ) {
+      const chatSpy = vi.fn(async () => ({ ok: true, text: '{"say":"我在"}' }))
+      const brain = createVoiceBrain({
+        getData: scene,
+        chat: chatSpy,
+        now: () => new Date(NOW),
+        childMode: permissive
+      })
+      const { session, capture } = await sessionWith(
+        deps({
+          transcribe: async () => transcript,
+          reply: (text, guess) => brain.reply('A669F4', text, guess),
+          identify: async () => speaker as never,
+          synthesize: async () => buildWav(pcm(200), AUDIO_RATE)
+        })
+      )
+      session.handleMessage({ type: 'listen', state: 'start' })
+      session.handleBinary(pcm(200))
+      session.handleBinary(pcm(200))
+      session.handleMessage({ type: 'listen', state: 'stop' })
+      await waitFor(() => capture.texts.some((item) => item.type === 'tts' && item.state === 'stop'))
+      return { capture, chatSpy }
+    }
+
+    it('「退出」：只回一句告别，不发「你是小满吗」', async () => {
+      const { capture, chatSpy } = await speakWithBrain('退出。', { status: 'unsure', childId: 'c1', score: 0.6 })
+      const reply = capture.texts.find((item) => item.type === 'reply')
+      expect(String(reply?.text)).toContain('安静')
+      expect(capture.texts.some((item) => String(item.text ?? '').includes('你是'))).toBe(false)
+      expect(chatSpy).not.toHaveBeenCalled()
+    })
+
+    it('问今天有哪些打卡：回话来自本地，项目名正确', async () => {
+      const { capture, chatSpy } = await speakWithBrain('今天有哪些打卡？', {
+        status: 'match',
+        childId: 'c1',
+        score: 0.82
+      })
+      const reply = capture.texts.find((item) => item.type === 'reply')
+      expect(String(reply?.text)).toContain('户外运动')
+      expect(chatSpy).not.toHaveBeenCalled()
+    })
   })
 })
 

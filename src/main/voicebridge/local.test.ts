@@ -115,3 +115,45 @@ describe('能力介绍与念诗', () => {
     expect(text.length).toBeLessThanOrEqual(100)
   })
 })
+
+describe('更多真机说法与边界', () => {
+  it('问时间的其他说法，长句不拦', () => {
+    expect(matchTimeAsk('现在几点钟？')).toBe('clock')
+    expect(matchTimeAsk('小芽现在几点')).toBe('clock')
+    expect(matchTimeAsk('今天几月几号')).toBe('date')
+    expect(matchTimeAsk('今天周几')).toBe('weekday')
+    expect(matchTimeAsk('睡觉前几点可以看电视')).toBeNull()
+  })
+
+  it('时段与整点边界', () => {
+    expect(answerTime('clock', new Date('2026-12-17T00:05:00+08:00'))).toBe('现在是凌晨 12 点 5 分。')
+    expect(answerTime('clock', new Date('2026-12-17T06:30:00+08:00'))).toBe('现在是早上 6 点 30 分。')
+    expect(answerTime('clock', new Date('2026-12-17T12:00:00+08:00'))).toBe('现在是中午 12 点整。')
+    expect(answerTime('clock', new Date('2026-12-17T23:59:00+08:00'))).toBe('现在是深夜 11 点 59 分。')
+  })
+
+  it('查询的其他说法能命中，聊知识和成绩不会被抢', () => {
+    expect(matchQuickQuery('我现在有多少个勋章')).toBe('medals')
+    expect(matchQuickQuery('我今天还没打卡')).toBe('today')
+    expect(matchQuickQuery('还有几项没做')).toBe('today')
+    expect(matchQuickQuery('计时还剩几分钟')).toBe('timers')
+    expect(matchQuickQuery('勋章能换什么')).toBe('rewards')
+    expect(matchQuickQuery('勋章是什么')).toBeNull()
+    expect(matchQuickQuery('我考了多少分')).toBeNull()
+  })
+
+  it('孩子自己要背、替别人背时不让小芽抢着念', () => {
+    expect(isReadPoemAsk('你背首诗给我听')).toBe(true)
+    expect(isReadPoemAsk('给我念一首诗')).toBe(true)
+    expect(isReadPoemAsk('我给你背一首古诗')).toBe(false)
+    expect(isReadPoemAsk('老师让我读首诗')).toBe(false)
+    expect(isReadPoemAsk('我读一首给你听')).toBe(false)
+    expect(isReadPoemAsk('我想听你念一首诗')).toBe(true)
+  })
+
+  it('「关闭」算退出，但「关闭计时」不算', () => {
+    expect(isExitCommand('关闭')).toBe(true)
+    expect(isExitCommand('关掉吧')).toBe(true)
+    expect(isExitCommand('关闭计时')).toBe(false)
+  })
+})
