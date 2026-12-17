@@ -6,7 +6,7 @@
 
 | 能力 | 当前实现 | 本版改动 |
 | --- | --- | --- |
-| 语音合成（TTS） | 统一 provider 链：云端 / sherpa 语音包 / Windows 系统语音 | 抽成 `speech.tts`，三个调用点统一 |
+| 语音合成（TTS） | 统一 provider 链：云端 / sherpa 语音包 / Windows 系统语音 | 抽成 `speech.tts`，四个入口统一 |
 | 语音识别（ASR） | 云端一句话识别（服务端持腾讯云密钥），失败直接报错 | 只包壳，行为不变 |
 | 声纹认人 | sherpa-onnx CAM++，模型随包 | 只包壳，行为不变 |
 | 背诵评测 | 腾讯云 SOE，经自家 server | 只包壳，行为不变 |
@@ -33,13 +33,12 @@ cache → cloud → sherpa → system-sapi
 
 链路可调可删：家长端语音页可切换「合成引擎」（自动 / 离线语音包 / 系统语音），引擎会把对应 provider 提到 `cache` 之后；整条链删空时合成直接报 `NotConfigured`，不会偷偷补默认值。
 
-三个调用点：
+四个入口（全部只走 `speech.tts`，没有旁路）：
 
-- 语音桥 `src/main/voicebridge/main.ts`：一轮对话的回应合成，内部按 16k 下发。
-- 家长端试听 `voice:preview`（`src/main/index.ts`）：24k WAV data URL，只在本机播放。
 - 终端 `POST /voice`（`src/main/homebridge/server.ts`）：固定输出 24kHz/16bit/mono，设备只认这个格式。
-
-另外孩子端小芽的「说」也复用同一路由；云端不可用时不再直接落到系统语音。
+- 语音桥 `src/main/voicebridge/main.ts`：一轮对话的回应合成，内部按 16k 下发。
+- 孩子端小芽「说」（`src/main/sprout/turn.ts`）：与上面同一路由，全链失败直接报失败，不再直连系统语音。
+- 家长端试听 `voice:preview`（`src/main/index.ts`）：24k WAV data URL，只在本机播放。
 
 ## 3. 端口
 
