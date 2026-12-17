@@ -2,20 +2,21 @@
 
 [返回文档索引](README.md)
 
-用于 v1.17.0 稳态交付：代码里的数据表、孩子端页签、家长中心页签、勋章规则类型发生变化时，按本清单同步文档，避免数量、索引与实现再次漂移。本清单只管文档；`schema.ts`、`mappers.ts`、`repository.ts`、`types.ts` 等代码同步仍按开发规范执行。
+用于 v1.17.0 稳态交付：代码里的数据表、孩子端页签、家长中心页签、勋章规则类型，以及硬件 / 固件进度发生变化时，按本清单同步文档，避免数量、索引与实现再次漂移。本清单只管文档；`schema.ts`、`mappers.ts`、`repository.ts`、`types.ts` 等代码同步仍按开发规范执行。
 
 ## 变更与必改文件
 
-| 变更类型 | 必须同步的文档 | 核对代码 |
+| 变更类型 | 必须同步的文档 | 核对依据 |
 | --- | --- | --- |
 | 改表（新增 / 删除表、迁移新增列） | `docs/data-and-architecture.md`（表总数 + 分类表 + 字段说明）、`docs/features.md`（对应功能章节）、`README.md`（对外可见能力）、`docs/<功能>.md`（有独立文档时）、`docs/README.md`（新增文档时） | `src/shared/db/schema.ts`、`src/shared/db/mappers.ts`、`src/shared/db/repository.ts`、`src/shared/types.ts` |
 | 加孩子端页签 | `docs/features.md`（「功能全景」与「孩子端页签」清单）、`README.md`（新能力亮点）、`docs/usage.md`（操作路径）、`docs/<功能>.md`（有独立文档时）、`docs/README.md`（新增文档或演示时） | `src/renderer/src/App.tsx` 的 `type Tab` 与 `TABS` |
 | 加家长中心页签 | `docs/features.md`（「家长中心功能矩阵」）、`README.md`（管理页签数量）、`docs/usage.md`（家长模式与设置路径）、`docs/<功能>.md`（有独立文档时）、`docs/README.md`（新增文档时） | `src/renderer/src/components/ParentPanel.tsx` 的 `type PanelTab` 与 `TABS` |
 | 加勋章规则类型 | `docs/features.md`（「勋章系统 · 规则类型」数量与表格）、`README.md`（规则类数）、`docs/habits.md`（涉及文明瞬间时）、`docs/<功能>.md`（有独立文档时） | `src/shared/types.ts` 的 `export type RuleType`、`src/renderer/src/lib/constants.ts` 的类型名称 |
+| 硬件 / 固件进度变化（编译、烧录、上板、语音链路） | `hardware/README.md`（当前进度主口径）、`hardware/docs/phase1-display-reminder.md`（顶部交付状态 + §14 实机验收记录；§13 为历史快照）、`hardware/docs/hardware-terminal.md`（涉及状态时）、`hardware/archive/README.md`（历史归档说明） | `hardware/README.md` 的「当前在做什么」、真机串口 / 帧缓冲 / 上板验收记录；冲突时以真机证据为准 |
 | 新增 / 改名 / 删除文档 | `docs/README.md`（文档列表与阅读路径）、`README.md`（相关入口链接）、被移动文档内的「返回文档索引」 | `docs/` 目录 |
 | 新增 / 删除功能演示 | `docs/README.md`（对应文档的「含 N 段演示」）、`docs/features.md`（「功能演示」数量与表格）、`docs/<功能>.md`（独立文档的演示段） | `docs/assets/demo/` |
 
-## 三个高频变更的落地顺序
+## 高频变更的落地顺序
 
 ### 1. 改表
 
@@ -59,6 +60,16 @@ rg -o 'CREATE TABLE IF NOT EXISTS "[a-z_]+"' src/shared/db/schema.ts | sort -u |
 
 核对位置：`src/shared/types.ts` 的 `export type RuleType`，以及 `src/renderer/src/lib/constants.ts` 的中文名称。
 
+### 5. 硬件 / 固件进度变化
+
+1. 先改 `hardware/README.md` 的「当前在做什么」，把它作为硬件进度的主口径。
+2. 同步 `hardware/docs/phase1-display-reminder.md` 顶部的「交付状态」；§13 只保留带日期的历史源码快照，并注明以 §14 为准。
+3. 实机验收证据写入 §14（编译 / 烧录 / 启动、屏幕、传感器、配网、配对与仍未验证项），不要只改文字状态。
+4. `hardware/docs/hardware-terminal.md`、`hardware/archive/README.md` 如引用当前进度，一并核对。
+5. 未上板、未实测的能力不得写成已通过；最终以真机验收证据为准。
+
+核对位置：`hardware/README.md` 的「当前在做什么」与 `hardware/docs/phase1-display-reminder.md` §14 的实机验收记录。
+
 ## 发版前自检
 
 - [ ] `docs/data-and-architecture.md` 的表总数与 `schema.ts` 一致。
@@ -67,4 +78,5 @@ rg -o 'CREATE TABLE IF NOT EXISTS "[a-z_]+"' src/shared/db/schema.ts | sort -u |
 - [ ] `docs/features.md` 的勋章规则类型与 `RuleType` 一致。
 - [ ] `README.md`、`docs/README.md` 中的数量（表、页签、规则类型、演示段数）与上述文档一致。
 - [ ] `docs/README.md` 中所有相对链接指向真实文件；已落地能力不再标「规划中」。
+- [ ] `hardware/README.md` 与 `hardware/docs/phase1-display-reminder.md` 的编译 / 烧录 / 上板状态一致；语音等分项按各自文档范围写明「已验收 / 待验收」，顶部状态与 §14 实机验收记录一致，§13 历史快照已标注。
 - [ ] 新增或移动文档后，「返回文档索引」与 `docs/README.md` 索引同步更新。
