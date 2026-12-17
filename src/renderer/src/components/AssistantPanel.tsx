@@ -1248,12 +1248,12 @@ export default function AssistantPanel() {
             icon="🧠"
             tone="sky"
             title="AI 开关与隐私"
-            desc="关闭后：总结/建议退化为本地统计，对话、点评、识别与上学提醒不可用"
+            desc="关闭后：成长教练、对话、点评、识别与上学提醒不可用；成长总结与今日建议退化为本地统计"
           >
             <div className="settings-row">
               <div>
                 <strong>启用 AI</strong>
-                <p>关闭后不会降级为可用的对话与识别，具体可用性见下方矩阵</p>
+                <p>关闭后各功能按下方清单区分，不会静默降级或给出无依据的建议</p>
               </div>
               <label className="assistant-toggle">
                 <input
@@ -1267,9 +1267,8 @@ export default function AssistantPanel() {
             <div className="assistant-note">
               <strong>关闭 AI 后的可用性</strong>
               <ul className="assistant-list">
-                <li>成长总结 / 今日建议 / 成长教练：退化为本地统计与本地规则，仍可用</li>
-                <li>对话、作品点评、作业检查、成长识别、上学提醒：不可用</li>
-                <li>提醒、任务、记忆、打卡与记账：不受影响</li>
+                <li>可用：成长总结 / 今日建议（本地统计，不调用模型）、提醒、任务、记忆、打卡与记账</li>
+                <li>不可用：成长教练、对话、作品点评、作业检查、成长识别、上学提醒</li>
               </ul>
             </div>
             <div className="settings-row">

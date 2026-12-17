@@ -298,6 +298,8 @@ export interface Actions {
   undoCoachAdoption: (insightId: string) => void
   /** 记录通知发送结果：sent 计入频次，suppressed 单列 */
   recordCoachNotify: (date: string, sent: boolean, reason?: string) => void
+  /** 通知真正发出后补 notifiedAt，供 M4 与曝光时间取较早者 */
+  markCoachNotified: (insightId: string) => void
   /** 教练开关（含通知开关）：状态变更写 append-only 事件 */
   updateCoachSettings: (patch: Partial<CoachSettings>) => void
   saveGrowthMoment: (moment: GrowthMoment) => boolean

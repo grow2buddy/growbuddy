@@ -90,6 +90,8 @@ export interface CoachCardData {
   createdAt: string
   exposedAt?: string
   openedAt?: string
+  /** 系统通知实际发出的时间：与 exposedAt 取较早者作为 M4 的观察起点 */
+  notifiedAt?: string
   adoptedAt?: string
   snoozedUntil?: string
   dismissedAt?: string
