@@ -1,0 +1,233 @@
+/* ============================================================
+   49 · 主题章节旅程（播种 / 发芽 / 聚会 时间线）
+   数据来自 shared/theme/chapters，按累计真实照料天数推进。
+   只使用主题变量：默认、萌宠花园、方块大陆均可自适应；
+   方块大陆的 40 层会用自己的方角/描边语言覆盖形状，无需特判。
+   ============================================================ */
+
+.frag-journey {
+  margin: 14px 0;
+  padding: 18px 20px;
+}
+
+.frag-journey-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.frag-journey-head h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.frag-journey-days {
+  font-size: 13px;
+  color: var(--ink-soft);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 12px;
+  white-space: nowrap;
+}
+
+.frag-journey-days b {
+  color: var(--coral-ink);
+  font-size: 15px;
+  margin: 0 2px;
+}
+
+.frag-chapters {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.frag-chapter {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 15px 15px;
+  border-radius: var(--radius-lg, 22px);
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--e1, 0 2px 8px rgba(0, 0, 0, 0.05));
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.frag-chapter.is-active {
+  border-color: color-mix(in srgb, var(--coral) 55%, var(--line));
+  background:
+    radial-gradient(120% 150% at 100% 0%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 50%),
+    var(--coral-soft);
+  box-shadow: var(--e2, 0 8px 20px rgba(0, 0, 0, 0.08));
+}
+
+.frag-chapter.is-done {
+  border-color: color-mix(in srgb, var(--mint) 45%, var(--line));
+  background: var(--mint-soft);
+}
+
+.frag-chapter.is-locked {
+  background: var(--surface-soft);
+  border-style: dashed;
+  opacity: 0.82;
+}
+
+.frag-chapter-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.frag-chapter-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--ink-soft);
+  background: var(--surface);
+  border: 1.5px solid var(--line-strong, var(--line));
+  flex: none;
+}
+
+.frag-chapter.is-active .frag-chapter-dot {
+  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(180deg, #f29a6c, var(--coral));
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--coral) 45%, transparent);
+}
+
+.frag-chapter.is-done .frag-chapter-dot {
+  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(180deg, #8cbf63, var(--mint));
+}
+
+.frag-chapter-state {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-faint, var(--ink-soft));
+  white-space: nowrap;
+}
+
+.frag-chapter.is-active .frag-chapter-state {
+  color: var(--coral-ink);
+}
+
+.frag-chapter.is-done .frag-chapter-state {
+  color: color-mix(in srgb, var(--mint) 72%, var(--ink));
+}
+
+.frag-chapter h4 {
+  margin: 2px 0 0;
+  font-size: 15.5px;
+}
+
+.frag-chapter p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.frag-chapter-date {
+  margin-top: 1px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--mint) 72%, var(--ink-soft));
+}
+
+.frag-chapter-reward {
+  margin-top: 2px;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--sun, #e8a94d) 72%, var(--ink-soft));
+}
+
+.frag-chapter-claim {
+  margin-top: auto;
+  padding-top: 8px;
+  align-self: stretch;
+  border: 0;
+  border-radius: 999px;
+  padding: 9px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fff;
+  cursor: pointer;
+  background: linear-gradient(180deg, #f0a06f, var(--coral));
+  box-shadow: 0 5px 12px color-mix(in srgb, var(--coral) 35%, transparent);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.frag-chapter-claim:hover {
+  transform: translateY(-1px);
+  filter: saturate(1.05);
+  box-shadow: 0 8px 16px color-mix(in srgb, var(--coral) 42%, transparent);
+}
+
+.frag-chapter-claim:active {
+  transform: translateY(0);
+}
+
+.frag-chapter-claimed {
+  margin-top: auto;
+  padding-top: 8px;
+  align-self: flex-start;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: color-mix(in srgb, var(--mint) 72%, var(--ink));
+}
+
+.frag-chapter-bar {
+  margin-top: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(150, 116, 78, 0.16);
+  overflow: hidden;
+}
+
+.frag-chapter-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--coral), var(--sun));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: width 0.4s ease;
+}
+
+.frag-journey-note {
+  margin: 12px 2px 0;
+  font-size: 12px;
+  color: var(--ink-faint, var(--ink-soft));
+}
+
+@media (max-width: 640px) {
+  .frag-journey {
+    padding: 15px 14px;
+  }
+
+  .frag-chapters {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frag-chapter,
+  .frag-chapter-bar i {
+    transition: none;
+  }
+}

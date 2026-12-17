@@ -103,6 +103,7 @@ export function resolveTheme(pack: unknown, appVersion = '0.0.0'): ResolvedTheme
     name: valid.name,
     version: valid.version,
     builtin: Boolean(valid.builtin),
+    desc: valid.desc,
     vars: { ...valid.vars },
     terms: { ...(valid.terms ?? {}) },
     assets: {

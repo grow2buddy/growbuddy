@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AppData, LedgerEntry, Reward, Timer } from '@shared/types'
+import type { AppData, ChapterClaim, LedgerEntry, Pet, Reward, Timer } from '@shared/types'
 import { DEFAULT_SETTINGS } from './seed'
 import { normalizeData } from './storage'
 
@@ -128,7 +128,7 @@ describe('normalizeData - 记账本', () => {
     expect(expense?.ledgerTrigger).toBe('expense')
     expect(normalized.rules.some((rule) => rule.type === 'ledgerCount')).toBe(true)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerStreak')).toBe(true)
-    expect(normalized.schemaVersion).toBe(27)
+    expect(normalized.schemaVersion).toBe(29)
     expect(normalized.ledger).toEqual([])
   })
 
@@ -539,7 +539,7 @@ describe('normalizeData - v25 智能硬件', () => {
     const legacySettings = { ...DEFAULT_SETTINGS } as Partial<AppData['settings']>
     delete legacySettings.hardware
     const normalized = normalizeData(baseData({ settings: legacySettings as AppData['settings'] }))
-    expect(normalized.schemaVersion).toBe(27)
+    expect(normalized.schemaVersion).toBe(29)
     expect(normalized.settings.hardware?.bridgeEnabled).toBe(false)
     expect(normalized.settings.hardware?.port).toBe(8787)
     expect(normalized.settings.hardware?.ai.dailyLimit).toBe(20)
@@ -567,5 +567,118 @@ describe('normalizeData - v25 智能硬件', () => {
     expect(normalized.hardwareEvents?.[0].id).toBe('e5')
     expect(normalized.hardwareDrafts?.[0].completedSteps).toEqual([0, 1])
     expect(normalized.hardwareAiUsage).toEqual({ date: '2026-12-02', count: 3 })
+  })
+})
+
+describe('normalizeData - v28 养成曲线拉长迁移', () => {
+  function legacyPet(over: Partial<Pet>): Pet {
+    return {
+      id: 'p1',
+      childId: 'c1',
+      speciesId: 'fox',
+      name: '小狐狸',
+      stageIndex: 2,
+      exp: 20,
+      mood: 80,
+      careToday: 0,
+      createdAt: '2026-11-01T00:00:00.000Z',
+      ...over
+    }
+  }
+
+  it('旧版本已成年宠物映射到新曲线成年阶段且不降级', () => {
+    const normalized = normalizeData(
+      baseData({ schemaVersion: 27, pets: [legacyPet({})] })
+    )
+    expect(normalized.schemaVersion).toBe(29)
+    expect(normalized.pets?.[0]?.exp).toBe(250)
+    expect(normalized.pets?.[0]?.stageIndex).toBe(3)
+  })
+
+  it('旧植物经验与阶段同步映射', () => {
+    const normalized = normalizeData(
+      baseData({
+        schemaVersion: 27,
+        pets: [legacyPet({ speciesId: 'cabbage', exp: 30, stageIndex: 3 })]
+      })
+    )
+    expect(normalized.pets?.[0]?.exp).toBe(260)
+    expect(normalized.pets?.[0]?.stageIndex).toBe(3)
+  })
+
+  it('已经是 v28 的数据不重复迁移', () => {
+    const normalized = normalizeData(
+      baseData({
+        schemaVersion: 28,
+        pets: [legacyPet({ exp: 320, stageIndex: 3 })]
+      })
+    )
+    expect(normalized.pets?.[0]?.exp).toBe(320)
+    expect(normalized.pets?.[0]?.stageIndex).toBe(3)
+  })
+
+  it('v28 升级到 v29：旧宠不补弹历史进化，并由现有宠物初始化图鉴', () => {
+    const normalized = normalizeData(
+      baseData({
+        schemaVersion: 28,
+        pets: [legacyPet({ exp: 320, stageIndex: 3 })]
+      })
+    )
+    expect(normalized.schemaVersion).toBe(29)
+    expect(normalized.pets?.[0]?.celebratedStage).toBe(3)
+    expect(normalized.petDex).toContainEqual({ childId: 'c1', speciesId: 'fox', maxStage: 3 })
+    expect(normalized.petMemories).toEqual([])
+    expect(normalized.petAdventures).toEqual([])
+  })
+})
+
+describe('normalizeData - 章节奖励', () => {
+  it('保留章节纪念的主题关联字段', () => {
+    const normalized = normalizeData(baseData({
+      petMemories: [{
+        id: 'm1',
+        childId: 'c1',
+        type: 'chapter',
+        at: '2026-10-04T12:00:00.000Z',
+        title: '第一颗种子',
+        text: '发芽了',
+        themeId: 'pet-garden',
+        chapterId: 'sprout'
+      }]
+    }))
+
+    expect(normalized.petMemories?.[0]).toMatchObject({
+      id: 'm1',
+      type: 'chapter',
+      themeId: 'pet-garden',
+      chapterId: 'sprout'
+    })
+  })
+
+  it('章节领取记录按稳定 id 去重并清洗奖励快照', () => {
+    const claim = {
+      childId: 'c1',
+      themeId: 'pet-garden',
+      chapterId: 'grow',
+      unlockedDate: '2026-10-31',
+      claimedAt: '2026-10-31T12:00:00.000Z',
+      rewardVersion: 'v1',
+      reward: { medals: 3, memoryId: 'm1', medalAdjustmentId: 'a1' }
+    }
+    const normalized = normalizeData(baseData({
+      chapterClaims: [
+        claim,
+        { ...claim, id: 'duplicate-id' },
+        { childId: 'c1', themeId: 'pet-garden' }
+      ] as unknown as ChapterClaim[]
+    }))
+
+    expect(normalized.chapterClaims).toHaveLength(1)
+    expect(normalized.chapterClaims?.[0]).toMatchObject({
+      id: 'c1::pet-garden::grow',
+      unlockedDate: '2026-10-31',
+      rewardVersion: 'v1',
+      reward: { medals: 3, memoryId: 'm1', medalAdjustmentId: 'a1' }
+    })
   })
 })

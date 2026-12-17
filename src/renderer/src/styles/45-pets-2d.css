@@ -1,0 +1,542 @@
+/* ============================================================
+   养成 2D 舞台（治愈绘本 Q 版）
+   - 纯 CSS 舞台 + SVG 分层骨骼/盆栽，不依赖 3D 模型
+   - 颜色为舞台自包含绘本色板，不随主题包变量漂移
+   ============================================================ */
+
+.pet2d-stage {
+  position: relative;
+  width: 100%;
+  height: 300px;
+  min-height: 300px;
+  overflow: hidden;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 50% 30%, #fff8ec 0%, #f3f9e8 58%, #e2f1d8 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  isolation: isolate;
+}
+
+/* ---------- 绘本花园 SVG 背景 ---------- */
+.pet-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  transition: filter 0.5s ease;
+  pointer-events: none;
+}
+
+.pet2d-stage[data-mood='low'] .pet-backdrop {
+  filter: saturate(0.68) brightness(0.97);
+}
+
+.bg-cloud {
+  transform-box: fill-box;
+  animation: bg-cloud-drift 26s ease-in-out infinite alternate;
+}
+
+.bg-cloud-b {
+  animation-duration: 34s;
+  animation-delay: -9s;
+}
+
+@keyframes bg-cloud-drift {
+  from {
+    transform: translateX(-10px);
+  }
+  to {
+    transform: translateX(16px);
+  }
+}
+
+.bg-sway-slow {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: plant-sway 5.4s ease-in-out infinite;
+}
+
+.bg-butterfly {
+  transform-box: fill-box;
+  animation: bg-butterfly-float 7.5s ease-in-out infinite;
+}
+
+.bg-wing {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: bg-wing-flap 0.46s ease-in-out infinite alternate;
+}
+
+@keyframes bg-butterfly-float {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(14px, -12px);
+  }
+  50% {
+    transform: translate(26px, -2px);
+  }
+  75% {
+    transform: translate(10px, -16px);
+  }
+}
+
+@keyframes bg-wing-flap {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0.32);
+  }
+}
+
+.pet2d-scale {
+  position: relative;
+  z-index: 2;
+  width: 230px;
+  max-width: 72%;
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+.pet2d-burst,
+.pet2d-idle {
+  transform-origin: 50% 100%;
+}
+
+.pet2d-burst {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pet2d-idle {
+  animation: pet2d-bob 3.4s ease-in-out infinite;
+}
+
+.pet2d-stage svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+@keyframes pet2d-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+/* ---------- 其他宠物的 emoji 2D 占位 ---------- */
+.pet2d-emoji {
+  display: block;
+  text-align: center;
+  font-size: 132px;
+  line-height: 1.1;
+  filter: drop-shadow(0 10px 16px rgba(122, 84, 48, 0.22));
+  user-select: none;
+}
+
+.pet2d-stage[data-mood='low'] .pet2d-idle {
+  animation-duration: 5.2s;
+}
+
+/* ---------- 粒子 ---------- */
+.pet2d-particles {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.pet2d-particle {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  font-size: var(--size, 24px);
+  line-height: 1;
+  opacity: 0;
+  filter: drop-shadow(0 3px 5px rgba(122, 84, 48, 0.18));
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+/* 不同互动的粒子轨迹 */
+.pet2d-particle--float {
+  animation: pet2d-float-up 1.3s ease-out both;
+}
+
+.pet2d-particle--toss {
+  top: 60%;
+  animation: pet2d-toss 0.95s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+
+.pet2d-particle--drop {
+  top: 8%;
+  animation: pet2d-drop 1.05s ease-in both;
+}
+
+.pet2d-particle--burst {
+  top: 50%;
+  animation: pet2d-burst 1.05s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+@keyframes pet2d-float-up {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.5) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--dx) * 0.25), -18px) scale(1.05) rotate(-8deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), -150px) scale(0.9) rotate(16deg);
+  }
+}
+
+/* 食物从下方抛向嘴边 */
+@keyframes pet2d-toss {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 36px) scale(0.6) rotate(0deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  62% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--dx)), -52px) scale(1.06) rotate(18deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx) * 0.5), -26px) scale(0.72) rotate(30deg);
+  }
+}
+
+/* 水滴从上方落到盆栽 */
+@keyframes pet2d-drop {
+  0% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), -26px) scale(0.7);
+  }
+  15% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx) + 10px), 190px) scale(1);
+  }
+}
+
+/* 玩耍时向四周迸发 */
+@keyframes pet2d-burst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.5) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), var(--dy)) scale(1.12) rotate(22deg);
+  }
+}
+
+/* ============================================================
+   狐狸骨骼动画：各部件绕关节旋转
+   ============================================================ */
+
+.fox-rig .fox-tail,
+.fox-rig .fox-head,
+.fox-rig .fox-ear,
+.fox-rig .fox-body,
+.fox-rig .fox-eye,
+.fox-rig .fox-bond,
+.plant-rig .plant-sway,
+.plant-rig .plant-eye {
+  transform-box: fill-box;
+}
+
+.fox-tail {
+  transform-origin: 18% 88%;
+  animation: fox-tail-sway 2.8s ease-in-out infinite;
+}
+
+@keyframes fox-tail-sway {
+  0%,
+  100% {
+    transform: rotate(-7deg);
+  }
+  50% {
+    transform: rotate(13deg);
+  }
+}
+
+.fox-body {
+  transform-origin: 50% 100%;
+  animation: fox-breathe 3.1s ease-in-out infinite;
+}
+
+@keyframes fox-breathe {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.018);
+  }
+}
+
+.fox-head {
+  transform-origin: 50% 92%;
+  animation: fox-head-tilt 3.8s ease-in-out infinite;
+}
+
+@keyframes fox-head-tilt {
+  0%,
+  100% {
+    transform: rotate(-2.5deg) translateY(0);
+  }
+  50% {
+    transform: rotate(2.5deg) translateY(-2px);
+  }
+}
+
+.fox-ear-r {
+  transform-origin: 50% 92%;
+  animation: fox-ear-twitch 5.4s ease-in-out infinite;
+}
+
+.fox-ear-l {
+  transform-origin: 50% 92%;
+  animation: fox-ear-twitch 6.7s ease-in-out 1.1s infinite;
+}
+
+@keyframes fox-ear-twitch {
+  0%,
+  86%,
+  100% {
+    transform: rotate(0deg);
+  }
+  90% {
+    transform: rotate(-13deg);
+  }
+  94% {
+    transform: rotate(7deg);
+  }
+}
+
+.fox-eye {
+  transform-origin: 50% 50%;
+  animation: fox-blink 4.6s infinite;
+}
+
+.fox-eye-r {
+  animation-delay: 0.04s;
+}
+
+@keyframes fox-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.08);
+  }
+}
+
+.fox-bond {
+  transform-origin: 50% 50%;
+  animation: fox-bond-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes fox-bond-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.18);
+  }
+}
+
+.fox-rig[data-mood='low'] .fox-tail {
+  animation-duration: 4.6s;
+}
+
+.fox-rig[data-mood='low'] .fox-head {
+  animation-duration: 5.6s;
+}
+
+/* ============================================================
+   盆栽植物：摇摆 + 萌脸眨眼
+   ============================================================ */
+
+.plant-sway {
+  transform-origin: 50% 100%;
+  animation: plant-sway 3.8s ease-in-out infinite;
+}
+
+@keyframes plant-sway {
+  0%,
+  100% {
+    transform: rotate(-2.2deg);
+  }
+  50% {
+    transform: rotate(2.2deg);
+  }
+}
+
+.plant-eye {
+  transform-origin: 50% 50%;
+  animation: plant-blink 5.2s infinite;
+}
+
+.plant-eye:nth-child(2) {
+  animation-delay: 0.05s;
+}
+
+@keyframes plant-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+
+.plant-rig[data-mood='low'] .plant-sway {
+  animation-duration: 5.8s;
+}
+
+/* ============================================================
+   猫 / 狗 / 兔通用骨骼（复用上面的 keyframes）
+   ============================================================ */
+
+.pet-rig .rig-tail,
+.pet-rig .rig-body,
+.pet-rig .rig-head,
+.pet-rig .rig-ear,
+.pet-rig .rig-eye,
+.pet-rig .rig-bond,
+.pet-rig .rig-flower {
+  transform-box: fill-box;
+}
+
+.pet-rig .rig-tail {
+  transform-origin: 20% 90%;
+  animation: fox-tail-sway 2.8s ease-in-out infinite;
+}
+
+.pet-rig .rig-tail-round {
+  transform-origin: 50% 50%;
+  animation: fox-breathe 2.4s ease-in-out infinite;
+}
+
+.pet-rig .rig-body {
+  transform-origin: 50% 100%;
+  animation: fox-breathe 3.1s ease-in-out infinite;
+}
+
+.pet-rig .rig-head {
+  transform-origin: 50% 92%;
+  animation: fox-head-tilt 3.8s ease-in-out infinite;
+}
+
+.pet-rig .rig-ear {
+  transform-origin: 50% 92%;
+  animation: fox-ear-twitch 5.4s ease-in-out infinite;
+}
+
+.pet-rig .rig-ear:nth-child(2) {
+  animation-delay: 0.9s;
+}
+
+/* 狗的垂耳绕耳根（顶部）晃，而不是绕耳垂底部 */
+.pet-rig .rig-ear-floppy {
+  transform-origin: 50% 10%;
+}
+
+.pet-rig .rig-eye {
+  transform-origin: 50% 50%;
+  animation: fox-blink 4.6s infinite;
+}
+
+.pet-rig .rig-eye:nth-child(2) {
+  animation-delay: 0.05s;
+}
+
+.pet-rig .rig-bond {
+  transform-origin: 50% 50%;
+  animation: fox-bond-pulse 1.8s ease-in-out infinite;
+}
+
+.pet-rig .rig-flower {
+  transform-origin: 50% 50%;
+  animation: fox-bond-pulse 2.6s ease-in-out infinite;
+}
+
+/* 狗摇尾更快、耳朵更松弛；兔子长耳摆动更慢 */
+.pet-rig.is-dog .rig-tail-dog {
+  animation-duration: 1.5s;
+}
+
+.pet-rig.is-dog .rig-ear {
+  animation-duration: 4.4s;
+}
+
+.pet-rig.is-bunny .rig-ear {
+  animation-duration: 6.6s;
+}
+
+.pet-rig[data-mood='low'] .rig-tail,
+.pet-rig[data-mood='low'] .rig-head {
+  animation-duration: 5.2s;
+}
+
+/* 尊重系统“减少动态效果”设置 */
+@media (prefers-reduced-motion: reduce) {
+  .pet2d-idle,
+  .fox-tail,
+  .fox-body,
+  .fox-head,
+  .fox-ear,
+  .fox-eye,
+  .fox-bond,
+  .plant-sway,
+  .plant-eye,
+  .pet-rig .rig-tail,
+  .pet-rig .rig-body,
+  .pet-rig .rig-head,
+  .pet-rig .rig-ear,
+  .pet-rig .rig-eye,
+  .pet-rig .rig-bond,
+  .pet-rig .rig-flower,
+  .bg-cloud,
+  .bg-sway-slow,
+  .bg-butterfly,
+  .bg-wing {
+    animation: none !important;
+  }
+
+  .pet2d-particles {
+    display: none !important;
+  }
+}
