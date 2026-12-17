@@ -9,7 +9,8 @@ import {
 } from 'react'
 import { getSpecies, stageIndexOf } from '../../lib/pets/catalog'
 import type { CareAction } from '@shared/types'
-import { PET_ROOM_URL, petMainSpriteFile, petSpriteFile } from '../../lib/pets/sprites'
+import { PET_ROOM_URL, petExpressionFile, petExpressionSetKey, petMainSpriteFile, petSpriteFile } from '../../lib/pets/sprites'
+import type { PetExpression } from '../../lib/pets/sprites'
 
 /**
  * 养成页 2D 舞台（治愈绘本位图版）。
@@ -37,6 +38,12 @@ const PART_SELECTOR = {
 
 type Reaction = CareAction | 'pet'
 type ParticleKind = 'float' | 'toss' | 'drop' | 'burst'
+type FoxMood = 'idle' | 'happy' | 'sleepy'
+
+interface ExpressionLayer {
+  kind: PetExpression
+  src: string
+}
 
 interface Particle {
   id: string
@@ -108,23 +115,35 @@ function buildParticles(action: Reaction, seq: number, isPlant: boolean): Partic
 function PetSpriteImg({
   stageUrl,
   fallbackUrl,
-  alt
+  alt,
+  expressionLayers,
+  expressionSet,
+  foxMood,
+  blinking,
+  sleeping
 }: {
   stageUrl: string
   fallbackUrl?: string | null
   alt: string
+  expressionLayers?: ExpressionLayer[]
+  expressionSet?: string | null
+  foxMood?: FoxMood
+  blinking?: boolean
+  sleeping?: boolean
 }) {
   const [src, setSrc] = useState(stageUrl)
   const [fallbackUsed, setFallbackUsed] = useState(false)
+  const [hidden, setHidden] = useState(false)
 
   useEffect(() => {
     setSrc(stageUrl)
     setFallbackUsed(false)
+    setHidden(false)
   }, [stageUrl])
 
-  return (
+  const baseImg = (
     <img
-      className="pet2d-sprite"
+      className="pet2d-sprite pet2d-layer-base"
       src={src}
       alt={alt}
       draggable={false}
@@ -133,17 +152,54 @@ function PetSpriteImg({
           setFallbackUsed(true)
           setSrc(fallbackUrl)
         } else {
+          setHidden(true)
           event.currentTarget.style.visibility = 'hidden'
         }
       }}
     />
   )
+
+  if (!expressionLayers?.length) return baseImg
+
+  return (
+    <span
+      className="pet2d-sprite-stack"
+      data-expression-set={expressionSet ?? undefined}
+      data-fox-mood={foxMood ?? 'idle'}
+      data-blinking={blinking ? 'true' : 'false'}
+      data-hidden={hidden ? 'true' : 'false'}
+    >
+      {baseImg}
+      {expressionLayers.map((layer) => (
+        <img
+          key={layer.kind}
+          className={`pet2d-sprite pet2d-expr pet2d-expr--${layer.kind}`}
+          src={layer.src}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          onError={(event) => {
+            event.currentTarget.style.display = 'none'
+          }}
+        />
+      ))}
+      {sleeping && (
+        <span className="pet2d-sleep-zzz" aria-hidden="true">
+          z
+        </span>
+      )}
+    </span>
+  )
 }
 
 export default function PetArt2D({ speciesId, exp, careTrigger, mood = 80 }: PetArt2DProps) {
+  const lookRef = useRef<HTMLDivElement | null>(null)
   const burstRef = useRef<HTMLDivElement | null>(null)
+  const reactionTimerRef = useRef<number | undefined>(undefined)
   const seqRef = useRef(0)
   const [particles, setParticles] = useState<Particle[]>([])
+  const [foxReaction, setFoxReaction] = useState<'happy' | null>(null)
+  const [blinking, setBlinking] = useState(false)
 
   const species = getSpecies(speciesId)
   const stageIndex = species ? stageIndexOf(species, exp) : 0
@@ -151,9 +207,23 @@ export default function PetArt2D({ speciesId, exp, careTrigger, mood = 80 }: Pet
   // 位图立绘自身已控制构图与阶段比例，外层不再叠加成长缩放。
   const spriteUrl = petSpriteFile(speciesId, stageIndex)
   const mainUrl = petMainSpriteFile(speciesId)
+  const expressionSet = petExpressionSetKey(speciesId, stageIndex)
+  const cinematic = Boolean(expressionSet) && Boolean(spriteUrl)
   // 位图自身已通过头身比/构图表现成长，外层不再按阶段缩放。
   const scale = 1
   const emoji = species?.stages[stageIndex]?.emoji ?? '🐾'
+  const stageMood = mood < 35 ? 'low' : 'normal'
+  const foxMood: FoxMood = foxReaction ?? (stageMood === 'low' ? 'sleepy' : 'idle')
+
+  const expressionLayers = useMemo<ExpressionLayer[]>(() => {
+    if (!cinematic) return []
+    return (['blink', 'happy', 'sleepy'] as PetExpression[])
+      .map((kind) => {
+        const src = petExpressionFile(speciesId, stageIndex, kind)
+        return src ? { kind, src } : null
+      })
+      .filter((layer): layer is ExpressionLayer => layer !== null)
+  }, [cinematic, speciesId, stageIndex])
 
   const nonce = careTrigger?.nonce ?? 0
   const careAction = careTrigger?.action
@@ -166,6 +236,15 @@ export default function PetArt2D({ speciesId, exp, careTrigger, mood = 80 }: Pet
       window.setTimeout(() => {
         setParticles((prev) => prev.filter((p) => p.seq !== seq))
       }, 1700)
+
+      if (cinematic && action !== 'water') {
+        setFoxReaction('happy')
+        window.clearTimeout(reactionTimerRef.current)
+        reactionTimerRef.current = window.setTimeout(
+          () => setFoxReaction(null),
+          action === 'feed' ? 1900 : 1500
+        )
+      }
 
       if (prefersReducedMotion()) return
 
@@ -235,13 +314,13 @@ export default function PetArt2D({ speciesId, exp, careTrigger, mood = 80 }: Pet
         animate(
           burst,
           [
-            { transform: 'translateY(0)' },
-            { transform: 'translateY(-7px)' },
-            { transform: 'translateY(0)' },
-            { transform: 'translateY(-4px)' },
-            { transform: 'translateY(0)' }
+            { transform: 'translateY(0) scale(1, 1)' },
+            { transform: 'translateY(-8px) scale(.985, 1.03)', offset: .3 },
+            { transform: 'translateY(0) scale(1.05, .95)', offset: .56 },
+            { transform: 'translateY(-4px) scale(.99, 1.015)', offset: .78 },
+            { transform: 'translateY(0) scale(1, 1)' }
           ],
-          520
+          560
         )
         animate(
           head,
@@ -275,13 +354,13 @@ export default function PetArt2D({ speciesId, exp, careTrigger, mood = 80 }: Pet
         animate(
           burst,
           [
-            { transform: 'translateY(0) rotate(0deg)' },
-            { transform: 'translateY(-24px) rotate(-5deg)' },
-            { transform: 'translateY(0) rotate(0deg)' },
-            { transform: 'translateY(-11px) rotate(4deg)' },
-            { transform: 'translateY(0) rotate(0deg)' }
+            { transform: 'translateY(0) scale(1, 1) rotate(0deg)' },
+            { transform: 'translateY(-26px) scale(.98, 1.04) rotate(-4deg)', offset: .32 },
+            { transform: 'translateY(0) scale(1.08, .92) rotate(0deg)', offset: .62 },
+            { transform: 'translateY(-12px) scale(.99, 1.02) rotate(3deg)', offset: .8 },
+            { transform: 'translateY(0) scale(1, 1) rotate(0deg)' }
           ],
-          760
+          780
         )
         animate(
           tail,
@@ -302,13 +381,13 @@ export default function PetArt2D({ speciesId, exp, careTrigger, mood = 80 }: Pet
       animate(
         burst,
         [
-          { transform: 'translateY(0)' },
-          { transform: 'translateY(-13px)' },
-          { transform: 'translateY(0)' },
-          { transform: 'translateY(-6px)' },
-          { transform: 'translateY(0)' }
+          { transform: 'translateY(0) scale(1, 1)' },
+          { transform: 'translateY(-14px) scale(.985, 1.035)', offset: .34 },
+          { transform: 'translateY(0) scale(1.075, .925)', offset: .68 },
+          { transform: 'translateY(-3px) scale(.99, 1.015)', offset: .84 },
+          { transform: 'translateY(0) scale(1, 1)' }
         ],
-        560
+        620
       )
       animate(
         head,
@@ -335,7 +414,7 @@ export default function PetArt2D({ speciesId, exp, careTrigger, mood = 80 }: Pet
       )
       happyEyes()
     },
-    [isPlant]
+    [cinematic, isPlant]
   )
 
   // 照顾按钮触发（nonce 变化时播放一次）
@@ -346,7 +425,78 @@ export default function PetArt2D({ speciesId, exp, careTrigger, mood = 80 }: Pet
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nonce, playReaction])
 
-  const stageMood = mood < 35 ? 'low' : 'normal'
+  useEffect(() => {
+    return () => window.clearTimeout(reactionTimerRef.current)
+  }, [])
+
+  // 成年狐狸待机时随机眨眼；互动开心或心情低落时交给对应表情层。
+  useEffect(() => {
+    if (!cinematic || prefersReducedMotion() || foxMood !== 'idle') {
+      setBlinking(false)
+      return
+    }
+
+    let blinkTimer = 0
+    let hideTimer = 0
+    const scheduleBlink = () => {
+      blinkTimer = window.setTimeout(() => {
+        setBlinking(true)
+        hideTimer = window.setTimeout(() => {
+          setBlinking(false)
+          scheduleBlink()
+        }, 150)
+      }, 2300 + Math.random() * 2900)
+    }
+    scheduleBlink()
+
+    return () => {
+      window.clearTimeout(blinkTimer)
+      window.clearTimeout(hideTimer)
+    }
+  }, [cinematic, foxMood])
+
+  // 轻微指针视差放在独立层，避免和点击跳跃的 WAAPI transform 互相覆盖。
+  useEffect(() => {
+    if (!cinematic || prefersReducedMotion()) return
+    const lookEl = lookRef.current
+    const moveTarget = burstRef.current
+    if (!lookEl || !moveTarget) return
+
+    let frame = 0
+    let targetRX = 0
+    let targetRY = 0
+    let currentRX = 0
+    let currentRY = 0
+
+    const onPointerMove = (event: PointerEvent) => {
+      const rect = moveTarget.getBoundingClientRect()
+      const nx = (event.clientX - rect.left) / rect.width - 0.5
+      const ny = (event.clientY - rect.top) / rect.height - 0.5
+      targetRY = nx * 4.2
+      targetRX = -ny * 2.6
+    }
+    const onPointerLeave = () => {
+      targetRX = 0
+      targetRY = 0
+    }
+    const tick = () => {
+      currentRX += (targetRX - currentRX) * 0.075
+      currentRY += (targetRY - currentRY) * 0.075
+      lookEl.style.transform =
+        `rotateX(${currentRX.toFixed(2)}deg) rotateY(${currentRY.toFixed(2)}deg)`
+      frame = requestAnimationFrame(tick)
+    }
+
+    moveTarget.addEventListener('pointermove', onPointerMove)
+    moveTarget.addEventListener('pointerleave', onPointerLeave)
+    frame = requestAnimationFrame(tick)
+
+    return () => {
+      cancelAnimationFrame(frame)
+      moveTarget.removeEventListener('pointermove', onPointerMove)
+      moveTarget.removeEventListener('pointerleave', onPointerLeave)
+    }
+  }, [cinematic])
 
   const actor = useMemo(() => {
     if (spriteUrl) {
@@ -355,6 +505,11 @@ export default function PetArt2D({ speciesId, exp, careTrigger, mood = 80 }: Pet
           stageUrl={spriteUrl}
           fallbackUrl={mainUrl}
           alt={species?.name ?? '养成物'}
+          expressionLayers={expressionLayers}
+          expressionSet={expressionSet}
+          foxMood={foxMood}
+          blinking={blinking}
+          sleeping={foxMood === 'sleepy'}
         />
       )
     }
@@ -363,7 +518,17 @@ export default function PetArt2D({ speciesId, exp, careTrigger, mood = 80 }: Pet
         {emoji}
       </span>
     )
-  }, [spriteUrl, mainUrl, emoji, stageMood, species?.name])
+  }, [
+    spriteUrl,
+    mainUrl,
+    expressionLayers,
+    expressionSet,
+    foxMood,
+    blinking,
+    emoji,
+    stageMood,
+    species?.name
+  ])
 
   const onStageKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -374,7 +539,9 @@ export default function PetArt2D({ speciesId, exp, careTrigger, mood = 80 }: Pet
 
   return (
     <div
-      className={`pet2d-stage is-${isPlant ? 'plant' : 'pet'}${spriteUrl ? ' is-bitmap' : ''}`}
+      className={`pet2d-stage is-${isPlant ? 'plant' : 'pet'}${spriteUrl ? ' is-bitmap' : ''}${
+        cinematic ? ' is-expression-cinematic' : ''
+      }`}
       data-mood={stageMood}
     >
       <img className="pet2d-room" src={PET_ROOM_URL} alt="" draggable={false} />
@@ -399,17 +566,19 @@ export default function PetArt2D({ speciesId, exp, careTrigger, mood = 80 }: Pet
       </div>
 
       <div className="pet2d-scale" style={{ transform: `scale(${scale})` }}>
-        <div
-          className="pet2d-burst"
-          ref={burstRef}
-          role="button"
-          tabIndex={0}
-          aria-label={isPlant ? '逗一逗盆栽' : '摸一摸小宠物'}
-          title={isPlant ? '点我试试' : '点我摸摸头'}
-          onClick={() => playReaction('pet')}
-          onKeyDown={onStageKeyDown}
-        >
-          <div className="pet2d-idle">{actor}</div>
+        <div className="pet2d-look" ref={lookRef}>
+          <div
+            className="pet2d-burst"
+            ref={burstRef}
+            role="button"
+            tabIndex={0}
+            aria-label={isPlant ? '逗一逗盆栽' : '摸一摸小宠物'}
+            title={isPlant ? '点我试试' : '点我摸摸头'}
+            onClick={() => playReaction('pet')}
+            onKeyDown={onStageKeyDown}
+          >
+            <div className="pet2d-idle">{actor}</div>
+          </div>
         </div>
       </div>
     </div>
