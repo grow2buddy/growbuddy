@@ -188,7 +188,7 @@ Mobile 与 TV 已通过 `src/shared/rum.ts` 接入独立 RUM 应用，入口分�
 
 ### 成长教练（v1.18，本地日志，不上传）
 
-教练日志统一由 `src/main/assistant/coach.ts` 的 `logCoachEvent` 写入当天 `main-YYYY-MM-DD.log`，字段白名单：`trigger`、`childId`、`source`、`latencyMs`、`provider`、`model`、`reason`、`priority`、`parseFail`、`insightId`、`taskId`、`deviatedMs` 与各指标数值；不写姓名、对话正文、图片与 Key。
+教练日志统一由 `src/main/assistant/coach.ts` 的 `logCoachEvent` 写入当天 `main-YYYY-MM-DD.log`，字段白名单：`trigger`、`childId`、`source`、`latencyMs`、`provider`、`model`、`reason`、`priority`、`parseFail`、`insightId`、`taskId`、`deviatedMs`、`suppressedDownranked` 与各指标数值；不写姓名、对话正文、图片与 Key。
 
 | 事件 | 说明 |
 | --- | --- |
@@ -196,6 +196,7 @@ Mobile 与 TV 已通过 `src/shared/rum.ts` 接入独立 RUM 应用，入口分�
 | `coach.gen.parse_fail` | JSON / 字段 / 数字校验失败，与降级独立计数 |
 | `coach.gen.fallback` | 本次卡片使用本地模板 |
 | `coach.gen.skip` | 开关关闭或降频导致未评估 |
+| `coach.evaluate` | 一次评估的卡片数与 `suppressedDownranked`（28 天曝光 ≥20 且零采纳被跳过的触发，不落库） |
 | `coach.card.created` / `exposed` / `opened` / `adopted_task` / `adopted_reminder` / `snoozed` / `dismissed` | 卡片生命周期 |
 | `coach.notify.sent` / `coach.notify.suppressed` | 发送成功与抑制（抑制不计入频次） |
 | `coach.notify.disabled` | 教练通知由开转关（append-only 事件同时写 settings） |
