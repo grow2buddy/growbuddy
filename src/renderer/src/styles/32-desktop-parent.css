@@ -2253,7 +2253,7 @@
 }
 
 .relay-hero-text > p {
-  max-width: 56ch;
+  max-width: 620px;
   margin: 0;
   font-size: 13px;
   line-height: 1.75;
@@ -2463,6 +2463,19 @@
   flex: none;
   margin-top: 2px;
   color: #3f8f68;
+}
+
+/* 大段说明按标点断行，避免「保持同/步」这种把词切一半；卡片里交给浏览器均衡断行 */
+.relay-section .relay-hero-text > p {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.relay-section .relay-cap p,
+.relay-section .relay-trust span,
+.relay-section .relay-account-hint,
+.relay-section .relay-login-lead {
+  text-wrap: pretty;
 }
 
 .relay-account {
