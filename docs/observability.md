@@ -188,7 +188,7 @@ Mobile 与 TV 已通过 `src/shared/rum.ts` 接入独立 RUM 应用，入口分�
 
 ### 成长教练（v1.18，本地日志，不上传）
 
-教练日志统一由 `src/main/assistant/coach.ts` 的 `logCoachEvent` 写入当天 `main-YYYY-MM-DD.log`，字段白名单：`trigger`、`childId`、`source`、`latencyMs`、`provider`、`model`、`reason`、`priority`、`parseFail`、`insightId`、`taskId`、`deviatedMs`、`suppressedDownranked` 与各指标数值；不写姓名、对话正文、图片与 Key。
+教练日志统一由 `src/main/assistant/coach.ts` 的 `logCoachEvent` 写入当天 `main-YYYY-MM-DD.log`，字段白名单：`trigger`、`childId`、`source`、`latencyMs`、`provider`、`model`、`reason`、`priority`、`date`、`slot`、`cards`、`via`、`parseFail`、`insightId`、`taskId`、`deviatedMs`、`suppressedDownranked` 与各指标数值；不写姓名、对话正文、图片与 Key。
 
 | 事件 | 说明 |
 | --- | --- |
@@ -204,7 +204,7 @@ Mobile 与 TV 已通过 `src/shared/rum.ts` 接入独立 RUM 应用，入口分�
 
 对应 8 个指标口径见 v1.18 迭代计划第 2.2 节，均可从 `settings.assistant.coach` 与 `insights` 复算：
 
-1. 曝光→打开：打开卡片数 / 曝光卡片数（曝光 = 可见面积 ≥50% 且连续 1 秒，切页或滚出视口重新计时）；
+1. 曝光→打开：打开卡片数 / 曝光卡片数（曝光 = 可见面积 ≥50% 且连续 1 秒，切页或滚出视口重新计时）；主口径为合并打开率，另按 `exposedVia` / `openedVia` 拆出两个子口径：卡片曝光后打开率（`openRateByCard`）与通知直点打开率（`openRateByNotification`，分母为发出通知的卡片数），周报同时输出三者；
 2. 采纳率：采纳任务或提醒的卡片数 / 曝光卡片数；
 3. 采纳任务 7 日完成率：只认 `task_runs.status=done`，起点为 `assistant_tasks.createdAt`；`data.coach.adoptedAt` 偏差 >5 分钟时写 `deviatedMs`；
 4. 3 天未打卡孩子 48 小时恢复率：按 R1「每孩首触发」只取每个孩子最早送达的 `inactive_3d` 卡片，观察起点取 `exposedAt` 与 `notifiedAt` 的较早者（都没有则用卡片 `at`），48 小时内有非补卡打卡即算恢复；

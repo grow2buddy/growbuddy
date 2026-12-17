@@ -56,7 +56,7 @@ import type {
 import type { HardwareDraft } from '@shared/hardware'
 import type { DigestOutcome } from '@shared/ai/digest'
 import type { CoachGeneration } from '@shared/ai/coach/engine'
-import type { CoachCardEvent } from '@shared/ai/coach/types'
+import type { CoachCardEvent, CoachCardVia } from '@shared/ai/coach/types'
 import type { HabitRecordSkip } from '@shared/habits'
 import type { DrawResult } from '@shared/fragments'
 import type { NewTimerInput } from '../timer'
@@ -288,8 +288,8 @@ export interface Actions {
     date: string
     slot: string
   }) => string[]
-  /** 卡片事件：曝光/打开/稍后/不再提示 */
-  coachCardEvent: (insightId: string, event: CoachCardEvent) => void
+  /** 卡片事件：曝光/打开/稍后/不再提示；via 区分卡片内操作与通知点击 */
+  coachCardEvent: (insightId: string, event: CoachCardEvent, via?: CoachCardVia) => void
   /** 采纳为任务，返回任务 id；同名未完成任务直接复用 */
   adoptCoachTask: (insightId: string) => string | null
   /** 采纳为提醒，返回提醒 id */
