@@ -12,9 +12,9 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 
 | 端 | 当前形态 | 现有可观测能力 | 当前状态 |
 | --- | --- | --- | --- |
-| 云端中继服务 | Fastify + Node 22，Docker Compose 部署 | Fastify 控制台日志；健康检查 `/health`；账号库与在线状态在进程内 | 待接入：OpenTelemetry Node 自动埋点接 APM；结构化日志进 CLS；补关键业务指标与告警 |
+| 云端中继服务 | Fastify + Node 22，Docker Compose 部署 | Fastify 控制台日志；健康检查 `/health`；账号库与在线状态在进程内 | 已补本地指标：路由级 P50/P95/P99、错误数、在线设备；APM 开关默认关闭，打开后才输出结构化日志 / OTLP |
 | 桌面渲染层 | Electron Renderer + React | 已接 RUM Web SDK；`error` / `unhandledrejection` / bootstrap 异常仍转入主进程日志 | 已接入：JS 错误、Promise 异常、接口测速、静态资源测速、SPA PV；后续补页面切换事件 |
-| 桌面主进程 | Electron Main + electron-log | 按天写本地日志；崩溃转储在 `crashDumps/`；渲染异常转主进程 | 待接入：先保留本地日志；错误与崩溃经受控桥接上报；补充启动、退出、同步、更新、AI 调用失败标签 |
+| 桌面主进程 | Electron Main + electron-log | 按天写本地日志；崩溃转储在 `crashDumps/`；渲染异常转主进程 | 已补本地脱敏诊断包：版本、运行环境、数据库完整性、启动耗时与 warn/error 模板摘要；应用不自动上传 |
 | 手机/平板 H5 | Capacitor WebView + React | 已接 RUM Web SDK；`ErrorBoundary`、请求超时/离线错误分类、版本与平台请求头保留 | 已接入：WebView 内 JS 错误、接口测速、页面 PV；原生崩溃能力待后续评估 |
 | 电视 Web | React Web，内嵌电视 WebView | 已接 RUM Web SDK；`apiGet/apiPost` 统一捕获连接失败 | 已接入：加载失败、轮询失败、连接电脑超时、静态资源与接口测速 |
 | Android 原生壳 | Capacitor Android 工程 | 原生插件只做状态栏、返回键、屏幕时间、更新安装 | 第二阶段评估原生 Android 监控；当前先复用 WebView 侧错误与接口指标 |
@@ -59,8 +59,8 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 | 桌面渲染层 RUM | Electron Renderer React | 已接入，类型检查与构建通过 | `src/shared/rum.ts`、`src/renderer/src/main.tsx` |
 | Mobile H5 RUM | Capacitor WebView / 浏览器预览 | 已接入，类型检查与构建通过 | `src/shared/rum.ts`、`src/mobile/src/main.tsx` |
 | TV Web RUM | 电视 WebView React | 已接入，类型检查与构建通过 | `src/shared/rum.ts`、`src/tv/main.tsx` |
-| 中继服务 APM/CLS | Fastify/Node 链路、日志、指标 | 待接入 | 服务端环境模板已补占位配置，代码尚未初始化 OTLP/日志上报 |
-| 桌面主进程崩溃/错误 | Electron Main | 待接入 | 继续沿用 `src/main/logger.ts` 本地日志，后续再做受控上报 |
+| 中继服务 APM/CLS | Fastify/Node 链路、日志、指标 | 本地指标已接入；APM 可选（默认关闭） | `server/src/observability/*`、`server/src/routes/metrics.ts`；`APM_ENABLED=false` 时不产生任何上报 |
+| 桌面主进程崩溃/错误 | Electron Main | 已补本地脱敏诊断包 | `src/main/diagnostics/*`；托盘 / 家长中心「导出诊断包」，只在本机保存 |
 
 ### 第 0 步：控制台准备（不改代码）
 
@@ -216,16 +216,19 @@ RUM_APP_ID_TV=p0LJWFkmaQGxPr8yJZ
 RUM_HOST_URL=https://rumt-zh.com
 ```
 
-### 服务端 APM / CLS（待接入）
+### 服务端 APM / CLS（可选，默认关闭）
 
 服务端凭证只通过 `.env` 或 Docker 环境变量注入，不写入仓库；以下占位键已补到 `server/.env.example` 与 `server/.env.production.example`：
 
 ```env
-# APM / OpenTelemetry
-OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=<apm-endpoint>
-OTEL_SERVICE_NAME=growbuddy-relay
-OTEL_RESOURCE_ATTRIBUTES=token=<apm-token>,env=prod
+# APM 开关：默认 false，本地 /admin/api/metrics 始终可查
+APM_ENABLED=false
+# 打开后每 N 秒输出结构化指标日志；配置 metrics endpoint 才推送 OTLP
+APM_EXPORT_INTERVAL_SECONDS=60
 OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=<apm-metrics-endpoint>
+OTEL_SERVICE_NAME=growbuddy-relay
+OTEL_RESOURCE_ATTRIBUTES=env=prod
+OTEL_EXPORTER_OTLP_HEADERS=token=<apm-token>
 
 # CLS 日志（可选，接入结构化日志时启用）
 CLS_ENDPOINT=<cls-endpoint>
@@ -265,5 +268,7 @@ CLS_SECRET_KEY=<cls-secret-key>
 - 桌面端二次打包并覆盖安装后，`D:\GrowBuddy\resources\app.asar` 已检索到桌面上报 ID、`rumt-zh.com`、`aegis` 与 `initRum`；应用进程已重新启动。
 - 2026-12-07 23:30 左右初次复查控制台：桌面应用 `growbuddy-desktop-web` 显示“请求量 0 / 暂无数据”；随后确认运行中的安装包与进程均已更新。
 - 2026-12-07 23:41 左右二次复查控制台：桌面应用 `growbuddy-desktop-web` 已收到 **2 条请求量**，说明 Electron 渲染层 RUM SDK 已成功连通腾讯云上报链路；当前样本量仍很少，后续需在桌面渲染进程 DevTools Network 中继续观察 `/collect`、`/collect/events`、`/speed` 等请求及返回码，确认错误、接口测速与 PV 数据是否持续上报。
+
+- 2026-12-17：中继服务补本地路由耗时指标（P50/P95/P99）与可选 APM 开关；桌面主进程补脱敏诊断包。`npm run typecheck`、`npm test`、`npm run server:test`、`npm run server:build` 与 `npm run verify` 均通过。
 
 参考官方资料：Node.js 通过 OpenTelemetry-JS 接入 APM；Web RUM 通过 `aegis-web-sdk` 按控制台生成的版本接入；APM 与 CLS 可通过 `traceId`、`spanId` 做日志关联。RUM 403 通常来自页面域名校验或上报 ID/地域域名不匹配；非 Web 应用域名校验可在应用设置中放开或填写 `*`。
