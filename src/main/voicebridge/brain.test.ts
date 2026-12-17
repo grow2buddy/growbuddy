@@ -241,7 +241,8 @@ describe('声纹认人', () => {
 
     const confirmed = await brain.reply('dev1', '是', { status: 'none', childId: null, score: 0 })
     expect(confirmed.text).toContain('3 枚')
-    expect(chats).toBe(1)
+    // 勋章余额属于本地直答：确认完直接查库，不再花一次模型调用
+    expect(chats).toBe(0)
   })
 
   it('回答「我是」「我是这样」也算认了，不能一路问下去', async () => {
@@ -259,7 +260,8 @@ describe('声纹认人', () => {
     await brain.reply('dev1', '我还有多少勋章', { status: 'unsure', childId: OTHER_ID, score: 0.62 })
     const confirmed = await brain.reply('dev1', '我是。', { status: 'unsure', childId: OTHER_ID, score: 0.6 })
     expect(confirmed.text).toContain('3 枚')
-    expect(chats).toBe(1)
+    // 确认之后由本地直答回答，不再绕到模型
+    expect(chats).toBe(0)
   })
 
   it('问过之后孩子说别的：这句直接按默认孩子办，不追着再问', async () => {
@@ -334,6 +336,123 @@ describe('声纹认人', () => {
       score: 0.11
     })
     expect(result.text).toContain('7 枚')
+  })
+})
+
+describe('本地直答与系统指令', () => {
+  const OTHER_ID = 'child_2'
+
+  function twoKids(): AppData {
+    const data = makeData()
+    data.children = [
+      ...data.children,
+      { id: OTHER_ID, name: '东东', avatar: '🦖', color: 'mint', createdAt: '2026-12-01T00:00:00.000Z' }
+    ] as AppData['children']
+    data.awards = [
+      { id: 'a1', childId: CHILD_ID, ruleId: 'r1', date: '2026-12-16', at: '2026-12-16T10:00:00.000Z', medals: 7 },
+      { id: 'a2', childId: OTHER_ID, ruleId: 'r1', date: '2026-12-16', at: '2026-12-16T10:05:00.000Z', medals: 3 }
+    ] as AppData['awards']
+    return data
+  }
+
+  it('「退出」不再卡在「你是东东吗」里', async () => {
+    const brain = createVoiceBrain({
+      getData: () => twoKids(),
+      chat: async () => ({ ok: true, text: '{"say":"我在"}' }),
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const asked = await brain.reply('dev1', '你好', { status: 'unsure', childId: OTHER_ID, score: 0.6 })
+    expect(asked.text).toBe('你是东东吗？')
+    const bye = await brain.reply('dev1', '退出。', { status: 'unsure', childId: OTHER_ID, score: 0.6 })
+    expect(bye.text).toContain('安静')
+    expect(bye.text).not.toContain('东东')
+  })
+
+  it('问几点直接本地答，不调模型', async () => {
+    let chats = 0
+    const brain = createVoiceBrain({
+      getData: () => makeData(),
+      chat: async () => {
+        chats += 1
+        return { ok: true, text: '{"say":"现在是下午哦"}' }
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '现在几点了')
+    expect(result.text).toBe('现在是晚上 7 点 30 分。')
+    expect(chats).toBe(0)
+  })
+
+  it('问今天有哪些打卡直接查库：项目名与数量都来自本地，不让模型编', async () => {
+    let chats = 0
+    const brain = createVoiceBrain({
+      getData: () => makeData(),
+      chat: async () => {
+        chats += 1
+        return { ok: true, text: '{"say":"今天有阅读、口算和背古诗哦"}' }
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '今天有哪些打卡？', { status: 'match', childId: CHILD_ID, score: 0.9 })
+    expect(result.text).toContain('阅读')
+    expect(result.text).toContain('1 项')
+    expect(result.text).not.toContain('口算')
+    expect(chats).toBe(0)
+  })
+
+  it('「你能做些什么」用固定话术，省一轮模型与声纹确认', async () => {
+    let chats = 0
+    const brain = createVoiceBrain({
+      getData: () => makeData(),
+      chat: async () => {
+        chats += 1
+        return { ok: true, text: '{"say":"我什么都会"}' }
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '你能做些什么？', { status: 'unsure', childId: CHILD_ID, score: 0.55 })
+    expect(result.text).toContain('打卡')
+    expect(result.text).not.toContain('你是')
+    expect(chats).toBe(0)
+  })
+
+  it('「你念一首古诗」是小芽念，不进入待背状态', async () => {
+    let chats = 0
+    const brain = createVoiceBrain({
+      getData: () => makeData(),
+      chat: async () => {
+        chats += 1
+        return { ok: true, text: '{"say":"那你背吧"}' }
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '你能念一首古诗吗？')
+    expect(result.text).toContain('我给你念')
+    expect(brain.takeRecite('dev1')).toBeNull()
+    expect(chats).toBe(0)
+  })
+
+  it('点名另一个孩子时只读他的数据，不改默认孩子', async () => {
+    let mutations = 0
+    const brain = createVoiceBrain({
+      getData: () => twoKids(),
+      chat: async () => ({ ok: true, text: '{"say":"我看看"}' }),
+      mutate: async () => {
+        mutations += 1
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '东东有多少个勋章？', { status: 'none', childId: null, score: 0.1 })
+    expect(result.text).toContain('东东')
+    expect(result.text).toContain('3 枚')
+    expect(result.text).not.toContain('7 枚')
+    expect(mutations).toBe(0)
   })
 })
 

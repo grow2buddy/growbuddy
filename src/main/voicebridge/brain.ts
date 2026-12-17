@@ -5,6 +5,18 @@ import { INTENT_RULES, parseVoiceIntent } from './intent.js'
 import { childMode as defaultChildMode, type ChildMode } from './childMode.js'
 import { MOBILE_POEMS } from '../../mobile/src/lib/poemCatalog'
 import type { VoiceprintGuess } from '../../shared/voiceprint.js'
+import {
+  answerTime,
+  CAPABILITY_REPLY,
+  isCapabilityAsk,
+  isExitCommand,
+  isReadPoemAsk,
+  matchQuickQuery,
+  matchTimeAsk,
+  namedChildId,
+  pickPoemForReading,
+  poemReadingReply
+} from './local.js'
 
 /**
  * 「小芽」的大脑（M5）：一句话进来，先看是不是要办事，再决定回什么。
@@ -23,6 +35,8 @@ import type { VoiceprintGuess } from '../../shared/voiceprint.js'
 export interface PendingRecite {
   title: string
   refText: string
+  /** 第一句：评分几乎没听清时拿它带着孩子念 */
+  firstLine: string
   startedAt: number
 }
 
@@ -53,7 +67,8 @@ export interface VoiceBrain {
 const PERSONA = [
   '你是「小芽」，住在孩子书桌上的伴学灯，说话像温柔的大人，句子短、口语化。',
   '只用中文，不用表情符号、不用 Markdown、不用列表；一次只问一件事；',
-  '不知道的事就说不确定，别编；涉及受伤、被欺负，先让他找身边的大人。'
+  '不知道的事就说不确定，别编；涉及受伤、被欺负，先让他找身边的大人。',
+  '孩子想听书、听歌、看视频时，先老实说播放做不到，再给一个能做到的替代（讲个短故事、念一首诗），别只回一句不会。'
 ].join('\n')
 
 function localDate(date: Date): string {
@@ -70,13 +85,13 @@ export function boundChildId(data: AppData): string | null {
   return children[0]?.id ?? null
 }
 
-export function findPoem(title: string): { title: string; refText: string } | null {
+export function findPoem(title: string): { title: string; refText: string; firstLine: string } | null {
   const target = title.replace(/[\s《》〈〉"'“”]/g, '')
   const poem =
     MOBILE_POEMS.find((item) => item.title === target) ??
     MOBILE_POEMS.find((item) => item.title.includes(target) || target.includes(item.title))
   if (!poem) return null
-  return { title: poem.title, refText: poem.lines.join('') }
+  return { title: poem.title, refText: poem.lines.join(''), firstLine: poem.lines[0] ?? poem.hint }
 }
 
 /**
@@ -214,6 +229,20 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
     const current = now()
     const data = options.getData()
     const childId = childIdOverride ?? (data ? boundChildId(data) : null)
+
+    /* 能在本地一次查清的先查：真机上「今天有哪些打卡」「还有几个勋章」走模型要 8–15 秒，
+     * 还出现过把项目名和数量编错。这类问题答案本来就在库里，直接查。 */
+    const quickKind = matchQuickQuery(heard)
+    if (quickKind && data && childId) {
+      const subject = namedChildId(data, heard, childId) ?? childId
+      const quick = applyVoiceAction(data, { type: 'query', kind: quickKind }, { childId: subject, now: current })
+      options.log?.('answer.local', { device: deviceId, kind: quickKind, childId: subject })
+      return {
+        text: mode.filterReply(quick.reply) ?? quick.reply,
+        emotion: quick.emotion === 'happy' ? 'happy' : 'calm'
+      }
+    }
+
     const situation = data && childId ? describeSituation(data, childId, current) : `今天：${localDate(current)}`
     const system = [PERSONA, INTENT_RULES, '现状：', situation].join('\n')
 
@@ -266,15 +295,48 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
       text: string,
       speaker?: VoiceprintGuess | null
     ): Promise<ReplyResult> {
-      const verdict = mode.check(text)
-      if (verdict.action !== 'ok') return { text: verdict.reply, emotion: 'calm' }
-
       /* 高频词先纠一遍：「多少肾脏」这种听错的，别让它进模型 */
       const heard = correctTranscript(text)
       if (heard !== text) options.log?.('turn.corrected', { from: text.slice(0, 30), to: heard.slice(0, 30) })
 
+      /* 「退出」「不聊了」是系统指令：优先处理，不能被声纹确认挡成「你是测试吗」，也不该进模型 */
+      if (isExitCommand(heard)) {
+        pendingConfirm.delete(deviceId)
+        confirmAsked.delete(deviceId)
+        pending.delete(deviceId)
+        options.log?.('turn.exit', { device: deviceId, text: heard.slice(0, 20) })
+        return { text: '好，我先安静一会儿。想聊天了再喊我。', emotion: 'calm' }
+      }
+
+      const verdict = mode.check(text)
+      if (verdict.action !== 'ok') return { text: verdict.reply, emotion: 'calm' }
+
       const data = options.getData()
       const defaultChildId = data ? boundChildId(data) : null
+
+      /* 另外三类本地直答不依赖孩子身份，放在声纹确认之前：
+       * 问时间、问小芽会什么、让小芽念首诗——不该为了确认「你是东东吗」先耗一轮。 */
+      if (matchTimeAsk(heard) || isCapabilityAsk(heard) || isReadPoemAsk(heard)) {
+        // 换了话题就不再追着上一句问「你是东东吗」
+        pendingConfirm.delete(deviceId)
+        confirmAsked.delete(deviceId)
+      }
+      const timeAsk = matchTimeAsk(heard)
+      if (timeAsk) {
+        options.log?.('answer.local', { device: deviceId, kind: `time.${timeAsk}` })
+        const reply = answerTime(timeAsk, now())
+        return { text: mode.filterReply(reply) ?? reply, emotion: 'calm' }
+      }
+      if (isCapabilityAsk(heard)) {
+        options.log?.('answer.local', { device: deviceId, kind: 'capability' })
+        return { text: CAPABILITY_REPLY, emotion: 'calm' }
+      }
+      if (isReadPoemAsk(heard)) {
+        pending.delete(deviceId)
+        const poem = pickPoemForReading(heard, now())
+        options.log?.('answer.read-poem', { device: deviceId, title: poem.title })
+        return { text: poemReadingReply(poem), emotion: 'calm' }
+      }
 
       /* 上一轮问过「你是东东吗」：这一轮先看回答，别把「是」当成新指令再走一遍模型 */
       const waiting = pendingConfirm.get(deviceId)

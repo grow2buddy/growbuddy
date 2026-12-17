@@ -62,6 +62,8 @@ export interface CloudVoiceOptions {
   fetchImpl?: typeof fetch
   /** 实时识别流的 socket 工厂（单测注入） */
   asrSocketFactory?: (url: string, headers: Record<string, string>) => import('./asrStream.js').AsrSocketLike
+  /** 临时热词：打卡项目名、孩子名、勋章这类词，识别时一起交给腾讯云 */
+  hotwords?: () => string[]
   log?(event: string, data?: Record<string, unknown>): void
 }
 
@@ -143,7 +145,7 @@ export function createCloudVoice(options: CloudVoiceOptions) {
     },
 
     /** 16k 单声道 PCM → 识别文本 */
-    async transcribe(pcm: Buffer, hotwords: string[] = []): Promise<string> {
+    async transcribe(pcm: Buffer, hotwords: string[] = options.hotwords?.() ?? []): Promise<string> {
       const wav = buildWav(pcm, AUDIO_RATE)
       const body: Record<string, unknown> = { audio: wav.toString('base64') }
       if (hotwords.length) body.hotwords = hotwords.slice(0, 64)
@@ -215,7 +217,8 @@ export function createCloudVoice(options: CloudVoiceOptions) {
         return null
       }
       return openTranscriptStream({
-        endpoint: () => (current ? { baseUrl: current.base, token: current.token } : null),
+        endpoint: () =>
+          current ? { baseUrl: current.base, token: current.token, hotwords: options.hotwords?.() } : null,
         onPartial: handlers.onPartial,
         onError: (code, message) => options.log?.('bridge.asr-stream-error', { code, message }),
         socketFactory: options.asrSocketFactory

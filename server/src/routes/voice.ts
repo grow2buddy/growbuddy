@@ -363,9 +363,18 @@ export function registerVoice(
         return
       }
 
+      /* 电脑端可以把打卡项目名、孩子名这类词带上来提高识别率；
+       * 这里只做截断，真正的格式清洗在 buildHotwordList 里。 */
+      const hotwords = String((request.query as { hotwords?: string } | undefined)?.hotwords ?? '')
+        .split(',')
+        .map((word) => word.trim())
+        .filter(Boolean)
+        .slice(0, 64)
+
       const relay = createAsrStreamRelay({
         credentials: { secretId: runtime.secretId, secretKey: runtime.secretKey, appId: runtime.appId },
         engineType: runtime.asrEngine,
+        hotwords,
         onPartial: (text, index) => send({ type: 'partial', text, index }),
         onFinal: (text) => {
           send({ type: 'final', text })

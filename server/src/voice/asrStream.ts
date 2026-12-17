@@ -31,12 +31,41 @@ export interface AsrStreamParams extends TencentVoiceCredentials {
    */
   expired?: number
   nonce?: number
+  /** 临时热词：打卡项目名、孩子名、勋章这类词。腾讯云上限 128 个 */
+  hotwords?: string[]
+  /** 热词权重 1–11（11 是超级热词，给多了反而拉低字准率），默认 10 */
+  hotwordWeight?: number
   extra?: Record<string, string | number>
 }
 
 /** RFC3986 转义：腾讯云签名要求空格是 %20、不接受 + */
 function escape(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).toUpperCase())
+}
+
+const HOTWORD_LIMIT = 128
+const HOTWORD_MAX_CHARS = 10
+
+/**
+ * 拼腾讯云的临时热词表：「词|权重」，多个用英文逗号分隔。
+ *
+ * 热词里不能有空格、逗号和竖线（会把整张表拆坏），单个最多 10 个汉字。
+ * 真机上「勋章」被识别成「肾脏」「胜脏」，项目名也常听岔——把词表带上去能少错几次。
+ */
+export function buildHotwordList(words: string[], weight = 10): string {
+  const safeWeight = Math.max(1, Math.min(Math.trunc(weight) || 10, 11))
+  const seen = new Set<string>()
+  const list: string[] = []
+  for (const raw of words) {
+    const cleaned = String(raw ?? '').replace(/[\s,，、|｜]/g, '')
+    if (!cleaned) continue
+    const word = Array.from(cleaned).slice(0, HOTWORD_MAX_CHARS).join('')
+    if (seen.has(word)) continue
+    seen.add(word)
+    list.push(`${word}|${safeWeight}`)
+    if (list.length >= HOTWORD_LIMIT) break
+  }
+  return list.join(',')
 }
 
 export function buildAsrStreamUrl(params: AsrStreamParams): string {
@@ -63,6 +92,10 @@ export function buildAsrStreamUrl(params: AsrStreamParams): string {
   for (const [key, value] of Object.entries(params.extra ?? {})) {
     query[key] = String(value)
   }
+  if (params.hotwords?.length) {
+    const hotwordList = buildHotwordList(params.hotwords, params.hotwordWeight)
+    if (hotwordList) query.hotword_list = hotwordList
+  }
 
   const sorted = Object.keys(query)
     .sort()
@@ -84,6 +117,9 @@ export interface AsrStreamRelayOptions {
   credentials: TencentVoiceCredentials
   engineType?: string
   voiceId?: string
+  /** 临时热词（打卡项目名、孩子名等），随建连参数一起交给腾讯云 */
+  hotwords?: string[]
+  hotwordWeight?: number
   /** 中间结果（边说边出）：终端用它显示「聆听中」 */
   onPartial?(text: string, index: number): void
   /** 最终结果：拿到就整轮结束 */
@@ -111,6 +147,8 @@ export function createAsrStreamRelay(options: AsrStreamRelayOptions): AsrStreamR
   const url = buildAsrStreamUrl({
     engineType: options.engineType,
     voiceId: options.voiceId,
+    hotwords: options.hotwords,
+    hotwordWeight: options.hotwordWeight,
     ...options.credentials,
     ...options.params
   })

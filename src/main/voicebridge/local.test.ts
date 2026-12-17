@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest'
+import type { AppData } from '../../shared/types'
+import {
+  answerTime,
+  isCapabilityAsk,
+  isExitCommand,
+  isReadPoemAsk,
+  matchQuickQuery,
+  matchTimeAsk,
+  namedChildId,
+  pickPoemForReading,
+  poemReadingReply
+} from './local'
+
+/**
+ * 本地直答的规则测试。用例全部来自 2026-12-16/17 的真机对话记录：
+ * 哪一句被模型答慢、答错，就在哪一句上钉一条。
+ */
+
+describe('系统指令', () => {
+  it('退出、不聊了、再见都算结束这一轮', () => {
+    expect(isExitCommand('退出。')).toBe(true)
+    expect(isExitCommand('不聊了')).toBe(true)
+    expect(isExitCommand('再见')).toBe(true)
+    expect(isExitCommand('先这样吧')).toBe(true)
+  })
+
+  it('带别的意思的不算：退出计时、结束倒计时不能当成退出', () => {
+    expect(isExitCommand('退出计时')).toBe(false)
+    expect(isExitCommand('结束倒计时')).toBe(false)
+    expect(isExitCommand('今天还有几项没打卡')).toBe(false)
+  })
+})
+
+describe('时间问答', () => {
+  const now = new Date('2026-12-17T11:42:00+08:00')
+
+  it('几点 / 今天几号 / 今天星期几分别是三种问法', () => {
+    expect(matchTimeAsk('几点？')).toBe('clock')
+    expect(matchTimeAsk('现在几点了')).toBe('clock')
+    expect(matchTimeAsk('今天几号')).toBe('date')
+    expect(matchTimeAsk('今天星期几')).toBe('weekday')
+    expect(matchTimeAsk('什么时间不能兑换')).toBeNull()
+  })
+
+  it('回答带上午下午与时分，不再是「现在是下午哦」', () => {
+    expect(answerTime('clock', now)).toBe('现在是上午 11 点 42 分。')
+    expect(answerTime('date', now)).toBe('今天是 12 月 17 日，星期四。')
+    expect(answerTime('weekday', now)).toBe('今天是星期四。')
+  })
+})
+
+describe('本地查询', () => {
+  it('真机上被模型答慢、答错的那几句都走本地查询', () => {
+    expect(matchQuickQuery('今天有哪些打卡？')).toBe('today')
+    expect(matchQuickQuery('我今天还有什么没有做？')).toBe('today')
+    expect(matchQuickQuery('我还有多少没算账？')).toBe('today')
+    expect(matchQuickQuery('我还有几个勋章，你帮我数一数。')).toBe('medals')
+    expect(matchQuickQuery('今天有几枚勋章？')).toBe('medals')
+    expect(matchQuickQuery('能换什么')).toBe('rewards')
+    expect(matchQuickQuery('写作业还剩几分钟')).toBe('timers')
+  })
+
+  it('聊知识、问作业不抢成查询', () => {
+    expect(matchQuickQuery('勋章有什么用')).toBeNull()
+    expect(matchQuickQuery('今天有哪些作业')).toBeNull()
+    expect(matchQuickQuery('播放上下五千年')).toBeNull()
+    expect(matchQuickQuery('月亮为什么会亮')).toBeNull()
+  })
+
+  it('点名另一个孩子时按那个孩子查，但只有明确名字才算', () => {
+    const data = {
+      children: [
+        { id: 'c1', name: '小满' },
+        { id: 'c2', name: '东东' }
+      ]
+    } as AppData
+    expect(namedChildId(data, '东东有多少个勋章', 'c1')).toBe('c2')
+    expect(namedChildId(data, '我还有多少勋章', 'c1')).toBeNull()
+    expect(namedChildId(data, '小弟弟有多少个勋章', 'c1')).toBeNull()
+  })
+})
+
+describe('能力介绍与念诗', () => {
+  const now = new Date('2026-12-17T11:42:00+08:00')
+
+  it('「你能做些什么」用固定话术，不再卡在声纹确认里', () => {
+    expect(isCapabilityAsk('你能做些什么？')).toBe(true)
+    expect(isCapabilityAsk('你能干些什么')).toBe(true)
+    expect(isCapabilityAsk('你会什么')).toBe(true)
+    expect(isCapabilityAsk('你会背诗吗')).toBe(false)
+  })
+
+  it('「你念一首古诗」是小芽念，不是让孩子背', () => {
+    expect(isReadPoemAsk('你能念一首古诗吗？')).toBe(true)
+    expect(isReadPoemAsk('念给我听')).toBe(true)
+    expect(isReadPoemAsk('念一首古诗')).toBe(true)
+    expect(isReadPoemAsk('我背静夜思')).toBe(false)
+    expect(isReadPoemAsk('我要背《静夜思》')).toBe(false)
+  })
+
+  it('点了诗名念那首，没点名按日期换一首', () => {
+    expect(pickPoemForReading('你念一首《静夜思》', now).title).toBe('静夜思')
+    const first = pickPoemForReading('你念一首古诗', now)
+    const nextDay = pickPoemForReading('你念一首古诗', new Date('2026-12-18T11:42:00+08:00'))
+    expect(first.title).toBeTruthy()
+    expect(first.title).not.toBe(nextDay.title)
+  })
+
+  it('播报文本带标题和诗句，长度受控', () => {
+    const poem = pickPoemForReading('念一首《静夜思》', now)
+    const text = poemReadingReply(poem)
+    expect(text).toContain('《静夜思》')
+    expect(text).toContain('床前明月光')
+    expect(text.length).toBeLessThanOrEqual(100)
+  })
+})
