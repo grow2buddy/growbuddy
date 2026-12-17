@@ -17,6 +17,7 @@ import type {
   BackupRestoreResult,
   BackupRunResult,
   BackupState,
+  GpuAccelerationMode,
   CameraCaptureResult,
   CameraFirewallAuthorizeResult,
   CameraFirewallStatus,
@@ -57,6 +58,9 @@ const api: BabyAPI = {
   saveData: (data: AppData) => ipcRenderer.invoke('data:save', data),
   setAutoLaunch: (enabled: boolean) => ipcRenderer.invoke('app:set-auto-launch', enabled),
   getAutoLaunch: () => ipcRenderer.invoke('app:get-auto-launch'),
+  getGpuPreference: () => ipcRenderer.invoke('app:get-gpu-preference'),
+  setGpuPreference: (mode: GpuAccelerationMode) =>
+    ipcRenderer.invoke('app:set-gpu-preference', mode),
   saveWorkImage: (dataUrl: string) => ipcRenderer.invoke('work:save-image', dataUrl),
   saveChildPhoto: (dataUrl: string) =>
     ipcRenderer.invoke('child:save-photo', dataUrl) as Promise<{

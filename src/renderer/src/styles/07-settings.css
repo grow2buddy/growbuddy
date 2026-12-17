@@ -19,7 +19,7 @@
 
 .settings-nav-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   font-size: 11.5px;
@@ -191,15 +191,22 @@
 
 .settings-nav-dot {
   flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #d9cfc1;
+  display: grid;
+  place-items: center;
+  min-width: 19px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #f1e8da;
+  color: #8d8371;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .settings-nav-dot.on {
-  background: #34c08a;
-  box-shadow: 0 0 0 3px rgba(52, 192, 138, 0.16);
+  background: #dff5eb;
+  color: #158a66;
 }
 
 .settings-content {
@@ -239,6 +246,58 @@
 .settings-content .settings-card {
   padding: 2px 20px;
   background: #fffdf9;
+}
+
+/* ---------- 常用与安全：当前保护状态速览 ---------- */
+.settings-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 12px;
+}
+
+.settings-overview-tile {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 2px solid #f2ecdf;
+  background: #fffdf9;
+}
+
+.settings-overview-tile.on {
+  border-color: #d6efe4;
+  background: linear-gradient(180deg, #f6fdfa, #fffdf9);
+}
+
+.settings-overview-label {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  letter-spacing: 0.02em;
+}
+
+.settings-overview-tile strong {
+  font-size: 18px;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.settings-overview-tile.on strong {
+  color: #158a66;
+}
+
+.settings-overview-tile small {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.settings-overview-tip {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: #fff6e3;
+  color: #8a6c3a;
+  font-size: 12.5px;
+  line-height: 1.55;
 }
 
 .settings-row.setting-flash {

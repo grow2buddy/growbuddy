@@ -631,6 +631,26 @@
   margin-top: 2px;
 }
 
+/* 设置项里的第二行状态说明：比正文再淡一点，出问题时转成提醒色 */
+.settings-row p.settings-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fff8ec;
+  border: 1px solid #f3e6d2;
+  font-size: 11.5px;
+  color: #a08c76;
+}
+
+.settings-row p.settings-hint.warn {
+  background: #fff1ec;
+  border-color: #f6d3c8;
+  color: #c2603f;
+}
+
 .settings-inline {
   display: flex;
   align-items: center;
@@ -638,14 +658,20 @@
 }
 
 .pin-input {
-  width: 126px;
+  width: 156px;
   padding: 9px 12px;
   border-radius: 11px;
   border: 2px solid #eee2d1;
   background: #fffcf6;
   font-size: 14px;
-  letter-spacing: 4px;
+  letter-spacing: 3px;
   text-align: center;
+}
+
+.pin-input::placeholder {
+  font-size: 12.5px;
+  letter-spacing: 0;
+  color: var(--ink-faint);
 }
 
 .settings-badge {

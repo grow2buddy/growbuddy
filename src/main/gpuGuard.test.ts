@@ -3,9 +3,11 @@ import {
   GPU_CRASH_THRESHOLD,
   GPU_CRASH_WINDOW_MS,
   GPU_FALLBACK_TTL_DAYS,
+  SLOW_FIRST_FRAME_MS,
   isFallbackActive,
   recordGpuCrash,
-  shouldEnableFallback
+  shouldEnableFallback,
+  shouldTripSlowFirstFrame
 } from './gpuGuard'
 
 const HOUR = 60 * 60 * 1000
@@ -77,5 +79,23 @@ describe('isFallbackActive', () => {
     expect(isFallbackActive(undefined)).toBe(false)
     expect(isFallbackActive({})).toBe(false)
     expect(isFallbackActive({ disabledAt: 'not-a-date' })).toBe(false)
+  })
+})
+describe('shouldTripSlowFirstFrame', () => {
+  it('明显慢于阈值的首帧才降级', () => {
+    expect(shouldTripSlowFirstFrame(SLOW_FIRST_FRAME_MS + 1)).toBe(true)
+    expect(shouldTripSlowFirstFrame(4000)).toBe(true)
+  })
+
+  it('正常范围不降级：软件渲染约 350ms，一般机器 1s 出头', () => {
+    expect(shouldTripSlowFirstFrame(350)).toBe(false)
+    expect(shouldTripSlowFirstFrame(1200)).toBe(false)
+    expect(shouldTripSlowFirstFrame(SLOW_FIRST_FRAME_MS)).toBe(false)
+  })
+
+  it('没量到（null / NaN）时不乱判', () => {
+    expect(shouldTripSlowFirstFrame(null)).toBe(false)
+    expect(shouldTripSlowFirstFrame(undefined)).toBe(false)
+    expect(shouldTripSlowFirstFrame(Number.NaN)).toBe(false)
   })
 })

@@ -6,6 +6,11 @@
   z-index: 115;
 }
 
+/* 家长中心是管理台，空闲的「录屏」入口会压住设置项按钮；录制中的控制条仍然保留 */
+body:has(.parent-panel) .recorder-dock:not(.active) {
+  display: none;
+}
+
 .recorder-trigger {
   display: inline-flex;
   align-items: center;
@@ -435,14 +440,123 @@
   color: var(--ink);
 }
 
+/* 搜索框在标题行里撑开剩余宽度，按钮就不会被挤成一团 */
+.device-search-input {
+  flex: 1 1 200px;
+  max-width: 340px;
+}
+
+.device-search-input:focus {
+  outline: none;
+  border-color: #f3c682;
+  box-shadow: 0 0 0 3px rgba(255, 201, 74, 0.18);
+}
+
+/* 未登录米家：一条说明代替两条重复提示 */
+.device-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: 16px;
+  border: 2px dashed #f0dcbb;
+  background: #fffaf0;
+}
+
+.device-notice-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: #fff1d8;
+  font-size: 17px;
+}
+
+.device-notice strong {
+  display: block;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.device-notice p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
 .device-summary {
   display: flex;
-  gap: 14px;
+  gap: 8px;
   flex-wrap: wrap;
   align-items: center;
-  margin: 6px 0 14px;
+  margin: 14px 0;
   color: var(--ink-soft);
   font-size: 13px;
+}
+
+.device-summary-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: var(--white);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.device-summary-chip b {
+  font-size: 14px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.device-summary-chip.online {
+  border-color: #cdebdf;
+  background: #f2fbf7;
+}
+
+.device-summary-chip.online b {
+  color: #2f9e6f;
+}
+
+.device-empty {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 26px 20px;
+  border-radius: 18px;
+  border: 2px dashed #f0e2cc;
+  background: #fffdf9;
+  text-align: left;
+}
+
+.device-empty > span {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: #fff4e0;
+  font-size: 22px;
+}
+
+.device-empty strong {
+  display: block;
+  font-size: 14.5px;
+  color: var(--ink);
+}
+
+.device-empty p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
 }
 
 .device-summary-online {
@@ -457,6 +571,7 @@
 .device-summary-time {
   margin-left: auto;
   color: var(--ink-faint);
+  font-size: 12px;
 }
 
 .device-list {
@@ -476,6 +591,12 @@
   border-radius: 16px;
   background: var(--white);
   border: 1.5px solid var(--line);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.device-item:hover {
+  border-color: #dcefe5;
+  box-shadow: 0 6px 18px rgba(59, 51, 85, 0.07);
 }
 
 .device-icon {

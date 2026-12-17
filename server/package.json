@@ -24,7 +24,6 @@
     "@fastify/websocket": "^11.0.1",
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.2.0",
-    "growbuddy": "file:..",
     "ws": "^8.18.0"
   },
   "devDependencies": {

@@ -1660,6 +1660,17 @@ export interface BackupRestoreResult {
   closedDatabase?: boolean
 }
 
+/** 图形加速的三档偏好：auto 自动判定、on 强制显卡、off 强制软件 */
+export type GpuAccelerationMode = 'auto' | 'on' | 'off'
+
+export interface GpuPreferenceState {
+  mode: GpuAccelerationMode
+  /** 本次进程实际生效的渲染方式 */
+  effective: 'on' | 'off'
+  /** 给人看的一句话说明 */
+  reason: string
+}
+
 export interface BabyAPI {
   reportError?: (report: RendererErrorReport) => void
   /** 渲染层上报关键操作日志（清空数据、删除孩子等），写入当天日志文件 */
@@ -1670,6 +1681,9 @@ export interface BabyAPI {
   saveData: (data: AppData) => Promise<boolean>
   setAutoLaunch: (enabled: boolean) => Promise<boolean>
   getAutoLaunch: () => Promise<boolean>
+  /** 图形加速偏好：下次启动生效 */
+  getGpuPreference?: () => Promise<GpuPreferenceState>
+  setGpuPreference?: (mode: GpuAccelerationMode) => Promise<GpuPreferenceState>
   saveWorkImage: (dataUrl: string) => Promise<{ path: string; size: number; mime: string } | null>
   deleteWorkImage: (relativePath: string) => Promise<boolean>
   clearWorkImages: () => Promise<boolean>

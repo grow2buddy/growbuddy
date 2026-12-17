@@ -74,6 +74,14 @@ describe('协议', () => {
     expect(codeOf('{"type":"hello","version":1,"deviceId":"bad id!"}')).toBe('BadHello')
     expect(codeOf('{"type":"unknown"}')).toBe('UnknownType')
   })
+
+  it('终端请求播报（speak）必须带文本', () => {
+    expect(parseClientMessage('{"type":"speak","text":"该写作业了"}')).toEqual({
+      type: 'speak',
+      text: '该写作业了'
+    })
+    expect(() => parseClientMessage('{"type":"speak"}')).toThrowError(ProtocolError)
+  })
 })
 
 describe('音频工具', () => {
@@ -238,6 +246,46 @@ describe('会话状态机', () => {
     await new Promise((resolve) => setTimeout(resolve, 60))
     expect(capture.binaries.length).toBe(atAbort)
     expect(session.currentState).toBe('idle')
+  })
+
+  it('终端请电脑端播报（speak）→ notify 起止 + 音频', async () => {
+    const { session, capture } = await sessionWith(deps({ synthesize: async () => buildWav(pcm(240), AUDIO_RATE) }))
+    session.handleMessage({ type: 'speak', text: '该写作业了' })
+
+    await waitFor(() => capture.texts.some((item) => item.type === 'notify' && item.state === 'stop'))
+    const start = capture.texts.find((item) => item.type === 'notify' && item.state === 'start')
+    expect(start).toMatchObject({ type: 'notify', state: 'start', text: '该写作业了' })
+    expect(capture.binaries.length).toBeGreaterThan(0)
+    expect(session.currentState).toBe('idle')
+  })
+
+  it('对话进行中来的提醒优先：掐掉这一轮再播', async () => {
+    const gate: { release: () => void } = { release: () => undefined }
+    const opened = new Promise<void>((resolve) => {
+      gate.release = resolve
+    })
+    const { session, capture } = await sessionWith(
+      deps({
+        reply: async () => {
+          await opened
+          return { text: '好的' }
+        },
+        synthesize: async () => buildWav(pcm(100), AUDIO_RATE)
+      })
+    )
+    session.handleMessage({ type: 'listen', state: 'start' })
+    session.handleBinary(pcm(200))
+    session.handleBinary(pcm(200))
+    session.handleMessage({ type: 'listen', state: 'stop' })
+    await waitFor(() => session.currentState === 'thinking')
+
+    session.handleMessage({ type: 'speak', text: '该写作业了' })
+    await waitFor(() => capture.texts.some((item) => item.type === 'notify' && item.state === 'stop'))
+    gate.release()
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    // 被打断那一轮不能再下发 reply / tts，否则终端会先播说话再播提醒
+    expect(capture.texts.some((item) => item.type === 'reply')).toBe(false)
+    expect(capture.texts.some((item) => item.type === 'tts')).toBe(false)
   })
 
   it('上行超 15 秒自动截断并提示', async () => {
