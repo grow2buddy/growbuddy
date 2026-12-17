@@ -66,6 +66,8 @@ const INBOUND_TIMEOUT_MS = 45_000
 const WATCHDOG_INTERVAL_MS = 15_000
 /** 握手超时：连接一直停在 CONNECTING 时也必须能重试，否则 connecting 标志会把后续重连全挡掉 */
 const OPEN_TIMEOUT_MS = 20_000
+/** 服务端吊销设备时使用的关闭码，收到后不要自动重连，提示重新登录 */
+const DEVICE_REVOKED_CLOSE_CODE = 4004
 
 export class CloudTunnel {
   private readonly options: TunnelOptions
@@ -247,6 +249,12 @@ export class CloudTunnel {
           return
         }
         logger.warn('云端中继连接关闭', { code: event?.code, reason: event?.reason })
+        if (event?.code === DEVICE_REVOKED_CLOSE_CODE) {
+          // 设备已被管理员吊销：令牌已失效，继续重连只会反复 401
+          this.stopped = true
+          this.options.onStatus('error', '设备已被管理员吊销，请重新登录')
+          return
+        }
         this.options.onStatus('disconnected')
         this.scheduleReconnect()
       }

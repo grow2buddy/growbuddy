@@ -28,6 +28,8 @@ export interface AdminActionQuery {
   pageSize: number
   action?: string
   admin?: string
+  targetType?: string
+  targetId?: string
   /** ISO 时间下界（含） */
   from?: string
   /** ISO 时间上界（含） */
@@ -136,6 +138,15 @@ export class Repository {
 
   setPrimaryDesktop(familyId: string, deviceId: string): void {
     this.db.prepare('UPDATE families SET primary_desktop_id = ? WHERE id = ?').run(deviceId, familyId)
+  }
+
+  /** 吊销主电脑后清掉主电脑标记，避免后台继续展示错误状态 */
+  clearPrimaryDesktop(familyId: string, deviceId: string): void {
+    this.db
+      .prepare(
+        'UPDATE families SET primary_desktop_id = NULL WHERE id = ? AND primary_desktop_id = ?'
+      )
+      .run(familyId, deviceId)
   }
 
   /** 后台编辑：家庭名称 */
@@ -435,6 +446,14 @@ export class Repository {
       where.push("(a.admin_id = ? OR LOWER(COALESCE(ad.email, '')) LIKE LOWER(?))")
       params.push(query.admin, `%${query.admin}%`)
     }
+    if (query.targetType) {
+      where.push('a.target_type = ?')
+      params.push(query.targetType)
+    }
+    if (query.targetId) {
+      where.push('a.target_id = ?')
+      params.push(query.targetId)
+    }
     if (query.from) {
       where.push('a.created_at >= ?')
       params.push(query.from)
@@ -457,7 +476,7 @@ export class Repository {
         `SELECT a.*, ad.email AS admin_email
          FROM admin_actions a LEFT JOIN admins ad ON ad.id = a.admin_id
          ${clause}
-         ORDER BY a.created_at DESC
+         ORDER BY a.created_at DESC, a.id DESC
          LIMIT ? OFFSET ?`
       )
       .all(...params, pageSize, (page - 1) * pageSize) as AdminActionView[]
