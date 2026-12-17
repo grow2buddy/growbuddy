@@ -1,8 +1,8 @@
 # 服务端管理后台（Admin Console）方案
 
-> 现状结论：当前 `server/` 是纯 Fastify + WebSocket 中继，只注册了 `health / auth / family / sync / media / desktop` 六组路由，没有挂载任何静态页面，也没有管理员角色；账号、设备、配对码目前只能直连 SQLite 命令行管理。本文给出一套**最小可用、复用现有安全模型**的管理后台设计。
+> 现状结论：`server/` 是纯 Fastify + WebSocket 中继，业务数据仍留在家庭电脑本地；管理后台通过独立的管理员表与鉴权中间件，只管理账号、家庭、设备、配对码、注册开关与服务运行指标。`server/admin-ui/` 是零构建静态单页，由 `@fastify/static` 同源挂载在 `/admin/`。
 
-> **实现状态（P1 已落地，P2 部分落地）**：管理员表与鉴权、登录/me/登出、概览、家庭分页搜索、家庭详情只读接口，以及 `server/admin-ui/` 静态单页均已实现并通过测试；引导脚本 `npm run admin:create` 可用。P2 已补上**设备在线状态、客户端版本 / 平台 / 来源 IP 展示**，以及**家庭名称、主账号邮箱、设备名称编辑**（写操作落审计）。吊销设备、踢线、注册开关配置、审计查询页仍属 P2 未实现。下文标注「P1 / P2 / P3」对应分期。
+> **实现状态（v1.20：P1 + P2 已完成，P3 部分完成）**：管理员表与鉴权、登录 / me / 登出、改密、概览、家庭分页搜索、家庭详情、家庭与设备信息编辑、**设备吊销、家庭踢线、注册开关与邀请码配置、审计流水查询、指标只读页**均已落地并通过测试；引导脚本 `npm run admin:create` 可用。P3 中的管理员新建 / 停用、导出与多实例预留仍未做。下文标注「P1 / P2 / P3」对应分期。
 
 ## 1. 设计原则
 
@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS admins (
   password_salt TEXT NOT NULL,
   disabled INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
-  last_login_at TEXT
+  last_login_at TEXT,
+  token_version INTEGER NOT NULL DEFAULT 0
 );
 ```
 
@@ -40,15 +41,18 @@ CREATE TABLE IF NOT EXISTS admins (
 现有设备令牌是 32 字节随机串、只存 SHA-256；管理员会话改为**短期 JWT（HS256）**，用现有 `SESSION_SECRET` 签名，不新增第三方依赖。
 
 - 算法：HMAC-SHA256，手写紧凑 JWT（header.payload.signature），`node:crypto` 即可实现，约 30 行。
-- 载荷：`{ sub: adminId, email, iat, exp }`，有效期 **30 分钟**；登出即作废（内存黑名单或短有效期即可，第一版不做 refresh）。
-- 传输：`Authorization: Bearer <jwt>`，与设备请求头一致；前端同源挂载时优先内存存储，避免长期落 localStorage。
+- 载荷：`{ sub: adminId, email, ver, iat, exp }`，**Bearer 有效期 30 分钟**；`ver` 对应 `admins.token_version`。
+- 长期会话：登录成功同时下发 `gb_admin_trust` 信任 Cookie，`HttpOnly; Secure; SameSite=Strict; Path=/admin`，**最长 180 天**，只对后台路径生效；浏览器重开或 30 分钟 Bearer 过期后，靠它换取后台访问。
+- **登出或改密时 `token_version` 递增**，旧 Bearer 与旧信任 Cookie 立即失效；当前浏览器改密后会收到换发的新令牌。
+- 传输：API 优先 `Authorization: Bearer <jwt>`；前端短期令牌只放 `sessionStorage`，长期凭据由 Cookie 承载，不落 `localStorage`。
 
 ### 2.3 鉴权中间件
 
 新增 `auth/admin.ts`：
 
-- `authenticateAdmin(request, reply)`：解析 Bearer → 验签 → 校验 `exp` → 查 `admins` 是否存在且未 `disabled`；失败返回 `401 { ok:false, error:'未登录或会话已过期' }`。
+- `authenticateAdmin(request)`：解析 Bearer / 信任 Cookie → 验签 → 校验 `exp` → 查 `admins` 是否存在且未 `disabled` → 校验 `token_version` 与令牌 `ver` 一致；任一失败返回 `401 { ok:false, error:'未登录或会话已过期' }`。
 - 挂到所有 `/admin/api/*` 路由（登录接口本身除外）。
+- 已登录后被停用的管理员，下一次请求立即 401；停用账号的登录请求也按「邮箱或密码不正确」返回 401，不暴露停用状态。
 - 与现有 `authenticate`（设备鉴权）互不影响。
 
 ## 3. 数据模型变更（幂等迁移）
@@ -63,16 +67,17 @@ CREATE TABLE IF NOT EXISTS admins ( ... 见 2.1 ... );
 CREATE TABLE IF NOT EXISTS admin_actions (
   id TEXT PRIMARY KEY,
   admin_id TEXT NOT NULL,
-  action TEXT NOT NULL,          -- revoke_device / kick_family / toggle_registration ...
-  target_type TEXT NOT NULL,     -- family / device / config
+  action TEXT NOT NULL,          -- login / login_failed / logout / revoke_device / kick_family / update_config ...
+  target_type TEXT NOT NULL,     -- admin / family / device / config / setting
   target_id TEXT,
-  detail TEXT,                   -- JSON 字符串，补充上下文
+  detail TEXT,                   -- JSON 字符串，补充上下文；不记密码、令牌、邀请码明文
   ip TEXT,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_admin_actions_time ON admin_actions(created_at);
+CREATE INDEX IF NOT EXISTS idx_admin_actions_admin_time ON admin_actions(admin_id, created_at);
 
--- 运行时可调配置（覆盖 .env 默认值；第一版只放注册开关与邀请码）
+-- 运行时可调配置（覆盖 .env 默认值；目前放注册开关与邀请码）
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -80,22 +85,27 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 ```
 
-> 说明：`ALLOW_REGISTRATION / REGISTRATION_INVITE_CODE` 目前只读 `.env`。后台要在线改开关，需把配置读成「**库值优先，缺省回退环境变量**」：`Repository.getSetting(key, fallback)`。重启后库值仍生效，避免改完被环境变量覆盖。
+> 老库升级：`openDatabase()` 用 `PRAGMA table_info` 幂等补列，`admins.token_version` 缺失时自动 `ALTER TABLE ... DEFAULT 0`；已有索引统一 `CREATE INDEX IF NOT EXISTS`。
+>
+> `ALLOW_REGISTRATION / REGISTRATION_INVITE_CODE` 支持「**库值优先，缺省回退环境变量**」：`Repository.getSettingOrNull(key)` 区分「没配过」与「配置为空」，重启后库值仍生效，避免改完被环境变量覆盖。
 
 ### 3.1 Repository 需补充的方法
 
 | 方法 | 用途 |
 | --- | --- |
 | `findAdminByEmail(email)` | 登录查管理员 |
-| `getAdmin(id)` | 中间件校验管理员状态 |
+| `getAdmin(id)` | 中间件校验管理员状态与令牌版本 |
 | `createAdmin({ email, hash, salt })` | 引导脚本 / 新建管理员 |
 | `touchAdminLogin(id, at)` | 更新最后登录时间 |
+| `bumpAdminTokenVersion(id)` | 登出时递增令牌版本，旧 JWT 立即失效 |
+| `updateAdminPassword(id, hash, salt)` | 改密并在同一条 SQL 中递增令牌版本 |
 | `listFamilies({ page, pageSize, q })` | 家庭分页列表，联表带出主邮箱、设备数、在线标记 |
-| `getFamilyDetail(familyId)` | 家庭详情：用户、设备、未过期配对码 |
-| `countOverview()` | 概览计数：家庭数 / 用户数 / 设备数 / 在线数 / 有效配对码 |
-| `listActivePairingCodes()` | 有效配对码列表 |
-| `getSetting(key, fallback)` / `setSetting(key, value)` | 运行时配置读写 |
+| `getFamilyDetail(familyId)` | 家庭详情：用户、设备、未过期配对码（原始值，路由层掩码后下发） |
+| `countOverview()` | 概览计数：家庭数 / 用户数 / 设备数 / 有效配对码 |
+| `getSetting(key, fallback)` / `getSettingOrNull(key)` / `setSetting(key, value)` | 运行时配置读写 |
 | `recordAdminAction(...)` | 写审计日志 |
+| `listAdminActions({ page, pageSize, action, admin, from, to })` | 审计分页查询（联表管理员邮箱） |
+| `listAdminActionNames()` | 审计页动作筛选项 |
 
 ## 4. 后端 API 契约
 
@@ -105,9 +115,10 @@ CREATE TABLE IF NOT EXISTS settings (
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/admin/api/login` | 邮箱 + 密码登录，返回 JWT 与管理员信息 |
-| POST | `/admin/api/logout` | 登出（第一版仅前端清令牌，可加内存作废） |
-| GET | `/admin/api/me` | 当前管理员信息 |
+| POST | `/admin/api/login` | 邮箱 + 密码登录，返回 30 分钟 JWT 与管理员信息，同时设置 180 天信任 Cookie；成功 / 失败都写审计 |
+| POST | `/admin/api/logout` | 登出：递增 `token_version`、清信任 Cookie，旧 JWT 立即失效，写审计 |
+| GET | `/admin/api/me` | 当前管理员信息（校验令牌版本） |
+| POST | `/admin/api/password` | 修改自己的密码：校验旧密码，新密码至少 12 位，递增 `token_version` 并换发新令牌 |
 
 `POST /admin/api/login` 请求 / 响应：
 
@@ -121,7 +132,7 @@ CREATE TABLE IF NOT EXISTS settings (
 { "ok": false, "error": "邮箱或密码不正确" }
 ```
 
-限流：登录 **5 次 / 分钟 / IP**，比家庭接口更严；连续失败可临时锁定（第一版限流即可）。
+限流：登录 **5 次 / 分钟 / IP**，改密同样 5 次 / 分钟；连续失败由限流兜底。停用的管理员登录返回 401「邮箱或密码不正确」，与密码错误保持一致。
 
 ### 4.2 概览
 
@@ -148,12 +159,12 @@ CREATE TABLE IF NOT EXISTS settings (
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/admin/api/families?page=1&pageSize=20&q=` | 家庭分页列表，支持按名称 / 邮箱模糊搜索 |
-| GET | `/admin/api/families/:id` | 家庭详情（用户、设备、配对码、在线状态、版本信息） |
+| GET | `/admin/api/families/:id` | 家庭详情（用户、设备、配对码掩码、在线状态、版本信息） |
 | PATCH | `/admin/api/families/:id` | 修改家庭名称（1–40 字符，写审计） |
 | PATCH | `/admin/api/users/:id` | 修改家庭主账号邮箱（格式校验 + 唯一性校验，写审计） |
 | PATCH | `/admin/api/devices/:id` | 修改设备显示名称（1–40 字符，写审计） |
-| POST | `/admin/api/devices/:id/revoke` | 吊销某台设备（P2 未实现） |
-| POST | `/admin/api/families/:id/kick` | 断开该家庭当前在线的电脑中继连接（P2 未实现） |
+| POST | `/admin/api/devices/:id/revoke` | 吊销单台设备：调 `revokeDevice` 并断开该设备 WS（关闭码 4004），写审计 `revoke_device`；主电脑需二次确认 |
+| POST | `/admin/api/families/:id/kick` | 断开该家庭当前在线的电脑连接（关闭码 4003），按家庭限频 1 次 / 分钟，写审计 `kick_family` |
 
 家庭列表项：
 
@@ -180,6 +191,7 @@ CREATE TABLE IF NOT EXISTS settings (
   "lastSeenAt": "2026-12-02T09:30:00.000Z",
   "revoked": false,
   "online": true,
+  "primary": true,
   "appVersion": "1.10.0",
   "platform": "windows",
   "lastIp": "203.0.113.9",
@@ -190,8 +202,28 @@ CREATE TABLE IF NOT EXISTS settings (
 ```
 
 - **不回显完整令牌哈希**，只给前 8 位用于核对。
+- **主电脑标记**：设备项带 `primary`，家庭详情顶层仍返回 `primaryDesktopId`。吊销主电脑必须带 `confirmFamilyName`（与家庭名称完全一致）或 `confirmPrimary: true`，否则返回 400 `primary_confirmation_required`；不支持批量吊销。
+- **配对码掩码**：家庭详情只返回有效配对码的「存在」与后 4 位（如 `••1234`），不再返回完整码。完整 6 位码仍只在桌面端 `POST /v1/family/pairing-code` 生成时返回一次，手机配对流程不变。
 - **在线判定**：电脑以 `RelayHub` 的 WebSocket 连接为准；手机 / 平板没有长连接，最近一次同步在 **5 分钟**内即视为在线。
 - **版本上报**：电脑建立 WebSocket 时在 query 上携带 `?version=<版本>&platform=<windows|macos|linux>`；手机 / 平板在请求头携带 `x-client-version`、`x-client-platform`（`android` / `ios` / `web`）。服务端把值写入 `devices.app_version / platform / last_ip`，设备不在线时后台展示最后一次上报值，并标为「未上报」直到客户端升级后首次连接。
+
+吊销 / 踢线请求与响应：
+
+```json
+// POST /admin/api/devices/:id/revoke（主电脑必须确认）
+{ "confirmFamilyName": "我的家" }
+// 200
+{ "ok": true, "revoked": true, "disconnected": true, "primary": true }
+
+// POST /admin/api/families/:id/kick
+{}
+// 200
+{ "ok": true, "kicked": true }
+// 429（同一家庭 1 分钟内重复踢线）
+{ "ok": false, "error": "该家庭刚踢过线，请 42 秒后再试", "retryAfterSeconds": 42 }
+```
+
+踢线文案统一为「仅断开当前连接，客户端会自动重连」；不会删除账号、设备或业务数据。
 
 PATCH 请求 / 响应：
 
@@ -208,17 +240,30 @@ PATCH 请求 / 响应：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/admin/api/config` | 读取注册开关、邀请码（邀请码掩码显示） |
-| PATCH | `/admin/api/config` | 切换 `registrationOpen`、重置邀请码（写审计） |
+| GET | `/admin/api/config` | 读取当前生效的注册开关、来源（后台 / 环境变量）、邀请码是否配置与来源 |
+| PATCH | `/admin/api/config` | 切换 `registrationOpen`、设置 / 清除邀请码（写审计 `update_config`） |
 
 ```json
-// PATCH 请求
+// GET 响应
+{ "ok": true, "config": {
+  "registrationOpen": false,
+  "source": "settings",
+  "inviteConfigured": true,
+  "inviteSource": "settings",
+  "inviteMasked": "••••",
+  "envFallback": { "allowRegistration": false, "inviteConfigured": true }
+} }
+
+// PATCH 请求（字段都可选，至少传一项）
 { "registrationOpen": true, "inviteCode": "NEW888" }
-// 响应
-{ "ok": true, "config": { "registrationOpen": true, "inviteCodeMasked": "NEW••••" } }
+// 清除邀请码
+{ "clearInviteCode": true }
 ```
 
-> 邀请码只在创建/重置时回显一次完整值；后续接口一律掩码。
+- **解析共用一份**：`resolveRegistrationConfig(repo, config)` 同时给 `GET /admin/api/config`、`GET /admin/api/overview` 和 `POST /v1/auth/register` 使用，`settings` 优先、环境变量兜底，页面与实际注册不会再出现两套口径。
+- **本版只有开 / 关两态**：`registrationOpen=false` 时注册**一律 403**，即使请求里带了正确邀请码；不存在「仅邀请码注册」的第三种状态。关闭后注册接口直接 403，页面概览同步显示「注册开放：否」。
+- 邀请码用 `SESSION_SECRET` 派生的 AES-256-GCM 加密入库，后台只显示「已配置 / 未配置」，不显示明文；审计 `update_config` 只记改了哪些字段名，**不记邀请码值**。
+- `PATCH` 校验：邀请码 4–64 位字母、数字、下划线或短横线；`inviteCode` 与 `clearInviteCode` 不能同时传。
 
 ### 4.4.1 语音评测配置
 
@@ -254,11 +299,44 @@ PATCH 请求 / 响应：
 - `archive` 控制孩子的背诵录音是否存档（默认 `true`）。开着，家长就能在「今日动态 → 背诵录音」里逐条回听；关掉后评分照常，只是不留录音。落盘与保留策略见 [云端同步服务器](server.md) 的「背诵录音存档」。
 - 库里 `settings` 优先于环境变量，排查「后台改了没生效」先看这层覆盖关系。
 
-### 4.5 审计（第二版）
+### 4.4.2 语音对话配置（小芽）
+
+「语音对话」页配置腾讯云 ASR / TTS，密钥独立于语音评测，可复用评测那套或单独填写。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/admin/api/actions?page=1&pageSize=20` | 操作审计流水（谁、何时、做了什么、对象、IP） |
+| GET | `/admin/api/voice` | 读取开关、密钥状态、来源（`settings` / `speech-settings` / `env`）、识别引擎、音色、采样率、限流 |
+| PATCH | `/admin/api/voice` | 修改上述任意项；密钥留空表示不改，`clearKeys` 只清 `voice.*`，写审计 |
+
+- 密钥同样 AES-256-GCM 加密入库，页面只回显尾号。
+- 关掉语音对话不会影响古诗评测；两者各自轮换密钥、各自启停。
+
+### 4.4.3 运行指标
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/api/metrics` | 只读技术指标：在线家庭 / 设备数、请求总数、5xx / 4xx 数、分路由 P50 / P95 / P99、APM 开关状态 |
+
+- 指标只按**路由模板**聚合（如 `/v1/sync/part/:name`），不记录真实 URL 参数，也不返回家庭 ID、设备 ID 或业务内容。
+- 后台「指标」页展示在线数、5xx 率、P50 / P95 / P99；页面本身不出现家庭 / 设备标识。
+- 指标保存在进程内存，重启清零；单实例口径与在线状态一致。
+
+### 4.4.4 诊断日志
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/api/diagnostics/logs?page=1&pageSize=20&familyId=` | 手机 / 平板临时上报的同步、兑换与报错日志，保留 14 天 |
+
+### 4.5 审计
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/api/actions?page=1&pageSize=20&action=&admin=&from=&to=` | 操作审计流水（谁、何时、做了什么、对象、IP），支持按动作 / 管理员 / 时间过滤与分页 |
+
+- `action` 精确匹配动作名；`admin` 支持管理员 ID 或邮箱模糊匹配；`from` / `to` 支持 `YYYY-MM-DD` 或 ISO 时间，结束日期按当天 23:59:59 处理。
+- 响应附带 `actionNames` 供页面渲染筛选项，避免前端硬编码动作列表。
+- 登录成功 `login`、登录失败 `login_failed`（含停用 / 密码错误原因）、登出 `logout` 各写一条；设备吊销、家庭踢线、注册配置、家庭 / 账号 / 设备编辑、语音配置同样落审计。
+- `detail` 只记业务上下文（对象、前后值、是否断开等），**不得出现密码、令牌、邀请码明文**。
 
 ## 5. RelayHub 扩展
 
@@ -271,13 +349,17 @@ listOnline(): OnlineInfo[]
 // deviceId 维度索引，便于后台定位具体设备是否在线
 onlineByDevice(): Map<string, OnlineInfo>
 
-// 主动断开某家庭的电脑连接（等价于被顶替），返回是否原本在线
+// 主动断开某家庭的电脑连接，返回是否原本在线；关闭码 4003（admin kicked）
 closeFamily(familyId: string): boolean
+
+// 吊销设备后断开该设备的连接，返回是否原本在线；关闭码 4004（device revoked）
+closeDevice(deviceId: string, code = 4004, reason = 'device revoked'): boolean
 ```
 
 - `overview` / 家庭列表的 `online` 标记由 `hub.has(familyId)` 得出；家庭详情里逐台设备用 `onlineByDevice()` 匹配。
 - 电脑握手时把版本与平台一并传给 `hub.attach()`，在线期间后台优先展示内存中的实时值。
-- `kick` 调用 `hub.closeFamily(familyId)`；设备侧会按现有重连逻辑自行恢复，不删账号数据（P2 未实现）。
+- 关闭码约定：`4000` 心跳超时、`4001` 被新连接顶替、`4002` 服务停机、`4003` 管理员踢线、`4004` 设备被吊销。客户端可据此区分普通断线。
+- 踢线只断当前连接，客户端按既有重连逻辑自动回来；后台按家庭限频 1 次 / 分钟，避免连点导致反复掉线。
 
 ## 6. 前端页面
 
@@ -299,31 +381,37 @@ server/
 
 | 页面 | 内容 | 主要操作 |
 | --- | --- | --- |
-| 登录页 | 邮箱 + 密码；错误提示；30 分钟会话 | 登录、登出 |
-| 概览页 | 五张卡片：家庭数 / 设备数 / 在线家庭 / 在线设备 / 有效配对码；注册开关状态 | 跳转家庭列表 |
+| 登录页 | 邮箱 + 密码；错误提示；30 分钟 Bearer + 180 天信任 Cookie | 登录、登出 |
+| 概览页 | 五张卡片：家庭数 / 账号数 / 设备数 / 在线家庭 / 在线设备；注册开关状态 | 跳转家庭列表 |
 | 家庭列表 | 分页表格：名称、主邮箱、设备数、电脑在线状态、创建时间；搜索框 | 查看详情 |
-| 家庭详情 | 基本信息（可改名 / 改主账号邮箱）；用户列表；设备表格（类型、在线状态、版本、平台、最近活跃、最近 IP、令牌前缀）；配对码 | 修改家庭名 / 邮箱 / 设备名、刷新在线状态 |
-| 注册设置 | 开关；邀请码查看/重置（P2 未实现） | 保存、重置邀请码 |
-| 语音评测 | 密钥状态（已配置 / 未配置）、密钥来源（后台填写 / 环境变量）、自动测评开关状态、录音存档状态；SecretId / SecretKey / AppID / 苛刻指数 / 过关分 / 录音上限表单与「存档孩子的背诵录音」勾选 | 保存配置、清除后台密钥 |
-| 审计流水（P2 未实现） | 时间、管理员、动作、对象、IP | 筛选、翻页 |
+| 家庭详情 | 基本信息（可改名 / 改主账号邮箱）；设备表格（类型、主电脑标记、在线状态、版本、平台、最近活跃、最近 IP、令牌前缀）；配对码掩码 | 修改家庭名 / 邮箱 / 设备名、吊销设备（主电脑二次确认）、断开连接、刷新在线状态 |
+| 注册设置 | 当前开关、生效来源（后台 / 环境变量）、邀请码是否配置与来源、环境变量兜底 | 切换开关、设置 / 清除邀请码 |
+| 审计流水 | 时间、管理员、动作、对象、IP、detail；动作 / 管理员 / 时间筛选 | 筛选、翻页 |
+| 指标 | 在线家庭 / 设备、5xx 率、请求总数、运行时长；分路由 P50 / P95 / P99 | 刷新 |
+| 语音评测 | 密钥状态、来源、自动测评开关、录音存档；SecretId / SecretKey / AppID / 苛刻指数 / 过关分 / 录音上限 | 保存配置、清除后台密钥 |
+| 语音对话 | 密钥状态、来源、识别引擎、音色、采样率、限流 | 保存配置、清除后台密钥 |
+| 诊断日志 | 手机 / 平板上报的同步、兑换与报错日志（保留 14 天） | 按家庭筛选、翻页 |
 
 交互约定：
 
 - 编辑走**弹窗表单**，保存成功后自动刷新当前视图；邮箱修改弹窗会提示「电脑端需用新邮箱登录」。
-- 所有写操作落 `admin_actions`（动作、对象、前后值、IP），审计流水页上线前可直接查库。
+- **设备吊销**：非主电脑弹一次确认；主电脑必须输入家庭名称（或勾选确认）才能提交，接口同样二次校验；只支持单台，不提供批量入口。
+- **家庭踢线**：确认框文案为「仅断开当前连接，客户端会自动重连」；同一家庭 1 分钟内重复操作返回 429 并提示剩余秒数。
+- 所有写操作落 `admin_actions`（动作、对象、前后值、IP）；登录 / 失败 / 登出也写审计。
 - 在线状态是**当前时刻快照**，详情页提供「刷新状态」按钮；手机在线口径为 5 分钟内同步过。
-- 令牌过期（401）自动退回登录页。
+- 令牌过期或令牌版本失效（401）自动退回登录页；停用账号的已登录会话下一次请求即 401。
 
 ## 7. 安全要点
 
 - **路由隔离**：`/admin/api/*` 只走管理员中间件；`/v1/*` 设备接口不挂管理员中间件，反之亦然。
-- **更严格限流**：登录与写操作单独限流；后台整体 rate limit 阈值低于家庭端。
+- **更严格限流**：登录与改密 5 次 / 分钟；后台整体 rate limit 阈值低于家庭端；踢线按家庭 1 次 / 分钟。
 - **CORS**：后台同源挂载时不依赖跨域；若独立部署，`ALLOWED_ORIGINS` 显式加后台来源，不放开 `*`。
-- **不回敏**：不输出密码哈希、不完整回显设备令牌与邀请码；审计 `detail` 不记密码、不记令牌明文。
+- **不回敏**：不输出密码哈希；设备令牌只给前 8 位；有效配对码只给后 4 位；邀请码只显示「已配置 / 未配置」；审计 `detail` 不记密码、令牌、邀请码明文。
+- **会话可作废**：`admins.token_version` 在登出 / 改密时递增，旧 JWT 与旧信任 Cookie 立即失效；停用管理员后其所有令牌下一次请求即 401。
 - **最小暴露**：后台入口不随客户端 App 分发；线上通过网络层再上一道门槛（见第 8 节）。
-- **审计可追溯**：所有写操作落 `admin_actions`，记录 IP 与目标对象。
-- **密码策略**：管理员密码至少 12 位（比家庭端 8 位更严）；引导脚本校验强度。
-- **不做物理删除**：第一版不提供删除家庭/用户/设备的接口；数据修复走数据库备份与命令行流程，避免后台误删。
+- **审计可追溯**：所有写操作与登录 / 登出落 `admin_actions`，记录 IP 与目标对象；`(admin_id, created_at)` 索引便于按管理员回溯。
+- **密码策略**：管理员密码至少 12 位（比家庭端 8 位更严）；引导脚本与改密接口都校验。
+- **不做物理删除**：不提供删除家庭 / 用户 / 设备的接口；数据修复走数据库备份与命令行流程，避免后台误删。
 
 ## 8. 部署与网络暴露
 
@@ -338,7 +426,7 @@ server/
 补充：
 
 - 静态页与 API 同源，Caddy 无需额外反代配置；若选方案 C，把后台路由绑到内网地址即可。
-- 备份策略不变：仍每日备份 `data/growup-accounts.db`；新表随库一起备份。
+- 备份策略：账号库 `data/growup-accounts.db` 与背诵录音目录 `data/recordings/` 必须一起备份；新表随库一起备份。
 - 环境变量新增（可选）：`ADMIN_BOOTSTRAP_EMAIL`、`ADMIN_BOOTSTRAP_PASSWORD`（首启后移除）。
 
 ## 9. 分期实施路线
@@ -352,45 +440,46 @@ server/
 5. 静态登录页 + 概览 + 家庭列表 + 详情（只读）。
 6. 测试：管理员鉴权、未登录 401、租户数据不串、概览计数正确。
 
-### P2 — 可控操作（部分落地）
+### P2 — 可控操作（已完成）
 
 1. ✅ 设备在线状态、客户端版本 / 平台 / 来源 IP 展示（电脑握手 query + 手机请求头上报）。
 2. ✅ 家庭名称、主账号邮箱、设备名称编辑，写审计。
-3. ⬜ 吊销设备、断开在线连接、注册开关与邀请码重置接口。
-4. ⬜ 审计流水查询页。
-5. ⬜ 部署层 Basic Auth / IP 白名单落地。
+3. ✅ 吊销设备（含主电脑二次确认、WS 关闭码 4004）、家庭踢线（关闭码 4003、1 次 / 分钟）、注册开关与邀请码配置。
+4. ✅ 审计流水查询页（动作 / 管理员 / 时间过滤 + 分页），登录 / 失败 / 登出写审计。
+5. ⬜ 部署层 Basic Auth / IP 白名单落地（取决于部署环境，可继续用 Caddy / 安全组）。
 
 ### P3 — 完善体验
 
-1. 管理员账户管理（新建 / 禁用 / 改密），操作二次校验。
-2. 搜索/筛选优化、分页与导出（CSV）。
-3. 多实例预留：在线状态查询接口与 Redis 路由对齐（与现有单实例限制同步演进）。
+1. ✅ 改密（校验旧密码、至少 12 位、递增 `token_version`）；⬜ 管理员新建 / 停用后台页面（当前用 `npm run admin:create` 与直接改库）。
+2. ⬜ 搜索 / 筛选优化、导出（CSV）。
+3. ⬜ 多实例预留：在线状态查询接口与 Redis 路由对齐（与现有单实例限制同步演进）。
 
-## 10. 代码改动清单（P1 + 在线状态 / 信息编辑）
+## 10. 代码改动清单（v1.20）
 
 ```
 server/src/
   auth/
-    admin.ts              # 管理员鉴权工厂：校验 JWT 并查 admins 表
-    admin-token.ts        # HMAC-SHA256 JWT 签发 / 校验（node:crypto，无第三方依赖）
+    admin.ts              # 管理员鉴权工厂：校验 JWT 版本并查 admins 表
+    admin-token.ts        # HMAC-SHA256 JWT 签发 / 校验；载荷含 ver（token_version）
     middleware.ts         # 设备鉴权；解析 x-client-version / x-client-platform
   db/
-    index.ts              # SCHEMA 追加 admins / settings / admin_actions；devices 补 app_version / platform / last_ip（老库自动 ALTER）
-    repository.ts         # 管理员、家庭列表/详情、概览、设置、审计、改名 / 改邮箱、设备信息上报
+    index.ts              # admins 补 token_version；admin_actions 加 (admin_id, created_at) 索引；老库自动 ALTER
+    repository.ts         # 管理员、家庭列表/详情、概览、设置、审计过滤、令牌版本、改密、设备信息上报
   relay/
-    hub.ts                # listOnline() / onlineByDevice() / closeFamily()；连接记录握手版本、平台、IP、连接时间
+    hub.ts                # listOnline() / onlineByDevice() / closeFamily(4003) / closeDevice(4004)
   routes/
-    admin-auth.ts         # login / logout / me
-    admin-console.ts      # overview / families / family detail / PATCH 家庭、账号、设备
+    admin-auth.ts         # login / logout / me / password；登录成败与登出审计
+    admin-console.ts      # overview / families / detail / 编辑 / revoke / kick / config / actions
+    auth.ts               # 注册按同一份解析判断开关；关闭后一律 403
     desktop.ts            # WS 握手读取 version / platform 并落库
-    auth.ts               # 注册 / 登录 / 配对时记录客户端版本与 IP
+  registration.ts         # 注册开关与邀请码解析 / 加密存储
   app.ts                  # 注册后台路由；目录存在时挂载 admin-ui 静态页
   config.ts               # adminUiDir（可用 ADMIN_UI_DIR 覆盖）
-server/admin-ui/          # index.html / app.js / styles.css（零构建静态单页，含编辑弹窗）
+server/admin-ui/          # index.html / app.js / styles.css（零构建静态单页：家庭 / 注册 / 审计 / 指标 / 语音 / 诊断）
 server/scripts/
   admin-create.ts         # 交互式引导创建管理员（tsx 运行）
 server/test/
-  admin.test.ts           # 鉴权、只读接口、在线状态 / 版本、编辑与审计、老库迁移
+  admin.test.ts           # 鉴权、只读接口、在线状态 / 版本、编辑、吊销 / 踢线、注册开关、审计、指标、老库迁移
 src/main/cloudsync/
   index.ts                # 请求头与 WebSocket query 上报版本 / 平台
   tunnel.ts               # WS 握手携带 version / platform
@@ -417,9 +506,10 @@ npm run admin:create -- --email admin@example.com   # 创建管理员（交互�
 npm run dev                                        # 启动后访问 /admin/
 ```
 
-## 11. 明确不做（第一版边界）
+## 11. 明确不做（本版边界）
 
 - 不做业务数据（打卡、账目、作品图）的后台查看与导出——服务端本就不落盘。
-- 不做家庭账号的注册审核流、不做邮件通知。
+- 不做物理删除家庭 / 用户 / 设备，不做一键备份恢复。
+- 不做家庭账号的注册审核流、不做邮件通知；注册只有开 / 关两态，不做「仅邀请码注册」。
 - 不做多管理员角色细分（超级管理员 / 只读管理员），P3 再议。
 - 不在后台提供数据库直连式的 SQL 控制台。
