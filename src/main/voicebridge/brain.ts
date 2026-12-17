@@ -63,6 +63,11 @@ export interface VoiceBrain {
   takeRecite(deviceId: string): PendingRecite | null
   /** 清掉待背状态（放弃、超时、换话题） */
   clearRecite(deviceId: string): void
+  /**
+   * 刚问过「你是东东吗」、还没等到回答：这一句允许更短的录音（孩子多半只回一个「是」）。
+   * 终端连续对话不一定开着，所以这个状态也要告诉会话层。
+   */
+  hasPendingConfirm(deviceId: string): boolean
 }
 
 const PERSONA = [
@@ -165,6 +170,26 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
   }
 
   /**
+   * 值得问一句吗？问的目的只有一个：把话算到对的孩子头上。
+   * 所以只有一种情况值得问：这台终端上确实有两个以上孩子，而且拿不准的那个人
+   * 不是这台终端的默认孩子。其余（只有一个孩子、候选就是默认孩子）问了也是白问，
+   * 真机上还出过「问了之后孩子答是，但终端没继续听」的死胡同。
+   */
+  function worthAsking(doubt: { childId: string; score: number }, data: AppData | null): boolean {
+    if (!data) return false
+    if (data.children.length <= 1) {
+      options.log?.('voiceprint.skip', { childId: doubt.childId, reason: 'single-child' })
+      return false
+    }
+    const bound = boundChildId(data)
+    if (bound && doubt.childId === bound) {
+      options.log?.('voiceprint.skip', { childId: doubt.childId, reason: 'same-as-default' })
+      return false
+    }
+    return true
+  }
+
+  /**
    * 只有「要动孩子数据」的话才问「你是东东吗」：把这句话和已经解析出的动作一起存起来，
    * 等孩子答完直接办，不再重走一遍模型。问够两次就不再问，按默认孩子办。
    * 返回 null 表示不问了，调用方直接执行。
@@ -192,7 +217,11 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
         asked: asked + 1,
         kind: action ? action.type : 'data'
       })
-      return { text: `你是${nameOf(data, doubt.childId)}吗？`, emotion: 'calm' }
+      /* 带一句「按按钮」：这台终端的连续对话不一定开着，孩子只知道等就答不上 */
+      return {
+        text: `你是${nameOf(data, doubt.childId)}吗？按一下按钮，说是就行。`,
+        emotion: 'calm'
+      }
     }
     options.log?.('voiceprint.give-up', {
       device: deviceId,
@@ -200,6 +229,18 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
       score: Math.round(doubt.score * 1000) / 1000
     })
     return null
+  }
+
+  /** 需要就问一句；不需要（问也改变不了算谁头上）就返回 undefined，调用方直接办 */
+  function maybeAsk(
+    deviceId: string,
+    heard: string,
+    doubt: { childId: string; score: number },
+    data: AppData | null,
+    action: VoiceAction | null
+  ): ReplyResult | null | undefined {
+    if (!worthAsking(doubt, data)) return undefined
+    return askConfirm(deviceId, heard, doubt, data, action)
   }
 
   async function runAction(
@@ -298,8 +339,8 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
       const named = namedChildId(data, heard, childId)
       /* 点名了别的孩子（「东东有多少勋章」）就没有身份歧义，直接按他查，不用问 */
       if (doubt && !named) {
-        const confirm = askConfirm(deviceId, heard, doubt, data, null)
-        if (confirm) return confirm
+        const outcome = maybeAsk(deviceId, heard, doubt, data, null)
+        if (outcome) return outcome
         doubt = undefined
       }
       const subject = named ?? childId
@@ -313,8 +354,8 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
 
     /* 「我今天表现怎么样」这类没被本地规则接住、但明显在问自己的事：也要先确认是谁 */
     if (doubt && data && childId && PERSONAL_DATA.test(heard)) {
-      const confirm = askConfirm(deviceId, heard, doubt, data, null)
-      if (confirm) return confirm
+      const outcome = maybeAsk(deviceId, heard, doubt, data, null)
+      if (outcome) return outcome
       doubt = undefined
     }
 
@@ -340,8 +381,8 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
     if (intent.action) {
       if (doubt && data && childId) {
         // 动作会改到具体孩子的数据：先确认，确认完直接执行，不再重问模型
-        const confirm = askConfirm(deviceId, heard, doubt, data, intent.action)
-        if (confirm) return confirm
+        const outcome = maybeAsk(deviceId, heard, doubt, data, intent.action)
+        if (outcome) return outcome
         doubt = undefined
       }
       const action = await runAction(deviceId, intent.action, childIdOverride)
@@ -359,8 +400,8 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
     const fallbackKind = inferQueryKind(heard)
     if (!intent.action && fallbackKind && HAS_NUMBER.test(clean)) {
       if (doubt && data && childId) {
-        const confirm = askConfirm(deviceId, heard, doubt, data, { type: 'query', kind: fallbackKind })
-        if (confirm) return confirm
+        const outcome = maybeAsk(deviceId, heard, doubt, data, { type: 'query', kind: fallbackKind })
+        if (outcome) return outcome
         doubt = undefined
       }
       const fallback = await runAction(deviceId, { type: 'query', kind: fallbackKind }, childIdOverride)
@@ -484,6 +525,16 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
 
     clearRecite(deviceId: string): void {
       pending.delete(deviceId)
+    },
+
+    hasPendingConfirm(deviceId: string): boolean {
+      const waiting = pendingConfirm.get(deviceId)
+      if (!waiting) return false
+      if (now().getTime() - waiting.at > CONFIRM_TTL) {
+        pendingConfirm.delete(deviceId)
+        return false
+      }
+      return true
     }
   }
 }

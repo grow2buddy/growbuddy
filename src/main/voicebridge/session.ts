@@ -44,6 +44,8 @@ export class VoiceSession {
   private closed = false
   /** 本轮 listen 期间的实时识别流；松手即收，abort/close 时丢弃 */
   private stream: { push(pcm: Buffer): void; finish(): Promise<string>; cancel(): void } | null = null
+  /** 本轮 listen 的起点，用来记「开了麦克风多久、收到多少音频」 */
+  private listenAt = 0
 
   constructor(private readonly options: VoiceSessionOptions) {
     this.send({
@@ -133,6 +135,8 @@ export class VoiceSession {
         }
       }) ?? null
     this.setState('listening')
+    this.listenAt = Date.now()
+    this.options.log?.('session.listen', { device: this.options.deviceId, state: 'start' })
   }
 
   private discardStream(): void {
@@ -181,6 +185,14 @@ export class VoiceSession {
     this.resetBuffer()
     const stream = this.stream
     this.stream = null
+    /* 声纹追问后孩子没接上、终端自己把麦克风关掉，这一轮就是空的：
+     * 以前什么都不记，现场只看到「问了没回」，分不清是没在听还是没说话 */
+    this.options.log?.('session.listen', {
+      device: this.options.deviceId,
+      state: pcm.length ? 'stop' : 'empty',
+      ms: this.listenAt ? Date.now() - this.listenAt : 0,
+      bytes: pcm.length
+    })
     if (overflow) {
       this.fail('TooLong', `一次最多说 ${Math.round((this.options.maxUtteranceMs ?? MAX_UTTERANCE_MS) / 1000)} 秒`)
     }
