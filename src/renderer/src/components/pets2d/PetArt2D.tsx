@@ -26,6 +26,8 @@ export interface PetArt2DProps {
   exp: number
   careTrigger?: { action: CareAction; nonce: number } | null
   mood?: number
+  /** 临时展示的形态（“变个术法”回看）；缺省按 exp 推导真实形态，不影响成长数据 */
+  stageOverride?: number | null
 }
 
 /** 舞台内可被一次性动画驱动的关节（覆盖狐狸 / 通用宠物 / 植物三套 class） */
@@ -63,6 +65,9 @@ const EMOJI_POOL: Record<Reaction, string[]> = {
   pet: ['❤️', '💛', '✨', '😆']
 }
 
+/** 植物的“施肥”改用嫩芽与叶子，避免出现肉块 */
+const PLANT_FEED_POOL = ['🌱', '🌿', '💚', '✨']
+
 function prefersReducedMotion(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -73,7 +78,10 @@ function prefersReducedMotion(): boolean {
 
 /** 按互动类型生成粒子：喂食抛物入口、浇水下落、玩耍向四周爆发、其余上浮 */
 function buildParticles(action: Reaction, seq: number, isPlant: boolean): Particle[] {
-  const pool = EMOJI_POOL[action] ?? EMOJI_POOL.pet
+  const pool =
+    isPlant && action === 'feed'
+      ? PLANT_FEED_POOL
+      : (EMOJI_POOL[action] ?? EMOJI_POOL.pet)
   const count = action === 'water' ? 10 : 8
   return Array.from({ length: count }, (_, i) => {
     let kind: ParticleKind = 'float'
@@ -192,7 +200,13 @@ function PetSpriteImg({
   )
 }
 
-export default function PetArt2D({ speciesId, exp, careTrigger, mood = 80 }: PetArt2DProps) {
+export default function PetArt2D({
+  speciesId,
+  exp,
+  careTrigger,
+  mood = 80,
+  stageOverride = null
+}: PetArt2DProps) {
   const lookRef = useRef<HTMLDivElement | null>(null)
   const burstRef = useRef<HTMLDivElement | null>(null)
   const reactionTimerRef = useRef<number | undefined>(undefined)
@@ -202,7 +216,11 @@ export default function PetArt2D({ speciesId, exp, careTrigger, mood = 80 }: Pet
   const [blinking, setBlinking] = useState(false)
 
   const species = getSpecies(speciesId)
-  const stageIndex = species ? stageIndexOf(species, exp) : 0
+  const realStageIndex = species ? stageIndexOf(species, exp) : 0
+  const stageIndex =
+    typeof stageOverride === 'number' && species
+      ? Math.min(Math.max(0, Math.floor(stageOverride)), species.stages.length - 1)
+      : realStageIndex
   const isPlant = species?.kind === 'plant'
   // 位图立绘自身已控制构图与阶段比例，外层不再叠加成长缩放。
   const spriteUrl = petSpriteFile(speciesId, stageIndex)

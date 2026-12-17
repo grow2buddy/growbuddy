@@ -929,6 +929,198 @@
   box-shadow: 0 5px 0 #d67a26;
 }
 
+/* 调皮术法：糖果魔法按钮 + 地面法阵 ---------------------------------- */
+.pd2-trick-btn {
+  position: absolute;
+  z-index: 6;
+  top: 24px;
+  right: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 18px 9px 10px;
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #7a421d;
+  background:
+    radial-gradient(140% 180% at 8% 0%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 52%),
+    linear-gradient(135deg, #fff6da 0%, #ffdca6 46%, #ffc9c4 100%);
+  box-shadow:
+    0 4px 0 #e7b183,
+    0 10px 22px rgba(180, 110, 60, 0.28),
+    inset 0 2px 2px rgba(255, 255, 255, 0.95);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.pd2-trick-btn::after {
+  content: '✦';
+  position: absolute;
+  top: -7px;
+  right: -4px;
+  font-size: 13px;
+  color: #ffb347;
+  text-shadow: 0 0 8px rgba(255, 200, 90, 0.9);
+  animation: pd2-twinkle 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+.pd2-trick-ico {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 15px;
+  line-height: 1;
+  background: radial-gradient(circle at 34% 28%, #fff 0%, #ffe9b8 46%, #f7b878 100%);
+  box-shadow: inset 0 1px 2px #fff, 0 2px 6px rgba(190, 120, 55, 0.35);
+}
+.pd2-trick-btn:hover {
+  transform: translateY(-2px) rotate(-1deg);
+  box-shadow:
+    0 6px 0 #e7b183,
+    0 14px 26px rgba(180, 110, 60, 0.3),
+    inset 0 2px 2px #fff;
+}
+.pd2-trick-btn:active {
+  transform: translateY(3px);
+  box-shadow:
+    0 1px 0 #e7b183,
+    0 4px 10px rgba(180, 110, 60, 0.25),
+    inset 0 2px 3px rgba(255, 255, 255, 0.6);
+}
+.pd2-trick-btn:focus-visible {
+  outline: 3px solid rgba(255, 178, 120, 0.85);
+  outline-offset: 3px;
+}
+.pd2-trick-btn.is-on {
+  color: #6d3f78;
+  background:
+    radial-gradient(140% 180% at 8% 0%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 52%),
+    linear-gradient(135deg, #fff3d9 0%, #f3d9ff 52%, #ffd2e4 100%);
+  box-shadow:
+    0 4px 0 #d8aec8,
+    0 10px 22px rgba(160, 95, 150, 0.26),
+    inset 0 2px 2px #fff;
+  animation: pd2-trick-pulse 1.8s ease-in-out infinite;
+}
+.pd2-trick-btn.is-on::after {
+  content: '✨';
+  color: #b678d8;
+  text-shadow: 0 0 8px rgba(200, 150, 255, 0.9);
+}
+
+/* 变形时的法阵、闪光与星星 */
+.pd2-magic {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+.pd2-magic-ring {
+  position: absolute;
+  left: 50%;
+  bottom: 34%;
+  width: 310px;
+  height: 96px;
+  margin: 0 0 -48px -155px;
+  border: 3px dashed rgba(255, 207, 126, 0.95);
+  border-radius: 50%;
+  box-shadow: 0 0 24px rgba(255, 206, 120, 0.75), inset 0 0 24px rgba(255, 206, 120, 0.55);
+  animation: pd2-magic-ring 1s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+}
+.pd2-magic-flash {
+  position: absolute;
+  left: 50%;
+  bottom: 34%;
+  width: 360px;
+  height: 360px;
+  margin: 0 0 -180px -180px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 240, 190, 0.95) 0%,
+    rgba(255, 225, 160, 0.32) 42%,
+    rgba(255, 225, 160, 0) 68%
+  );
+  animation: pd2-magic-flash 0.85s ease-out both;
+}
+.pd2-magic-spark {
+  position: absolute;
+  left: 50%;
+  bottom: 34%;
+  line-height: 1;
+  filter: drop-shadow(0 0 6px rgba(255, 225, 150, 0.95));
+  animation: pd2-magic-spark 1.2s ease-out both;
+}
+.pd2-stage-card.is-casting .pet2d-idle > * {
+  animation: pd2-form-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes pd2-twinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.8) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.15) rotate(20deg); }
+}
+@keyframes pd2-trick-pulse {
+  0%, 100% {
+    box-shadow: 0 4px 0 #d8aec8, 0 8px 18px rgba(160, 95, 150, 0.22), inset 0 2px 2px #fff;
+  }
+  50% {
+    box-shadow: 0 4px 0 #d8aec8, 0 8px 26px rgba(185, 120, 215, 0.45), inset 0 2px 2px #fff;
+  }
+}
+@keyframes pd2-magic-ring {
+  from { opacity: 0; transform: scale(0.35) rotate(0deg); }
+  30% { opacity: 1; }
+  to { opacity: 0; transform: scale(1.18) rotate(90deg); }
+}
+@keyframes pd2-magic-flash {
+  from { opacity: 0; transform: scale(0.5); }
+  30% { opacity: 1; }
+  to { opacity: 0; transform: scale(1.25); }
+}
+@keyframes pd2-magic-spark {
+  from { opacity: 0; transform: translate(-50%, 0) scale(0.4) rotate(0deg); }
+  25% { opacity: 1; }
+  to {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), var(--dy)) scale(1.15) rotate(180deg);
+  }
+}
+@keyframes pd2-form-pop {
+  from {
+    opacity: 0.15;
+    transform: scale(0.7) translateY(12px);
+    filter: drop-shadow(0 0 0 rgba(255, 230, 170, 0));
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.07) translateY(-6px);
+    filter: drop-shadow(0 0 20px rgba(255, 228, 160, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: drop-shadow(0 0 0 rgba(255, 230, 170, 0));
+  }
+}
+
+/* 术法气泡：暖金描边，和日常心情气泡区分 */
+.pd2-bubble.is-magic {
+  background: linear-gradient(180deg, #fffdf5, #fff2dd);
+  border-color: #ffd8a6;
+  box-shadow: 0 8px 22px rgba(210, 150, 80, 0.24);
+}
+.pd2-bubble.is-magic::before {
+  border-right-color: #fffdf5;
+}
+.pd2-bubble.is-magic::after {
+  border-right-color: #ffd8a6;
+}
+
 /* 响应式：窄屏单列 ----------------------------------------------- */
 @media (max-width: 1180px) {
   .pd2-layout { grid-template-columns: 1fr; }
@@ -945,11 +1137,20 @@
   .pd2-care-btn { height: 46px; font-size: 16px; }
   .pd2-care-tip { flex-basis: 100%; text-align: center; }
   .pd2-greeting { left: 22px; top: 22px; }
+  .pd2-trick-btn { top: 16px; right: 14px; padding: 7px 13px 7px 7px; font-size: 12.5px; }
+  .pd2-trick-ico { width: 24px; height: 24px; font-size: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .pd2-float,
-  .pd2-bubble {
+  .pd2-bubble,
+  .pd2-magic-flash,
+  .pd2-magic-spark,
+  .pd2-magic-ring,
+  .pd2-trick-btn::after,
+  .pd2-trick-btn.is-on,
+  .pd2-stage-card.is-casting .pet2d-idle > * {
     animation: none !important;
   }
+  .pd2-magic { display: none; }
 }

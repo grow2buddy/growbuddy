@@ -2213,6 +2213,358 @@
   }
 }
 
+/* ---------- 中转服务：云端免费能力与用量 ---------- */
+/* 顶部一屏说清「免费到什么程度、今天用掉多少」，下面四张卡对应四项能力 */
+.relay-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: 20px;
+  align-items: stretch;
+  padding: 22px 24px;
+  border: 1.5px solid rgba(246, 201, 143, 0.6);
+  border-radius: 20px;
+  background:
+    radial-gradient(420px 200px at 92% -30%, rgba(255, 209, 158, 0.55), rgba(255, 209, 158, 0) 72%),
+    linear-gradient(135deg, #fffaf1 0%, #ffffff 64%);
+  box-shadow:
+    0 1px 0 #fff inset,
+    0 10px 24px rgba(59, 51, 85, 0.05);
+}
+
+.relay-hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid #bfe6cd;
+  border-radius: 999px;
+  background: #e9f8ee;
+  color: #2c7a53;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.relay-hero-text h4 {
+  margin: 12px 0 8px;
+  font-family: var(--font-display);
+  font-size: 21px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.relay-hero-text > p {
+  max-width: 620px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--ink-soft);
+}
+
+.relay-hero-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.relay-hero-chips span {
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: rgba(95, 174, 122, 0.12);
+  color: #3d6b4d;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.relay-hero-stats {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px dashed rgba(227, 209, 184, 0.95);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.relay-hero-stats > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px dashed rgba(227, 209, 184, 0.7);
+}
+
+.relay-hero-stats > div:first-child {
+  border-top: 0;
+}
+
+.relay-hero-stats dt {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.relay-hero-stats dd {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #3a2f22;
+  font-variant-numeric: tabular-nums;
+}
+
+.relay-hero-stats dd small {
+  margin-left: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+/* 四张卡按 2×2 排，一行两张读得开；窗口窄了收成单列 */
+.relay-cap-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.relay-cap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 16px 14px;
+  border: 1.5px solid rgba(240, 228, 210, 0.95);
+  border-radius: 18px;
+  background: #fffdf9;
+  box-shadow:
+    0 1px 0 #fff inset,
+    0 6px 16px rgba(59, 51, 85, 0.04);
+}
+
+.relay-cap-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.relay-cap-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  color: #fff;
+  box-shadow: 0 4px 10px rgba(59, 51, 85, 0.12);
+}
+
+.relay-cap-icon.tone-leaf {
+  background: linear-gradient(145deg, #4ec08a, #2f9c68);
+}
+
+.relay-cap-icon.tone-sky {
+  background: linear-gradient(145deg, #63b8e8, #3d8fd0);
+}
+
+.relay-cap-icon.tone-sand {
+  background: linear-gradient(145deg, #f2c078, #e0a355);
+}
+
+.relay-cap-icon.tone-plum {
+  background: linear-gradient(145deg, #b79bf0, #8f74d6);
+}
+
+.relay-cap-head h5 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.relay-cap-tag {
+  margin-left: auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f2ecdf;
+  color: #7a6a55;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.relay-cap-tag.ok {
+  background: #e9f8ee;
+  color: #2c7a53;
+}
+
+.relay-cap p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+
+.relay-meter {
+  height: 8px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: #f1e9da;
+  overflow: hidden;
+}
+
+.relay-meter > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4ec08a, #f0b95c);
+  transition: width 0.3s ease;
+}
+
+.relay-cap-usage {
+  color: var(--ink) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.relay-cap-usage strong {
+  font-weight: 800;
+}
+
+.relay-cap-note {
+  margin-top: auto !important;
+  padding-top: 8px;
+  border-top: 1px dashed #f2e7d5;
+  font-size: 11.5px !important;
+  color: #8b7a63 !important;
+}
+
+.relay-trust {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(236px, 1fr));
+  gap: 10px 18px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(244, 238, 228, 0.62);
+}
+
+.relay-trust > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: #6b5d49;
+}
+
+.relay-trust svg {
+  flex: none;
+  margin-top: 2px;
+  color: #3f8f68;
+}
+
+/* 大段说明按标点断行，避免「保持同/步」这种把词切一半；卡片里交给浏览器均衡断行 */
+.relay-section .relay-hero-text > p {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.relay-section .relay-cap p,
+.relay-section .relay-trust span,
+.relay-section .relay-account-hint,
+.relay-section .relay-login-lead {
+  text-wrap: pretty;
+}
+
+.relay-account {
+  margin-top: 16px;
+}
+
+.relay-account-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 310px);
+  gap: 16px;
+  align-items: start;
+}
+
+/* 账号信息改成两列：服务器地址单独占一整行，不会被省略号吃掉 */
+.relay-account-grid .cloud-sync-info {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+}
+
+.relay-account-grid .cloud-sync-info > div.cloud-sync-wide {
+  grid-column: 1 / -1;
+}
+
+.relay-account-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.relay-account-hint {
+  margin: 0 !important;
+  font-size: 12px !important;
+  line-height: 1.75 !important;
+  color: var(--ink-soft);
+}
+
+.relay-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.relay-login-lead {
+  margin: 0 0 12px !important;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f7f2e8;
+  font-size: 12.5px !important;
+  line-height: 1.7 !important;
+  color: #6b5d49;
+}
+
+.relay-login-form {
+  max-width: 540px;
+}
+
+@media (max-width: 1180px) {
+  .relay-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .relay-hero-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .relay-hero-stats > div {
+    flex-direction: column;
+    align-items: flex-start;
+    border-top: 0;
+    border-left: 1px dashed rgba(227, 209, 184, 0.7);
+    padding: 4px 0 4px 12px;
+  }
+
+  .relay-hero-stats > div:first-child {
+    border-left: 0;
+    padding-left: 0;
+  }
+
+  .relay-account-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 980px) {
+  .relay-cap-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* ---------- 小芽教练卡片（v1.18） ---------- */
 .coach-card {
   margin: 14px 0 6px;
