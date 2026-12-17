@@ -1,10 +1,10 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
 import { app, ipcMain } from 'electron'
 import type { AppData } from '../../shared/types'
 import { hasUsableAiProvider, requestAiChat } from '../ai'
 import { terminalVoiceFor } from '../../shared/hardware'
 import { synthesizeWav } from '../voice/tts'
 import log from '../logger'
+import { normalizeDeviceId, tokenMatches } from '../hardwareToken'
 import { CloudVoiceError, createCloudVoice } from './cloud.js'
 import { boundChildId, createVoiceBrain } from './brain.js'
 import { VoiceBridge, type VoiceBridgeStats } from './index.js'
@@ -54,17 +54,6 @@ const CHANNELS = [
 
 let bridge: VoiceBridge | null = null
 let initialized = false
-
-function hashToken(token: string): Buffer {
-  return createHash('sha256').update(token).digest()
-}
-
-function tokenMatches(token: string, expectedHex: string): boolean {
-  if (!token || !/^[a-f0-9]{64}$/i.test(expectedHex)) return false
-  const actual = hashToken(token)
-  const expected = Buffer.from(expectedHex, 'hex')
-  return actual.length === expected.length && timingSafeEqual(actual, expected)
-}
 
 export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<void> {
   if (initialized) return
@@ -174,11 +163,10 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
     },
     authorize: (hello, _remote, token) => {
       const devices = options.getData()?.settings.hardware.devices ?? []
-      // 早先烧进板子的固件上报的是裸 MAC（A669F4），设备表里存的是 gb-A669F4；
-      // 新固件已统一带前缀，这里留一条兼容，免得已经装在现场的板子全部要重烧。
-      const device =
-        devices.find((item) => item.id === hello.deviceId) ??
-        devices.find((item) => item.id === `gb-${hello.deviceId}`)
+      // 老固件上报裸 MAC（A669F4），设备表里存的是 gb-A669F4：统一归一化再查，
+      // 认设备号这件事只有 hardwareToken.normalizeDeviceId 一份实现
+      const wanted = normalizeDeviceId(hello.deviceId)
+      const device = devices.find((item) => item.id === wanted)
       if (!device || !device.enabled) {
         logger.warn('终端鉴权失败：设备表里没有这台', { device: hello.deviceId, known: devices.map((item) => item.id) })
         return false

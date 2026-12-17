@@ -125,6 +125,16 @@ describe('更多真机说法与边界', () => {
     expect(matchTimeAsk('睡觉前几点可以看电视')).toBeNull()
   })
 
+  it('追问完一句之后孩子开口带的「那 / 嗯 / 诶」不影响提问', () => {
+    expect(matchTimeAsk('那现在几点了')).toBe('clock')
+    expect(matchTimeAsk('嗯，几点了？')).toBe('clock')
+    expect(matchTimeAsk('诶，今天几号了')).toBe('date')
+    expect(matchTimeAsk('那么今天星期几呢')).toBe('weekday')
+    expect(matchTimeAsk('好，现在什么时间')).toBe('clock')
+    expect(isCapabilityAsk('那你能做什么')).toBe(true)
+    expect(isCapabilityAsk('嗯，你会些什么')).toBe(true)
+  })
+
   it('时段与整点边界', () => {
     expect(answerTime('clock', new Date('2026-12-17T00:05:00+08:00'))).toBe('现在是凌晨 12 点 5 分。')
     expect(answerTime('clock', new Date('2026-12-17T06:30:00+08:00'))).toBe('现在是早上 6 点 30 分。')

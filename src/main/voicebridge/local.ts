@@ -34,17 +34,27 @@ export function isExitCommand(text: string): boolean {
 export type TimeAsk = 'clock' | 'date' | 'weekday'
 
 /**
+ * 孩子说话前爱加的那一两个字：「那现在几点了」「嗯，几点了」「小芽，今天几号」。
+ * 追问完一句身份之后，下一句几乎都会带「那」，真机上就是这么掉进模型兜底的。
+ */
+const LEADING_FILLER = /^(?:那么|那|嗯|呃|啊|哎|诶|欸|请问|小芽|喂|好的|好)+/u
+
+function stripFiller(text: string): string {
+  return text.replace(LEADING_FILLER, '')
+}
+
+/**
  * 时间类提问。只认短句和完整问法：
  * 「现在几点」「几点了」「今天几号」「今天星期几」；
  * 「什么时间不能兑换」这种长句不拦，交给模型。
  */
 export function matchTimeAsk(text: string): TimeAsk | null {
-  const clean = compact(text)
+  const clean = stripFiller(compact(text))
   if (!clean || clean.length > 14) return null
-  if (/^(请问|小芽)?(今天|今日|现在)?(是)?(几号|多少号|什么日子|几月几日|几月几号)(呢|啊|呀)?$/u.test(clean)) return 'date'
-  if (/^(请问|小芽)?(今天|今日|现在)?(是)?(星期几|周几|礼拜几)(呢|啊|呀)?$/u.test(clean)) return 'weekday'
-  if (/^(请问|小芽)?(现在|这会儿|目前)?(是)?(几点|几点钟|几点了?)(呢|啊|呀)?$/u.test(clean)) return 'clock'
-  if (/^(请问|小芽)?(现在|这会儿|目前)?(是)?什么(时间|时辰)(呢|啊|呀)?$/u.test(clean)) return 'clock'
+  if (/^(请问|小芽)?(今天|今日|现在)?(是)?(几号|多少号|什么日子|几月几日|几月几号)(呢|啊|呀|了)?$/u.test(clean)) return 'date'
+  if (/^(请问|小芽)?(今天|今日|现在)?(是)?(星期几|周几|礼拜几)(呢|啊|呀|了)?$/u.test(clean)) return 'weekday'
+  if (/^(请问|小芽)?(现在|这会儿|目前)?(是)?(几点|几点钟|几点了?)(呢|啊|呀|了)?$/u.test(clean)) return 'clock'
+  if (/^(请问|小芽)?(现在|这会儿|目前)?(是)?什么(时间|时辰)(呢|啊|呀|了)?$/u.test(clean)) return 'clock'
   return null
 }
 
@@ -118,7 +128,7 @@ export const CAPABILITY_REPLY =
 
 /** 「你能做什么」：固定话术，别让模型每次说得不一样 */
 export function isCapabilityAsk(text: string): boolean {
-  const clean = compact(text)
+  const clean = stripFiller(compact(text))
   return clean.length > 0 && clean.length <= 12 && CAPABILITY_PATTERN.test(clean)
 }
 
