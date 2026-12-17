@@ -14,6 +14,7 @@ import type {
 import { syncAwards } from './badges'
 import { DEFAULT_HARDWARE_SETTINGS } from '@shared/hardware'
 export { DEFAULT_HARDWARE_SETTINGS }
+import { emptyCoachSettings } from '@shared/ai/coach/stats'
 import { addDays, todayKey, uid } from './date'
 
 export const DEFAULT_ACTIVITIES: Activity[] = [
@@ -755,7 +756,8 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
       checklist: ['课本', '作业本', '文具盒', '水杯']
     },
     lastSchoolReminderDate: '',
-    chatMessages: []
+    chatMessages: [],
+    coach: emptyCoachSettings()
   },
   ai: {
     enabled: false,

@@ -39,6 +39,7 @@ import log, {
   initLogging
 } from './logger'
 import { initMi, shutdownMi, speakAssistant } from './mi'
+import { exportCoachLogs, logCoachEvent, requestCoachNotification } from './assistant/coach'
 import { initRemoteClientLogs, listClientLogs } from './clientLogs'
 import { runMiScene } from './mi/tv'
 import {
@@ -1873,6 +1874,11 @@ function registerIpc(): void {
       logger.error('主动提醒通知失败', error)
     }
   })
+
+  // 成长教练：渲染层生成卡片后请求通知，主进程只做节流、安静时段与开关校验
+  ipcMain.handle('coach:notify', (_event, input) => requestCoachNotification(input))
+  ipcMain.on('coach:log', (_event, event, data) => logCoachEvent(event, data))
+  ipcMain.handle('coach:export-logs', () => exportCoachLogs())
 
   ipcMain.on('display:enter', () => {
     if (!mainWindow) return

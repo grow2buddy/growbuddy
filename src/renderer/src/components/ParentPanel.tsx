@@ -99,6 +99,8 @@ import {
 import type { CommonGoalGroup } from '../lib/goals'
 import { HABIT_TEMPLATE_GROUPS } from '../lib/habitTemplate'
 import { buildGuideSuggestions, type GuideTarget } from '../lib/parentGuide'
+import { selectCoachInsight } from '../lib/assistant/coach'
+import CoachCard from './CoachCard'
 import { dailySummaryOf } from '../lib/daily'
 import { EPIC_PACKS } from '../lib/epics'
 import { epicMedalsEarned, getEnrollment, recordsOf } from '../lib/epics/progress'
@@ -698,6 +700,8 @@ export default function ParentPanel({
   const guideSuggestions = guideDismissed
     ? []
     : buildGuideSuggestions(data, activeChild?.id ?? null)
+  const coachInsight =
+    dailyDate === isoToday ? selectCoachInsight(data, activeChild.id, isoToday) : null
   const existingGoalNames = new Set(childGoals.map((goal) => goal.name))
   const ruleRepeatSupported = Boolean(
     ruleDraft &&
@@ -1966,6 +1970,8 @@ export default function ParentPanel({
               {formatCN(dailyDate)} · {weekdayCN(dailyDate)}
               {dailyDate === isoToday ? ' · 今天' : ' · 历史记录'}
             </p>
+
+            {coachInsight && <CoachCard insight={coachInsight} />}
 
             {guideSuggestions.length > 0 && (
               <section className="guide-card" aria-label="使用引导">

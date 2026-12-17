@@ -1,0 +1,392 @@
+import { describe, expect, it } from 'vitest'
+import type { AppData, CoachSettings, Insight } from '../../types'
+import {
+  appendCoachStateEvent,
+  coachAdoptionOutcome,
+  coachCountersInRange,
+  coachFamilyCloseRate,
+  coachMetrics,
+  coachSuppression,
+  coachTriggerPriority,
+  decrementCoachMetric,
+  emptyCoachSettings,
+  normalizeCoachSettings,
+  pruneCoachSettings,
+  recordCoachMetric,
+  snapshotCoachTaskBeforeRemoval
+} from './stats'
+import type { CoachCardData } from './types'
+
+function coachWithDays(): CoachSettings {
+  let coach = emptyCoachSettings()
+  coach = recordCoachMetric(coach, {
+    date: '2026-12-17',
+    trigger: 'inactive_3d',
+    childId: 'c1',
+    event: 'exposed'
+  })
+  coach = recordCoachMetric(coach, {
+    date: '2026-12-17',
+    trigger: 'inactive_3d',
+    childId: 'c1',
+    event: 'adopted_task'
+  })
+  coach = recordCoachMetric(coach, { date: '2026-12-17', event: 'notify_sent' })
+  return coach
+}
+
+function cardData(overrides: Partial<CoachCardData> = {}): CoachCardData {
+  return {
+    trigger: 'inactive_3d',
+    state: 'exposed',
+    title: '已经 3 天没有打卡',
+    message: '今晚先做阅读',
+    action: { type: 'task', title: '今晚先做阅读', steps: [], time: '19:30', childId: 'c1' },
+    facts: {
+      childId: 'c1',
+      childName: '小满',
+      trigger: 'inactive_3d',
+      daysInactive: 3,
+      dataDate: '2026-12-17'
+    },
+    evidence: ['daysInactive'],
+    source: 'ai',
+    createdAt: '2026-12-17T19:00:00.000Z',
+    dataDate: '2026-12-17',
+    ...overrides
+  }
+}
+
+function insight(overrides: Partial<Insight> = {}): Insight {
+  return {
+    id: 'i1',
+    childId: 'c1',
+    kind: 'parentSuggestion',
+    audience: 'parent',
+    title: '已经 3 天没有打卡',
+    content: '今晚先做阅读',
+    date: '2026-12-17',
+    at: '2026-12-17T19:00:00.000Z',
+    read: false,
+    dismissed: false,
+    ...overrides
+  }
+}
+
+function emptyData(): AppData {
+  return {
+    schemaVersion: 20,
+    children: [],
+    activities: [],
+    goals: [],
+    checkins: [],
+    ledger: [],
+    rules: [],
+    awards: [],
+    rewards: [],
+    redemptions: [],
+    timers: [],
+    timerPresets: [],
+    medalAdjustments: [],
+    memories: [],
+    assistantTasks: [],
+    taskRuns: [],
+    insights: [],
+    settings: { assistant: { coach: emptyCoachSettings() } },
+    activeChildId: 'c1'
+  } as unknown as AppData
+}
+
+describe('教练统计与回灌', () => {
+  it('按日期 + 触发 + 孩子聚合，通知单列', () => {
+    const coach = coachWithDays()
+    const counter = coachCountersInRange(coach, '2026-12-17', '2026-12-17')
+    expect(counter.exposed).toBe(1)
+    expect(counter.adoptedTask).toBe(1)
+    expect(coach.days['2026-12-17'].notifySent).toBe(1)
+  })
+
+  it('「不再提示」2 次后 14 天不再出现，只有 1 次不抑制', () => {
+    let coach = emptyCoachSettings()
+    coach = recordCoachMetric(coach, {
+      date: '2026-12-17',
+      trigger: 'inactive_3d',
+      childId: 'c1',
+      event: 'dismissed'
+    })
+    expect(
+      coachSuppression(coach, { childId: 'c1', trigger: 'inactive_3d', today: '2026-12-18' })
+        .suppressed
+    ).toBe(false)
+    coach = recordCoachMetric(coach, {
+      date: '2026-12-18',
+      trigger: 'inactive_3d',
+      childId: 'c1',
+      event: 'dismissed'
+    })
+    const decision = coachSuppression(coach, {
+      childId: 'c1',
+      trigger: 'inactive_3d',
+      today: '2026-12-19'
+    })
+    expect(decision.reason).toBe('dismissed_twice')
+    expect(decision.until).toBe('2027-01-01')
+  })
+
+  it('「稍后」3 天、已采纳 7 天内抑制', () => {
+    let coach = emptyCoachSettings()
+    coach = recordCoachMetric(coach, {
+      date: '2026-12-17',
+      trigger: 'weekly_goal_at_risk',
+      childId: 'c1',
+      event: 'snoozed'
+    })
+    expect(
+      coachSuppression(coach, {
+        childId: 'c1',
+        trigger: 'weekly_goal_at_risk',
+        today: '2026-12-18'
+      }).reason
+    ).toBe('snoozed')
+
+    let adopted = emptyCoachSettings()
+    adopted = recordCoachMetric(adopted, {
+      date: '2026-12-17',
+      trigger: 'weekly_goal_at_risk',
+      childId: 'c1',
+      event: 'adopted_reminder'
+    })
+    expect(
+      coachSuppression(adopted, {
+        childId: 'c1',
+        trigger: 'weekly_goal_at_risk',
+        today: '2026-12-20'
+      }).reason
+    ).toBe('adopted')
+  })
+
+  it('10 秒内撤销采纳回退计数，不会抬高采纳率', () => {
+    let coach = coachWithDays()
+    coach = decrementCoachMetric(coach, {
+      date: '2026-12-17',
+      trigger: 'inactive_3d',
+      childId: 'c1',
+      event: 'adopted_task'
+    })
+    const counter = coachCountersInRange(coach, '2026-12-17', '2026-12-17')
+    expect(counter.adoptedTask).toBe(0)
+    expect(counter.exposed).toBe(1)
+  })
+
+  it('90 天后按日数据与事件自动裁剪', () => {
+    let coach = coachWithDays()
+    coach = appendCoachStateEvent(coach, 'notify_off', '2026-12-17T20:00:00.000Z')
+    const pruned = pruneCoachSettings(coach, '2027-06-01')
+    expect(pruned.days).toEqual({})
+    expect(pruned.events).toEqual([])
+    expect(pruneCoachSettings(coach, '2026-12-20').days['2026-12-17']).toBeTruthy()
+  })
+
+  it('关闭通知与总开关关闭分开计数，不混入关闭率', () => {
+    let coach = coachWithDays()
+    coach = appendCoachStateEvent(coach, 'notify_off', '2026-12-17T20:00:00.000Z')
+    coach = appendCoachStateEvent(coach, 'coach_off', '2026-12-17T20:10:00.000Z')
+    coach = appendCoachStateEvent(coach, 'assistant_off', '2026-12-17T20:20:00.000Z')
+    const data = emptyData()
+    data.settings.assistant.coach = coach
+    const metrics = coachMetrics(data, '2026-12-17', 28)
+    expect(metrics.notifyCloseRate).toBe(1)
+    expect(metrics.coachOffEvents).toBe(1)
+    expect(metrics.assistantOffEvents).toBe(1)
+  })
+
+  it('降级率分母是生成次数，解析失败率分母是模型调用次数', () => {
+    let coach = emptyCoachSettings()
+    for (let index = 0; index < 4; index += 1) {
+      coach = recordCoachMetric(coach, {
+        date: '2026-12-17',
+        trigger: 'milestone',
+        childId: 'c1',
+        event: 'gen_call'
+      })
+    }
+    coach = recordCoachMetric(coach, {
+      date: '2026-12-17',
+      trigger: 'milestone',
+      childId: 'c1',
+      event: 'gen_ok'
+    })
+    coach = recordCoachMetric(coach, {
+      date: '2026-12-17',
+      trigger: 'milestone',
+      childId: 'c1',
+      event: 'gen_fallback'
+    })
+    coach = recordCoachMetric(coach, {
+      date: '2026-12-17',
+      trigger: 'milestone',
+      childId: 'c1',
+      event: 'gen_parse_fail'
+    })
+    const data = emptyData()
+    data.settings.assistant.coach = coach
+    const metrics = coachMetrics(data, '2026-12-17', 28)
+    expect(metrics.fallbackRate).toBeCloseTo(0.5)
+    expect(metrics.parseFailRate).toBeCloseTo(0.25)
+  })
+
+  it('低采纳触发降优先级，28 天曝光 ≥20 且零采纳则停用', () => {
+    let coach = emptyCoachSettings()
+    for (let index = 0; index < 20; index += 1) {
+      coach = recordCoachMetric(coach, {
+        date: '2026-12-17',
+        trigger: 'milestone',
+        childId: 'c1',
+        event: 'exposed'
+      })
+    }
+    expect(coachTriggerPriority(coach, 'milestone', '2026-12-17').penalty).toBe(3)
+    expect(coachTriggerPriority(coach, 'milestone', '2026-12-17').disabled).toBe(true)
+  })
+
+  it('家庭近 14 天关闭率 >50% 时降频', () => {
+    let coach = emptyCoachSettings()
+    for (let index = 0; index < 3; index += 1) {
+      coach = recordCoachMetric(coach, {
+        date: '2026-12-17',
+        trigger: 'inactive_3d',
+        childId: 'c1',
+        event: 'exposed'
+      })
+    }
+    for (let index = 0; index < 2; index += 1) {
+      coach = recordCoachMetric(coach, {
+        date: '2026-12-17',
+        trigger: 'inactive_3d',
+        childId: 'c1',
+        event: 'dismissed'
+      })
+    }
+    expect(coachFamilyCloseRate(coach, '2026-12-17').degrade).toBe(true)
+  })
+
+  it('7 日完成只认 task_runs.done，partial/skipped 不算', () => {
+    const data = emptyData()
+    data.assistantTasks = [
+      {
+        id: 't1',
+        childId: 'c1',
+        title: '今晚先做阅读',
+        kind: 'smart',
+        status: 'active',
+        schedule: { type: 'once', date: '2026-12-17', time: '19:30' },
+        steps: [],
+        source: 'agent',
+        tags: [],
+        createdAt: '2026-12-17T19:00:00.000Z',
+        updatedAt: '2026-12-17T19:00:00.000Z'
+      }
+    ]
+    data.taskRuns = [
+      {
+        id: 'r1',
+        taskId: 't1',
+        childId: 'c1',
+        date: '2026-12-18',
+        at: '2026-12-18T19:00:00.000Z',
+        status: 'partial'
+      },
+      {
+        id: 'r2',
+        taskId: 't1',
+        childId: 'c1',
+        date: '2026-12-18',
+        at: '2026-12-18T19:30:00.000Z',
+        status: 'skipped'
+      }
+    ]
+    const ins = insight({
+      adoptedTaskId: 't1',
+      data: { coach: cardData({ state: 'adopted', adoptedAt: '2026-12-17T19:00:00.000Z' }) }
+    })
+    expect(coachAdoptionOutcome(data, ins)?.completedWithin7d).toBe(false)
+
+    data.taskRuns.push({
+      id: 'r3',
+      taskId: 't1',
+      childId: 'c1',
+      date: '2026-12-19',
+      at: '2026-12-19T19:00:00.000Z',
+      status: 'done'
+    })
+    expect(coachAdoptionOutcome(data, ins)?.completedWithin7d).toBe(true)
+  })
+
+  it('任务被删除后，快照仍能复算 7 日完成率', () => {
+    const data = emptyData()
+    data.assistantTasks = [
+      {
+        id: 't1',
+        childId: 'c1',
+        title: '今晚先做阅读',
+        kind: 'smart',
+        status: 'done',
+        schedule: { type: 'once', date: '2026-12-17', time: '19:30' },
+        steps: [],
+        source: 'agent',
+        tags: [],
+        createdAt: '2026-12-17T19:00:00.000Z',
+        updatedAt: '2026-12-17T19:00:00.000Z'
+      }
+    ]
+    data.taskRuns = [
+      {
+        id: 'r1',
+        taskId: 't1',
+        childId: 'c1',
+        date: '2026-12-18',
+        at: '2026-12-18T19:00:00.000Z',
+        status: 'done'
+      }
+    ]
+    data.insights = [
+      insight({
+        adoptedTaskId: 't1',
+        data: { coach: cardData({ state: 'adopted', adoptedAt: '2026-12-17T19:00:00.000Z' }) }
+      })
+    ]
+    const withSnapshot = snapshotCoachTaskBeforeRemoval(
+      data,
+      't1',
+      '2026-12-20T10:00:00.000Z'
+    )
+    const removed: AppData = {
+      ...withSnapshot,
+      assistantTasks: [],
+      taskRuns: []
+    }
+    const outcome = coachAdoptionOutcome(removed, removed.insights[0])
+    expect(outcome?.source).toBe('snapshot')
+    expect(outcome?.completedWithin7d).toBe(true)
+  })
+
+  it('旧数据缺少 coach 字段时按默认关闭补齐', () => {
+    const normalized = normalizeCoachSettings(undefined)
+    expect(normalized.enabled).toBe(false)
+    expect(normalized.notify).toBe(true)
+    expect(normalized.days).toEqual({})
+    const dirty = normalizeCoachSettings({ enabled: true, notify: false, days: { bad: {} } })
+    expect(dirty.enabled).toBe(true)
+    expect(dirty.notify).toBe(false)
+    expect(dirty.days).toEqual({})
+  })
+
+  it('通知频次只统计 sent，suppressed 不算', () => {
+    let coach = emptyCoachSettings()
+    coach = recordCoachMetric(coach, { date: '2026-12-17', event: 'notify_sent' })
+    coach = recordCoachMetric(coach, { date: '2026-12-17', event: 'notify_suppressed' })
+    const data = emptyData()
+    data.settings.assistant.coach = coach
+    expect(coachMetrics(data, '2026-12-17', 28).notifyPerDayMax).toBe(1)
+  })
+})

@@ -158,6 +158,14 @@ npm test
 - **新增页面**：孩子端页签在 `App.tsx` 的 `TABS` 注册；家长端页签在 `ParentPanel.tsx` 的 `PANEL_TABS` 注册。
 - **可观测接入**：服务端 APM、客户端 RUM、日志主题、埋点标签、隐私脱敏与分批验收见 [可观测接入方案](observability.md)。
 
+## 文档同步 · 成长教练
+
+涉及成长教练的变更，除按上节扩展指南同步对应文档外，额外要求：
+
+- **新增触发规则**：同步 `docs/assistant.md`（成长教练小节）、`docs/observability.md`（触发与日志字段）与 `docs/features.md`（智能助手八个子页保持不变，不新增页签）。
+- **新增通知类型**：同步 `docs/assistant.md` 的通知频次与安静时段、`docs/observability.md` 的 `coach.notify.*` 事件与 8 个指标口径。
+- **新增卡片动作**：同步 `docs/usage.md` 的操作路径与 `docs/assistant.md` 的采纳/撤销说明；动作类型变化要同时更新 `src/shared/ai/coach/types.ts` 与校验用例。
+
 ## 常见问题
 
 | 问题 | 处理方式 |

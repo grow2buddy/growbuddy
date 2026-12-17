@@ -54,7 +54,9 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home')
   const [pinOpen, setPinOpen] = useState(false)
   const [parentOpen, setParentOpen] = useState(false)
-  const [parentInitialTab, setParentInitialTab] = useState<'assistant' | undefined>(undefined)
+  const [parentInitialTab, setParentInitialTab] = useState<'assistant' | 'daily' | undefined>(
+    undefined
+  )
   const [parentSession, setParentSession] = useState(0)
   const [holding, setHolding] = useState(false)
   const holdTimer = useRef<number | null>(null)
@@ -112,7 +114,15 @@ export default function App() {
     setPinOpen(true)
   }, [])
 
-  useAssistantEngine({ onOpenAssistant: openAssistant })
+  const openParentDaily = useCallback(() => {
+    setDisplayMode(false)
+    setParentOpen(false)
+    setParentInitialTab('daily')
+    setParentSession((value) => value + 1)
+    setPinOpen(true)
+  }, [])
+
+  useAssistantEngine({ onOpenAssistant: openAssistant, onOpenParentDaily: openParentDaily })
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowTick(Date.now()), 30_000)

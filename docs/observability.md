@@ -186,6 +186,34 @@ Mobile 与 TV 已通过 `src/shared/rum.ts` 接入独立 RUM 应用，入口分�
 | `update.result` | 更新模块 | `fromVersion`、`toVersion`、`result` | 安装目录用户名 |
 | `ai.call.result` | AI 网关 | `result`、`durationMs`、`modelTier` | 提示词、点评正文、API Key |
 
+### 成长教练（v1.18，本地日志，不上传）
+
+教练日志统一由 `src/main/assistant/coach.ts` 的 `logCoachEvent` 写入当天 `main-YYYY-MM-DD.log`，字段白名单：`trigger`、`childId`、`source`、`latencyMs`、`provider`、`model`、`reason`、`priority`、`parseFail`、`insightId`、`taskId`、`deviatedMs` 与各指标数值；不写姓名、对话正文、图片与 Key。
+
+| 事件 | 说明 |
+| --- | --- |
+| `coach.gen.call` | 一次模型调用（解析失败率分母） |
+| `coach.gen.parse_fail` | JSON / 字段 / 数字校验失败，与降级独立计数 |
+| `coach.gen.fallback` | 本次卡片使用本地模板 |
+| `coach.gen.skip` | 开关关闭或降频导致未评估 |
+| `coach.card.created` / `exposed` / `opened` / `adopted_task` / `adopted_reminder` / `snoozed` / `dismissed` | 卡片生命周期 |
+| `coach.notify.sent` / `coach.notify.suppressed` | 发送成功与抑制（抑制不计入频次） |
+| `coach.notify.disabled` | 教练通知由开转关（append-only 事件同时写 settings） |
+| `coach.weekly.summary` | 每周日 07:30 输出一次本地汇总 |
+
+对应 8 个指标口径见 v1.18 迭代计划第 2.2 节，均可从 `settings.assistant.coach` 与 `insights` 复算：
+
+1. 曝光→打开：打开卡片数 / 曝光卡片数（曝光 = 可见面积 ≥50% 且连续 1 秒，切页或滚出视口重新计时）；
+2. 采纳率：采纳任务或提醒的卡片数 / 曝光卡片数；
+3. 采纳任务 7 日完成率：只认 `task_runs.status=done`，起点为 `assistant_tasks.createdAt`；`data.coach.adoptedAt` 偏差 >5 分钟时写 `deviatedMs`；
+4. 3 天未打卡孩子 48 小时恢复率；
+5. 通知关闭率：只算 `coach.notify` true→false 的 append-only 事件；教练总开关与助手总开关关闭单独计数；
+6. 降级率：模板卡片数 / 生成次数；
+7. 解析失败率：解析失败次数 / 模型调用次数；
+8. 每户每日通知条数：只计 `coach.notify.sent`，抑制与系统权限拒绝不计。
+
+日志按天切分，保留 30 天（`src/main/logFiles.ts`）；灰度期每周复盘可在「小芽助手 → 模型 → 成长教练」点「选择位置并导出」，把最近 7 天 `main-*.log` 复制到用户选择的目录（不写死临时目录）。
+
 ## 6. 隐私与脱敏规则
 
 1. **禁止上报：** 孩子姓名、昵称、头像、照片、作品视频、作业内容、成绩单、日记、AI 对话正文、身体指标、零花钱明细、密码、设备令牌、API Key、家庭邮箱明文。

@@ -1254,6 +1254,80 @@ export interface AssistantChatMessage {
   model?: string
 }
 
+/** 教练卡片按「触发 + 孩子」聚合的计数 */
+export interface CoachCounter {
+  exposed: number
+  opened: number
+  adoptedTask: number
+  adoptedReminder: number
+  snoozed: number
+  dismissed: number
+  /** 模型生成且通过校验的卡片数 */
+  ai: number
+  /** 本地模板兜底的卡片数 */
+  template: number
+  /** JSON / 内容校验失败次数 */
+  parseFail: number
+  /** 模型调用次数（解析失败率分母） */
+  genCall: number
+}
+
+/** 教练按日聚合：保留 90 天，控制 settings 体积 */
+export interface CoachDayStats {
+  notifySent: number
+  notifySuppressed: number
+  /** `${trigger}|${childId}` → 计数 */
+  cards: Record<string, CoachCounter>
+}
+
+/** append-only 状态变更事件：关闭通知率不能只看终态快照 */
+export interface CoachStateEvent {
+  type:
+    | 'notify_off'
+    | 'notify_on'
+    | 'coach_off'
+    | 'coach_on'
+    | 'assistant_off'
+    | 'assistant_on'
+    | 'task_removed'
+  at: string
+  /** task_removed 记录关联的任务 id */
+  refId?: string
+}
+
+/** 主动式成长教练设置：全部走 settings JSON，不新增表 */
+export interface CoachSettings {
+  /** 总开关，默认关闭，灰度开启 */
+  enabled: boolean
+  /** 教练系统通知开关，关闭后卡片仍可见 */
+  notify: boolean
+  /** `${date}|${slot}`：同一评估时点不重复评估 */
+  lastEvaluateSlot: string
+  /** 最近一次成功发送教练通知的日期，每户每日最多 1 条 */
+  lastNotifyDate: string
+  /** 按日聚合，保留 90 天 */
+  days: Record<string, CoachDayStats>
+  /** append-only 状态变更事件，保留 90 天 */
+  events: CoachStateEvent[]
+}
+
+/** 渲染层请求主进程发送教练通知 */
+export interface CoachNotifyRequest {
+  insightId: string
+  trigger: string
+  /** 1–7，只有 1–2 允许发通知 */
+  priority: number
+  title: string
+  body: string
+  childId: string
+}
+
+export interface CoachNotifyResult {
+  sent: boolean
+  /** sent=false 时的抑制原因，写入 coach.notify.suppressed */
+  reason?: string
+}
+
 export interface AssistantSettings {
   enabled: boolean
   reminders: AssistantReminder[]
@@ -1277,6 +1351,8 @@ export interface AssistantSettings {
   lastSchoolReminderDate: string
   /** 小芽对话记录，仅本机保存，最多 60 条 */
   chatMessages: AssistantChatMessage[]
+  /** 主动式成长教练（v1.18） */
+  coach: CoachSettings
 }
 
 export interface SchoolReminderSettings {
@@ -1342,6 +1418,10 @@ export interface AiChatRequest {
   imagePaths?: string[]
   temperature?: number
   maxTokens?: number
+  /** 单次请求超时（毫秒），缺省走网关默认 60 秒；教练卡片用 20 秒 */
+  timeoutMs?: number
+  /** 失败重试次数，缺省 1 次；教练卡片固定 0 次，避免重复计费 */
+  maxRetries?: number
 }
 
 export interface AiChatResult {
@@ -1920,6 +2000,18 @@ export interface BabyAPI {
   ) => () => void
   onAssistantOpen: (callback: (payload: { section: 'assistant' }) => void) => () => void
   onAssistantSchool: (callback: (event: { date: string }) => void) => () => void
+  /** 主进程评估时点（07:30 / 17:30）：渲染层负责规则、模型、校验与落库 */
+  onCoachEvaluate?: (
+    callback: (event: { date: string; slot: string; notify: boolean }) => void
+  ) => () => void
+  /** 通知点击：打开家长中心今日动态并定位卡片 */
+  onCoachOpen?: (callback: (event: { insightId: string }) => void) => () => void
+  /** 请求发送教练通知；主进程校验每日上限、安静时段与开关 */
+  coachNotify?: (input: CoachNotifyRequest) => Promise<CoachNotifyResult>
+  /** 教练结构化日志：只写本地日志，不上传，字段白名单由主进程处理 */
+  coachLog?: (event: string, data?: Record<string, string | number | boolean>) => void
+  /** 导出最近 7 天的 main-*.log 到用户选择的位置（灰度期每周复盘用） */
+  coachExportLogs?: () => Promise<{ ok: boolean; path?: string; error?: string }>
   cameraListDevices: () => Promise<RtspPublic[]>
   cameraListMiDevices: () => Promise<MiCameraListResult>
   cameraSaveDevice: (input: RtspSaveInput) => Promise<RtspPublic>

@@ -11,6 +11,7 @@ import type {
   Checkin,
   Child,
   CheckinSettings,
+  CoachSettings,
   DisplaySettings,
   GamePlayMode,
   Goal,
@@ -83,7 +84,17 @@ import {
   settleAllowances,
   type AllowanceGrant
 } from './lib/allowance'
-import { nowISO, todayKey, uid } from './lib/date'
+import { addDays, nowISO, todayKey, uid } from './lib/date'
+import {
+  appendCoachStateEvent,
+  coachDataOf,
+  decrementCoachMetric,
+  pruneCoachSettings,
+  recordCoachMetric,
+  snapshotCoachTaskBeforeRemoval
+} from '@shared/ai/coach/stats'
+import type { CoachCardData, CoachCardEvent } from '@shared/ai/coach/types'
+import type { CoachGeneration } from '@shared/ai/coach/engine'
 import {
   applyStreakRepair,
   planStreakRepair,
@@ -656,6 +667,24 @@ interface Actions {
   updateAiSettings: (patch: Partial<AiSettings>) => void
   markReminderFired: (key: string) => void
   markDigestRun: (scope: 'daily' | 'weekly', date: string) => void
+  /** 保存一次教练评估生成的卡片，写入 insights 与 coach.stats，返回洞察 id */
+  saveCoachGenerations: (input: {
+    generations: CoachGeneration[]
+    date: string
+    slot: string
+  }) => string[]
+  /** 卡片事件：曝光/打开/稍后/不再提示 */
+  coachCardEvent: (insightId: string, event: CoachCardEvent) => void
+  /** 采纳为任务，返回任务 id；同名未完成任务直接复用 */
+  adoptCoachTask: (insightId: string) => string | null
+  /** 采纳为提醒，返回提醒 id */
+  adoptCoachReminder: (insightId: string) => string | null
+  /** 10 秒内撤销采纳，清理关联 id 与刚创建的任务/提醒 */
+  undoCoachAdoption: (insightId: string) => void
+  /** 记录通知发送结果：sent 计入频次，suppressed 单列 */
+  recordCoachNotify: (date: string, sent: boolean, reason?: string) => void
+  /** 教练开关（含通知开关）：状态变更写 append-only 事件 */
+  updateCoachSettings: (patch: Partial<CoachSettings>) => void
   saveGrowthMoment: (moment: GrowthMoment) => boolean
   deleteGrowthMoment: (id: string) => void
   saveGrowthMeasurement: (measurement: GrowthMeasurement) => boolean
@@ -1213,10 +1242,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (id: string) => {
       const current = dataRef.current
       if (!current) return
+      // 教练采纳的任务先写快照，再级联删除 task_runs，保证 7 日完成率仍可复算
+      const withSnapshot = snapshotCoachTaskBeforeRemoval(current, id, nowISO())
+      const coach = withSnapshot.settings.assistant.coach
       commit({
-        ...current,
-        assistantTasks: current.assistantTasks.filter((task) => task.id !== id),
-        taskRuns: current.taskRuns.filter((run) => run.taskId !== id)
+        ...withSnapshot,
+        assistantTasks: withSnapshot.assistantTasks.filter((task) => task.id !== id),
+        taskRuns: withSnapshot.taskRuns.filter((run) => run.taskId !== id),
+        settings: {
+          ...withSnapshot.settings,
+          assistant: {
+            ...withSnapshot.settings.assistant,
+            coach: appendCoachStateEvent(coach, 'task_removed', nowISO(), id)
+          }
+        }
       })
       setToast('任务已删除，执行记录一并清理')
     },
@@ -1478,13 +1517,411 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (patch: Partial<AssistantSettings>) => {
       const current = dataRef.current
       if (!current) return
+      const prev = current.settings.assistant
+      let coach = patch.coach ?? prev.coach
+      if (patch.enabled !== undefined && patch.enabled !== prev.enabled) {
+        coach = appendCoachStateEvent(coach, patch.enabled ? 'assistant_on' : 'assistant_off', nowISO())
+      }
       commit({
         ...current,
         settings: {
           ...current.settings,
-          assistant: { ...current.settings.assistant, ...patch }
+          assistant: { ...prev, ...patch, coach }
         }
       })
+    },
+    [commit]
+  )
+
+  /** 教练总开关与通知开关：状态变更写 append-only 事件，与助手开关分开统计 */
+  const updateCoachSettings = useCallback(
+    (patch: Partial<CoachSettings>) => {
+      const current = dataRef.current
+      if (!current) return
+      const prev = current.settings.assistant.coach
+      const at = nowISO()
+      let coach: CoachSettings = { ...prev, ...patch }
+      if (patch.enabled !== undefined && patch.enabled !== prev.enabled) {
+        coach = appendCoachStateEvent(coach, patch.enabled ? 'coach_on' : 'coach_off', at)
+      }
+      if (patch.notify !== undefined && patch.notify !== prev.notify) {
+        coach = appendCoachStateEvent(coach, patch.notify ? 'notify_on' : 'notify_off', at)
+      }
+      commit({
+        ...current,
+        settings: {
+          ...current.settings,
+          assistant: { ...current.settings.assistant, coach }
+        }
+      })
+    },
+    [commit]
+  )
+
+  /** 保存一次评估生成的卡片：绕过 filterFreshInsights 的每日家长建议限量 */
+  const saveCoachGenerations = useCallback(
+    ({ generations, date, slot }: { generations: CoachGeneration[]; date: string; slot: string }) => {
+      const current = dataRef.current
+      if (!current) return []
+      const at = nowISO()
+      let coach = current.settings.assistant.coach
+      const fresh: Insight[] = []
+      for (const generation of generations) {
+        const card: CoachCardData = { ...generation.card, createdAt: at }
+        const childId = String(card.facts.childId)
+        if (generation.modelCalls > 0) {
+          coach = recordCoachMetric(coach, {
+            date,
+            trigger: card.trigger,
+            childId,
+            event: 'gen_call'
+          })
+        }
+        if (generation.parseFail) {
+          coach = recordCoachMetric(coach, {
+            date,
+            trigger: card.trigger,
+            childId,
+            event: 'gen_parse_fail'
+          })
+        }
+        coach = recordCoachMetric(coach, {
+          date,
+          trigger: card.trigger,
+          childId,
+          event: generation.source === 'ai' ? 'gen_ok' : 'gen_fallback'
+        })
+        fresh.push({
+          id: uid('insight'),
+          childId,
+          kind: 'parentSuggestion',
+          audience: 'parent',
+          title: `教练建议：${card.title}`,
+          content: card.message,
+          data: { coach: card },
+          refId: card.trigger,
+          date,
+          at,
+          read: false,
+          dismissed: false
+        })
+      }
+      coach = pruneCoachSettings(
+        { ...coach, lastEvaluateSlot: `${date}|${slot}` },
+        date
+      )
+      const freshIds = new Set(fresh.map((item) => item.id))
+      // 同一孩子同一天只展示最新一张；已采纳的旧卡保留，避免丢掉 7 日完成率的关联与快照
+      const kept = current.insights.filter((insight) => {
+        const existing = coachDataOf(insight)
+        if (!existing) return true
+        if (insight.date !== date) return true
+        if (existing.state === 'adopted') return true
+        const sameChild = fresh.some((item) => item.childId === insight.childId)
+        return !sameChild || freshIds.has(insight.id)
+      })
+      commit({
+        ...current,
+        insights: [...kept, ...fresh],
+        settings: {
+          ...current.settings,
+          assistant: { ...current.settings.assistant, coach }
+        }
+      })
+      return fresh.map((item) => item.id)
+    },
+    [commit]
+  )
+
+  const coachCardEvent = useCallback(
+    (insightId: string, event: CoachCardEvent) => {
+      const current = dataRef.current
+      if (!current) return
+      const insight = current.insights.find((item) => item.id === insightId)
+      const existing = insight ? coachDataOf(insight) : null
+      if (!current || !insight || !existing) return
+      const at = nowISO()
+      const childId = String(existing.facts.childId)
+      // 曝光与打开按卡片去重：同一张卡只记一次
+      if (event === 'exposed' && existing.exposedAt) return
+      if (event === 'opened' && existing.openedAt) return
+      const card: CoachCardData = { ...existing }
+      if (event === 'exposed') {
+        card.exposedAt = at
+        if (card.state === 'unread') card.state = 'exposed'
+      } else if (event === 'opened') {
+        card.openedAt = at
+        card.state = 'opened'
+      } else if (event === 'snoozed') {
+        card.state = 'snoozed'
+        card.snoozedUntil = addDays(insight.date, 3)
+      } else if (event === 'dismissed') {
+        card.state = 'dismissed'
+        card.dismissedAt = at
+      }
+      const coach = recordCoachMetric(current.settings.assistant.coach, {
+        date: insight.date,
+        trigger: card.trigger,
+        childId,
+        event
+      })
+      commit({
+        ...current,
+        insights: current.insights.map((item) =>
+          item.id === insightId
+            ? {
+                ...item,
+                data: { ...(item.data as Record<string, unknown>), coach: card },
+                read: event === 'opened' || event === 'snoozed' || event === 'dismissed'
+              }
+            : item
+        ),
+        settings: {
+          ...current.settings,
+          assistant: { ...current.settings.assistant, coach }
+        }
+      })
+    },
+    [commit]
+  )
+
+  const adoptCoachTask = useCallback(
+    (insightId: string): string | null => {
+      const current = dataRef.current
+      if (!current) return null
+      const insight = current.insights.find((item) => item.id === insightId)
+      const card = insight ? coachDataOf(insight) : null
+      if (!insight || !card) return null
+      const childId = insight.childId
+      if (!childId) return null
+      const at = nowISO()
+      const existing = current.assistantTasks.find(
+        (task) =>
+          task.childId === childId && task.title === card.action.title && task.status !== 'done'
+      )
+      let task: AssistantTask
+      let reused = false
+      if (existing) {
+        task = existing
+        reused = true
+      } else {
+        task = {
+          ...buildTaskFromIdea(
+            current,
+            {
+              title: card.action.title,
+              reason: card.message,
+              steps: card.action.steps,
+              schedule: { type: 'once', date: todayKey(), time: card.action.time }
+            },
+            insight.id
+          ),
+          childId
+        }
+      }
+      const nextCard: CoachCardData = {
+        ...card,
+        state: 'adopted',
+        adoptedAt: at,
+        adoptedTask: {
+          id: task.id,
+          title: task.title,
+          createdAt: task.createdAt,
+          adoptedAt: at
+        }
+      }
+      const coach = recordCoachMetric(current.settings.assistant.coach, {
+        date: insight.date,
+        trigger: card.trigger,
+        childId,
+        event: 'adopted_task'
+      })
+      commit({
+        ...current,
+        assistantTasks: reused ? current.assistantTasks : [...current.assistantTasks, task],
+        insights: current.insights.map((item) =>
+          item.id === insightId
+            ? {
+                ...item,
+                adoptedTaskId: task.id,
+                read: true,
+                data: { ...(item.data as Record<string, unknown>), coach: nextCard }
+              }
+            : item
+        ),
+        settings: {
+          ...current.settings,
+          assistant: { ...current.settings.assistant, coach }
+        }
+      })
+      setToast(reused ? `已有同名任务「${task.title}」，已为你打开` : `已采纳为任务「${task.title}」`)
+      // 复用旧任务时，采纳时间与任务创建时间可能偏差 >5 分钟，写日志便于复盘
+      const drift = Math.abs(Date.parse(at) - Date.parse(task.createdAt))
+      if (Number.isFinite(drift) && drift > 5 * 60 * 1000) {
+        try {
+          window.babyAPI?.coachLog?.('coach.card.adopted_task', {
+            trigger: card.trigger,
+            childId,
+            taskId: task.id,
+            deviatedMs: drift
+          })
+        } catch {
+          // 日志失败不影响采纳
+        }
+      }
+      return task.id
+    },
+    [commit]
+  )
+
+  const adoptCoachReminder = useCallback(
+    (insightId: string): string | null => {
+      const current = dataRef.current
+      if (!current) return null
+      const insight = current.insights.find((item) => item.id === insightId)
+      const card = insight ? coachDataOf(insight) : null
+      if (!insight || !card) return null
+      const childId = insight.childId
+      if (!childId) return null
+      const at = nowISO()
+      const reminder = {
+        id: uid('rem'),
+        title: card.action.title,
+        emoji: '🌱',
+        childId,
+        times: [card.action.time],
+        weekdays: null,
+        channel: 'system' as const,
+        enabled: true,
+        createdAt: at
+      }
+      const nextCard: CoachCardData = {
+        ...card,
+        state: 'adopted',
+        adoptedAt: at,
+        adoptedReminder: {
+          id: reminder.id,
+          title: reminder.title,
+          time: card.action.time,
+          createdAt: at
+        }
+      }
+      const coach = recordCoachMetric(current.settings.assistant.coach, {
+        date: insight.date,
+        trigger: card.trigger,
+        childId,
+        event: 'adopted_reminder'
+      })
+      commit({
+        ...current,
+        insights: current.insights.map((item) =>
+          item.id === insightId
+            ? {
+                ...item,
+                read: true,
+                data: { ...(item.data as Record<string, unknown>), coach: nextCard }
+              }
+            : item
+        ),
+        settings: {
+          ...current.settings,
+          assistant: {
+            ...current.settings.assistant,
+            reminders: [...current.settings.assistant.reminders, reminder],
+            coach
+          }
+        }
+      })
+      setToast(`已采纳为提醒「${reminder.title}」`)
+      return reminder.id
+    },
+    [commit]
+  )
+
+  const undoCoachAdoption = useCallback(
+    (insightId: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const insight = current.insights.find((item) => item.id === insightId)
+      const card = insight ? coachDataOf(insight) : null
+      if (!insight || !card) return
+      const taskId = card.adoptedTask?.id
+      const reminderId = card.adoptedReminder?.id
+      const nextCard: CoachCardData = { ...card, state: 'opened' }
+      delete nextCard.adoptedAt
+      delete nextCard.adoptedTask
+      delete nextCard.adoptedReminder
+      let coach = current.settings.assistant.coach
+      if (taskId) {
+        coach = decrementCoachMetric(coach, {
+          date: insight.date,
+          trigger: card.trigger,
+          childId: String(card.facts.childId),
+          event: 'adopted_task'
+        })
+      }
+      if (reminderId) {
+        coach = decrementCoachMetric(coach, {
+          date: insight.date,
+          trigger: card.trigger,
+          childId: String(card.facts.childId),
+          event: 'adopted_reminder'
+        })
+      }
+      commit({
+        ...current,
+        assistantTasks: taskId
+          ? current.assistantTasks.filter((task) => task.id !== taskId)
+          : current.assistantTasks,
+        taskRuns: taskId
+          ? current.taskRuns.filter((run) => run.taskId !== taskId)
+          : current.taskRuns,
+        insights: current.insights.map((item) =>
+          item.id === insightId
+            ? {
+                ...item,
+                adoptedTaskId: undefined,
+                data: { ...(item.data as Record<string, unknown>), coach: nextCard }
+              }
+            : item
+        ),
+        settings: {
+          ...current.settings,
+          assistant: {
+            ...current.settings.assistant,
+            reminders: reminderId
+              ? current.settings.assistant.reminders.filter((item) => item.id !== reminderId)
+              : current.settings.assistant.reminders,
+            coach
+          }
+        }
+      })
+      setToast('已撤销采纳')
+    },
+    [commit]
+  )
+
+  const recordCoachNotify = useCallback(
+    (date: string, sent: boolean, reason?: string) => {
+      const current = dataRef.current
+      if (!current) return
+      let coach = current.settings.assistant.coach
+      coach = recordCoachMetric(coach, {
+        date,
+        event: sent ? 'notify_sent' : 'notify_suppressed'
+      })
+      coach = pruneCoachSettings(
+        { ...coach, ...(sent ? { lastNotifyDate: date } : {}) },
+        date
+      )
+      commit({
+        ...current,
+        settings: {
+          ...current.settings,
+          assistant: { ...current.settings.assistant, coach }
+        }
+      })
+      void reason
     },
     [commit]
   )
@@ -4513,6 +4950,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateAiSettings,
       markReminderFired,
       markDigestRun,
+      saveCoachGenerations,
+      coachCardEvent,
+      adoptCoachTask,
+      adoptCoachReminder,
+      undoCoachAdoption,
+      recordCoachNotify,
+      updateCoachSettings,
       saveGrowthMoment,
       deleteGrowthMoment,
       saveGrowthMeasurement,
@@ -4635,6 +5079,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateAiSettings,
       markReminderFired,
       markDigestRun,
+      saveCoachGenerations,
+      coachCardEvent,
+      adoptCoachTask,
+      adoptCoachReminder,
+      undoCoachAdoption,
+      recordCoachNotify,
+      updateCoachSettings,
       saveGrowthMoment,
       deleteGrowthMoment,
       saveGrowthMeasurement,
