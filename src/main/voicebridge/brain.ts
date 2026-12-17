@@ -54,7 +54,8 @@ export interface VoiceBrain {
   /**
    * speaker 是这一轮声纹的判断结果：
    * - match：直接按这个孩子算（数据、称呼、音色都换人）；
-   * - unsure：先问一句「你是东东吗」，这一轮不执行，等下一轮确认；
+   * - unsure：和这个孩子像但没把握。先按内容判断——闲聊/常识直接答，
+   *   只有查自己数据或要动孩子数据的，才问一句「你是东东吗」；
    * - none / null：走默认孩子。
    */
   reply(deviceId: string, text: string, speaker?: VoiceprintGuess | null): Promise<ReplyResult>
@@ -137,12 +138,23 @@ function isDeny(text: string): boolean {
   return DENY.test(clean) || DENY_IN.test(clean)
 }
 
+/**
+ * 这句话是不是在问「我」自己的事：表现、勋章、打卡、奖励、计时……
+ * 这类必须算到具体孩子头上，声纹拿不准时要先确认一句；
+ * 其余（闲聊、常识、讲个故事、问时间）谁问都是同一个答案，不该拿确认挡回去。
+ */
+const PERSONAL_DATA =
+  /(我|俺|咱)(们)?(今天|现在|这会儿|这周|本周|这个月|最近|刚才|昨天)?(的)?(表现|勋章|徽章|奖章|打卡|奖励|兑换|计时|倒计时|积分|星星|小红花|任务|目标|成绩|分数|排名|几项)/u
+
 export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
   const pending = new Map<string, PendingRecite>()
   const mode = options.childMode ?? defaultChildMode
   const now = options.now ?? (() => new Date())
-  /** 声纹拿不准时先问一句，把没执行的那句话存这里等回答 */
-  const pendingConfirm = new Map<string, { childId: string; text: string; at: number }>()
+  /** 声纹拿不准、这句话又确实要动孩子的数据时，先把这句话（和已解析的动作）存这里等回答 */
+  const pendingConfirm = new Map<
+    string,
+    { childId: string; text: string; at: number; action?: VoiceAction }
+  >()
   /** 同一台终端连着问了几次；问够两次就按默认孩子办，不再追问 */
   const confirmAsked = new Map<string, number>()
   const CONFIRM_TTL = 120_000
@@ -150,6 +162,44 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
   function nameOf(data: AppData | null, childId: string | null): string {
     if (!childId) return '你'
     return data?.children.find((child) => child.id === childId)?.name ?? '你'
+  }
+
+  /**
+   * 只有「要动孩子数据」的话才问「你是东东吗」：把这句话和已经解析出的动作一起存起来，
+   * 等孩子答完直接办，不再重走一遍模型。问够两次就不再问，按默认孩子办。
+   * 返回 null 表示不问了，调用方直接执行。
+   */
+  function askConfirm(
+    deviceId: string,
+    heard: string,
+    doubt: { childId: string; score: number },
+    data: AppData | null,
+    action: VoiceAction | null
+  ): ReplyResult | null {
+    const asked = confirmAsked.get(deviceId) ?? 0
+    if (asked < 2) {
+      confirmAsked.set(deviceId, asked + 1)
+      pendingConfirm.set(deviceId, {
+        childId: doubt.childId,
+        text: heard,
+        at: now().getTime(),
+        action: action ?? undefined
+      })
+      options.log?.('voiceprint.ask', {
+        device: deviceId,
+        childId: doubt.childId,
+        score: Math.round(doubt.score * 1000) / 1000,
+        asked: asked + 1,
+        kind: action ? action.type : 'data'
+      })
+      return { text: `你是${nameOf(data, doubt.childId)}吗？`, emotion: 'calm' }
+    }
+    options.log?.('voiceprint.give-up', {
+      device: deviceId,
+      childId: doubt.childId,
+      score: Math.round(doubt.score * 1000) / 1000
+    })
+    return null
   }
 
   async function runAction(
@@ -224,8 +274,19 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
     return result
   }
 
-  /** 真正回答一句话：childId 有值就按这个孩子算，没有就按默认孩子 */
-  async function answer(deviceId: string, heard: string, childIdOverride: string | null): Promise<ReplyResult> {
+  /**
+   * 真正回答一句话：childId 有值就按这个孩子算，没有就按默认孩子。
+   *
+   * doubt 是「声纹像但拿不准」：不再一进门就追问，而是按内容分流——
+   * 闲聊、常识这些谁问都一样的话直接答；只有要动孩子数据（查打卡/勋章、执行动作）
+   * 才在动手前问一句「你是东东吗」，并把已解析的动作存起来，答完直接办。
+   */
+  async function answer(
+    deviceId: string,
+    heard: string,
+    childIdOverride: string | null,
+    doubt?: { childId: string; score: number }
+  ): Promise<ReplyResult> {
     const current = now()
     const data = options.getData()
     const childId = childIdOverride ?? (data ? boundChildId(data) : null)
@@ -234,13 +295,27 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
      * 还出现过把项目名和数量编错。这类问题答案本来就在库里，直接查。 */
     const quickKind = matchQuickQuery(heard)
     if (quickKind && data && childId) {
-      const subject = namedChildId(data, heard, childId) ?? childId
+      const named = namedChildId(data, heard, childId)
+      /* 点名了别的孩子（「东东有多少勋章」）就没有身份歧义，直接按他查，不用问 */
+      if (doubt && !named) {
+        const confirm = askConfirm(deviceId, heard, doubt, data, null)
+        if (confirm) return confirm
+        doubt = undefined
+      }
+      const subject = named ?? childId
       const quick = applyVoiceAction(data, { type: 'query', kind: quickKind }, { childId: subject, now: current })
       options.log?.('answer.local', { device: deviceId, kind: quickKind, childId: subject })
       return {
         text: mode.filterReply(quick.reply) ?? quick.reply,
         emotion: quick.emotion === 'happy' ? 'happy' : 'calm'
       }
+    }
+
+    /* 「我今天表现怎么样」这类没被本地规则接住、但明显在问自己的事：也要先确认是谁 */
+    if (doubt && data && childId && PERSONAL_DATA.test(heard)) {
+      const confirm = askConfirm(deviceId, heard, doubt, data, null)
+      if (confirm) return confirm
+      doubt = undefined
     }
 
     const situation = data && childId ? describeSituation(data, childId, current) : `今天：${localDate(current)}`
@@ -263,6 +338,12 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
     if (!intent) throw new Error('模型回复无法解析')
 
     if (intent.action) {
+      if (doubt && data && childId) {
+        // 动作会改到具体孩子的数据：先确认，确认完直接执行，不再重问模型
+        const confirm = askConfirm(deviceId, heard, doubt, data, intent.action)
+        if (confirm) return confirm
+        doubt = undefined
+      }
       const action = await runAction(deviceId, intent.action, childIdOverride)
       if (action) {
         return {
@@ -277,6 +358,11 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
      * 不用它的数字，改用本地查询的结果。 */
     const fallbackKind = inferQueryKind(heard)
     if (!intent.action && fallbackKind && HAS_NUMBER.test(clean)) {
+      if (doubt && data && childId) {
+        const confirm = askConfirm(deviceId, heard, doubt, data, { type: 'query', kind: fallbackKind })
+        if (confirm) return confirm
+        doubt = undefined
+      }
       const fallback = await runAction(deviceId, { type: 'query', kind: fallbackKind }, childIdOverride)
       if (fallback) {
         options.log?.('action.inferred', { device: deviceId, kind: fallbackKind, say: clean.slice(0, 20) })
@@ -286,6 +372,8 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
         }
       }
     }
+    // 到这里说明是句谁问都一样的闲话：声纹拿不准也照答，顺手把追问计数清掉
+    if (doubt) confirmAsked.delete(deviceId)
     return { text: mode.filterReply(clean) ?? clean, emotion: 'calm' }
   }
 
@@ -346,6 +434,16 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
           if (isAffirm(heard)) {
             options.log?.('voiceprint.confirmed', { device: deviceId, childId: waiting.childId })
             confirmAsked.delete(deviceId)
+            /* 刚才已经解析出动作的，确认完直接办，不再花一次模型调用 */
+            if (waiting.action) {
+              const done = await runAction(deviceId, waiting.action, waiting.childId)
+              if (done) {
+                return {
+                  text: mode.filterReply(done.reply) ?? done.reply,
+                  emotion: done.emotion === 'happy' ? 'happy' : 'calm'
+                }
+              }
+            }
             return answer(deviceId, waiting.text, waiting.childId)
           }
           if (isDeny(heard)) {
@@ -364,27 +462,11 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
       /* 认出来是谁：清掉追问计数，下次拿不准还能问一次 */
       if (speaker?.status === 'match') confirmAsked.delete(deviceId)
 
-      /* 像但拿不准：先问一句，这一轮先不执行，避免把话算到别人头上。
-       * 但只问两次——问第三次孩子就烦了，这时按默认孩子办，别把话掉地上。 */
+      /* 像但拿不准：先别急着问「你是东东吗」。
+       * 交给 answer 按内容分流——闲聊、常识、问时间这些谁问都一样，直接答；
+       * 只有查自己数据、或要打卡/兑换/计时这种动孩子数据的，才问一句。 */
       if (speaker?.status === 'unsure' && speaker.childId) {
-        const asked = confirmAsked.get(deviceId) ?? 0
-        if (asked < 2) {
-          confirmAsked.set(deviceId, asked + 1)
-          pendingConfirm.set(deviceId, { childId: speaker.childId, text: heard, at: now().getTime() })
-          options.log?.('voiceprint.ask', {
-            device: deviceId,
-            childId: speaker.childId,
-            score: Math.round(speaker.score * 1000) / 1000,
-            asked: asked + 1
-          })
-          return { text: `你是${nameOf(data, speaker.childId)}吗？`, emotion: 'calm' }
-        }
-        options.log?.('voiceprint.give-up', {
-          device: deviceId,
-          childId: speaker.childId,
-          score: Math.round(speaker.score * 1000) / 1000
-        })
-        return answer(deviceId, heard, null)
+        return answer(deviceId, heard, null, { childId: speaker.childId, score: speaker.score })
       }
 
       confirmAsked.delete(deviceId)
