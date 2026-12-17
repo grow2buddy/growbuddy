@@ -39,9 +39,9 @@ curl -s "http://127.0.0.1:8787/admin/api/metrics?route=/v1/sync/manifest" \
 
 ## 中继观测与最小告警
 
-- `GET /admin/api/observability`（管理员）返回进程内计数：当前 / 峰值在线、连接数、消息数（含最近一分钟）、媒体字节、配对成功 / 失败、近 5 分钟 5xx 率与 P95、最近告警。全部重启清零，不做跨实例聚合。
+- `GET /admin/api/observability`（管理员）返回进程内计数：当前 / 峰值在线、连接数、消息数（含最近一分钟）、媒体字节、配对成功 / 失败、近 10 分钟 5xx 率与 P95、最近告警。全部重启清零，不做跨实例聚合。
 - 结构化事件：`relay.ws.connection`（电脑 WS 建连 / 断开）与 `relay.admin.action`（管理后台写操作、登录 / 登出）。
-- 最小告警默认开启：5xx 率、在线设备为 0、数据目录磁盘使用率超阈值时写一条 `relay.alert` 日志；同一类告警有冷却时间。
+- 最小告警默认开启：指标类使用 10 分钟窗口且需持续 10 分钟、请求样本 ≥50；在线设备为 0、磁盘超阈值同样需持续成立。备份失败作为事件立即告警。同一类告警有冷却与 active / resolved 去重。
 - 可选 webhook：`ALERT_WEBHOOK_URL` 填地址后额外 POST 同一份 JSON，失败只记日志，不影响服务。相关环境变量见 `.env.example`。
 
 ## 部署
@@ -86,7 +86,7 @@ npm run backup -- --out /backup --keep 14
 docker compose exec api node dist/server/scripts/backup.js
 ```
 
-- 脚本用 SQLite `VACUUM INTO` 生成一致性快照，复制 `recordings/`，并写 `manifest.json` 与 `latest.json`；管理后台「备份」页只读展示最近备份时间、大小与路径。
+- 脚本用 SQLite `VACUUM INTO` 生成一致性快照，复制 `recordings/`，并写 `manifest.json` 与 `latest.json`；成功 / 失败都会写 `latest-status.json`（失败含时间、原因、耗时）。管理后台「备份」页展示最近一次执行状态与相对路径，只读；失败同时触发 `backup_failed` 告警。
 - 手动备份（不想用脚本时）：
 
 ```bash

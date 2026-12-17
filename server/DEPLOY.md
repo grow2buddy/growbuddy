@@ -18,7 +18,9 @@
 | `ALLOWED_ORIGINS` | 跨域来源，留空即可（后台与客户端同源） |
 | `ALERT_WEBHOOK_URL` | 可选；告警额外 POST 到这里，留空只写结构化日志 |
 | `ALERT_5XX_RATE` / `ALERT_DISK_PERCENT` | 可选；5xx 率（默认 0.05）与磁盘阈值（默认 85） |
-| `ALERT_ONLINE_ZERO` | 可选；在线设备为 0 是否告警，默认 `true` |
+| `ALERT_WINDOW_SECONDS` / `ALERT_SUSTAIN_SECONDS` | 可选；指标窗口与持续时长，默认均 600 秒 |
+| `ALERT_MIN_REQUESTS` | 可选；10 分钟窗口请求样本下限，默认 50 |
+| `ALERT_ONLINE_ZERO` | 可选；在线设备为 0 是否告警，默认 `true`，需连续 10 分钟成立 |
 
 模板见 `.env.production.example`。
 
@@ -124,7 +126,7 @@ curl -s https://<DOMAIN>/admin/api/backups -H "Authorization: Bearer $TOKEN"
   - `data/growup-accounts.db`：账号 / 设备 / 配对码 / 管理员 / 审计；
   - `data/recordings/`：孩子背诵录音存档（家长回听用，按家庭分目录）。
 
-  两者都在 `DATA_DIR` 挂载卷里。推荐用仓库自带脚本（数据库用 `VACUUM INTO` 做一致性快照，录音原样复制，写 `manifest.json` + `latest.json`）：
+  两者都在 `DATA_DIR` 挂载卷里。推荐用仓库自带脚本（数据库用 `VACUUM INTO` 做一致性快照，录音原样复制，写 `manifest.json` + `latest.json`；`outDir/.backup.lock` 防止同秒并发）：
 
   ```bash
   cd server
@@ -135,7 +137,7 @@ curl -s https://<DOMAIN>/admin/api/backups -H "Authorization: Bearer $TOKEN"
   docker compose exec api node dist/server/scripts/backup.js
   ```
 
-  管理后台「备份」页只读展示最近备份时间、总大小、账号库 / 录音大小与路径，**不提供下载或一键恢复**。
+  管理后台「备份」页只读展示最近一次执行状态（成功 / 失败、失败时间与原因）、最近成功备份的时间、总大小与相对路径；**不提供下载或一键恢复**。失败同时写 `relay.alert`（rule=`backup_failed`）结构化日志，可用 `ALERT_WEBHOOK_URL` 转发。
 
 - **恢复必须停服，仍走命令行**：
 

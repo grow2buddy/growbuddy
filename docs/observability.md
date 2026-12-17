@@ -30,12 +30,12 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 | 消息数 | 收 / 发累计，以及最近 60 秒固定容量环形窗口（60 个秒桶） | `DesktopConnection` 文本帧收发时计数 |
 | 媒体字节 | 上传 / 下载 / 合计；上传结束与每个下载分片累加 | `DesktopConnection` 媒体传输 |
 | 配对 | `/v1/pair` 成功 / 失败 / 成功率 | `routes/auth.ts` |
-| HTTP | 近 5 分钟请求数、5xx 率、P50 / P95 / P99；累计值仍在 `/admin/api/metrics` | `HttpMetrics.windowTotals()` |
+| HTTP | 近 10 分钟请求数、5xx 率、P50 / P95 / P99；累计值仍在 `/admin/api/metrics` | `HttpMetrics.windowTotals()` |
 | 查询入口 | `GET /admin/api/observability`（管理员）；指标页展示当前 / 峰值在线、每分钟消息、5xx 率、P95 | `routes/observability.ts` |
 | 结构化事件 | `relay.ws.connection`（建连 / 断开）、`relay.admin.action`（后台写操作、登录 / 登出） | Fastify 日志 |
-| 最小告警 | 5xx 率、在线数为 0（启动 5 分钟后）、数据目录磁盘使用率超阈值 → `relay.alert` 日志；可选 webhook | `observability/alerts.ts` |
+| 最小告警 | 5xx 率、在线数为 0、数据目录磁盘使用率超阈值（10 分钟窗口 + 持续 10 分钟）→ `relay.alert`；备份失败事件 → `backup_failed` 告警；可选 webhook | `observability/alerts.ts` |
 
-告警边界：默认只写结构化日志；`ALERT_WEBHOOK_URL` 配置后才额外 POST 同一份 JSON，失败只记日志。同类告警默认冷却 10 分钟；不接短信 / 邮件 / 通知平台，不做告警确认、静默与升级策略。阈值与冷却时间可用 `ALERT_5XX_RATE` / `ALERT_MIN_REQUESTS` / `ALERT_DISK_PERCENT` / `ALERT_ONLINE_ZERO` / `ALERT_COOLDOWN_SECONDS` 调整。
+告警边界：指标类使用 10 分钟滑动窗口，条件需连续成立 10 分钟且窗口内请求数 ≥50（硬下限）才触发；阈值比较为严格大于，5% 边界不触发。触发后保持 active，连续 3 次健康检查才 resolved，期间不重复通知。事件类（备份失败）立即触发。默认只写结构化日志；`ALERT_WEBHOOK_URL` 配置后才额外 POST 同一份 JSON，失败只记日志。同类告警默认冷却 10 分钟；不接短信 / 邮件 / 通知平台，不做告警确认、静默与升级策略。窗口、持续时长、阈值与冷却时间可用 `ALERT_WINDOW_SECONDS` / `ALERT_SUSTAIN_SECONDS` / `ALERT_5XX_RATE` / `ALERT_MIN_REQUESTS` / `ALERT_DISK_PERCENT` / `ALERT_ONLINE_ZERO` / `ALERT_COOLDOWN_SECONDS` 调整。
 
 ## 3. 控制台资源规划
 
@@ -186,7 +186,7 @@ Mobile 与 TV 已通过 `src/shared/rum.ts` 接入独立 RUM 应用，入口分�
 | 指标/事件 | 类型 | 标签 | 说明 |
 | --- | --- | --- | --- |
 | `relay.http.request` | 指标 | `route`、`method`、`statusCode`、`deviceType` | HTTP 请求数、耗时、错误数 |
-| `relay.ws.connection` | 事件（已落地） | `state`、`familyId`、`deviceId` | 桌面 WebSocket 建连 / 断开；同时计入观察接口连接数 |
+| `relay.ws.connection` | 事件（已落地） | `state`、`familyIdHash`、`deviceIdHash` | 桌面 WebSocket 建连 / 断开；ID 只写 SESSION_SECRET 加盐哈希前缀，不写原始值 |
 | `relay.pair.result` | 计数（已落地） | 无独立事件 | 配对成功 / 失败计入 `observability.pairing` |
 | `relay.sync.manifest` | 指标 | `result`、`durationMs` | 同步清单拉取 |
 | `relay.sync.ops` | 指标 | `result`、`opCount`、`durationMs` | 同步操作提交 |
@@ -295,14 +295,17 @@ ALERT_ENABLED=true
 ALERT_WEBHOOK_URL=
 ALERT_INTERVAL_SECONDS=60
 ALERT_5XX_RATE=0.05
-ALERT_MIN_REQUESTS=20
+ALERT_WINDOW_SECONDS=600
+ALERT_SUSTAIN_SECONDS=600
+ALERT_MIN_REQUESTS=50
 ALERT_DISK_PERCENT=85
 ALERT_ONLINE_ZERO=true
 ALERT_COOLDOWN_SECONDS=600
 ```
 
 - 告警只写 `relay.alert` 结构化日志；未配置 webhook 时不产生任何外部请求。
-- 在线为 0 的告警在进程启动 5 分钟后才生效，避免启动瞬间误报；夜间无设备在线时如需静默，可设 `ALERT_ONLINE_ZERO=false`。
+- 在线为 0 需连续 10 分钟成立才告警，避免启动瞬间与夜间短暂离线误报；夜间长期无人使用如需静默，可设 `ALERT_ONLINE_ZERO=false`。
+- 备份失败由 `latest-status.json` 事件触发，同一失败只报一次，备份恢复成功后发 resolved；后台「备份」页同时展示失败时间与原因。
 - 磁盘使用率通过 `statfs` 读取 `DATA_DIR` 所在分区；读取失败时跳过该项，不影响其他告警。
 
 ## 8. 排障对照

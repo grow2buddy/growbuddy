@@ -5,6 +5,9 @@
  * 不随请求量增长，重启即清零。只记技术计数，不记家庭 / 设备标识或业务内容。
  */
 
+import { randomBytes } from 'node:crypto'
+import { hashLogId } from './hash-id.js'
+
 export interface RelayStatsEvent {
   event: string
   [key: string]: unknown
@@ -15,6 +18,8 @@ export interface RelayStatsOptions {
   now?: () => number
   /** 环形窗口秒数，默认 60；容量固定，不随请求增长 */
   windowSeconds?: number
+  /** 日志标识哈希盐；默认进程内随机盐，重启后同一 ID 的哈希会变化 */
+  hashSalt?: string
   /** 结构化事件出口（写入 Fastify 日志），不参与指标计算 */
   onEvent?: (payload: RelayStatsEvent) => void
 }
@@ -65,6 +70,7 @@ export class RelayStats {
   private readonly now: () => number
   private readonly windowSeconds: number
   private readonly onEvent?: (payload: RelayStatsEvent) => void
+  private readonly hashSalt: string
   private readonly startedAtMs: number
   private readonly buckets: MessageBucket[]
 
@@ -87,6 +93,7 @@ export class RelayStats {
     this.now = options.now ?? Date.now
     this.windowSeconds = Math.max(1, Math.floor(options.windowSeconds ?? DEFAULT_WINDOW_SECONDS))
     this.onEvent = options.onEvent
+    this.hashSalt = options.hashSalt ?? randomBytes(16).toString('hex')
     this.startedAtMs = this.now()
     this.buckets = Array.from({ length: this.windowSeconds }, () => ({
       second: -1,
@@ -108,8 +115,9 @@ export class RelayStats {
     this.onEvent?.({
       event: 'relay.ws.connection',
       state,
-      familyId,
-      deviceId,
+      // 只写加盐哈希前缀，原始 familyId / deviceId 不进入结构化日志
+      familyIdHash: hashLogId(this.hashSalt, 'family', familyId),
+      deviceIdHash: hashLogId(this.hashSalt, 'device', deviceId),
       at: new Date(this.now()).toISOString()
     })
   }

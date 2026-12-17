@@ -202,3 +202,10 @@ table.devices th, table.devices td { padding: 9px 6px; vertical-align: top; }
   background: #f8f9ff; border: 1px solid var(--line); border-radius: 8px;
   padding: 12px; overflow-x: auto; font-size: 12px; line-height: 1.7; white-space: pre;
 }
+.alert-banner {
+  display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px;
+  padding: 12px 14px; border-radius: 8px; font-size: 13px; line-height: 1.5;
+}
+.alert-banner code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; word-break: break-word; }
+.alert-banner.danger { background: #fdecec; border: 1px solid #f3c2c2; color: #8a1f1f; }
+.alert-banner.ok { background: #eefaf1; border: 1px solid #bfe6cb; color: #1f6b3a; }

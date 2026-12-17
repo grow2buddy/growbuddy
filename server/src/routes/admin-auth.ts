@@ -9,6 +9,7 @@ import {
   createAdminToken
 } from '../auth/admin-token.js'
 import { createAdminAuth } from '../auth/admin.js'
+import { hashLogId } from '../observability/hash-id.js'
 
 function normalizeEmail(value: unknown): string {
   return typeof value === 'string' ? value.trim().toLowerCase() : ''
@@ -27,6 +28,7 @@ function auditLogin(
   app: FastifyInstance,
   repo: Repository,
   request: FastifyRequest,
+  config: ServerConfig,
   adminId: string,
   action: 'login' | 'login_failed',
   detail: unknown
@@ -40,7 +42,13 @@ function auditLogin(
     ip: request.ip
   })
   app.log.info(
-    { event: 'relay.admin.action', action, targetType: 'admin', adminId, result: action === 'login' ? 'ok' : 'failed' },
+    {
+      event: 'relay.admin.action',
+      action,
+      targetType: 'admin',
+      adminIdHash: adminId === 'unknown' ? null : hashLogId(config.sessionSecret, 'admin', adminId),
+      result: action === 'login' ? 'ok' : 'failed'
+    },
     '管理员登录事件'
   )
 }
@@ -59,7 +67,7 @@ export function registerAdminAuth(app: FastifyInstance, repo: Repository, config
       const admin = email ? repo.findAdminByEmail(email) : null
       if (!admin) {
         await fakeVerify(password)
-        auditLogin(app, repo, request, 'unknown', 'login_failed', {
+        auditLogin(app, repo, request, config, 'unknown', 'login_failed', {
           email: email || null,
           reason: 'unknown_account'
         })
@@ -67,11 +75,11 @@ export function registerAdminAuth(app: FastifyInstance, repo: Repository, config
       }
       if (admin.disabled) {
         // 与密码错误返回同一状态码与文案，避免外部探测管理员账号是否被停用
-        auditLogin(app, repo, request, admin.id, 'login_failed', { reason: 'disabled' })
+        auditLogin(app, repo, request, config, admin.id, 'login_failed', { reason: 'disabled' })
         return reply.code(401).send({ ok: false, error: '邮箱或密码不正确' })
       }
       if (!(await verifyPassword(password, admin.password_hash, admin.password_salt))) {
-        auditLogin(app, repo, request, admin.id, 'login_failed', { reason: 'bad_password' })
+        auditLogin(app, repo, request, config, admin.id, 'login_failed', { reason: 'bad_password' })
         return reply.code(401).send({ ok: false, error: '邮箱或密码不正确' })
       }
 
@@ -79,7 +87,7 @@ export function registerAdminAuth(app: FastifyInstance, repo: Repository, config
       const identity = { sub: admin.id, email: admin.email, ver: admin.token_version ?? 0 }
       const token = createAdminToken(identity, config.sessionSecret)
       const trusted = createAdminToken(identity, config.sessionSecret, ADMIN_TRUST_TTL_MS)
-      auditLogin(app, repo, request, admin.id, 'login', null)
+      auditLogin(app, repo, request, config, admin.id, 'login', null)
       reply.header('Set-Cookie', trustCookie(trusted))
       return { ok: true, token, admin: { id: admin.id, email: admin.email } }
     }
@@ -99,7 +107,7 @@ export function registerAdminAuth(app: FastifyInstance, repo: Repository, config
         ip: request.ip
       })
       app.log.info(
-        { event: 'relay.admin.action', action: 'logout', targetType: 'admin', adminId: auth.admin.id, result: 'ok' },
+        { event: 'relay.admin.action', action: 'logout', targetType: 'admin', adminIdHash: hashLogId(config.sessionSecret, 'admin', auth.admin.id), result: 'ok' },
         '管理员登出'
       )
     }
@@ -157,7 +165,7 @@ export function registerAdminAuth(app: FastifyInstance, repo: Repository, config
           event: 'relay.admin.action',
           action: 'change_admin_password',
           targetType: 'admin',
-          adminId: updated.id,
+          adminIdHash: hashLogId(config.sessionSecret, 'admin', updated.id),
           result: 'ok'
         },
         '管理员修改密码'

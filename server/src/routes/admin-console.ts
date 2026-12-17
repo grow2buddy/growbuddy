@@ -14,7 +14,8 @@ import {
   storeInviteCode
 } from '../registration.js'
 import { deviceList } from './auth.js'
-import { backupsDirOf, listBackups, readLatestBackup } from '../backup/manifest.js'
+import { listBackups, readBackupStatus, readLatestBackup } from '../backup/manifest.js'
+import { hashLogId } from '../observability/hash-id.js'
 
 /** 手机 / 平板没有长连接，最近一次同步在 5 分钟内即视为在线 */
 const MOBILE_ONLINE_WINDOW_MS = 5 * 60 * 1000
@@ -141,9 +142,18 @@ export function registerAdminConsole(
       detail: detail === undefined ? null : detail,
       ip: request.ip
     })
-    // 结构化事件：只带动作与对象，不带 detail 里的前后值或任何业务内容
+    // 结构化事件：只带动作与对象哈希，不带原始 ID、detail 前后值或任何业务内容
+    const targetKind =
+      targetType === 'family' || targetType === 'device' || targetType === 'admin' ? targetType : 'user'
     app.log.info(
-      { event: 'relay.admin.action', action, targetType, targetId, adminId: admin.id, result: 'ok' },
+      {
+        event: 'relay.admin.action',
+        action,
+        targetType,
+        targetIdHash: targetId ? hashLogId(config.sessionSecret, targetKind, targetId) : null,
+        adminIdHash: hashLogId(config.sessionSecret, 'admin', admin.id),
+        result: 'ok'
+      },
       '管理后台操作'
     )
   }
@@ -461,13 +471,14 @@ export function registerAdminConsole(
     }
   })
 
-  // ---- 备份：只读展示最近备份时间 / 大小 / 路径，恢复仍走 CLI 且需停服 ----
+  // ---- 备份：只读展示最近备份 / 最近一次执行状态，路径只给目录名 ----
   app.get('/admin/api/backups', { preHandler: [guard] }, async () => {
-    const latest = readLatestBackup(config.dataDir)
     return {
       ok: true,
-      backupsDir: backupsDirOf(config.dataDir),
-      latest,
+      /** 相对 DATA_DIR 的目录名，不暴露服务器绝对路径 */
+      backupsDir: 'backups',
+      latest: readLatestBackup(config.dataDir),
+      status: readBackupStatus(config.dataDir),
       items: listBackups(config.dataDir),
       /** 后台不提供下载 / 恢复入口 */
       restore: 'cli'

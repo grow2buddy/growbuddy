@@ -41,9 +41,11 @@
 | `ALLOWED_ORIGINS` | 否 | 允许的跨域来源，逗号分隔；默认允许全部 |
 | `ALERT_ENABLED` | 否 | 最小告警开关，默认 `true`（只写结构化日志） |
 | `ALERT_WEBHOOK_URL` | 否 | 可选 webhook；留空不产生网络请求 |
-| `ALERT_5XX_RATE` | 否 | 5xx 率阈值，默认 `0.05` |
+| `ALERT_5XX_RATE` | 否 | 5xx 率阈值，默认 `0.05`，严格大于才触发 |
+| `ALERT_MIN_REQUESTS` | 否 | 10 分钟窗口请求样本下限，默认 `50` |
 | `ALERT_DISK_PERCENT` | 否 | 数据目录磁盘使用率阈值，默认 `85` |
-| `ALERT_ONLINE_ZERO` | 否 | 在线设备为 0 是否告警，默认 `true` |
+| `ALERT_ONLINE_ZERO` | 否 | 在线设备为 0 是否告警，默认 `true`；需连续 10 分钟成立 |
+| `ALERT_WINDOW_SECONDS` / `ALERT_SUSTAIN_SECONDS` | 否 | 指标窗口与持续时长，默认均为 600 秒 |
 
 ## Docker 部署
 
@@ -106,7 +108,7 @@
 | PATCH | `/admin/api/config` | 切换注册开关、设置 / 清除邀请码（需管理员令牌，写审计） |
 | GET | `/admin/api/actions` | 审计流水，支持动作 / 管理员 / 对象类型 / 对象 ID / 时间过滤与分页（需管理员令牌） |
 | GET | `/admin/api/metrics` | 只读技术指标：在线数、5xx / 4xx、P50 / P95 / P99（需管理员令牌） |
-| GET | `/admin/api/observability` | 中继观测：连接 / 消息 / 媒体字节 / 配对成功失败、近 5 分钟 5xx 率与 P95、最近告警（需管理员令牌） |
+| GET | `/admin/api/observability` | 中继观测：连接 / 消息 / 媒体字节 / 配对成功失败、近 10 分钟 5xx 率与 P95、active / 历史告警（需管理员令牌） |
 | GET | `/admin/api/backups` | 最近备份时间、大小、路径，只读；恢复走 CLI 且需停服（需管理员令牌） |
 | GET | `/admin/api/diagnostics/logs` | 诊断日志分页列表，支持 `familyId` / `level` / `topic` / `deviceId` / `q` 过滤（需管理员令牌） |
 | GET | `/admin/api/voice` | 读取语音对话配置（密钥脱敏，需管理员令牌） |
