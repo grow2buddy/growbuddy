@@ -19,7 +19,17 @@ import {
 import { dirname, join, normalize, sep } from 'path'
 import { randomBytes } from 'crypto'
 import { hostname } from 'node:os'
-import { copyFileSync, cpSync, createReadStream, existsSync, mkdirSync, promises as fs } from 'fs'
+import {
+  copyFileSync,
+  cpSync,
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  promises as fs
+} from 'fs'
 import { Readable } from 'stream'
 import type { AppData, RendererErrorReport, RtspSaveInput } from '../shared/types'
 import type { TvEpicCard } from '../shared/tv'
@@ -109,6 +119,10 @@ import {
 
 /** 界面与系统菜单里展示的产品名（macOS 菜单栏也会用到） */
 const PRODUCT_LABEL = '宝贝快长大'
+/** 任务栏分组标识：必须与安装包 appId 一致，快捷方式才认得出是同一个应用 */
+const APP_USER_MODEL_ID = 'com.growbuddy.app'
+// Windows 上要在建窗口之前设置，任务栏才会按这个 ID 归组并使用我们的图标
+if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID)
 
 const isHiddenLaunch = process.argv.includes('--hidden')
 /** macOS 菜单栏与「关于」面板显示的产品名，需在 ready 前设置 */
@@ -329,11 +343,17 @@ if (!gotLock) {
   app.whenReady()
     .then(async () => {
       logger.info('应用初始化开始')
-      app.setAppUserModelId('com.growbuddy.app')
+      // 模块加载期设置过一次，但 Electron 初始化应用身份时会把它冲掉（实测任务栏仍按默认身份认人），
+      // 这里在建任何窗口之前再压一次，保证窗口归属我们自己的 AUMID
+      if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID)
 
       // 显示器拔插 / 分辨率变化：把窗口拉回可见区域，孩子不会开出一个"看不见的窗口"
       screen.on('display-removed', keepWindowOnScreen)
       screen.on('display-metrics-changed', keepWindowOnScreen)
+
+      // Windows 靠开始菜单里的快捷方式认人：有带 AUMID 的快捷方式，任务栏才稳定显示我们的名字和图标，
+      // 而不是被机器上别的 Electron 快捷方式抢走身份（曾出现过任务栏变成 Electron 原子图标）
+      ensureStartMenuShortcut()
 
       // 睡眠唤醒后旧 TCP 往往已经失效：主动重建云端中继，不用等心跳超时
       powerMonitor.on('suspend', () => logger.info('系统进入睡眠'))
@@ -341,9 +361,6 @@ if (!gotLock) {
         logger.info('系统从睡眠恢复，检查云端中继')
         getCloudSync()?.reconnect('system-resume')
       })
-
-      // 先把启动页亮出来，再跑数据库/备份/AI 等耗时初始化，避免这段时间里用户看不到任何画面
-      if (!isHiddenLaunch && !isTestUserData && !isDemoCapture) createSplashWindow()
 
       await initDatabase()
       mark('database-opened')
@@ -363,6 +380,10 @@ if (!gotLock) {
       // 数据与核心 IPC 就绪后立刻创建窗口：备份、米家、云端、AI、语音桥这些服务
       // 加起来要几百毫秒，没必要挡在用户看界面之前，让它们和渲染层加载并行跑
       createWindow(!isHiddenLaunch || pendingShow)
+      // 启动页放在主窗口之后创建：Windows 的任务栏按钮是按「进程里第一个窗口」的身份建的，
+      // 启动页先建会让按钮顶着 Electron 的默认图标和标题，之后再改也不刷新。
+      // 代价只是启动页晚 0.3 秒左右出现，主界面照样在数据读完后立刻开载。
+      if (!isHiddenLaunch && !isTestUserData && !isDemoCapture) createSplashWindow()
       await initBackup({
         userDataDir: app.getPath('userData'),
         appVersion: app.getVersion(),
@@ -865,6 +886,12 @@ function assetPath(name: string): string {
 }
 
 function windowIcon(): string {
+  // Windows 的任务栏、Alt-Tab、悬停预览更认多尺寸 ICO：
+  // 只给一张 512px PNG 时，系统要自己缩，小尺寸下容易糊，个别环境还会退回 Electron 默认图标。
+  if (process.platform === 'win32') {
+    const ico = assetPath('icon.ico')
+    if (existsSync(ico)) return ico
+  }
   return assetPath('icon.png')
 }
 
@@ -1238,6 +1265,7 @@ function splashHtml(): string {
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<title>宝贝快长大</title>
 <style>
   html,body{margin:0;height:100%;background:transparent;overflow:hidden;-webkit-user-select:none;user-select:none;
     font-family:-apple-system,'Segoe UI','Microsoft YaHei','PingFang SC','Hiragino Sans GB',sans-serif}
@@ -1298,6 +1326,9 @@ function createSplashWindow(): void {
     hasShadow: true,
     backgroundColor: '#00000000',
     title: PRODUCT_LABEL,
+    // 启动页也在任务栏/悬停预览里露脸，必须带自己的图标，
+    // 否则那几秒里看到的是 Electron 默认的原子图标
+    icon: windowIcon(),
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -1306,8 +1337,11 @@ function createSplashWindow(): void {
   })
   splashWindow = win
   win.setMenuBarVisibility(false)
+  // skipTaskbar 在个别 Windows 版本 + 透明窗口组合下会失效，建完再压一次
+  win.setSkipTaskbar(true)
   win.once('ready-to-show', () => {
     if (!win.isDestroyed() && !win.isVisible()) win.show()
+    if (!win.isDestroyed()) win.setSkipTaskbar(true)
   })
   win.on('closed', () => {
     if (splashWindow === win) splashWindow = null
@@ -1466,6 +1500,67 @@ function attachWindowShortcuts(win: BrowserWindow): void {
       setZoomFactor(current - 0.1)
     }
   })
+}
+
+/**
+ * 在开始菜单里放一个带 AppUserModelID 的快捷方式，并清掉冒用这个身份的旧快捷方式。
+ *
+ * Windows 的任务栏按钮身份（名字 + 图标）不完全看窗口标题：它按 AUMID 去开始菜单里
+ * 找对应的 .lnk，找到谁就用谁的「文件名 + 图标」。我们开发时用 `npm start` 跑 Electron，
+ * Electron 会替我们建 `Electron.lnk`（指向 node_modules 里的 electron.exe，图标是原子），
+ * 但它带的是我们正式版的 AUMID。于是打包版一启动，任务栏就被这个开发用快捷方式冒名，
+ * 显示成 "Electron" + 原子图标 —— 实测改窗口标题、改窗口图标都无效。
+ *
+ * 这里做两件事：
+ * 1. 把「AUMID 是我们的、但目标不是当前 exe」的快捷方式改名（.stale 后缀，可还原）；
+ * 2. 每次启动都重写自己的快捷方式（覆盖写，保证 appUserModelId 一定在）。
+ * 顺带让开始菜单搜索也能直接找到应用。
+ */
+function ensureStartMenuShortcut(): void {
+  if (process.platform !== 'win32' || !app.isPackaged) return
+  try {
+    const programsDir = join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')
+    const shortcutPath = join(programsDir, `${PRODUCT_LABEL}.lnk`)
+    const exePath = app.getPath('exe')
+    mkdirSync(programsDir, { recursive: true })
+
+    // 1. 清理冒名的旧快捷方式（只动那些声明自己是我们 AUMID 的）
+    let entries: string[] = []
+    try {
+      entries = readdirSync(programsDir)
+    } catch (error) {
+      logger.warn('读取开始菜单目录失败', error)
+    }
+    for (const name of entries) {
+      if (!name.toLowerCase().endsWith('.lnk')) continue
+      const candidate = join(programsDir, name)
+      if (normalize(candidate) === normalize(shortcutPath)) continue
+      try {
+        const bytes = readFileSync(candidate)
+        // .lnk 里的字符串是 UTF-16LE，直接按字节找 AUMID 即可，无需解析结构
+        if (!bytes.includes(Buffer.from(APP_USER_MODEL_ID, 'utf16le'))) continue
+        renameSync(candidate, `${candidate}.stale`)
+        logger.warn('已停用冒用本应用身份的快捷方式', { candidate })
+      } catch (error) {
+        logger.warn('检查快捷方式失败', { candidate, error })
+      }
+    }
+
+    // 2. 重写自己的快捷方式
+    const created = shell.writeShortcutLink(shortcutPath, 'create', {
+      target: exePath,
+      cwd: dirname(exePath),
+      description: PRODUCT_LABEL,
+      icon: exePath,
+      iconIndex: 0,
+      appUserModelId: APP_USER_MODEL_ID
+    })
+    if (created) logger.info('开始菜单快捷方式已就绪', { shortcutPath })
+    else logger.warn('写开始菜单快捷方式失败', { shortcutPath })
+  } catch (error) {
+    // 快捷方式只是身份与入口的补强，失败不影响启动
+    logger.warn('处理开始菜单快捷方式异常', error)
+  }
 }
 
 function createWindow(showOnReady: boolean): void {
