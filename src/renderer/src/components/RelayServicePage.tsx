@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { CloudSyncState } from '@shared/sync/types'
 import { todayKey } from '@shared/date'
 import { useCloudSync } from '../lib/cloudsync/useCloudSync'
+import { generateQuickFamilyAccount } from '../lib/cloudsync/quickAccount'
 import { useApp } from '../store'
 import { Icon } from './Icon'
 import Modal from './Modal'
@@ -52,6 +53,13 @@ export default function RelayServicePage() {
     email: string
     password: string
   } | null>(null)
+  const [newAccount, setNewAccount] = useState<{
+    serverUrl: string
+    email: string
+    password: string
+  } | null>(null)
+  const [showNewAccount, setShowNewAccount] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   useEffect(() => {
     if (!state) return
@@ -105,6 +113,50 @@ export default function RelayServicePage() {
     if (!pendingLogin) return
     await cloud.login({ ...pendingLogin, takeover: true })
     setPendingLogin(null)
+  }
+
+  /** 不填邮箱密码，直接生成家庭账号并注册上线 */
+  const quickRegister = async () => {
+    const url = serverUrl.trim()
+    if (!url || cloud.busy) return
+    const account = generateQuickFamilyAccount()
+    const result = await cloud.register({
+      serverUrl: url,
+      email: account.email,
+      password: account.password,
+      familyName: familyName.trim() || '我的家',
+      inviteCode: inviteCode.trim() || undefined
+    })
+    if (!result.ok) return
+    setEmail(account.email)
+    setPassword(account.password)
+    setCopied(false)
+    setNewAccount({ serverUrl: url, ...account })
+    setShowNewAccount(true)
+  }
+
+  const copyAccount = async () => {
+    if (!newAccount) return
+    const text = [
+      'GrowBuddy 家庭账号',
+      `账号：${newAccount.email}`,
+      `密码：${newAccount.password}`,
+      `服务器：${newAccount.serverUrl}`
+    ].join('\n')
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+    } catch {
+      const area = document.createElement('textarea')
+      area.value = text
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      document.execCommand('copy')
+      area.remove()
+      setCopied(true)
+    }
   }
 
   return (
@@ -309,6 +361,18 @@ export default function RelayServicePage() {
                 >
                   退出登录
                 </button>
+                {newAccount && state.email === newAccount.email && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost small"
+                    onClick={() => {
+                      setCopied(false)
+                      setShowNewAccount(true)
+                    }}
+                  >
+                    查看账号密码
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -429,6 +493,31 @@ export default function RelayServicePage() {
             >
               {cloud.busy ? '请稍候…' : mode === 'login' ? '登录并上线' : '注册并上线'}
             </button>
+
+            {mode === 'register' && (
+              <div className="relay-quick">
+                <div className="relay-quick-head">
+                  <div>
+                    <strong>不想填邮箱密码？</strong>
+                    <p className="hint">
+                      直接生成家庭账号并上线，家庭名称和邀请码沿用上面的填写。
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary small"
+                    onClick={() => void quickRegister()}
+                    disabled={cloud.busy || !serverUrl.trim()}
+                    aria-label="一键注册并上线"
+                  >
+                    {cloud.busy ? '请稍候…' : '一键注册'}
+                  </button>
+                </div>
+                <p className="hint relay-quick-note">
+                  账号密码不会保存到电脑上，请现在截图保存；暂不支持邮箱找回密码。
+                </p>
+              </div>
+            )}
           </form>
 
           <p className="hint">
@@ -474,6 +563,47 @@ export default function RelayServicePage() {
           </p>
           <p className="hint">
             请确认原来的主电脑已经不再使用本家庭账号，否则接管后它将无法正常同步。
+          </p>
+        </Modal>
+      )}
+      {newAccount && showNewAccount && (
+        <Modal
+          title="家庭账号已创建"
+          onClose={() => setShowNewAccount(false)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setShowNewAccount(false)}
+              >
+                我已保存
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void copyAccount()}
+              >
+                {copied ? '已复制' : '复制账号密码'}
+              </button>
+            </>
+          }
+        >
+          <p>
+            电脑已经上线。请把下面的账号密码保存好，以后换电脑或重装系统都要用它登录。
+          </p>
+          <div className="relay-cred">
+            <div>
+              <span>账号</span>
+              <code>{newAccount.email}</code>
+            </div>
+            <div>
+              <span>密码</span>
+              <code>{newAccount.password}</code>
+            </div>
+          </div>
+          <p className="hint">
+            密码不会保存到电脑上，关掉应用后就不再显示，建议现在截图或复制保存。目前还没有找回密码的入口。
           </p>
         </Modal>
       )}
