@@ -239,6 +239,26 @@
   --zzz-size: 23px;
 }
 
+.pet2d-sprite-stack[data-expression-set='cat-0'] {
+  --face-x: 50%;
+  --face-y: 35%;
+  --face-rx: 31%;
+  --face-ry: 20%;
+  --zzz-x: 61%;
+  --zzz-y: 10%;
+  --zzz-size: 22px;
+}
+
+.pet2d-sprite-stack[data-expression-set='cat-2'] {
+  --face-x: 49%;
+  --face-y: 32%;
+  --face-rx: 30%;
+  --face-ry: 18%;
+  --zzz-x: 60%;
+  --zzz-y: 7%;
+  --zzz-size: 23px;
+}
+
 .pet2d-sprite-stack[data-expression-set='cat'] {
   --face-x: 50%;
   --face-y: 32%;
@@ -247,6 +267,26 @@
   --zzz-x: 60%;
   --zzz-y: 8%;
   --zzz-size: 24px;
+}
+
+.pet2d-sprite-stack[data-expression-set='dog-0'] {
+  --face-x: 46%;
+  --face-y: 36%;
+  --face-rx: 31%;
+  --face-ry: 21%;
+  --zzz-x: 55%;
+  --zzz-y: 8%;
+  --zzz-size: 22px;
+}
+
+.pet2d-sprite-stack[data-expression-set='dog-2'] {
+  --face-x: 45%;
+  --face-y: 31%;
+  --face-rx: 29%;
+  --face-ry: 19%;
+  --zzz-x: 57%;
+  --zzz-y: 4%;
+  --zzz-size: 22px;
 }
 
 .pet2d-sprite-stack[data-expression-set='dog'] {
@@ -259,6 +299,26 @@
   --zzz-size: 24px;
 }
 
+.pet2d-sprite-stack[data-expression-set='bunny-0'] {
+  --face-x: 48%;
+  --face-y: 38%;
+  --face-rx: 28%;
+  --face-ry: 19%;
+  --zzz-x: 59%;
+  --zzz-y: 12%;
+  --zzz-size: 21px;
+}
+
+.pet2d-sprite-stack[data-expression-set='bunny-2'] {
+  --face-x: 49%;
+  --face-y: 36%;
+  --face-rx: 29%;
+  --face-ry: 18%;
+  --zzz-x: 60%;
+  --zzz-y: 10%;
+  --zzz-size: 21px;
+}
+
 .pet2d-sprite-stack[data-expression-set='bunny'] {
   --face-x: 48%;
   --face-y: 37%;
@@ -267,6 +327,63 @@
   --zzz-x: 57%;
   --zzz-y: 12%;
   --zzz-size: 22px;
+}
+
+.pet2d-sprite-stack[data-expression-set^='cabbage'],
+.pet2d-sprite-stack[data-expression-set^='carrot'],
+.pet2d-sprite-stack[data-expression-set^='wheat'] {
+  --zzz-size: 18px;
+}
+
+.pet2d-sprite-stack[data-expression-set='cabbage-0'] {
+  --face-x: 49.4%; --face-y: 65.5%; --face-rx: 18.1%; --face-ry: 8.9%;
+  --zzz-x: 60.6%; --zzz-y: 58%;
+}
+.pet2d-sprite-stack[data-expression-set='cabbage-1'] {
+  --face-x: 49.2%; --face-y: 41.6%; --face-rx: 16.7%; --face-ry: 8.3%;
+  --zzz-x: 59.6%; --zzz-y: 34.5%;
+}
+.pet2d-sprite-stack[data-expression-set='cabbage-2'] {
+  --face-x: 48.8%; --face-y: 40.9%; --face-rx: 18.2%; --face-ry: 8.8%;
+  --zzz-x: 60.1%; --zzz-y: 33.5%;
+}
+.pet2d-sprite-stack[data-expression-set='cabbage'] {
+  --face-x: 48.8%; --face-y: 41.2%; --face-rx: 18.3%; --face-ry: 9.7%;
+  --zzz-x: 60.1%; --zzz-y: 33.2%;
+}
+
+.pet2d-sprite-stack[data-expression-set='carrot-0'] {
+  --face-x: 50.2%; --face-y: 65.4%; --face-rx: 16.3%; --face-ry: 8%;
+  --zzz-x: 60.4%; --zzz-y: 58.5%;
+}
+.pet2d-sprite-stack[data-expression-set='carrot-1'] {
+  --face-x: 49.6%; --face-y: 58.1%; --face-rx: 12.8%; --face-ry: 6.7%;
+  --zzz-x: 57.5%; --zzz-y: 52%;
+}
+.pet2d-sprite-stack[data-expression-set='carrot-2'] {
+  --face-x: 49.7%; --face-y: 55.9%; --face-rx: 13.8%; --face-ry: 7.1%;
+  --zzz-x: 58.2%; --zzz-y: 49.5%;
+}
+.pet2d-sprite-stack[data-expression-set='carrot'] {
+  --face-x: 49.9%; --face-y: 57.8%; --face-rx: 12.6%; --face-ry: 7.5%;
+  --zzz-x: 57.8%; --zzz-y: 51.1%;
+}
+
+.pet2d-sprite-stack[data-expression-set='wheat-0'] {
+  --face-x: 49.8%; --face-y: 71.7%; --face-rx: 12.7%; --face-ry: 7%;
+  --zzz-x: 57.6%; --zzz-y: 65.4%;
+}
+.pet2d-sprite-stack[data-expression-set='wheat-1'] {
+  --face-x: 49.7%; --face-y: 74.9%; --face-rx: 11.6%; --face-ry: 6.4%;
+  --zzz-x: 56.9%; --zzz-y: 69%;
+}
+.pet2d-sprite-stack[data-expression-set='wheat-2'] {
+  --face-x: 50.9%; --face-y: 28%; --face-rx: 8.8%; --face-ry: 6%;
+  --zzz-x: 56.4%; --zzz-y: 22.2%;
+}
+.pet2d-sprite-stack[data-expression-set='wheat'] {
+  --face-x: 49.9%; --face-y: 27.8%; --face-rx: 9.6%; --face-ry: 6.1%;
+  --zzz-x: 55.9%; --zzz-y: 22%;
 }
 
 .pet2d-stage .pet2d-expr {

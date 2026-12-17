@@ -87,7 +87,32 @@ const STAGE_SPRITES: Record<string, Partial<Record<number, string>>> = {
 export type PetExpression = 'blink' | 'happy' | 'sleepy'
 
 /** 已制作对齐表情层的立绘资源名（不含扩展名）。 */
-const EXPRESSION_SETS = new Set(['fox-0', 'fox-2', 'fox-5', 'cat', 'dog', 'bunny'])
+const EXPRESSION_SETS = new Set([
+  'fox-0',
+  'fox-2',
+  'fox-5',
+  'cat-0',
+  'cat-2',
+  'cat',
+  'dog-0',
+  'dog-2',
+  'dog',
+  'bunny-0',
+  'bunny-2',
+  'bunny',
+  'cabbage-0',
+  'cabbage-1',
+  'cabbage-2',
+  'cabbage',
+  'carrot-0',
+  'carrot-1',
+  'carrot-2',
+  'carrot',
+  'wheat-0',
+  'wheat-1',
+  'wheat-2',
+  'wheat'
+])
 
 /** 指定阶段对应的实际位图文件名；该阶段无专属图时回退主形态。 */
 function spriteFileName(speciesId: string, stageIndex?: number): string | null {
