@@ -1,7 +1,10 @@
 import type { VoiceprintGuess } from '../../shared/voiceprint.js'
+import type { PcmAudio } from '../../shared/speech/provider.js'
+import { SpeechError, encodeWav } from '../../shared/speech/provider.js'
 import type { CloudVoice } from './cloud.js'
 import { CloudVoiceError } from './cloud.js'
 import { TtsCache } from './ttsCache.js'
+import { AUDIO_RATE } from './protocol.js'
 import { TurnError, type ReplyResult, type TurnDeps, type TurnResult } from './pipeline.js'
 import { startVoiceServer, type VoiceServerHandle } from './server.js'
 
@@ -21,6 +24,16 @@ export interface VoiceBridgeOptions {
   cloud?: CloudVoice | null
   /** 生成回应（模型调用）；deviceId 用于按孩子切提示词与音色 */
   reply(deviceId: string, text: string, speaker?: VoiceprintGuess | null): Promise<ReplyResult>
+  /**
+   * 统一 TTS 路由（cache → cloud → sherpa → system-sapi）。
+   * 传了它就完全交给 speech.tts，不再在桥里自己判云端/本地；
+   * 不传时保留旧链路（云端 → localTts），供单测与最小注入使用。
+   */
+  tts?(input: { text: string; voiceType?: number; sampleRate: number }): Promise<
+    PcmAudio & { provider: string; modelId?: string }
+  >
+  /** 统一 TTS 的缓存统计，交给家长端「语音」页展示 */
+  ttsStats?(): { entries: number; bytes: number; hits: number; misses: number }
   /** 本地兜底合成，返回 WAV；不传则不启用兜底 */
   localTts?(text: string): Promise<Buffer>
   /**
@@ -88,7 +101,7 @@ export class VoiceBridge {
 
   stats(): VoiceBridgeStats {
     return {
-      tts: this.cache.stats(),
+      tts: this.options.ttsStats?.() ?? this.cache.stats(),
       connections: this.handle?.connections() ?? 0,
       source: this.options.cloud ? 'cloud' : 'local-only'
     }
@@ -181,6 +194,27 @@ export class VoiceBridge {
         const speaker = this.speakerOfDevice.get(deviceId) ?? null
         const voiceType = this.options.voiceType?.(deviceId, speaker)
         if (voiceType) log?.('bridge.tts-voice', { device: deviceId, voiceType })
+        if (this.options.tts) {
+          try {
+            const result = await this.options.tts({
+              text,
+              voiceType,
+              sampleRate: AUDIO_RATE
+            })
+            log?.('bridge.tts', {
+              device: deviceId,
+              provider: result.provider,
+              voiceType: voiceType ?? null
+            })
+            // 路由已经按调用方要求转成 16k；这里只把 PCM 包成 WAV 交给上层统一处理
+            return Buffer.from(encodeWav({ pcm: result.pcm, sampleRate: result.sampleRate }))
+          } catch (error) {
+            if (error instanceof SpeechError) {
+              throw new TurnError(error.code, error.message, error.retryable)
+            }
+            throw error
+          }
+        }
         const key = TtsCache.keyOf(text, voiceType ? String(voiceType) : 'default')
         const hit = cache.get(key)
         if (hit) {

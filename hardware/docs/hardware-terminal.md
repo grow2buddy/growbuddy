@@ -643,7 +643,7 @@
 | 能说的话 | 20 条以内固定话术 | 固定话术 + 任意短文本 | 任意文本 |
 | 延迟 | < 100ms | 0.3–1s（TTS + 局域网） | 0.5–1.5s |
 | 断网 | 核心提示仍可用 | 核心提示仍可用；动态文本不可用 | 不可用 |
-| 成本 | 0 | 0（SAPI）或少量云 TTS 费用 | 按量计费 |
+| 成本 | 0 | 0（系统语音 / 语音包）或少量云 TTS 费用 | 按量计费 |
 | 隐私 | 最好 | 文本只在局域网 | 文本出户 |
 | 结论 | 必做底座 | **选它** | v2 不做 |
 
@@ -680,12 +680,14 @@
 
 **电脑侧：**
 
-- `src/main/voice/tts.ts`：文本 → 24kHz/16bit/mono WAV。优先 Windows SAPI（离线、无需 key）；可选 Edge TTS（更自然；电脑端联网生成并转成 PCM 后再发）；缺中文语音包时降级为提示音 + 屏幕。
-- 本机实测：`System.Speech` 可列出 Huihui / Kangkang / Yaoyao 三个中文音色；`SetOutputToWaveFile` 输出 24kHz/16bit/mono，1.5 秒「开始啦」71,782 B，正好是 BSP 要的格式，不需要转码。自然度一般，但胜在离线、零成本。
-- `src/main/voice/router.ts`：统一播报入口。路由顺序：桌面终端在线 → 设备；否则小爱可用 → 小爱；否则电脑响铃。同一事件只走一条，避免家里三个喇叭一起响。
-- `src/main/hardware/voice.ts`：`POST /voice`，2 秒超时，失败重试 1 次；按 `X-Voice-Id` 去重；记录「设备播报 / 小爱 / 本地」实际通道。
-- 复用现有 `speakAssistant`、`speakAndReport` 的调用点，只换底层路由；第一阶段只接提醒和试听，打卡/勋章相关规则随 Phase 2，不改业务规则。
-- 设置项：`voice.enabled`、`voice.route = auto | device | mi | off`、`voice.provider = sapi | edge`、`voice.quietFrom/quietTo`；家长端加「试听」。
+- `src/shared/speech/provider.ts`：语音能力统一契约。定义 `TtsProvider` / `AsrProvider` / `VoiceprintProvider` / `SpeechEvalProvider`、`SpeechCapabilities`、统一错误码（`NotConfigured` / `Unavailable` / `Timeout` / `RateLimited` / `BadAudio` / `TooLong` / `Upstream`），以及 PCM16 单声道 + sampleRate 的内存口径；WAV 只在传输边界用 `encodeWav` / `decodeWav` 编解码。
+- `src/main/speech/index.ts`：统一 TTS 路由，链路来自 `settings.voice.tts.chain`，默认 `cache → cloud → sherpa → system-sapi`，可调可删。缓存键为 `provider|modelId|voice|speed|sampleRate|textHash`，切换引擎不会播出上一个引擎的声音。
+- `src/main/speech/cloudTts.ts`：现有云端合成（电脑 → 自家 server → 腾讯云）的 provider 套壳；`cloudTts.ts` 不新增云端协议。
+- `src/main/speech/sherpaTts.ts`：sherpa-onnx-node `OfflineTts`，加载 VITS / Piper 语音包；模型按需下载到 `userData/models/tts/<id>/`，manifest 校验 sha256 / size / license / source，未下载或校验失败自动回落云端。启动后 idle 预热、失败退避 60 秒，不顶首帧。
+- `src/main/voice/tts.ts`：Windows 本机系统语音（PowerShell + `System.Speech`）的实现，由 `systemSapi` provider 包成末位兜底；macOS 上直接判不可用，不阻塞其它引擎。
+- 本机实测：`System.Speech` 可列出 Huihui / Kangkang / Yaoyao 三个中文音色；`SetOutputToWaveFile` 输出 24kHz/16bit/mono，1.5 秒「开始啦」71,782 B，正好是 BSP 要的格式，不需要转码。自然度一般，但胜在本机处理、零成本。
+- `src/main/homebridge/server.ts`：实际承接设备 `POST /voice`，统一走 `speech.tts` 并固定输出 24kHz/16bit/mono；路由为「只走小爱」时由 `onTerminalVoiceFallback` 交给小爱，二者不会同时出声。
+- 设置项：终端侧 `terminal.voice.enabled`、`terminal.voice.route = auto | device | mi | off`、`terminal.voice.provider = auto | sherpa | sapi`；合成链在 `settings.voice.tts.chain`，语速 `settings.voice.tts.speed`，语音包 `settings.voice.tts.modelId` / `modelManifestUrl`。家长端语音页提供合成引擎、试听与语音包状态。
 
 **协议：**
 
@@ -750,7 +752,7 @@ RIFF....WAVEfmt ...data...
 | 提醒 | 安静时段 | 21:30–07:00 | 设备本地执行；电脑端只展示，不远程改 |
 | 语音 | 电脑播报 | 开 | 关掉后电脑不再向设备推语音；设备本地固定短语仍由设备开关控制 |
 | 语音 | 路由 | 自动 | `自动 / 只走设备 / 只走小爱 / 电脑语音关闭`；只影响电脑下发的语音 |
-| 语音 | 音色 | Windows SAPI | SAPI 离线；Edge TTS 更自然但要联网 |
+| 语音 | 合成引擎 | 自动 | 自动按合成链；也可选离线语音包或系统语音。语音包需先按需下载，云端更自然但要联网 |
 | 语音 | 试听 | — | 用当前音色播一句「开始啦」，不写设备队列 |
 | 设备 | 固件 / IP / 最后在线 | — | 只读；固件来自 `hello` 的 `fw` |
 | 设备 | 解除配对 | — | 二次确认；只删电脑端 token，不远程清设备 |
@@ -803,7 +805,7 @@ settings.hardware.terminal = {
   voice: {
     enabled: true,
     route: 'auto',      // auto | device | mi | off
-    provider: 'sapi'    // sapi | edge
+    provider: 'auto'    // auto | sherpa | sapi
   },
   reminders: [
     {

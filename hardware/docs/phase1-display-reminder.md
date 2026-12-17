@@ -200,7 +200,7 @@
 | 提醒 | 新建/编辑 | — | 时间、重复（每天/周一至周五/自定义/单次）、文案、语音、启用 |
 | 语音 | 电脑合成 | 开 | 关掉后设备不再请求电脑合成；固定短语仍可播 |
 | 语音 | 路由 | 自动 | `自动（设备优先） / 只走设备 / 只走小爱 / 都不播`；只影响「电脑合成」这条路径，固定短语提醒仍按每条提醒的语音开关执行 |
-| 语音 | 音色 | Windows SAPI | SAPI 离线；Edge TTS 更自然但要联网，第一阶段未接入 |
+| 语音 | 合成引擎 | 自动 | 自动 / 离线语音包 / 系统语音；语音包按需下载，云端更自然但要联网 |
 | 设备 | 固件 / IP / 最后在线 | — | 只读；固件来自 `hello.fw` |
 | 设备 | 解除配对 | — | 二次确认；只删电脑端 token |
 
@@ -292,7 +292,7 @@ settings.hardware.terminal = {
   voice: {
     enabled: true,
     route: 'auto',      // auto | device | mi | off
-    provider: 'sapi'    // sapi | edge
+    provider: 'auto'    // auto | sherpa | sapi
   },
   reminders: [
     {
@@ -463,7 +463,7 @@ hardware/firmware/gb-terminal/
 | 设置页 | `src/renderer/src/components/TerminalPanel.tsx`，挂在「设备」页；城市、默认孩子、天气、语音、提醒 CRUD | 已完成 |
 | 家庭桥 | `src/main/homebridge/server.ts`：`/state`、`/reminders`、`/voice`、UDP 发现/自动配对、`childForDevice` | 已完成 |
 | 天气 | `src/main/weather.ts`：wttr.in、15 分钟缓存、失败 2 分钟短路 | 已完成 |
-| 语音合成 | `src/main/voice/tts.ts`：Windows SAPI、24kHz/16bit/mono、串行队列 | 已完成 |
+| 语音合成 | `src/main/voice/tts.ts`：Windows SAPI 实现（24kHz/16bit/mono、串行队列）；`src/main/speech/*`：统一 provider 路由与 24k 出口 | 已完成 |
 | 固件骨架 | `hardware/firmware/gb-terminal`：官方 factory + 保留 `Photos`/`Settings`/BSP；删除 10 个 demo | 源码完成，未编译 |
 | 终端 UI | `components/gb_terminal/gb_ui.cpp`：400×300 八项、Dock 2、R0 提醒层、安静时段、稍后/排队 | 源码完成，未上板 |
 | 网络/模型/语音 | `gb_net.cpp`、`gb_model.cpp`、`gb_voice.cpp`、`gb_voice_clips.c` | 源码完成，未上板 |

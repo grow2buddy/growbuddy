@@ -69,6 +69,11 @@ export interface HomeBridgeServerOptions {
   onEvent?: (event: HardwareEvent) => void | Promise<void>
   /** 终端请求语音但路由为「只走小爱 / 关闭」时的降级播报 */
   onTerminalVoiceFallback?: (text: string) => void
+  /**
+   * 统一 TTS 路由：返回指定采样率的 WAV（设备固定要 24k）。
+   * 不传时退回旧的 SAPI 直出，方便单测与最小注入。
+   */
+  speakVoice?: (text: string, sampleRate: number) => Promise<Buffer>
   /** 测试或多实例时改发现端口；设备固件默认 8788 */
   discoveryPort?: number
   now?: () => number
@@ -672,7 +677,10 @@ export class HomeBridgeServer {
 
     let wav: Buffer
     try {
-      wav = await synthesizeWav(text)
+      // 设备只认 24kHz/16bit/mono：采样率由 TTS 路由保证，不靠各 provider 自觉
+      wav = this.options.speakVoice
+        ? await this.options.speakVoice(text, 24_000)
+        : await synthesizeWav(text)
     } catch (error) {
       throw new HttpError(503, error instanceof Error ? error.message : '电脑语音合成失败')
     }

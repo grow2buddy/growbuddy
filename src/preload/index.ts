@@ -45,6 +45,7 @@ import type {
   TvSetupCandidate,
   TvSetupStartInput,
   TvSetupState,
+  VoiceBridgeRuntimeState,
   VoicePreviewResult,
   WeatherResult
 } from '../shared/types'
@@ -358,6 +359,8 @@ const api: BabyAPI = {
     ipcRenderer.invoke('hardware:device-delete', id) as Promise<HardwareBridgeState>,
   hardwareBridgeDevices: () => ipcRenderer.invoke('hardware:devices'),
   voiceTurns: (limit?: number) => ipcRenderer.invoke('voicebridge:turns', limit) as Promise<VoiceTurnsResult>,
+  voiceBridgeState: () =>
+    ipcRenderer.invoke('voicebridge:state') as Promise<VoiceBridgeRuntimeState>,
   clearVoiceTurns: () => ipcRenderer.invoke('voicebridge:clear-turns') as Promise<VoiceTurnClearResult>,
   setVoiceLog: (enabled: boolean) =>
     ipcRenderer.invoke('voicebridge:voice-log', enabled) as Promise<{ enabled: boolean }>,
