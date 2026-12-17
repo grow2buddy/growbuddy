@@ -839,20 +839,12 @@ async function main() {
     fail('缺少 GITEE_TOKEN。请在 Gitee「设置 → 私人令牌」创建带 projects 权限的令牌后重试')
   }
 
-  // 1) 版本发行版：安装包、APK、校验清单
-  let release = await findRelease(tag)
-  if (release) {
-    log(`\n复用已有版本发行版：${release.name ?? tag}`)
-  } else {
-    log('\n创建版本发行版…')
-    release = await createRelease(tag, `${PRODUCT_NAME} ${tag}`, versionBody)
-    log(`已创建：${release.name ?? tag}`)
-  }
-  await uploadReleaseAssets(release, versionAttach)
-  await pruneVersionResources(release, versionFiles.map((item) => item.name))
-  await updateReleaseBody(release.id, tag, `${PRODUCT_NAME} ${tag}`, versionBody)
+  // 顺序很重要：Gitee 的 /releases/latest 取的是「最近修改」的发行版。
+  // 如果把资源包的发行说明放在最后更新，latest 会指向 tag=resources-1 的资源包，
+  // 客户端解析不出语义版本号，就会报「发行版缺少有效版本号」。
+  // 因此公共资源先更新，版本发行版最后收尾。
 
-  // 2) 公共资源发行版：adb / go2rtc / ffmpeg / 模型 / 诗词分片
+  // 1) 公共资源发行版：adb / go2rtc / ffmpeg / 模型 / 诗词分片
   let resourceRelease = await findRelease(RESOURCE_TAG)
   if (resourceRelease) {
     log(`\n复用已有公共资源发行版：${resourceRelease.name ?? RESOURCE_TAG}`)
@@ -865,13 +857,48 @@ async function main() {
     )
     log(`已创建：${resourceRelease.name ?? RESOURCE_TAG}`)
   }
-  await uploadReleaseAssets(resourceRelease, resourceFiles)
-  await updateReleaseBody(
-    resourceRelease.id,
-    RESOURCE_TAG,
-    `${PRODUCT_NAME} 公共资源包 ${RESOURCE_TAG}`,
-    resourceBody
-  )
+  const resourceSkipped = await uploadReleaseAssets(resourceRelease, resourceFiles)
+  if (resourceSkipped === resourceFiles.length) {
+    log('  公共资源无变化，跳过发行说明更新（否则会把资源包顶成 latest）')
+  } else {
+    await updateReleaseBody(
+      resourceRelease.id,
+      RESOURCE_TAG,
+      `${PRODUCT_NAME} 公共资源包 ${RESOURCE_TAG}`,
+      resourceBody
+    )
+  }
+
+  // 2) 版本发行版：安装包、APK、校验清单
+  let release = await findRelease(tag)
+  if (release) {
+    log(`\n复用已有版本发行版：${release.name ?? tag}`)
+  } else {
+    log('\n创建版本发行版…')
+    release = await createRelease(tag, `${PRODUCT_NAME} ${tag}`, versionBody)
+    log(`已创建：${release.name ?? tag}`)
+  }
+  await uploadReleaseAssets(release, versionAttach)
+  await pruneVersionResources(release, versionFiles.map((item) => item.name))
+  await updateReleaseBody(release.id, tag, `${PRODUCT_NAME} ${tag}`, versionBody)
+
+  // 3) 自检：确认 /releases/latest 指向版本发行版，否则重新置顶
+  const latest = await apiRequest('/releases/latest').catch(() => null)
+  if (latest?.tag_name && latest.tag_name !== tag) {
+    log(`\n⚠️ Gitee 最新发行版仍指向 ${latest.tag_name}，重新置顶 ${tag}…`)
+    const stamp = new Date().toLocaleString('zh-CN', { hour12: false })
+    await updateReleaseBody(
+      release.id,
+      tag,
+      `${PRODUCT_NAME} ${tag}`,
+      `${versionBody}\n\n---\n\n最近发布：${stamp}`
+    )
+    const again = await apiRequest('/releases/latest').catch(() => null)
+    if (again?.tag_name === tag) log(`  已恢复：latest = ${tag}`)
+    else log(`  ⚠️ 仍未恢复，latest = ${again?.tag_name ?? '未知'}，请到 Gitee 后台检查发行版顺序`)
+  } else if (latest?.tag_name === tag) {
+    log(`  最新发行版校验通过：${tag}`)
+  }
 
   log(`\n✅ 发布完成：${RELEASES_PAGE}/tag/${encodeURIComponent(tag)}`)
   log(`   公共资源：${RELEASES_PAGE}/tag/${encodeURIComponent(RESOURCE_TAG)}`)
