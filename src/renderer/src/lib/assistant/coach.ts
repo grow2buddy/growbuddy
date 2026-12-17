@@ -1,7 +1,7 @@
 import type { AppData, Insight } from '@shared/types'
 import { evaluateCoach } from '@shared/ai/coach/engine'
 import { coachDataOf, coachMetrics } from '@shared/ai/coach/stats'
-import type { CoachCardData, CoachCardEvent } from '@shared/ai/coach/types'
+import type { CoachCardData, CoachCardEvent, CoachCardVia } from '@shared/ai/coach/types'
 import type { CoachGeneration } from '@shared/ai/coach/engine'
 import { addDays, dateKey } from '@shared/ai/time'
 
@@ -12,7 +12,7 @@ interface CoachActions {
     date: string
     slot: string
   }) => string[]
-  coachCardEvent: (insightId: string, event: CoachCardEvent) => void
+  coachCardEvent: (insightId: string, event: CoachCardEvent, via?: CoachCardVia) => void
   markCoachNotified: (insightId: string) => void
   recordCoachNotify: (date: string, sent: boolean, reason?: string) => void
 }
@@ -57,8 +57,12 @@ export function openCoachCardFromNotification(
   const insight = data.insights.find((item) => item.id === insightId)
   const card = insight ? coachDataOf(insight) : null
   if (!insight || !card) return false
-  actions.coachCardEvent(insightId, 'opened')
-  logCoach('coach.card.opened', { trigger: card.trigger, childId: String(card.facts.childId) })
+  actions.coachCardEvent(insightId, 'opened', 'notification')
+  logCoach('coach.card.opened', {
+    trigger: card.trigger,
+    childId: String(card.facts.childId),
+    via: 'notification'
+  })
   requestCoachFocus(insightId)
   return true
 }
@@ -154,6 +158,8 @@ export async function runCoachEvaluation(
     logCoach('coach.weekly.summary', {
       date,
       openRate: Math.round(metrics.openRate * 100),
+      openRateByCard: Math.round(metrics.openRateByCard * 100),
+      openRateByNotification: Math.round(metrics.openRateByNotification * 100),
       adoptRate: Math.round(metrics.adoptRate * 100),
       task7dCompletionRate: Math.round(metrics.task7dCompletionRate * 100),
       recoveryRate: Math.round(metrics.recoveryRate * 100),

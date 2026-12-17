@@ -95,7 +95,7 @@ import {
   recordCoachMetric,
   snapshotCoachTaskBeforeRemoval
 } from '@shared/ai/coach/stats'
-import type { CoachCardData, CoachCardEvent } from '@shared/ai/coach/types'
+import type { CoachCardData, CoachCardEvent, CoachCardVia } from '@shared/ai/coach/types'
 import type { CoachGeneration } from '@shared/ai/coach/engine'
 import {
   applyStreakRepair,
@@ -675,8 +675,8 @@ interface Actions {
     date: string
     slot: string
   }) => string[]
-  /** 卡片事件：曝光/打开/稍后/不再提示 */
-  coachCardEvent: (insightId: string, event: CoachCardEvent) => void
+  /** 卡片事件：曝光/打开/稍后/不再提示；via 区分卡片内操作与通知点击 */
+  coachCardEvent: (insightId: string, event: CoachCardEvent, via?: CoachCardVia) => void
   /** 采纳为任务，返回任务 id；同名未完成任务直接复用 */
   adoptCoachTask: (insightId: string) => string | null
   /** 采纳为提醒，返回提醒 id */
@@ -1638,7 +1638,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   const coachCardEvent = useCallback(
-    (insightId: string, event: CoachCardEvent) => {
+    (insightId: string, event: CoachCardEvent, via: CoachCardVia = 'card') => {
       const current = dataRef.current
       if (!current) return
       const insight = current.insights.find((item) => item.id === insightId)
@@ -1651,7 +1651,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         existing,
         event,
         at,
-        event === 'snoozed' ? addDays(insight.date, 3) : undefined
+        event === 'snoozed' ? addDays(insight.date, 3) : undefined,
+        via
       )
       if (!applied) return
       const card = applied.card

@@ -35,6 +35,7 @@ export const COACH_LOG_FIELDS: ReadonlySet<string> = new Set([
   'slot',
   'cards',
   'suppressedDownranked',
+  'via',
   'parseFail',
   'insightId',
   'taskId',
@@ -46,7 +47,9 @@ export const COACH_LOG_FIELDS: ReadonlySet<string> = new Set([
   'notifyCloseRate',
   'fallbackRate',
   'parseFailRate',
-  'notifyPerDayMax'
+  'notifyPerDayMax',
+  'openRateByCard',
+  'openRateByNotification'
 ])
 
 /** 过滤后的事件字段；事件不在白名单时返回 null，由调用方直接丢弃 */

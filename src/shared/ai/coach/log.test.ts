@@ -29,4 +29,14 @@ describe('教练日志白名单', () => {
     })
     expect(fields).toEqual({ trigger: 'inactive_3d' })
   })
+
+  it('打开/曝光日志可带 via 拆分来源', () => {
+    expect(
+      buildCoachLogFields('coach.card.opened', {
+        trigger: 'inactive_3d',
+        childId: 'c1',
+        via: 'notification'
+      })
+    ).toEqual({ trigger: 'inactive_3d', childId: 'c1', via: 'notification' })
+  })
 })
