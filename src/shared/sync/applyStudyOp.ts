@@ -6,6 +6,7 @@
 import type { AppData } from '../types'
 import type { StudyHomework, StudyRating } from '../study'
 import { reviewKnowledgeCard } from '../study-logic'
+import { findEquivalentCard } from '../study-knowledge'
 import { nowISO } from '../date'
 
 export interface StudyOpOutcome {
@@ -55,12 +56,12 @@ export function applyStudyKnowledgeReviewOp(
     throw new Error('知识点复习参数不完整')
   }
   const list = data.studyKnowledge ?? []
-  const existing = list.find(
-    (card) =>
-      card.childId === payload.childId &&
-      card.subject === payload.subject &&
-      card.name === name
-  )
+  // 归一化后再找：手机上说的「分数加减法」和电脑上记的「分数加减」是同一张卡
+  const existing = findEquivalentCard(list, {
+    childId: payload.childId,
+    subject: payload.subject,
+    name
+  })
   // 幂等：同一复习事件（at 相同或更早）已应用则跳过，避免重试重复累计 reps
   if (existing && payload.at && existing.updatedAt >= payload.at) {
     return { data, changed: false, duplicate: true }
@@ -69,7 +70,7 @@ export function applyStudyKnowledgeReviewOp(
     existing,
     childId: payload.childId,
     subject: payload.subject,
-    name,
+    name: existing?.name ?? name,
     rating: payload.rating,
     at: payload.at
   })

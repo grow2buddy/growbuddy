@@ -2,6 +2,7 @@ import type { Checkin, HabitObservation, LedgerEntry, MobileOp } from '../types'
 import type { StudyHomework, StudyRating } from '../study'
 import { HABIT_DEFAULT_SETTINGS, HABIT_LIMITS, addHabitRoom, childRepairPatch, isClosedHabitStatus } from '../habits'
 import { reviewKnowledgeCard } from '../study-logic'
+import { findEquivalentCard } from '../study-knowledge'
 import { nowISO, todayKey } from '../date'
 import { applyRedemptionOp } from './applyRedemptionOp'
 import { applyMedalAdjustOp } from './applyMedalAdjustOp'
@@ -124,19 +125,18 @@ function replayOp(parts: SyncParts, op: MobileOp): SyncParts {
       at?: string
     }
     if (!payload.childId || !payload.subject || !payload.name || !payload.rating) return parts
-    const existing = parts.study.knowledge.find(
-      (card) =>
-        card.childId === payload.childId &&
-        card.subject === payload.subject &&
-        card.name === payload.name
-    )
+    const existing = findEquivalentCard(parts.study.knowledge, {
+      childId: payload.childId,
+      subject: payload.subject,
+      name: payload.name
+    })
     // 与桌面端 applyStudyOp 保持一致：同一复习事件（at 相同或更早）已应用则跳过，避免 pending 期间重放重复累计 reps
     if (existing && payload.at && existing.updatedAt >= payload.at) return parts
     const card = reviewKnowledgeCard({
       existing,
       childId: payload.childId,
       subject: payload.subject,
-      name: payload.name,
+      name: existing?.name ?? payload.name,
       rating: payload.rating
     })
     const knowledge = existing

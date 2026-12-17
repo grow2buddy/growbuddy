@@ -183,7 +183,12 @@ export function buildStudyHomeworkReviewMessages(
   "encouragement": "一句对孩子说的话，20-40字",
   "knowledgePoints": [
     { "name": "知识点名称，不超过8字", "mastery": "strong|weak" }
-  ]
+  ],
+  "actions": {
+    "explain": "一句话讲清这次最容易错的那个知识点，可直接念给孩子，30-60字",
+    "drills": ["3道同类口头小练习，每题一行，不需要纸笔"],
+    "parentTips": ["给家长的辅导提示：怎么问、别急着说什么，最多2条"]
+  }
 }`
   const rules = [
     '这是孩子的作业记录，请做鼓励式批改，不评价孩子的能力，不做同伴比较。',
@@ -191,6 +196,9 @@ export function buildStudyHomeworkReviewMessages(
     'mistakes 要具体到哪一题或哪一类题，用家长和孩子都能看懂的语言。',
     'score 只代表本次作业的完成度与认真程度。',
     'knowledgePoints 从题目中提炼可长期追踪的知识点，最多 8 个；孩子明显掌握写 strong，需要加强写 weak；不确定就不要写。',
+    'actions.explain 用孩子听得懂的话，不出现「本题」「如上」这类指代，可以直接念出来。',
+    'actions.drills 必须给满 3 条，都是能口头回答的小问题，不要出需要动笔的长题。',
+    'actions.parentTips 写清「怎么问」和「别怎么说」，不要重复 tips。',
     `输出结构：\n${schema}`
   ].join('\n')
   const points = input.knowledgePoints?.length
@@ -231,7 +239,12 @@ export function buildStudyHomeworkBriefMessages(
   "difficulty": "easy|normal|hard",
   "focus": ["这次的重点或容易出错的地方，最多3条"],
   "tips": ["家长陪写或孩子自己完成时的具体建议，最多3条"],
-  "encouragement": "一句对孩子说的话，20-40字"
+  "encouragement": "一句对孩子说的话，20-40字",
+  "actions": {
+    "explain": "用孩子听得懂的话讲清这次的核心知识点，30-60字",
+    "drills": ["3道做完作业后的口头小练习，每题一行"],
+    "parentTips": ["给家长的辅导提示：怎么问、别急着说什么，最多2条"]
+  }
 }`
   const rules = [
     '这是一条刚记录的作业，孩子还没开始做，请做作业解读，不要评价孩子的能力，不要猜测完成结果。',
@@ -239,6 +252,9 @@ export function buildStudyHomeworkBriefMessages(
     'difficulty 表示这次作业对当前学段的难度，easy 轻松、normal 适中、hard 偏难。',
     'focus 与 tips 要具体、可执行，避免「多练习」「要认真」这类空话。',
     'encouragement 面向孩子，温暖具体，不说教。',
+    'actions.explain 不含「本题」「如上」这类指代，可以直接念给孩子听。',
+    'actions.drills 必须给满 3 条，都是能口头回答的小问题，用来检查这次作业练的点有没有真的会。',
+    'actions.parentTips 写清「怎么问」和「别怎么说」，不要重复 tips。',
     `输出结构：\n${schema}`
   ].join('\n')
   const points = input.knowledgePoints?.length

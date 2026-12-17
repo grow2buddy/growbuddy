@@ -31,6 +31,8 @@ import { createPortal } from 'react-dom'
 import { isKnowledgeDue, masteryLevel, reviewKnowledgeCard } from '../lib/studySchedule'
 import { requestStudyHomeworkBrief, requestStudyHomeworkReview } from '../lib/studyReview'
 import { mergeReviewKnowledgePoints } from '@shared/ai/study'
+import { buildStudyWeeklyReport } from '@shared/study-report'
+import { buildKnowledgeHeat } from '@shared/study-knowledge'
 import { aiAvailable } from '../lib/assistant/engine'
 import { Icon } from './Icon'
 import Modal from './Modal'
@@ -39,6 +41,8 @@ import StudyHomeworkDetail from './StudyHomeworkDetail'
 import StudyScoreDetail from './StudyScoreDetail'
 import StudyScoreModal from './StudyScoreModal'
 import ScoreCardImportModal from './ScoreCardImportModal'
+import StudyWeeklyReportCard from './StudyWeeklyReportCard'
+import StudyKnowledgeHeatmap from './StudyKnowledgeHeatmap'
 import DailyQuote from './DailyQuote'
 
 type View = 'homework' | 'scores' | 'stats'
@@ -370,6 +374,17 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
     () => cards.filter((card) => isKnowledgeDue(card, today)),
     [cards, today]
   )
+  // 周报与热力图都是纯函数，换一天/换一份数据即时重算，不做缓存表
+  const weekly = useMemo(
+    () =>
+      buildStudyWeeklyReport(
+        { homework: data?.studyHomework, scores: data?.studyScores, knowledge: data?.studyKnowledge },
+        childId,
+        today
+      ),
+    [data, childId, today]
+  )
+  const heat = useMemo(() => buildKnowledgeHeat(cards, { today }), [cards, today])
 
   if (!data || !activeChild) return null
 
@@ -1150,6 +1165,7 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
 
       {view === 'stats' && (
         <section className="study-section">
+          <StudyWeeklyReportCard report={weekly} />
           <div className="study-filters">
             <div className="study-filter-row">
               <div className="study-chips">
@@ -1175,7 +1191,16 @@ export default function StudyPage({ mode }: { mode: 'child' | 'parent' }) {
             </div>
           </div>
 
-          {stats.length === 0 ? (
+          <StudyKnowledgeHeatmap
+            heat={
+              statSubject === 'all'
+                ? heat
+                : buildKnowledgeHeat(cards, { today, subject: statSubject })
+            }
+            onReview={(target) => setReviewTarget(target)}
+          />
+
+          {stats.length === 0 && heat.counts.total === 0 ? (
             <EmptyState
               emoji="🌱"
               title="学情还是空的"

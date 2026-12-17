@@ -37,6 +37,7 @@ import type {
   SproutListenResult,
   SproutSpeakResult,
   SproutStatusResult,
+  SproutTranscribeResult,
   TimerEvent,
   TokenUsageRecord,
   TvCastDevice,
@@ -487,6 +488,9 @@ const api: BabyAPI = {
   /** 孩子端小芽：合成一句播报 */
   sproutSpeak: (input: { text: string; childId?: string | null }) =>
     ipcRenderer.invoke('sprout:speak', input) as Promise<SproutSpeakResult>,
+  /** 学习录入：只做语音转写，不判意图、不占轮次 */
+  sproutTranscribe: (input: { wavBase64: string }) =>
+    ipcRenderer.invoke('sprout:transcribe', input) as Promise<SproutTranscribeResult>,
   sproutStatus: () => ipcRenderer.invoke('sprout:status') as Promise<SproutStatusResult>,
   backupGetState: () => ipcRenderer.invoke('backup:get-state') as Promise<BackupState>,
   backupHistory: () => ipcRenderer.invoke('backup:history') as Promise<BackupHistoryEntry[]>,

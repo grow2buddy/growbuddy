@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChildStage } from '@shared/epic'
 import {
   STUDY_STAGE_LABELS,
@@ -6,16 +6,35 @@ import {
   type StudyHomework,
   type StudyTeacherGrade
 } from '@shared/study'
+import {
+  MAX_REPEAT_DAYS,
+  recentHomeworkTemplates,
+  repeatHomeworkDates,
+  repeatLabel,
+  shiftRepeatDueDate
+} from '@shared/study-template'
 import type { WorkImage } from '@shared/types'
 import { useApp } from '../store'
 import { nowISO, todayKey, uid } from '../lib/date'
 import { prepareImage, persistWorkImage, workImageSrc, type PreparedImage } from '../lib/image'
-import { resolveChildStage, subjectsForStage } from '../lib/study'
+import { resolveChildStage, subjectEmoji, subjectsForStage } from '../lib/study'
+import { useDictation } from '../lib/useDictation'
 import { aiAvailable } from '../lib/assistant/engine'
 import CameraCapture from './CameraCapture'
 import Modal from './Modal'
 
 const MAX_IMAGES = 3
+
+/** 连续布置的快捷档位：多数作业是按天连布的，给三个常用值就够了 */
+const REPEAT_OPTIONS = [1, 3, 5, 7]
+
+function appendDictation(current: string, text: string, max: number): string {
+  const clean = text.trim()
+  if (!clean) return current
+  const base = current.trim()
+  if (!base) return clean.slice(0, max)
+  return `${base}${clean}`.slice(0, max)
+}
 
 const GRADE_LABEL: Record<StudyTeacherGrade, string> = {
   excellent: '优',
@@ -68,6 +87,7 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
     homework?.teacherGrade ?? ''
   )
   const [alsoCheckin, setAlsoCheckin] = useState(true)
+  const [repeatDays, setRepeatDays] = useState(1)
   const [cameraTarget, setCameraTarget] = useState<ImageTarget | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -77,6 +97,36 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
   const subjectOptions = subjectsForStage(stage)
   const chosenSubject = subject || subjectOptions[0]?.name || '语文'
   const total = (existing: WorkImage[], fresh: PreparedImage[]) => existing.length + fresh.length
+
+  const templates = useMemo(
+    () =>
+      data
+        ? recentHomeworkTemplates(data.studyHomework, child?.id ?? '', {
+            subject: chosenSubject,
+            limit: 4
+          })
+        : [],
+    [data, child?.id, chosenSubject]
+  )
+
+  const applyTemplate = (template: (typeof templates)[number]) => {
+    if (template.subject) {
+      setSubject(template.subject)
+      setCustomSubject('')
+    }
+    setTitle(template.title)
+    if (template.content) setContent(template.content)
+    if (template.knowledgePoints.length > 0) setKnowledgePoints(template.knowledgePoints.slice(0, 8))
+    setError('')
+  }
+
+  // 语音输入：只说一遍就能填进标题/要求，省掉每天手打同一句话
+  const titleDictation = useDictation({
+    onText: (text) => setTitle((current) => appendDictation(current, text, 40))
+  })
+  const contentDictation = useDictation({
+    onText: (text) => setContent((current) => appendDictation(current, text, 2000))
+  })
 
   const addFiles = async (target: ImageTarget, files: File[]) => {
     if (files.length === 0) return
@@ -216,7 +266,32 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
         createdAt: homework?.createdAt ?? at,
         updatedAt: at
       }
-      if (!actions.saveStudyHomework(record)) {
+      // 连续布置：第一条带照片和完整信息，后面几天只复制文字，避免多份记录共用同一批图片
+      const repeatDates =
+        mode === 'create' ? repeatHomeworkDates(record.date, repeatDays) : [record.date]
+      const repeats: StudyHomework[] = repeatDates.slice(1).map((day, index) => ({
+        ...record,
+        id: uid('hw'),
+        date: day,
+        dueDate: shiftRepeatDueDate(record.dueDate, index + 1),
+        status: 'assigned',
+        assignedImages: undefined,
+        completedImages: undefined,
+        teacherImages: undefined,
+        completedAt: undefined,
+        completedNote: undefined,
+        teacherNote: undefined,
+        teacherGrade: undefined,
+        at,
+        createdAt: at,
+        updatedAt: at
+      }))
+
+      let allSaved = true
+      for (const item of [record, ...repeats]) {
+        if (!actions.saveStudyHomework(item)) allSaved = false
+      }
+      if (!allSaved) {
         for (const image of saved) {
           if (!image.path.startsWith('data:')) void window.babyAPI?.deleteWorkImage(image.path)
         }
@@ -237,6 +312,9 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
         if (by === 'child' && alsoCheckin && date === todayKey()) {
           actions.checkin('act_homework', date, 'child')
         }
+      }
+      if (repeats.length > 0) {
+        actions.showToast(`已连续布置 ${repeatDates.length} 天`)
       }
       onSaved?.(record, mode)
       onClose()
@@ -407,6 +485,26 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
                   />
                 </label>
               </div>
+              <div className="form-field">
+                <span>连续布置</span>
+                <div className="study-chips">
+                  {REPEAT_OPTIONS.map((days) => (
+                    <button
+                      key={days}
+                      type="button"
+                      className={`study-chip ${repeatDays === days ? 'active' : ''}`}
+                      onClick={() => setRepeatDays(days)}
+                    >
+                      {days === 1 ? '只今天' : `${days} 天`}
+                    </button>
+                  ))}
+                </div>
+                <p className="form-hint">
+                  {repeatDays > 1
+                    ? `${repeatLabel(repeatHomeworkDates(date, repeatDays))}，每天一条同样的作业，完成情况分开记`
+                    : '同一份作业要连做几天时选「3 天」这类档位，省得每天重新录一遍'}
+                </p>
+              </div>
             </section>
 
             <section className="study-form-block">
@@ -458,18 +556,69 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
                 />
               </div>
 
+              {mode === 'create' && templates.length > 0 && (
+                <div className="form-field">
+                  <span>常用作业</span>
+                  <div className="study-chips study-template-chips">
+                    {templates.map((template) => (
+                      <button
+                        key={`${template.subject}-${template.title}`}
+                        type="button"
+                        className="study-chip"
+                        onClick={() => applyTemplate(template)}
+                        title={`${template.lastDate}${template.times > 1 ? ` · 布置过 ${template.times} 次` : ''}`}
+                      >
+                        {subjectEmoji(template.subject)} {template.title}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="form-hint">点一下就把学科、要求、知识点填回来</p>
+                </div>
+              )}
+
               <label className="form-field">
-                <span>作业标题</span>
+                <span>
+                  作业标题
+                  {titleDictation.available && (
+                    <button
+                      type="button"
+                      className={`study-mic ${titleDictation.recording ? 'recording' : ''}`}
+                      onClick={(event) => {
+                        event.preventDefault()
+                        titleDictation.toggle()
+                      }}
+                      title="语音输入标题"
+                    >
+                      {titleDictation.recording ? `● ${titleDictation.seconds.toFixed(1)}s` : '🎤 语音'}
+                    </button>
+                  )}
+                </span>
                 <input
                   value={title}
                   maxLength={40}
                   placeholder="例如：数学口算第 12 页"
                   onChange={(e) => setTitle(e.target.value)}
                 />
+                {titleDictation.error && <p className="form-hint form-hint-warn">{titleDictation.error}</p>}
               </label>
 
               <label className="form-field">
-                <span>作业要求 / 题目（可选）</span>
+                <span>
+                  作业要求 / 题目（可选）
+                  {contentDictation.available && (
+                    <button
+                      type="button"
+                      className={`study-mic ${contentDictation.recording ? 'recording' : ''}`}
+                      onClick={(event) => {
+                        event.preventDefault()
+                        contentDictation.toggle()
+                      }}
+                      title="语音输入作业要求"
+                    >
+                      {contentDictation.recording ? `● ${contentDictation.seconds.toFixed(1)}s` : '🎤 语音'}
+                    </button>
+                  )}
+                </span>
                 <textarea
                   value={content}
                   rows={3}
@@ -477,6 +626,9 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
                   placeholder="把老师布置的内容写下来，或拍照记录"
                   onChange={(e) => setContent(e.target.value)}
                 />
+                {contentDictation.error && (
+                  <p className="form-hint form-hint-warn">{contentDictation.error}</p>
+                )}
               </label>
             </section>
 
@@ -722,3 +874,4 @@ export default function StudyHomeworkModal({ mode, homework, by = 'child', onClo
     </Modal>
   )
 }
+

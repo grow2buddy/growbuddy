@@ -123,7 +123,10 @@ export async function requestStudyHomeworkReview(
     content: [
       ...review.strengths,
       ...review.mistakes.map((item) => `可改进：${item}`),
-      ...review.tips.map((item) => `建议：${item}`)
+      ...review.tips.map((item) => `建议：${item}`),
+      ...(review.actions.explain ? [`讲解：${review.actions.explain}`] : []),
+      ...(review.actions.drills.length > 0 ? [`口头练习：${review.actions.drills.join(' / ')}`] : []),
+      ...review.actions.parentTips.map((item) => `陪写提示：${item}`)
     ].join('\n'),
     data: review,
     refId: homework.id,
@@ -245,7 +248,10 @@ export async function requestStudyHomeworkBrief(
     content: [
       brief.summary,
       ...brief.focus.map((item) => `重点：${item}`),
-      ...brief.tips.map((item) => `建议：${item}`)
+      ...brief.tips.map((item) => `建议：${item}`),
+      ...(brief.actions.explain ? [`讲解：${brief.actions.explain}`] : []),
+      ...(brief.actions.drills.length > 0 ? [`口头练习：${brief.actions.drills.join(' / ')}`] : []),
+      ...brief.actions.parentTips.map((item) => `陪写提示：${item}`)
     ]
       .filter(Boolean)
       .join('\n'),
