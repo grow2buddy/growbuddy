@@ -32,6 +32,30 @@ export const CARE_ACTIONS: { action: CareAction; label: string; emoji: string }[
   { action: 'play', label: '玩耍', emoji: '🎾' }
 ]
 
+/**
+ * 同一动作在不同物种上的说法与图标：
+ * 宠物是“喝水”，植物是“浇水”“施肥”。
+ * 其余动作沿用 CARE_ACTIONS 里的通用叫法。
+ */
+export function careActionCopy(
+  action: CareAction,
+  kind: CompanionSpecies['kind']
+): { label: string; emoji: string } {
+  if (kind === 'plant') {
+    if (action === 'feed') return { label: '施肥', emoji: '🌱' }
+    if (action === 'water') return { label: '浇水', emoji: '💧' }
+  } else if (action === 'water') {
+    return { label: '喝水', emoji: '💧' }
+  }
+  const base = CARE_ACTIONS.find((item) => item.action === action)
+  return { label: base?.label ?? '', emoji: base?.emoji ?? '' }
+}
+
+/** 只取文案的快捷方式，便于 toast、aria-label 等场景 */
+export function careActionLabel(action: CareAction, kind: CompanionSpecies['kind']): string {
+  return careActionCopy(action, kind).label
+}
+
 /* ------------------------------------------------------------------ */
 /* 成长曲线                                                            */
 /* ------------------------------------------------------------------ */

@@ -38,7 +38,7 @@
 
 .pd-dex-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
   gap: 14px;
 }
 
@@ -70,15 +70,53 @@
   margin-bottom: 12px;
 }
 
-.pd-dex-species-emoji {
+.pd-dex-species-avatar {
   display: inline-grid;
   place-items: center;
+  flex: 0 0 auto;
   width: 34px;
   height: 34px;
+  padding: 0;
   font-size: 20px;
+  font-family: inherit;
+  color: inherit;
   background: #fff;
   border: 2px solid #f0e0cb;
   border-radius: 50%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+button.pd-dex-species-avatar {
+  appearance: none;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+button.pd-dex-species-avatar:hover {
+  transform: translateY(-1px);
+  border-color: #e0a07a;
+  box-shadow: 0 4px 10px rgba(180, 130, 80, 0.2);
+}
+
+.pd-dex-species-avatar:is(button):focus-visible,
+.pd-dex-stage:focus-visible {
+  outline: 2px solid #e0a07a;
+  outline-offset: 3px;
+}
+
+.pd-dex-species-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 26%;
+}
+
+.pd-dex-species-img.is-emoji {
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  line-height: 1;
 }
 
 .pd-dex-name em {
@@ -110,12 +148,29 @@
   align-items: center;
   gap: 6px;
   position: relative;
+  appearance: none;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pd-dex-stage:disabled {
+  cursor: default;
+  /* 锁定形态只淡化头像，保留“？？？”可读性 */
+  opacity: 1;
+}
+
+.pd-dex-stage:disabled .pd-dex-stage-avatar {
+  opacity: 0.62;
 }
 
 .pd-dex-stage::before {
   content: '';
   position: absolute;
-  top: 21px;
+  top: 23px;
   left: -50%;
   width: 100%;
   height: 3px;
@@ -131,30 +186,57 @@
   background: #cfe0c2;
 }
 
-.pd-dex-stage-emoji {
+.pd-dex-stage-avatar {
   position: relative;
   z-index: 1;
   display: grid;
   place-items: center;
   width: 100%;
-  max-width: 42px;
+  max-width: 46px;
   aspect-ratio: 1 / 1;
   font-size: clamp(16px, 7cqw, 22px);
   background: #fff;
   border: 2px solid #ecdcc6;
   border-radius: 50%;
+  overflow: hidden;
   box-sizing: border-box;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
-.pd-dex-stage.is-on .pd-dex-stage-emoji {
+.pd-dex-stage-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 26%;
+}
+
+.pd-dex-stage-img.is-emoji {
+  display: grid;
+  place-items: center;
+  font-size: clamp(16px, 7cqw, 22px);
+  line-height: 1;
+}
+
+.pd-dex-stage-lock {
+  font-size: clamp(13px, 5.4cqw, 17px);
+  line-height: 1;
+  filter: grayscale(0.2);
+}
+
+.pd-dex-stage.is-on .pd-dex-stage-avatar {
   border-color: #9cc18f;
   background: #f1f8ec;
   box-shadow: 0 3px 8px rgba(120, 160, 100, 0.22);
 }
 
-.pd-dex-stage.is-current .pd-dex-stage-emoji {
+.pd-dex-stage.is-current .pd-dex-stage-avatar {
   border-color: #e0a07a;
   box-shadow: 0 0 0 4px rgba(224, 160, 122, 0.2);
+}
+
+.pd-dex-stage:not(:disabled):hover .pd-dex-stage-avatar {
+  transform: translateY(-2px) scale(1.06);
+  box-shadow: 0 6px 12px rgba(180, 130, 80, 0.22);
 }
 
 .pd-dex-stage-name {
@@ -470,6 +552,123 @@
   box-shadow: 0 3px 0 #c0764a, 0 6px 10px rgba(200, 120, 70, 0.3);
 }
 
+/* ---------------- 形态预览弹窗 ---------------- */
+
+.pd-preview {
+  width: min(400px, 100%);
+  padding: 26px 24px 22px;
+}
+
+.pd-preview-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: #f7ecdc;
+  color: #8a7660;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.pd-preview-close:hover {
+  background: #efdfc9;
+  color: #5b4636;
+}
+
+.pd-preview-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 224px;
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+  margin: 8px auto 2px;
+  background: radial-gradient(circle at 50% 40%, #fffdf8 0%, #fdf2df 62%, #f7e6cc 100%);
+  border: 2px solid #f2e0bd;
+  border-radius: 26px;
+  overflow: hidden;
+}
+
+.pd-preview-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pd-preview-img.is-emoji {
+  display: grid;
+  place-items: center;
+  font-size: 86px;
+  line-height: 1;
+}
+
+.pd-preview-current {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #b06b3f;
+  background: #fdecdc;
+  border: 1px solid #f3d2b4;
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.pd-preview-meta {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #8a7660;
+}
+
+.pd-preview-next {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #a08b76;
+}
+
+.pd-preview-nav {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.pd-preview-nav button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 999px;
+  border: 2px solid #f0dcc0;
+  background: #fffdf8;
+  color: #7a6653;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.pd-preview-nav button:hover:not(:disabled) {
+  background: #fdf2e2;
+  border-color: #e0a07a;
+  transform: translateY(-1px);
+}
+
+.pd-preview-nav button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* 撒花 */
 .pd-confetti {
   position: absolute;
@@ -581,6 +780,9 @@
   .pd-modal-mask,
   .pd-confetti span,
   .pd-dex-card,
+  .pd-dex-stage-avatar,
+  .pd-preview-nav button,
+  .pd-preview-close,
   .pd-tabs button {
     animation: none;
     transition: none;
