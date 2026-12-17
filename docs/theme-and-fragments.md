@@ -1,6 +1,6 @@
 # 方块大陆 · 主题与碎片商店
 
-把日常打卡攒成一场「挖矿」：孩子每完成一天的任务，就能挖到一块像素碎片，九块拼齐，整个孩子端换成《我的世界》质感的方块世界。主题只改外观和用词，不改数据与规则；家长端始终是原来的样子。
+把日常打卡攒成一场「挖矿」：孩子每完成一天的任务，就能挖到一块碎片，九块拼齐，整个孩子端换成新的主题世界。当前内置两套：本文详述的《我的世界》质感「方块大陆」，以及治愈绘本风的「萌宠花园」（术语与章节旅程见[养成小屋](pets.md#萌宠花园主题)）。主题只改外观、用词与章节旅程，不改数据与规则；家长端始终是原来的样子。
 
 | 演示 |
 | --- |
@@ -44,14 +44,14 @@
 - **操作位置**：挖掘按钮放在九宫格**上方**，屏幕不高时也不用滚动；按钮里直接写代价（5 矿能），矿能不够时变成浅槽提示「先去完成打卡」。
 - **兜底数字**：格子下面一条保底槽，显示离「必出稀有」还剩几次；通用碎片与兑换比例在同一行。
 
-默认主题与方块大陆共用这套结构，主题层只换材质（圆角归零、外框加粗、贴图与硬阴影），不改排版。
+默认主题、方块大陆与萌宠花园共用这套结构，主题层只换材质与配色（方块大陆圆角归零、外框加粗、贴图与硬阴影；萌宠花园奶油纸底、大圆角与柔和阴影），不改排版。
 
 ## 主题包机制
 
 主题是一份可校验的数据包，不是散落在 CSS 里的 `if`。
 
-- **包结构**：`src/shared/theme/packs/block-world.ts` 导出名字、版本、`minAppVersion`、颜色与尺寸变量（vars）、术语表（terms）、章节（chapters）、图块清单（tiles）与封面。
-- **运行时**：`ThemeProvider` 校验通过后把变量写成 CSS 自定义属性并挂 `data-theme="block-world"`，所有样式以 `html[data-theme='block-world']` 为前缀覆盖，默认主题零改动。
+- **包结构**：`src/shared/theme/packs/block-world.ts` 与 `src/shared/theme/packs/pet-garden.ts` 各自导出名字、版本、`minAppVersion`、颜色与尺寸变量（vars）、术语表（terms）、章节（chapters）、图块清单（tiles）与封面。
+- **运行时**：`ThemeProvider` 校验通过后把变量写成 CSS 自定义属性并挂 `data-theme="<主题 id>"`（如 `block-world` / `pet-garden`），所有样式以对应的 `html[data-theme='...']` 为前缀覆盖，默认主题零改动。
 - **校验失败不静默**：主题包被丢弃时 `console.warn` 打印具体原因（缺字段、值格式非法、`minAppVersion` 不满足），同时写一条审计日志，同一个问题只报一次，避免反复渲染刷屏。相对地，**未解锁的 id 允许静默回落**——那是正常的「没钱买」，不是配置错误。
 - **装备要复核**：`effectiveThemeId` 不信任存档里的 `themeId`，会重新数一遍碎片，不够 9 张就回落到默认主题。导入存档、恢复备份都绕不过这一步。
 
@@ -64,6 +64,15 @@
 | 作业 | 任务 | 零花钱 | 金库 |
 | 养成 | 生物农场 | 积分 | 方块 |
 | 连续天数 | 体力 | 主题 | 世界 |
+
+萌宠花园走「软化氛围词」路线：
+
+| 原文 | 萌宠花园 | 原文 | 萌宠花园 |
+| --- | --- | --- | --- |
+| 打卡 | 照料 | 商店 | 花园小铺 |
+| 勋章 | 小红花 | 碎片 | 花园碎片 |
+| 能量 | 阳光 | 养成 | 萌宠乐园 |
+| 连续天数 | 连续照料 | 作业 | 本领练习 |
 
 ## 视觉规范（A 路线：浅色砂岩）
 
@@ -103,12 +112,17 @@ emoji 和像素风放一起最违和，所以活动图标走「数据 + 画稿�
 | `src/shared/fragments/types.ts` | `FragmentState`（含试穿与家长试看字段） |
 | `src/shared/theme/*` | 主题包定义、校验、告警、CSS 变量注入 |
 | `src/shared/theme/packs/block-world.ts` | 方块大陆主题包（v1.2.1） |
-| `src/renderer/src/components/FragmentShopPage.tsx` | 碎片商店页：九宫格、挖掘动效、概率公示、封面、家长试看 |
+| `src/shared/theme/packs/pet-garden.ts` | 萌宠花园主题包（v1.0.0，含 3 个章节） |
+| `src/shared/theme/chapters.ts` / `chapterRewards.ts` | 章节旅程进度与幂等领取 |
+| `src/renderer/src/components/FragmentShopPage.tsx` | 碎片商店页：九宫格、挖掘动效、概率公示、封面、家长试看、章节旅程 |
 | `src/renderer/src/components/ActivityIcon.tsx` | 活动图标：画稿选择 + emoji 兜底 |
 | `src/renderer/src/components/PixelIcon.tsx` | 像素画稿库（19+ 张） |
 | `src/renderer/src/styles/39-fragments.css` | 碎片商店在默认主题下的样式 |
 | `src/renderer/src/styles/40-theme-block-world.css` | 方块大陆主题覆盖层 |
-| `src/renderer/public/themes/block-world/` | 贴图与图块资源 |
+| `src/renderer/src/styles/41-fragments-multi-theme.css` | 多主题切换与章节旅程样式 |
+| `src/renderer/src/styles/48-theme-pet-garden.css` | 萌宠花园主题覆盖层 |
+| `src/renderer/public/themes/block-world/` | 方块大陆贴图与图块资源 |
+| `src/renderer/public/themes/pet-garden/` | 萌宠花园封面与九宫格图块资源 |
 | `scripts/gen-block-textures.py` / `build-theme-assets.py` | 生成贴图与图块（固定随机种子） |
 
 ## 验收
@@ -146,7 +160,7 @@ npm run demo:theme              # 录制并编码 MP4 + GIF
 
 - **商品 / 目标卡 / 勋章的图标还是 emoji**（本次记录，暂不处理）。详见下节「待办：图标全面像素化」。
 - 移动端与电视端还没接主题，只做了桌面端；家长界面不接主题是刻意的。
-- 目前只有一套主题。加第二套时，商店的 `FRAGMENT_THEME_ID` 需要从单一常量改成按目录遍历的多主题结构。
+- 目前内置方块大陆与萌宠花园两套主题，商店已按目录遍历多主题；新增主题时仍需同步 `src/shared/fragments/catalog.ts` 的碎片目录与对应主题包、样式覆盖层。
 
 ## 待办：图标全面像素化
 
