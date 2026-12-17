@@ -1,6 +1,6 @@
 # GrowBuddy 云端中继服务
 
-服务器**只保存账号、家庭、设备令牌哈希、配对码、管理员与运行配置**；快照、打卡、账目、作品图全部通过 WebSocket 实时转发给电脑，不落盘。唯一例外是孩子背诵录音存档（`DATA_DIR/recordings/`，家长回听用，可在后台关闭）。
+服务器**只保存账号、家庭、设备令牌哈希、配对码、管理员与运行配置**；快照、打卡、账目、作品图全部通过 WebSocket 实时转发给电脑，不落盘。持久化内容有两类，**不是一个文件**：账号库 `DATA_DIR/growup-accounts.db` 与孩子背诵录音 `DATA_DIR/recordings/`（家长回听用，可在后台关闭）。
 
 ## 本地开发
 
@@ -37,6 +37,13 @@ curl -s "http://127.0.0.1:8787/admin/api/metrics?route=/v1/sync/manifest" \
 只有同时配置 `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` 才会按 OTLP/HTTP JSON 推送技术指标。
 指标只包含路由模板、方法、状态码与耗时，不包含家庭、设备或业务内容。
 
+## 中继观测与最小告警
+
+- `GET /admin/api/observability`（管理员）返回进程内计数：当前 / 峰值在线、连接数、消息数（含最近一分钟）、媒体字节、配对成功 / 失败、近 5 分钟 5xx 率与 P95、最近告警。全部重启清零，不做跨实例聚合。
+- 结构化事件：`relay.ws.connection`（电脑 WS 建连 / 断开）与 `relay.admin.action`（管理后台写操作、登录 / 登出）。
+- 最小告警默认开启：5xx 率、在线设备为 0、数据目录磁盘使用率超阈值时写一条 `relay.alert` 日志；同一类告警有冷却时间。
+- 可选 webhook：`ALERT_WEBHOOK_URL` 填地址后额外 POST 同一份 JSON，失败只记日志，不影响服务。相关环境变量见 `.env.example`。
+
 ## 部署
 
 1. 域名 `sync.example.com` 的 A 记录指向 VPS。
@@ -65,11 +72,22 @@ docker compose up -d --build
 
 ## 数据与备份
 
-- `server/data/` 下有两类持久化内容，备份必须都包含：
+- `server/data/` 下有两类持久化内容（不是单一数据库文件），备份必须都包含：
   - `growup-accounts.db`：账号 / 家庭 / 设备 / 配对码 / 管理员 / 审计；
   - `recordings/`：孩子背诵录音存档（按 `familyId/录音编号.wav` 存放，家长回听用）。
 - 除背诵录音外**没有通用媒体目录**：作品图等业务数据仍只存在家庭电脑本地，中继只转发不落盘。
-- 每日备份：
+- 一键备份（数据库 + recordings/，在线可执行）：
+
+```bash
+cd server
+npm run backup                        # 输出到 DATA_DIR/backups
+npm run backup -- --out /backup --keep 14
+# 容器内（镜像已包含编译后的脚本）
+docker compose exec api node dist/server/scripts/backup.js
+```
+
+- 脚本用 SQLite `VACUUM INTO` 生成一致性快照，复制 `recordings/`，并写 `manifest.json` 与 `latest.json`；管理后台「备份」页只读展示最近备份时间、大小与路径。
+- 手动备份（不想用脚本时）：
 
 ```bash
 mkdir -p backup
@@ -78,14 +96,13 @@ tar -czf "backup/recordings-$(date +%F).tar.gz" -C data recordings
 chmod 600 backup/*
 ```
 
+- **恢复必须停服**，后台不提供下载或一键恢复：`docker compose stop api` → 把备份里的 `growup-accounts.db` 与 `recordings/` 一起还原到 `DATA_DIR` → `docker compose start api`。只还原数据库会出现「有录音记录、文件已丢」。
 - 部署后确认：
 
 ```bash
 find data -maxdepth 2 -type f
 # 应看到 growup-accounts.db / -wal / -shm，以及 recordings/<familyId>/*.wav
 ```
-
-- 恢复时数据库与 `recordings/` 要一起还原；只还原数据库会出现「有录音记录、文件已丢」。
 
 ## 安全要点
 

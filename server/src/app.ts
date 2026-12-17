@@ -21,20 +21,27 @@ import { registerSpeech } from './routes/speech.js'
 import { registerVoice } from './routes/voice.js'
 import { registerSprout } from './routes/sprout.js'
 import { registerMetrics } from './routes/metrics.js'
+import { registerObservability } from './routes/observability.js'
 import { HttpMetrics } from './observability/metrics.js'
 import { createApmReporter } from './observability/apm.js'
+import { RelayStats } from './observability/relay-stats.js'
+import { createAlertMonitor } from './observability/alerts.js'
 
 export async function buildApp(config?: ServerConfig) {
   const cfg = config ?? loadConfig()
   const app = Fastify({
-    logger: true,
+    logger: cfg.logger !== false,
     trustProxy: true,
     bodyLimit: 512 * 1024
   })
 
   const db = openDatabase(cfg.dbPath)
   const repo = new Repository(db)
-  const hub = new RelayHub()
+  // 运行计数只留在进程内；事件走 Fastify 结构化日志（relay.ws.connection）
+  const relayStats = new RelayStats({
+    onEvent: (payload) => app.log.info(payload, String(payload.event))
+  })
+  const hub = new RelayHub({ stats: relayStats })
   const metrics = new HttpMetrics()
 
   // 只记录路由模板与技术耗时；请求参数和业务内容不进入指标
@@ -48,6 +55,17 @@ export async function buildApp(config?: ServerConfig) {
     metrics,
     logger: {
       info: (payload, message) => app.log.info(payload, message),
+      warn: (detail, message) => app.log.warn(detail, message)
+    }
+  })
+
+  // 最小告警：5xx 率 / 在线数为 0 / 磁盘超阈值；配置缺失时保持关闭（测试环境）
+  const alerts = createAlertMonitor({
+    config: cfg.alert,
+    metrics,
+    hub,
+    dataDir: cfg.dataDir,
+    logger: {
       warn: (detail, message) => app.log.warn(detail, message)
     }
   })
@@ -81,6 +99,7 @@ export async function buildApp(config?: ServerConfig) {
   registerAdminConsole(app, repo, hub, cfg)
   registerDiagnostics(app, repo, cfg)
   registerMetrics(app, repo, cfg, metrics, hub)
+  registerObservability(app, repo, cfg, metrics, hub, alerts)
   registerSpeech(app, repo, cfg)
   // 语音对话（小芽）：腾讯云 ASR / TTS 代理，密钥留在服务端
   registerVoice(app, repo, cfg)
@@ -107,10 +126,12 @@ export async function buildApp(config?: ServerConfig) {
 
   app.addHook('onReady', async () => {
     apm.start()
+    alerts.start()
   })
 
   app.addHook('onClose', async () => {
     clearInterval(cleanup)
+    alerts.stop()
     apm.stop()
     hub.closeAll()
     db.close()

@@ -20,6 +20,7 @@ COPY server/package.json server/package-lock.json* server/tsconfig.json ./
 RUN npm config set registry https://registry.npmmirror.com \
   && npm install --ignore-scripts
 COPY server/src ./src
+COPY server/scripts ./scripts
 COPY src/shared /app/src/shared
 RUN npm run build
 

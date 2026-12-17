@@ -165,3 +165,40 @@ table.devices th, table.devices td { padding: 9px 6px; vertical-align: top; }
 .speech-check input { width: 16px; height: 16px; }
 .speech-actions { display: flex; gap: 10px; margin-top: 4px; }
 .card .value.small { font-size: 14px; }
+
+/* 诊断筛选与家庭远程搜索 */
+.diag-toolbar { flex-wrap: wrap; }
+.diag-toolbar input { max-width: 180px; }
+#device-search { min-width: 360px; }
+.diag-hint { margin-bottom: 12px; }
+.remote-search { position: relative; min-width: 240px; }
+.remote-search input { max-width: 320px; }
+.remote-list {
+  position: absolute; top: 100%; left: 0; right: 0; z-index: 30;
+  margin-top: 4px; background: #fff; border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(31, 36, 48, 0.12); max-height: 280px; overflow-y: auto;
+}
+.remote-item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%;
+  padding: 8px 10px; border: 0; background: none; cursor: pointer; text-align: left;
+}
+.remote-item:hover { background: #f8f9ff; }
+.remote-item strong { font-size: 13px; color: var(--text); }
+.remote-item span { font-size: 12px; color: var(--muted); }
+.remote-empty { padding: 10px; color: var(--muted); font-size: 13px; }
+
+/* 家庭用量与备份 */
+.usage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 6px 0 8px; }
+.usage-item {
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.usage-item span { color: var(--muted); font-size: 12px; }
+.usage-item strong { font-size: 14px; }
+.backup-cards { grid-template-columns: repeat(4, 1fr); }
+.backup-path { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.backup-path code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.code-block {
+  background: #f8f9ff; border: 1px solid var(--line); border-radius: 8px;
+  padding: 12px; overflow-x: auto; font-size: 12px; line-height: 1.7; white-space: pre;
+}
