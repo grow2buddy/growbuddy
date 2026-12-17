@@ -6,6 +6,7 @@ import type { RelayHub } from '../relay/hub.js'
 import { fakeVerify, hashPassword, verifyPassword } from '../auth/password.js'
 import { createDeviceToken, hashToken } from '../auth/tokens.js'
 import { readClientMeta } from '../auth/middleware.js'
+import { inviteCodeMatches, resolveRegistrationConfig } from '../registration.js'
 
 function normalizeEmail(value: unknown): string {
   return typeof value === 'string' ? value.trim().toLowerCase() : ''
@@ -67,9 +68,10 @@ export function registerAuth(
       const deviceName = normalizeName(body.deviceName, '家里的电脑')
       const inviteCode = typeof body.inviteCode === 'string' ? body.inviteCode.trim() : ''
 
+      const registration = resolveRegistrationConfig(repo, config)
       const registrationAllowed =
-        config.allowRegistration ||
-        (Boolean(config.registrationInviteCode) && inviteCode === config.registrationInviteCode)
+        registration.registrationOpen ||
+        (registration.inviteConfigured && inviteCodeMatches(inviteCode, registration.inviteCode))
       if (!registrationAllowed) {
         return reply.code(403).send({ ok: false, error: '注册未开放，请使用邀请码' })
       }
