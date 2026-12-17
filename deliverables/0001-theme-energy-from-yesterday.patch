@@ -1,0 +1,407 @@
+From 55e680676bfdc251cee54e0cbed748d8ce81f656 Mon Sep 17 00:00:00 2001
+From: GrowBuddy Dev <dev@growbuddy.local>
+Date: Thu, 17 Dec 2026 17:52:47 +0800
+Subject: [PATCH 1/1] =?UTF-8?q?feat(theme):=20=E7=9F=BF=E8=83=BD/=E9=98=B3?=
+ =?UTF-8?q?=E5=85=89=E6=94=B9=E4=B8=BA=E6=8C=89=E6=98=A8=E5=A4=A9=E6=89=93?=
+ =?UTF-8?q?=E5=8D=A1=E7=BB=93=E7=AE=97?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 抽出 settleDailyEnergy：按结算日的前一天统计该孩子去重后的活动完成率
+- 今天的打卡不再计入当天，留到次日发放；补签(repair)不计入真实完成度
+- 新装/昨天无记录默认 0；同日重复结算幂等，跨日由 rollDay 清零
+- 更新商店文案与主题文档口径，补充边界/幂等/多孩子单测
+---
+ docs/theme-and-fragments.md                   |   8 +-
+ .../src/components/FragmentShopPage.tsx       |   6 +-
+ src/renderer/src/store.tsx                    |  46 +++---
+ src/shared/fragments/fragments.test.ts        | 141 ++++++++++++++++++
+ src/shared/fragments/logic.ts                 |  44 ++++++
+ 5 files changed, 212 insertions(+), 33 deletions(-)
+
+diff --git a/docs/theme-and-fragments.md b/docs/theme-and-fragments.md
+index 04c613d..51da68f 100644
+--- a/docs/theme-and-fragments.md
++++ b/docs/theme-and-fragments.md
+@@ -12,20 +12,22 @@
+ 
+ 孩子喜欢《我的世界》，喜欢的是「挖到东西」的即时反馈和「把世界改造成自己的」的成就感。主题把这两件事接到已有的打卡体系上：
+ 
+-- **挖矿 = 完成打卡**：当天完成度高，矿能就多，一天最多 5 点。
++- **挖矿 = 完成打卡**：按**昨天**的完成度结算**今天**的矿能，一天最多 5 点；今天的打卡计入明天的发放，避免晚上才打卡的孩子当天错过。
+ - **集齐 = 拥有**：9 块碎片拼完整，才真正拥有这个世界，可随时装备、随时切回。
+ - **不卖**：没有任何付费购买碎片的入口，只能靠日常积累。
+ 
+ ## 玩法闭环
+ 
+ ```
+-完成打卡/任务/专注  →  当日完成率  →  矿能  →  挖一次（5 矿能）
++昨天完成打卡/任务/专注  →  昨日完成率  →  今天矿能  →  挖一次（5 矿能）
+       →  碎片（6 张保障 + 3 张稀有带保底）  →  集齐 9 张  →  装备世界
++
++> 结算发生在当天首次进入主题世界时（等价于每天开始）：读取该孩子**前一天**的真实打卡（补签只修连续天数，不计入），换算成当天可用的矿能；当天之后的打卡留到次日结算。昨天无记录或新装当天按 0 点发放，第二天起正常结算；同一天重复进入不会重复发放。
+ ```
+ 
+ | 数值 | 取值 | 说明 |
+ | --- | --- | --- |
+-| 每日矿能上限 | 5 点 | 完成率 ≥60% 得 5，≥40% 得 3，≥20% 得 1 |
++| 每日矿能上限 | 5 点 | 按**前一天**完成率：≥60% 得 5，≥40% 得 3，≥20% 得 1 |
+ | 单次挖矿消耗 | 5 点 | 一天最多一次完整挖掘 |
+ | 保障期 | 前 6 张不重复 | 无论运气，6 天必有 6 块不同的 |
+ | 稀有期 | 30% 命中 + 8 次保底 | 第 7–9 张靠概率与保底 |
+diff --git a/src/renderer/src/components/FragmentShopPage.tsx b/src/renderer/src/components/FragmentShopPage.tsx
+index e472291..46abcc3 100644
+--- a/src/renderer/src/components/FragmentShopPage.tsx
++++ b/src/renderer/src/components/FragmentShopPage.tsx
+@@ -38,7 +38,7 @@ import PinGate from './PinGate'
+  * 碎片商店：靠每日完成度攒矿能，开箱集齐 9 张解锁主题。
+  *
+  * 设计口径见 docs/碎片商店与主题解锁设计_v1.md：
+- * - 能量按当日完成率结算，不按打卡条数
++ * - 能量按前一天的完成率结算（今天的打卡计入明天），不按打卡条数
+  * - 前 6 张必得不重复，后 3 张 30% 命中 + 8 次保底
+  * - 未命中给通用碎片，10 个可指定兑换
+  * - 满 6 张可试穿 24 小时
+@@ -342,7 +342,7 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
+             {digging ? (
+               '正在挖…'
+             ) : energy < OPEN_COST ? (
+-              `${energyWord}不够，先去完成打卡`
++              `${energyWord}不够，今天打卡明天再来`
+             ) : (
+               <>
+                 挖掘一次
+@@ -509,7 +509,7 @@ export default function FragmentShopPage({ onBack }: { onBack?: () => void }) {
+         <ol className="frag-guide-steps">
+           <li>
+             <b>攒{energyWord}</b>
+-            <span>每天完成打卡、任务、专注，最多换到 {DAILY_ENERGY_CAP} 点{energyWord}，第二天归零重来。</span>
++            <span>每天按前一天的打卡、任务、专注结算，最多拿到 {DAILY_ENERGY_CAP} 点{energyWord}；今天的努力算到明天，第二天重新结算。</span>
+           </li>
+           <li>
+             <b>挖碎片</b>
+diff --git a/src/renderer/src/store.tsx b/src/renderer/src/store.tsx
+index ce2ae44..da70e06 100644
+--- a/src/renderer/src/store.tsx
++++ b/src/renderer/src/store.tsx
+@@ -174,8 +174,6 @@ import type { DigestOutcome } from '@shared/ai/digest'
+ import type { TaskSchedule } from '@shared/types'
+ import {
+   canStartTrial,
+-  completionRate,
+-  dailyEnergy,
+   drawFragment,
+   energyLeft,
+   findFragmentDef,
+@@ -185,7 +183,7 @@ import {
+   pruneParentPreview,
+   pruneTrial,
+   redeemGeneric,
+-  rollDay,
++  settleDailyEnergy,
+   createFragmentState,
+   startParentPreview as startParentPreviewState,
+   startTrial,
+@@ -4709,31 +4707,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
+     [commit]
+   )
+ 
+-  /** 按今天做完了几项结算矿能；纯函数，不在渲染期写数据 */
+-  const withTodayEnergy = useCallback((state: FragmentState): FragmentState => {
++  /**
++   * 按「昨天」该孩子的打卡结算今天的矿能/阳光；今天的打卡计入明天。
++   * 纯函数，不在渲染期写数据；多次调用结果一致（同日幂等）。
++   */
++  const withSettledEnergy = useCallback((state: FragmentState): FragmentState => {
+     const current = dataRef.current
+-    const childId = state.childId
+-    const today = todayKey()
+-    const activities = (current?.activities ?? []).filter((a) => !a.archived)
+-    const doneIds = new Set(
+-      (current?.checkins ?? [])
+-        .filter((c) => c.childId === childId && c.date === today)
+-        .map((c) => c.activityId)
+-    )
+-    const rate = completionRate(
+-      activities.filter((a) => doneIds.has(a.id)).length,
+-      activities.length
+-    )
+-    const earned = dailyEnergy(rate)
+-    const day = rollDay(state, today)
+-    return earned > day.energyEarned ? { ...day, energyEarned: earned } : day
++    return settleDailyEnergy({
++      state,
++      today: todayKey(),
++      checkins: current?.checkins ?? [],
++      activities: (current?.activities ?? []).filter((a) => !a.archived)
++    })
+   }, [])
+ 
+   const fragmentEnergyToday = useCallback((): number => {
+     const state = fragmentStateOf()
+     if (!state) return 0
+-    return energyLeft(withTodayEnergy(state), todayKey())
+-  }, [fragmentStateOf, withTodayEnergy])
++    return energyLeft(withSettledEnergy(state), todayKey())
++  }, [fragmentStateOf, withSettledEnergy])
+ 
+   const openFragmentBox = useCallback((themeId: string = FRAGMENT_THEME_ID): DrawResult => {
+     const state = fragmentStateOf()
+@@ -4741,7 +4733,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
+     // 能量、通用碎片跨主题共享，保底与已拥有按 themeId 隔离（见 fragments/logic）
+     const today = todayKey()
+     const { state: next, result } = drawFragment({
+-      state: withTodayEnergy(state),
++      state: withSettledEnergy(state),
+       themeId,
+       defs: fragmentsOf(themeId),
+       today,
+@@ -4749,10 +4741,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
+     })
+     persistFragmentState(next)
+     if (result.kind === 'blocked') {
+-      setToast(result.reason === 'no-energy' ? '今天的能量不够啦，多完成几项再回来' : '这个主题还没准备好')
++      setToast(result.reason === 'no-energy' ? '今天的能量不够啦，今天完成打卡，明天就能挖' : '这个主题还没准备好')
+     }
+     return result
+-  }, [fragmentStateOf, persistFragmentState, withTodayEnergy])
++  }, [fragmentStateOf, persistFragmentState, withSettledEnergy])
+ 
+   const redeemFragment = useCallback(
+     (fragmentId: string): boolean => {
+@@ -4761,7 +4753,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
+       // 碎片 id 全局唯一，按 id 反查所属主题；兑换成功后 logic 会入到对应主题的收藏
+       const def = findFragmentDef(fragmentId)
+       if (!def) return false
+-      const next = redeemGeneric(withTodayEnergy(state), def)
++      const next = redeemGeneric(withSettledEnergy(state), def)
+       if (!next) {
+         setToast('通用碎片不够，或者这张已经拿到了')
+         return false
+@@ -4770,7 +4762,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
+       setToast('换到一张，去格子里看看')
+       return true
+     },
+-    [fragmentStateOf, persistFragmentState, withTodayEnergy]
++    [fragmentStateOf, persistFragmentState, withSettledEnergy]
+   )
+ 
+   const claimChapterReward = useCallback(
+diff --git a/src/shared/fragments/fragments.test.ts b/src/shared/fragments/fragments.test.ts
+index eabfec5..15a7467 100644
+--- a/src/shared/fragments/fragments.test.ts
++++ b/src/shared/fragments/fragments.test.ts
+@@ -20,6 +20,8 @@ import {
+   pruneTrial,
+   redeemGeneric,
+   rollDay,
++  settleDailyEnergy,
++  previousDayKey,
+   startParentPreview,
+   startTrial,
+   stopParentPreview,
+@@ -92,6 +94,145 @@ describe('能量结算', () => {
+   })
+ })
+ 
++describe('按昨日打卡结算', () => {
++  const DAY = '2026-12-10'
++  const YDAY = '2026-12-09'
++  // 5 项活动：3 项=60% → 5 点；2 项=40% → 3 点；1 项=20% → 1 点
++  const ACTS = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }, { id: 'e' }]
++  const at = (date: string, activityId: string, childId = 'c1', repair = false) => ({
++    childId,
++    activityId,
++    date,
++    repair
++  })
++
++  it('昨天的完成度决定今天的能量，今天没打卡也能挖', () => {
++    const next = settleDailyEnergy({
++      state: createFragmentState('c1', DAY),
++      today: DAY,
++      checkins: [at(YDAY, 'a'), at(YDAY, 'b'), at(YDAY, 'c')],
++      activities: ACTS
++    })
++    expect(next.energyEarned).toBe(5)
++    expect(next.energyDate).toBe(DAY)
++    expect(energyLeft(next, DAY)).toBe(5)
++  })
++
++  it('今天的打卡不计入今天，次日才结算', () => {
++    const todayCheckins = [at(DAY, 'a'), at(DAY, 'b'), at(DAY, 'c')]
++    const now = settleDailyEnergy({
++      state: createFragmentState('c1', DAY),
++      today: DAY,
++      checkins: todayCheckins,
++      activities: ACTS
++    })
++    expect(now.energyEarned).toBe(0)
++
++    const tomorrow = settleDailyEnergy({
++      state: now,
++      today: '2026-12-11',
++      checkins: todayCheckins,
++      activities: ACTS
++    })
++    expect(tomorrow.energyEarned).toBe(5)
++  })
++
++  it('补签不计入真实完成度', () => {
++    const allRepair = settleDailyEnergy({
++      state: createFragmentState('c1', DAY),
++      today: DAY,
++      checkins: [at(YDAY, 'a', 'c1', true), at(YDAY, 'b', 'c1', true), at(YDAY, 'c', 'c1', true)],
++      activities: ACTS
++    })
++    expect(allRepair.energyEarned).toBe(0)
++
++    // 2 项真实 + 1 项补签 → 40% → 3 点
++    const mixed = settleDailyEnergy({
++      state: createFragmentState('c1', DAY),
++      today: DAY,
++      checkins: [at(YDAY, 'a'), at(YDAY, 'b'), at(YDAY, 'c', 'c1', true)],
++      activities: ACTS
++    })
++    expect(mixed.energyEarned).toBe(3)
++  })
++
++  it('新装或昨天无记录默认 0', () => {
++    const next = settleDailyEnergy({
++      state: createFragmentState('c1', DAY),
++      today: DAY,
++      checkins: [],
++      activities: ACTS
++    })
++    expect(next.energyEarned).toBe(0)
++  })
++
++  it('多孩子分别结算，互不影响', () => {
++    const checkins = [at(YDAY, 'a', 'c2'), at(YDAY, 'b', 'c2'), at(YDAY, 'c', 'c2')]
++    const c1 = settleDailyEnergy({
++      state: createFragmentState('c1', DAY),
++      today: DAY,
++      checkins,
++      activities: ACTS
++    })
++    const c2 = settleDailyEnergy({
++      state: createFragmentState('c2', DAY),
++      today: DAY,
++      checkins,
++      activities: ACTS
++    })
++    expect(c1.energyEarned).toBe(0)
++    expect(c2.energyEarned).toBe(5)
++  })
++
++  it('同一天重复结算幂等，已消耗不回收', () => {
++    const checkins = [at(YDAY, 'a'), at(YDAY, 'b'), at(YDAY, 'c')]
++    const first = settleDailyEnergy({
++      state: createFragmentState('c1', DAY),
++      today: DAY,
++      checkins,
++      activities: ACTS
++    })
++    const spent = { ...first, energySpent: OPEN_COST }
++    const again = settleDailyEnergy({ state: spent, today: DAY, checkins, activities: ACTS })
++    expect(again.energyEarned).toBe(5)
++    expect(again.energySpent).toBe(OPEN_COST)
++    expect(energyLeft(again, DAY)).toBe(0)
++  })
++
++  it('跨日清零后按新的前一天重算', () => {
++    const state: FragmentState = {
++      ...createFragmentState('c1', YDAY),
++      energyEarned: 5,
++      energySpent: 5
++    }
++    const next = settleDailyEnergy({
++      state,
++      today: DAY,
++      checkins: [at(YDAY, 'a'), at(YDAY, 'b')],
++      activities: ACTS
++    })
++    expect(next.energyDate).toBe(DAY)
++    expect(next.energyEarned).toBe(3)
++    expect(next.energySpent).toBe(0)
++  })
++
++  it('没有活动时分母为 0，不发放', () => {
++    const next = settleDailyEnergy({
++      state: createFragmentState('c1', DAY),
++      today: DAY,
++      checkins: [at(YDAY, 'a'), at(YDAY, 'b')],
++      activities: []
++    })
++    expect(next.energyEarned).toBe(0)
++  })
++
++  it('前一天跨月、跨年与闰日计算正确', () => {
++    expect(previousDayKey('2026-03-01')).toBe('2026-02-28')
++    expect(previousDayKey('2024-03-01')).toBe('2024-02-29')
++    expect(previousDayKey('2026-01-01')).toBe('2025-12-31')
++  })
++})
++
+ describe('开箱三阶段', () => {
+   it('能量不足返回 blocked 且不扣能量', () => {
+     const state = withEnergy(createFragmentState('c1', TODAY), 3)
+diff --git a/src/shared/fragments/logic.ts b/src/shared/fragments/logic.ts
+index d6de599..294e585 100644
+--- a/src/shared/fragments/logic.ts
++++ b/src/shared/fragments/logic.ts
+@@ -61,6 +61,50 @@ export function rollDay(state: FragmentState, today: string): FragmentState {
+   return { ...state, energyDate: today, energyEarned: 0, energySpent: 0 }
+ }
+ 
++/** 上一个本地日期键，处理跨月与跨年 */
++export function previousDayKey(day: string): string {
++  const [y, m, d] = day.split('-').map(Number)
++  return todayKey(new Date(y, m - 1, d - 1))
++}
++
++/** 结算所需的最小打卡字段；补签（repair）只修连续天数，不算真实打卡 */
++export interface DailyCheckinRef {
++  childId: string
++  activityId: string
++  date: string
++  repair?: boolean
++}
++
++/**
++ * 按「昨天」的真实打卡结算今天的能量（矿能 / 阳光）。
++ * - 依据：结算日前一天该孩子的去重活动完成率，档位见 dailyEnergy；
++ * - 补签不计入：repair=true 沿用「只修连续天数、不算真实打卡」的全库口径；
++ * - 今天及更晚的打卡不计入当天，留到次日结算；
++ * - 昨天无记录（含新装）→ 完成率 0、能量 0；
++ * - 跨日由 rollDay 清零，同一天重复结算只取较大值，不会叠加发放。
++ */
++export function settleDailyEnergy(input: {
++  state: FragmentState
++  today: string
++  checkins: readonly DailyCheckinRef[]
++  activities: readonly { id: string }[]
++}): FragmentState {
++  const { state, today, checkins, activities } = input
++  const yesterday = previousDayKey(today)
++  const doneIds = new Set(
++    checkins
++      .filter((c) => c.childId === state.childId && c.date === yesterday && !c.repair)
++      .map((c) => c.activityId)
++  )
++  const rate = completionRate(
++    activities.filter((a) => doneIds.has(a.id)).length,
++    activities.length
++  )
++  const earned = dailyEnergy(rate)
++  const day = rollDay(state, today)
++  return earned > day.energyEarned ? { ...day, energyEarned: earned } : day
++}
++
+ export function ownedIds(state: FragmentState, themeId: string): string[] {
+   const list = state.owned?.[themeId]
+   return Array.isArray(list) ? list : []
+-- 
+2.47.3
+
