@@ -1512,8 +1512,8 @@ function renderMetrics() {
         <div class="card"><div class="label">当前在线设备</div><div class="value">${online.devices ?? '—'}</div></div>
         <div class="card"><div class="label">峰值在线（家庭 / 设备）</div><div class="value small">${online.peakFamilies ?? 0} / ${online.peakDevices ?? 0}</div></div>
         <div class="card"><div class="label">每分钟消息（收 / 发）</div><div class="value small">${perMinute.received ?? 0} / ${perMinute.sent ?? 0}</div></div>
-        <div class="card"><div class="label">5xx 率（近 5 分钟）</div><div class="value">${percentText((window.errorRatePercent ?? 0).toFixed(2))}</div></div>
-        <div class="card"><div class="label">P95（近 5 分钟）</div><div class="value small">${window.p95Ms ?? 0} ms</div></div>
+        <div class="card"><div class="label">5xx 率（近 ${Math.round((window.windowMs || 600000) / 60000)} 分钟）</div><div class="value">${percentText((window.errorRatePercent ?? 0).toFixed(2))}</div></div>
+        <div class="card"><div class="label">P95（近 ${Math.round((window.windowMs || 600000) / 60000)} 分钟）</div><div class="value small">${window.p95Ms ?? 0} ms</div></div>
         <div class="card"><div class="label">消息累计（收 / 发）</div><div class="value small">${relay.messages?.received ?? 0} / ${relay.messages?.sent ?? 0}</div></div>
         <div class="card"><div class="label">媒体流量</div><div class="value small">${formatBytes(relay.media?.totalBytes ?? 0)}</div></div>
         <div class="card"><div class="label">配对成功 / 失败</div><div class="value small">${relay.pairing?.success ?? 0} / ${relay.pairing?.failure ?? 0}</div></div>
@@ -1530,15 +1530,16 @@ function renderMetrics() {
           </thead>
           <tbody id="metrics-rows"></tbody>
         </table>
-        <div class="muted small">P50 / P95 / P99 基于每个路由最近 ${metrics.window?.maxSamplesPerRoute ?? 2048} 个请求样本；顶部 5xx 率与 P95 为近 5 分钟窗口，累计错误见下表。</div>
+        <div class="muted small">P50 / P95 / P99 基于每个路由最近 ${metrics.window?.maxSamplesPerRoute ?? 2048} 个请求样本；顶部 5xx 率与 P95 为近 10 分钟窗口，累计错误见下表。</div>
         <div class="section-title">中继连接与告警</div>
         <div class="usage-grid">
           <div class="usage-item"><span>连接（当前 / 峰值 / 累计）</span><strong>${relay.connections?.current ?? 0} / ${relay.connections?.peak ?? 0} / ${relay.connections?.total ?? 0}</strong></div>
           <div class="usage-item"><span>告警（已开启 / 检查次数）</span><strong>${alerts.enabled ? '是' : '否'} / ${alerts.checks ?? 0}</strong></div>
-          <div class="usage-item"><span>最近告警</span><strong>${latestAlert ? escapeHtml(latestAlert.kind) : '无'}</strong></div>
+          <div class="usage-item"><span>active 告警</span><strong>${(alerts.active || []).length ? (alerts.active || []).map((item) => escapeHtml(item.rule)).join('、') : '无'}</strong></div>
+          <div class="usage-item"><span>最近告警</span><strong>${latestAlert ? `${escapeHtml(latestAlert.rule || latestAlert.kind)} · ${escapeHtml(latestAlert.status || '')}` : '无'}</strong></div>
           <div class="usage-item"><span>Webhook</span><strong>${alerts.webhookConfigured ? '已配置' : '未配置'}</strong></div>
         </div>
-        <div class="muted small">进程内计数，重启清零；最近告警最多保留 20 条，只写结构化日志（可选 webhook），不接通知平台。</div>
+        <div class="muted small">窗口 10 分钟、条件需持续 10 分钟且窗口内请求 ≥50；比较为严格大于阈值。进程内计数，重启清零；最近告警最多保留 20 条，只写结构化日志（可选 webhook），不接通知平台。</div>
       </div>
     </div>`
 
@@ -1580,6 +1581,17 @@ function renderBackups() {
   const data = state.backups || {}
   const latest = data.latest
   const items = data.items || []
+  const status = data.status
+  const statusBanner =
+    status?.status === 'failed'
+      ? `<div class="alert-banner danger">
+          <strong>最近一次备份失败</strong>
+          <span>${formatTime(status.at)} · 耗时 ${status.durationMs ?? 0} ms</span>
+          <code>${escapeHtml(status.error || '未知原因')}</code>
+        </div>`
+      : status?.status === 'success'
+        ? `<div class="alert-banner ok"><strong>最近一次备份成功</strong><span>${formatTime(status.at)} · 耗时 ${status.durationMs ?? 0} ms${status.backupName ? ` · ${escapeHtml(status.backupName)}` : ''}</span></div>`
+        : ''
 
   app.innerHTML = `
     <div class="container">
@@ -1589,17 +1601,18 @@ function renderBackups() {
           <button class="btn" id="backup-refresh">刷新</button>
           <span class="muted">后台只读展示，不提供下载或一键恢复；恢复必须停服后走命令行。</span>
         </div>
+        ${statusBanner}
         ${latest
           ? `<div class="cards backup-cards">
-              <div class="card"><div class="label">最近备份时间</div><div class="value small">${formatTime(latest.createdAt)}</div></div>
+              <div class="card"><div class="label">最近成功备份</div><div class="value small">${formatTime(latest.createdAt)}</div></div>
               <div class="card"><div class="label">总大小</div><div class="value">${formatBytes(latest.totalBytes)}</div></div>
               <div class="card"><div class="label">账号库 / 录音</div><div class="value small">${formatBytes(latest.dbBytes)} / ${formatBytes(latest.recordingsBytes)}</div></div>
               <div class="card"><div class="label">录音文件</div><div class="value small">${latest.recordingsFiles ?? 0} 个</div></div>
             </div>
-            <div class="backup-path"><span class="muted">最近备份路径</span><code>${escapeHtml(latest.path)}</code></div>`
-          : '<div class="empty">还没有备份记录。按下方命令执行一次后会显示在这里。</div>'}
+            <div class="backup-path"><span class="muted">备份路径</span><code>${escapeHtml(latest.relativePath || latest.name || '')}</code></div>`
+          : '<div class="empty">还没有成功备份记录。按下方命令执行一次后会显示在这里。</div>'}
         <div class="section-title">备份目录</div>
-        <div class="backup-path"><code>${escapeHtml(data.backupsDir || '—')}</code></div>
+        <div class="backup-path"><code>${escapeHtml(data.backupsDir || 'backups')}</code></div>
         ${items.length
           ? `<table>
               <thead><tr><th>时间</th><th>账号库</th><th>录音</th><th>总大小</th><th>路径</th></tr></thead>
@@ -1608,7 +1621,7 @@ function renderBackups() {
                 <td>${formatBytes(item.dbBytes)}</td>
                 <td>${formatBytes(item.recordingsBytes)}（${item.recordingsFiles ?? 0} 个）</td>
                 <td>${formatBytes(item.totalBytes)}</td>
-                <td class="muted small mono">${escapeHtml(item.path)}</td>
+                <td class="muted small mono">${escapeHtml(item.relativePath || item.name || '')}</td>
               </tr>`).join('')}</tbody>
             </table>`
           : ''}

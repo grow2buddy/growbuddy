@@ -9,10 +9,12 @@
  * 管理后台只读展示最近一次备份；恢复仍走 CLI 且要求先停服，后台不做下载 / 恢复。
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
 import Database from 'better-sqlite3'
-import type { BackupManifest } from '../src/backup/manifest.js'
+import type { BackupManifest, BackupStatus } from '../src/backup/manifest.js'
+import { sanitizeBackupError, writeBackupStatus } from '../src/backup/manifest.js'
 
 const BACKUP_PREFIX = 'growbuddy-backup-'
 const DEFAULT_KEEP = 7
@@ -72,47 +74,96 @@ function pruneOldBackups(outDir: string, keep: number): number {
   return removed
 }
 
+/** 原子目录锁：同秒并发时后到者等待，超时给出明确提示，避免「output file already exists」 */
+async function acquireLock(outDir: string, waitMs = 30_000): Promise<() => void> {
+  mkdirSync(outDir, { recursive: true })
+  const lockDir = join(outDir, '.backup.lock')
+  const deadline = Date.now() + waitMs
+  for (;;) {
+    try {
+      mkdirSync(lockDir, { recursive: false })
+      return () => rmSync(lockDir, { recursive: true, force: true })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      if (Date.now() >= deadline) throw new Error('已有备份任务正在执行，请稍后重试')
+      await delay(200)
+    }
+  }
+}
+
+function statusOf(status: 'success' | 'failed', at: Date, durationMs: number, error: string | null, backupName: string | null): BackupStatus {
+  return {
+    version: 1,
+    status,
+    at: at.toISOString(),
+    durationMs,
+    error,
+    backupName
+  }
+}
+
 export async function createBackup(options: BackupOptions): Promise<BackupManifest> {
   const dataDir = resolve(options.dataDir)
   const dbPath = resolve(options.dbPath ?? join(dataDir, 'growup-accounts.db'))
-  if (!existsSync(dbPath)) {
-    throw new Error(`找不到账号库：${dbPath}`)
-  }
   const outDir = resolve(options.outDir ?? join(dataDir, 'backups'))
-  const createdAt = options.now?.() ?? new Date()
-  const dir = join(outDir, `${BACKUP_PREFIX}${timestamp(createdAt)}`)
-  mkdirSync(dir, { recursive: true })
+  const startedAt = Date.now()
+  let release: (() => void) | null = null
 
-  const dbBackup = join(dir, 'growup-accounts.db')
-  const db = new Database(dbPath)
   try {
-    db.pragma('busy_timeout = 5000')
-    db.prepare('VACUUM INTO ?').run(dbBackup)
+    release = await acquireLock(outDir)
+    if (!existsSync(dbPath)) {
+      throw new Error(`找不到账号库（${basename(dbPath)}）`)
+    }
+
+    const createdAt = options.now?.() ?? new Date()
+    const baseName = `${BACKUP_PREFIX}${timestamp(createdAt)}`
+    let name = baseName
+    let suffix = 1
+    while (existsSync(join(outDir, name))) {
+      name = `${baseName}-${suffix}`
+      suffix += 1
+    }
+    const dir = join(outDir, name)
+    mkdirSync(dir, { recursive: true })
+
+    const dbBackup = join(dir, 'growup-accounts.db')
+    const db = new Database(dbPath)
+    try {
+      db.pragma('busy_timeout = 5000')
+      db.prepare('VACUUM INTO ?').run(dbBackup)
+    } finally {
+      db.close()
+    }
+
+    const recordingsSource = join(dataDir, 'recordings')
+    const recordingsTarget = join(dir, 'recordings')
+    if (existsSync(recordingsSource)) {
+      cpSync(recordingsSource, recordingsTarget, { recursive: true })
+    }
+    const recordings = directorySize(recordingsTarget)
+    const dbBytes = statSync(dbBackup).size
+
+    const manifest: BackupManifest = {
+      version: 1,
+      createdAt: createdAt.toISOString(),
+      path: dir,
+      totalBytes: dbBytes + recordings.bytes,
+      dbBytes,
+      recordingsBytes: recordings.bytes,
+      recordingsFiles: recordings.files
+    }
+    writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+    writeFileSync(join(outDir, 'latest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+    pruneOldBackups(outDir, options.keep ?? DEFAULT_KEEP)
+    writeBackupStatus(dataDir, statusOf('success', createdAt, Date.now() - startedAt, null, name))
+    return manifest
+  } catch (error) {
+    const message = sanitizeBackupError(error instanceof Error ? error.message : String(error), dataDir)
+    writeBackupStatus(dataDir, statusOf('failed', new Date(), Date.now() - startedAt, message, null))
+    throw new Error(message)
   } finally {
-    db.close()
+    release?.()
   }
-
-  const recordingsSource = join(dataDir, 'recordings')
-  const recordingsTarget = join(dir, 'recordings')
-  if (existsSync(recordingsSource)) {
-    cpSync(recordingsSource, recordingsTarget, { recursive: true })
-  }
-  const recordings = directorySize(recordingsTarget)
-  const dbBytes = statSync(dbBackup).size
-
-  const manifest: BackupManifest = {
-    version: 1,
-    createdAt: createdAt.toISOString(),
-    path: dir,
-    totalBytes: dbBytes + recordings.bytes,
-    dbBytes,
-    recordingsBytes: recordings.bytes,
-    recordingsFiles: recordings.files
-  }
-  writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
-  writeFileSync(join(outDir, 'latest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
-  pruneOldBackups(outDir, options.keep ?? DEFAULT_KEEP)
-  return manifest
 }
 
 function argValue(args: string[], name: string): string | undefined {

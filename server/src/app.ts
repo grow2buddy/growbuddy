@@ -39,6 +39,7 @@ export async function buildApp(config?: ServerConfig) {
   const repo = new Repository(db)
   // 运行计数只留在进程内；事件走 Fastify 结构化日志（relay.ws.connection）
   const relayStats = new RelayStats({
+    hashSalt: cfg.sessionSecret,
     onEvent: (payload) => app.log.info(payload, String(payload.event))
   })
   const hub = new RelayHub({ stats: relayStats })

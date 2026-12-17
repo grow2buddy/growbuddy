@@ -12,6 +12,8 @@ import { hashPassword } from '../src/auth/password.js'
 import { HttpMetrics } from '../src/observability/metrics.js'
 import { RelayStats } from '../src/observability/relay-stats.js'
 import { createAlertMonitor } from '../src/observability/alerts.js'
+import type { AlertEvent } from '../src/observability/alerts.js'
+import type { BackupStatus } from '../src/backup/manifest.js'
 import type { RelayHub } from '../src/relay/hub.js'
 import { createBackup } from '../scripts/backup.js'
 
@@ -413,6 +415,22 @@ describe('中继观测', () => {
     expect(fresh.snapshot().messages.received).toBe(0)
     expect(fresh.snapshot().connections.current).toBe(0)
   })
+
+  it('连接事件只写加盐哈希，不泄露原始家庭 / 设备 ID', () => {
+    const events: Record<string, unknown>[] = []
+    const stats = new RelayStats({
+      hashSalt: 'test-salt',
+      onEvent: (payload) => events.push(payload)
+    })
+    stats.noteConnection('open', 'fam_raw_123', 'dev_raw_456')
+    expect(events).toHaveLength(1)
+    expect(events[0]).not.toHaveProperty('familyId')
+    expect(events[0]).not.toHaveProperty('deviceId')
+    expect(events[0].familyIdHash).toMatch(/^[a-f0-9]{12}$/)
+    expect(events[0].deviceIdHash).toMatch(/^[a-f0-9]{12}$/)
+    expect(JSON.stringify(events[0])).not.toContain('fam_raw_123')
+    expect(JSON.stringify(events[0])).not.toContain('dev_raw_456')
+  })
 })
 
 describe('告警最小实现', () => {
@@ -420,6 +438,8 @@ describe('告警最小实现', () => {
     enabled: true,
     webhookUrl: 'https://hooks.example.com/growbuddy',
     intervalMs: 60_000,
+    windowMs: 10 * 60 * 1000,
+    sustainMs: 10 * 60 * 1000,
     errorRateThreshold: 0.05,
     minRequests: 20,
     diskPercentThreshold: 85,
@@ -427,41 +447,178 @@ describe('告警最小实现', () => {
     cooldownMs: 30_000
   }
 
-  it('5xx 率与磁盘超阈值各写一次结构化告警，冷却期内不重复，webhook 只推一次', async () => {
-    let now = 10 * 60 * 1000
+  it('20 个样本中 1 个 500（5%）不触发；低流量 2 次中 1 次 500 持续 10 分钟也不触发', async () => {
+    let now = 0
     const metrics = new HttpMetrics({ now: () => now })
-    for (let i = 0; i < 25; i += 1) metrics.record('/v1/sync/manifest', 'GET', 500, 20)
-    const warnings: Record<string, unknown>[] = []
+    for (let i = 0; i < 20; i += 1) metrics.record('/v1/sync/manifest', 'GET', i === 0 ? 500 : 200, 10)
+    const lowSample = createAlertMonitor({
+      config,
+      metrics,
+      hub: { listOnline: () => [] } as unknown as RelayHub,
+      dataDir: '/tmp',
+      logger: { warn: () => undefined },
+      now: () => now,
+      diskUsage: () => null,
+      backupStatus: () => null
+    })
+    expect(await lowSample.check()).toEqual([])
+    for (let minute = 1; minute <= 10; minute += 1) {
+      now = minute * 60_000
+      metrics.record('/v1/sync/manifest', 'GET', 500, 10)
+      metrics.record('/v1/sync/manifest', 'GET', 200, 10)
+      expect(await lowSample.check()).toEqual([])
+    }
+
+    // 2 次请求 1 次 500，错误率 50% 但样本数低于下限，持续 10 分钟仍不告警
+    let now2 = 0
+    const metrics2 = new HttpMetrics({ now: () => now2 })
+    const lowTraffic = createAlertMonitor({
+      config,
+      metrics: metrics2,
+      hub: { listOnline: () => [] } as unknown as RelayHub,
+      dataDir: '/tmp',
+      logger: { warn: () => undefined },
+      now: () => now2,
+      diskUsage: () => null,
+      backupStatus: () => null
+    })
+    for (let minute = 0; minute <= 10; minute += 1) {
+      now2 = minute * 60_000
+      metrics2.record('/v1/sync/manifest', 'GET', 500, 10)
+      metrics2.record('/v1/sync/manifest', 'GET', 200, 10)
+      expect(await lowTraffic.check()).toEqual([])
+    }
+  })
+
+  it('10 分钟窗口持续超阈值才触发，第 9 分钟不触发，恢复 3 次健康检查后 resolved 且不重复', async () => {
+    let now = 0
+    const metrics = new HttpMetrics({ now: () => now })
+    const warnings: AlertEvent[] = []
     let webhookCalls = 0
     const monitor = createAlertMonitor({
       config,
       metrics,
       hub: { listOnline: () => [] } as unknown as RelayHub,
       dataDir: '/tmp',
-      logger: { warn: (detail) => warnings.push(detail) },
+      logger: { warn: (detail) => warnings.push(detail as unknown as AlertEvent) },
       fetchImpl: (async () => {
         webhookCalls += 1
         return new Response('', { status: 200 })
       }) as typeof fetch,
       now: () => now,
-      diskUsage: () => ({ percent: 91.5, freeBytes: 10, totalBytes: 100 })
+      diskUsage: () => null,
+      backupStatus: () => null
     })
 
-    const events = await monitor.check()
-    expect(events.map((event) => event.kind)).toEqual(['http_5xx_rate', 'disk_usage'])
-    expect(warnings).toHaveLength(2)
-    expect(warnings[0].event).toBe('relay.alert')
-    expect(webhookCalls).toBe(2)
-    expect(monitor.snapshot().counts.http_5xx_rate).toBe(1)
-    expect(monitor.snapshot().lastAlerts).toHaveLength(2)
+    const recordMinute = (minute: number) => {
+      now = minute * 60_000
+      for (let i = 0; i < 20; i += 1) {
+        metrics.record('/v1/sync/manifest', 'GET', i < 2 ? 500 : 200, 10)
+      }
+    }
 
-    expect(await monitor.check()).toHaveLength(0)
-    now += 31_000
-    expect((await monitor.check()).map((event) => event.kind)).toEqual(['http_5xx_rate', 'disk_usage'])
-    expect(webhookCalls).toBe(4)
+    for (let minute = 0; minute <= 9; minute += 1) {
+      recordMinute(minute)
+      expect(await monitor.check()).toEqual([])
+    }
+    recordMinute(10)
+    const triggered = await monitor.check()
+    expect(triggered.map((event) => event.rule)).toEqual(['http_5xx_rate'])
+    expect(triggered[0].samples).toBeGreaterThanOrEqual(50)
+    expect(triggered[0].status).toBe('active')
+    expect(triggered[0].windowStart).toBeTruthy()
+    expect(webhookCalls).toBe(1)
+    expect(monitor.snapshot().active).toHaveLength(1)
+
+    // 持续同样数据 10 分钟不重复告警
+    for (let minute = 11; minute <= 20; minute += 1) {
+      recordMinute(minute)
+      expect(await monitor.check()).toEqual([])
+    }
+
+    // 恢复：旧样本滑出窗口后，连续 3 次健康才 resolved
+    now = 31 * 60_000
+    for (let i = 0; i < 2; i += 1) {
+      metrics.record('/v1/sync/manifest', 'GET', 200, 10)
+      expect(await monitor.check()).toEqual([])
+      now += 60_000
+    }
+    metrics.record('/v1/sync/manifest', 'GET', 200, 10)
+    const recovery = await monitor.check()
+    expect(recovery.map((event) => event.status)).toEqual(['resolved'])
+    expect(monitor.snapshot().active).toHaveLength(0)
+    expect(monitor.snapshot().counts.http_5xx_rate).toBe(1)
   })
 
-  it('在线设备为 0 在启动 5 分钟后告警，关闭开关后不告警', async () => {
+  it('9 分钟超阈值后恢复、单次错误与高低抖动均不触发', async () => {
+    // C：前 9 分钟超阈值，第 10 分钟恢复
+    let now = 0
+    const metrics = new HttpMetrics({ now: () => now })
+    const monitor = createAlertMonitor({
+      config,
+      metrics,
+      hub: { listOnline: () => [] } as unknown as RelayHub,
+      dataDir: '/tmp',
+      logger: { warn: () => undefined },
+      now: () => now,
+      diskUsage: () => null,
+      backupStatus: () => null
+    })
+    for (let minute = 0; minute <= 8; minute += 1) {
+      now = minute * 60_000
+      for (let i = 0; i < 20; i += 1) metrics.record('/v1/sync/manifest', 'GET', i < 2 ? 500 : 200, 10)
+      expect(await monitor.check()).toEqual([])
+    }
+    now = 9 * 60_000
+    for (let i = 0; i < 400; i += 1) metrics.record('/v1/sync/manifest', 'GET', 200, 10)
+    expect(await monitor.check()).toEqual([])
+    now = 10 * 60_000
+    for (let i = 0; i < 20; i += 1) metrics.record('/v1/sync/manifest', 'GET', 200, 10)
+    expect(await monitor.check()).toEqual([])
+
+    // A：单个 500 后持续健康 10 分钟
+    let nowA = 0
+    const metricsA = new HttpMetrics({ now: () => nowA })
+    metricsA.record('/v1/sync/manifest', 'GET', 500, 10)
+    for (let i = 0; i < 60; i += 1) metricsA.record('/v1/sync/manifest', 'GET', 200, 10)
+    const monitorA = createAlertMonitor({
+      config,
+      metrics: metricsA,
+      hub: { listOnline: () => [] } as unknown as RelayHub,
+      dataDir: '/tmp',
+      logger: { warn: () => undefined },
+      now: () => nowA,
+      diskUsage: () => null,
+      backupStatus: () => null
+    })
+    for (let minute = 0; minute <= 10; minute += 1) {
+      nowA = minute * 60_000
+      metricsA.record('/v1/sync/manifest', 'GET', 200, 10)
+      expect(await monitorA.check()).toEqual([])
+    }
+
+    // D：高 / 低交替，10 分钟窗口平均值不足以稳定超阈值
+    let nowD = 0
+    const metricsD = new HttpMetrics({ now: () => nowD })
+    const monitorD = createAlertMonitor({
+      config,
+      metrics: metricsD,
+      hub: { listOnline: () => [] } as unknown as RelayHub,
+      dataDir: '/tmp',
+      logger: { warn: () => undefined },
+      now: () => nowD,
+      diskUsage: () => null,
+      backupStatus: () => null
+    })
+    for (let minute = 0; minute <= 20; minute += 1) {
+      nowD = minute * 60_000
+      const errors = minute % 2 === 0 ? 2 : 0
+      for (let i = 0; i < 20; i += 1) metricsD.record('/v1/sync/manifest', 'GET', i < errors ? 500 : 200, 10)
+      expect(await monitorD.check()).toEqual([])
+    }
+  })
+
+  it('在线设备为 0 持续 10 分钟才告警，5 分钟不告警；关闭开关后不告警', async () => {
     let now = 0
     const metrics = new HttpMetrics({ now: () => now })
     const base = {
@@ -470,21 +627,69 @@ describe('告警最小实现', () => {
       dataDir: '/tmp',
       logger: { warn: () => undefined },
       now: () => now,
-      diskUsage: () => null
+      diskUsage: () => null,
+      backupStatus: () => null
     }
     const monitor = createAlertMonitor({
       ...base,
       config: { ...config, onlineZero: true, minRequests: 1_000_000, webhookUrl: '' }
     })
-    expect(await monitor.check()).toHaveLength(0)
+    expect(await monitor.check()).toEqual([])
     now = 5 * 60 * 1000 + 1
-    expect((await monitor.check()).map((event) => event.kind)).toEqual(['online_zero'])
+    expect(await monitor.check()).toEqual([])
+    now = 10 * 60 * 1000 + 1
+    expect((await monitor.check()).map((event) => event.rule)).toEqual(['online_zero'])
 
     const disabled = createAlertMonitor({
       ...base,
-      config: { ...config, enabled: false }
+      config: { ...config, onlineZero: false }
     })
-    expect(await disabled.check()).toHaveLength(0)
+    expect(await disabled.check()).toEqual([])
+  })
+
+  it('备份失败立即告警且去重，成功后发 resolved，事件不含家庭 / 设备标识', async () => {
+    let now = 0
+    const metrics = new HttpMetrics({ now: () => now })
+    let backup: BackupStatus | null = {
+      version: 1,
+      status: 'failed',
+      at: new Date(0).toISOString(),
+      durationMs: 12,
+      error: 'disk full',
+      backupName: null
+    }
+    const warnings: Record<string, unknown>[] = []
+    const monitor = createAlertMonitor({
+      config: { ...config, webhookUrl: '' },
+      metrics,
+      hub: { listOnline: () => [] } as unknown as RelayHub,
+      dataDir: '/tmp',
+      logger: { warn: (detail) => warnings.push(detail) },
+      now: () => now,
+      diskUsage: () => null,
+      backupStatus: () => backup
+    })
+
+    const first = await monitor.check()
+    expect(first.map((event) => event.rule)).toEqual(['backup_failed'])
+    expect(first[0].status).toBe('active')
+    expect(first[0].detail).toMatchObject({ reason: 'disk full' })
+    expect(warnings[0]).not.toHaveProperty('familyId')
+    expect(warnings[0]).not.toHaveProperty('deviceId')
+    expect(await monitor.check()).toEqual([])
+
+    backup = {
+      version: 1,
+      status: 'success',
+      at: new Date(60_000).toISOString(),
+      durationMs: 20,
+      error: null,
+      backupName: 'growbuddy-backup-test'
+    }
+    now = 60_000
+    const resolved = await monitor.check()
+    expect(resolved.map((event) => event.status)).toEqual(['resolved'])
+    expect(monitor.snapshot().active).toHaveLength(0)
   })
 })
 
@@ -527,17 +732,75 @@ describe('备份', () => {
     })
     expect(response.statusCode).toBe(200)
     const body = response.json() as {
-      latest: { createdAt: string; totalBytes: number; path: string; recordingsFiles: number } | null
-      items: Array<{ path: string }>
+      latest: {
+        createdAt: string
+        totalBytes: number
+        path: string
+        relativePath: string
+        name: string
+        recordingsFiles: number
+      } | null
+      status: { status: string; at: string; durationMs: number } | null
+      items: Array<{ path: string; relativePath: string }>
       backupsDir: string
       restore: string
     }
-    expect(body.latest?.path).toBe(manifest.path)
+    expect(body.latest?.relativePath).toBe(`backups/${manifest.path.split('/').pop()}`)
+    expect(body.latest?.path).not.toContain('/tmp')
     expect(body.latest?.totalBytes).toBe(manifest.totalBytes)
     expect(body.latest?.recordingsFiles).toBe(1)
+    expect(body.status).toMatchObject({ status: 'success', durationMs: expect.any(Number) })
     expect(body.items).toHaveLength(1)
+    expect(body.backupsDir).toBe('backups')
     expect(body.restore).toBe('cli')
     expect(response.body).not.toContain('rec_backup_1')
+    expect(response.body).not.toMatch(/\/tmp\/growbuddy/)
+  })
+
+  it('失败时写失败状态并展示原因，不覆盖上次成功；同秒并发有锁且目录唯一', async () => {
+    const handle = await createApp()
+    const family = await registerFamily(handle.app, 'backup-fail@example.com', '备份失败家庭')
+    const outDir = join(handle.config.dataDir, 'backups')
+
+    const first = await createBackup({
+      dataDir: handle.config.dataDir,
+      dbPath: handle.config.dbPath,
+      outDir,
+      keep: 0
+    })
+    const concurrent = await Promise.all([
+      createBackup({ dataDir: handle.config.dataDir, dbPath: handle.config.dbPath, outDir, keep: 0 }),
+      createBackup({ dataDir: handle.config.dataDir, dbPath: handle.config.dbPath, outDir, keep: 0 })
+    ])
+    expect(concurrent[0].path).not.toBe(concurrent[1].path)
+    expect(concurrent[0].path).not.toBe(first.path)
+
+    await expect(
+      createBackup({
+        dataDir: handle.config.dataDir,
+        dbPath: join(handle.config.dataDir, 'missing.db'),
+        outDir,
+        keep: 0
+      })
+    ).rejects.toThrow('找不到账号库')
+
+    const auth = await login(handle.app)
+    const response = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/backups',
+      headers: auth
+    })
+    const body = response.json() as {
+      latest: { relativePath: string } | null
+      status: { status: string; error: string; at: string } | null
+    }
+    expect(body.latest?.relativePath).toContain('growbuddy-backup-')
+    expect(body.status?.status).toBe('failed')
+    expect(body.status?.error).toContain('找不到账号库')
+    expect(body.status?.error).not.toContain(handle.config.dataDir)
+    expect(body.status?.at).toBeTruthy()
+    expect(response.body).not.toContain(handle.config.dataDir)
+    expect(family.familyId).toBeTruthy()
   })
 })
 

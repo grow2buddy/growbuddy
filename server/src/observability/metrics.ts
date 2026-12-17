@@ -64,6 +64,8 @@ export interface HttpWindowTotals {
   errorRate: number
   p95Ms: number
   p99Ms: number
+  /** 窗口内最近一次请求时间；用于区分「持续有流量」与「早期一次性尖峰」 */
+  lastSampleAt: number | null
 }
 
 interface RouteState {
@@ -227,6 +229,7 @@ export class HttpMetrics {
     let requests = 0
     let errors = 0
     let clientErrors = 0
+    let lastSampleAt: number | null = null
     for (const state of this.routes.values()) {
       for (const sample of state.samples) {
         if (sample.at < cutoff) continue
@@ -234,6 +237,7 @@ export class HttpMetrics {
         if (sample.statusCode >= 500) errors += 1
         else if (sample.statusCode >= 400) clientErrors += 1
         durations.push(sample.durationMs)
+        lastSampleAt = lastSampleAt === null ? sample.at : Math.max(lastSampleAt, sample.at)
       }
     }
     return {
@@ -243,7 +247,8 @@ export class HttpMetrics {
       clientErrors,
       errorRate: requests ? Math.round((errors / requests) * 10000) / 10000 : 0,
       p95Ms: percentile(durations, 95),
-      p99Ms: percentile(durations, 99)
+      p99Ms: percentile(durations, 99),
+      lastSampleAt
     }
   }
 

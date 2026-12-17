@@ -28,7 +28,7 @@ export function registerObservability(
 
   app.get('/admin/api/observability', { preHandler: [guard] }, async () => {
     const httpTotals = metrics.snapshot().totals
-    const window = metrics.windowTotals(5 * 60 * 1000)
+    const window = metrics.windowTotals(10 * 60 * 1000)
     return {
       ok: true,
       generatedAt: new Date().toISOString(),

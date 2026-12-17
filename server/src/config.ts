@@ -67,9 +67,13 @@ export interface AlertConfig {
   webhookUrl: string
   /** 检查间隔，默认 60 秒 */
   intervalMs: number
-  /** 5xx 率阈值，0.05 表示 5% */
+  /** 指标告警滑动窗口，默认 10 分钟 */
+  windowMs: number
+  /** 条件需连续成立的时长，默认 10 分钟 */
+  sustainMs: number
+  /** 5xx 率阈值，0.05 表示 5%；比较为严格大于 */
   errorRateThreshold: number
-  /** 请求样本少于此数不判断 5xx 率，避免启动初期误报 */
+  /** 请求样本下限，低于此数不判断 5xx 率（硬下限 50） */
   minRequests: number
   /** 磁盘使用率阈值（百分比） */
   diskPercentThreshold: number
@@ -187,8 +191,10 @@ function loadAlertConfig(): AlertConfig {
     enabled: parseBoolean(process.env.ALERT_ENABLED, true),
     webhookUrl: (process.env.ALERT_WEBHOOK_URL || '').trim(),
     intervalMs: parseNumber(process.env.ALERT_INTERVAL_SECONDS, 60, 10, 3600) * 1000,
+    windowMs: parseNumber(process.env.ALERT_WINDOW_SECONDS, 600, 60, 3600) * 1000,
+    sustainMs: parseNumber(process.env.ALERT_SUSTAIN_SECONDS, 600, 60, 3600) * 1000,
     errorRateThreshold: parseNumber(process.env.ALERT_5XX_RATE, 0.05, 0.001, 1),
-    minRequests: parseNumber(process.env.ALERT_MIN_REQUESTS, 20, 1, 100000),
+    minRequests: parseNumber(process.env.ALERT_MIN_REQUESTS, 50, 50, 100000),
     diskPercentThreshold: parseNumber(process.env.ALERT_DISK_PERCENT, 85, 1, 100),
     onlineZero: parseBoolean(process.env.ALERT_ONLINE_ZERO, true),
     cooldownMs: parseNumber(process.env.ALERT_COOLDOWN_SECONDS, 600, 30, 86400) * 1000
