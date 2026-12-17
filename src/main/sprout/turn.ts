@@ -46,6 +46,8 @@ const MAX_REPLY_CHARS = 120
 
 export interface SproutTurnOptions {
   getData: () => AppData | null
+  /** 统一 TTS 路由；云端不可用时不再直接落到系统语音 */
+  tts?: (input: { text: string; sampleRate: number }) => Promise<{ wav: Buffer; provider: string }>
   log?: (event: string, data?: Record<string, unknown>) => void
 }
 
@@ -268,6 +270,22 @@ export function createSproutTurn(options: SproutTurnOptions) {
         }
       } catch (error) {
         options.log?.('sprout.tts-cloud-failed', {
+          error: error instanceof Error ? error.message : String(error)
+        })
+      }
+    }
+
+    if (options.tts) {
+      try {
+        const result = await options.tts({ text, sampleRate: 24_000 })
+        return {
+          ok: true,
+          wavBase64: result.wav.toString('base64'),
+          source: result.provider === 'cloud' ? 'cloud' : 'local',
+          ttsMs: Date.now() - ttsStarted
+        }
+      } catch (error) {
+        options.log?.('sprout.tts-chain-failed', {
           error: error instanceof Error ? error.message : String(error)
         })
       }

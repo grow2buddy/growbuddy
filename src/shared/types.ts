@@ -1,5 +1,6 @@
 import type { ChildStage, EpicEnrollment, EpicSettings, EpicStageRecord } from './epic'
 import type { FragmentState } from './fragments/types'
+import type { TtsStatus, VoiceTtsSettings } from './speech/provider'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from './study'
 import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from './sync/types'
 import type {
@@ -1493,6 +1494,10 @@ export interface Settings {
   habit?: HabitSettings
   /** 孩子端全局小芽伙伴，缺失时按默认值处理 */
   sprout?: SproutSettings
+  /** 语音合成：统一 provider 链、试听与离线语音包；缺失时按默认值处理 */
+  voice?: {
+    tts?: VoiceTtsSettings
+  }
 }
 
 export interface AppData {
@@ -1978,6 +1983,8 @@ export interface BabyAPI {
   hardwareBridgeDevices?: () => Promise<HardwareDevicePublic[]>
   /** 小芽对话记录：家长端查看与清空（只存文本） */
   voiceTurns?: (limit?: number) => Promise<VoiceTurnsResult>
+  /** 语音桥 + 合成链状态（家长端语音页显示引擎与语音包） */
+  voiceBridgeState?: () => Promise<VoiceBridgeRuntimeState>
   clearVoiceTurns?: () => Promise<VoiceTurnClearResult>
   setVoiceLog?: (enabled: boolean) => Promise<{ enabled: boolean }>
   /** 声纹认人：状态、开关、给孩子录声音、清除档案 */
@@ -2125,5 +2132,21 @@ export interface WeatherResult {
 
 /** 语音试听结果：成功时带一段可直接播放的 WAV data URL */
 export type VoicePreviewResult =
-  | { ok: true; dataUrl: string; seconds: number; voice?: string }
+  | {
+      ok: true
+      dataUrl: string
+      seconds: number
+      voice?: string
+      /** 这次实际用的合成引擎，家长端据此解释声音来源 */
+      provider?: 'cloud' | 'sherpa' | 'system-sapi'
+      /** 离线语音包 id（用云端 / 系统语音时不返回） */
+      model?: string
+    }
   | { ok: false; error: string }
+
+/** 语音桥运行状态 + TTS 合成链状态（家长端语音页用） */
+export interface VoiceBridgeRuntimeState {
+  running: boolean
+  devices: Array<{ id: string; state: string }>
+  tts?: TtsStatus
+}

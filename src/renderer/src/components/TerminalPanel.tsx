@@ -8,8 +8,27 @@ import type {
   VoiceprintState
 } from '@shared/hardware'
 import { TERMINAL_LIMITS, TERMINAL_VOICE_OPTIONS, normalizeTerminalSettings } from '@shared/hardware'
+import {
+  normalizeVoiceTtsSettings,
+  type TtsChainStep,
+  type TtsStatus,
+  type VoiceTtsSettings
+} from '@shared/speech/provider'
 import { childrenForChannel } from '@shared/childChannels'
 import { useApp } from '../store'
+
+const TTS_STEP_LABELS: Record<TtsChainStep, string> = {
+  cache: '缓存',
+  cloud: '云端',
+  sherpa: '离线语音包',
+  'system-sapi': '系统语音'
+}
+
+const TTS_PROVIDER_LABELS: Record<string, string> = {
+  cloud: '云端语音',
+  sherpa: '离线语音包',
+  'system-sapi': '系统语音'
+}
 
 const CLIP_OPTIONS: Array<{ value: TerminalClip; label: string }> = [
   { value: 'homework', label: '该写作业了' },
@@ -85,6 +104,13 @@ export default function TerminalPanel(): JSX.Element {
   const [turnsNote, setTurnsNote] = useState('')
   const [voiceprint, setVoiceprint] = useState<VoiceprintState | null>(null)
   const [voiceprintNote, setVoiceprintNote] = useState('')
+  const [ttsState, setTtsState] = useState<TtsStatus | null>(null)
+  const voiceTts = useMemo(
+    () => normalizeVoiceTtsSettings(data?.settings.voice?.tts),
+    [data?.settings.voice?.tts]
+  )
+  const [manifestDraft, setManifestDraft] = useState(voiceTts.modelManifestUrl)
+  const [modelIdDraft, setModelIdDraft] = useState(voiceTts.modelId)
   /** 滑杆拖动时的临时值：松手才写库，免得拖一次发几十个 IPC */
   const [thresholdDraft, setThresholdDraft] = useState(0.65)
   const previewAudio = useRef<HTMLAudioElement | null>(null)
@@ -108,6 +134,38 @@ export default function TerminalPanel(): JSX.Element {
     void loadBridge()
     return window.babyAPI?.onHardwareBridgeState?.((next) => setBridge(next))
   }, [loadBridge])
+
+  /* 合成链状态：家长端只读展示，不会触发语音包下载 */
+  const loadTts = useCallback(async () => {
+    const api = window.babyAPI
+    if (!api?.voiceBridgeState) return
+    try {
+      const state = await api.voiceBridgeState()
+      setTtsState(state.tts ?? null)
+    } catch {
+      setTtsState(null)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadTts()
+  }, [loadTts, data?.settings.voice?.tts, terminal.voice.provider])
+
+  useEffect(() => {
+    setManifestDraft(voiceTts.modelManifestUrl)
+    setModelIdDraft(voiceTts.modelId)
+  }, [voiceTts.modelManifestUrl, voiceTts.modelId])
+
+  const saveVoiceTts = (patch: Partial<VoiceTtsSettings>) => {
+    if (!data) return
+    actions.updateSettings({
+      voice: {
+        ...(data.settings.voice ?? {}),
+        tts: normalizeVoiceTtsSettings({ ...voiceTts, ...patch })
+      }
+    })
+    void loadTts()
+  }
 
   const loadTurns = useCallback(async () => {
     const api = window.babyAPI
@@ -444,9 +502,12 @@ export default function TerminalPanel(): JSX.Element {
       const audio = new Audio(result.dataUrl)
       previewAudio.current = audio
       await audio.play().catch(() => undefined)
-      const providerNote =
-        terminal.voice.provider === 'edge' ? 'Edge 语音未接入，仍用 Windows 离线语音' : 'Windows 离线语音'
-      setVoiceNote(`已用${providerNote}播报 ${result.seconds} 秒；试听只在电脑上响，不经过路由、不写设备队列`)
+      const providerNote = TTS_PROVIDER_LABELS[result.provider ?? ''] ?? '本机语音'
+      const modelNote = result.model ? `（${result.model}）` : ''
+      setVoiceNote(
+        `已用${providerNote}${modelNote}播报 ${result.seconds} 秒；试听只在电脑上响，不经过路由、不写设备队列`
+      )
+      void loadTts()
     } catch {
       setVoiceNote('语音试听失败')
     } finally {
@@ -665,7 +726,7 @@ export default function TerminalPanel(): JSX.Element {
             </select>
           </label>
           <label className="terminal-field">
-            <span>音色</span>
+            <span>合成引擎</span>
             <select
               value={terminal.voice.provider}
               onChange={(event) =>
@@ -677,14 +738,69 @@ export default function TerminalPanel(): JSX.Element {
                 })
               }
             >
-              <option value="sapi">Windows 离线语音</option>
-              <option value="edge">Edge 语音（暂未接入）</option>
+              <option value="auto">自动（按合成链）</option>
+              <option value="sherpa">离线语音包（sherpa）</option>
+              <option value="sapi">系统语音（Windows）</option>
             </select>
           </label>
           <p className="panel-note">
             固定短语存在设备里，断网也能播；只有「电脑合成」需要电脑在线。设备音量在设备设置里改，安静时段固定 21:30–07:00。
             一次最多 {TERMINAL_LIMITS.voiceText} 字（约 15 秒音频）。
           </p>
+          <div className="terminal-card-head" style={{ marginTop: 12 }}>
+            <strong>合成链路与语音包</strong>
+          </div>
+          <p className="panel-note">
+            当前顺序：
+            {(ttsState?.chain ?? voiceTts.chain)
+              .map((step) => TTS_STEP_LABELS[step] ?? step)
+              .join(' → ') || '（空）'}
+            。云端未登录或合成失败时自动往后走；声音不出本机，云端引擎只发文字、不上传录音。
+          </p>
+          {ttsState?.providers.map((provider) => (
+            <p className="panel-note" key={provider.id}>
+              {provider.label}：{provider.available ? '可用' : `不可用（${provider.reason ?? '未配置'}）`}
+            </p>
+          ))}
+          <p className="panel-note">
+            语音包：
+            {ttsState?.model
+              ? `${ttsState.model.name} · ${
+                  ttsState.model.verified
+                    ? `已校验${ttsState.model.sizeBytes ? ` · ${(ttsState.model.sizeBytes / 1024 / 1024).toFixed(1)}MB` : ''}`
+                    : ttsState.model.installed
+                      ? '文件不完整'
+                      : '未下载'
+                }${ttsState.model.license ? ` · ${ttsState.model.license}` : ''}`
+              : '读取中…'}
+          </p>
+          {ttsState?.model?.error && <p className="panel-note">{ttsState.model.error}</p>}
+          <label className="terminal-field">
+            <span>语音包编号</span>
+            <input
+              value={modelIdDraft}
+              onChange={(event) => setModelIdDraft(event.target.value)}
+              placeholder="例如 zh-huayan-medium"
+            />
+          </label>
+          <label className="terminal-field">
+            <span>语音包来源</span>
+            <input
+              value={manifestDraft}
+              onChange={(event) => setManifestDraft(event.target.value)}
+              placeholder="https://…/manifest.json"
+            />
+          </label>
+          <button
+            type="button"
+            className="btn btn-ghost small"
+            onClick={() => {
+              saveVoiceTts({ modelId: modelIdDraft.trim(), modelManifestUrl: manifestDraft.trim() })
+              setVoiceNote('已保存语音包设置；第一次用到离线合成时会按需下载并校验')
+            }}
+          >
+            保存语音包设置
+          </button>
           <div className="terminal-card-head" style={{ marginTop: 12 }}>
             <strong>小芽音色</strong>
           </div>
