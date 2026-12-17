@@ -487,6 +487,66 @@ describe('教练统计与回灌', () => {
     expect(coachMetrics(data, '2026-12-17', 28).recoveryRate).toBe(0.5)
   })
 
+  it('M1 子口径：卡片曝光后打开与通知直点打开可拆分统计 (B1)', () => {
+    const data = emptyData()
+    data.insights = [
+      // 卡片内曝光并在卡片内打开
+      insight({
+        id: 'i1',
+        data: {
+          coach: cardData({
+            exposedAt: '2026-12-17T09:00:00.000Z',
+            exposedVia: 'card',
+            openedAt: '2026-12-17T09:10:00.000Z',
+            openedVia: 'card'
+          })
+        }
+      }),
+      // 通知发出后被点击打开，曝光由打开补记，来源为通知
+      insight({
+        id: 'i2',
+        data: {
+          coach: cardData({
+            notifiedAt: '2026-12-17T10:00:00.000Z',
+            exposedAt: '2026-12-17T10:05:00.000Z',
+            exposedVia: 'notification',
+            openedAt: '2026-12-17T10:05:00.000Z',
+            openedVia: 'notification'
+          })
+        }
+      }),
+      // 只在卡片内曝光、未打开
+      insight({
+        id: 'i3',
+        data: {
+          coach: cardData({
+            exposedAt: '2026-12-17T11:00:00.000Z',
+            exposedVia: 'card',
+            notifiedAt: '2026-12-17T11:01:00.000Z'
+          })
+        }
+      })
+    ]
+    const metrics = coachMetrics(data, '2026-12-17', 28)
+    expect(metrics.openRateByCard).toBe(0.5)
+    expect(metrics.openRateByNotification).toBe(0.5)
+  })
+
+  it('通知直点打开会同时把 exposedVia/openedVia 标为 notification (B1)', () => {
+    const applied = applyCoachCardEvent(
+      cardData({ state: 'unread' }),
+      'opened',
+      '2026-12-17T20:00:00.000Z',
+      undefined,
+      'notification'
+    )
+    expect(applied?.counted).toEqual(['exposed', 'opened'])
+    expect(applied?.card.exposedVia).toBe('notification')
+    expect(applied?.card.openedVia).toBe('notification')
+    const fromCard = applyCoachCardEvent(cardData({}), 'opened', '2026-12-17T20:00:00.000Z')
+    expect(fromCard?.card.openedVia).toBe('card')
+  })
+
   it('退场与复活：出现采纳后不再停用 (R1)', () => {
     let coach = emptyCoachSettings()
     for (let index = 0; index < 20; index += 1) {

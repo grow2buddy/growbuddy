@@ -11,6 +11,7 @@ import { addDays } from '../time'
 import type {
   CoachCardData,
   CoachCardEvent,
+  CoachCardVia,
   CoachGenEvent,
   CoachSource,
   CoachTrigger
@@ -410,17 +411,24 @@ export function coachDataOf(insight: Insight): CoachCardData | null {
 /**
  * 卡片事件落库：打开必须同时补曝光，避免 M1 打开率 >100%；
  * 已记录过的曝光/打开直接返回 null，由调用方跳过。
+ * via 记录来源，用于拆分「卡片曝光后打开」与「通知直点打开」。
  */
 export function applyCoachCardEvent(
   card: CoachCardData,
   event: CoachCardEvent,
   at: string,
-  snoozedUntil?: string
+  snoozedUntil?: string,
+  via: CoachCardVia = 'card'
 ): { card: CoachCardData; counted: CoachCardEvent[] } | null {
   if (event === 'exposed') {
     if (card.exposedAt) return null
     return {
-      card: { ...card, exposedAt: at, state: card.state === 'unread' ? 'exposed' : card.state },
+      card: {
+        ...card,
+        exposedAt: at,
+        exposedVia: via,
+        state: card.state === 'unread' ? 'exposed' : card.state
+      },
       counted: ['exposed']
     }
   }
@@ -428,7 +436,14 @@ export function applyCoachCardEvent(
     if (card.openedAt) return null
     const first = !card.exposedAt
     return {
-      card: { ...card, openedAt: at, exposedAt: card.exposedAt ?? at, state: 'opened' },
+      card: {
+        ...card,
+        openedAt: at,
+        openedVia: via,
+        exposedAt: card.exposedAt ?? at,
+        exposedVia: card.exposedVia ?? via,
+        state: 'opened'
+      },
       counted: first ? ['exposed', 'opened'] : ['opened']
     }
   }
@@ -576,6 +591,10 @@ export interface CoachMetrics {
   parseFailRate: number
   /** 8 每户每日最大通知条数 */
   notifyPerDayMax: number
+  /** 1a 卡片曝光后打开率：卡片曝光中由卡片内打开的占比 */
+  openRateByCard: number
+  /** 1b 通知直点打开率：发出通知的卡片中被通知点击打开的占比 */
+  openRateByNotification: number
 }
 
 /** 四周复盘所需指标，全部从本地 settings + insights + checkins 复算 */
@@ -596,12 +615,23 @@ export function coachMetrics(
 
   let adoptedTasks = 0
   let completedTasks = 0
+  // M1 子口径：卡片曝光后打开 vs 通知直点打开，主口径仍用合并 openRate
+  let cardExposed = 0
+  let cardOpened = 0
+  let notifiedCards = 0
+  let notifiedOpened = 0
   // M4 按 R1「每孩首触发」口径：同一孩子只取最早送达的 inactive_3d 卡片
   const firstInactive = new Map<string, { insight: Insight; card: CoachCardData }>()
   for (const insight of data.insights) {
     const coach = coachDataOf(insight)
     if (!coach) continue
     if (insight.date < from || insight.date > today) continue
+    if (coach.exposedVia === 'card') cardExposed += 1
+    if (coach.openedVia === 'card') cardOpened += 1
+    if (coach.notifiedAt) {
+      notifiedCards += 1
+      if (coach.openedVia === 'notification') notifiedOpened += 1
+    }
     if (coach.trigger === 'inactive_3d' && (coach.exposedAt || coach.notifiedAt || coach.state !== 'unread')) {
       const childId = insight.childId ?? String(coach.facts.childId)
       const existing = firstInactive.get(childId)
@@ -658,7 +688,9 @@ export function coachMetrics(
     assistantOffEvents: offEvents.filter((event) => event.type === 'assistant_off').length,
     fallbackRate,
     parseFailRate,
-    notifyPerDayMax
+    notifyPerDayMax,
+    openRateByCard: cardExposed === 0 ? 0 : cardOpened / cardExposed,
+    openRateByNotification: notifiedCards === 0 ? 0 : notifiedOpened / notifiedCards
   }
 }
 

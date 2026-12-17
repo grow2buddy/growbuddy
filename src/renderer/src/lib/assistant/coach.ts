@@ -45,8 +45,12 @@ export function openCoachCardFromNotification(
   const insight = data.insights.find((item) => item.id === insightId)
   const card = insight ? coachDataOf(insight) : null
   if (!insight || !card) return false
-  actions.coachCardEvent(insightId, 'opened')
-  logCoach('coach.card.opened', { trigger: card.trigger, childId: String(card.facts.childId) })
+  actions.coachCardEvent(insightId, 'opened', 'notification')
+  logCoach('coach.card.opened', {
+    trigger: card.trigger,
+    childId: String(card.facts.childId),
+    via: 'notification'
+  })
   requestCoachFocus(insightId)
   return true
 }
@@ -142,6 +146,8 @@ export async function runCoachEvaluation(
     logCoach('coach.weekly.summary', {
       date,
       openRate: Math.round(metrics.openRate * 100),
+      openRateByCard: Math.round(metrics.openRateByCard * 100),
+      openRateByNotification: Math.round(metrics.openRateByNotification * 100),
       adoptRate: Math.round(metrics.adoptRate * 100),
       task7dCompletionRate: Math.round(metrics.task7dCompletionRate * 100),
       recoveryRate: Math.round(metrics.recoveryRate * 100),

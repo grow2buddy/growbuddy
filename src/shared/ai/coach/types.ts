@@ -77,6 +77,9 @@ export interface CoachTaskSnapshot {
   runCount?: number
 }
 
+/** 曝光/打开来源：卡片内可见或点击、通知点击 */
+export type CoachCardVia = 'card' | 'notification'
+
 /** 写入 insight.data.coach 的卡片数据 */
 export interface CoachCardData {
   trigger: CoachTrigger
@@ -92,6 +95,10 @@ export interface CoachCardData {
   openedAt?: string
   /** 系统通知实际发出的时间：与 exposedAt 取较早者作为 M4 的观察起点 */
   notifiedAt?: string
+  /** 曝光来源：用于拆分「卡片曝光后打开」与「通知直点打开」 */
+  exposedVia?: CoachCardVia
+  /** 打开来源：card=卡片内点击，notification=通知点击 */
+  openedVia?: CoachCardVia
   adoptedAt?: string
   snoozedUntil?: string
   dismissedAt?: string

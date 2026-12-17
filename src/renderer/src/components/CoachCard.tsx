@@ -29,9 +29,9 @@ const FACT_LABELS: Record<string, string> = {
 
 const HIDDEN_FACTS = new Set(['childId', 'childName', 'trigger', 'dataDate'])
 
-function coachLog(event: string, trigger: string, childId: string): void {
+function coachLog(event: string, trigger: string, childId: string, via: string = 'card'): void {
   try {
-    window.babyAPI?.coachLog?.(event, { trigger, childId })
+    window.babyAPI?.coachLog?.(event, { trigger, childId, via })
   } catch {
     // 日志失败不影响卡片
   }

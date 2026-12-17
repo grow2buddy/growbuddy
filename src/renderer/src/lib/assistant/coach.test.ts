@@ -127,10 +127,10 @@ describe('今日动态教练卡片选择', () => {
     const source = data([insight('i1', '2026-12-17', card())])
     const calls: string[] = []
     const ok = openCoachCardFromNotification('i1', source, {
-      coachCardEvent: (insightId, event) => calls.push(`${insightId}:${event}`)
+      coachCardEvent: (insightId, event, via) => calls.push(`${insightId}:${event}:${via}`)
     })
     expect(ok).toBe(true)
-    expect(calls).toEqual(['i1:opened'])
+    expect(calls).toEqual(['i1:opened:notification'])
     // 焦点只消费一次，卡片滚到位后即清空
     expect(consumeCoachFocus('i1')).toBe(true)
     expect(consumeCoachFocus('i1')).toBe(false)

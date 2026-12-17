@@ -109,7 +109,7 @@ import {
   recordCoachMetric,
   snapshotCoachTaskBeforeRemoval
 } from '@shared/ai/coach/stats'
-import type { CoachCardData, CoachCardEvent } from '@shared/ai/coach/types'
+import type { CoachCardData, CoachCardEvent, CoachCardVia } from '@shared/ai/coach/types'
 import type { CoachGeneration } from '@shared/ai/coach/engine'
 import {
   applyStreakRepair,
@@ -778,7 +778,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   const coachCardEvent = useCallback(
-    (insightId: string, event: CoachCardEvent) => {
+    (insightId: string, event: CoachCardEvent, via: CoachCardVia = 'card') => {
       const current = dataRef.current
       if (!current) return
       const insight = current.insights.find((item) => item.id === insightId)
@@ -791,7 +791,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         existing,
         event,
         at,
-        event === 'snoozed' ? addDays(insight.date, 3) : undefined
+        event === 'snoozed' ? addDays(insight.date, 3) : undefined,
+        via
       )
       if (!applied) return
       const card = applied.card
