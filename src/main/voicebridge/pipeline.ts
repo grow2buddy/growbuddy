@@ -63,6 +63,11 @@ export interface TurnDeps {
    * 返回 null 表示没开/没档案/认不出，调用方按默认孩子处理。
    */
   identify?(pcm: Buffer): Promise<VoiceprintGuess | null>
+  /**
+   * 上一句是「你是东东吗」这种等一个短回答的问题。
+   * 孩子多半只回一个「是」，按 400ms 的最短时长会把这一句当噪音丢掉，所以放宽到 200ms。
+   */
+  expectShortAnswer?(): boolean
   log?(event: string, data?: Record<string, unknown>): void
 }
 
@@ -78,6 +83,8 @@ export interface TurnResult {
 
 const DEFAULT_SILENCE_RMS = 60
 const DEFAULT_MAX_REPLY_CHARS = 120
+/** 等「是/不是」这种短回答时的最短时长：一个「是」大概 250–400ms */
+const SHORT_ANSWER_MIN_MS = 200
 
 function sentencesOnly(text: string): string {
   return text.replace(/[\s，。！？、,.!?~～…—-]+/g, '')
@@ -89,7 +96,9 @@ export async function runTurn(
   options: { transcript?: string } = {}
 ): Promise<TurnResult> {
   const durationMs = durationMsOf(pcm, AUDIO_RATE)
-  if (durationMs < MIN_UTTERANCE_MS) {
+  const shortAnswer = deps.expectShortAnswer?.() === true
+  const minMs = shortAnswer ? SHORT_ANSWER_MIN_MS : MIN_UTTERANCE_MS
+  if (durationMs < minMs) {
     throw new TurnError('TooShort', '按住说话的按钮说话，说完再松开')
   }
   if (durationMs > MAX_UTTERANCE_MS) {

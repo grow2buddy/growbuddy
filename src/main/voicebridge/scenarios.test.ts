@@ -262,7 +262,7 @@ describe('整轮对话里的场景', () => {
     expect(result.pcm.length).toBeGreaterThan(0)
   })
 
-  it('问自己的勋章：认不准就先问一句，别把账算到别人头上', async () => {
+  it('问自己的勋章：认不准的是另一个孩子，才问一句并提示按按钮', async () => {
     const brain = createVoiceBrain({
       getData: () => replayData(),
       chat: async () => ({ ok: true, text: '{"say":"我看看"}' }),
@@ -274,11 +274,55 @@ describe('整轮对话里的场景', () => {
       turnDeps({
         transcribe: async () => '我还有多少勋章',
         reply: (text, speaker) => brain.reply('dev1', text, speaker),
+        // 候选是东东，终端默认孩子是小满：这一问才值得问
+        identify: async () => ({ status: 'unsure', childId: OTHER_ID, score: 0.63 })
+      })
+    )
+    expect(result.reply).toContain('你是东东吗')
+    expect(result.reply).toContain('按钮')
+    expect(result.pcm.length).toBeGreaterThan(0)
+  })
+
+  it('认不准但候选就是默认孩子（真机 12-17 那次）：直接答，不问', async () => {
+    const brain = createVoiceBrain({
+      getData: () => replayData(),
+      chat: async () => ({ ok: true, text: '{"say":"我看看"}' }),
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await runTurn(
+      pcm(600),
+      turnDeps({
+        transcribe: async () => '我现在还有多少勋章？',
+        reply: (text, speaker) => brain.reply('dev1', text, speaker),
         identify: async () => ({ status: 'unsure', childId: CHILD_ID, score: 0.63 })
       })
     )
-    expect(result.reply).toContain('吗')
+    expect(result.reply).toContain('7 枚')
+    expect(result.reply).not.toContain('你是')
     expect(result.pcm.length).toBeGreaterThan(0)
+  })
+
+  it('等着孩子回「是」时，很短的录音也要能进来', async () => {
+    let waiting = true
+    const brain = createVoiceBrain({
+      getData: () => replayData(),
+      chat: async () => ({ ok: true, text: '{"say":"我看看"}' }),
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const deps = turnDeps({
+      transcribe: async () => '是',
+      reply: (text, speaker) => brain.reply('dev1', text, speaker),
+      identify: async () => ({ status: 'unsure', childId: OTHER_ID, score: 0.6 }),
+      expectShortAnswer: () => waiting
+    })
+    // 300ms 的「是」：平时会被当成太短，等确认时应该照收
+    const short = pcm(300)
+    const result = await runTurn(short, deps)
+    expect(result.transcript).toBe('是')
+    waiting = false
+    await expect(runTurn(short, deps)).rejects.toMatchObject({ code: 'TooShort' })
   })
 
   it('声音太小的一轮不送识别，提示靠近一点', async () => {

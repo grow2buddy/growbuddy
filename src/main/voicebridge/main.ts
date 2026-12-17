@@ -162,6 +162,8 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
       return terminalVoiceFor(snapshot.settings.hardware?.terminal, childId ?? boundChildId(snapshot))
     },
     identify: (deviceId, pcm) => voiceprint.identify(pcm),
+    // 刚问过「你是测试吗」：下一句多半只有一个「是」，别按 400ms 最短时长把它丢掉
+    expectShortAnswer: (deviceId) => brain.hasPendingConfirm(deviceId),
     interceptAudio: async (deviceId, pcm) => {
       // 注册模式优先：这几句只用来攒声纹，不去识别、也不进模型
       const recorded = await voiceprint.capture(deviceId, pcm)

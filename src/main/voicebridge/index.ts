@@ -40,6 +40,8 @@ export interface VoiceBridgeOptions {
   onTurn?(deviceId: string, info: TurnResult & { ms: number; audioMs: number }): void
   /** 拿这一轮录音做别的事（背诵评测）；返回 null 表示照常走识别 */
   interceptAudio?(deviceId: string, pcm: Buffer): Promise<{ transcript: string; reply: ReplyResult } | null>
+  /** 刚问过「你是东东吗」还没等到回答：这一句允许更短的录音 */
+  expectShortAnswer?(deviceId: string): boolean
   log?(event: string, data?: Record<string, unknown>): void
 }
 
@@ -121,6 +123,8 @@ export class VoiceBridge {
       reply: (text, speaker) => this.options.reply(deviceId, text, speaker ?? null),
 
       intercept: (pcm) => this.options.interceptAudio?.(deviceId, pcm) ?? Promise.resolve(null),
+
+      expectShortAnswer: () => this.options.expectShortAnswer?.(deviceId) === true,
 
       /* 声纹：先认人，认出来这一轮就按那个孩子算；认不准把候选交给上面问一句 */
       identify: async (pcm) => {
