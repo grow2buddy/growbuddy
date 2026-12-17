@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AppData, CoachSettings, Insight } from '../../types'
 import {
   appendCoachStateEvent,
+  applyCoachCardEvent,
   coachAdoptionOutcome,
   coachCountersInRange,
   coachFamilyCloseRate,
@@ -10,6 +11,7 @@ import {
   coachTriggerPriority,
   decrementCoachMetric,
   emptyCoachSettings,
+  markCoachCardNotified,
   normalizeCoachSettings,
   pruneCoachSettings,
   recordCoachMetric,
@@ -388,5 +390,166 @@ describe('教练统计与回灌', () => {
     const data = emptyData()
     data.settings.assistant.coach = coach
     expect(coachMetrics(data, '2026-12-17', 28).notifyPerDayMax).toBe(1)
+  })
+
+  it('打开未曝光的卡片时补 exposedAt，并同时记曝光 (B4)', () => {
+    const fresh = applyCoachCardEvent(
+      cardData({ state: 'unread', exposedAt: undefined }),
+      'opened',
+      '2026-12-17T20:00:00.000Z'
+    )
+    expect(fresh?.counted).toEqual(['exposed', 'opened'])
+    expect(fresh?.card.exposedAt).toBe('2026-12-17T20:00:00.000Z')
+    expect(fresh?.card.openedAt).toBe('2026-12-17T20:00:00.000Z')
+
+    const exposed = applyCoachCardEvent(
+      cardData({ exposedAt: '2026-12-17T19:00:00.000Z' }),
+      'opened',
+      '2026-12-17T20:00:00.000Z'
+    )
+    expect(exposed?.counted).toEqual(['opened'])
+    expect(applyCoachCardEvent(cardData({ openedAt: '2026-12-17T19:30:00.000Z' }), 'opened', '2026-12-17T20:00:00.000Z')).toBeNull()
+  })
+
+  it('M4 起点取通知与曝光的较早者 (B2)', () => {
+    const data = emptyData()
+    data.insights = [
+      insight({
+        id: 'i1',
+        date: '2026-12-15',
+        at: '2026-12-15T09:00:00.000Z',
+        data: {
+          coach: cardData({
+            state: 'unread',
+            notifiedAt: '2026-12-15T09:00:00.000Z',
+            exposedAt: '2026-12-16T09:00:00.000Z'
+          })
+        }
+      })
+    ]
+    data.checkins = [
+      {
+        id: 'k1',
+        childId: 'c1',
+        activityId: 'a1',
+        date: '2026-12-15',
+        at: '2026-12-15T20:00:00.000Z',
+        by: 'child'
+      }
+    ]
+    // 打卡发生在曝光之前、通知之后：只有以通知为起点才算恢复
+    expect(coachMetrics(data, '2026-12-17', 28).recoveryRate).toBe(1)
+    expect(markCoachCardNotified(cardData({ notifiedAt: 'x' }), '2026-12-17T10:00:00.000Z').notifiedAt).toBe('x')
+  })
+
+  it('M4 按每孩首触发统计，不重复累加同一孩子的多张卡 (B3)', () => {
+    const data = emptyData()
+    data.insights = [
+      insight({
+        id: 'i1',
+        date: '2026-12-10',
+        at: '2026-12-10T09:00:00.000Z',
+        data: { coach: cardData({ exposedAt: '2026-12-10T09:00:00.000Z' }) }
+      }),
+      insight({
+        id: 'i2',
+        date: '2026-12-16',
+        at: '2026-12-16T09:00:00.000Z',
+        data: { coach: cardData({ exposedAt: '2026-12-16T09:00:00.000Z' }) }
+      }),
+      insight({
+        id: 'i3',
+        childId: 'c2',
+        date: '2026-12-16',
+        at: '2026-12-16T09:00:00.000Z',
+        data: { coach: cardData({ exposedAt: '2026-12-16T09:00:00.000Z' }) }
+      })
+    ]
+    data.checkins = [
+      {
+        id: 'k1',
+        childId: 'c1',
+        activityId: 'a1',
+        date: '2026-12-17',
+        at: '2026-12-17T09:00:00.000Z',
+        by: 'child'
+      },
+      {
+        id: 'k2',
+        childId: 'c2',
+        activityId: 'a1',
+        date: '2026-12-17',
+        at: '2026-12-17T09:00:00.000Z',
+        by: 'child'
+      }
+    ]
+    // c1 只认首张（12-10，打卡超出 48 小时）；c2 首张在 12-16，算恢复
+    expect(coachMetrics(data, '2026-12-17', 28).recoveryRate).toBe(0.5)
+  })
+
+  it('退场与复活：出现采纳后不再停用 (R1)', () => {
+    let coach = emptyCoachSettings()
+    for (let index = 0; index < 20; index += 1) {
+      coach = recordCoachMetric(coach, {
+        date: '2026-12-17',
+        trigger: 'milestone',
+        childId: 'c1',
+        event: 'exposed'
+      })
+    }
+    expect(coachTriggerPriority(coach, 'milestone', '2026-12-17').disabled).toBe(true)
+    coach = recordCoachMetric(coach, {
+      date: '2026-12-17',
+      trigger: 'milestone',
+      childId: 'c1',
+      event: 'adopted_task'
+    })
+    expect(coachTriggerPriority(coach, 'milestone', '2026-12-17').disabled).toBe(false)
+  })
+
+  it('退场与复活：曝光滑出 28 天窗口后恢复出卡 (R1)', () => {
+    let coach = emptyCoachSettings()
+    for (let index = 0; index < 20; index += 1) {
+      coach = recordCoachMetric(coach, {
+        date: '2026-11-01',
+        trigger: 'milestone',
+        childId: 'c1',
+        event: 'exposed'
+      })
+    }
+    expect(coachTriggerPriority(coach, 'milestone', '2026-11-20').disabled).toBe(true)
+    expect(coachTriggerPriority(coach, 'milestone', '2026-12-10').disabled).toBe(false)
+  })
+
+  it('近 14 天低采纳只降 3 档，不会误停用', () => {
+    let coach = emptyCoachSettings()
+    for (let index = 0; index < 20; index += 1) {
+      coach = recordCoachMetric(coach, {
+        date: '2026-12-17',
+        trigger: 'milestone',
+        childId: 'c1',
+        event: 'exposed'
+      })
+    }
+    coach = recordCoachMetric(coach, {
+      date: '2026-12-17',
+      trigger: 'milestone',
+      childId: 'c1',
+      event: 'adopted_task'
+    })
+    // 20 次曝光、1 次采纳 = 5%，按 <5% 的严格小于口径不降档
+    const decision = coachTriggerPriority(coach, 'milestone', '2026-12-17')
+    expect(decision.penalty).toBe(0)
+    expect(decision.disabled).toBe(false)
+    coach = recordCoachMetric(coach, {
+      date: '2026-12-17',
+      trigger: 'milestone',
+      childId: 'c1',
+      event: 'exposed'
+    })
+    // 21 次曝光、1 次采纳 <5%：降 3 档但不停用
+    const low = coachTriggerPriority(coach, 'milestone', '2026-12-17')
+    expect(low.penalty).toBe(3)
+    expect(low.disabled).toBe(false)
   })
 })

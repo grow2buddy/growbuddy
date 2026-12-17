@@ -207,7 +207,7 @@ Mobile 与 TV 已通过 `src/shared/rum.ts` 接入独立 RUM 应用，入口分�
 1. 曝光→打开：打开卡片数 / 曝光卡片数（曝光 = 可见面积 ≥50% 且连续 1 秒，切页或滚出视口重新计时）；
 2. 采纳率：采纳任务或提醒的卡片数 / 曝光卡片数；
 3. 采纳任务 7 日完成率：只认 `task_runs.status=done`，起点为 `assistant_tasks.createdAt`；`data.coach.adoptedAt` 偏差 >5 分钟时写 `deviatedMs`；
-4. 3 天未打卡孩子 48 小时恢复率；
+4. 3 天未打卡孩子 48 小时恢复率：按 R1「每孩首触发」只取每个孩子最早送达的 `inactive_3d` 卡片，观察起点取 `exposedAt` 与 `notifiedAt` 的较早者（都没有则用卡片 `at`），48 小时内有非补卡打卡即算恢复；
 5. 通知关闭率：只算 `coach.notify` true→false 的 append-only 事件；教练总开关与助手总开关关闭单独计数；
 6. 降级率：模板卡片数 / 生成次数；
 7. 解析失败率：解析失败次数 / 模型调用次数；

@@ -3,6 +3,7 @@ import { copyFile, mkdir, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AppData, CoachNotifyRequest, CoachNotifyResult } from '../../shared/types'
 import { coachNotifyDecision } from '../../shared/ai/coach/notify'
+import { buildCoachLogFields } from '../../shared/ai/coach/log'
 import { coachFamilyCloseRate } from '../../shared/ai/coach/stats'
 import { dateKey, nowMinutes, timeToMinutes } from '../../shared/ai/time'
 import log, { getLogsDir } from '../logger'
@@ -100,58 +101,9 @@ export function requestCoachNotification(input: CoachNotifyRequest): CoachNotify
 }
 
 /** 只接受白名单事件与基础字段，避免把姓名、对话或 Key 写进日志 */
-const COACH_LOG_EVENTS = new Set([
-  'coach.gen.call',
-  'coach.gen.parse_fail',
-  'coach.gen.fallback',
-  'coach.gen.skip',
-  'coach.card.created',
-  'coach.card.exposed',
-  'coach.card.opened',
-  'coach.card.adopted_task',
-  'coach.card.adopted_reminder',
-  'coach.card.snoozed',
-  'coach.card.dismissed',
-  'coach.notify.sent',
-  'coach.notify.suppressed',
-  'coach.notify.disabled',
-  'coach.weekly.summary'
-])
-
-const COACH_LOG_FIELDS = new Set([
-  'trigger',
-  'childId',
-  'source',
-  'latencyMs',
-  'provider',
-  'model',
-  'reason',
-  'priority',
-  'date',
-  'parseFail',
-  'insightId',
-  'taskId',
-  'deviatedMs',
-  'openRate',
-  'adoptRate',
-  'task7dCompletionRate',
-  'recoveryRate',
-  'notifyCloseRate',
-  'fallbackRate',
-  'parseFailRate',
-  'notifyPerDayMax'
-])
-
 export function logCoachEvent(event: unknown, data?: unknown): void {
-  if (typeof event !== 'string' || !COACH_LOG_EVENTS.has(event)) return
-  const fields: Record<string, string | number | boolean> = {}
-  if (data && typeof data === 'object') {
-    for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
-      if (!COACH_LOG_FIELDS.has(key)) continue
-      if (typeof value === 'string') fields[key] = value.slice(0, 120)
-      else if (typeof value === 'number' || typeof value === 'boolean') fields[key] = value
-    }
-  }
+  const fields = buildCoachLogFields(event, data)
+  if (!fields || typeof event !== 'string') return
   logger.info(event, fields)
 }
 

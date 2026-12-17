@@ -7,7 +7,7 @@ import { isDesktop } from '../storage'
 import { playTimerWarningSound } from '../sound'
 import { runDigestForAll } from './engine'
 import { requestSchoolReminder } from './phase2'
-import { requestCoachFocus, runCoachEvaluation, type CoachEvaluateEvent } from './coach'
+import { openCoachCardFromNotification, runCoachEvaluation, type CoachEvaluateEvent } from './coach'
 
 interface EngineOptions {
   onOpenAssistant: () => void
@@ -107,7 +107,8 @@ export function useAssistantEngine({ onOpenAssistant, onOpenParentDaily }: Engin
       void handleCoach(event)
     })
     const offCoachOpen = api.onCoachOpen?.((event) => {
-      requestCoachFocus(event.insightId)
+      const current = dataRef.current
+      if (current) openCoachCardFromNotification(event.insightId, current, actionsRef.current)
       ;(openDailyRef.current ?? openRef.current)()
     })
     return () => {

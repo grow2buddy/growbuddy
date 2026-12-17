@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AppData, Insight } from '@shared/types'
-import { selectCoachInsight } from './coach'
+import { consumeCoachFocus, openCoachCardFromNotification, selectCoachInsight } from './coach'
 import type { CoachCardData } from '@shared/ai/coach/types'
 
 function card(overrides: Partial<CoachCardData> = {}): CoachCardData {
@@ -121,5 +121,23 @@ describe('今日动态教练卡片选择', () => {
         Date.parse('2026-12-17T10:00:00.000Z')
       )
     ).toBeNull()
+  })
+
+  it('通知点击卡片会先补 opened 并设置一次焦点 (B1)', () => {
+    const source = data([insight('i1', '2026-12-17', card())])
+    const calls: string[] = []
+    const ok = openCoachCardFromNotification('i1', source, {
+      coachCardEvent: (insightId, event) => calls.push(`${insightId}:${event}`)
+    })
+    expect(ok).toBe(true)
+    expect(calls).toEqual(['i1:opened'])
+    // 焦点只消费一次，卡片滚到位后即清空
+    expect(consumeCoachFocus('i1')).toBe(true)
+    expect(consumeCoachFocus('i1')).toBe(false)
+    expect(
+      openCoachCardFromNotification('missing', source, {
+        coachCardEvent: () => calls.push('missing')
+      })
+    ).toBe(false)
   })
 })

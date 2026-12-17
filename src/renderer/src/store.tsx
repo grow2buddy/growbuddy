@@ -101,8 +101,10 @@ import {
 import { addDays, nowISO, todayKey, uid } from './lib/date'
 import {
   appendCoachStateEvent,
+  applyCoachCardEvent,
   coachDataOf,
   decrementCoachMetric,
+  markCoachCardNotified,
   pruneCoachSettings,
   recordCoachMetric,
   snapshotCoachTaskBeforeRemoval
@@ -784,29 +786,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!current || !insight || !existing) return
       const at = nowISO()
       const childId = String(existing.facts.childId)
-      // 曝光与打开按卡片去重：同一张卡只记一次
-      if (event === 'exposed' && existing.exposedAt) return
-      if (event === 'opened' && existing.openedAt) return
-      const card: CoachCardData = { ...existing }
-      if (event === 'exposed') {
-        card.exposedAt = at
-        if (card.state === 'unread') card.state = 'exposed'
-      } else if (event === 'opened') {
-        card.openedAt = at
-        card.state = 'opened'
-      } else if (event === 'snoozed') {
-        card.state = 'snoozed'
-        card.snoozedUntil = addDays(insight.date, 3)
-      } else if (event === 'dismissed') {
-        card.state = 'dismissed'
-        card.dismissedAt = at
+      // 曝光与打开按卡片去重；打开时若还没曝光过会一并补上，避免 M1 打开率 >100%
+      const applied = applyCoachCardEvent(
+        existing,
+        event,
+        at,
+        event === 'snoozed' ? addDays(insight.date, 3) : undefined
+      )
+      if (!applied) return
+      const card = applied.card
+      let coach = current.settings.assistant.coach
+      for (const happened of applied.counted) {
+        coach = recordCoachMetric(coach, {
+          date: insight.date,
+          trigger: card.trigger,
+          childId,
+          event: happened
+        })
       }
-      const coach = recordCoachMetric(current.settings.assistant.coach, {
-        date: insight.date,
-        trigger: card.trigger,
-        childId,
-        event
-      })
       commit({
         ...current,
         insights: current.insights.map((item) =>
@@ -1064,6 +1061,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       })
       void reason
+    },
+    [commit]
+  )
+
+  /** 通知发出后补 notifiedAt（只记第一次），供 M4 与曝光时间取较早者 */
+  const markCoachNotified = useCallback(
+    (insightId: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const insight = current.insights.find((item) => item.id === insightId)
+      const card = insight ? coachDataOf(insight) : null
+      if (!insight || !card || card.notifiedAt) return
+      const at = nowISO()
+      commit({
+        ...current,
+        insights: current.insights.map((item) =>
+          item.id === insightId
+            ? {
+                ...item,
+                data: {
+                  ...(item.data as Record<string, unknown>),
+                  coach: markCoachCardNotified(card, at)
+                }
+              }
+            : item
+        )
+      })
     },
     [commit]
   )
@@ -4025,6 +4049,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       adoptCoachReminder,
       undoCoachAdoption,
       recordCoachNotify,
+      markCoachNotified,
       updateCoachSettings,
       saveGrowthMoment,
       deleteGrowthMoment,
@@ -4151,6 +4176,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       adoptCoachReminder,
       undoCoachAdoption,
       recordCoachNotify,
+      markCoachNotified,
       updateCoachSettings,
       saveGrowthMoment,
       deleteGrowthMoment,

@@ -33,6 +33,24 @@ export function consumeCoachFocus(insightId: string): boolean {
   return true
 }
 
+/**
+ * 通知点击：定位卡片前先补 opened（store 会一并补 exposedAt 与曝光计数），
+ * 再写入一条 coach.card.opened 日志，最后设置一次性焦点。
+ */
+export function openCoachCardFromNotification(
+  insightId: string,
+  data: AppData,
+  actions: Pick<Actions, 'coachCardEvent'>
+): boolean {
+  const insight = data.insights.find((item) => item.id === insightId)
+  const card = insight ? coachDataOf(insight) : null
+  if (!insight || !card) return false
+  actions.coachCardEvent(insightId, 'opened')
+  logCoach('coach.card.opened', { trigger: card.trigger, childId: String(card.facts.childId) })
+  requestCoachFocus(insightId)
+  return true
+}
+
 function logCoach(event: string, data?: Record<string, string | number | boolean>): void {
   try {
     window.babyAPI?.coachLog?.(event, data)
@@ -148,6 +166,7 @@ export async function runCoachEvaluation(
     })
     notified = response.sent
     notifyReason = response.reason
+    if (response.sent) actions.markCoachNotified(ids[0])
     actions.recordCoachNotify(date, response.sent, response.reason)
     logCoach(response.sent ? 'coach.notify.sent' : 'coach.notify.suppressed', {
       reason: response.reason ?? 'sent',
