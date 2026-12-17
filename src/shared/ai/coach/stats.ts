@@ -407,6 +407,46 @@ export function coachDataOf(insight: Insight): CoachCardData | null {
   return coach as CoachCardData
 }
 
+/**
+ * 卡片事件落库：打开必须同时补曝光，避免 M1 打开率 >100%；
+ * 已记录过的曝光/打开直接返回 null，由调用方跳过。
+ */
+export function applyCoachCardEvent(
+  card: CoachCardData,
+  event: CoachCardEvent,
+  at: string,
+  snoozedUntil?: string
+): { card: CoachCardData; counted: CoachCardEvent[] } | null {
+  if (event === 'exposed') {
+    if (card.exposedAt) return null
+    return {
+      card: { ...card, exposedAt: at, state: card.state === 'unread' ? 'exposed' : card.state },
+      counted: ['exposed']
+    }
+  }
+  if (event === 'opened') {
+    if (card.openedAt) return null
+    const first = !card.exposedAt
+    return {
+      card: { ...card, openedAt: at, exposedAt: card.exposedAt ?? at, state: 'opened' },
+      counted: first ? ['exposed', 'opened'] : ['opened']
+    }
+  }
+  if (event === 'snoozed') {
+    return { card: { ...card, state: 'snoozed', snoozedUntil }, counted: ['snoozed'] }
+  }
+  if (event === 'dismissed') {
+    return { card: { ...card, state: 'dismissed', dismissedAt: at }, counted: ['dismissed'] }
+  }
+  return null
+}
+
+/** 通知发出时间只记第一次，供 M4 与 exposedAt 取较早者 */
+export function markCoachCardNotified(card: CoachCardData, at: string): CoachCardData {
+  if (card.notifiedAt) return card
+  return { ...card, notifiedAt: at }
+}
+
 export interface CoachAdoptionOutcome {
   taskId: string
   createdAt: string
@@ -556,25 +596,17 @@ export function coachMetrics(
 
   let adoptedTasks = 0
   let completedTasks = 0
-  let inactiveTriggers = 0
-  let recovered = 0
+  // M4 按 R1「每孩首触发」口径：同一孩子只取最早送达的 inactive_3d 卡片
+  const firstInactive = new Map<string, { insight: Insight; card: CoachCardData }>()
   for (const insight of data.insights) {
     const coach = coachDataOf(insight)
     if (!coach) continue
     if (insight.date < from || insight.date > today) continue
-    if (coach.trigger === 'inactive_3d' && coach.state !== 'unread') {
-      inactiveTriggers += 1
-      const exposedAt = coach.exposedAt ?? insight.at
-      const start = Date.parse(exposedAt)
-      if (Number.isFinite(start)) {
-        const hit = data.checkins.some(
-          (checkin) =>
-            checkin.childId === insight.childId &&
-            checkin.repair !== true &&
-            Date.parse(checkin.at) > start &&
-            Date.parse(checkin.at) <= start + 48 * 60 * 60 * 1000
-        )
-        if (hit) recovered += 1
+    if (coach.trigger === 'inactive_3d' && (coach.exposedAt || coach.notifiedAt || coach.state !== 'unread')) {
+      const childId = insight.childId ?? String(coach.facts.childId)
+      const existing = firstInactive.get(childId)
+      if (!existing || Date.parse(insight.at) < Date.parse(existing.insight.at)) {
+        firstInactive.set(childId, { insight, card: coach })
       }
     }
     const outcome = coachAdoptionOutcome(data, insight)
@@ -582,6 +614,28 @@ export function coachMetrics(
       adoptedTasks += 1
       if (outcome.completedWithin7d) completedTasks += 1
     }
+  }
+
+  let inactiveTriggers = 0
+  let recovered = 0
+  for (const { insight, card } of firstInactive.values()) {
+    inactiveTriggers += 1
+    // 「曝光或通知先发生者」：通知点击后可能还没曝光过
+    const start = Math.min(
+      ...[card.exposedAt, card.notifiedAt, insight.at]
+        .map((value) => (value ? Date.parse(value) : Number.NaN))
+        .filter((value) => Number.isFinite(value))
+    )
+    if (!Number.isFinite(start)) continue
+    const childId = insight.childId ?? String(card.facts.childId)
+    const hit = data.checkins.some(
+      (checkin) =>
+        checkin.childId === childId &&
+        checkin.repair !== true &&
+        Date.parse(checkin.at) > start &&
+        Date.parse(checkin.at) <= start + 48 * 60 * 60 * 1000
+    )
+    if (hit) recovered += 1
   }
 
   const notify = coachNotifyTotals(settings, from, today)

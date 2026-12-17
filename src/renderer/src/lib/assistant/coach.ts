@@ -1,9 +1,21 @@
 import type { AppData, Insight } from '@shared/types'
 import { evaluateCoach } from '@shared/ai/coach/engine'
 import { coachDataOf, coachMetrics } from '@shared/ai/coach/stats'
-import type { CoachCardData } from '@shared/ai/coach/types'
+import type { CoachCardData, CoachCardEvent } from '@shared/ai/coach/types'
+import type { CoachGeneration } from '@shared/ai/coach/engine'
 import { addDays, dateKey } from '@shared/ai/time'
-import type { Actions } from '../store/types'
+
+/** 教练只依赖这几个 action，按 chat/engine 的窄接口写法声明，不耦合整份 Actions */
+interface CoachActions {
+  saveCoachGenerations: (input: {
+    generations: CoachGeneration[]
+    date: string
+    slot: string
+  }) => string[]
+  coachCardEvent: (insightId: string, event: CoachCardEvent) => void
+  markCoachNotified: (insightId: string) => void
+  recordCoachNotify: (date: string, sent: boolean, reason?: string) => void
+}
 
 export interface CoachRunResult {
   skipped: boolean
@@ -30,6 +42,24 @@ export function requestCoachFocus(insightId: string): void {
 export function consumeCoachFocus(insightId: string): boolean {
   if (pendingCoachFocus !== insightId) return false
   pendingCoachFocus = null
+  return true
+}
+
+/**
+ * 通知点击：定位卡片前先补 opened（store 会一并补 exposedAt 与曝光计数），
+ * 再写入一条 coach.card.opened 日志，最后设置一次性焦点。
+ */
+export function openCoachCardFromNotification(
+  insightId: string,
+  data: AppData,
+  actions: Pick<CoachActions, 'coachCardEvent'>
+): boolean {
+  const insight = data.insights.find((item) => item.id === insightId)
+  const card = insight ? coachDataOf(insight) : null
+  if (!insight || !card) return false
+  actions.coachCardEvent(insightId, 'opened')
+  logCoach('coach.card.opened', { trigger: card.trigger, childId: String(card.facts.childId) })
+  requestCoachFocus(insightId)
   return true
 }
 
@@ -76,7 +106,7 @@ export function selectCoachInsight(
  */
 export async function runCoachEvaluation(
   data: AppData,
-  actions: Actions,
+  actions: CoachActions,
   event: CoachEvaluateEvent
 ): Promise<CoachRunResult> {
   const date = event.date || dateKey(new Date())
@@ -148,6 +178,7 @@ export async function runCoachEvaluation(
     })
     notified = response.sent
     notifyReason = response.reason
+    if (response.sent) actions.markCoachNotified(ids[0])
     actions.recordCoachNotify(date, response.sent, response.reason)
     logCoach(response.sent ? 'coach.notify.sent' : 'coach.notify.suppressed', {
       reason: response.reason ?? 'sent',
