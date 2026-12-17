@@ -19,7 +19,7 @@ const OTHER_ID = 'child_2'
 const NOW = '2026-12-16T19:30:00+08:00'
 
 function replayData(): AppData {
-  return {
+  const data = {
     schemaVersion: 1,
     children: [
       { id: CHILD_ID, name: '小满', avatar: '🐻', color: 'sky', createdAt: '2026-12-01T00:00:00.000Z' },
@@ -54,6 +54,16 @@ function replayData(): AppData {
     taskRuns: [],
     insights: []
   } as unknown as AppData
+  // 声纹库里两个人都录了：这样「认不准」才有第二种可能，才值得问一句
+  data.settings.hardware.terminal.voiceprint = {
+    enabled: true,
+    threshold: 0.65,
+    profiles: {
+      [CHILD_ID]: { samples: 3, updatedAt: '2026-12-10T00:00:00.000Z' },
+      [OTHER_ID]: { samples: 3, updatedAt: '2026-12-10T00:00:00.000Z' }
+    }
+  } as never
+  return data
 }
 
 const permissiveMode = {

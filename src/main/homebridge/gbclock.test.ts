@@ -166,6 +166,83 @@ describe('书桌终端桥接', () => {
     socket.close()
   })
 
+  it('固件把整串 id（gb-A1B2C3）当 dev 上报时同样认得出，且不会存成 gb-gb-', async () => {
+    const socket = createSocket('udp4')
+    const replies: Array<Record<string, unknown>> = []
+    socket.on('message', (msg) => {
+      replies.push(JSON.parse(msg.toString('utf8')) as Record<string, unknown>)
+    })
+    await new Promise<void>((resolve) => socket.bind(0, '127.0.0.1', () => resolve()))
+    const send = (body: unknown): void => {
+      socket.send(Buffer.from(JSON.stringify(body), 'utf8'), 18788, '127.0.0.1')
+    }
+    const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+    const code = bridge.beginPair().pair?.code
+    send({ gb: 'hello', code, dev: 'gb-A1B2C3', fw: '2.5.0' })
+    await wait(220)
+    expect(replies).toHaveLength(1)
+    const token = replies[0].token as string
+    const ids = data.settings.hardware.devices.map((item) => item.id)
+    expect(ids).toEqual(['gb-A1B2C3'])
+
+    // 重启后只带旧令牌再喊一次：必须照样把端口告诉它，否则终端再也连不回来
+    replies.length = 0
+    send({ gb: 'hello', code: '000000', dev: 'gb-A1B2C3', fw: '2.5.0', token })
+    await wait(220)
+    expect(replies).toHaveLength(1)
+    expect(replies[0]).toMatchObject({ gb: 'bridge', port: Number(new URL(base).port) })
+
+    // 老固件的裸码上报仍然照旧可用
+    replies.length = 0
+    send({ gb: 'hello', dev: 'A1B2C3', token })
+    await wait(220)
+    expect(replies).toHaveLength(1)
+
+    socket.close()
+  })
+
+  it('认得出设备但令牌对不上：先回端口（不带令牌），开配对窗口就换发新令牌', async () => {
+    const token = await pairTimer()
+    const socket = createSocket('udp4')
+    const replies: Array<Record<string, unknown>> = []
+    socket.on('message', (msg) => {
+      replies.push(JSON.parse(msg.toString('utf8')) as Record<string, unknown>)
+    })
+    await new Promise<void>((resolve) => socket.bind(0, '127.0.0.1', () => resolve()))
+    const send = (body: unknown): void => {
+      socket.send(Buffer.from(JSON.stringify(body), 'utf8'), 18788, '127.0.0.1')
+    }
+    const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+    // 设备手里的令牌不是这台电脑发的那一个（清过 NVS、换过电脑都可能）
+    replies.length = 0
+    send({ gb: 'hello', dev: 'gb-A1B2C3', token: 'stale-token' })
+    await wait(220)
+    expect(replies).toHaveLength(1)
+    expect(replies[0]).toMatchObject({ gb: 'bridge', port: Number(new URL(base).port) })
+    // 关键：不能把对不上的令牌原样回给设备，否则它会把真令牌盖掉
+    expect(replies[0].token).toBeUndefined()
+
+    // 电脑端开配对窗口 = 人点头同意，这时才换发新令牌
+    bridge.beginPair()
+    replies.length = 0
+    send({ gb: 'hello', dev: 'gb-A1B2C3', token: 'stale-token' })
+    await wait(260)
+    expect(replies).toHaveLength(1)
+    const reissued = replies[0].token as string
+    expect(typeof reissued).toBe('string')
+    expect(reissued).not.toBe('stale-token')
+    // 新令牌真的能用，旧令牌立刻作废
+    expect((await fetch(`${base}/state`, { headers: { 'X-Device-Token': reissued } })).status).toBe(200)
+    expect((await fetch(`${base}/state`, { headers: { 'X-Device-Token': token } })).status).toBe(401)
+    // 设备只有一条，名字没被改回默认
+    expect(data.settings.hardware.devices).toHaveLength(1)
+    expect(data.settings.hardware.devices[0].name).toBe('书桌终端')
+
+    socket.close()
+  })
+
   it('孩子列表可读，/state?child= 切换孩子', async () => {
     const token = await pairTimer()
     const children = await (await fetch(`${base}/children`, {
