@@ -74,11 +74,12 @@ import {
 import { initBackup, registerBackupIpc, shutdownBackup } from './backup'
 import { dailyLogFileName } from './logFiles'
 import { fetchWeather } from './weather'
-import { synthesizeWav } from './voice/tts'
+import { createSpeechService, type SpeechService } from './speech'
+import { previewVoice } from './speech/preview'
 import { initRecorder, recordingsDir } from './recorder'
 import { initAi, shutdownAi } from './ai'
 import { initHomeBridge, shutdownHomeBridge } from './homebridge'
-import { initVoiceBridge, shutdownVoiceBridge } from './voicebridge/main'
+import { currentVoiceBridge, initVoiceBridge, shutdownVoiceBridge } from './voicebridge/main'
 import { createSproutTurn } from './sprout/turn'
 import { MainDataStore, rendererSnapshot } from './homebridge/store'
 import { initAssistant, shutdownAssistant } from './assistant'
@@ -265,6 +266,24 @@ const mainDataStore = new MainDataStore({
   writeData,
   applyData: (data) => applyData(data)
 })
+/**
+ * 统一语音合成入口：第一次用到时才创建，启动阶段不加载任何 TTS 模型。
+ * 云端地址是动态的（登录后才配对），所以这里只传 getter。
+ */
+let speechService: SpeechService | null = null
+function speech(): SpeechService {
+  if (!speechService) {
+    speechService = createSpeechService({
+      getData: () => latestData,
+      getEndpoint: () => getCloudSync()?.voiceEndpoint() ?? null,
+      modelsDir: join(app.getPath('userData'), 'models', 'tts'),
+      log: (event, data) => logger.info(event, data)
+    })
+    // 启动后 idle 预热：只加载盘上已有的离线语音包，失败退避，不顶首帧
+    speechService.warmup()
+  }
+  return speechService
+}
 let autoLaunchEnabled = false
 let trayAlert = false
 let trayStatusText = '今天还没有打卡记录'
@@ -450,6 +469,8 @@ if (!gotLock) {
       // 孩子端小芽：主进程只做「听」和「说」；打卡/兑换/计时由渲染层执行，走界面同一份规则
   const sproutTurn = createSproutTurn({
     getData: () => latestData,
+    tts: (input) => speech().speak(input.text, { sampleRate: input.sampleRate }),
+    getBridge: currentVoiceBridge,
     log: (event, data) => logger.info(`[sprout] ${event}`, data ?? {})
   })
   ipcMain.handle(
@@ -514,6 +535,7 @@ if (!gotLock) {
       mark('init-ai')
       await initHomeBridge({
         store: mainDataStore,
+        speech: speech(),
         getData: () => latestData,
         notify: (channel, payload) => sendToRenderer(channel, payload),
         capabilities: {
@@ -533,7 +555,8 @@ if (!gotLock) {
       await initVoiceBridge({
         getData: () => latestData,
         getEndpoint: () => getCloudSync()?.voiceEndpoint() ?? null,
-        store: mainDataStore
+        store: mainDataStore,
+        speech: speech()
       })
       mark('init-voicebridge')
       initAssistant({
@@ -2001,20 +2024,15 @@ function registerIpc(): void {
     return result
   })
 
-  // 书桌终端语音试听：只在本机合成并播放，不经过语音路由，也不写设备队列
+  // 书桌终端语音试听：合成后只在本机播放，不经过语音路由，也不写设备队列
   ipcMain.handle('voice:preview', async (_event, text: unknown) => {
-    const clean = typeof text === 'string' ? text.replace(/[\u0000-\u001f]/g, ' ').trim() : ''
-    if (!clean) return { ok: false, error: '先写一句要试听的话' }
-    try {
-      const wav = await synthesizeWav(clean)
-      // 24kHz / 16bit / 单声道：每秒 48000 字节，去掉 44 字节 WAV 头
-      const seconds = Math.max(0.1, Math.round(((wav.length - 44) / 48000) * 10) / 10)
-      return { ok: true, dataUrl: `data:audio/wav;base64,${wav.toString('base64')}`, seconds }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '语音合成失败'
-      logger.warn('书桌终端语音试听失败', message)
-      return { ok: false, error: message }
-    }
+    // 试听与设备播报同一口径：24kHz，链路仍是 cache → cloud → sherpa → system-sapi
+    const result = await previewVoice(
+      (input, options) => speech().speak(input, options),
+      text
+    )
+    if (!result.ok) logger.warn('书桌终端语音试听失败', result.error)
+    return result
   })
 
   ipcMain.handle('weather:fetch', async (_event, city: string) => {

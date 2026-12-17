@@ -3,6 +3,7 @@ import type { AppData } from '../../shared/types'
 import type { HardwareDeviceActionInput } from '../../shared/hardware'
 import { hasUsableAiProvider, requestAiChat } from '../ai'
 import { speakAssistant } from '../mi'
+import type { SpeechService } from '../speech'
 import log from '../logger'
 import { runHardwareAi, type HardwareAiInput } from './ai'
 import { createHardwareEventHandler, type HardwareCapabilities } from './actions'
@@ -18,6 +19,8 @@ interface InitHomeBridgeOptions {
   getData: () => AppData | null
   notify: (channel: string, payload: unknown) => void
   capabilities: HardwareCapabilities
+  /** 统一 TTS 路由；终端 POST /voice 必须仍下发 24k */
+  speech?: SpeechService
 }
 
 const CHANNELS = [
@@ -57,6 +60,11 @@ export async function initHomeBridge(options: InitHomeBridgeOptions): Promise<vo
     notify: options.notify,
     onEvent,
     onTerminalVoiceFallback: (text) => speakAssistant(text),
+    speakVoice: async (text, sampleRate) => {
+      const speech = options.speech
+      if (!speech) throw new Error('语音合成还没准备好')
+      return (await speech.speak(text, { sampleRate })).wav
+    },
     log: (event, data) => logger.info(event, data)
   })
 
