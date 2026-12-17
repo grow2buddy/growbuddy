@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { CloudSyncState } from '@shared/sync/types'
+import { todayKey } from '@shared/date'
 import { useCloudSync } from '../lib/cloudsync/useCloudSync'
+import { useApp } from '../store'
+import { Icon } from './Icon'
 import Modal from './Modal'
 
 /** 官方免费中转服务器，注册页默认填入；用户可以改成自建地址 */
@@ -23,8 +26,18 @@ function relative(value: string | null): string {
   return new Date(value).toLocaleDateString('zh-CN')
 }
 
+/** 服务器地址太长，只留主机名给卡片用 */
+function shortHost(url: string): string {
+  try {
+    return new URL(url).host
+  } catch {
+    return url
+  }
+}
+
 export default function RelayServicePage() {
   const api = window.babyAPI
+  const { data } = useApp()
   const cloud = useCloudSync()
   const state = cloud.state
 
@@ -51,6 +64,19 @@ export default function RelayServicePage() {
     state && (state.status === 'connected' || state.lanRunning)
   )
   const badgeTone = state && (state.status === 'error' || (!state.lanRunning && state.status === 'disconnected')) ? 'warn' : badgeOk ? 'ok' : ''
+
+  /* 小芽的云端对话是唯一有每日次数的免费能力，其余不限量；
+   * 数字直接读设备端计数，跟终端那边用的是同一份。 */
+  const aiSettings = data?.settings.hardware.ai
+  const dailyLimit = Number.isFinite(aiSettings?.dailyLimit)
+    ? Math.max(0, Math.floor(aiSettings?.dailyLimit as number))
+    : 20
+  const usage = data?.hardwareAiUsage
+  const used = usage && usage.date === todayKey() ? usage.count : 0
+  const left = Math.max(0, dailyLimit - used)
+  const usedPercent = dailyLimit > 0 ? Math.min(100, Math.round((used / dailyLimit) * 100)) : 100
+  const devices = (state?.devices ?? []).filter((device) => !device.revoked)
+  const mobiles = devices.filter((device) => device.kind === 'mobile')
 
   const submitAuth = async () => {
     if (!serverUrl.trim() || !email.trim() || password.length < 8) return
@@ -86,25 +112,132 @@ export default function RelayServicePage() {
       <div className="panel-section-head">
         <div>
           <h3>中转服务</h3>
-          <p>家庭账号、登录注册与同步服务器，都在这一页统一管理</p>
+          <p>云端现在能免费提供什么、用掉多少，都在这一页看清楚</p>
         </div>
       </div>
 
-      <div className="settings-card relay-intro-card">
-        <div className="settings-row">
-          <div>
-            <strong>只做加密中转，不存储任何家庭数据</strong>
-            <p>
-              服务器只负责把端到端加密后的数据在家庭设备之间转发，孩子的打卡、照片、成绩等内容不会落盘保存；账号与家庭标识仅用于配对和路由。
-            </p>
+      <div className="relay-hero">
+        <div className="relay-hero-text">
+          <span className="relay-hero-pill">
+            <Icon name="sparkle" size={14} />现在全部免费
+          </span>
+          <h4>
+            小芽的云端对话与家庭数据中转，
+            <br />
+            现在都不额外收费
+          </h4>
+          <p>
+            对话与语音由官方服务器提供，手机和平板通过它和家里这台电脑同步；不限家庭数、不限流量，也不用另买订阅。
+          </p>
+          <div className="relay-hero-chips">
+            <span>端到端加密</span>
+            <span>孩子数据不落盘</span>
+            <span>以后调整提前公告</span>
           </div>
-          <span className="settings-badge ok">当前免费</span>
         </div>
-        <div className="settings-row sub">
+        <dl className="relay-hero-stats">
           <div>
-            <strong>现在完全免费</strong>
-            <p>注册、登录与数据中转都不收费，也没有家庭数量或流量限制；若以后调整会提前在更新日志里说明。</p>
+            <dt>今日小芽对话</dt>
+            <dd>
+              {used}
+              <small>/{dailyLimit} 次</small>
+            </dd>
           </div>
+          <div>
+            <dt>已接入设备</dt>
+            <dd>
+              {connected ? devices.length : '—'}
+              <small> 台</small>
+            </dd>
+          </div>
+          <div>
+            <dt>中转费用</dt>
+            <dd>
+              ¥0<small>/月</small>
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      <div className="relay-cap-grid">
+        <article className="relay-cap">
+          <div className="relay-cap-head">
+            <span className="relay-cap-icon tone-leaf">
+              <Icon name="sprout" size={17} />
+            </span>
+            <h5>小芽的云端对话</h5>
+            <span className="relay-cap-tag">免费</span>
+          </div>
+          <p>本机答不上的问题（编故事、看图说话、作业点评）改由云端模型回答，只发这一问的内容，不打包家庭数据。</p>
+          <div className="relay-meter" aria-hidden="true">
+            <i style={{ width: `${usedPercent}%` }} />
+          </div>
+          <p className="relay-cap-usage">
+            今天已用 <strong>{used}</strong> / {dailyLimit} 次，还剩 <strong>{left}</strong> 次
+          </p>
+          <p className="relay-cap-note">这 {dailyLimit} 次用完后，当天自动改回本机答案，第二天照常恢复。</p>
+        </article>
+
+        <article className="relay-cap">
+          <div className="relay-cap-head">
+            <span className="relay-cap-icon tone-sky">
+              <Icon name="mic" size={17} />
+            </span>
+            <h5>听孩子说话、替小芽发声</h5>
+            <span className="relay-cap-tag">不限次</span>
+          </div>
+          <p>终端上的语音识别和语音合成走云端，说得慢、有口音也认得；这项不计入上面那 {dailyLimit} 次。</p>
+          <p className="relay-cap-usage">
+            状态：<strong>随终端在线自动可用</strong>
+          </p>
+          <p className="relay-cap-note">唤醒词「小芽小芽」由终端本地识别，不联网也能唤醒。</p>
+        </article>
+
+        <article className="relay-cap">
+          <div className="relay-cap-head">
+            <span className="relay-cap-icon tone-sand">
+              <Icon name="cloud" size={17} />
+            </span>
+            <h5>家庭数据加密中转</h5>
+            <span className={`relay-cap-tag ${connected ? 'ok' : ''}`}>
+              {connected ? (state?.lanRunning ? '局域网直连中' : STATUS_TEXT[state!.status]) : '未登录'}
+            </span>
+          </div>
+          <p>孩子的打卡、账单、照片只在这台电脑和手机之间转发，服务器不存内容；换网络也能同步。</p>
+          <p className="relay-cap-usage">
+            服务器：<strong>{shortHost(state?.serverUrl || DEFAULT_SERVER_URL)}</strong>
+          </p>
+          <p className="relay-cap-note">不限容量、不限流量，自建服务器时把地址换成自己的即可。</p>
+        </article>
+
+        <article className="relay-cap">
+          <div className="relay-cap-head">
+            <span className="relay-cap-icon tone-plum">
+              <Icon name="phone" size={17} />
+            </span>
+            <h5>手机与平板</h5>
+            <span className="relay-cap-tag">{connected ? `${mobiles.length} 台` : '待接入'}</span>
+          </div>
+          <p>家长在手机上打卡、发零钱、看作品，回家后同一 Wi-Fi 优先直连，不绕云。</p>
+          <p className="relay-cap-usage">
+            上次连接：<strong>{relative(state?.lastConnectedAt ?? null)}</strong>
+          </p>
+          <p className="relay-cap-note">在「设置 · 手机与平板」生成配对码即可加入这个家庭。</p>
+        </article>
+      </div>
+
+      <div className="relay-trust">
+        <div>
+          <Icon name="lock" size={15} />
+          <span>只转发不落盘：打卡、照片、成绩不存服务器</span>
+        </div>
+        <div>
+          <Icon name="database" size={15} />
+          <span>账号与家庭标识只用于配对和路由</span>
+        </div>
+        <div>
+          <Icon name="coin" size={15} />
+          <span>不设家庭数与流量上限；以后若收费会先公告</span>
         </div>
       </div>
 
@@ -123,7 +256,7 @@ export default function RelayServicePage() {
           <p className="hint">正在读取同步状态…</p>
         </div>
       ) : connected ? (
-        <div className="settings-card">
+        <div className="settings-card relay-account">
           <div className="settings-card-head">
             <h4>家庭账号</h4>
             <span className={`settings-badge ${badgeTone}`}>
@@ -131,62 +264,65 @@ export default function RelayServicePage() {
             </span>
           </div>
 
-          <div className="cloud-sync-info">
-            <div>
-              <span>账号</span>
-              <strong>{state.email}</strong>
+          <div className="relay-account-grid">
+            <div className="cloud-sync-info">
+              <div>
+                <span>账号</span>
+                <strong>{state.email}</strong>
+              </div>
+              <div>
+                <span>家庭 ID</span>
+                <strong>{state.familyId.slice(0, 8)}</strong>
+              </div>
+              <div className="cloud-sync-wide">
+                <span>中转服务器</span>
+                <strong>{state.serverUrl}</strong>
+              </div>
+              <div>
+                <span>这台电脑</span>
+                <strong>{state.deviceName}</strong>
+              </div>
+              <div>
+                <span>上次连接</span>
+                <strong>{relative(state.lastConnectedAt)}</strong>
+              </div>
             </div>
-            <div>
-              <span>家庭 ID</span>
-              <strong>{state.familyId.slice(0, 8)}</strong>
-            </div>
-            <div>
-              <span>中转服务器</span>
-              <strong>{state.serverUrl}</strong>
-            </div>
-            <div>
-              <span>这台电脑</span>
-              <strong>{state.deviceName}</strong>
-            </div>
-            <div>
-              <span>上次连接</span>
-              <strong>{relative(state.lastConnectedAt)}</strong>
-            </div>
-          </div>
 
-          <div className="settings-row sub">
-            <div>
-              <p>
+            <div className="relay-account-side">
+              <p className="relay-account-hint">
                 手机与平板在「设置 · 手机与平板」里生成配对码后加入这个家庭；同一 Wi-Fi 下会优先走局域网直连，不经过中转服务器。
               </p>
+              <div className="relay-account-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary small"
+                  onClick={() => void cloud.syncNow()}
+                  disabled={cloud.busy}
+                >
+                  {cloud.busy ? '请稍候…' : '重新连接'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost small"
+                  onClick={() => void cloud.logout()}
+                  disabled={cloud.busy}
+                >
+                  退出登录
+                </button>
+              </div>
             </div>
-          </div>
-
-          <div className="cloud-sync-actions">
-            <button
-              type="button"
-              className="btn btn-ghost small"
-              onClick={() => void cloud.syncNow()}
-              disabled={cloud.busy}
-            >
-              重新连接
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost small"
-              onClick={() => void cloud.logout()}
-              disabled={cloud.busy}
-            >
-              退出登录
-            </button>
           </div>
         </div>
       ) : (
-        <div className="settings-card">
+        <div className="settings-card relay-account">
           <div className="settings-card-head">
             <h4>家庭账号</h4>
             <span className="settings-badge">未登录</span>
           </div>
+
+          <p className="relay-login-lead">
+            登录后自动开启：家庭数据加密中转 · 手机与平板接入 · 小芽的云端对话。全部免费，不绑卡。
+          </p>
 
           <div className="cloud-sync-tabs" role="tablist" aria-label="账号方式">
             <button
@@ -210,7 +346,7 @@ export default function RelayServicePage() {
           </div>
 
           <form
-            className="cloud-sync-form"
+            className="cloud-sync-form relay-login-form"
             onSubmit={(event) => {
               event.preventDefault()
               submitAuth()
