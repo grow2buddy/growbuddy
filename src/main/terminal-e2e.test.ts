@@ -317,6 +317,7 @@ function startBridge(): Promise<void> {
     store,
     getData: () => data,
     notify: () => undefined,
+    speakVoice: async () => Buffer.alloc(0),
     discoveryPort: DISCOVERY_PORT,
     now: () => new Date(NOW).getTime(),
     log: (event, payload) => events.push({ event, data: payload })

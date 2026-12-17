@@ -32,6 +32,7 @@ import { normalizeRecording } from '@shared/recordings'
 import { normalizeFragmentState } from '@shared/fragments'
 import { migrateLegacyPetsGrowth } from './pets/growth'
 import { resolveSproutSettings } from '@shared/sprout'
+import { normalizeVoiceTtsSettings } from '@shared/speech/provider'
 import { buildInitialPetDex, mergePetDex, withCelebratedStage } from './pets/petDiary'
 import {
   HABIT_DEFAULT_SETTINGS,
@@ -1774,7 +1775,12 @@ export function normalizeData(input: AppData): AppData {  const version = input.
         rooms: normalizeHabitRooms(input.settings?.habit?.rooms)
       },
       // 小芽设置是本机界面偏好；老数据没有这一块，读的时候按默认补齐
-      sprout: resolveSproutSettings(input.settings?.sprout)
+      sprout: resolveSproutSettings(input.settings?.sprout),
+      // 语音合成链与语音包：必须进白名单，否则重启时整块 voice 会被归一化丢掉
+      voice: {
+        ...(input.settings?.voice ?? {}),
+        tts: normalizeVoiceTtsSettings(input.settings?.voice?.tts)
+      }
     }
   }
 

@@ -2,7 +2,7 @@ import { app, ipcMain } from 'electron'
 import type { AppData } from '../../shared/types'
 import { hasUsableAiProvider, requestAiChat } from '../ai'
 import { terminalVoiceFor } from '../../shared/hardware'
-import { synthesizeWav } from '../voice/tts'
+import type { SpeechService } from '../speech'
 import log from '../logger'
 import { normalizeDeviceId, tokenMatches } from '../hardwareToken'
 import { CloudVoiceError, createCloudVoice } from './cloud.js'
@@ -36,6 +36,8 @@ export interface InitVoiceBridgeOptions {
   enabled?: boolean
   /** 主进程数据仓：用于持久化「记录小芽对话」开关 */
   store?: { mutate: (mutator: (data: AppData) => void) => Promise<unknown> }
+  /** 统一 TTS 路由：语音桥不再自己判云端/本地 */
+  speech?: SpeechService
 }
 
 const CHANNELS = [
@@ -139,11 +141,20 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
    */
   const voicePort = () => ((options.getData()?.settings.hardware.port || 8788) + 1)
 
+  const speech = options.speech
   bridge = new VoiceBridge({
     port: voicePort(),
     cloud,
     reply,
-    localTts: (text) => synthesizeWav(text),
+    // 本地合成也走统一 provider 链：cache → cloud → sherpa → system-sapi
+    tts: speech
+      ? (input) => speech.synthesize({
+          text: input.text,
+          sampleRate: input.sampleRate,
+          voice: input.voiceType === undefined ? undefined : String(input.voiceType)
+        })
+      : undefined,
+    ttsStats: () => speech?.cacheStats() ?? { entries: 0, bytes: 0, hits: 0, misses: 0 },
     // 每个孩子一套音色：换人说话声音就不一样了；声纹认出来是谁就用谁的音色
     voiceType: (deviceId, childId) => {
       const snapshot = options.getData()
@@ -237,9 +248,11 @@ export async function initVoiceBridge(options: InitVoiceBridgeOptions): Promise<
     warmup.unref?.()
   }
 
-  ipcMain.handle('voicebridge:state', () => ({
+  ipcMain.handle('voicebridge:state', async () => ({
     running: Boolean(bridge),
-    devices: options.getData()?.settings.hardware.devices.map((item) => ({ id: item.id, state: bridge?.stateOf(item.id) ?? 'idle' })) ?? []
+    devices: options.getData()?.settings.hardware.devices.map((item) => ({ id: item.id, state: bridge?.stateOf(item.id) ?? 'idle' })) ?? [],
+    // 家长端语音页用：合成链、每个引擎是否可用、语音包状态（只读，不会触发下载）
+    tts: options.speech ? await options.speech.status() : undefined
   }))
   ipcMain.handle('voicebridge:stats', (): VoiceBridgeStats | null => bridge?.stats() ?? null)
 

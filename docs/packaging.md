@@ -144,6 +144,27 @@ npm run dist:mac:arm64    # 只出 Apple Silicon
 - 命中缓存后不再联网；删除缓存目录即可强制重新下载。
 - 客户端代码：`src/main/artifacts/`（Gitee API、下载校验、缓存、诗词素材协议）与 `src/main/tvsetup/adb.ts`（解析顺序）。
 
+## 语音包（TTS）
+
+TTS 语音包与上面的附加资源分开管理：**不随安装包分发**，`package.json` 的 `files` / `extraResources` 没有语音包条目，因此安装包体积不增加。实现代码在 `src/main/speech/models.ts`，配置与链路见 [终端语音与声纹](terminal-voice.md)。
+
+- **按需下载**：只有链路真的走到 `sherpa` 时才下载；启动后的 idle 预热只加载盘上已有的语音包，不联网。
+- **位置**：`<userData>/models/tts/<id>/`（Windows 为 `%APPDATA%\GrowBuddy\models\tts\<id>\`，macOS 为 `~/Library/Application Support/GrowBuddy/models/tts/<id>/`）。
+- **manifest 校验**：必须包含 `license`、`source`，以及每个文件的 `path` / `url` / `sha256` / `size`；缺任何一项都拒装。
+- **安装方式**：先写 `<id>.downloading/`，逐文件校验 sha256 与大小，全部通过才原子改名为 `<id>/`；中断或异常会清掉半成品。
+- **失败回落**：未下载、下载失败、sha256 / size 不符、manifest 缺字段或已装包事后校验失败时，`sherpa` 报不可用并**继续链上下一个可用引擎**，不影响其它引擎；校验失败的已装包会在下次使用时删除重下。
+- **来源**：仓库不内置语音包清单，语音包 id 与 manifest 地址由家长端语音页填写（`settings.voice.tts.modelId` / `modelManifestUrl`）；为空时 `sherpa` 直接按不可用处理。
+
+### 发布前待办：清理 / 配额 / 卸载（F5）
+
+本版**不新增实现**，现状与打算如下，发布前需补齐：
+
+- **现状**：语音包只增不减；没有总容量上限，也不在 idle 或退出时清理；卸载程序只删安装目录与注册表，`%APPDATA%\GrowBuddy\models\tts\` 会保留（与用户数据目录策略一致）；异常中断的 `<id>.downloading/` 要等下次同 id 安装时才会被覆盖。
+- **清理**：计划给每个包记录 `lastUsedAt` 与目录实际占用，按「最近最少使用」在 idle 时清理超出保留数量的包；启动时扫描并删除超过 24 小时的 `.downloading/` 残留；家长端语音页提供「清理未使用语音包」。
+- **配额**：计划在设置里加总容量上限（默认按 2 GB 量级）与单包上限，下载前先算大小，超限直接拒绝并提示可清理的包；家长端显示已用 / 上限与每个包的大小。
+- **卸载**：计划在 NSIS 卸载页增加可选项「同时删除已下载的语音包」（默认不勾选，避免误删用户已下载内容）；macOS 无安装器，保持「删除应用不删 `userData`」，在文档与家长端说明手动清理路径。
+- **验收口径**：清理后不影响云端回落；配额拒绝时不留下半成品；卸载勾选后 `models/tts/` 为空且不影响数据库与其它 `artifacts/` 资源。
+
 ## 各端自动更新
 
 正式安装版始终先解析 Gitee `releases/latest` 及同发行版的 `artifacts.json`，不会从渲染进程接收任意下载地址或安装路径。当 Windows 安装包超过 Gitee 单附件 100MB 上限时，安装包改挂到 GitHub Release，`artifacts.json` 的 `desktopInstallers` 条目通过 `url` 记录镜像直链；更新器优先使用该直链，没有直链时再按文件名匹配 Gitee 附件。
