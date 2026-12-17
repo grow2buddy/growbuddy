@@ -84,6 +84,21 @@ tr.clickable:hover { background: #f8f9ff; }
 .badge.diag-info { background: #eef2ff; color: var(--primary); }
 .badge.diag-warn { background: #fef3e8; color: var(--warn); }
 .badge.diag-error { background: #fdecec; color: var(--danger); }
+.badge.primary { background: #eef7ff; color: #0369a1; margin-left: 6px; }
+
+.nav-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.nav-actions .btn { padding: 7px 10px; font-size: 13px; }
+.device-ops { white-space: nowrap; }
+.link.danger { color: var(--danger); }
+.link.danger:hover { background: #fdecec; }
+.audit-toolbar { flex-wrap: wrap; }
+.audit-toolbar input { max-width: 180px; }
+.inline-label {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0;
+  color: var(--muted); font-size: 13px; white-space: nowrap;
+}
+.inline-label input { width: auto; max-width: 150px; }
+code { background: #f1f2f6; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
 
 .diag-select {
   width: auto; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px;

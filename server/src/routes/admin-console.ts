@@ -7,9 +7,18 @@ import { createAdminAuth } from '../auth/admin.js'
 import { resolveSpeechConfig } from './speech.js'
 import { resolveVoiceConfig } from '../voice/config.js'
 import { maskSecret, sealSecret } from '../soe/secret.js'
+import {
+  ALLOW_REGISTRATION_KEY,
+  clearInviteCode,
+  resolveRegistrationConfig,
+  storeInviteCode
+} from '../registration.js'
+import { deviceList } from './auth.js'
 
 /** 手机 / 平板没有长连接，最近一次同步在 5 分钟内即视为在线 */
 const MOBILE_ONLINE_WINDOW_MS = 5 * 60 * 1000
+/** 家庭踢线按家庭限频：1 次 / 分钟，避免管理员连点把客户端反复踢下线 */
+const KICK_WINDOW_MS = 60 * 1000
 
 interface AdminIdentity {
   id: string
@@ -20,7 +29,12 @@ function adminOf(request: FastifyRequest): AdminIdentity {
   return (request as unknown as { __admin: AdminIdentity }).__admin
 }
 
-function deviceView(device: DeviceRow, live: OnlineInfo | undefined, now: number) {
+function deviceView(
+  device: DeviceRow,
+  live: OnlineInfo | undefined,
+  now: number,
+  primaryDesktopId: string | null
+) {
   const lastSeen = device.last_seen_at ? Date.parse(device.last_seen_at) : NaN
   const recentlyActive =
     device.kind === 'mobile' && Number.isFinite(lastSeen) && now - lastSeen <= MOBILE_ONLINE_WINDOW_MS
@@ -32,6 +46,8 @@ function deviceView(device: DeviceRow, live: OnlineInfo | undefined, now: number
     lastSeenAt: device.last_seen_at,
     revoked: Boolean(device.revoked),
     online: !device.revoked && (Boolean(live) || recentlyActive),
+    /** 是否家庭主电脑：吊销主电脑需要二次确认 */
+    primary: Boolean(primaryDesktopId) && device.id === primaryDesktopId,
     appVersion: live?.appVersion ?? device.app_version ?? null,
     platform: live?.platform ?? device.platform ?? null,
     lastIp: live?.ip ?? device.last_ip ?? null,
@@ -41,12 +57,35 @@ function deviceView(device: DeviceRow, live: OnlineInfo | undefined, now: number
   }
 }
 
+/** 配对码只在生成时完整返回一次；后台详情最多保留后 4 位，避免被直接拿去配对 */
+function maskPairingCode(code: string): string {
+  if (code.length <= 4) return '••••'
+  return `${'•'.repeat(code.length - 4)}${code.slice(-4)}`
+}
+
 function parseListQuery(request: FastifyRequest) {
   const query = (request.query ?? {}) as Record<string, unknown>
   const page = Number(query.page) || 1
   const pageSize = Number(query.pageSize) || 20
   const q = typeof query.q === 'string' ? query.q : ''
   return { page, pageSize, q }
+}
+
+function queryText(value: unknown, maxLength = 80): string {
+  return typeof value === 'string' ? value.trim().slice(0, maxLength) : ''
+}
+
+/** 审计时间筛选：支持 ISO 时间与 YYYY-MM-DD（结束日期按当天 23:59:59 处理） */
+function parseTimeBound(value: unknown, endOfDay: boolean): string | null {
+  if (value === undefined || value === '') return ''
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    const time = Date.parse(`${text}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`)
+    return Number.isFinite(time) ? new Date(time).toISOString() : null
+  }
+  const time = Date.parse(text)
+  return Number.isFinite(time) ? new Date(time).toISOString() : null
 }
 
 function bodyOf(request: FastifyRequest): Record<string, unknown> {
@@ -107,8 +146,7 @@ export function registerAdminConsole(
     const stats = repo.countOverview()
     const online = hub.listOnline()
     const onlineFamilies = new Set(online.map((entry) => entry.familyId))
-    const registrationOpen =
-      repo.getSetting('allow_registration', config.allowRegistration ? '1' : '0') === '1'
+    const registrationOpen = resolveRegistrationConfig(repo, config).registrationOpen
     return {
       ok: true,
       stats: {
@@ -151,9 +189,12 @@ export function registerAdminConsole(
           ? { id: detail.owner.id, email: detail.owner.email, createdAt: detail.owner.created_at }
           : null,
         devices: detail.devices.map((device) =>
-          deviceView(device, onlineByDevice.get(device.id), now)
+          deviceView(device, onlineByDevice.get(device.id), now, detail.family.primary_desktop_id)
         ),
-        activePairingCodes: detail.activePairingCodes
+        activePairingCodes: detail.activePairingCodes.map((item) => ({
+          ...item,
+          code: maskPairingCode(item.code)
+        }))
       }
     }
   })
@@ -171,6 +212,36 @@ export function registerAdminConsole(
     repo.updateFamilyName(id, name)
     audit(request, 'update_family_name', 'family', id, { before: family.name, after: name })
     return { ok: true, name }
+  })
+
+  // ---- 家庭踢线：只断当前 WS，客户端会按现有重连逻辑回来 ----
+  const lastKickAt = new Map<string, number>()
+
+  app.post('/admin/api/families/:id/kick', { preHandler: [guard] }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const family = repo.getFamily(id)
+    if (!family) return reply.code(404).send({ ok: false, error: '家庭不存在' })
+
+    const now = Date.now()
+    const last = lastKickAt.get(id)
+    if (last !== undefined && now - last < KICK_WINDOW_MS) {
+      const retryAfterSeconds = Math.ceil((KICK_WINDOW_MS - (now - last)) / 1000)
+      reply.header('Retry-After', String(retryAfterSeconds))
+      return reply.code(429).send({
+        ok: false,
+        error: `该家庭刚踢过线，请 ${retryAfterSeconds} 秒后再试`,
+        retryAfterSeconds
+      })
+    }
+    lastKickAt.set(id, now)
+
+    const kicked = hub.closeFamily(id)
+    audit(request, 'kick_family', 'family', id, {
+      familyName: family.name,
+      kicked,
+      note: '仅断开当前连接，客户端会自动重连'
+    })
+    return { ok: true, kicked }
   })
 
   // ---- 编辑家庭主账号邮箱 ----
@@ -209,6 +280,129 @@ export function registerAdminConsole(
       after: name
     })
     return { ok: true, name }
+  })
+
+  // ---- 吊销设备：单台操作，主电脑必须二次确认；同步断开该设备已建立的 WS ----
+  app.post('/admin/api/devices/:id/revoke', { preHandler: [guard] }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const device = repo.getDevice(id)
+    if (!device) return reply.code(404).send({ ok: false, error: '设备不存在' })
+    const family = repo.getFamily(device.family_id)
+    if (!family) return reply.code(404).send({ ok: false, error: '家庭不存在' })
+
+    if (device.revoked) {
+      return { ok: true, revoked: true, alreadyRevoked: true, disconnected: false, primary: false }
+    }
+
+    const isPrimary = family.primary_desktop_id === device.id
+    const body = bodyOf(request)
+    if (isPrimary) {
+      const confirmName = typeof body.confirmFamilyName === 'string' ? body.confirmFamilyName.trim() : ''
+      const confirmed = body.confirmPrimary === true || (Boolean(confirmName) && confirmName === family.name)
+      if (!confirmed) {
+        return reply.code(400).send({
+          ok: false,
+          code: 'primary_confirmation_required',
+          error: '这是家庭主电脑，请输入家庭名称或勾选确认后再吊销'
+        })
+      }
+    }
+
+    repo.revokeDevice(device.id, family.id)
+    const disconnected = hub.closeDevice(device.id)
+    // 被吊销的是手机 / 平板时，电脑端还连着：顺手刷新它的设备列表
+    hub.get(family.id)?.sendDevices(deviceList(repo, family.id))
+    audit(request, 'revoke_device', 'device', device.id, {
+      familyId: family.id,
+      deviceName: device.name,
+      kind: device.kind,
+      primary: isPrimary,
+      disconnected
+    })
+    return { ok: true, revoked: true, alreadyRevoked: false, disconnected, primary: isPrimary }
+  })
+
+  // ---- 注册开关 / 邀请码：settings 优先，环境变量兜底 ----
+  const registrationView = () => {
+    const registration = resolveRegistrationConfig(repo, config)
+    return {
+      registrationOpen: registration.registrationOpen,
+      source: registration.source,
+      inviteConfigured: registration.inviteConfigured,
+      inviteSource: registration.inviteSource,
+      /** 只告诉页面「配没配」，不下发明文，也不给可被直接使用的掩码 */
+      inviteMasked: registration.inviteConfigured ? '••••' : '',
+      envFallback: {
+        allowRegistration: config.allowRegistration,
+        inviteConfigured: Boolean(config.registrationInviteCode)
+      }
+    }
+  }
+
+  app.get('/admin/api/config', { preHandler: [guard] }, async () => {
+    return { ok: true, config: registrationView() }
+  })
+
+  app.patch('/admin/api/config', { preHandler: [guard] }, async (request, reply) => {
+    const body = bodyOf(request)
+    if (body.inviteCode !== undefined && body.clearInviteCode === true) {
+      return reply.code(400).send({ ok: false, error: '「设置邀请码」与「清除邀请码」只能选一个' })
+    }
+
+    const changed: string[] = []
+    if (typeof body.registrationOpen === 'boolean') {
+      repo.setSetting(ALLOW_REGISTRATION_KEY, body.registrationOpen ? '1' : '0')
+      changed.push('registrationOpen')
+    }
+
+    if (body.clearInviteCode === true) {
+      clearInviteCode(repo)
+      changed.push('clearInviteCode')
+    } else if (body.inviteCode !== undefined) {
+      const code = typeof body.inviteCode === 'string' ? body.inviteCode.trim() : ''
+      if (code && !/^[A-Za-z0-9_-]{4,64}$/.test(code)) {
+        return reply.code(400).send({ ok: false, error: '邀请码需为 4–64 位字母、数字、下划线或短横线' })
+      }
+      if (code) {
+        storeInviteCode(repo, config, code)
+        changed.push('inviteCode')
+      } else {
+        clearInviteCode(repo)
+        changed.push('clearInviteCode')
+      }
+    }
+
+    if (!changed.length) return reply.code(400).send({ ok: false, error: '没有要更新的配置' })
+    // 审计只记改了哪些字段，邀请码明文绝不进 detail
+    audit(request, 'update_config', 'config', 'registration', { changed })
+    return { ok: true, config: registrationView(), changed }
+  })
+
+  // ---- 审计流水：按动作 / 管理员 / 时间过滤，分页 ----
+  app.get('/admin/api/actions', { preHandler: [guard] }, async (request, reply) => {
+    const { page, pageSize } = parseListQuery(request)
+    const query = (request.query ?? {}) as Record<string, unknown>
+    const from = parseTimeBound(query.from, false)
+    const to = parseTimeBound(query.to, true)
+    if (from === null || to === null) {
+      return reply.code(400).send({ ok: false, error: '时间格式不正确，请用 YYYY-MM-DD 或 ISO 时间' })
+    }
+    const { total, items } = repo.listAdminActions({
+      page,
+      pageSize,
+      action: queryText(query.action),
+      admin: queryText(query.admin, 120),
+      from: from || undefined,
+      to: to || undefined
+    })
+    return {
+      ok: true,
+      total,
+      page,
+      pageSize,
+      items,
+      actionNames: repo.listAdminActionNames()
+    }
   })
 
   // ---- 语音评测（腾讯云智聆 SOE）：密钥只在服务端保存，后台可随时替换 ----

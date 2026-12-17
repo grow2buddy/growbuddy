@@ -384,6 +384,20 @@ export class RelayHub {
     return true
   }
 
+  /**
+   * 后台吊销设备后断开该设备当前的电脑连接。
+   * 4004 与心跳超时 4000、被顶替 4001、服务停机 4002 区分开，客户端可提示「设备已被移除」。
+   */
+  closeDevice(deviceId: string, code = 4004, reason = 'device revoked'): boolean {
+    for (const [familyId, connection] of this.connections) {
+      if (connection.deviceId !== deviceId) continue
+      connection.close(code, reason)
+      this.connections.delete(familyId)
+      return true
+    }
+    return false
+  }
+
   closeAll(): void {
     for (const connection of this.connections.values()) {
       connection.close(4002, 'shutdown')

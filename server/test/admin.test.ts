@@ -110,6 +110,56 @@ async function authToken(handle: AppHandle): Promise<string> {
   return (login.json() as { token: string }).token
 }
 
+async function listenPort(handle: AppHandle): Promise<number> {
+  await handle.app.listen({ port: 0, host: '127.0.0.1' })
+  const address = handle.app.server.address()
+  return typeof address === 'object' && address ? address.port : 0
+}
+
+/** 连接桌面端 WS，并返回一个在关闭时给出关闭码的 Promise */
+async function connectDesktop(
+  port: number,
+  token: string
+): Promise<{ socket: WebSocket; closed: Promise<{ code: number; reason: string }> }> {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/v1/desktop/ws`, {
+    headers: { Authorization: `Bearer ${token}` }
+  })
+  const closed = new Promise<{ code: number; reason: string }>((resolvePromise) => {
+    socket.on('close', (code, reason) => resolvePromise({ code, reason: reason.toString() }))
+  })
+  await new Promise<void>((resolvePromise, reject) => {
+    const timer = setTimeout(() => reject(new Error('websocket open timeout')), 5000)
+    socket.on('open', () => {
+      clearTimeout(timer)
+      resolvePromise()
+    })
+    socket.on('error', (error) => {
+      clearTimeout(timer)
+      reject(error)
+    })
+  })
+  return { socket, closed }
+}
+
+async function closedWithin(
+  closed: Promise<{ code: number; reason: string }>,
+  timeoutMs = 3000
+): Promise<{ code: number; reason: string }> {
+  return new Promise((resolvePromise, reject) => {
+    const timer = setTimeout(() => reject(new Error('websocket close timeout')), timeoutMs)
+    closed.then(
+      (value) => {
+        clearTimeout(timer)
+        resolvePromise(value)
+      },
+      (error) => {
+        clearTimeout(timer)
+        reject(error)
+      }
+    )
+  })
+}
+
 describe('admin 鉴权隔离', () => {
   it('未登录访问后台接口返回 401', async () => {
     const { app } = await createApp()
@@ -595,7 +645,7 @@ describe('admin 信息编辑', () => {
     // 审计流水：三条写操作都留下记录，detail 不泄露敏感字段
     const { db } = openRepo(handle.config)
     const actions = db
-      .prepare('SELECT action, detail FROM admin_actions ORDER BY created_at ASC')
+      .prepare("SELECT action, detail FROM admin_actions WHERE action LIKE 'update_%' ORDER BY created_at ASC")
       .all() as { action: string; detail: string | null }[]
     db.close()
     expect(actions.map((row) => row.action)).toEqual([
@@ -665,6 +715,491 @@ describe('admin 信息编辑', () => {
   })
 })
 
+describe('admin 设备吊销', () => {
+  it('主电脑需二次确认；吊销后断开 WS（4004）且旧令牌立即失效', async () => {
+    const handle = await createApp()
+    const family = await registerFamily(handle.app, 'revoke@example.com', '确认家庭')
+    const port = await listenPort(handle)
+    const { closed } = await connectDesktop(port, family.token)
+    const token = await authToken(handle)
+    const auth = { authorization: `Bearer ${token}` }
+
+    const before = await handle.app.inject({
+      method: 'GET',
+      url: `/admin/api/families/${family.familyId}`,
+      headers: auth
+    })
+    const beforeBody = before.json() as {
+      family: {
+        primaryDesktopId: string | null
+        devices: Array<{ id: string; kind: string; primary: boolean; revoked: boolean }>
+      }
+    }
+    expect(beforeBody.family.primaryDesktopId).toBe(family.deviceId)
+    const desktop = beforeBody.family.devices.find((d) => d.id === family.deviceId)!
+    expect(desktop.primary).toBe(true)
+
+    const noConfirm = await handle.app.inject({
+      method: 'POST',
+      url: `/admin/api/devices/${family.deviceId}/revoke`,
+      headers: auth,
+      payload: {}
+    })
+    expect(noConfirm.statusCode).toBe(400)
+    expect((noConfirm.json() as { code: string }).code).toBe('primary_confirmation_required')
+
+    const wrongName = await handle.app.inject({
+      method: 'POST',
+      url: `/admin/api/devices/${family.deviceId}/revoke`,
+      headers: auth,
+      payload: { confirmFamilyName: '说错家庭名' }
+    })
+    expect(wrongName.statusCode).toBe(400)
+
+    const revoked = await handle.app.inject({
+      method: 'POST',
+      url: `/admin/api/devices/${family.deviceId}/revoke`,
+      headers: auth,
+      payload: { confirmFamilyName: '确认家庭' }
+    })
+    expect(revoked.statusCode).toBe(200)
+    expect((revoked.json() as { disconnected: boolean }).disconnected).toBe(true)
+
+    // 关闭码 4004 与心跳超时 / 被顶替 / 服务停机区分
+    expect((await closedWithin(closed)).code).toBe(4004)
+
+    const stale = await handle.app.inject({
+      method: 'GET',
+      url: '/v1/family/info',
+      headers: { authorization: `Bearer ${family.token}` }
+    })
+    expect(stale.statusCode).toBe(401)
+
+    const after = await handle.app.inject({
+      method: 'GET',
+      url: `/admin/api/families/${family.familyId}`,
+      headers: auth
+    })
+    const afterDevice = (after.json() as {
+      family: { devices: Array<{ id: string; revoked: boolean }> }
+    }).family.devices.find((d) => d.id === family.deviceId)!
+    expect(afterDevice.revoked).toBe(true)
+
+    const { db } = openRepo(handle.config)
+    const row = db
+      .prepare("SELECT action, detail FROM admin_actions WHERE action = 'revoke_device'")
+      .get() as { action: string; detail: string }
+    db.close()
+    expect(row.detail).toContain('deviceName')
+    expect(row.detail).toContain('"primary":true')
+    expect(row.detail).not.toContain('token_hash')
+  })
+
+  it('手机 / 平板吊销无需输入家庭名，且不会误断电脑的 WS', async () => {
+    const handle = await createApp()
+    const family = await registerFamily(handle.app, 'mobile-revoke@example.com', '手机家庭')
+    const codeRes = await handle.app.inject({
+      method: 'POST',
+      url: '/v1/family/pairing-code',
+      headers: { authorization: `Bearer ${family.token}` }
+    })
+    const code = (codeRes.json() as { code: string }).code
+    const pair = await handle.app.inject({
+      method: 'POST',
+      url: '/v1/pair',
+      payload: { code, deviceName: '孩子的手机' }
+    })
+    const mobileId = (pair.json() as { deviceId: string }).deviceId
+    const token = await authToken(handle)
+
+    const revoked = await handle.app.inject({
+      method: 'POST',
+      url: `/admin/api/devices/${mobileId}/revoke`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: {}
+    })
+    expect(revoked.statusCode).toBe(200)
+    const body = revoked.json() as { primary: boolean; disconnected: boolean }
+    expect(body.primary).toBe(false)
+    expect(body.disconnected).toBe(false)
+  })
+})
+
+describe('admin 家庭踢线', () => {
+  it('断开在线 WS（4003），同一家庭 1 分钟内再次踢线返回 429 并写审计', async () => {
+    const handle = await createApp()
+    const family = await registerFamily(handle.app, 'kick@example.com', '踢线家庭')
+    const port = await listenPort(handle)
+    const { closed } = await connectDesktop(port, family.token)
+    const token = await authToken(handle)
+    const auth = { authorization: `Bearer ${token}` }
+
+    const first = await handle.app.inject({
+      method: 'POST',
+      url: `/admin/api/families/${family.familyId}/kick`,
+      headers: auth,
+      payload: {}
+    })
+    expect(first.statusCode).toBe(200)
+    expect((first.json() as { kicked: boolean }).kicked).toBe(true)
+    expect((await closedWithin(closed)).code).toBe(4003)
+
+    const second = await handle.app.inject({
+      method: 'POST',
+      url: `/admin/api/families/${family.familyId}/kick`,
+      headers: auth,
+      payload: {}
+    })
+    expect(second.statusCode).toBe(429)
+    expect((second.json() as { retryAfterSeconds: number }).retryAfterSeconds).toBeGreaterThan(0)
+
+    const { db } = openRepo(handle.config)
+    const row = db
+      .prepare("SELECT detail FROM admin_actions WHERE action = 'kick_family'")
+      .get() as { detail: string }
+    db.close()
+    expect(row.detail).toContain('仅断开当前连接')
+  })
+})
+
+describe('admin 注册开关', () => {
+  it('settings 覆盖环境变量；关闭后注册 403，邀请码生效且审计不含明文', async () => {
+    const handle = await createApp()
+    const token = await authToken(handle)
+    const auth = { authorization: `Bearer ${token}` }
+
+    const initial = await handle.app.inject({ method: 'GET', url: '/admin/api/config', headers: auth })
+    const initialConfig = (initial.json() as {
+      config: { registrationOpen: boolean; source: string; inviteConfigured: boolean }
+    }).config
+    expect(initialConfig.registrationOpen).toBe(true)
+    expect(initialConfig.source).toBe('env')
+    expect(initialConfig.inviteConfigured).toBe(false)
+
+    const closed = await handle.app.inject({
+      method: 'PATCH',
+      url: '/admin/api/config',
+      headers: auth,
+      payload: { registrationOpen: false }
+    })
+    expect(closed.statusCode).toBe(200)
+    expect((closed.json() as { config: { source: string } }).config.source).toBe('settings')
+
+    const blocked = await handle.app.inject({
+      method: 'POST',
+      url: '/v1/auth/register',
+      payload: {
+        email: 'closed@example.com',
+        password: 'password123',
+        familyName: '关闭后',
+        deviceId: 'dev_closed_0001'
+      }
+    })
+    expect(blocked.statusCode).toBe(403)
+
+    const overview = await handle.app.inject({ method: 'GET', url: '/admin/api/overview', headers: auth })
+    expect((overview.json() as { stats: { registrationOpen: boolean } }).stats.registrationOpen).toBe(false)
+
+    const inviteSet = await handle.app.inject({
+      method: 'PATCH',
+      url: '/admin/api/config',
+      headers: auth,
+      payload: { inviteCode: 'INVITE2026' }
+    })
+    expect(inviteSet.statusCode).toBe(200)
+    const inviteConfig = (inviteSet.json() as {
+      config: { inviteConfigured: boolean; inviteSource: string; inviteMasked: string }
+    }).config
+    expect(inviteConfig.inviteConfigured).toBe(true)
+    expect(inviteConfig.inviteSource).toBe('settings')
+    // 响应与审计都不出现邀请码明文
+    expect(JSON.stringify(inviteSet.json())).not.toContain('INVITE2026')
+
+    const { db } = openRepo(handle.config)
+    const stored = db
+      .prepare("SELECT value FROM settings WHERE key = 'registration_invite_code'")
+      .get() as { value: string }
+    const auditRows = db
+      .prepare("SELECT detail FROM admin_actions WHERE action = 'update_config'")
+      .all() as { detail: string | null }[]
+    db.close()
+    expect(stored.value.startsWith('enc:v1:')).toBe(true)
+    expect(stored.value).not.toContain('INVITE2026')
+    expect(JSON.stringify(auditRows)).not.toContain('INVITE2026')
+
+    const noInvite = await handle.app.inject({
+      method: 'POST',
+      url: '/v1/auth/register',
+      payload: {
+        email: 'no-invite@example.com',
+        password: 'password123',
+        familyName: '没邀请码',
+        deviceId: 'dev_closed_0002'
+      }
+    })
+    expect(noInvite.statusCode).toBe(403)
+
+    const withInvite = await handle.app.inject({
+      method: 'POST',
+      url: '/v1/auth/register',
+      payload: {
+        email: 'invited@example.com',
+        password: 'password123',
+        familyName: '有邀请码',
+        deviceId: 'dev_closed_0003',
+        inviteCode: 'INVITE2026'
+      }
+    })
+    expect(withInvite.statusCode).toBe(200)
+
+    const cleared = await handle.app.inject({
+      method: 'PATCH',
+      url: '/admin/api/config',
+      headers: auth,
+      payload: { clearInviteCode: true }
+    })
+    expect(cleared.statusCode).toBe(200)
+    expect((cleared.json() as { config: { inviteConfigured: boolean } }).config.inviteConfigured).toBe(false)
+
+    const afterClear = await handle.app.inject({
+      method: 'POST',
+      url: '/v1/auth/register',
+      payload: {
+        email: 'cleared@example.com',
+        password: 'password123',
+        familyName: '清除后',
+        deviceId: 'dev_closed_0004',
+        inviteCode: 'INVITE2026'
+      }
+    })
+    expect(afterClear.statusCode).toBe(403)
+
+    const badInvite = await handle.app.inject({
+      method: 'PATCH',
+      url: '/admin/api/config',
+      headers: auth,
+      payload: { inviteCode: 'ab' }
+    })
+    expect(badInvite.statusCode).toBe(400)
+  })
+})
+
+describe('admin 审计与令牌版本', () => {
+  it('登录成功 / 失败 / 登出各写一条，登出后旧 JWT 立即失效', async () => {
+    const handle = await createApp()
+    const bad = await loginAdmin(handle.app, 'wrong-password')
+    expect(bad.statusCode).toBe(401)
+    const good = await loginAdmin(handle.app)
+    expect(good.statusCode).toBe(200)
+    const token = (good.json() as { token: string }).token
+
+    const logout = await handle.app.inject({
+      method: 'POST',
+      url: '/admin/api/logout',
+      headers: { authorization: `Bearer ${token}` }
+    })
+    expect(logout.statusCode).toBe(200)
+
+    const stale = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/me',
+      headers: { authorization: `Bearer ${token}` }
+    })
+    expect(stale.statusCode).toBe(401)
+
+    const { db } = openRepo(handle.config)
+    const rows = db
+      .prepare("SELECT admin_id, action, detail FROM admin_actions WHERE action IN ('login', 'login_failed', 'logout') ORDER BY created_at ASC")
+      .all() as { admin_id: string; action: string; detail: string | null }[]
+    const version = (
+      db.prepare('SELECT token_version FROM admins WHERE email = ?').get(ADMIN_EMAIL) as {
+        token_version: number
+      }
+    ).token_version
+    db.close()
+    expect(rows.map((row) => row.action)).toEqual(['login_failed', 'login', 'logout'])
+    expect(rows[0].admin_id).toBe(handle.adminId)
+    expect(rows[0].detail).toContain('bad_password')
+    expect(rows[1].detail).toBeNull()
+    expect(version).toBe(1)
+    expect(JSON.stringify(rows)).not.toContain('wrong-password')
+    expect(JSON.stringify(rows)).not.toContain(ADMIN_PASSWORD)
+  })
+
+  it('改密递增 token_version：旧 JWT 失效，旧密码不能再登录，新密码可以', async () => {
+    const handle = await createApp()
+    const login = await loginAdmin(handle.app)
+    const oldToken = (login.json() as { token: string }).token
+    const auth = { authorization: `Bearer ${oldToken}` }
+
+    const changed = await handle.app.inject({
+      method: 'POST',
+      url: '/admin/api/password',
+      headers: auth,
+      payload: {
+        currentPassword: ADMIN_PASSWORD,
+        newPassword: 'brand-new-password-456'
+      }
+    })
+    expect(changed.statusCode).toBe(200)
+    const newToken = (changed.json() as { token: string }).token
+    expect(newToken).toBeTruthy()
+
+    const oldTokenMe = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/me',
+      headers: auth
+    })
+    expect(oldTokenMe.statusCode).toBe(401)
+
+    const newTokenMe = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/me',
+      headers: { authorization: `Bearer ${newToken}` }
+    })
+    expect(newTokenMe.statusCode).toBe(200)
+
+    const oldPassword = await loginAdmin(handle.app, ADMIN_PASSWORD)
+    expect(oldPassword.statusCode).toBe(401)
+    const newPassword = await loginAdmin(handle.app, 'brand-new-password-456')
+    expect(newPassword.statusCode).toBe(200)
+
+    const { db } = openRepo(handle.config)
+    const row = db
+      .prepare("SELECT detail FROM admin_actions WHERE action = 'change_admin_password'")
+      .get() as { detail: string }
+    const version = (
+      db.prepare('SELECT token_version FROM admins WHERE email = ?').get(ADMIN_EMAIL) as {
+        token_version: number
+      }
+    ).token_version
+    db.close()
+    expect(version).toBe(1)
+    expect(row.detail).not.toContain('brand-new-password-456')
+    expect(row.detail).not.toContain(ADMIN_PASSWORD)
+  })
+
+  it('审计查询支持动作 / 管理员 / 时间过滤与分页', async () => {
+    const handle = await createApp()
+    const family = await registerFamily(handle.app, 'audit@example.com', '审计家庭')
+    const token = await authToken(handle)
+    const auth = { authorization: `Bearer ${token}` }
+    await handle.app.inject({
+      method: 'PATCH',
+      url: `/admin/api/families/${family.familyId}`,
+      headers: auth,
+      payload: { name: '审计家庭改名' }
+    })
+
+    const byAction = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/actions?action=update_family_name',
+      headers: auth
+    })
+    expect(byAction.statusCode).toBe(200)
+    const actionBody = byAction.json() as {
+      total: number
+      items: Array<{ action: string; admin_email: string | null; detail: string | null }>
+      actionNames: string[]
+    }
+    expect(actionBody.total).toBe(1)
+    expect(actionBody.items[0].admin_email).toBe(ADMIN_EMAIL)
+    expect(actionBody.actionNames).toEqual(expect.arrayContaining(['login', 'update_family_name']))
+
+    const byAdmin = await handle.app.inject({
+      method: 'GET',
+      url: `/admin/api/actions?admin=${encodeURIComponent(ADMIN_EMAIL)}`,
+      headers: auth
+    })
+    expect((byAdmin.json() as { total: number }).total).toBeGreaterThanOrEqual(2)
+
+    const byTime = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/actions?from=2000-01-01&to=2999-12-31',
+      headers: auth
+    })
+    const timeBody = byTime.json() as { total: number }
+    expect(timeBody.total).toBeGreaterThanOrEqual(2)
+
+    const paged = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/actions?page=1&pageSize=1',
+      headers: auth
+    })
+    const pagedBody = paged.json() as { total: number; items: unknown[] }
+    expect(pagedBody.items).toHaveLength(1)
+    expect(pagedBody.total).toBeGreaterThanOrEqual(2)
+
+    const badTime = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/actions?from=not-a-time',
+      headers: auth
+    })
+    expect(badTime.statusCode).toBe(400)
+
+    const unauthenticated = await handle.app.inject({ method: 'GET', url: '/admin/api/actions' })
+    expect(unauthenticated.statusCode).toBe(401)
+  })
+})
+
+describe('admin 配对码掩码与指标', () => {
+  it('家庭详情最多返回配对码后 4 位', async () => {
+    const handle = await createApp()
+    const family = await registerFamily(handle.app, 'mask@example.com', '掩码家庭')
+    const codeRes = await handle.app.inject({
+      method: 'POST',
+      url: '/v1/family/pairing-code',
+      headers: { authorization: `Bearer ${family.token}` }
+    })
+    const fullCode = (codeRes.json() as { code: string }).code
+    const token = await authToken(handle)
+
+    const detail = await handle.app.inject({
+      method: 'GET',
+      url: `/admin/api/families/${family.familyId}`,
+      headers: { authorization: `Bearer ${token}` }
+    })
+    const body = detail.json() as {
+      family: { activePairingCodes: Array<{ code: string }> }
+    }
+    const masked = body.family.activePairingCodes[0].code
+    expect(masked).not.toBe(fullCode)
+    expect(masked.endsWith(fullCode.slice(-4))).toBe(true)
+    expect(masked).toMatch(/^•{2}\d{4}$/)
+    expect(detail.body).not.toContain(fullCode)
+  })
+
+  it('指标接口只返回聚合值，不包含家庭 / 设备标识', async () => {
+    const handle = await createApp()
+    const family = await registerFamily(handle.app, 'metrics@example.com', '指标家庭')
+    const token = await authToken(handle)
+    await handle.app.inject({ method: 'GET', url: '/health' })
+
+    const response = await handle.app.inject({
+      method: 'GET',
+      url: '/admin/api/metrics',
+      headers: { authorization: `Bearer ${token}` }
+    })
+    expect(response.statusCode).toBe(200)
+    const body = response.json() as {
+      online: { families: number; devices: number }
+      totals: { requests: number; errors: number }
+      routes: Array<{ route: string; p50Ms: number; p95Ms: number; p99Ms: number }>
+    }
+    expect(body.online.devices).toBe(0)
+    expect(body.totals.requests).toBeGreaterThan(0)
+    expect(typeof body.totals.errors).toBe('number')
+    expect(body.routes.length).toBeGreaterThan(0)
+    for (const route of body.routes) {
+      expect(typeof route.p50Ms).toBe('number')
+      expect(typeof route.p95Ms).toBe('number')
+      expect(typeof route.p99Ms).toBe('number')
+    }
+    expect(response.body).not.toContain(family.familyId)
+    expect(response.body).not.toContain(family.deviceId)
+  })
+})
+
 describe('数据库升级', () => {
   it('老库缺少版本字段时自动补列且保留原数据', () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'growbuddy-migrate-'))
@@ -695,6 +1230,42 @@ describe('数据库升级', () => {
     const row = db.prepare('SELECT * FROM devices WHERE id = ?').get('dev_old') as Record<string, unknown>
     expect(row.name).toBe('老电脑')
     expect(row.app_version).toBeNull()
+    db.close()
+    rmSync(dataDir, { recursive: true, force: true })
+  })
+
+  it('老 admins 表自动补 token_version，并建立 (admin_id, created_at) 索引', () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'growbuddy-migrate-admin-'))
+    const dbPath = join(dataDir, 'legacy.db')
+    const legacy = new Database(dbPath)
+    legacy.exec(`
+      CREATE TABLE admins (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        password_salt TEXT NOT NULL,
+        disabled INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        last_login_at TEXT
+      );
+      INSERT INTO admins (id, email, password_hash, password_salt, disabled, created_at, last_login_at)
+      VALUES ('adm_old', 'old@example.com', 'hash', 'salt', 0, '2026-01-01T00:00:00.000Z', NULL);
+    `)
+    legacy.close()
+
+    const db = openDatabase(dbPath)
+    const columns = (db.prepare('PRAGMA table_info(admins)').all() as { name: string }[]).map(
+      (row) => row.name
+    )
+    expect(columns).toContain('token_version')
+    const row = db
+      .prepare('SELECT token_version FROM admins WHERE id = ?')
+      .get('adm_old') as { token_version: number }
+    expect(row.token_version).toBe(0)
+    const indexes = (
+      db.prepare('PRAGMA index_list(admin_actions)').all() as { name: string }[]
+    ).map((item) => item.name)
+    expect(indexes).toContain('idx_admin_actions_admin_time')
     db.close()
     rmSync(dataDir, { recursive: true, force: true })
   })
