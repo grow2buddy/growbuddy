@@ -69,6 +69,7 @@ import { initVoiceBridge, shutdownVoiceBridge } from './voicebridge/main'
 import { MainDataStore, rendererSnapshot } from './homebridge/store'
 import { initAssistant, shutdownAssistant } from './assistant'
 import { initPerf, mark, markAt, markToNextFrame } from './perf'
+import { exportDiagnosticBundle, registerDiagnosticsIpc } from './diagnostics'
 import {
   captureFrame,
   cleanCameraDir,
@@ -913,6 +914,13 @@ function quitApp(): void {
   app.quit()
 }
 
+/** 托盘 / 菜单共用：导出脱敏诊断包，完成后在文件管理器里定位 */
+function exportDiagnosticsFromMenu(): void {
+  void exportDiagnosticBundle(mainWindow).then((result) => {
+    if (result.ok && result.path) shell.showItemInFolder(result.path)
+  })
+}
+
 /**
  * macOS 必须有应用菜单：否则 Cmd+Q / Cmd+C / Cmd+V 等系统快捷键全部失效，
  * 菜单栏还会显示 Electron 默认菜单。Windows 保持原有“无菜单”行为。
@@ -924,6 +932,10 @@ function buildApplicationMenu(): void {
       label: PRODUCT_LABEL,
       submenu: [
         { role: 'about', label: `关于 ${PRODUCT_LABEL}` },
+        {
+          label: '导出诊断包（已脱敏）',
+          click: () => exportDiagnosticsFromMenu()
+        },
         { type: 'separator' },
         {
           label: `显示 ${PRODUCT_LABEL}`,
@@ -987,6 +999,7 @@ function buildTrayMenu(): void {
     },
     { label: trayStatusText, enabled: false },
     { type: 'separator' },
+    { label: '导出诊断包（已脱敏）', click: () => exportDiagnosticsFromMenu() },
     { label: '退出程序', click: () => quitApp() }
   ]
   tray.setContextMenu(Menu.buildFromTemplate(items))
@@ -1319,6 +1332,7 @@ function registerIpc(): void {
     const error = await shell.openPath(dir)
     return error ? { ok: false, error } : { ok: true }
   })
+  registerDiagnosticsIpc()
 
   ipcMain.handle('data:save', async (_event, data: AppData) => {
     try {

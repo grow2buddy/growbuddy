@@ -17,6 +17,22 @@ const logger = log.scope('perf')
 let origin = Date.now()
 let inited = false
 
+export interface PerfMark {
+  name: string
+  /** 相对进程创建的耗时（毫秒） */
+  deltaMs: number
+  at: string
+  extra?: Record<string, unknown>
+}
+
+/** 诊断包用：保留最近 200 个标记，只存固定字段，不读业务数据 */
+const recentMarks: PerfMark[] = []
+const MAX_MARKS = 200
+
+export function getPerfMarks(): PerfMark[] {
+  return recentMarks.map((item) => ({ ...item }))
+}
+
 export function initPerf(): void {
   if (inited) return
   inited = true
@@ -35,6 +51,13 @@ export function markAt(name: string, atMs: number, extra?: Record<string, unknow
   const delta = Math.max(0, Math.round(atMs - origin))
   const tail = extra && Object.keys(extra).length > 0 ? ` ${JSON.stringify(extra)}` : ''
   logger.info(`[perf] ${name} +${delta}ms${tail}`)
+  recentMarks.push({
+    name,
+    deltaMs: delta,
+    at: new Date().toISOString(),
+    extra: extra && Object.keys(extra).length > 0 ? { ...extra } : undefined
+  })
+  if (recentMarks.length > MAX_MARKS) recentMarks.splice(0, recentMarks.length - MAX_MARKS)
 }
 
 /**

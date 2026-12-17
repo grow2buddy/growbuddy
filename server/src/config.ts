@@ -31,6 +31,26 @@ export interface ServerConfig {
   speech: SpeechConfig
   /** 语音对话（腾讯云 ASR / TTS）环境变量回退值；未配置时用内置默认 */
   voice?: VoiceEnvConfig
+  /** 可选 APM 接入；默认关闭，只保留本地 /admin/api/metrics */
+  apm?: ApmConfig
+}
+
+/**
+ * APM 接入配置：默认关闭，打开后才输出结构化指标日志 / 推送 OTLP。
+ * 只允许技术指标，不包含家庭、设备或业务内容。
+ */
+export interface ApmConfig {
+  enabled: boolean
+  serviceName: string
+  serviceVersion?: string
+  /** OTLP/HTTP metrics endpoint；留空时只写本地结构化日志 */
+  metricsEndpoint: string
+  /** 推送间隔，默认 60 秒 */
+  exportIntervalMs: number
+  /** OTLP 请求头，例如 token=...；只从环境变量读取，不写入仓库 */
+  headers?: Record<string, string>
+  /** 附加 resource 属性，例如 env=prod */
+  resourceAttributes?: Record<string, string>
 }
 
 /**
@@ -103,6 +123,38 @@ function loadVoiceConfig(): VoiceEnvConfig {
   }
 }
 
+/** 解析 `a=1,b=2` 形式的 OTLP 头部 / resource 属性 */
+function parsePairs(value: string | undefined): Record<string, string> {
+  const pairs: Record<string, string> = {}
+  for (const item of (value ?? '').split(',')) {
+    const index = item.indexOf('=')
+    if (index <= 0) continue
+    const key = item.slice(0, index).trim()
+    const text = item.slice(index + 1).trim()
+    if (key && text) pairs[key] = text
+  }
+  return pairs
+}
+
+function loadApmConfig(): ApmConfig {
+  const headers = parsePairs(process.env.OTEL_EXPORTER_OTLP_HEADERS)
+  const resourceAttributes = parsePairs(process.env.OTEL_RESOURCE_ATTRIBUTES)
+  return {
+    // 默认关闭：只有显式打开才会启动定时器和 OTLP 推送
+    enabled: parseBoolean(process.env.APM_ENABLED, false),
+    serviceName: (process.env.OTEL_SERVICE_NAME || '').trim() || 'growbuddy-relay',
+    serviceVersion: (process.env.APP_VERSION || '').trim() || undefined,
+    metricsEndpoint: (
+      process.env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT ||
+      process.env.APM_METRICS_ENDPOINT ||
+      ''
+    ).trim(),
+    exportIntervalMs: parseNumber(process.env.APM_EXPORT_INTERVAL_SECONDS, 60, 10, 3600) * 1000,
+    headers: Object.keys(headers).length ? headers : undefined,
+    resourceAttributes: Object.keys(resourceAttributes).length ? resourceAttributes : undefined
+  }
+}
+
 export function loadConfig(): ServerConfig {
   const dataDir = resolve(process.env.DATA_DIR || './data')
   const secret = process.env.SESSION_SECRET || ''
@@ -123,6 +175,7 @@ export function loadConfig(): ServerConfig {
       .filter(Boolean),
     adminUiDir: resolve(process.env.ADMIN_UI_DIR || process.cwd(), 'admin-ui'),
     speech: loadSpeechConfig(),
-    voice: loadVoiceConfig()
+    voice: loadVoiceConfig(),
+    apm: loadApmConfig()
   }
 }
