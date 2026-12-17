@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { parseScoreCard, parseStudyHomeworkBrief, parseStudyHomeworkReview } from './study'
+import {
+  parseScoreCard,
+  parseStudyActions,
+  parseStudyHomeworkBrief,
+  parseStudyHomeworkReview,
+  studyActionsOf
+} from './study'
 
 describe('作业解读解析', () => {
   it('解析解读字段并归一化难度', () => {
@@ -65,6 +71,82 @@ describe('作业点评解析', () => {
 
   it('无法解析返回 null', () => {
     expect(parseStudyHomeworkReview('这不是 JSON')).toBeNull()
+  })
+})
+
+describe('结构化动作解析', () => {
+  it('嵌套在 actions 里的讲解、练习、家长提示都能读出来', () => {
+    const result = parseStudyHomeworkReview(
+      JSON.stringify({
+        score: 4,
+        strengths: [],
+        mistakes: ['进位漏了'],
+        tips: [],
+        encouragement: '继续加油',
+        knowledgePoints: [],
+        actions: {
+          explain: '个位相加满十，就要向十位进 1。',
+          drills: ['7+8 等于几？', '16+9 先算哪一位？', '38+25 满十了吗？'],
+          parentTips: ['先问他是怎么算的，别急着说错了']
+        }
+      })
+    )
+    expect(result?.actions.explain).toContain('进 1')
+    expect(result?.actions.drills).toHaveLength(3)
+    expect(result?.actions.parentTips[0]).toContain('别急着')
+  })
+
+  it('模型把三个字段平铺在顶层时也能兼容', () => {
+    const actions = parseStudyActions({
+      explain: '先读题再动笔',
+      drills: ['这道题问什么？'],
+      parentTips: []
+    })
+    expect(actions.explain).toBe('先读题再动笔')
+    expect(actions.drills).toEqual(['这道题问什么？'])
+    expect(actions.parentTips).toEqual([])
+  })
+
+  it('练习最多 3 道、单条最长 60 字，家长提示最多 2 条', () => {
+    const actions = parseStudyActions({
+      explain: '一'.repeat(200),
+      drills: Array.from({ length: 6 }, (_, index) => `练习${index}${'长'.repeat(80)}`),
+      parentTips: ['提示一', '提示二', '提示三']
+    })
+    expect(actions.explain).toHaveLength(120)
+    expect(actions.drills).toHaveLength(3)
+    expect(actions.drills[0]).toHaveLength(60)
+    expect(actions.parentTips).toHaveLength(2)
+  })
+
+  it('缺字段或类型不对时返回空动作，不抛错', () => {
+    const actions = parseStudyActions({ drills: 'not-an-array', parentTips: [1, 2] })
+    expect(actions).toEqual({ explain: '', drills: [], parentTips: [] })
+  })
+
+  it('解读结果也带结构化动作', () => {
+    const brief = parseStudyHomeworkBrief(
+      JSON.stringify({
+        summary: '练习两位数进位加法。',
+        difficulty: 'normal',
+        focus: ['满十进一'],
+        tips: [],
+        encouragement: '慢慢来',
+        actions: { explain: '满十进一', drills: ['9+6 怎么算？'], parentTips: ['别代劳'] }
+      })
+    )
+    expect(brief?.actions.explain).toBe('满十进一')
+    expect(brief?.actions.drills).toHaveLength(1)
+  })
+
+  it('旧版本存下的洞察没有 actions 时不炸，返回空动作', () => {
+    expect(studyActionsOf(undefined)).toEqual({ explain: '', drills: [], parentTips: [] })
+    expect(studyActionsOf({})).toEqual({ explain: '', drills: [], parentTips: [] })
+    expect(studyActionsOf({ actions: { explain: '旧数据' } })).toEqual({
+      explain: '旧数据',
+      drills: [],
+      parentTips: []
+    })
   })
 })
 

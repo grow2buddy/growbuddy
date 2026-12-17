@@ -9,7 +9,7 @@ import {
   type StudyHomeworkStatus,
   type StudyRating
 } from '@shared/study'
-import type { StudyHomeworkReviewResult } from '@shared/ai/study'
+import { studyActionsOf, type StudyHomeworkReviewResult } from '@shared/ai/study'
 import {
   homeworkDayStats,
   homeworkInPeriod,
@@ -1109,6 +1109,7 @@ function HomeworkDetailSheet({
   const mistakes = review?.mistakes ?? []
   const tips = review?.tips ?? []
   const reviewPoints = review?.knowledgePoints ?? []
+  const actions = studyActionsOf(review)
 
   const photos =
     target.status !== 'assigned'
@@ -1222,6 +1223,29 @@ function HomeworkDetailSheet({
                     {point.name}
                   </span>
                 ))}
+              </div>
+            )}
+            {(actions.explain || actions.drills.length > 0) && (
+              <div className="hd-review-actions">
+                {actions.explain && (
+                  <div className="hd-review-explain">
+                    <span aria-hidden="true">💡</span>
+                    <p>{actions.explain}</p>
+                  </div>
+                )}
+                {actions.drills.length > 0 && (
+                  <div className="hd-review-drills">
+                    <p className="hd-review-group-title">
+                      <span aria-hidden="true">🎲</span> 口头练习
+                      <small>3 分钟，不用纸笔</small>
+                    </p>
+                    <ol>
+                      {actions.drills.map((item, index) => (
+                        <li key={`drill-${index}`}>{item}</li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
               </div>
             )}
           </div>

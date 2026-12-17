@@ -502,6 +502,17 @@ if (!gotLock) {
     }
   )
   ipcMain.handle('sprout:status', async () => sproutTurn.status())
+  // 学习录入的语音转写：只识别，不判意图、不进模型
+  ipcMain.handle('sprout:transcribe', async (_event, input: { wavBase64?: string }) => {
+    try {
+      return await sproutTurn.transcribe({
+        wavBase64: typeof input?.wavBase64 === 'string' ? input.wavBase64 : ''
+      })
+    } catch (error) {
+      logger.warn('[sprout] 转写失败', error instanceof Error ? error.message : String(error))
+      return { ok: false, code: 'AsrFailed' }
+    }
+  })
 
       registerMobileAdbIpc()
       registerArtifactsIpc()

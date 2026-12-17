@@ -18,6 +18,86 @@ function turn(tts: (input: { text: string; sampleRate: number }) => Promise<{ wa
   })
 }
 
+describe('sprout.transcribe 只做转写', () => {
+  /** 1 秒 440Hz 正弦波：足够响、足够长，能过静音与时长校验 */
+  function loudPcm(seconds = 1, rate = 16_000): Buffer {
+    const samples = Math.floor(rate * seconds)
+    const buffer = Buffer.alloc(samples * 2)
+    for (let index = 0; index < samples; index += 1) {
+      const value = Math.round(Math.sin((2 * Math.PI * 440 * index) / rate) * 8_000)
+      buffer.writeInt16LE(value, index * 2)
+    }
+    return buffer
+  }
+
+  function withBridge(transcribeFor: (pcm: Buffer) => string | Promise<string>, busy = false) {
+    return createSproutTurn({
+      getData: () => null,
+      tts: async () => ({ wav: buildWav(Buffer.alloc(480), 24_000), provider: 'sherpa' }),
+      getBridge: () =>
+        ({
+          stats: () => ({ source: 'cloud' }),
+          terminalBusy: () => busy,
+          transcribeFor: async (_device: string, pcm: Buffer) => transcribeFor(pcm)
+        }) as unknown as never
+    })
+  }
+
+  it('识别成功后原样返回文本，并带上耗时', async () => {
+    const result = await withBridge(() => '打开数学作业').transcribe({
+      wavBase64: buildWav(loudPcm(), 16_000).toString('base64')
+    })
+    expect(result.ok).toBe(true)
+    expect(result.transcript).toBe('打开数学作业')
+    expect(typeof result.ms).toBe('number')
+  })
+
+  it('识别结果为空时按没听到声音处理', async () => {
+    const result = await withBridge(() => '   ').transcribe({
+      wavBase64: buildWav(loudPcm(), 16_000).toString('base64')
+    })
+    expect(result).toMatchObject({ ok: false, code: 'NoSpeech' })
+  })
+
+  it('识别抛错时返回 AsrFailed，不向外抛', async () => {
+    const result = await withBridge(() => {
+      throw new Error('asr down')
+    }).transcribe({ wavBase64: buildWav(loudPcm(), 16_000).toString('base64') })
+    expect(result).toMatchObject({ ok: false, code: 'AsrFailed' })
+  })
+
+  it('没配语音桥时返回 NotConfigured', async () => {
+    const result = await createSproutTurn({
+      getData: () => null,
+      tts: async () => ({ wav: buildWav(Buffer.alloc(480), 24_000), provider: 'sherpa' }),
+      getBridge: () => null
+    }).transcribe({ wavBase64: buildWav(loudPcm(), 16_000).toString('base64') })
+    expect(result).toMatchObject({ ok: false, code: 'NotConfigured' })
+  })
+
+  it('录音太短或全程静音时不送识别', async () => {
+    const calls: string[] = []
+    const short = await withBridge((pcm) => {
+      calls.push(`${pcm.length}`)
+      return '不该到这里'
+    }).transcribe({ wavBase64: buildWav(loudPcm(0.2), 16_000).toString('base64') })
+    expect(short).toMatchObject({ ok: false, code: 'TooShort' })
+
+    const silent = await withBridge(() => '不该到这里').transcribe({
+      wavBase64: buildWav(Buffer.alloc(16_000 * 2), 16_000).toString('base64')
+    })
+    expect(silent).toMatchObject({ ok: false, code: 'NoSpeech' })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('终端占着麦克风时不抢麦', async () => {
+    const result = await withBridge(() => '打开数学作业', true).transcribe({
+      wavBase64: buildWav(loudPcm(), 16_000).toString('base64')
+    })
+    expect(result).toMatchObject({ ok: false, code: 'TerminalBusy' })
+  })
+})
+
 describe('sprout.speak 统一 TTS 入口', () => {
   it('成功时用注入的 speech.tts，并按 24k 请求合成', async () => {
     const calls: Array<{ text: string; sampleRate: number }> = []

@@ -526,4 +526,105 @@ describe('学习模块 · UI 验证（真实 Electron + 本机已配置模型）
       await cleanup(dir)
     }
   }, 240_000)
+
+  it('孩子端：常用作业模板 / 连续布置 / 本周小结 / 知识点热力', async () => {
+    const dir = await makeUserDataDir()
+    await prepareDir(dir, false)
+    const { app, page } = await launchOrSkip(dir, '连续布置与周报')
+    const logs = attachLogger(page, 'study-repeat')
+    const title = '[UI验证] 连续口算'
+    try {
+      await waitForHome(page)
+      await gotoChildStudy(page)
+
+      // 连续布置：选 3 天后提示区间，保存后一次落三条
+      await page.getByRole('button', { name: /记作业/ }).click()
+      await page.locator('.study-modal').waitFor({ state: 'visible', timeout: 10_000 })
+      await page.locator('.study-modal .study-chip', { hasText: '3 天' }).first().click()
+      await page
+        .locator('.study-modal .form-hint', { hasText: '连续 3 天' })
+        .first()
+        .waitFor({ state: 'visible', timeout: 5_000 })
+      await page.locator('.study-modal .study-chip', { hasText: '数学' }).first().click()
+      await page.locator('.study-modal input[placeholder*="数学口算"]').fill(title)
+      await page.locator('.study-modal textarea').first().fill('每天一页口算，注意进位。')
+      await page.locator('.modal').getByRole('button', { name: '保存' }).click()
+      await page.locator('.study-modal').waitFor({ state: 'detached', timeout: 10_000 })
+      await closeDetailModal(page)
+      await settle(page, 300)
+      const repeatCards = await page.locator('.study-card', { hasText: title }).count()
+      if (repeatCards !== 3) {
+        writeFileSync(
+          join(REPORT_DIR, 'repeat-debug.txt'),
+          `cards=${repeatCards}\nbody=${(await page.locator('body').innerText()).slice(0, 4000)}`,
+          'utf8'
+        )
+      }
+      expect(repeatCards).toBe(3)
+      await shot(page, '50-repeat-created')
+
+      // 常用作业：再开弹窗时历史标题变成一键填充的模板
+      await page.getByRole('button', { name: /记作业/ }).click()
+      await page.locator('.study-modal').waitFor({ state: 'visible', timeout: 10_000 })
+      const template = page.locator('.study-modal .study-template-chips .study-chip').first()
+      await template.waitFor({ state: 'visible', timeout: 5_000 })
+      expect(await template.textContent()).toContain(title)
+      await template.click()
+      expect(await page.locator('.study-modal input[placeholder*="数学口算"]').inputValue()).toBe(title)
+      await shot(page, '51-template-filled')
+      await closeDetailModal(page)
+
+      // 完成今天这条并补一个知识点，热力图才有格子
+      const firstCard = page.locator('.study-card', { hasText: title }).first()
+      await firstCard.getByRole('button', { name: '完成' }).click()
+      await page.locator('.study-modal').waitFor({ state: 'visible', timeout: 10_000 })
+      await page.locator('.study-modal input[placeholder*="两位数进位"]').fill('进位加法')
+      await page.keyboard.press('Enter')
+      await settle(page, 300)
+      await page.locator('.modal').getByRole('button', { name: '保存' }).click()
+      await page.locator('.study-modal').waitFor({ state: 'detached', timeout: 10_000 })
+      await settle(page)
+      await dismissCelebration(page)
+      await closeDetailModal(page)
+
+      // 学情：本周小结 + 知识点热力，点格子直接进复习
+      await page.locator('.study-segmented button', { hasText: '学情' }).click()
+      await settle(page, 500)
+      const report = page.locator('.study-report')
+      await report.waitFor({ state: 'visible', timeout: 10_000 })
+      const reportText = (await report.textContent()) ?? ''
+      expect(reportText).toContain('本周小结')
+      expect(reportText).toContain('作业完成')
+      const heat = page.locator('.study-heat')
+      await heat.waitFor({ state: 'visible', timeout: 10_000 })
+      expect(await heat.textContent()).toContain('进位加法')
+      await shot(page, '52-stats-report-heat')
+
+      await page.locator('.study-heat-cell', { hasText: '进位加法' }).first().click()
+      await page.locator('.modal').waitFor({ state: 'visible', timeout: 10_000 })
+      await page.locator('.modal').getByRole('button', { name: /简单/ }).click()
+      await page.locator('.modal').waitFor({ state: 'detached', timeout: 10_000 })
+      await settle(page, 300)
+      await shot(page, '53-heat-reviewed')
+
+      await closeApp(app)
+      flush(logs, 'study-repeat')
+
+      expect(countTable(dir, 'study_homework')).toBe(3)
+      const done = readDbRows<{ status: string; date: string }>(
+        dir,
+        'SELECT status, date FROM study_homework'
+      )
+      expect(done.filter((item) => item.status === 'done')).toHaveLength(1)
+      expect(new Set(done.map((item) => item.date)).size).toBe(3)
+      const kp = readDbRows<{ name: string; reps: number }>(
+        dir,
+        'SELECT name, reps FROM study_knowledge'
+      )
+      expect(kp.find((item) => item.name === '进位加法')?.reps).toBe(2)
+    } finally {
+      await closeApp(app).catch(() => {})
+      await cleanup(dir)
+    }
+  }, 180_000)
 })

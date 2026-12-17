@@ -2,7 +2,8 @@ import type {
   AppData,
   SproutListenResult,
   SproutSpeakResult,
-  SproutStatusResult
+  SproutStatusResult,
+  SproutTranscribeResult
 } from '../../shared/types'
 import { applyVoiceAction, correctTranscript, describeSituation } from '../../shared/ai/business'
 import { createChildMode } from '../../shared/ai/voice/childMode'
@@ -78,6 +79,45 @@ export function createSproutTurn(options: SproutTurnOptions) {
     return boundChildId(data)
   }
 
+  /**
+   * 录音 → PCM 的公共前置校验：语音桥可用、没被终端占麦、时长合理、不是静音。
+   * 小芽对话与学习录入的语音转写共用这一段，保证两边判定一致。
+   */
+  function preparePcm(
+    wavBase64: string
+  ):
+    | { ok: true; pcm: Buffer; bridge: SproutBridgeLike }
+    | { ok: false; code: 'NotConfigured' | 'TerminalBusy' | 'TooShort' | 'NoSpeech' } {
+    const bridge = options.getBridge?.() ?? null
+    if (!bridge || bridge.stats().source !== 'cloud') return { ok: false, code: 'NotConfigured' }
+    // 屋里那盏灯正在听/说：先让它说完，两只芽不抢麦
+    if (bridge.terminalBusy()) return { ok: false, code: 'TerminalBusy' }
+    if (!wavBase64) return { ok: false, code: 'TooShort' }
+
+    let wav: Buffer
+    try {
+      wav = Buffer.from(wavBase64, 'base64')
+    } catch {
+      return { ok: false, code: 'TooShort' }
+    }
+
+    let pcm: Buffer
+    try {
+      pcm = wavToPcmAt(wav, AUDIO_RATE)
+    } catch {
+      return { ok: false, code: 'TooShort' }
+    }
+
+    const durationMs = durationMsOf(pcm, AUDIO_RATE)
+    if (durationMs < MIN_UTTERANCE_MS) return { ok: false, code: 'TooShort' }
+    if (durationMs > MAX_UTTERANCE_MS + 2_000) {
+      // 录音器自己会截断，这里只防异常超长
+      pcm = pcm.subarray(0, Math.floor((MAX_UTTERANCE_MS / 1000) * AUDIO_RATE) * 2)
+    }
+    if (rmsOf(pcm) < SILENCE_RMS) return { ok: false, code: 'NoSpeech' }
+    return { ok: true, pcm, bridge }
+  }
+
   async function listenInner(
     input: {
       wavBase64: string
@@ -85,37 +125,9 @@ export function createSproutTurn(options: SproutTurnOptions) {
     },
     marks: { asr?: number; intent?: number }
   ): Promise<SproutListenResult> {
-    const bridge = options.getBridge?.() ?? null
-    if (!bridge || bridge.stats().source !== 'cloud') {
-      return { ok: false, kind: 'error', code: 'NotConfigured' }
-    }
-    // 屋里那盏灯正在听/说：先让它说完，两只芽不抢麦
-    if (bridge.terminalBusy()) {
-      return { ok: false, kind: 'error', code: 'TerminalBusy' }
-    }
-    if (!input?.wavBase64) return { ok: false, kind: 'error', code: 'TooShort' }
-
-    let wav: Buffer
-    try {
-      wav = Buffer.from(input.wavBase64, 'base64')
-    } catch {
-      return { ok: false, kind: 'error', code: 'TooShort' }
-    }
-
-    let pcm: Buffer
-    try {
-      pcm = wavToPcmAt(wav, AUDIO_RATE)
-    } catch {
-      return { ok: false, kind: 'error', code: 'TooShort' }
-    }
-
-    const durationMs = durationMsOf(pcm, AUDIO_RATE)
-    if (durationMs < MIN_UTTERANCE_MS) return { ok: false, kind: 'error', code: 'TooShort' }
-    if (durationMs > MAX_UTTERANCE_MS + 2_000) {
-      // 录音器自己会截断，这里只防异常超长
-      pcm = pcm.subarray(0, Math.floor((MAX_UTTERANCE_MS / 1000) * AUDIO_RATE) * 2)
-    }
-    if (rmsOf(pcm) < SILENCE_RMS) return { ok: false, kind: 'error', code: 'NoSpeech' }
+    const prepared = preparePcm(input?.wavBase64 ?? '')
+    if (!prepared.ok) return { ok: false, kind: 'error', code: prepared.code }
+    const { pcm, bridge } = prepared
 
     let transcript = ''
     const asrStarted = Date.now()
@@ -312,5 +324,27 @@ export function createSproutTurn(options: SproutTurnOptions) {
     }
   }
 
-  return { listen, speak, status }
+  /**
+   * 只做转写：给小芽之外的功能（例如学习板块的语音录入）用。
+   * 不判意图、不进模型、不占小芽每日轮次，说错最多是一句废话，不会触发任何动作。
+   */
+  async function transcribe(input: { wavBase64: string }): Promise<SproutTranscribeResult> {
+    const prepared = preparePcm(input?.wavBase64 ?? '')
+    if (!prepared.ok) return { ok: false, code: prepared.code }
+    const started = Date.now()
+    try {
+      const transcript = await prepared.bridge.transcribeFor('desktop', prepared.pcm)
+      const heard = correctTranscript(transcript).trim()
+      if (!heard) return { ok: false, code: 'NoSpeech', ms: Date.now() - started }
+      options.log?.('sprout.transcribe', { length: heard.length })
+      return { ok: true, transcript: heard, ms: Date.now() - started }
+    } catch (error) {
+      options.log?.('sprout.transcribe-failed', {
+        error: error instanceof Error ? error.message : String(error)
+      })
+      return { ok: false, code: 'AsrFailed', ms: Date.now() - started }
+    }
+  }
+
+  return { listen, speak, transcribe, status }
 }

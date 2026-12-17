@@ -4,7 +4,12 @@ import type { Insight, WorkImage } from '@shared/types'
 import { formatCN, localDayKey, todayKey } from '../lib/date'
 import { workImageSrc } from '../lib/image'
 import { stageLabelOf, subjectEmoji } from '../lib/study'
-import type { StudyHomeworkBriefResult, StudyHomeworkReviewResult } from '@shared/ai/study'
+import {
+  studyActionsOf,
+  type StudyActionPlan,
+  type StudyHomeworkBriefResult,
+  type StudyHomeworkReviewResult
+} from '@shared/ai/study'
 import Modal from './Modal'
 
 const STATUS_LABEL: Record<StudyHomework['status'], string> = {
@@ -47,6 +52,59 @@ function dueLabel(card?: StudyKnowledgeCard): string {
   const day = localDayKey(card.due)
   if (!day) return '还没安排复习'
   return day <= todayKey() ? '今天该复习' : `下次复习 ${formatCN(day)}`
+}
+
+/** 结构化动作：一句讲解 + 三道口头练习 + 家长怎么陪，都是看完就能用的 */
+function StudyActionBlocks({
+  actions,
+  forParent
+}: {
+  actions: StudyActionPlan
+  forParent: boolean
+}) {
+  const hasExplain = Boolean(actions.explain)
+  const hasDrills = actions.drills.length > 0
+  const hasTips = forParent && actions.parentTips.length > 0
+  if (!hasExplain && !hasDrills && !hasTips) return null
+  return (
+    <div className="study-actions">
+      {hasExplain && (
+        <div className="study-actions-block tone-sun">
+          <h5>
+            <span aria-hidden="true">💡</span>一句话讲解
+            <em>可以直接念给孩子</em>
+          </h5>
+          <p className="study-actions-explain-text">{actions.explain}</p>
+        </div>
+      )}
+      {hasDrills && (
+        <div className="study-actions-block tone-mint">
+          <h5>
+            <span aria-hidden="true">🎲</span>口头练习
+            <em>3 分钟，不用纸笔</em>
+          </h5>
+          <ol>
+            {actions.drills.map((text, index) => (
+              <li key={`${index}-${text}`}>{text}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {hasTips && (
+        <div className="study-actions-block tone-sky">
+          <h5>
+            <span aria-hidden="true">🤝</span>陪写提示
+            <em>家长看</em>
+          </h5>
+          <ul>
+            {actions.parentTips.map((text, index) => (
+              <li key={`${index}-${text}`}>{text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
 }
 
 interface Props {
@@ -96,6 +154,8 @@ export default function StudyHomeworkDetail({
   const reviewTips = review?.tips ?? []
   const briefFocus = brief?.focus ?? []
   const briefTips = brief?.tips ?? []
+  const briefActions = studyActionsOf(brief)
+  const reviewActions = studyActionsOf(review)
   const points = homework.knowledgePoints ?? []
   const images: { key: string; title: string; list: WorkImage[] }[] = [
     { key: 'assigned', title: IMAGE_GROUP_TITLE.assigned, list: homework.assignedImages ?? [] },
@@ -310,6 +370,7 @@ export default function StudyHomeworkDetail({
                 {brief.encouragement}
               </p>
             )}
+            <StudyActionBlocks actions={briefActions} forParent={by === 'parent'} />
           </section>
         ) : (
           <section className="study-detail-section study-detail-ai is-empty">
@@ -390,6 +451,7 @@ export default function StudyHomeworkDetail({
                 {review.encouragement}
               </p>
             )}
+            <StudyActionBlocks actions={reviewActions} forParent={by === 'parent'} />
           </section>
         ) : homework.status !== 'assigned' && aiReady ? (
           <section className="study-detail-section study-detail-ai is-empty">

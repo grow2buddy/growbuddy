@@ -8,9 +8,25 @@ export interface StudyHomeworkReviewResult {
   tips: string[]
   encouragement: string
   knowledgePoints: { name: string; mastery: 'strong' | 'weak' }[]
+  /** 结构化的下一步：讲解、口头练习、家长怎么陪 */
+  actions: StudyActionPlan
 }
 
 export type StudyHomeworkDifficulty = 'easy' | 'normal' | 'hard'
+
+/**
+ * AI 输出的可执行动作。
+ * 点评/解读这类描述性文字看完就完了，这三样才是能立刻用起来的部分：
+ * 一句讲解、三道口头练习、给家长的辅导提示。
+ */
+export interface StudyActionPlan {
+  /** 一句话讲清这个知识点，可直接念给孩子听 */
+  explain: string
+  /** 3 道同类口头练习，不需要纸笔 */
+  drills: string[]
+  /** 给家长的辅导提示：怎么问、别怎么说 */
+  parentTips: string[]
+}
 
 /** 刚记录作业时的 AI 解读结果：讲练什么、难点与完成建议，不评价孩子 */
 export interface StudyHomeworkBriefResult {
@@ -19,6 +35,7 @@ export interface StudyHomeworkBriefResult {
   focus: string[]
   tips: string[]
   encouragement: string
+  actions: StudyActionPlan
 }
 
 export interface ScoreCardItem {
@@ -39,6 +56,40 @@ function clampScore(value: unknown): number | undefined {
   const score = Number(value)
   if (!Number.isFinite(score)) return undefined
   return Math.max(1, Math.min(5, Math.round(score)))
+}
+
+export function emptyStudyActions(): StudyActionPlan {
+  return { explain: '', drills: [], parentTips: [] }
+}
+
+/** 兼容旧数据：早于本版本生成的洞察没有 actions 字段 */
+export function studyActionsOf(
+  result: { actions?: Partial<StudyActionPlan> | null } | null | undefined
+): StudyActionPlan {
+  const actions = result?.actions
+  if (!actions) return emptyStudyActions()
+  return {
+    explain: actions.explain ?? '',
+    drills: Array.isArray(actions.drills) ? actions.drills : [],
+    parentTips: Array.isArray(actions.parentTips) ? actions.parentTips : []
+  }
+}
+
+/**
+ * 解析结构化动作。
+ * 既兼容 {"actions":{...}} 的嵌套写法，也兼容队列直接平铺三个字段的老格式；
+ * 模型少给字段时返回空数组而不是报错，页面按有无分别渲染。
+ */
+export function parseStudyActions(parsed: Record<string, unknown>): StudyActionPlan {
+  const raw =
+    parsed.actions && typeof parsed.actions === 'object' && !Array.isArray(parsed.actions)
+      ? (parsed.actions as Record<string, unknown>)
+      : parsed
+  return {
+    explain: asString(raw.explain, 120),
+    drills: asStringArray(raw.drills, 3, 60),
+    parentTips: asStringArray(raw.parentTips, 2, 120)
+  }
 }
 
 export function parseStudyHomeworkReview(text: string): StudyHomeworkReviewResult | null {
@@ -65,7 +116,8 @@ export function parseStudyHomeworkReview(text: string): StudyHomeworkReviewResul
     mistakes: asStringArray(parsed.mistakes, 3, 120),
     tips: asStringArray(parsed.tips, 2, 120),
     encouragement: asString(parsed.encouragement, 120),
-    knowledgePoints
+    knowledgePoints,
+    actions: parseStudyActions(parsed)
   }
 }
 
@@ -83,7 +135,8 @@ export function parseStudyHomeworkBrief(text: string): StudyHomeworkBriefResult 
     difficulty,
     focus,
     tips,
-    encouragement: asString(parsed.encouragement, 120)
+    encouragement: asString(parsed.encouragement, 120),
+    actions: parseStudyActions(parsed)
   }
 }
 

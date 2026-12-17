@@ -149,6 +149,7 @@ import { setVoiceHeardSink } from './lib/voice'
 import { heardKey, type VoiceRole } from '@shared/voice'
 import { buildTimer, type NewTimerInput } from './lib/timer'
 import { reviewKnowledgeCard } from './lib/studySchedule'
+import { findEquivalentCard } from '@shared/study-knowledge'
 import { filterFreshInsights } from './lib/insightPolicy'
 import { applyStudyHomeworkOp, applyStudyKnowledgeReviewOp } from '@shared/sync/applyStudyOp'
 import { applyRedemptionOp } from '@shared/sync/applyRedemptionOp'
@@ -1937,17 +1938,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const name = input.name.trim().slice(0, 16)
       if (!input.childId || !input.subject.trim() || !name) return
       const list = current.studyKnowledge ?? []
-      const existing = list.find(
-        (item) =>
-          item.childId === input.childId &&
-          item.subject === input.subject &&
-          item.name === name
-      )
+      // 「分数加减」和「分数加减法」是同一个知识点：写到同一张卡上，进度才不会被拆散
+      const existing = findEquivalentCard(list, {
+        childId: input.childId,
+        subject: input.subject,
+        name
+      })
       const next = reviewKnowledgeCard({
         existing,
         childId: input.childId,
         subject: input.subject,
-        name,
+        name: existing?.name ?? name,
         rating: input.rating,
         at: input.at
       })

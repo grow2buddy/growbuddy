@@ -1377,9 +1377,9 @@
 
 .study-progress {
   flex: 1;
-  height: 8px;
+  height: 6px;
   border-radius: var(--r-pill);
-  background: #f2e9db;
+  background: #e9ddc9;
   overflow: hidden;
 }
 
@@ -1523,6 +1523,9 @@
 .modal--study .modal-head {
   padding: 20px 26px 14px;
   background: linear-gradient(180deg, #fffdf6, #ffffff);
+  border-bottom: 1px solid rgba(59, 51, 85, 0.06);
+  /* 表单滚动时标题栏下面留一层淡影，避免内容像被切断 */
+  box-shadow: 0 8px 16px -16px rgba(59, 51, 85, 0.45);
 }
 
 .modal--study .modal-head-icon {
@@ -1559,6 +1562,8 @@
   padding: 14px 26px 18px;
   border-top: 1px solid var(--line);
   background: linear-gradient(180deg, #fffdf8, #fff8ee);
+  /* 内容贴着操作条滚动时会显得糊在一起，加一道向上的投影把两层分开 */
+  box-shadow: 0 -8px 16px -14px rgba(59, 51, 85, 0.35);
 }
 
 .modal--study .modal-foot .btn {
@@ -3288,5 +3293,527 @@
   .study-card::before {
     top: 11px;
     bottom: 11px;
+  }
+}
+
+/* ---------- AI 结构化动作：一句讲解 + 口头练习 + 陪写提示 ---------- */
+.study-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.study-actions-explain-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink);
+}
+
+.study-actions-block {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--tone-soft);
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, #fff);
+}
+
+.study-actions-block h5 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--tone) 55%, var(--ink));
+}
+
+.study-actions-block h5 em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+.study-actions-block ol {
+  list-style: decimal;
+  padding-left: 22px;
+}
+
+.study-actions-block ol li::marker {
+  color: color-mix(in srgb, var(--tone) 65%, var(--ink));
+  font-weight: 700;
+}
+
+.study-actions-block ol,
+.study-actions-block ul {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.study-actions-block ul {
+  list-style: none;
+  padding-left: 0;
+}
+
+.study-actions-block ul li::before {
+  content: '·';
+  margin-right: 6px;
+  color: color-mix(in srgb, var(--tone) 60%, var(--ink));
+}
+
+/* ---------- 学习表单：语音录入与常用模板 ---------- */
+.study-modal .form-field > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.study-mic {
+  margin-left: auto;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--mint) 24%, #fff);
+  background: var(--mint-soft);
+  font-size: 11px;
+  line-height: 1;
+  color: color-mix(in srgb, var(--mint) 45%, var(--ink));
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.study-mic:hover {
+  border-color: var(--mint);
+  background: #fff;
+}
+
+.study-mic.recording {
+  border-color: var(--coral, #ff7a6b);
+  background: var(--coral-soft, #ffe6e2);
+  color: #b6453a;
+  animation: study-mic-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes study-mic-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 122, 107, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(255, 122, 107, 0);
+  }
+}
+
+.form-hint-warn {
+  color: #b6453a;
+}
+
+.study-template-chips .study-chip {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 学习周报卡 ---------- */
+.study-report {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: linear-gradient(160deg, #fffdf7, #fff7ec 70%);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 22px rgba(120, 96, 60, 0.06);
+}
+
+.study-report-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.study-report-head strong {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.study-report-head span {
+  font-size: 11.5px;
+  color: var(--ink-3, #9c8f7c);
+}
+
+.study-report-flag {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--coral-soft, #ffe6e2);
+  color: #b6453a;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.study-report-empty-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink-3, #9c8f7c);
+}
+
+.study-report-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.study-report-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--tone-soft);
+  border: 1px solid color-mix(in srgb, var(--tone) 24%, #fff);
+}
+
+.study-report-metric b {
+  font-size: 20px;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--tone) 55%, var(--ink));
+  line-height: 1.1;
+}
+
+.study-report-metric b em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.study-report-metric span {
+  font-size: 11px;
+  color: var(--ink-3, #9c8f7c);
+}
+
+.study-report-focus {
+  display: flex;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: var(--tone-soft, var(--mint-soft));
+  border-left: 3px solid var(--tone, var(--mint));
+}
+
+.study-report-focus > span {
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.study-report-focus strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.study-report-focus p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2, #6b5f4f);
+}
+
+.study-report-subjects {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.study-report-subject {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+
+.study-report-subject-emoji {
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.study-report-subject-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.study-report-subject-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.study-report-subject-head strong {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.study-report-subject-head span {
+  font-size: 11px;
+  color: var(--ink-3, #9c8f7c);
+  text-align: right;
+}
+
+.study-report-bar {
+  flex: 0 0 84px;
+  width: 84px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(59, 51, 85, 0.12);
+  overflow: hidden;
+}
+
+.study-report-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--mint), #7fdfc8);
+}
+
+.study-report-weak {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.study-report-weak em {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--sun-soft);
+  color: #8a6a17;
+  font-style: normal;
+  font-size: 10.5px;
+}
+
+.study-report-highlights {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.study-report-highlights li {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-2, #6b5f4f);
+}
+
+.study-report-highlights li span {
+  color: var(--mint);
+  font-weight: 700;
+}
+
+/* ---------- 知识点热力图 ---------- */
+.study-heat {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: #fffdf8;
+  border: 1px solid var(--line);
+}
+
+.study-heat-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.study-heat-head strong {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.study-heat-head span {
+  font-size: 11.5px;
+  color: var(--ink-3, #9c8f7c);
+  line-height: 1.6;
+}
+
+.study-heat-merged {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--sky-soft);
+  color: #2f6fb5;
+  font-size: 10.5px;
+}
+
+.study-heat-legend {
+  display: flex;
+  gap: 10px;
+  font-size: 10.5px;
+  color: var(--ink-3, #9c8f7c);
+}
+
+.study-heat-legend span::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 3px;
+  background: var(--tone);
+}
+
+.study-heat-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.study-heat-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--ink-3, #9c8f7c);
+}
+
+.study-heat-subject {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.study-heat-grid {
+  display: grid;
+  /* auto-fill 而非 auto-fit：格子保持固定上限宽度，最后一行不会被拉得又宽又空 */
+  grid-template-columns: repeat(auto-fill, minmax(132px, 200px));
+  gap: 8px;
+}
+
+.study-heat-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--tone) 26%, #fff);
+  background: var(--tone-soft);
+  text-align: left;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.study-heat-cell-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.study-heat-percent {
+  flex-shrink: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--tone) 62%, var(--ink));
+}
+
+.study-heat-cell:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(120, 96, 60, 0.1);
+}
+
+.study-heat-cell.is-due {
+  border-style: dashed;
+}
+
+.study-heat-name {
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.study-heat-meter {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(59, 51, 85, 0.1);
+  overflow: hidden;
+}
+
+.study-heat-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tone);
+}
+
+.study-heat-meta {
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--tone) 50%, var(--ink));
+}
+
+.study-heat-cell.level-solid {
+  --tone: var(--mint);
+  --tone-soft: #e2f8f2;
+}
+
+.study-heat-cell.level-ok {
+  --tone: var(--sun);
+  --tone-soft: #fff5d8;
+}
+
+.study-heat-cell.level-weak {
+  --tone: var(--coral, #ff7a6b);
+  --tone-soft: #ffebe7;
+}
+
+@media (max-width: 780px) {
+  .study-report,
+  .study-heat {
+    padding: 13px 14px;
+    border-radius: 18px;
+  }
+
+  .study-report-metrics {
+    gap: 6px;
+  }
+
+  .study-report-metric {
+    padding: 8px 9px;
+    border-radius: 13px;
+  }
+
+  .study-report-metric b {
+    font-size: 17px;
+  }
+
+  .study-heat-grid {
+    grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+    gap: 6px;
   }
 }

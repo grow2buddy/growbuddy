@@ -1535,8 +1535,17 @@ export interface SproutListenResult {
   timings?: { asr?: number; intent?: number; total?: number }
 }
 
-/** 合成结果：一段 16k 单声道 WAV */
-export interface SproutSpeakResult {
+/** 只做语音转写的结果：学习录入用，不判意图、不占小芽轮次 */
+export interface SproutTranscribeResult {
+  ok: boolean
+  transcript?: string
+  /** 失败原因：TooShort / NoSpeech / AsrFailed / NotConfigured / TerminalBusy */
+  code?: string
+  /** 转写耗时（毫秒），只用于埋点 */
+  ms?: number
+}
+
+/** 合成结果：一段 16k 单声道 WAV */export interface SproutSpeakResult {
   ok: boolean
   wavBase64?: string
   /** 失败原因：Empty / NotConfigured / SynthFailed / TerminalBusy */
@@ -2150,6 +2159,8 @@ export interface BabyAPI {
   }) => Promise<SproutListenResult>
   /** 孩子端小芽：把一句话合成成 WAV（复用云端音色与缓存，失败回落本地） */
   sproutSpeak?: (input: { text: string; childId?: string | null }) => Promise<SproutSpeakResult>
+  /** 学习录入的语音转写：只识别不判意图，也不计入小芽每日轮次 */
+  sproutTranscribe?: (input: { wavBase64: string }) => Promise<SproutTranscribeResult>
   /** 孩子端小芽：云端是否可用、今天还能聊几轮 */
   sproutStatus?: () => Promise<SproutStatusResult>
   /** 本机数据自动备份（仅桌面端提供） */

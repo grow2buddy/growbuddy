@@ -24,6 +24,7 @@ import {
   uid,
   weekdayShort
 } from './date'
+import { canonicalKnowledgeKey } from './study-knowledge'
 
 export { resolveChildStage } from './study'
 
@@ -170,7 +171,6 @@ export function summarizeStudy(
     }
   }
 
-  let dueCount = 0
   const subjects: SubjectStudyStat[] = names.map((subject) => {
     const subjectHomework = homework.filter((item) => item.subject === subject)
     const assigned = subjectHomework.length
@@ -183,25 +183,43 @@ export function summarizeStudy(
     const latestScoreRate = rates.length > 0 ? rates[rates.length - 1] : null
 
     const subjectCards = cards.filter((item) => item.subject === subject)
-    const cardNames = new Set(subjectCards.map((item) => item.name))
-    const knowledge: KnowledgeStat[] = subjectCards
-      .map((card) => {
-        const dueToday = isKnowledgeDue(card, today)
-        if (dueToday) dueCount += 1
-        return {
+    const cardKeys = new Set(subjectCards.map((item) => canonicalKnowledgeKey(item.name)))
+    const fallbackKeys = new Set<string>()
+    // 同一知识点的不同写法（「分数加减法」/「分数加减」）合并成一条，
+    // 否则学情卡会把一份掌握度拆成两行，跟热力图的数量口径也对不上
+    const merged = new Map<string, KnowledgeStat>()
+    for (const card of subjectCards) {
+      const key = canonicalKnowledgeKey(card.name)
+      const dueToday = isKnowledgeDue(card, today)
+      const existing = merged.get(key)
+      if (!existing) {
+        merged.set(key, {
           name: card.name,
           mastery: masteryOfCard(card),
           samples: card.reps,
           due: card.due,
           dueToday,
           reps: card.reps
-        }
-      })
-      .sort((a, b) => b.mastery - a.mastery)
+        })
+        continue
+      }
+      existing.mastery = Math.max(existing.mastery, masteryOfCard(card))
+      existing.reps += card.reps
+      existing.samples += card.reps
+      existing.dueToday = existing.dueToday || dueToday
+      if (card.due && (!existing.due || card.due < existing.due)) existing.due = card.due
+      if (card.name.length < existing.name.length) existing.name = card.name
+    }
+    const knowledge: KnowledgeStat[] = [...merged.values()].sort(
+      (a, b) => b.mastery - a.mastery
+    )
     // 还没有卡片的旧知识点，用样本兜底展示
     for (const [key, list] of samples) {
       const [sampleSubject, name] = key.split('\u0000')
-      if (sampleSubject !== subject || cardNames.has(name)) continue
+      if (sampleSubject !== subject) continue
+      const canonical = canonicalKnowledgeKey(name)
+      if (cardKeys.has(canonical) || fallbackKeys.has(canonical)) continue
+      fallbackKeys.add(canonical)
       knowledge.push({
         name,
         mastery: masteryOfSamples(list),
@@ -235,6 +253,11 @@ export function summarizeStudy(
   const allRates = scores.map(scoreRate)
   const allAssigned = homework.length
   const allDone = homework.filter((item) => item.status !== 'assigned').length
+  // 合并后按「知识点条数」计待复习，同一知识点的两种写法只算一个
+  const dueCount = subjects.reduce(
+    (sum, subject) => sum + subject.knowledge.filter((item) => item.dueToday).length,
+    0
+  )
   return {
     subjects,
     overall: {

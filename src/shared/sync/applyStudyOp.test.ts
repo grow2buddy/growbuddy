@@ -134,4 +134,25 @@ describe('applyStudyKnowledgeReviewOp', () => {
       applyStudyKnowledgeReviewOp(data, { childId: 'c1', subject: '语文', name: '' })
     ).toThrow()
   })
+
+  it('同一知识点的不同写法写到同一张卡上，不新增第二张', () => {
+    const data = emptyData()
+    const first = applyStudyKnowledgeReviewOp(data, {
+      childId: 'c1',
+      subject: '数学',
+      name: '分数加减',
+      rating: 'good',
+      at: '2026-12-01T08:00:00.000Z'
+    })
+    const second = applyStudyKnowledgeReviewOp(first.data, {
+      childId: 'c1',
+      subject: '数学',
+      name: '分数加减法',
+      rating: 'good',
+      at: '2026-12-02T08:00:00.000Z'
+    })
+    expect(second.data.studyKnowledge).toHaveLength(1)
+    expect(second.data.studyKnowledge?.[0].name).toBe('分数加减')
+    expect(second.data.studyKnowledge?.[0].reps).toBe(2)
+  })
 })

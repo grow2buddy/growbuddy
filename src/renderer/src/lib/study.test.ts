@@ -122,6 +122,27 @@ describe('学情本地统计', () => {
     expect(summary.dueCount).toBe(1)
   })
 
+  it('同一知识点的不同写法合并成一条，待复习按合并后计', () => {
+    const summary = summarizeStudy(
+      {
+        knowledge: [
+          card({ id: 'k1', name: '分数加减法', stability: 18, reps: 4, due: '2026-12-20T00:00:00.000Z' }),
+          card({ id: 'k2', name: '分数加减', stability: 3, reps: 2, due: '2026-11-29T00:00:00.000Z' })
+        ]
+      },
+      'c1',
+      '2026-11-30'
+    )
+    const math = summary.subjects[0]
+    expect(math.knowledge).toHaveLength(1)
+    // 展示名取更短的写法，掌握度取更好的那张，复习次数累加
+    expect(math.knowledge[0].name).toBe('分数加减')
+    expect(math.knowledge[0].reps).toBe(6)
+    expect(math.knowledge[0].mastery).toBeCloseTo(18 / 21)
+    expect(math.knowledge[0].dueToday).toBe(true)
+    expect(summary.dueCount).toBe(1)
+  })
+
   it('没有卡片时用作业与成绩样本兜底', () => {
     const summary = summarizeStudy(
       {
