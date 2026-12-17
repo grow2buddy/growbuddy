@@ -119,6 +119,53 @@ describe('normalizeData - rewards 字段', () => {
   })
 })
 
+describe('normalizeData - 语音合成配置', () => {
+  it('自定义语音链与语音包经过归一化、序列化重启后仍然保留', () => {
+    const data = baseData({
+      settings: {
+        ...DEFAULT_SETTINGS,
+        voice: {
+          tts: {
+            chain: ['cache', 'sherpa', 'cloud'],
+            speed: 1.2,
+            modelId: 'zh-huayan-medium',
+            modelManifestUrl: 'https://example.com/tts/manifest.json'
+          }
+        }
+      }
+    })
+    const normalized = normalizeData(data)
+    expect(normalized.settings.voice?.tts).toMatchObject({
+      chain: ['cache', 'sherpa', 'cloud'],
+      speed: 1.2,
+      modelId: 'zh-huayan-medium',
+      modelManifestUrl: 'https://example.com/tts/manifest.json'
+    })
+
+    // 模拟落盘后重启读取：JSON 往返一次再归一化，配置不能丢
+    const restarted = normalizeData(JSON.parse(JSON.stringify(normalized)) as AppData)
+    expect(restarted.settings.voice?.tts).toMatchObject({
+      chain: ['cache', 'sherpa', 'cloud'],
+      speed: 1.2,
+      modelId: 'zh-huayan-medium',
+      modelManifestUrl: 'https://example.com/tts/manifest.json'
+    })
+  })
+
+  it('非法引擎被丢掉，但 voice 整块不能变 undefined', () => {
+    const data = baseData({
+      settings: {
+        ...DEFAULT_SETTINGS,
+        voice: { tts: { chain: ['edge'], speed: 99 } }
+      } as unknown as AppData['settings']
+    })
+    const normalized = normalizeData(data)
+    expect(normalized.settings.voice).toBeDefined()
+    expect(normalized.settings.voice?.tts?.chain).toEqual([])
+    expect(normalized.settings.voice?.tts?.speed).toBe(1)
+  })
+})
+
 describe('normalizeData - 记账本', () => {
   it('旧数据补齐内置记账项目与记账勋章', () => {
     const normalized = normalizeData(baseData())

@@ -8,6 +8,8 @@
  * 放磁盘反而要处理跨版本失效与清理，收益不大。
  */
 
+import { ttsCacheKey, type TtsProviderId } from '../../shared/speech/provider'
+
 export interface TtsCacheOptions {
   /** 最多保留条数，默认 200 */
   maxEntries?: number
@@ -17,6 +19,8 @@ export interface TtsCacheOptions {
 
 interface Entry {
   pcm: Buffer
+  /** 缓存的是裸 PCM，必须连采样率一起记，不能默认 16k */
+  sampleRate: number
   at: number
 }
 
@@ -33,12 +37,31 @@ export class TtsCache {
     this.maxBytes = options.maxBytes ?? 24 * 1024 * 1024
   }
 
-  /** 键里带上音色与语速：改了设置就该重新合成，不能拿旧音频糊弄 */
-  static keyOf(text: string, voice = ''): string {
-    return `${voice}|${text.replace(/\s+/g, ' ').trim()}`
+  /**
+   * 键里带上 provider / 模型 / 音色 / 语速 / 采样率：
+   * 改了设置就该重新合成，切引擎也不能拿上一个引擎的音频糊弄。
+   */
+  static keyOf(
+    text: string,
+    voice = '',
+    options: {
+      provider?: TtsProviderId | 'legacy'
+      modelId?: string
+      speed?: number
+      sampleRate?: number
+    } = {}
+  ): string {
+    return ttsCacheKey({
+      provider: options.provider ?? 'legacy',
+      text,
+      sampleRate: options.sampleRate ?? 16_000,
+      modelId: options.modelId,
+      voice,
+      speed: options.speed
+    })
   }
 
-  get(key: string): Buffer | null {
+  get(key: string): { pcm: Buffer; sampleRate: number } | null {
     const entry = this.entries.get(key)
     if (!entry) {
       this.misses += 1
@@ -49,17 +72,17 @@ export class TtsCache {
     entry.at = Date.now()
     this.entries.set(key, entry)
     this.hits += 1
-    return entry.pcm
+    return { pcm: entry.pcm, sampleRate: entry.sampleRate }
   }
 
-  set(key: string, pcm: Buffer): void {
+  set(key: string, pcm: Buffer, sampleRate = 16_000): void {
     if (!pcm.length) return
     const existing = this.entries.get(key)
     if (existing) {
       this.bytes -= existing.pcm.length
       this.entries.delete(key)
     }
-    this.entries.set(key, { pcm, at: Date.now() })
+    this.entries.set(key, { pcm, sampleRate, at: Date.now() })
     this.bytes += pcm.length
     this.trim()
   }

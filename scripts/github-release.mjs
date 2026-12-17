@@ -6,6 +6,7 @@ import { createReadStream } from 'node:fs'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runReleaseCheck } from './release-check.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const OWNER = process.env.GH_OWNER ?? 'grow2buddy'
@@ -68,6 +69,9 @@ const tag = argValue('--tag') ?? `v${VERSION}`
 const tagVersion = tag.replace(/^v/i, '')
 const notesFile = argValue('--notes')
 const token = (process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? '').trim()
+
+// 版本门禁：package.json / shared/version.ts / 更新日志必须一致，否则不继续发版。
+if (runReleaseCheck(['--root', ROOT, '--tag', tag]) !== 0) process.exit(1)
 
 function fail(message) {
   console.error(`\n❌ ${message}`)

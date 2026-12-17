@@ -39,7 +39,7 @@
 
 ## 四、没有归档的东西（说明为什么）
 
-- `docs/hardware-terminal.md`、`docs/phase1-display-reminder.md`：v2 产品蓝图与第一阶段范围，仍在用（虽然里面的「未编译、未上板」之类描述已是历史状态，见文内注明的日期）。
+- `docs/hardware-terminal.md`、`docs/phase1-display-reminder.md`：v2 产品蓝图与第一阶段范围，仍在用；带日期的历史状态以文内日期为准，当前硬件进度见 `hardware/README.md` 与 phase1 的实机验收记录。
 - `docs/` 下的小芽文档在 `firmware/gb-terminal/docs/`：`小智整合方案.md`、`小芽整合-进度.md`、`语音服务端开源方案复用调研.md`，属于当前主线。
 - `tools/gen-cjk-font.cjs`、`tools/wifi-config.ps1`：生成字库与配网的现役脚本（字库脚本同时被 gb-terminal 的字体流程用到）。
 - `firmware/gb-terminal/build-output/`：设备照片、原理图、屏摄（7 个文件，含 `schematic.pdf`），体积不小但属于硬件档案，暂不动；要不要从这里再拆出去单独归档，等你定。

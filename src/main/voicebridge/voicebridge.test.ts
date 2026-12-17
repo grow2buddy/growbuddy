@@ -11,6 +11,7 @@ import {
 import { buildWav, pcmOfWav, readWavInfo, resamplePcm, rmsOf, slicePcm } from './audio.js'
 import { TtsCache } from './ttsCache.js'
 import { TurnError, runTurn, type TurnDeps } from './pipeline.js'
+import { SpeechError } from '../../shared/speech/provider'
 import { startVoiceServer, type VoiceServerHandle } from './server.js'
 import { VoiceBridge } from './index.js'
 import { buildVoicePrompt, createVoiceReplier } from './chat.js'
@@ -682,6 +683,52 @@ describe('装配层', () => {
     const d = (bridge as unknown as { depsFor(id: string): TurnDeps }).depsFor('A669F4')
     await d.synthesize('你好')
     expect(voices).toEqual([undefined])
+  })
+
+  it('注入统一 TTS 后由 speech.tts 独占合成，不再走桥内云端/本地分支', async () => {
+    const calls: Array<{ text: string; sampleRate: number; voiceType?: number }> = []
+    const bridge = new VoiceBridge({
+      port: 0,
+      reply: async () => ({ text: '好的' }),
+      voiceType: () => 101016,
+      tts: async (input) => {
+        calls.push(input)
+        return { pcm: pcm(320), sampleRate: input.sampleRate, provider: 'sherpa', modelId: 'demo' }
+      }
+    })
+    const d = (bridge as unknown as { depsFor(id: string): TurnDeps }).depsFor('A669F4')
+    const wav = await d.synthesize('打卡成功')
+    await d.synthesize('打卡成功')
+    expect(calls).toHaveLength(2)
+    expect(calls[0]).toMatchObject({ text: '打卡成功', sampleRate: AUDIO_RATE, voiceType: 101016 })
+    expect(readWavInfo(wav)?.sampleRate).toBe(AUDIO_RATE)
+  })
+
+  it('统一 TTS 全链失败时把统一错误码交给会话层', async () => {
+    const bridge = new VoiceBridge({
+      port: 0,
+      reply: async () => ({ text: '好的' }),
+      tts: async () => {
+        throw new SpeechError('NotConfigured', '没有可用的语音合成')
+      }
+    })
+    const d = (bridge as unknown as { depsFor(id: string): TurnDeps }).depsFor('A669F4')
+    await expect(d.synthesize('你好')).rejects.toMatchObject({
+      code: 'NotConfigured',
+      message: '没有可用的语音合成'
+    })
+  })
+
+  it('缓存命中时按原始采样率包 WAV，不再写死 16k', async () => {
+    const bridge = new VoiceBridge({
+      port: 0,
+      reply: async () => ({ text: '好的' }),
+      localTts: async () => buildWav(pcm(300, 1200, 24_000), 24_000)
+    })
+    const d = (bridge as unknown as { depsFor(id: string): TurnDeps }).depsFor('A669F4')
+    await d.synthesize('打卡成功')
+    const cached = await d.synthesize('打卡成功')
+    expect(readWavInfo(cached)?.sampleRate).toBe(24_000)
   })
 
   it('没有云端也没有本地兜底时给中文错误', async () => {    const bridge = new VoiceBridge({ port: 0, reply: async () => ({ text: 'x' }) })

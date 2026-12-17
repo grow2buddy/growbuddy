@@ -227,7 +227,11 @@ export type TerminalClip =
   | 'none'
 
 export type TerminalVoiceRoute = 'auto' | 'device' | 'mi' | 'off'
-export type TerminalVoiceProvider = 'sapi' | 'edge'
+/**
+ * 终端合成引擎：auto 按 settings.voice.tts.chain 走；
+ * sherpa 优先离线语音包；sapi 优先系统语音。旧的 edge 从未实现，已删除。
+ */
+export type TerminalVoiceProvider = 'auto' | 'sherpa' | 'sapi'
 
 export interface TerminalReminder {
   id: string
@@ -317,7 +321,7 @@ export const DEFAULT_HARDWARE_SETTINGS: HardwareSettings = {
     voice: {
       enabled: true,
       route: 'auto',
-      provider: 'sapi'
+      provider: 'auto'
     },
     voiceTypes: {},
     voiceprint: { ...DEFAULT_VOICEPRINT_SETTINGS, profiles: {} },
@@ -368,7 +372,7 @@ export function normalizeTerminalSettings(input: unknown): HardwareTerminalSetti
   const voice: Partial<HardwareTerminalSettings['voice']> =
     source.voice && typeof source.voice === 'object' ? source.voice : {}
   const route: TerminalVoiceRoute[] = ['auto', 'device', 'mi', 'off']
-  const provider: TerminalVoiceProvider[] = ['sapi', 'edge']
+  const provider: TerminalVoiceProvider[] = ['auto', 'sherpa', 'sapi']
   const clips: TerminalClip[] = [
     'homework', 'read', 'out', 'break', 'water', 'sleep', 'timeup', 'custom', 'none'
   ]
@@ -383,7 +387,7 @@ export function normalizeTerminalSettings(input: unknown): HardwareTerminalSetti
         : 'auto',
       provider: provider.includes(voice.provider as TerminalVoiceProvider)
         ? (voice.provider as TerminalVoiceProvider)
-        : 'sapi'
+        : 'auto'
     },
     voiceTypes: normalizeVoiceTypes(source.voiceTypes),
     voiceprint: normalizeVoiceprints(source.voiceprint),
