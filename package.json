@@ -21,6 +21,7 @@
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.mobile.json",
     "test": "vitest run",
+    "verify": "npm run typecheck && npm test",
     "test:ui": "npm run build && vitest run --config vitest.e2e.config.ts",
     "test:all": "npm test && npm run test:ui",
     "icons": "node scripts/generate-icons.cjs",

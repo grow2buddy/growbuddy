@@ -1,0 +1,333 @@
+/** 全局 Store 的对外类型：从 store.tsx 拆出，便于子模块按需引用 */
+
+import type {
+  Activity,
+  AiSettings,
+  AllowancePeriod,
+  AppData,
+  AssistantSettings,
+  AssistantTask,
+  BadgeAward,
+  BadgeRule,
+  CareAction,
+  CheckinSettings,
+  Child,
+  DisplaySettings,
+  GamePlayMode,
+  Goal,
+  GrowthMeasurement,
+  GrowthMetric,
+  GrowthMoment,
+  HabitObservation,
+  HabitSettings,
+  HabitWeight,
+  Insight,
+  LedgerDirection,
+  MemoryKind,
+  MiSettings,
+  ParentSettings,
+  Recording,
+  RedeemSettings,
+  Reward,
+  RewardType,
+  Settings,
+  TaskRun,
+  TaskSchedule,
+  Timer,
+  TimerPreset,
+  TimerSettings,
+  TvCastSettings,
+  TvClientSettings,
+  TvEpicConfirmResult,
+  WorkImage
+} from '@shared/types'
+import type { StudyHomework, StudyRating, StudyScore } from '@shared/study'
+import type {
+  ChildStage,
+  EpicPack,
+  EpicPlayResult,
+  EpicSettings,
+  EpicStage,
+  EpicStageRecord,
+  EpicTitle,
+  EpicWork
+} from '@shared/epic'
+import type { HardwareDraft } from '@shared/hardware'
+import type { DigestOutcome } from '@shared/ai/digest'
+import type { HabitRecordSkip } from '@shared/habits'
+import type { DrawResult } from '@shared/fragments'
+import type { NewTimerInput } from '../timer'
+
+export interface Celebration {
+  activityName: string
+  activityEmoji: string
+  badgeRules: BadgeRule[]
+  /** goal 表示目标达成，epic 表示实物装置完成 */
+  kind?: 'checkin' | 'goal' | 'epic'
+}
+
+export interface Actions {
+  checkin: (activityId: string, date?: string, by?: 'child' | 'parent') => void
+  /** 用勋章把断掉的连续打卡接回来；成功返回 true，失败会自己 toast */
+  repairStreak: () => boolean
+  checkinWork: (input: {
+    activityId: string
+    note: string
+    images?: WorkImage[]
+    date?: string
+    by?: 'child' | 'parent'
+  }) => boolean
+  deleteWorkCheckin: (id: string) => void
+  addRecording: (recording: Recording) => void
+  deleteRecording: (id: string) => void
+  shareRecording: (id: string) => void
+  undoCheckin: (id: string) => void
+  addLedgerEntry: (input: {
+    direction: LedgerDirection
+    amount: number
+    note: string
+    date?: string
+    by?: 'child' | 'parent'
+  }) => boolean
+  undoLedgerEntry: (id: string) => void
+  saveLedgerAllowance: (input: {
+    enabled: boolean
+    period: AllowancePeriod
+    amount: number
+    requireStreak: boolean
+    minRecords?: number
+  }) => boolean
+  shareWork: (id: string) => void
+  addChild: (input: {
+    name: string
+    avatar: string
+    color: string
+    photo?: string
+    birthday?: string
+    grade?: Child['grade']
+    stage?: Child['stage']
+    channels?: Child['channels']
+  }) => void
+  updateChild: (id: string, patch: Partial<Child>) => void
+  deleteChild: (id: string) => void
+  switchChild: (id: string) => void
+  saveActivity: (activity: Activity) => void
+  archiveActivity: (id: string) => void
+  applyHabitTemplate: (selectedKeys: string[]) => void
+  restartBadge: (ruleId: string, childId: string) => void
+  saveGoal: (goal: Goal, badge?: { name: string; emoji: string }) => void
+  addGoals: (goals: Goal[]) => void
+  deleteGoal: (id: string) => void
+  addGoalProgress: (
+    id: string,
+    options?: { amount?: number; note?: string; by?: 'child' | 'parent' }
+  ) => boolean
+  completeGoal: (id: string, by?: 'child' | 'parent') => boolean
+  abandonGoal: (id: string) => void
+  saveRule: (rule: BadgeRule) => void
+  deleteRule: (id: string) => void
+  saveReward: (reward: Reward) => void
+  archiveReward: (id: string) => void
+  redeem: (input: {
+    reward: string
+    cost: number
+    note?: string
+    date?: string
+    type?: RewardType
+    device?: string
+    minutes?: number
+    /** 内置游戏：游戏 id */
+    gameId?: string
+    /** 内置游戏：游玩规则 */
+    playMode?: GamePlayMode
+    /** 内置游戏：按局数时的总局数 */
+    plays?: number
+    /** 屏幕时间/游戏时间：兑换后是否立即开始（默认是） */
+    startNow?: boolean
+    /** 关联的奖励库条目 id，用于扣减库存 */
+    rewardId?: string
+  }) => string | null
+  useVoucher: (id: string) => void
+  /** 开始或继续一次内置游戏；无法开始时返回 false */
+  startGame: (id: string) => boolean
+  /** 局数模式完成一局后记录进度 */
+  recordGameRound: (id: string) => void
+  /** 标记内置游戏全屏层打开/关闭，用于隐藏全局计时浮条等 */
+  setGameOpen: (open: boolean) => void
+  addTimer: (input: NewTimerInput) => boolean
+  stopTimer: (id: string) => void
+  ackTimer: (id: string) => void
+  saveTimerPreset: (input: {
+    id?: string
+    title: string
+    emoji: string
+    minutes: number
+    action: TimerPreset['action']
+  }) => boolean
+  deleteTimerPreset: (id: string) => void
+  undoRedeem: (id: string) => void
+  /** 用勋章领养一只养成物（宠物/植物），返回新宠物 id；失败返回 null */
+  adoptCompanion: (speciesId: string) => string | null
+  /** 照顾一只养成物（喂食/浇水/玩耍），每日限次、免费 */
+  carePet: (petId: string, action: CareAction) => void
+  adjustMedals: (input: { amount: number; reason: string }) => boolean
+  /** 习惯提醒：记一条（或一次记多个孩子），返回创建结果；全部被跳过时返回 null */
+  recordHabit: (input: {
+    childIds: string[]
+    ruleId?: string
+    kind?: 'reminder' | 'civil'
+    title?: string
+    expectedAction?: string
+    weight?: HabitWeight
+    sceneId?: string
+    location?: string
+    note?: string
+    photoName?: string
+    source?: HabitObservation['source']
+    at?: string
+  }) => { created: HabitObservation[]; skipped: HabitRecordSkip[]; batchId?: string } | null
+  repairHabit: (id: string, by?: 'child' | 'parent') => void
+  /** 超时后补修（7 天内，每周 3 次），成功提示退回 */
+  makeupHabit: (id: string) => void
+  confirmHabitProof: (id: string) => void
+  rejectHabitProof: (id: string) => void
+  requestHabitHelp: (id: string) => void
+  disputeHabit: (id: string) => void
+  resolveHabitDispute: (id: string, decision: 'keep' | 'excuse') => void
+  excuseHabit: (id: string) => void
+  revokeHabit: (id: string) => void
+  revokeHabitBatch: (batchId: string) => void
+  saveHabitRule: (input: {
+    id?: string
+    childId?: string
+    icon: string
+    title: string
+    expectedAction: string
+    weight: HabitWeight
+    deductMedals?: number
+    repairWindowHours?: number
+    repeatThreshold?: number
+    enabled?: boolean
+  }) => boolean
+  deleteHabitRule: (id: string) => void
+  toggleHabitRule: (id: string, enabled: boolean) => void
+  updateHabitSettings: (patch: Partial<HabitSettings>) => void
+  updateSettings: (patch: Partial<Settings>) => void
+  updateParentSettings: (patch: Partial<ParentSettings>) => void
+  updateCheckin: (patch: Partial<CheckinSettings>) => void
+  updateRedeemSettings: (patch: Partial<RedeemSettings>) => void
+  updateDisplay: (patch: Partial<DisplaySettings>) => void
+  updateTvCast: (patch: Partial<TvCastSettings>) => void
+  updateTvClient: (patch: Partial<TvClientSettings>) => void
+  updateMi: (patch: Partial<MiSettings>) => void
+  updateTimerSettings: (patch: Partial<TimerSettings>) => void
+  updateEpicSettings: (patch: Partial<EpicSettings>) => void
+  startEpic: (epicId: string, band?: ChildStage) => void
+  completeEpicStage: (input: {
+    pack: EpicPack
+    stage: EpicStage
+    play: EpicPlayResult
+    work?: EpicWork
+    assist?: EpicStageRecord['assist']
+    hw?: EpicStageRecord['hw']
+    recite?: EpicStageRecord['recite']
+  }) => { newTitles: EpicTitle[]; epicJustDone: boolean; medals: number; pendingTell: boolean; blocked?: boolean }
+  saveHardwareDraft: (input: {
+    epicId: string
+    stageId: string
+    patch: Partial<Omit<HardwareDraft, 'id' | 'childId' | 'epicId' | 'stageId' | 'updatedAt'>>
+  }) => void
+  confirmEpicTelling: (recordId: string) => TvEpicConfirmResult
+  resetEpic: (epicId: string, childId?: string) => void
+  resetDemo: () => void
+  clearAll: () => void
+  showToast: (message: string) => void
+  dismissCelebration: () => void
+  saveMemory: (input: {
+    id?: string
+    childId?: string
+    kind: MemoryKind
+    content: string
+    tags?: string[]
+    pinned?: boolean
+  }) => boolean
+  archiveMemory: (id: string) => void
+  deleteMemory: (id: string) => void
+  pinMemory: (id: string, pinned: boolean) => void
+  saveAssistantTask: (task: AssistantTask) => boolean
+  deleteAssistantTask: (id: string) => void
+  toggleTaskStep: (taskId: string, stepId: string, done: boolean) => void
+  recordTaskRun: (taskId: string, status: TaskRun['status'], note?: string) => void
+  adoptTaskIdea: (idea: {
+    title: string
+    reason?: string
+    steps: string[]
+    schedule: TaskSchedule
+  }) => string | void
+  /** 把一条建议采纳为任务并回写闭环关联；可由组件传入构造好的任务想法 */
+  adoptInsightIdea: (
+    insightId: string,
+    idea?: { title: string; reason?: string; steps: string[]; schedule: TaskSchedule }
+  ) => void
+  recordDigestResult: (outcome: DigestOutcome) => void
+  saveInsight: (insight: Insight) => void
+  dismissInsight: (id: string) => void
+  markInsightRead: (id: string) => void
+  updateAssistantSettings: (patch: Partial<AssistantSettings>) => void
+  /** 小芽（文字对话与终端语音共用同一套业务规则）算出的整份数据落库 */
+  applyData: (next: AppData) => void
+  updateAiSettings: (patch: Partial<AiSettings>) => void
+  markReminderFired: (key: string) => void
+  markDigestRun: (scope: 'daily' | 'weekly', date: string) => void
+  saveGrowthMoment: (moment: GrowthMoment) => boolean
+  deleteGrowthMoment: (id: string) => void
+  saveGrowthMeasurement: (measurement: GrowthMeasurement) => boolean
+  deleteGrowthMeasurement: (id: string) => void
+  saveGrowthMetric: (metric: GrowthMetric) => boolean
+  deleteGrowthMetric: (id: string) => void
+  saveStudyHomework: (homework: StudyHomework) => boolean
+  deleteStudyHomework: (id: string) => void
+  saveStudyScore: (score: StudyScore) => boolean
+  deleteStudyScore: (id: string) => void
+  /** 按 FSRS 复习一个知识点，只更新记忆卡片 */
+  reviewStudyKnowledge: (input: {
+    childId: string
+    subject: string
+    name: string
+    rating: StudyRating
+    at?: string
+  }) => void
+
+  // ---------- 主题碎片 ----------
+  /** 今日剩余矿能（按当日完成率实时结算） */
+  fragmentEnergyToday: () => number
+  /** 开一次箱，能量不足会自己 toast */
+  openFragmentBox: () => DrawResult
+  /** 用通用碎片指定兑换一张 */
+  redeemFragment: (fragmentId: string) => boolean
+  /** 装备已集齐的主题 */
+  equipTheme: (themeId: string) => boolean
+  /** 开始 24 小时试穿 */
+  startThemeTrial: (themeId: string) => boolean
+  /** 家长验证 PIN 后开始 5 分钟试看 */
+  startParentPreview: (themeId: string) => boolean
+  /** 结束家长试看，立刻回到原来的主题 */
+  stopParentPreview: () => boolean
+  /** 清理过期试穿（启动与定时调用） */
+  pruneThemeTrial: () => void
+  /** 切换孩子端术语模式 */
+  setTermMode: (mode: 'theme' | 'plain') => void
+}
+
+export interface StoreValue {
+  data: AppData | null
+  /** 全部孩子（含被电脑端隐藏的），孩子档案页用来管理各端开关 */
+  allChildren: Child[]
+  ready: boolean
+  activeChild: Child | null
+  celebration: Celebration | null
+  toast: string | null
+  /** 内置游戏全屏层是否打开；打开时隐藏全局浮条，避免遮挡游戏界面 */
+  gameOpen: boolean
+  actions: Actions
+}
