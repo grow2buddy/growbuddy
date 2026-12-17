@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useApp } from '../store'
 import { todayKey } from '../lib/date'
 import {
   CARE_ACTIONS,
   COMPANION_SPECIES,
   DAILY_CARE_LIMIT,
+  careActionCopy,
   expToNextStage,
   getSpecies,
   stageIndexOf
 } from '../lib/pets/catalog'
 import { canCareToday, settlePetMood } from '../lib/pets/growth'
 import { petSpriteFile } from '../lib/pets/sprites'
+import { pickTrickForm, unlockedTrickForms, type TrickForm } from '../lib/pets/trick'
 import type { CareAction, Pet } from '@shared/types'
 import PetArt2D from './pets2d/PetArt2D'
 import { EvolutionModal, MemoryBookPanel, PetDexPanel } from './pets2d/PetDiary'
@@ -50,12 +52,39 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
   const [tab, setTab] = useState<TabKey>('pets')
   const [rosterFilter, setRosterFilter] = useState<RosterFilter>('all')
   const [evolveId, setEvolveId] = useState<string | null>(null)
+  // “变个术法”：只临时换外观，不写回 exp / 阶段 / 图鉴
+  const [trick, setTrick] = useState<{ petId: string; form: TrickForm } | null>(null)
+  const [trickLine, setTrickLine] = useState<string | null>(null)
+  const [casting, setCasting] = useState(false)
+  const trickTimers = useRef<number[]>([])
   // 每个孩子每天进养成页只结算一次探险（action 内部本身也幂等）
   const adventureSyncedKey = useRef('')
   const today = todayKey()
 
   const pets =
     data && activeChild ? (data.pets ?? []).filter((p) => p.childId === activeChild.id) : []
+
+  const clearTrickTimers = useCallback(() => {
+    trickTimers.current.forEach((id) => window.clearTimeout(id))
+    trickTimers.current = []
+  }, [])
+
+  const resetTrick = useCallback(() => {
+    clearTrickTimers()
+    setTrick(null)
+    setTrickLine(null)
+    setCasting(false)
+  }, [clearTrickTimers])
+
+  // 卸载时清掉定时器，避免在已离开的页面上改状态
+  useEffect(() => () => clearTrickTimers(), [clearTrickTimers])
+
+  // 切换宠物或真实阶段变化（进化）时收起术法，避免外观与成长进度对不上
+  const focusedPet = pets.find((p) => p.id === selectedId) ?? pets[0] ?? null
+  const focusedStage = focusedPet ? realStageIndex(focusedPet) : 0
+  useEffect(() => {
+    resetTrick()
+  }, [focusedPet?.id, focusedStage, resetTrick])
 
   // 默认选中第一只养成物
   useEffect(() => {
@@ -189,7 +218,59 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
   const careUsedToday = selected.lastCareDate === today ? selected.careToday : 0
   const careLeft = Math.max(0, DAILY_CARE_LIMIT - careUsedToday)
   const canCare = canCareToday(selected, today)
-  const selectedSprite = petSpriteFile(selected.speciesId, stageIndex)
+
+  const trickForm = trick && trick.petId === selected.id ? trick.form : null
+  const trickForms = unlockedTrickForms(species, stageIndex)
+  const displayStageIndex = trickForm ? trickForm.stageIndex : stageIndex
+  const displayStage = species.stages[displayStageIndex] ?? stage
+  const selectedSprite = petSpriteFile(selected.speciesId, displayStageIndex)
+  const bubbleText = trickLine ?? moodBubble(displayMood)
+
+  /** 播放一次变形/还原的弹跳与闪光 */
+  const playCastPop = (duration = 1400) => {
+    setCasting(true)
+    trickTimers.current.push(window.setTimeout(() => setCasting(false), duration))
+  }
+
+  const castTrick = () => {
+    // 术法中再次点击 = 提前变回来
+    if (trickForm) {
+      clearTrickTimers()
+      setTrick(null)
+      setTrickLine('好呀，我变回来啦～')
+      playCastPop(1000)
+      trickTimers.current.push(window.setTimeout(() => setTrickLine(null), 2600))
+      return
+    }
+
+    const form = pickTrickForm(
+      trickForms,
+      petSpriteFile(selected.speciesId, stageIndex) ?? ''
+    )
+    if (!form || trickForms.length < 2) {
+      clearTrickTimers()
+      setTrickLine('等我再长大一点，就学会新术法啦')
+      trickTimers.current.push(window.setTimeout(() => setTrickLine(null), 2600))
+      return
+    }
+
+    clearTrickTimers()
+    setTrick({ petId: selected.id, form })
+    setTrickLine('主人，我给你变个术法！✨')
+    playCastPop(1500)
+    trickTimers.current.push(
+      window.setTimeout(() => setTrickLine(`看，我是${form.label}的我呀`), 1600)
+    )
+    // 术法持续一会儿后自动变回真实形态
+    trickTimers.current.push(
+      window.setTimeout(() => {
+        setTrick(null)
+        setTrickLine('术法时间到，我又长大啦～')
+        playCastPop(1100)
+        trickTimers.current.push(window.setTimeout(() => setTrickLine(null), 3000))
+      }, 12000)
+    )
+  }
 
   const evolvePet = evolveId ? pets.find((p) => p.id === evolveId) ?? null : null
   const evolveStage = evolvePet ? realStageIndex(evolvePet) : 0
@@ -211,13 +292,14 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
       {tab === 'pets' && (
         <div className="pd2-layout">
           {/* 左：沉浸式儿童房舞台 + 悬浮 HUD */}
-          <section className="pd2-stage-card">
+          <section className={`pd2-stage-card${casting ? ' is-casting' : ''}`}>
             <PetArt2D
               key={selected.id}
               speciesId={selected.speciesId}
               exp={selected.exp}
               careTrigger={careTrigger}
               mood={displayMood}
+              stageOverride={trickForm?.stageIndex ?? null}
             />
 
             <div className="pd2-greeting">
@@ -226,6 +308,25 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
               开心长大呀<span className="pd2-greeting-heart">♥</span>
             </div>
 
+            <button
+              type="button"
+              className={`pd2-trick-btn${trickForm ? ' is-on' : ''}`}
+              onClick={castTrick}
+              aria-pressed={trickForm !== null}
+              title={
+                trickForm
+                  ? '让TA变回现在的形态'
+                  : trickForms.length < 2
+                    ? '再长大一点就能变新形态啦'
+                    : '让TA随机变成一个已解锁的形态'
+              }
+            >
+              <span className="pd2-trick-ico" aria-hidden="true">
+                🪄
+              </span>
+              {trickForm ? '变回来' : '变个术法'}
+            </button>
+
             <div className="pd2-floats" aria-hidden="true">
               <span className="pd2-float f1">💗</span>
               <span className="pd2-float f2">✨</span>
@@ -233,8 +334,34 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
               <span className="pd2-float f4">💛</span>
             </div>
 
-            <div className="pd2-bubble">
-              {moodBubble(displayMood)} <span className="h">♥</span>
+            {casting && (
+              <div className="pd2-magic" aria-hidden="true">
+                <span className="pd2-magic-ring" />
+                <span className="pd2-magic-flash" />
+                {Array.from({ length: 14 }).map((_, i) => {
+                  const angle = (i / 14) * Math.PI * 2
+                  const sparkles = ['✨', '⭐', '💫', '🌟']
+                  return (
+                    <span
+                      key={i}
+                      className="pd2-magic-spark"
+                      style={{
+                        ['--dx' as string]: `${Math.cos(angle) * (86 + (i % 3) * 30)}px`,
+                        ['--dy' as string]: `${Math.sin(angle) * (66 + (i % 4) * 20) - 28}px`,
+                        fontSize: `${14 + (i % 4) * 4}px`,
+                        animationDelay: `${i * 24}ms`
+                      }}
+                    >
+                      {sparkles[i % sparkles.length]}
+                    </span>
+                  )
+                })}
+              </div>
+            )}
+
+            <div className={`pd2-bubble${trickLine ? ' is-magic' : ''}`} key={bubbleText}>
+              {bubbleText}
+              {!trickLine && <span className="h">♥</span>}
             </div>
 
             <div className="pd2-hud">
@@ -243,7 +370,7 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
                   {selectedSprite ? (
                     <img src={selectedSprite} alt="" />
                   ) : (
-                    <span>{stage?.emoji ?? '🐾'}</span>
+                    <span>{displayStage?.emoji ?? '🐾'}</span>
                   )}
                 </div>
                 <div className="pd2-meta">
@@ -254,7 +381,7 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
                       {species.kind === 'plant' ? '植物' : '宠物'}
                     </span>
                     <span className="pd2-stage-label">
-                      {species.name} · {stage.name}
+                      {species.name} · {trickForm ? `${trickForm.label}（术法）` : stage.name}
                       {maxed ? '（已满级）' : ''}
                     </span>
                   </div>
@@ -289,24 +416,28 @@ export default function PetsPage({ onGoShop }: { onGoShop?: () => void } = {}) {
               </div>
 
               <div className="pd2-actions">
-                {CARE_ACTIONS.map((ca) => (
-                  <button
-                    key={ca.action}
-                    type="button"
-                    className={`pd2-care-btn is-${ca.action}`}
-                    disabled={!canCare}
-                    onClick={() => {
-                      actions.carePet(selected.id, ca.action)
-                      careNonce.current += 1
-                      setCareTrigger({ action: ca.action, nonce: careNonce.current })
-                    }}
-                  >
-                    <span className="pd2-care-ico" aria-hidden="true">
-                      {ca.emoji}
-                    </span>
-                    {ca.label}
-                  </button>
-                ))}
+                {CARE_ACTIONS.map((ca) => {
+                  const copy = careActionCopy(ca.action, species.kind)
+                  return (
+                    <button
+                      key={ca.action}
+                      type="button"
+                      className={`pd2-care-btn is-${ca.action}`}
+                      disabled={!canCare}
+                      aria-label={copy.label}
+                      onClick={() => {
+                        actions.carePet(selected.id, ca.action)
+                        careNonce.current += 1
+                        setCareTrigger({ action: ca.action, nonce: careNonce.current })
+                      }}
+                    >
+                      <span className="pd2-care-ico" aria-hidden="true">
+                        {copy.emoji}
+                      </span>
+                      {copy.label}
+                    </button>
+                  )
+                })}
                 <span className="pd2-care-tip">今天还能照顾 {careLeft} 次</span>
               </div>
             </div>
