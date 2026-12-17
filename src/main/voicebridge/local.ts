@@ -41,10 +41,10 @@ export type TimeAsk = 'clock' | 'date' | 'weekday'
 export function matchTimeAsk(text: string): TimeAsk | null {
   const clean = compact(text)
   if (!clean || clean.length > 14) return null
-  if (/^(请问|小芽)?(今天|今日|现在)?(是)?(几号|多少号|什么日子|几月几日|几月几号)$/u.test(clean)) return 'date'
-  if (/^(请问|小芽)?(今天|今日|现在)?(是)?(星期几|周几|礼拜几)$/u.test(clean)) return 'weekday'
-  if (/^(请问|小芽)?(现在|这会儿|目前)?(是)?几点了?$/u.test(clean)) return 'clock'
-  if (/^(请问|小芽)?(现在|这会儿|目前)?(是)?什么(时间|时辰)$/u.test(clean)) return 'clock'
+  if (/^(请问|小芽)?(今天|今日|现在)?(是)?(几号|多少号|什么日子|几月几日|几月几号)(呢|啊|呀)?$/u.test(clean)) return 'date'
+  if (/^(请问|小芽)?(今天|今日|现在)?(是)?(星期几|周几|礼拜几)(呢|啊|呀)?$/u.test(clean)) return 'weekday'
+  if (/^(请问|小芽)?(现在|这会儿|目前)?(是)?(几点|几点钟|几点了?)(呢|啊|呀)?$/u.test(clean)) return 'clock'
+  if (/^(请问|小芽)?(现在|这会儿|目前)?(是)?什么(时间|时辰)(呢|啊|呀)?$/u.test(clean)) return 'clock'
   return null
 }
 
@@ -125,8 +125,10 @@ export function isCapabilityAsk(text: string): boolean {
 /* ---------------------------------------------------------------- 念诗 */
 
 function looksLikeReadAloud(clean: string): boolean {
-  // 「我背静夜思」是孩子要背，不是让小芽念
-  if (/我(要|来|想|先|自己)?背/u.test(clean)) return false
+  // 「我背静夜思」「我给你背一首」「老师让我读首诗」都是孩子要背；但「给我念一首」是让小芽念
+  if (/(?<![给帮让叫])我(要|来|想|先|自己)?(背|读|念)/u.test(clean)) return false
+  if (/我给你(背|念|读)/u.test(clean)) return false
+  if (/(让|叫)我(来)?(背|读|念)/u.test(clean)) return false
   if (/(你|小芽).*(念|读|背)/u.test(clean)) return true
   if (/(念|读)(一首|首|个|几首)/u.test(clean)) return true
   if (/(给|帮)我(念|读|背)/u.test(clean)) return true

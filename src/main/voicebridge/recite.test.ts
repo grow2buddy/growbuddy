@@ -53,4 +53,36 @@ describe('背诵回话', () => {
     expect(feedback.text).toContain('3 个字读错了')
     expect(feedback.text).toContain('再来一遍')
   })
+
+  it('只有字音不准时如实说音不准，不说读错', () => {
+    const feedback = reciteFeedback({
+      title: '静夜思',
+      refText: JINGYESI,
+      firstLine: '床前明月光，',
+      evaluation: { score: 62, pass: false, missCount: 0, unclearCount: 0, weakCount: 2 }
+    })
+    expect(feedback.text).toContain('2 个字音不太准')
+    expect(feedback.text).not.toContain('读错')
+  })
+
+  it('没给第一句时用原文开头带着念', () => {
+    const feedback = reciteFeedback({
+      title: '静夜思',
+      refText: JINGYESI,
+      firstLine: '   ',
+      evaluation: { score: 4, pass: false, missCount: 17, unclearCount: 0, weakCount: 0 }
+    })
+    expect(feedback.text).toContain('床前明月光疑')
+  })
+
+  it('刚好 25 分不算「没听清」，别把正常评分吞掉', () => {
+    const feedback = reciteFeedback({
+      title: '静夜思',
+      refText: JINGYESI,
+      firstLine: '床前明月光，',
+      evaluation: { score: 25, pass: false, missCount: 0, unclearCount: 0, weakCount: 1 }
+    })
+    expect(feedback.text).toContain('25 分')
+    expect(feedback.text).not.toContain('没听清')
+  })
 })

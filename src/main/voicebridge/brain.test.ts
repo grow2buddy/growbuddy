@@ -454,6 +454,82 @@ describe('本地直答与系统指令', () => {
     expect(result.text).not.toContain('7 枚')
     expect(mutations).toBe(0)
   })
+
+  it('重名时宁可按默认孩子，也不把话算到别人头上', async () => {
+    const data = twoKids()
+    data.children = [
+      ...data.children,
+      { id: 'child_3', name: '东东', avatar: '🐼', color: 'mint', createdAt: '2026-12-01T00:00:00.000Z' }
+    ] as AppData['children']
+    const brain = createVoiceBrain({
+      getData: () => data,
+      chat: async () => ({ ok: true, text: '{"say":"我看看"}' }),
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '东东有多少个勋章？', { status: 'none', childId: null, score: 0.1 })
+    expect(result.text).toContain('7 枚')
+  })
+
+  it('确认没回答就换了话题：旧的追问作废，下一句直接办', async () => {
+    const brain = createVoiceBrain({
+      getData: () => makeData(),
+      chat: async () => ({ ok: true, text: '{"say":"我在"}' }),
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const asked = await brain.reply('dev1', '我还有多少勋章', { status: 'unsure', childId: CHILD_ID, score: 0.62 })
+    expect(asked.text).toContain('你是小满吗')
+    const other = await brain.reply('dev1', '今天还有几项没打卡', { status: 'unsure', childId: CHILD_ID, score: 0.62 })
+    expect(other.text).not.toContain('你是')
+    expect(other.text).toContain('1 项')
+  })
+
+  it('退出顺手清掉待背，别让孩子下一句被当成背诵', async () => {
+    const brain = createVoiceBrain({
+      getData: () => makeData(),
+      chat: async () => ({ ok: true, text: '{"say":"好","action":{"type":"recite","title":"静夜思"}}' }),
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    await brain.reply('dev1', '我背静夜思')
+    expect(brain.takeRecite('dev1')).not.toBeNull()
+    const bye = await brain.reply('dev1', '退出。')
+    expect(bye.text).toContain('安静')
+    expect(brain.takeRecite('dev1')).toBeNull()
+  })
+
+  it('孩子模式到限额时，问时间也得先休息', async () => {
+    const limited = {
+      check: () => ({ action: 'limited', reply: '今天聊得够多啦，先去玩一会儿' }),
+      filterReply: (text: string) => text
+    } as never
+    const brain = createVoiceBrain({
+      getData: () => makeData(),
+      chat: async () => ({ ok: true, text: '{"say":"我在"}' }),
+      now: () => new Date(NOW),
+      childMode: limited
+    })
+    const result = await brain.reply('dev1', '现在几点了')
+    expect(result.text).toContain('先去玩一会儿')
+    expect(result.text).not.toContain('点')
+  })
+
+  it('没有数据时本地查询不硬答，回落给模型', async () => {
+    let chats = 0
+    const brain = createVoiceBrain({
+      getData: () => null,
+      chat: async () => {
+        chats += 1
+        return { ok: true, text: '{"say":"我还不知道你的打卡记录"}' }
+      },
+      now: () => new Date(NOW),
+      childMode: permissiveMode
+    })
+    const result = await brain.reply('dev1', '今天有哪些打卡')
+    expect(result.text).toContain('打卡')
+    expect(chats).toBe(1)
+  })
 })
 
 describe('绑定孩子与诗库', () => {

@@ -6,7 +6,7 @@ import type { ServerConfig } from '../config.js'
 import type { Repository } from '../db/repository.js'
 import { authenticate } from '../auth/middleware.js'
 import { resolveVoiceConfig, type VoiceRuntime } from '../voice/config.js'
-import { ASR_STREAM_CHUNK_BYTES, createAsrStreamRelay } from '../voice/asrStream.js'
+import { ASR_STREAM_CHUNK_BYTES, createAsrStreamRelay, parseHotwordsQuery } from '../voice/asrStream.js'
 import {
   MAX_TTS_CHARS,
   VoiceError,
@@ -364,12 +364,8 @@ export function registerVoice(
       }
 
       /* 电脑端可以把打卡项目名、孩子名这类词带上来提高识别率；
-       * 这里只做截断，真正的格式清洗在 buildHotwordList 里。 */
-      const hotwords = String((request.query as { hotwords?: string } | undefined)?.hotwords ?? '')
-        .split(',')
-        .map((word) => word.trim())
-        .filter(Boolean)
-        .slice(0, 64)
+       * 这里只做拆分和截断，真正的格式清洗在 buildHotwordList 里。 */
+      const hotwords = parseHotwordsQuery((request.query as { hotwords?: string } | undefined)?.hotwords)
 
       const relay = createAsrStreamRelay({
         credentials: { secretId: runtime.secretId, secretKey: runtime.secretKey, appId: runtime.appId },

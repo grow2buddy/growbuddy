@@ -38,6 +38,16 @@ export interface AsrStreamParams extends TencentVoiceCredentials {
   extra?: Record<string, string | number>
 }
 
+/** 电脑端把热词放在 WS 地址的 ?hotwords= 里，逗号分隔；这里只做拆分和截断 */
+export function parseHotwordsQuery(value: unknown, limit = 64): string[] {
+  if (typeof value !== 'string') return []
+  return value
+    .split(',')
+    .map((word) => word.trim())
+    .filter(Boolean)
+    .slice(0, limit)
+}
+
 /** RFC3986 转义：腾讯云签名要求空格是 %20、不接受 + */
 function escape(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).toUpperCase())
