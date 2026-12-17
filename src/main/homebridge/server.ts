@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomInt } from 'node:crypto'
 import { createSocket, type RemoteInfo, type Socket as UdpSocket } from 'node:dgram'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AppData } from '../../shared/types'
@@ -17,6 +17,7 @@ import { surfaceQuote } from '../../shared/quotes'
 import { parseHardwareEvent, publicDevice } from './events'
 import { paginateReading, plainText, readingsForChild } from './readings'
 import type { MainDataStore } from './store'
+import { hashToken, normalizeDeviceId, tokenMatches } from '../hardwareToken'
 import { fetchWeather } from '../weather'
 import { synthesizeWav } from '../voice/tts'
 
@@ -131,17 +132,6 @@ async function readJson(req: IncomingMessage, limit = BODY_LIMIT): Promise<unkno
   } catch {
     throw new HttpError(400, 'JSON 格式不正确')
   }
-}
-
-function hashToken(token: string): Buffer {
-  return createHash('sha256').update(token).digest()
-}
-
-function tokenMatches(token: string, expectedHex: string): boolean {
-  if (!/^[a-f0-9]{64}$/i.test(expectedHex)) return false
-  const actual = hashToken(token)
-  const expected = Buffer.from(expectedHex, 'hex')
-  return actual.length === expected.length && timingSafeEqual(actual, expected)
 }
 
 function exactPair(input: unknown): { code: string; deviceId: string; name: string; caps: string[] } {
@@ -391,9 +381,8 @@ export class HomeBridgeServer {
 
     // 老固件上报裸码（A669F4），现在的固件上报带前缀的整串（gb-A669F4）。
     // 两种都得认：只认一种，设备在发现这一步就被静默丢掉，现场表现就是「按了按钮一句话没有」。
-    const shortCode = dev.startsWith(TIMER_DEVICE_PREFIX) ? dev.slice(TIMER_DEVICE_PREFIX.length) : dev
-    if (!shortCode) return
-    const deviceId = `${TIMER_DEVICE_PREFIX}${shortCode}`
+    const deviceId = normalizeDeviceId(dev, TIMER_DEVICE_PREFIX)
+    if (!deviceId || deviceId === TIMER_DEVICE_PREFIX) return
     const devices = this.getData()?.settings.hardware.devices ?? []
     const known = devices.find((item) => item.id === deviceId || item.id === dev)
     const token = typeof body.token === 'string' ? body.token.trim() : ''
