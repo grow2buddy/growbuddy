@@ -324,7 +324,49 @@ function makeData(): AppData {
         updatedAt: '2026-01-05T19:00:00.000Z'
       }
     ],
-    pets: [],
+    pets: [
+      {
+        id: 'pet1',
+        childId: 'c1',
+        speciesId: 'cat',
+        name: '咪咪',
+        stageIndex: 1,
+        exp: 60,
+        mood: 90,
+        lastCareDate: '2026-01-05',
+        careToday: 1,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        redemptionId: 'redemption1',
+        celebratedStage: 1
+      }
+    ],
+    petMemories: [
+      {
+        id: 'memory1',
+        childId: 'c1',
+        petId: 'pet1',
+        speciesId: 'cat',
+        type: 'evolve',
+        at: '2026-01-05T20:00:00.000Z',
+        title: '咪咪 · 少年',
+        text: '长大了一点。',
+        stageIndex: 1,
+        source: 'system'
+      }
+    ],
+    petDex: [
+      { childId: 'c1', speciesId: 'cat', maxStage: 1 }
+    ],
+    petAdventures: [
+      {
+        childId: 'c1',
+        settledDate: '2026-01-05',
+        settledCheckins: 3,
+        progress: 4,
+        totalPostcards: 1,
+        updatedAt: '2026-01-05T20:00:00.000Z'
+      }
+    ],
     habitRules: [
       {
         id: 'habit_rule_socks',
@@ -471,6 +513,87 @@ describe('repository', () => {
     expect(driver.count('SELECT COUNT(*) AS "count" FROM "awards"')).toBe(2)
   })
 
+  it('petDex 用 childId::speciesId 复合主键更新和删除', async () => {
+    const driver = await freshDriver()
+    const data = makeData()
+    await saveAppData(driver, data)
+
+    await saveAppData(driver, {
+      ...data,
+      petDex: [{ childId: 'c1', speciesId: 'cat', maxStage: 3 }]
+    })
+    let loaded = await loadAppData(driver)
+    expect(loaded?.petDex).toEqual([
+      { childId: 'c1', speciesId: 'cat', maxStage: 3 }
+    ])
+    expect(driver.count('SELECT COUNT(*) AS "count" FROM "pet_dex"')).toBe(1)
+
+    await saveAppData(driver, { ...data, petDex: [] })
+    loaded = await loadAppData(driver)
+    expect(loaded?.petDex).toEqual([])
+    expect(driver.count('SELECT COUNT(*) AS "count" FROM "pet_dex"')).toBe(0)
+  })
+
+  it('章节领取记录、奖励 JSON 和章节纪念可真实 SQL 往返', async () => {
+    const driver = await freshDriver()
+    const data = makeData()
+    const claim = {
+      id: 'c1::pet-garden::grow',
+      childId: 'c1',
+      themeId: 'pet-garden',
+      chapterId: 'grow',
+      unlockedDate: '2026-10-31',
+      claimedAt: '2026-10-31T12:00:00.000Z',
+      rewardVersion: 'pet-garden-chapter-v1',
+      reward: { medals: 3, memoryId: 'chapter-memory-1', medalAdjustmentId: 'chapter-medal-1' },
+      createdAt: '2026-10-31T12:00:00.000Z'
+    }
+    const memory = {
+      id: 'chapter-memory-1',
+      childId: 'c1',
+      type: 'chapter' as const,
+      at: '2026-10-31T12:00:00.000Z',
+      title: '慢慢发芽的 30 天',
+      text: '30 天的小坚持。',
+      themeId: 'pet-garden',
+      chapterId: 'grow',
+      source: 'system' as const
+    }
+
+    await saveAppData(driver, {
+      ...data,
+      chapterClaims: [claim],
+      petMemories: [...(data.petMemories ?? []), memory]
+    })
+
+    const loaded = await loadAppData(driver)
+    expect(loaded?.chapterClaims).toEqual([claim])
+    expect(loaded?.petMemories).toContainEqual(expect.objectContaining({
+      id: 'chapter-memory-1',
+      type: 'chapter',
+      themeId: 'pet-garden',
+      chapterId: 'grow'
+    }))
+
+    await expect(
+      driver.run(
+        `INSERT INTO "chapter_claims"
+         ("id","childId","themeId","chapterId","claimedAt","rewardVersion","reward","createdAt")
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          'duplicate-id',
+          'c1',
+          'pet-garden',
+          'grow',
+          '2026-11-01T12:00:00.000Z',
+          'v1',
+          JSON.stringify({}),
+          '2026-11-01T12:00:00.000Z'
+        ]
+      )
+    ).rejects.toThrow()
+  })
+
   it('settings 始终只有一行', async () => {
     const driver = await freshDriver()
     const data = makeData()
@@ -549,6 +672,30 @@ describe('repository', () => {
     await ensureSchema(driver)
     const after = await driver.all<{ name: string }>('PRAGMA table_info("checkins")')
     expect(after.some((column) => column.name === 'repair')).toBe(true)
+  })
+
+  it('旧宠物纪念库自动补章节关联列并建立领取表', async () => {
+    const driver = await freshDriver()
+    driver.db.exec(`
+      DROP TABLE pet_memories;
+      DROP TABLE chapter_claims;
+      CREATE TABLE pet_memories (
+        id TEXT PRIMARY KEY, childId TEXT, petId TEXT, speciesId TEXT,
+        type TEXT, at TEXT, title TEXT, text TEXT, stageIndex INTEGER,
+        locationId TEXT, imageKey TEXT, source TEXT
+      )
+    `)
+
+    await ensureSchema(driver)
+
+    const memoryColumns = await driver.all<{ name: string }>('PRAGMA table_info("pet_memories")')
+    expect(memoryColumns.some((column) => column.name === 'themeId')).toBe(true)
+    expect(memoryColumns.some((column) => column.name === 'chapterId')).toBe(true)
+
+    const claimColumns = await driver.all<{ name: string }>('PRAGMA table_info("chapter_claims")')
+    expect(claimColumns.map((column) => column.name)).toEqual(
+      expect.arrayContaining(['id', 'childId', 'themeId', 'chapterId', 'reward'])
+    )
   })
 
   it('批量数据：1200 条打卡与 600 条记账在分块删除下保持正确且不慢', async () => {

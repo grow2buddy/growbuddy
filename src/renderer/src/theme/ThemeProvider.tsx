@@ -64,15 +64,18 @@ export function ThemeProvider({ themeId, enabled = true, termMode = 'theme', chi
     const entries = cssVarEntries(resolved)
     const applied = entries.map(([key]) => key)
     for (const [key, value] of entries) root.style.setProperty(key, value)
-    // 主题贴图走自定义协议，CSS 里无法写协议地址，这里在运行时注入三张纹理变量
-    const texVars: Record<string, string> = {
-      '--theme-tex-sand': themeAssetUrl('themes/block-world/tex/sand.png'),
-      '--theme-tex-soft': themeAssetUrl('themes/block-world/tex/sand_soft.png'),
-      '--theme-tex-slot': themeAssetUrl('themes/block-world/tex/slot.png')
-    }
-    if (resolved.id !== BASE_ID) {
-      for (const [key, value] of Object.entries(texVars)) root.style.setProperty(key, value)
-    }
+    // 主题贴图走自定义协议，CSS 里无法写协议地址，这里在运行时注入纹理变量。
+    // 注意：纹理是方块大陆专属的像素沙地素材，不能对所有非默认主题注入，
+    // 否则绘本等其他主题会带上无关的沙底变量。新主题若需要贴图，应在此按 id 注入
+    // （后续可下沉为 ThemePack 声明的 tex 资源表）。
+    const texVars: Record<string, string> =
+      resolved.id === 'block-world'
+        ? {
+            '--theme-tex-sand': themeAssetUrl('themes/block-world/tex/sand.png'),
+            '--theme-tex-soft': themeAssetUrl('themes/block-world/tex/sand_soft.png'),
+            '--theme-tex-slot': themeAssetUrl('themes/block-world/tex/slot.png')
+          }
+        : {}
     root.dataset.theme = resolved.id
     return () => {
       for (const key of applied) root.style.removeProperty(key)

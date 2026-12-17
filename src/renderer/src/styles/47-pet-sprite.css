@@ -1,0 +1,955 @@
+/* ==================================================================
+   47 · 养成 2D 位图精细化（治愈绘本 Q 版）
+   对应设计稿 2d-design/r1/home.html：阳光儿童房 + 透明立绘 + 玻璃 HUD
+   仅作用于 .pd2 主页；进化弹窗等复用 PetArt2D 的场景不受舞台定位覆盖。
+   ================================================================== */
+
+.pd2 {
+  --ink: #6b4a32;
+  --ink-soft: #9a7b60;
+  --orange-d: #dd7f3e;
+  --green-d: #6fae4c;
+  --pink-d: #ec83a0;
+  --pd-radius: 28px;
+  font-family: "YouYuan", "Yuanti SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+}
+
+/* 顶部 Tab 区 ------------------------------------------------------ */
+.pd2-topbar {
+  margin-bottom: 16px;
+}
+.pd2 .pd-tabs {
+  display: inline-flex;
+  gap: 6px;
+  padding: 6px;
+  margin: 0;
+  background: rgba(255, 246, 234, 0.9);
+  border: 2px solid #f0e0cb;
+  border-radius: 999px;
+  box-shadow: 0 8px 22px rgba(160, 120, 75, 0.12);
+}
+.pd2 .pd-tabs button {
+  border: none;
+  background: transparent;
+  border-radius: 999px;
+  padding: 9px 20px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  color: #a08b76;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pd2 .pd-tabs button.is-active {
+  background: #fff;
+  color: #e0813f;
+  box-shadow: 0 3px 9px rgba(170, 120, 70, 0.2);
+}
+.pd-tab-badge {
+  font-style: normal;
+  background: #f47fa0;
+  color: #fff;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 6px;
+}
+
+/* 两栏布局 --------------------------------------------------------- */
+.pd2-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(360px, 440px);
+  gap: 22px;
+  align-items: stretch;
+}
+
+/* 左：舞台卡片 ----------------------------------------------------- */
+.pd2-stage-card {
+  position: relative;
+  height: clamp(580px, 70vh, 740px);
+  border-radius: var(--pd-radius);
+  overflow: hidden;
+  background: #e9d6b8;
+  box-shadow:
+    0 24px 60px rgba(150, 105, 60, 0.26),
+    inset 0 0 0 6px rgba(255, 255, 255, 0.7);
+}
+.pd2-stage-card .pet2d-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 0;
+  display: block;
+  background: #e9d6b8;
+}
+.pd2-stage-card .pet2d-room {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  transition: filter 0.5s ease;
+}
+.pd2-stage-card .pet2d-stage[data-mood='low'] .pet2d-room {
+  filter: saturate(0.7) brightness(0.97);
+}
+
+/* 宠物立绘：按设计稿比例贴在 HUD 后沿（仅主页大舞台） */
+.pd2-stage-card .pet2d-scale {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 24.5%;
+  z-index: 2;
+  width: auto;
+  max-width: none;
+  height: 57%;
+  display: flex;
+  justify-content: center;
+  transform-origin: 50% 100%;
+}
+.pd2-stage-card .pet2d-burst,
+.pd2-stage-card .pet2d-idle {
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transform-origin: 50% 100%;
+}
+.pd2-stage-card .pet2d-sprite {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  width: auto;
+  max-width: 88%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 16px 18px rgba(120, 80, 40, 0.16));
+}
+/* 地面接触阴影（仅主页大舞台） */
+.pd2-stage-card .pet2d-stage::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 26.5%;
+  width: min(300px, 46%);
+  height: 40px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(120, 80, 40, 0.26) 0%,
+    rgba(120, 80, 40, 0.1) 46%,
+    transparent 72%
+  );
+  pointer-events: none;
+}
+
+/* 进化弹窗复用 PetArt2D：不使用儿童房背景与 HUD 预留位，立绘居中完整显示 */
+.pd-modal-stage .pet2d-stage {
+  height: 236px;
+  min-height: 0;
+  border-radius: 18px;
+  background: radial-gradient(circle at 50% 34%, #fff8ec 0%, #f7eedd 68%, #efdfc7 100%);
+}
+.pd-modal-stage .pet2d-room {
+  display: none;
+}
+.pd-modal-stage .pet2d-scale {
+  width: 190px;
+  max-width: 80%;
+}
+.pd-modal-stage .pet2d-sprite {
+  width: 100%;
+  height: auto;
+  max-height: 210px;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 12px 14px rgba(120, 80, 40, 0.18));
+}
+
+/* 成年狐狸高生动度层：视差容器、表情叠加与困倦提示 */
+.pd2-stage-card .pet2d-look {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+.pd2-stage-card .pet2d-sprite-stack {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+
+.pd2-stage-card .pet2d-sprite-stack > .pet2d-sprite {
+  grid-area: 1 / 1;
+  justify-self: center;
+  align-self: end;
+  width: auto;
+  height: 100%;
+  max-width: none;
+}
+
+.pet2d-sprite-stack {
+  --face-x: 29%;
+  --face-y: 31%;
+  --face-rx: 25%;
+  --face-ry: 19%;
+  --zzz-x: 47%;
+  --zzz-y: 5%;
+  --zzz-size: 25px;
+}
+
+.pet2d-sprite-stack[data-expression-set='fox-0'] {
+  --face-x: 44%;
+  --face-y: 37%;
+  --face-rx: 28%;
+  --face-ry: 21%;
+  --zzz-x: 55%;
+  --zzz-y: 10%;
+  --zzz-size: 23px;
+}
+
+.pet2d-sprite-stack[data-expression-set='fox-2'] {
+  --face-x: 47%;
+  --face-y: 33%;
+  --face-rx: 26%;
+  --face-ry: 18%;
+  --zzz-x: 58%;
+  --zzz-y: 7%;
+  --zzz-size: 23px;
+}
+
+.pet2d-sprite-stack[data-expression-set='cat-0'] {
+  --face-x: 50%;
+  --face-y: 35%;
+  --face-rx: 31%;
+  --face-ry: 20%;
+  --zzz-x: 61%;
+  --zzz-y: 10%;
+  --zzz-size: 22px;
+}
+
+.pet2d-sprite-stack[data-expression-set='cat-2'] {
+  --face-x: 49%;
+  --face-y: 32%;
+  --face-rx: 30%;
+  --face-ry: 18%;
+  --zzz-x: 60%;
+  --zzz-y: 7%;
+  --zzz-size: 23px;
+}
+
+.pet2d-sprite-stack[data-expression-set='cat'] {
+  --face-x: 50%;
+  --face-y: 32%;
+  --face-rx: 30%;
+  --face-ry: 18%;
+  --zzz-x: 60%;
+  --zzz-y: 8%;
+  --zzz-size: 24px;
+}
+
+.pet2d-sprite-stack[data-expression-set='dog-0'] {
+  --face-x: 46%;
+  --face-y: 36%;
+  --face-rx: 31%;
+  --face-ry: 21%;
+  --zzz-x: 55%;
+  --zzz-y: 8%;
+  --zzz-size: 22px;
+}
+
+.pet2d-sprite-stack[data-expression-set='dog-2'] {
+  --face-x: 45%;
+  --face-y: 31%;
+  --face-rx: 29%;
+  --face-ry: 19%;
+  --zzz-x: 57%;
+  --zzz-y: 4%;
+  --zzz-size: 22px;
+}
+
+.pet2d-sprite-stack[data-expression-set='dog'] {
+  --face-x: 44%;
+  --face-y: 36%;
+  --face-rx: 30%;
+  --face-ry: 21%;
+  --zzz-x: 53%;
+  --zzz-y: 7%;
+  --zzz-size: 24px;
+}
+
+.pet2d-sprite-stack[data-expression-set='bunny-0'] {
+  --face-x: 48%;
+  --face-y: 38%;
+  --face-rx: 28%;
+  --face-ry: 19%;
+  --zzz-x: 59%;
+  --zzz-y: 12%;
+  --zzz-size: 21px;
+}
+
+.pet2d-sprite-stack[data-expression-set='bunny-2'] {
+  --face-x: 49%;
+  --face-y: 36%;
+  --face-rx: 29%;
+  --face-ry: 18%;
+  --zzz-x: 60%;
+  --zzz-y: 10%;
+  --zzz-size: 21px;
+}
+
+.pet2d-sprite-stack[data-expression-set='bunny'] {
+  --face-x: 48%;
+  --face-y: 37%;
+  --face-rx: 25%;
+  --face-ry: 18%;
+  --zzz-x: 57%;
+  --zzz-y: 12%;
+  --zzz-size: 22px;
+}
+
+.pet2d-sprite-stack[data-expression-set^='cabbage'],
+.pet2d-sprite-stack[data-expression-set^='carrot'],
+.pet2d-sprite-stack[data-expression-set^='wheat'] {
+  --zzz-size: 18px;
+}
+
+.pet2d-sprite-stack[data-expression-set='cabbage-0'] {
+  --face-x: 49.4%; --face-y: 65.5%; --face-rx: 18.1%; --face-ry: 8.9%;
+  --zzz-x: 60.6%; --zzz-y: 58%;
+}
+.pet2d-sprite-stack[data-expression-set='cabbage-1'] {
+  --face-x: 49.2%; --face-y: 41.6%; --face-rx: 16.7%; --face-ry: 8.3%;
+  --zzz-x: 59.6%; --zzz-y: 34.5%;
+}
+.pet2d-sprite-stack[data-expression-set='cabbage-2'] {
+  --face-x: 48.8%; --face-y: 40.9%; --face-rx: 18.2%; --face-ry: 8.8%;
+  --zzz-x: 60.1%; --zzz-y: 33.5%;
+}
+.pet2d-sprite-stack[data-expression-set='cabbage'] {
+  --face-x: 48.8%; --face-y: 41.2%; --face-rx: 18.3%; --face-ry: 9.7%;
+  --zzz-x: 60.1%; --zzz-y: 33.2%;
+}
+
+.pet2d-sprite-stack[data-expression-set='carrot-0'] {
+  --face-x: 50.2%; --face-y: 65.4%; --face-rx: 16.3%; --face-ry: 8%;
+  --zzz-x: 60.4%; --zzz-y: 58.5%;
+}
+.pet2d-sprite-stack[data-expression-set='carrot-1'] {
+  --face-x: 49.6%; --face-y: 58.1%; --face-rx: 12.8%; --face-ry: 6.7%;
+  --zzz-x: 57.5%; --zzz-y: 52%;
+}
+.pet2d-sprite-stack[data-expression-set='carrot-2'] {
+  --face-x: 49.7%; --face-y: 55.9%; --face-rx: 13.8%; --face-ry: 7.1%;
+  --zzz-x: 58.2%; --zzz-y: 49.5%;
+}
+.pet2d-sprite-stack[data-expression-set='carrot'] {
+  --face-x: 49.9%; --face-y: 57.8%; --face-rx: 12.6%; --face-ry: 7.5%;
+  --zzz-x: 57.8%; --zzz-y: 51.1%;
+}
+
+.pet2d-sprite-stack[data-expression-set='wheat-0'] {
+  --face-x: 49.8%; --face-y: 71.7%; --face-rx: 12.7%; --face-ry: 7%;
+  --zzz-x: 57.6%; --zzz-y: 65.4%;
+}
+.pet2d-sprite-stack[data-expression-set='wheat-1'] {
+  --face-x: 49.7%; --face-y: 74.9%; --face-rx: 11.6%; --face-ry: 6.4%;
+  --zzz-x: 56.9%; --zzz-y: 69%;
+}
+.pet2d-sprite-stack[data-expression-set='wheat-2'] {
+  --face-x: 50.9%; --face-y: 28%; --face-rx: 8.8%; --face-ry: 6%;
+  --zzz-x: 56.4%; --zzz-y: 22.2%;
+}
+.pet2d-sprite-stack[data-expression-set='wheat'] {
+  --face-x: 49.9%; --face-y: 27.8%; --face-rx: 9.6%; --face-ry: 6.1%;
+  --zzz-x: 55.9%; --zzz-y: 22%;
+}
+
+.pet2d-stage .pet2d-expr {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transition: opacity 0.16s ease-out;
+  -webkit-mask-image: radial-gradient(
+    ellipse var(--face-rx) var(--face-ry) at var(--face-x) var(--face-y),
+    #000 62%,
+    rgba(0, 0, 0, 0.82) 78%,
+    transparent 94%
+  );
+  mask-image: radial-gradient(
+    ellipse var(--face-rx) var(--face-ry) at var(--face-x) var(--face-y),
+    #000 62%,
+    rgba(0, 0, 0, 0.82) 78%,
+    transparent 94%
+  );
+}
+
+.pet2d-sprite-stack[data-fox-mood='happy'] .pet2d-expr--happy,
+.pet2d-sprite-stack[data-fox-mood='sleepy'] .pet2d-expr--sleepy,
+.pet2d-sprite-stack[data-fox-mood='idle'][data-blinking='true'] .pet2d-expr--blink {
+  opacity: 1;
+}
+
+.pet2d-stage.is-expression-cinematic .pet2d-burst {
+  position: relative;
+}
+
+.pet2d-sleep-zzz {
+  position: absolute;
+  left: var(--zzz-x);
+  top: var(--zzz-y);
+  z-index: 4;
+  font-size: var(--zzz-size);
+  font-weight: 900;
+  color: #9b7db8;
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
+  pointer-events: none;
+  opacity: 0;
+  animation: pet2d-sleep-zzz 2.1s ease-out infinite;
+}
+
+@keyframes pet2d-sleep-zzz {
+  0% {
+    opacity: 0;
+    transform: translate(0, 10px) scale(0.55) rotate(-8deg);
+  }
+  28% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(34px, -58px) scale(1.12) rotate(12deg);
+  }
+}
+
+.pd-modal-stage .pet2d-look {
+  width: 100%;
+  height: auto;
+}
+
+.pd-modal-stage .pet2d-sprite-stack {
+  display: grid;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+}
+
+.pd-modal-stage .pet2d-sprite-stack > .pet2d-sprite {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet2d-sleep-zzz {
+    animation: none;
+  }
+}
+
+/* 问候语 */
+.pd2-greeting {
+  position: absolute;
+  left: 36px;
+  top: 30px;
+  z-index: 4;
+  color: #fff;
+  font-size: clamp(24px, 2.1vw, 32px);
+  line-height: 1.35;
+  font-weight: 800;
+  letter-spacing: 1px;
+  transform: rotate(-3deg);
+  text-shadow:
+    0 3px 0 rgba(196, 140, 84, 0.5),
+    0 6px 14px rgba(150, 100, 50, 0.35);
+  pointer-events: none;
+}
+.pd2-greeting-heart {
+  color: #ff8fae;
+  -webkit-text-stroke: 2px #fff;
+  margin-left: 4px;
+}
+
+/* 漂浮装饰 */
+.pd2-floats {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.pd2-float {
+  position: absolute;
+  filter: drop-shadow(0 4px 6px rgba(160, 100, 60, 0.25));
+  animation: pd2-floaty 3.8s ease-in-out infinite;
+}
+.pd2-float.f1 { left: 13%; top: 24%; font-size: 26px; }
+.pd2-float.f2 { left: 19%; top: 33%; font-size: 18px; animation-delay: 0.4s; animation-duration: 4.6s; }
+.pd2-float.f3 { right: 16%; top: 21%; font-size: 24px; animation-delay: 0.8s; animation-duration: 4.1s; }
+.pd2-float.f4 { right: 10%; top: 31%; font-size: 17px; animation-delay: 0.2s; animation-duration: 5s; }
+@keyframes pd2-floaty {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-12px) rotate(5deg); }
+}
+
+/* 心情气泡 */
+.pd2-bubble {
+  position: absolute;
+  z-index: 5;
+  left: 57%;
+  top: 40%;
+  max-width: 42%;
+  background: rgba(255, 255, 255, 0.94);
+  border: 2px solid #f3ddc4;
+  border-radius: 18px;
+  padding: 9px 15px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  box-shadow: 0 8px 20px rgba(160, 110, 70, 0.18);
+  animation: pd2-bubble-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  pointer-events: none;
+}
+.pd2-bubble::after {
+  content: '';
+  position: absolute;
+  left: -10px;
+  bottom: 15px;
+  border: 7px solid transparent;
+  border-right-color: #f3ddc4;
+}
+.pd2-bubble::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  bottom: 17px;
+  z-index: 1;
+  border: 6px solid transparent;
+  border-right-color: rgba(255, 255, 255, 0.94);
+}
+.pd2-bubble .h { color: #ff8fae; }
+@keyframes pd2-bubble-in {
+  from { opacity: 0; transform: scale(0.8) translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 底部玻璃 HUD */
+.pd2-hud {
+  position: absolute;
+  z-index: 6;
+  left: 20px;
+  right: 20px;
+  bottom: 18px;
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.9), rgba(255, 246, 234, 0.84));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  border-radius: 24px;
+  padding: 14px 20px 16px;
+  box-shadow: 0 14px 34px rgba(150, 100, 55, 0.22);
+}
+.pd2-hud-top {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.pd2-avatar {
+  flex: 0 0 60px;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 3px solid #fff;
+  background: #ffe9d2;
+  box-shadow: 0 6px 14px rgba(200, 140, 80, 0.3);
+}
+.pd2-avatar img,
+.pd2-avatar span {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.pd2-avatar img {
+  object-fit: cover;
+  object-position: 50% 26%;
+}
+.pd2-avatar span { font-size: 32px; }
+.pd2-meta { flex: 1; min-width: 0; }
+.pd2-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 9px;
+  flex-wrap: wrap;
+}
+.pd2-name { font-size: 21px; font-weight: 800; color: var(--ink); }
+.pd2-name-heart { color: #ff8fae; font-size: 16px; }
+.pd2-kind-tag {
+  font-size: 12px;
+  font-weight: 800;
+  color: #8a6fb0;
+  background: #efe7fb;
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.pd2-stage-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.pd2-bars { display: flex; gap: 26px; }
+.pd2-bar-block { flex: 1; min-width: 0; }
+.pd2-bar-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  margin-bottom: 5px;
+}
+.pd2-bar-label b { color: var(--ink); }
+.pd2-track {
+  height: 12px;
+  border-radius: 999px;
+  background: #efe1cf;
+  overflow: hidden;
+  box-shadow: inset 0 2px 3px rgba(150, 110, 70, 0.18);
+}
+.pd2-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pd2-fill.exp {
+  background: linear-gradient(180deg, #9fd8f7, #5fb4e8);
+  box-shadow: 0 0 8px rgba(95, 180, 232, 0.6);
+}
+.pd2-fill.mood {
+  background: linear-gradient(180deg, #ffb6cb, #f47fa0);
+  box-shadow: 0 0 8px rgba(244, 127, 160, 0.55);
+}
+
+/* 照顾按钮：果冻厚底 */
+.pd2-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+}
+.pd2-care-btn {
+  flex: 1;
+  height: 50px;
+  border: none;
+  cursor: pointer;
+  border-radius: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-family: inherit;
+  font-size: 19px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 2px 2px rgba(150, 80, 30, 0.28);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.2s ease;
+}
+.pd2-care-btn .pd2-care-ico { font-size: 23px; display: flex; }
+.pd2-care-btn.is-feed {
+  background: linear-gradient(180deg, #ffc089, var(--orange-d));
+  box-shadow: 0 6px 0 #c56c31, 0 12px 18px rgba(210, 120, 60, 0.32),
+    inset 0 2px 3px rgba(255, 255, 255, 0.6);
+}
+.pd2-care-btn.is-water {
+  background: linear-gradient(180deg, #a9dd86, var(--green-d));
+  box-shadow: 0 6px 0 #5b943c, 0 12px 18px rgba(110, 170, 75, 0.3),
+    inset 0 2px 3px rgba(255, 255, 255, 0.6);
+}
+.pd2-care-btn.is-play {
+  background: linear-gradient(180deg, #ffbccd, var(--pink-d));
+  box-shadow: 0 6px 0 #d2678a, 0 12px 18px rgba(230, 130, 160, 0.3),
+    inset 0 2px 3px rgba(255, 255, 255, 0.6);
+}
+.pd2-care-btn:not(:disabled):hover { transform: translateY(-2px); }
+.pd2-care-btn:not(:disabled):active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18), inset 0 2px 3px rgba(255, 255, 255, 0.5);
+}
+.pd2-care-btn:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.55) opacity(0.6);
+}
+.pd2-care-tip {
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+/* 右：养成物列表面板 ---------------------------------------------- */
+.pd2-roster {
+  background: linear-gradient(180deg, #fffdf8, #fff6ea);
+  border: 2px solid #f0e0cb;
+  border-radius: var(--pd-radius);
+  padding: 22px 22px 18px;
+  box-shadow: 0 20px 50px rgba(160, 120, 75, 0.16);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: clamp(580px, 70vh, 740px);
+}
+.pd2-roster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.pd2-roster-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 23px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.pd2-paw {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  font-size: 21px;
+  background: linear-gradient(180deg, #ffd9a8, #f6b271);
+  box-shadow: 0 5px 0 #e0914c;
+}
+.pd2-roster-count {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  background: #f7ecdc;
+  border-radius: 999px;
+  padding: 5px 12px;
+}
+
+.pd2-filter {
+  display: flex;
+  gap: 6px;
+  background: #f7ecdc;
+  border-radius: 999px;
+  padding: 5px;
+  margin-bottom: 20px;
+}
+.pd2-filter button {
+  flex: 1;
+  border: none;
+  background: transparent;
+  border-radius: 999px;
+  padding: 8px 0;
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #a08b76;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.pd2-filter button.is-on {
+  background: #fff;
+  color: #e0813f;
+  box-shadow: 0 3px 9px rgba(170, 120, 70, 0.18);
+}
+
+.pd2-roster-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 32px 10px;
+  align-content: start;
+  padding: 2px 4px 10px 0;
+}
+.pd2-pet {
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: center;
+  padding: 4px;
+  border-radius: 18px;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.pd2-pet:hover { transform: translateY(-3px); }
+.pd2-pet.is-active { background: rgba(255, 224, 189, 0.55); }
+.pd2-pet-circle {
+  position: relative;
+  width: 82px;
+  height: 82px;
+  margin: 0 auto 8px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+  border: 3px solid #fff;
+  box-shadow: 0 7px 15px rgba(170, 120, 70, 0.22);
+  background: #fff1e0;
+  transition: box-shadow 0.18s ease;
+}
+.pd2-pet-circle img,
+.pd2-pet-emoji {
+  border-radius: 50%;
+  overflow: hidden;
+}
+.pd2-pet.is-active .pd2-pet-circle {
+  box-shadow:
+    0 0 0 3px #f6b271,
+    0 7px 15px rgba(170, 120, 70, 0.22);
+}
+.pd2-pet-circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 26%;
+}
+.pd2-pet-emoji { font-size: 38px; line-height: 1; }
+.pd2-pet-badge {
+  position: absolute;
+  right: -4px;
+  top: -5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, #ff9db8, #f47fa0);
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  border: 2px solid #fff;
+  box-shadow: 0 3px 7px rgba(230, 120, 150, 0.4);
+}
+.pd2-pet-name {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pd2-mini-track {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: #efe1cf;
+  overflow: hidden;
+}
+.pd2-mini-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.5s ease;
+}
+.pd2-pet-val {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #b09a86;
+  margin-top: 4px;
+}
+.pd2-roster-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--ink-soft);
+  font-size: 14px;
+  padding: 40px 0;
+}
+
+/* 底部 CTA */
+.pd2-cta {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  background: linear-gradient(180deg, #fff1e2, #ffe6d0);
+  border: 2px solid #f6dcc0;
+  border-radius: 20px;
+  padding: 14px 16px;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.pd2-cta:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(210, 140, 80, 0.2);
+}
+.pd2-cta-gift { font-size: 32px; }
+.pd2-cta-txt {
+  flex: 1;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.45;
+}
+.pd2-cta-txt em { color: #e0813f; font-style: normal; }
+.pd2-cta-arrow {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 900;
+  background: linear-gradient(180deg, #ffc06a, #f39338);
+  box-shadow: 0 5px 0 #d67a26;
+}
+
+/* 响应式：窄屏单列 ----------------------------------------------- */
+@media (max-width: 1180px) {
+  .pd2-layout { grid-template-columns: 1fr; }
+  .pd2-stage-card { height: clamp(540px, 66vh, 680px); }
+  .pd2-roster { height: auto; max-height: 560px; }
+  .pd2-roster-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+  .pd2-bubble { left: auto; right: 6%; top: 30%; max-width: 46%; }
+}
+@media (max-width: 640px) {
+  .pd2-stage-card { height: 560px; }
+  .pd2-hud { left: 12px; right: 12px; bottom: 12px; padding: 12px 14px; }
+  .pd2-bars { gap: 14px; }
+  .pd2-actions { gap: 9px; flex-wrap: wrap; }
+  .pd2-care-btn { height: 46px; font-size: 16px; }
+  .pd2-care-tip { flex-basis: 100%; text-align: center; }
+  .pd2-greeting { left: 22px; top: 22px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pd2-float,
+  .pd2-bubble {
+    animation: none !important;
+  }
+}

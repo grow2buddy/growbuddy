@@ -204,22 +204,10 @@ logger.info('应用启动', {
 // 启动耗时埋点：所有 [perf] 标记都以进程创建时刻为原点，升级前后可直接对比
 initPerf()
 
-// 作品图片走自定义协议，渲染进程无需文件系统权限
-// corsEnabled 必须为 true：three.js 的 GLTFLoader 用 fetch 取 .glb，
-// 缺了它跨源请求会被拦成 “Failed to fetch”（GB-004）
+// 作品图片走自定义协议，渲染进程无需文件系统权限。
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'app-media',
-    privileges: {
-      standard: true,
-      secure: true,
-      supportFetchAPI: true,
-      corsEnabled: true,
-      stream: true
-    }
-  },
-  {
-    scheme: 'app-pets',
     privileges: {
       standard: true,
       secure: true,

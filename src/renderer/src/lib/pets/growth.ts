@@ -1,8 +1,9 @@
-import type { AppData, CareAction, Pet } from '@shared/types'
+import type { AppData, CareAction, CompanionSpecies, Pet } from '@shared/types'
 import {
   CARE_EXP_GAIN,
   CARE_MOOD_GAIN,
   DAILY_CARE_LIMIT,
+  DAILY_CHECKIN_EXP_CAP,
   EXP_PER_CHECKIN,
   MAX_MOOD,
   MOOD_DECAY_PER_DAY,
@@ -17,14 +18,31 @@ export interface GrowthResult {
   leveledUp: Pet[]
 }
 
-/** 打卡成功：给该孩子所有未满级养成物加经验，跨越阶段阈值则自动升级 */
+/**
+ * 打卡成功：给该孩子所有未满级养成物加经验，跨越阶段阈值则自动升级。
+ * 传入 date（打卡归属日期）时启用每日打卡经验上限：data.checkins 需已包含本次打卡记录，
+ * 按“当天第几条打卡”判断，超过 DAILY_CHECKIN_EXP_CAP 的部分不再给宠物加经验。
+ * 不传 date 时不做上限拦截（保留按次发放的底层能力，主要供测试/批量结算使用）。
+ */
 export function applyCheckinGrowth(
   data: AppData,
   childId: string,
-  expGain: number = EXP_PER_CHECKIN
+  expGain: number = EXP_PER_CHECKIN,
+  date?: string
 ): GrowthResult {
   const pets = data.pets ?? []
   if (pets.length === 0) return { data, leveledUp: [] }
+
+  let effectiveGain = expGain
+  if (date) {
+    const dayCheckinCount = (data.checkins ?? []).filter(
+      (checkin) => checkin.childId === childId && checkin.date === date
+    ).length
+    if (dayCheckinCount > DAILY_CHECKIN_EXP_CAP) effectiveGain = 0
+  }
+  // 超出每日打卡成长上限：宠物经验不变（打卡记录本身已在外层写入，不受影响）
+  if (effectiveGain <= 0) return { data, leveledUp: [] }
+
   const leveledUp: Pet[] = []
   let changed = false
   const nextPets = pets.map((pet) => {
@@ -34,7 +52,7 @@ export function applyCheckinGrowth(
     const currentStage = stageIndexOf(species, pet.exp)
     if (isMaxStage(species, currentStage)) return pet
     changed = true
-    const newExp = pet.exp + expGain
+    const newExp = pet.exp + effectiveGain
     const newStage = stageIndexOf(species, newExp)
     const updated: Pet = { ...pet, exp: newExp, stageIndex: newStage }
     if (newStage > currentStage) leveledUp.push(updated)
@@ -85,4 +103,51 @@ export function applyCare(
     stageIndex: newStage
   }
   return { pet: updated, leveledUp: newStage > currentStage }
+}
+
+/* ------------------------------------------------------------------ */
+/* 旧版成长曲线迁移（schemaVersion < 28）                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 旧曲线阈值（2026-12 前）：宠物 3 段 0/8/20，植物 4 段 0/5/15/30。
+ * targetStageIndexes 给出每个旧阶段锚点对应到新阶段数组的下标；
+ * 旧阶段内的经验进度按比例线性映射，保证“不降级、不丢阶段身份”。
+ * 宠物旧“成年”映射到新曲线的“成年”（index 3），后续成熟/羁绊仍可继续成长。
+ */
+const LEGACY_GROWTH_CURVE = {
+  pet: { oldThresholds: [0, 8, 20], targetStageIndexes: [0, 1, 3] },
+  plant: { oldThresholds: [0, 5, 15, 30], targetStageIndexes: [0, 1, 2, 3] }
+} as const
+
+/** 把单只旧存档宠物的累计经验映射到新曲线；无法识别种类时返回 0 */
+export function migrateLegacyPetExp(species: CompanionSpecies, oldExp: number): number {
+  const curve = species.kind === 'pet' ? LEGACY_GROWTH_CURVE.pet : LEGACY_GROWTH_CURVE.plant
+  const exp = Math.max(0, Math.floor(oldExp) || 0)
+  const newThresholds = curve.targetStageIndexes.map(
+    (stageIndex) => species.stages[stageIndex]?.expRequired ?? 0
+  )
+  const lastIndex = curve.oldThresholds.length - 1
+  if (exp >= curve.oldThresholds[lastIndex]) {
+    return newThresholds[lastIndex]
+  }
+  for (let i = 0; i < lastIndex; i++) {
+    const oldStart = curve.oldThresholds[i]
+    const oldEnd = curve.oldThresholds[i + 1]
+    if (exp >= oldStart && exp < oldEnd) {
+      const ratio = (exp - oldStart) / (oldEnd - oldStart)
+      return Math.round(newThresholds[i] + ratio * (newThresholds[i + 1] - newThresholds[i]))
+    }
+  }
+  return 0
+}
+
+/** 批量迁移宠物经验并重算阶段下标（仅旧版本存档调用一次） */
+export function migrateLegacyPetsGrowth(pets: Pet[]): Pet[] {
+  return pets.map((pet) => {
+    const species = getSpecies(pet.speciesId)
+    if (!species) return pet
+    const exp = migrateLegacyPetExp(species, pet.exp)
+    return { ...pet, exp, stageIndex: stageIndexOf(species, exp) }
+  })
 }
