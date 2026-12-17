@@ -83,11 +83,22 @@ const STAGE_SPRITES: Record<string, Partial<Record<number, string>>> = {
   }
 }
 
-/** 指定阶段立绘 URL；该阶段无专属图时回退主形态；未知物种返回 null。 */
-export function petSpriteFile(speciesId: string, stageIndex?: number): string | null {
+/** 宠物可叠加的面部表情层类型；具体哪些形态有资源由 EXPRESSION_SETS 控制。 */
+export type PetExpression = 'blink' | 'happy' | 'sleepy'
+
+/** 已制作对齐表情层的立绘资源名（不含扩展名）。 */
+const EXPRESSION_SETS = new Set(['fox-0', 'fox-2', 'fox-5', 'cat', 'dog', 'bunny'])
+
+/** 指定阶段对应的实际位图文件名；该阶段无专属图时回退主形态。 */
+function spriteFileName(speciesId: string, stageIndex?: number): string | null {
   const stageFile =
     typeof stageIndex === 'number' ? STAGE_SPRITES[speciesId]?.[stageIndex] : undefined
-  const file = stageFile ?? MAIN_SPRITES[speciesId]
+  return stageFile ?? MAIN_SPRITES[speciesId] ?? null
+}
+
+/** 指定阶段立绘 URL；该阶段无专属图时回退主形态；未知物种返回 null。 */
+export function petSpriteFile(speciesId: string, stageIndex?: number): string | null {
+  const file = spriteFileName(speciesId, stageIndex)
   return file ? asset(file) : null
 }
 
@@ -95,6 +106,27 @@ export function petSpriteFile(speciesId: string, stageIndex?: number): string | 
 export function petMainSpriteFile(speciesId: string): string | null {
   const file = MAIN_SPRITES[speciesId]
   return file ? asset(file) : null
+}
+
+/** 当前阶段可使用的表情集 key；没有对齐表情资源时返回 null。 */
+export function petExpressionSetKey(speciesId: string, stageIndex: number): string | null {
+  const file = spriteFileName(speciesId, stageIndex)
+  if (!file) return null
+  const key = file.replace(/\.webp$/, '')
+  return EXPRESSION_SETS.has(key) ? key : null
+}
+
+/**
+ * 与某一阶段立绘对齐的表情覆盖层 URL。
+ * 仅返回已制作资源的组合；组件应把表情层叠在基础立绘上方并只露出面部。
+ */
+export function petExpressionFile(
+  speciesId: string,
+  stageIndex: number,
+  expression: PetExpression
+): string | null {
+  const key = petExpressionSetKey(speciesId, stageIndex)
+  return key ? asset(`${key}-${expression}.webp`) : null
 }
 
 /** 养成舞台沉浸式背景：阳光儿童房 */
