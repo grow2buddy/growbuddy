@@ -10,6 +10,7 @@ import {
 } from './resolve'
 import { getTheme, listThemes } from './registry'
 import { BLOCK_WORLD_THEME } from './packs/block-world'
+import { PET_GARDEN_THEME } from './packs/pet-garden'
 import { isVersionAtLeast, parseVersion, validateThemePack } from './validate'
 
 describe('主题包校验', () => {
@@ -17,6 +18,14 @@ describe('主题包校验', () => {
     const result = validateThemePack(BLOCK_WORLD_THEME)
     expect(result.ok).toBe(true)
     expect(result.errors).toEqual([])
+  })
+
+  it('萌宠花园是合法主题包且带齐 9 张碎片图', () => {
+    const result = validateThemePack(PET_GARDEN_THEME)
+    expect(result.ok).toBe(true)
+    expect(result.errors).toEqual([])
+    expect(PET_GARDEN_THEME.assets?.tiles).toHaveLength(9)
+    expect(PET_GARDEN_THEME.assets?.cover).toBeTruthy()
   })
 
   it('缺字段直接失败', () => {
@@ -111,8 +120,14 @@ describe('主题解析', () => {
   })
 
   it('主题列表按版本过滤', () => {
+    // 1.15.0 低于方块大陆/萌宠花园的 minAppVersion，只剩默认主题
     expect(listThemes('1.15.0')).toHaveLength(1)
-    expect(listThemes('1.16.0')).toHaveLength(2)
+    expect(listThemes('1.16.0')).toHaveLength(3)
+  })
+
+  it('可以按 id 取到萌宠花园', () => {
+    expect(getTheme('1.16.0', 'pet-garden').id).toBe('pet-garden')
+    expect(getTheme('1.16.0', 'pet-garden').terms.energy).toBe('阳光')
   })
 
   it('未知 id 回落默认主题', () => {

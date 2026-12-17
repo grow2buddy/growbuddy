@@ -131,18 +131,18 @@ npm run dist:mac:arm64    # 只出 Apple Silicon
   - `adb/adb.exe` + 两个 DLL（macOS 只有 `adb`）
   - `mobile/GrowBuddyMobile.apk`
   - `go2rtc/go2rtc.exe`（macOS 为 `go2rtc`）
-  - `pets/`：养成物 3D 模型（桌面端通过 `app-pets://` 协议读取）
+  - `poetry/`：按年级拆分的古诗词素材包
   - `release.json`：最近一次成功读取的发行版信息
 - 附件命名规则：`<组件>-<平台>-<架构>[.exe]`，平台为 `win` / `darwin` / `linux`，架构为 `x64` / `arm64`。
 - 下载来源：
   - adb：优先 Gitee 发行版附件 `adb-<平台>-<架构>.zip`，失败回退 Google 官方 platform-tools（Windows / macOS / Linux 都有对应包）。
-  - 其余：Gitee 发行版附件 `GrowBuddyMobile.apk`、`go2rtc-<平台>-<架构>[.exe]`、`pets-models.zip`。
+  - 其余：Gitee 发行版附件 `GrowBuddyMobile.apk`、`go2rtc-<平台>-<架构>[.exe]`、按年级拆分的 `poetry-*.zip`。
   - ffmpeg：优先 Gitee 附件 `ffmpeg-<平台>-<架构>[.exe]`；macOS 上也可 `brew install ffmpeg`，客户端会直接使用系统 PATH 里的 ffmpeg。
 - `artifacts.json` 里的每条记录只在文件名与当前平台产物一致时用于校验，避免拿别的平台的哈希去校验下载结果。
 - 非 Windows 平台下载到的二进制会自动 `chmod 755`，否则 `spawn` 会报 EACCES。
 - 完整性：读取同发行版的 `artifacts.json`，下载后校验大小与 sha256。
 - 命中缓存后不再联网；删除缓存目录即可强制重新下载。
-- 客户端代码：`src/main/artifacts/`（Gitee API、下载校验、缓存、app-pets 协议）与 `src/main/tvsetup/adb.ts`（解析顺序）。
+- 客户端代码：`src/main/artifacts/`（Gitee API、下载校验、缓存、诗词素材协议）与 `src/main/tvsetup/adb.ts`（解析顺序）。
 
 ## 各端自动更新
 
@@ -184,7 +184,7 @@ npm run release:gitee                # 创建发行版并上传
 2. 从 `src/renderer/src/lib/changelog.ts` 生成发行说明；
 3. 打包 `resources/adb` 为 `release/adb-win-x64.zip`；
 4. 生成 `release/artifacts.json`：除组件版本、大小与 SHA-256 外，`artifacts.desktopInstallers` 还记录每个 Windows / macOS 安装包的 `versionName`、`platform`、`arch` 与 `format`；
-5. 上传安装包、`GrowBuddyMobile.apk`、`adb-win-x64.zip`、`go2rtc-win-x64.exe`、`pets-models.zip`、`artifacts.json`；
+5. 上传安装包、`GrowBuddyMobile.apk`、`adb-win-x64.zip`、`go2rtc-win-x64.exe`、诗词素材包、`artifacts.json`；
 6. 将 Windows NSIS 写成 `win32/x64/nsis`，将架构明确的 macOS DMG 写成 `darwin/arm64` 或 `darwin/x64`；桌面条目版本必须等于 `package.json` 版本，ZIP 不进入自动下载清单。
 
 注意：Gitee 单个附件上限 100MB，仓库附件总量 1GB。Windows 安装包超限时不再挂到 Gitee：先跑 `npm run release:github` 把安装包传到 GitHub（脚本回写 `release/github-assets.json` 直链映射），再跑 `npm run release:gitee`，清单条目带 `url` 镜像直链、不占用 Gitee 附件配额；`release:all` 已按「先 GitHub 后 Gitee」排序。其余公共资源仍受 100MB 约束，超限时脚本会中止（实测每个完整版本约 207MB，只保留最近 3～4 个版本的附件即可，旧版本的附件可用 API 删除释放配额）。只更新手机端时可用 `--skip-installer`，此时不写 `desktopInstallers`；重复运行会跳过已存在的同名附件，只有需要覆盖同名文件时才用 `--force`。完整用法见 `.trae/skills/gitee-release/SKILL.md`。

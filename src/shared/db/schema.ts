@@ -239,9 +239,79 @@ export const COLLECTIONS: CollectionSpec[] = [
         'lastCareDate',
         'careToday',
         'createdAt',
-        'redemptionId'
+        'redemptionId',
+        'celebratedStage'
       ],
       jsonColumns: [],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'petMemories',
+    spec: {
+      name: 'pet_memories',
+      columns: [
+        'id',
+        'childId',
+        'petId',
+        'speciesId',
+        'type',
+        'at',
+        'title',
+        'text',
+        'stageIndex',
+        'locationId',
+        'themeId',
+        'chapterId',
+        'imageKey',
+        'source'
+      ],
+      jsonColumns: [],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'petDex',
+    spec: {
+      name: 'pet_dex',
+      // PetDexEntry 业务主键是 childId+speciesId；仓储层使用合成 id 作为单行主键。
+      columns: ['id', 'childId', 'speciesId', 'maxStage'],
+      jsonColumns: [],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'petAdventures',
+    spec: {
+      name: 'pet_adventures',
+      columns: [
+        'childId',
+        'settledDate',
+        'settledCheckins',
+        'progress',
+        'totalPostcards',
+        'updatedAt'
+      ],
+      jsonColumns: [],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'chapterClaims',
+    spec: {
+      name: 'chapter_claims',
+      columns: [
+        'id',
+        'childId',
+        'themeId',
+        'chapterId',
+        'unlockedDate',
+        'claimedAt',
+        'rewardVersion',
+        'reward',
+        'createdAt'
+      ],
+      jsonColumns: ['reward'],
       boolColumns: []
     }
   },
@@ -684,8 +754,32 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS "pets" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "speciesId" TEXT, "name" TEXT,
     "stageIndex" INTEGER, "exp" INTEGER, "mood" INTEGER, "lastCareDate" TEXT,
-    "careToday" INTEGER, "createdAt" TEXT, "redemptionId" TEXT
+    "careToday" INTEGER, "createdAt" TEXT, "redemptionId" TEXT, "celebratedStage" INTEGER
   )`,
+  `CREATE TABLE IF NOT EXISTS "pet_memories" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "petId" TEXT, "speciesId" TEXT,
+    "type" TEXT, "at" TEXT, "title" TEXT, "text" TEXT, "stageIndex" INTEGER,
+    "locationId" TEXT, "themeId" TEXT, "chapterId" TEXT, "imageKey" TEXT, "source" TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS "idx_pet_memories_child_at" ON "pet_memories" ("childId", "at")`,
+  `CREATE TABLE IF NOT EXISTS "pet_dex" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "speciesId" TEXT, "maxStage" INTEGER
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "idx_pet_dex_child_species"
+    ON "pet_dex" ("childId", "speciesId")`,
+  `CREATE TABLE IF NOT EXISTS "pet_adventures" (
+    "childId" TEXT PRIMARY KEY, "settledDate" TEXT, "settledCheckins" INTEGER,
+    "progress" INTEGER, "totalPostcards" INTEGER, "updatedAt" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "chapter_claims" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "themeId" TEXT, "chapterId" TEXT,
+    "unlockedDate" TEXT, "claimedAt" TEXT, "rewardVersion" TEXT, "reward" TEXT,
+    "createdAt" TEXT
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "idx_chapter_claims_child_theme_chapter"
+    ON "chapter_claims" ("childId", "themeId", "chapterId")`,
+  `CREATE INDEX IF NOT EXISTS "idx_chapter_claims_child_theme"
+    ON "chapter_claims" ("childId", "themeId")`,
   `CREATE TABLE IF NOT EXISTS "timers" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "title" TEXT, "emoji" TEXT, "minutes" INTEGER,
     "startedAt" TEXT, "endsAt" TEXT, "status" TEXT, "source" TEXT, "createdBy" TEXT,
@@ -958,6 +1052,11 @@ export async function ensureSchema(
   await ensureColumn(driver, 'redemptions', 'playsUsed', 'INTEGER')
   // v22：养成物兑换记录关联种类 id；pets 为新表，由 CREATE TABLE IF NOT EXISTS 自动建立
   await ensureColumn(driver, 'redemptions', 'speciesId', 'TEXT')
+  // 萌宠第一期：记录已播放进化仪式的阶段；新表由 CREATE TABLE IF NOT EXISTS 建立
+  await ensureColumn(driver, 'pets', 'celebratedStage', 'INTEGER')
+  // 章节奖励纪念：老库 pet_memories 补主题/章节关联列；chapter_claims 为新表
+  await ensureColumn(driver, 'pet_memories', 'themeId', 'TEXT')
+  await ensureColumn(driver, 'pet_memories', 'chapterId', 'TEXT')
   // v23：作业与学习（新表由 CREATE TABLE IF NOT EXISTS 建立）
   // v24：孩子补充生日与年级，学习板块据此自动匹配学科
   await ensureColumn(driver, 'children', 'birthday', 'TEXT')

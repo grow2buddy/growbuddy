@@ -34,11 +34,23 @@ export type TermKey = (typeof TERM_KEYS)[number]
 
 export type TermTable = Record<TermKey, string>
 
+export interface ThemeChapterReward {
+  /** 领取时发放的勋章数；花园主题会显示为小红花 */
+  medals?: number
+  /** 纪念册标题；缺省由领取逻辑生成 */
+  memoryTitle?: string
+  /** 纪念册正文；缺省使用章节 intro */
+  memoryText?: string
+}
+
 export interface ThemeChapter {
   id: string
   name: string
   days: number
   intro: string
+  /** 奖励配置版本；修改已上线奖励内容时递增，仅影响之后的新领取 */
+  rewardVersion?: string
+  reward?: ThemeChapterReward
 }
 
 export interface ThemeAssets {
@@ -79,6 +91,8 @@ export interface ResolvedTheme {
   name: string
   version: string
   builtin: boolean
+  /** 主题简介，用于主题商店/碎片页说明 */
+  desc?: string
   vars: Record<string, string>
   terms: Partial<TermTable>
   assets: ThemeAssets

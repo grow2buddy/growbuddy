@@ -1,0 +1,70 @@
+/* 碎片商店多主题切换条：方块大陆 / 萌宠花园 …
+   只使用既有主题变量，因此在像素硬边与绘本圆角两套皮肤下都能自适应。 */
+.frag-theme-tabs {
+  display: flex;
+  gap: 10px;
+  margin: 2px 0 14px;
+}
+
+.frag-theme-tabs button {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--e1);
+  transition:
+    transform 0.12s ease,
+    border-color 0.12s ease,
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.frag-theme-tabs button:hover {
+  transform: translateY(-1px);
+}
+
+.frag-theme-tabs button.active {
+  border-color: var(--coral);
+  background: var(--coral-soft);
+  color: var(--coral-ink);
+}
+
+.frag-tab-name {
+  line-height: 1.2;
+}
+
+.frag-tab-count {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-faint);
+}
+
+.frag-theme-tabs button.active .frag-tab-count {
+  color: var(--coral-ink);
+  opacity: 0.75;
+}
+
+.frag-tab-badge {
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--coral);
+  color: #fff;
+}
+
+.frag-theme-desc {
+  margin-bottom: 6px;
+  color: var(--ink-soft);
+}

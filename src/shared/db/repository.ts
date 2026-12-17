@@ -16,6 +16,14 @@ function asRecord(entity: unknown): Record<string, unknown> {
 /** 硬件协助与设备证据复用 epic_stage_records.play JSON，避免为新元数据拆列 */
 function encodeCollectionEntity(key: string, entity: unknown): Record<string, unknown> {
   const record = asRecord(entity)
+  if (key === 'petDex') {
+    const childId = String(record.childId ?? '')
+    const speciesId = String(record.speciesId ?? '')
+    return {
+      ...record,
+      id: typeof record.id === 'string' && record.id ? record.id : `${childId}::${speciesId}`
+    }
+  }
   if (key !== 'epicStageRecords') return record
   const play = record.play && typeof record.play === 'object' ? asRecord(record.play) : {}
   return {
@@ -55,6 +63,11 @@ function decodeCollectionEntity(
   row: Record<string, unknown>
 ): Record<string, unknown> {
   const record = decodeRow(spec, row) as Record<string, unknown>
+  if (key === 'petDex') {
+    // id 只是为无业务主键的图鉴行生成的数据库复合主键，不回流到渲染层领域对象。
+    delete record.id
+    return record
+  }
   if (key !== 'epicStageRecords' || !record.play || typeof record.play !== 'object') return record
   const play = { ...asRecord(record.play) }
   const assist = play.__assist
@@ -117,7 +130,12 @@ export async function saveAppData(driver: SqlDriver, data: AppData): Promise<voi
       const pkColumn = spec.columns.includes('id') ? 'id' : 'childId'
       const existing = await driver.all<Record<string, string>>(`SELECT "${pkColumn}" FROM "${spec.name}"`)
       const existingKeys = existing.map((row) => String(row[pkColumn]))
-      const nextKeys = items.map((item) => String(asRecord(item)[pkColumn]))
+      const encodedEntities = items.map((item) =>
+        key === 'fragmentStates'
+          ? encodeFragmentState(item)
+          : encodeCollectionEntity(key, item)
+      )
+      const nextKeys = encodedEntities.map((item) => String(item[pkColumn]))
       const { deletes } = diffIds(existingKeys, nextKeys)
 
       for (let index = 0; index < deletes.length; index += DELETE_CHUNK) {
@@ -127,11 +145,8 @@ export async function saveAppData(driver: SqlDriver, data: AppData): Promise<voi
       }
 
       const upsertSql = buildUpsertSql(spec)
-      for (const item of items) {
-        await driver.run(
-          upsertSql,
-          encodeRow(spec, key === 'fragmentStates' ? encodeFragmentState(item) : encodeCollectionEntity(key, item))
-        )
+      for (const encodedEntity of encodedEntities) {
+        await driver.run(upsertSql, encodeRow(spec, encodedEntity))
       }
     }
 

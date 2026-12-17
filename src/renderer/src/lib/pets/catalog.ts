@@ -1,7 +1,17 @@
 import type { CareAction, CompanionSpecies } from '@shared/types'
 
-/** 每次打卡给养成物的经验 */
+/**
+ * 每次打卡给养成物的经验。
+ * 注意：打卡经验另受 DAILY_CHECKIN_EXP_CAP 的每日次数上限约束。
+ */
 export const EXP_PER_CHECKIN = 1
+/**
+ * 每天通过“打卡”获得养成经验的次数上限（按打卡归属日期统计，补卡计入对应日期）。
+ * 超出上限的打卡不再增加宠物经验；照顾经验与次数另算。
+ * 设计目标：普通孩子每天约 3~5 次打卡 + 1~3 次照顾，日均约 5~7 点，
+ * 宠物约一学期（90 天上下）到达最终形态；打卡项多的孩子也不会在一两周内喂满。
+ */
+export const DAILY_CHECKIN_EXP_CAP = 6
 /** 每只养成物每天可照顾的次数上限 */
 export const DAILY_CARE_LIMIT = 3
 /** 每次照顾增加的心情 */
@@ -22,94 +32,92 @@ export const CARE_ACTIONS: { action: CareAction; label: string; emoji: string }[
   { action: 'play', label: '玩耍', emoji: '🎾' }
 ]
 
+/* ------------------------------------------------------------------ */
+/* 成长曲线                                                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 宠物 6 个形态的进入阈值（累计经验）。
+ * 按日均约 6.5 点估算，约在第 0 / 7 / 20 / 38 / 62 / 92 天进化；
+ * 实际随每天打卡与照顾活跃度浮动（约 70~120 天到达最终形态）。
+ * 前期进化快（及时正反馈），后期间隔逐渐拉长（长期陪伴）。
+ */
+const PET_EXP_REQUIRED = [0, 45, 130, 250, 400, 600]
+const PET_STAGE_NAMES = ['幼年', '少年', '青年', '成年', '成熟', '羁绊']
+
+/** 植物生命周期比宠物短（作物成熟更快），约 40 天到达成熟 */
+const PLANT_EXP_REQUIRED = [0, 40, 120, 260]
+
+function buildPetStages(emoji: string): CompanionSpecies['stages'] {
+  return PET_STAGE_NAMES.map((name, index) => ({
+    name,
+    expRequired: PET_EXP_REQUIRED[index],
+    emoji
+  }))
+}
+
+function buildPlantStages(names: string[], emoji: string): CompanionSpecies['stages'] {
+  return names.map((name, index) => ({
+    name,
+    expRequired: PLANT_EXP_REQUIRED[index],
+    emoji
+  }))
+}
+
 /**
  * 养成物种类 catalog（代码常量，不入库）。
- * 种类的增删改在此维护；模型资源放在 src/renderer/public/pets/ 下。
- * 植物模型为 Grab3D CC0 作物成长阶段模型（单文件含 stage1..stage4 子对象）；
- * 宠物模型为 Quaternius CC0 低多边形动物（单模型，成长阶段靠缩放 + 解锁动画表现）。
+ * 当前视觉由 public/pets2d/{species}-{stage}.webp 位图提供；
+ * 阶段名称和经验阈值仍由这里统一维护。
  */
 export const COMPANION_SPECIES: CompanionSpecies[] = [
-  // ---------- 植物 ----------
   {
     id: 'cabbage',
     name: '卷心菜',
     kind: 'plant',
     cost: 3,
-    stages: [
-      { name: '幼苗', expRequired: 0, model: '/pets/plants/cabbage/cabbage-crop-stages.glb', meshNames: ['cabbage-crop-stages_stage1'], emoji: '🥬' },
-      { name: '莲座期', expRequired: 5, model: '/pets/plants/cabbage/cabbage-crop-stages.glb', meshNames: ['cabbage-crop-stages_stage2'], emoji: '🥬' },
-      { name: '结球期', expRequired: 15, model: '/pets/plants/cabbage/cabbage-crop-stages.glb', meshNames: ['cabbage-crop-stages_stage3'], emoji: '🥬' },
-      { name: '成熟', expRequired: 30, model: '/pets/plants/cabbage/cabbage-crop-stages.glb', meshNames: ['cabbage-crop-stages_stage4'], emoji: '🥬' }
-    ]
+    stages: buildPlantStages(['幼苗', '莲座期', '结球期', '成熟'], '🥬')
   },
   {
     id: 'carrot',
     name: '胡萝卜',
     kind: 'plant',
     cost: 3,
-    stages: [
-      { name: '幼苗', expRequired: 0, model: '/pets/plants/carrot/carrot-crop-stages.glb', meshNames: ['carrot-crop-stages_stage1'], emoji: '🥕' },
-      { name: '发根期', expRequired: 5, model: '/pets/plants/carrot/carrot-crop-stages.glb', meshNames: ['carrot-crop-stages_stage2'], emoji: '🥕' },
-      { name: '膨大期', expRequired: 15, model: '/pets/plants/carrot/carrot-crop-stages.glb', meshNames: ['carrot-crop-stages_stage3'], emoji: '🥕' },
-      { name: '成熟', expRequired: 30, model: '/pets/plants/carrot/carrot-crop-stages.glb', meshNames: ['carrot-crop-stages_stage4'], emoji: '🥕' }
-    ]
+    stages: buildPlantStages(['幼苗', '发根期', '膨大期', '成熟'], '🥕')
   },
   {
     id: 'wheat',
     name: '小麦',
     kind: 'plant',
     cost: 3,
-    stages: [
-      { name: '幼苗', expRequired: 0, model: '/pets/plants/wheat/wheat-crop-stages.glb', meshNames: ['wheat-crop-stages_stage1'], emoji: '🌾' },
-      { name: '分蘖期', expRequired: 5, model: '/pets/plants/wheat/wheat-crop-stages.glb', meshNames: ['wheat-crop-stages_stage2'], emoji: '🌾' },
-      { name: '抽穗期', expRequired: 15, model: '/pets/plants/wheat/wheat-crop-stages.glb', meshNames: ['wheat-crop-stages_stage3'], emoji: '🌾' },
-      { name: '成熟', expRequired: 30, model: '/pets/plants/wheat/wheat-crop-stages.glb', meshNames: ['wheat-crop-stages_stage4'], emoji: '🌾' }
-    ]
+    stages: buildPlantStages(['幼苗', '分蘖期', '抽穗期', '成熟'], '🌾')
   },
-  // ---------- 宠物 ----------
   {
     id: 'cat',
     name: '小猫',
     kind: 'pet',
     cost: 5,
-    stages: [
-      { name: '幼年', expRequired: 0, model: '/pets/pets/cat/animal-cat.glb', emoji: '🐱', animation: 'idle', scale: 0.6, idleAnimations: ['idle', 'headbutt', 'jump_start', 'jump_loop', 'idle_eating'], careAnimations: { feed: 'idle_eating', water: 'jump_start', play: 'headbutt' } },
-      { name: '少年', expRequired: 8, model: '/pets/pets/cat/animal-cat.glb', emoji: '🐱', animation: 'walk', scale: 0.8, idleAnimations: ['idle', 'walk', 'run', 'jump_loop', 'headbutt', 'jump_start'], careAnimations: { feed: 'idle_eating', water: 'jump_start', play: 'headbutt' } },
-      { name: '成年', expRequired: 20, model: '/pets/pets/cat/animal-cat.glb', emoji: '🐱', animation: 'dance', scale: 1.0, idleAnimations: ['idle', 'run', 'walk', 'jump_loop', 'headbutt'], careAnimations: { feed: 'idle_eating', water: 'jump_start', play: 'headbutt' } }
-    ]
+    stages: buildPetStages('🐱')
   },
   {
     id: 'dog',
     name: '小狗',
     kind: 'pet',
     cost: 5,
-    stages: [
-      { name: '幼年', expRequired: 0, model: '/pets/pets/dog/animal-dog.glb', emoji: '🐶', animation: 'idle', scale: 0.6, idleAnimations: ['idle', 'idle_2', 'idle_2_headlow', 'jump_toidle', 'idle_hitreact_left', 'idle_hitreact_right'], careAnimations: { feed: 'eating', water: 'jump_toidle', play: 'idle_hitreact_left' } },
-      { name: '少年', expRequired: 8, model: '/pets/pets/dog/animal-dog.glb', emoji: '🐶', animation: 'walk', scale: 0.8, idleAnimations: ['idle', 'walk', 'gallop', 'idle_2', 'jump_toidle', 'idle_hitreact_left'], careAnimations: { feed: 'eating', water: 'jump_toidle', play: 'idle_hitreact_left' } },
-      { name: '成年', expRequired: 20, model: '/pets/pets/dog/animal-dog.glb', emoji: '🐶', animation: 'dance', scale: 1.0, idleAnimations: ['idle', 'walk', 'gallop', 'gallop_jump', 'idle_2', 'jump_toidle'], careAnimations: { feed: 'eating', water: 'gallop_jump', play: 'idle_hitreact_left' } }
-    ]
+    stages: buildPetStages('🐶')
   },
   {
     id: 'bunny',
     name: '兔子',
     kind: 'pet',
     cost: 5,
-    stages: [
-      { name: '幼年', expRequired: 0, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'idle', scale: 0.6, discardMeshNames: ['Carrot'], idleAnimations: ['idle', 'wave', 'jump', 'jump_idle', 'duck'], careAnimations: { feed: 'jump', water: 'wave', play: 'wave' } },
-      { name: '少年', expRequired: 8, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'walk', scale: 0.8, discardMeshNames: ['Carrot'], idleAnimations: ['idle', 'walk', 'run', 'wave', 'jump', 'jump_idle'], careAnimations: { feed: 'jump', water: 'wave', play: 'wave' } },
-      { name: '成年', expRequired: 20, model: '/pets/pets/bunny/animal-bunny.glb', emoji: '🐰', animation: 'dance', scale: 1.0, discardMeshNames: ['Carrot'], idleAnimations: ['idle', 'run', 'walk', 'wave', 'jump', 'yes'], careAnimations: { feed: 'jump', water: 'wave', play: 'wave' } }
-    ]
+    stages: buildPetStages('🐰')
   },
   {
     id: 'fox',
     name: '小狐狸',
     kind: 'pet',
     cost: 5,
-    stages: [
-      { name: '幼年', expRequired: 0, model: '/pets/pets/fox/animal-fox.glb', emoji: '🦊', animation: 'idle', scale: 0.6, idleAnimations: ['idle', 'idle_2', 'idle_2_headlow', 'jump_toidle', 'idle_hitreact_left', 'idle_hitreact_right'], careAnimations: { feed: 'eating', water: 'jump_toidle', play: 'idle_hitreact_left' }, boneScales: { Head: [1.45, 1.45, 1.45], 'Ear1.L': [1.3, 1.3, 1.3], 'Ear1.R': [1.3, 1.3, 1.3] }, materialTints: { Main: [0.93, 0.68, 0.46], Main_Light: [0.8, 0.76, 0.68] } },
-      { name: '少年', expRequired: 8, model: '/pets/pets/fox/animal-fox.glb', emoji: '🦊', animation: 'walk', scale: 0.8, idleAnimations: ['idle', 'walk', 'gallop', 'idle_2', 'jump_toidle', 'idle_hitreact_left'], careAnimations: { feed: 'eating', water: 'jump_toidle', play: 'idle_hitreact_left' }, boneScales: { Head: [1.12, 1.12, 1.12] }, materialTints: { Main: [0.72, 0.4, 0.18], Main_Light: [0.55, 0.52, 0.46] } },
-      { name: '成年', expRequired: 20, model: '/pets/pets/fox/animal-fox.glb', emoji: '🦊', animation: 'dance', scale: 1.0, idleAnimations: ['idle', 'walk', 'gallop', 'gallop_jump', 'idle_2', 'jump_toidle'], careAnimations: { feed: 'eating', water: 'gallop_jump', play: 'idle_hitreact_left' }, boneScales: { Tail1: [1.25, 1.25, 1.25] }, materialTints: { Main: [0.5, 0.16, 0.035], Main_Light: [0.3, 0.31, 0.27] } }
-    ]
+    stages: buildPetStages('🦊')
   }
 ]
 

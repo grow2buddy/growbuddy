@@ -457,28 +457,8 @@ export interface CompanionStage {
   name: string
   /** 进入该阶段所需的累计经验；首阶段为 0 */
   expRequired: number
-  /** GLB 模型相对 public/pets 的路径 */
-  model: string
-  /** 若 model 是单文件含多对象，这里列出当前阶段应显示的子网格名；缺省显示整个模型 */
-  meshNames?: string[]
-  /** 模型加载失败时的兜底 emoji */
+  /** 阶段占位 emoji；正式视觉由 pets2d 位图提供 */
   emoji: string
-  /** 宠物在该阶段解锁的动画名；植物忽略 */
-  animation?: 'idle' | 'walk' | 'dance'
-  /** 该阶段的模型缩放（宠物成长用）；缺省 1 */
-  scale?: number
-  /** 需要从模型中剥离的子网格/道具节点名（如手持道具）；缺省保留全部 */
-  discardMeshNames?: string[]
-  /** 模型根节点绕 Y 轴的附加旋转（弧度），用于校正个别模型初始朝向；缺省 0 */
-  rootRotationY?: number
-  /** 待机时随机轮换的候选动作（GLB 动画名关键词，子串匹配、命中才用）；缺省只循环播放 animation */
-  idleAnimations?: string[]
-  /** 照顾动作触发的一次性反馈动画关键词（子串匹配）；缺省不触发反馈 */
-  careAnimations?: Partial<Record<CareAction, string>>
-  /** 按材质名覆盖 baseColor（sRGB 0–1），用于成长阶段毛色渐变；缺省用模型原色 */
-  materialTints?: Record<string, [number, number, number]>
-  /** 按骨骼节点名设置运行时 scale（每帧在动画更新后强制应用），用于阶段体型比例变化；缺省不变 */
-  boneScales?: Record<string, [number, number, number]>
 }
 
 /** 养成物种类定义（catalog 常量，不入库） */
@@ -514,6 +494,83 @@ export interface Pet {
   createdAt: string
   /** 关联的兑换记录 id，撤销兑换时级联清理 */
   redemptionId?: string
+  /** 已播放过进化仪式的最高阶段；旧存档迁移时初始化为当前阶段，避免一次性补弹 */
+  celebratedStage?: number
+}
+
+/** 养成纪念册条目类型：进化里程碑 / 探险明信片 / 章节旅程奖励 */
+export type PetMemoryType = 'evolve' | 'postcard' | 'chapter'
+
+export interface PetMemory {
+  id: string
+  childId: string
+  /** 关联的养成物（明信片由哪只宠物带回） */
+  petId?: string
+  speciesId?: string
+  type: PetMemoryType
+  /** ISO 时间戳 */
+  at: string
+  title: string
+  text: string
+  /** evolve：到达的阶段下标 */
+  stageIndex?: number
+  /** postcard：探险地点 id；chapter：所属主题 id */
+  locationId?: string
+  /** chapter：所属主题 id */
+  themeId?: string
+  /** chapter：所属章节 id */
+  chapterId?: string
+  /** 预留：明信片配图 key（主题切片等）；当前用 2D 舞台实时渲染 */
+  imageKey?: string
+  /** 来源行为 */
+  source?: 'checkin' | 'care' | 'focus' | 'system'
+}
+
+/** 图鉴解锁进度：每个孩子 × 物种 的历史最高阶段（宠物放生后仍保留） */
+export interface PetDexEntry {
+  childId: string
+  speciesId: string
+  maxStage: number
+}
+
+/** 探险明信片里程状态：每个孩子一条，按日真实打卡幂等结算 */
+export interface PetAdventureState {
+  childId: string
+  /** 已结算基准日期 YYYY-MM-DD；跨天不补前一天里程，避免一次爆多张 */
+  settledDate?: string
+  /** 该基准日期已计入里程的真实打卡条数（排除补签） */
+  settledCheckins?: number
+  /** 距下一张明信片的累计探险里程 */
+  progress: number
+  /** 累计收到的明信片数量 */
+  totalPostcards: number
+  updatedAt?: string
+}
+
+/** 章节奖励实际发放快照，避免后续改配置影响历史领取 */
+export interface ChapterRewardSnapshot {
+  /** 发放的勋章（花园主题文案为小红花）数量 */
+  medals?: number
+  /** 写入纪念册的章节记录 id */
+  memoryId?: string
+  /** 对应的勋章流水 id */
+  medalAdjustmentId?: string
+}
+
+/** 主题章节奖励领取记录：每个孩子 × 主题 × 章节至多一条 */
+export interface ChapterClaim {
+  /** 稳定主键：{childId}::{themeId}::{chapterId} */
+  id: string
+  childId: string
+  themeId: string
+  chapterId: string
+  /** 领取时从真实打卡历史派生的达成日期 YYYY-MM-DD */
+  unlockedDate?: string
+  claimedAt: string
+  /** 奖励配置版本 */
+  rewardVersion: string
+  reward: ChapterRewardSnapshot
+  createdAt: string
 }
 
 export type TimerStatus = 'running' | 'finished' | 'stopped'
@@ -605,8 +662,8 @@ export interface MedalAdjustment {
   activityId?: string
   /** 自动记录归属的漏打日期 YYYY-MM-DD */
   date?: string
-  /** penalty=漏打扣减；refund=补卡退回；habit=习惯提醒超时扣减；habit_refund=补修/撤销退回 */
-  kind?: 'penalty' | 'refund' | 'habit' | 'habit_refund'
+  /** penalty=漏打扣减；refund=补卡退回；habit=习惯提醒超时扣减；habit_refund=补修/撤销退回；chapter_reward=章节旅程奖励 */
+  kind?: 'penalty' | 'refund' | 'habit' | 'habit_refund' | 'chapter_reward'
   /** refund 记录对应的 penalty 记录 id，用于幂等与撤销 */
   refundOf?: string
   /** 习惯提醒：扣减/退回关联的observation id */
@@ -1417,6 +1474,14 @@ export interface AppData {
   habitObservations?: HabitObservation[]
   /** 主题碎片：每个孩子一条，记录碎片、矿能与已装备主题 */
   fragmentStates?: FragmentState[]
+  /** 养成纪念册：进化里程碑与探险明信片 */
+  petMemories?: PetMemory[]
+  /** 图鉴解锁进度（按孩子 × 物种） */
+  petDex?: PetDexEntry[]
+  /** 探险明信片里程状态（按孩子） */
+  petAdventures?: PetAdventureState[]
+  /** 主题章节奖励领取记录（按孩子 × 主题 × 章节幂等） */
+  chapterClaims?: ChapterClaim[]
   settings: Settings
   activeChildId: string | null
 }
@@ -1452,8 +1517,8 @@ export interface MobileOpsRequest {
   ops: MobileOp[]
 }
 
-/** 需要按需下载的附加资源：手机安装包、adb、go2rtc、养成物 3D 模型与古诗词素材包 */
-export type ArtifactKind = 'adb' | 'mobile-apk' | 'go2rtc' | 'pets' | 'ffmpeg' | 'poetry'
+/** 需要按需下载的附加资源：手机安装包、adb、go2rtc、ffmpeg 与古诗词素材包 */
+export type ArtifactKind = 'adb' | 'mobile-apk' | 'go2rtc' | 'ffmpeg' | 'poetry'
 
 export type ArtifactPhase = 'resolving' | 'downloading' | 'extracting' | 'verifying' | 'done'
 
@@ -1473,7 +1538,6 @@ export interface ArtifactStatus {
   adb: { ready: boolean; path?: string }
   mobileApk: { ready: boolean; path?: string; versionName?: string }
   go2rtc: { ready: boolean; path?: string }
-  pets: { ready: boolean; path?: string }
   poetry: { ready: boolean; path?: string }
   ffmpeg: { ready: boolean; path?: string }
   releaseUrl: string
@@ -1791,7 +1855,6 @@ export interface BabyAPI {
   artifactsStatus?: () => Promise<ArtifactStatus>
   artifactsEnsureAdb?: () => Promise<ArtifactEnsureResult>
   artifactsEnsureMobileApk?: () => Promise<ArtifactEnsureResult>
-  artifactsEnsurePets?: () => Promise<ArtifactEnsureResult>
   artifactsEnsurePoetry?: () => Promise<ArtifactEnsureResult>
   artifactsOpenReleasePage?: () => Promise<void>
   onArtifactsProgress?: (callback: (progress: ArtifactProgress) => void) => () => void

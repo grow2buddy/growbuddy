@@ -70,8 +70,14 @@ const EPIC_SCENES = [
   'epic-hardware-fusion'
 ]
 
-/** 养成小屋 4 段演示；使用 `npm run demo:pets` 单独生成 */
-const PETS_SCENES = ['pets-adopt', 'pets-levelup', 'pets-care', 'pets-showcase']
+/** 养成小屋 5 段演示；使用 `npm run demo:pets` 单独生成 */
+const PETS_SCENES = [
+  'pets-adopt',
+  'pets-levelup',
+  'pets-care',
+  'pets-showcase',
+  'pets-diary'
+]
 
 /** 作业与学习 5 段演示；使用 `npm run demo:study` 单独生成 */
 const STUDY_SCENES = [
@@ -868,12 +874,17 @@ function buildStudySeedData(base) {
 }
 
 /**
- * 养成小屋演示种子：两只已有植物（卷心菜结球期、小麦成熟）与一只即将升级的小猫，
- * 并补足勋章，方便现场在「商店 → 养成小屋」领养小狗。
+ * 养成小屋演示种子：结球期卷心菜、成熟小麦，以及一只差 1 点经验进入青年期的小猫。
+ * 勋章使用独立的大额演示调整，避免旧夹具奖励被运行时规则重算后余额不足。
  */
 function buildPetsSeedData(base) {
   const today = todayKey()
   const now = new Date().toISOString()
+  base.schemaVersion = 29
+  base.checkins = (base.checkins ?? []).filter(
+    (checkin) => !(checkin.childId === 'c1' && checkin.date === today)
+  )
+
   const companion = (id, speciesId, name, cost) => ({
     id,
     childId: 'c1',
@@ -892,14 +903,13 @@ function buildPetsSeedData(base) {
     companion('redeem_demo_wheat', 'wheat', '小麦', 3),
     companion('redeem_demo_cat', 'cat', '小猫', 5)
   ]
-  // 补录一次勋章调整，保证领养后仍有余额
   base.medalAdjustments = [
     ...base.medalAdjustments,
     {
       id: 'ma_demo_pets',
       childId: 'c1',
-      amount: 20,
-      reason: '补录打卡勋章',
+      amount: 100,
+      reason: '养成演示勋章储备',
       at: now,
       by: 'parent'
     }
@@ -924,12 +934,13 @@ function buildPetsSeedData(base) {
       speciesId: 'cabbage',
       name: '小卷',
       stageIndex: 2,
-      exp: 16,
+      exp: 130,
       mood: 72,
       lastCareDate: today,
       careToday: 0,
       createdAt: now,
-      redemptionId: 'redeem_demo_cabbage'
+      redemptionId: 'redeem_demo_cabbage',
+      celebratedStage: 2
     },
     {
       id: 'pet_demo_wheat',
@@ -937,25 +948,58 @@ function buildPetsSeedData(base) {
       speciesId: 'wheat',
       name: '麦穗',
       stageIndex: 3,
-      exp: 30,
+      exp: 260,
       mood: 88,
       lastCareDate: today,
       careToday: 2,
       createdAt: now,
-      redemptionId: 'redeem_demo_wheat'
+      redemptionId: 'redeem_demo_wheat',
+      celebratedStage: 3
     },
     {
       id: 'pet_demo_cat',
       childId: 'c1',
       speciesId: 'cat',
       name: '黑豆',
+      // 宠物阈值 [0,45,130,...]：129 经验时仍是少年，一次打卡 +1 后进入青年期。
       stageIndex: 1,
-      exp: 19,
+      exp: 129,
       mood: 65,
       lastCareDate: today,
-      careToday: 1,
+      careToday: 0,
       createdAt: now,
-      redemptionId: 'redeem_demo_cat'
+      redemptionId: 'redeem_demo_cat',
+      celebratedStage: 1
+    }
+  ]
+  base.petDex = [
+    { childId: 'c1', speciesId: 'cabbage', maxStage: 2 },
+    { childId: 'c1', speciesId: 'wheat', maxStage: 3 },
+    { childId: 'c1', speciesId: 'cat', maxStage: 1 }
+  ]
+  base.petMemories = [
+    {
+      id: 'memory_demo_cat_stage1',
+      childId: 'c1',
+      petId: 'pet_demo_cat',
+      speciesId: 'cat',
+      type: 'evolve',
+      at: now,
+      title: '黑豆 · 少年',
+      text: '黑豆慢慢长大，开始对窗外的世界更好奇了。',
+      stageIndex: 1,
+      source: 'system'
+    }
+  ]
+  // 打卡前没有新增打卡里程，避免领养/照料场景被明信片提示打断。
+  base.petAdventures = [
+    {
+      childId: 'c1',
+      settledDate: today,
+      settledCheckins: 0,
+      progress: 0,
+      totalPostcards: 0,
+      updatedAt: now
     }
   ]
   // 直接进入孩子端首页，不放大屏轮播
@@ -1725,17 +1769,29 @@ async function mainPets() {
     await waitForHome(page)
     await page.waitForTimeout(800)
 
-    // 场景一：商店 → 养成小屋 → 用勋章领养小狗
+    // 场景一：商店 → 养成小屋 → 二次确认后用勋章领养小狗
     await clickTab(page, 'rewards')
     await recordScene('pets-adopt', async () => {
       await page.waitForTimeout(600)
       await page.locator('.companion-shelf').scrollIntoViewIfNeeded().catch(() => undefined)
-      await page.waitForTimeout(1100)
+      await page.waitForTimeout(900)
       const adopt = page.getByTestId('adopt-dog')
       await adopt.scrollIntoViewIfNeeded().catch(() => undefined)
-      await page.waitForTimeout(700)
+      await page.waitForTimeout(500)
       await adopt.click()
-      await page.waitForTimeout(1500)
+
+      const confirmAdopt = page.getByRole('button', { name: '确认领养' })
+      await confirmAdopt.waitFor({ state: 'visible', timeout: 5000 })
+      await page.waitForTimeout(900)
+      await confirmAdopt.click()
+
+      // 按钮出现“已养 1”才说明确认框和领养 action 都完成，避免录到假成功。
+      await page
+        .getByTestId('adopt-dog')
+        .filter({ hasText: '已养 1' })
+        .waitFor({ state: 'visible', timeout: 5000 })
+      await page.waitForTimeout(1200)
+
       const historyLink = page.getByTestId('shop-records')
       if (await historyLink.isVisible().catch(() => false)) {
         await historyLink.click()
@@ -1745,10 +1801,10 @@ async function mainPets() {
           .scrollIntoViewIfNeeded()
           .catch(() => undefined)
       }
-      await page.waitForTimeout(1600)
+      await page.waitForTimeout(1400)
     })
 
-    // 场景二：打卡 → 升级提示 → 养成页看到小猫从少年长成成年
+    // 场景二：打卡 → 进入养成页 → 进化仪式 → 小猫从少年长成青年
     await clickTab(page, 'home')
     await recordScene('pets-levelup', async () => {
       await page.waitForTimeout(600)
@@ -1757,41 +1813,59 @@ async function mainPets() {
       await dismissCelebration(page)
       await page.waitForTimeout(500)
       await page.getByTestId('tab-pets').click()
-      await page.waitForTimeout(900)
-      const catCard = page.locator('.pet-card').filter({ hasText: '黑豆' }).first()
-      if (await catCard.isVisible().catch(() => false)) {
-        await catCard.click()
-        await page.waitForTimeout(2200)
-      } else {
-        await page.waitForTimeout(1200)
-      }
+
+      const evolveDialog = page.getByRole('dialog', { name: /进化仪式/ })
+      await evolveDialog.waitFor({ state: 'visible', timeout: 8000 })
+      await page.waitForTimeout(1800)
+      await evolveDialog.getByRole('button', { name: '太棒了' }).click()
+      await evolveDialog.waitFor({ state: 'detached', timeout: 5000 })
+
+      const catCard = page.locator('.pd2-pet').filter({ hasText: '黑豆' }).first()
+      await catCard.waitFor({ state: 'visible', timeout: 5000 })
+      await catCard.click()
+      await page
+        .locator('.pd2-stage-label')
+        .filter({ hasText: '青年' })
+        .waitFor({ state: 'visible', timeout: 5000 })
+      await page.waitForTimeout(1800)
     })
 
-    // 场景三：照顾小猫（满级只加心情），用满每日 3 次后按钮置灰
+    // 场景三：照顾卷心菜，展示浇水/喂食反馈与心情增长
     await recordScene('pets-care', async () => {
-      await page.waitForTimeout(900)
-      const feed = page.getByRole('button', { name: '喂食' }).first()
-      if (await feed.isVisible().catch(() => false)) {
-        await feed.click()
-        await page.waitForTimeout(1200)
-      }
+      const cabbageCard = page.locator('.pd2-pet').filter({ hasText: '小卷' }).first()
+      await cabbageCard.waitFor({ state: 'visible', timeout: 5000 })
+      await cabbageCard.click()
+      await page.waitForTimeout(800)
+
       const water = page.getByRole('button', { name: '浇水' }).first()
-      if (await water.isVisible().catch(() => false)) {
-        await water.click()
+      await water.waitFor({ state: 'visible', timeout: 5000 })
+      await water.click()
+      await page.waitForTimeout(1400)
+
+      const feed = page.getByRole('button', { name: '喂食' }).first()
+      if (await feed.isEnabled().catch(() => false)) {
+        await feed.click()
         await page.waitForTimeout(1400)
       }
-      await page.waitForTimeout(1200)
     })
 
-    // 场景四：逐个切换养成物，看不同模型、阶段与动画
+    // 场景四：逐个切换养成物，检查位图阶段、舞台与轻动效
     await recordScene('pets-showcase', async () => {
       for (const label of ['小卷', '麦穗', '黑豆', '小狗']) {
-        const card = page.locator('.pet-card').filter({ hasText: label }).first()
+        const card = page.locator('.pd2-pet').filter({ hasText: label }).first()
         if (!(await card.isVisible().catch(() => false))) continue
         await card.click()
-        await page.waitForTimeout(2400)
+        await page.waitForTimeout(2200)
       }
       await page.waitForTimeout(700)
+    })
+
+    // 场景五：展示成长图鉴与纪念册入口内容
+    await recordScene('pets-diary', async () => {
+      await page.getByRole('tab', { name: /成长图鉴/ }).click()
+      await page.waitForTimeout(1800)
+      await page.getByRole('tab', { name: /纪念册/ }).click()
+      await page.waitForTimeout(2200)
     })
   } finally {
     if (app) await app.close().catch(() => undefined)
