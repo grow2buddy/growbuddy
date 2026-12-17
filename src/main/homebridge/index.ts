@@ -56,7 +56,8 @@ export async function initHomeBridge(options: InitHomeBridgeOptions): Promise<vo
     getData: options.getData,
     notify: options.notify,
     onEvent,
-    onTerminalVoiceFallback: (text) => speakAssistant(text)
+    onTerminalVoiceFallback: (text) => speakAssistant(text),
+    log: (event, data) => logger.info(event, data)
   })
 
   ipcMain.handle('hardware:ai', (_event, input: HardwareAiInput) => runAi(input))

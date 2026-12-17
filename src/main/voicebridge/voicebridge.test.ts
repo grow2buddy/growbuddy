@@ -406,13 +406,15 @@ describe('WS 服务', () => {
     overrides: {
       authorize?: (hello: { deviceId: string }, remote: string, token: string) => boolean
       deps?: TurnDeps
+      log?: (event: string, data?: Record<string, unknown>) => void
     } = {}
   ) {
     const handle: VoiceServerHandle = await startVoiceServer({
       port: 0,
       host: '127.0.0.1',
       authorize: (hello, remote, token) => overrides.authorize?.(hello, remote, token) ?? true,
-      depsFor: () => overrides.deps ?? deps()
+      depsFor: () => overrides.deps ?? deps(),
+      log: overrides.log
     })
     cleanups.push(() => handle.close())
     return handle
@@ -445,6 +447,18 @@ describe('WS 服务', () => {
       await new Promise((resolve) => setTimeout(resolve, 10))
     }
   }
+
+  it('终端一连接就留一条 server.connect，哪怕它连 hello 都没发', async () => {
+    const events: Array<{ event: string; data?: Record<string, unknown> }> = []
+    const handle = await startServer({ log: (event, data) => events.push({ event, data }) })
+    const client = connect(handle.port, '?token=t')
+    await new Promise<void>((resolve) => client.socket.once('open', () => resolve()))
+    await waitFor(() => events.some((item) => item.event === 'server.connect'))
+    const connectLog = events.find((item) => item.event === 'server.connect')
+    expect(connectLog?.data).toMatchObject({ remote: '127.0.0.1' })
+    // 没发 hello：5 秒超时前不该有 session，日志里只有这一条 connect
+    expect(events.some((item) => item.event === 'server.session')).toBe(false)
+  })
 
   it('hello 握手 → 整轮对话', async () => {
     const handle = await startServer()

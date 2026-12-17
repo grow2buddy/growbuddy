@@ -171,10 +171,24 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
 
   /**
    * 值得问一句吗？问的目的只有一个：把话算到对的孩子头上。
-   * 所以只有一种情况值得问：这台终端上确实有两个以上孩子，而且拿不准的那个人
-   * 不是这台终端的默认孩子。其余（只有一个孩子、候选就是默认孩子）问了也是白问，
-   * 真机上还出过「问了之后孩子答是，但终端没继续听」的死胡同。
+   * 只有「这台终端上确实有两个以上孩子，而且拿不准的那个人不是这台终端的默认孩子，
+   * 并且声纹库里确实有两个以上的人可分辨」时才值得问。其余（只有一个孩子、
+   * 候选就是默认孩子、只给一个人录了声纹）问了也是白问，真机上还出过
+   * 「问了之后孩子答是，但终端没继续听」的死胡同。
    */
+  /**
+   * 这台终端上录过声纹的孩子有几个。
+   * 只有一个时，「你是小明吗」问不出第二种答案：答是、答不是，最后都还是他，
+   * 真机上就是这么问出「你是测试吗」、孩子答完没人接的。
+   */
+  function profileCount(data: AppData | null): number {
+    const terminal = data?.settings.hardware?.terminal as
+      | { voiceprint?: { profiles?: Record<string, unknown> } }
+      | undefined
+    const profiles = terminal?.voiceprint?.profiles
+    return profiles && typeof profiles === 'object' ? Object.keys(profiles).length : 0
+  }
+
   function worthAsking(doubt: { childId: string; score: number }, data: AppData | null): boolean {
     if (!data) return false
     if (data.children.length <= 1) {
@@ -184,6 +198,10 @@ export function createVoiceBrain(options: VoiceBrainOptions): VoiceBrain {
     const bound = boundChildId(data)
     if (bound && doubt.childId === bound) {
       options.log?.('voiceprint.skip', { childId: doubt.childId, reason: 'same-as-default' })
+      return false
+    }
+    if (profileCount(data) <= 1) {
+      options.log?.('voiceprint.skip', { childId: doubt.childId, reason: 'single-profile' })
       return false
     }
     return true

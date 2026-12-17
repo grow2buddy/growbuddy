@@ -68,6 +68,7 @@ export interface HomeBridgeServerOptions {
   /** 测试或多实例时改发现端口；设备固件默认 8788 */
   discoveryPort?: number
   now?: () => number
+  log?: (event: string, payload?: Record<string, unknown>) => void
 }
 
 class HttpError extends Error {
@@ -388,14 +389,40 @@ export class HomeBridgeServer {
     const dev = typeof body.dev === 'string' ? body.dev : ''
     if (!/^[A-Za-z0-9_-]{1,32}$/.test(dev)) return
 
-    const deviceId = `${TIMER_DEVICE_PREFIX}${dev}`
+    // 老固件上报裸码（A669F4），现在的固件上报带前缀的整串（gb-A669F4）。
+    // 两种都得认：只认一种，设备在发现这一步就被静默丢掉，现场表现就是「按了按钮一句话没有」。
+    const shortCode = dev.startsWith(TIMER_DEVICE_PREFIX) ? dev.slice(TIMER_DEVICE_PREFIX.length) : dev
+    if (!shortCode) return
+    const deviceId = `${TIMER_DEVICE_PREFIX}${shortCode}`
     const devices = this.getData()?.settings.hardware.devices ?? []
-    const known = devices.find((item) => item.id === deviceId)
+    const known = devices.find((item) => item.id === deviceId || item.id === dev)
+    const token = typeof body.token === 'string' ? body.token.trim() : ''
+    const matched = Boolean(known && token && tokenMatches(token, known.tokenHash))
+    // 现场排查用：设备有没有找过来、配对表里有没有它、带的令牌对不对
+    this.options.log?.('hardware.hello', {
+      dev,
+      remote: rinfo.address,
+      known: Boolean(known),
+      token: token.length > 0,
+      tokenLen: token.length,
+      matched
+    })
     if (known) {
-      // 已配对：设备重启后只会带着旧令牌喊一声，把端口和孩子名再告诉它一次
       if (!known.enabled) return
-      const token = typeof body.token === 'string' ? body.token.trim() : ''
-      if (token && tokenMatches(token, known.tokenHash)) this.replyBridge(rinfo, known, token)
+      if (matched) {
+        // 已配对：设备重启后只会带着旧令牌喊一声，把端口和孩子名再告诉它一次
+        this.replyBridge(rinfo, known, token)
+        return
+      }
+      // 认得出这台设备，但它手里的令牌对不上（换过机、清过 NVS、重装过电脑端都可能）。
+      // 端口不是秘密，先让它知道该连哪儿；修令牌得人点头——电脑端开一次配对窗口就换发新令牌。
+      const session = this.pairSession
+      if (session && session.expiresAt > this.now()) {
+        this.options.log?.('hardware.repair', { dev, remote: rinfo.address })
+        void this.pairTimerDevice(known.id, rinfo)
+        return
+      }
+      this.replyBridge(rinfo, known, '')
       return
     }
 
@@ -434,13 +461,18 @@ export class HomeBridgeServer {
     }))
   }
 
+  /**
+   * 把「连哪儿」告诉设备。
+   * token 为空时只回端口和孩子名：认得出的设备照样能连回来，又不会拿一个对不上的
+   * 令牌去覆盖它手里那个真的。
+   */
   private replyBridge(rinfo: RemoteInfo, device: HardwareDevice, token: string): void {
     const socket = this.discovery
     if (!socket) return
     const text = JSON.stringify({
       gb: 'bridge',
       port: this.actualPort,
-      token,
+      ...(token ? { token } : {}),
       child: this.childForDevice(device).name
     })
     socket.send(Buffer.from(text, 'utf8'), rinfo.port, rinfo.address, () => undefined)
@@ -454,7 +486,15 @@ export class HomeBridgeServer {
     const saved = await this.options.store.mutate((data) => {
       const devices = data.settings.hardware.devices
       const existing = devices.find((item) => item.id === deviceId)
-      const next: HardwareDevice = {
+      // 老设备换令牌（repair）时只换令牌和地址，别把它自己改过的名字、能力覆盖掉
+      if (existing) {
+        existing.tokenHash = tokenHash
+        existing.ip = rinfo.address
+        existing.lastSeen = at
+        existing.enabled = true
+        return
+      }
+      devices.push({
         id: deviceId,
         name: `书桌终端 ${deviceId.slice(TIMER_DEVICE_PREFIX.length)}`,
         kind: deviceKind(caps),
@@ -463,9 +503,7 @@ export class HomeBridgeServer {
         caps,
         lastSeen: at,
         enabled: true
-      }
-      if (existing) Object.assign(existing, next)
-      else devices.push(next)
+      })
     })
     if (!saved) return
     this.pairSession = null
@@ -754,6 +792,17 @@ export class HomeBridgeServer {
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     let address = ''
+    const started = this.now()
+    res.on('finish', () => {
+      // 现场排查用：终端有没有打过来、打到哪个接口、是不是 401
+      this.options.log?.('hardware.http', {
+        method: req.method,
+        path: (req.url ?? '/').split('?')[0],
+        remote: (req.socket.remoteAddress ?? '').replace(/^::ffff:/, ''),
+        status: res.statusCode,
+        ms: this.now() - started
+      })
+    })
     try {
       address = this.checkSource(req)
       const path = (req.url ?? '/').split('?')[0]

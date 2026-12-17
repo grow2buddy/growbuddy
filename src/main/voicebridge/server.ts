@@ -70,6 +70,9 @@ export function startVoiceServer(options: VoiceServerOptions): Promise<VoiceServ
       token = ''
     }
     sockets.add(socket)
+    /* 现场排查用：终端到底有没有连上来。连上来但没握手、握手了但鉴权不过，
+     * 都从这一行往后看；一行都没有，就是终端压根没发连接。 */
+    options.log?.('server.connect', { remote, path: (request.url ?? '').split('?')[0] })
     const liveness = { value: true }
     alive.set(socket, liveness)
     let session: VoiceSession | null = null

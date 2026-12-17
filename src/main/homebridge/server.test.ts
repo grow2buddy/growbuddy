@@ -28,12 +28,14 @@ let now = Date.parse('2026-12-02T12:00:00.000Z')
 let eventHandler: ((event: HardwareEvent) => void | Promise<void>) | undefined
 let base = ''
 const notices: Array<{ channel: string; payload: unknown }> = []
+const logs: Array<{ event: string; payload?: Record<string, unknown> }> = []
 
 beforeEach(async () => {
   data = makeData()
   now = Date.parse('2026-12-02T12:00:00.000Z')
   eventHandler = undefined
   notices.length = 0
+  logs.length = 0
   const store = new MainDataStore({
     getData: () => data,
     readData: async () => data,
@@ -45,7 +47,8 @@ beforeEach(async () => {
     getData: () => data,
     notify: (channel, payload) => notices.push({ channel, payload }),
     onEvent: (event) => eventHandler?.(event),
-    now: () => now
+    now: () => now,
+    log: (event, payload) => logs.push({ event, payload })
   })
   const state = await bridge.start(0)
   base = `http://127.0.0.1:${state.port}`
@@ -90,6 +93,19 @@ describe('HomeBridgeServer', () => {
     expect(JSON.stringify(bridge.state())).not.toContain('tokenHash')
     expect(JSON.stringify(bridge.state())).not.toContain(token)
     expect(notices.some((item) => item.channel === 'hardware:event')).toBe(true)
+  })
+
+  it('每次硬件请求都留一条底线日志，401 也能看出是哪个地址打过来的', async () => {
+    const token = await pair()
+    logs.length = 0
+    expect((await request('/ping', { token })).status).toBe(200)
+    expect((await request('/state')).status).toBe(401)
+    const http = logs.filter((item) => item.event === 'hardware.http')
+    expect(http.map((item) => [item.payload?.path, item.payload?.status])).toEqual([
+      ['/ping', 200],
+      ['/state', 401]
+    ])
+    expect(http[0].payload?.remote).toBe('127.0.0.1')
   })
 
   it('拒绝过期配对与错误码五次后的锁定', async () => {

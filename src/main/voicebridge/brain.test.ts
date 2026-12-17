@@ -195,6 +195,15 @@ describe('声纹认人', () => {
       { id: 'a1', childId: CHILD_ID, ruleId: 'r1', date: '2026-12-16', at: '2026-12-16T10:00:00.000Z', medals: 7 },
       { id: 'a2', childId: OTHER_ID, ruleId: 'r1', date: '2026-12-16', at: '2026-12-16T10:05:00.000Z', medals: 3 }
     ] as AppData['awards']
+    // 声纹库里两个人都有档案：这样「拿不准」才有意义，问一句才可能问到另一人
+    data.settings.hardware.terminal.voiceprint = {
+      enabled: true,
+      threshold: 0.65,
+      profiles: {
+        [CHILD_ID]: { samples: 3, updatedAt: '2026-12-10T00:00:00.000Z' },
+        [OTHER_ID]: { samples: 3, updatedAt: '2026-12-10T00:00:00.000Z' }
+      }
+    } as never
     return data
   }
 
@@ -352,8 +361,43 @@ describe('本地直答与系统指令', () => {
       { id: 'a1', childId: CHILD_ID, ruleId: 'r1', date: '2026-12-16', at: '2026-12-16T10:00:00.000Z', medals: 7 },
       { id: 'a2', childId: OTHER_ID, ruleId: 'r1', date: '2026-12-16', at: '2026-12-16T10:05:00.000Z', medals: 3 }
     ] as AppData['awards']
+    data.settings.hardware.terminal.voiceprint = {
+      enabled: true,
+      threshold: 0.65,
+      profiles: {
+        [CHILD_ID]: { samples: 3, updatedAt: '2026-12-10T00:00:00.000Z' },
+        [OTHER_ID]: { samples: 3, updatedAt: '2026-12-10T00:00:00.000Z' }
+      }
+    } as never
     return data
   }
+
+  it('两个孩子只给一个人录了声纹：问了也只能是他，直接答', async () => {
+    const data = twoKids()
+    data.settings.hardware.terminal.voiceprint = {
+      enabled: true,
+      threshold: 0.65,
+      profiles: { [OTHER_ID]: { samples: 3, updatedAt: '2026-12-10T00:00:00.000Z' } }
+    } as never
+    const events: string[] = []
+    const brain = createVoiceBrain({
+      getData: () => data,
+      chat: async () => ({ ok: true, text: '{"say":"我看看"}' }),
+      now: () => new Date(NOW),
+      childMode: permissiveMode,
+      log: (event) => events.push(event)
+    })
+    // 真机 12-17 原句：问「我还有多少勋章」被反问「你是测试吗」，孩子答是之后没人接
+    const result = await brain.reply('dev1', '我还有多少勋章', {
+      status: 'unsure',
+      childId: OTHER_ID,
+      score: 0.58
+    })
+    expect(result.text).toContain('枚')
+    expect(result.text).not.toContain('你是')
+    expect(events).toContain('voiceprint.skip')
+    expect(brain.hasPendingConfirm('dev1')).toBe(false)
+  })
 
   it('声纹拿不准也不挡闲聊：「你好」直接答，退出照样生效', async () => {
     const brain = createVoiceBrain({
