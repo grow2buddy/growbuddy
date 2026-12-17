@@ -44,6 +44,7 @@
     "android:install:wireless": "node scripts/install-mobile-apk.mjs",
     "android:tv": "node scripts/build-tv-apk.mjs",
     "fetch:adb": "node scripts/fetch-adb.mjs",
+    "release:check": "node scripts/release-check.mjs",
     "release:gitee": "node scripts/gitee-release.mjs",
     "release:github": "node scripts/github-release.mjs",
     "release:all": "npm run release:github && npm run release:gitee",
