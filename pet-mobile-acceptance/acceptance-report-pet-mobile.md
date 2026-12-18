@@ -338,3 +338,44 @@ cd server && npm ci --ignore-scripts && npm test      # 138 通过；build 通�
 - 本轮仅对已执行部分判定；所有 D 类与缺环境条目标「未执行」，不预判通过。
 - r2 已修复上一轮全部 P1/P2 缺陷，沙箱与静态范围内无「不符合」项；但因 24 条未执行，**整体验收仍不能宣布通过，发布放行需完成真机与环境项**。
 - 新发现 QA-11、QA-12 均为 P3，不阻塞复验结论，建议随后续版本一并处理。
+
+---
+
+## 9. r3 最小增量复验（QA-11 / QA-12）
+
+> 基线 r2 `123f89c`，新 HEAD `5b1fd52`；增量 `123f89c..5b1fd52`（1 提交 / 4 文件）。按要求**只复验两处 P3 与漂移，不重跑全量**。
+
+### 9.1 交付物与范围
+
+| 项 | 结果 |
+| --- | --- |
+| patch SHA256 | **匹配** `88cbbf30…c212` |
+| bundle SHA256 | **匹配** `cbb51c53…2c20` |
+| 改动文件 | 恰好 4 个：`mobile/lib/version.ts`、`mobile/lib/version.test.ts`（新增）、`shared/sync/applyPetOp.ts`、`shared/types.ts` |
+| 漂移检查 | 3 个修改文件均为注释/常量来源调整，无逻辑改动；无其它文件变更、无版本号变更 |
+| 应用 | 在 r2 内容上 `git apply --check` + `apply` 干净通过 |
+
+### 9.2 QA-11 兜底版本同源
+
+| 检查 | 结果 |
+| --- | --- |
+| 同源 | `MOBILE_VERSION_FALLBACK = APP_VERSION`；`APP_VERSION='1.19.2'` 与 `package.json:3` 一致 |
+| 升版不漏 | 手机端不再持有独立版本号；`scripts/release-check.mjs` 强制 `package.json / src/shared/version.ts / 更新日志` 三处一致 |
+| 原生侧一致 | `android/app/build.gradle` 的 `versionName` 直接读 `package.json`，与 `APP_VERSION` 同源 |
+| `getInfo()` 抛错 | 新增用例 mock `reject`，`loadMobileVersion()` resolves 为兜底值，`mobileVersion()` 同步 |
+| 定向测试 | `version.test.ts` + `applyPetOp.test.ts`：2 文件 / **17 通过**（含新增 2 条） |
+| 类型检查 | node / web / mobile 三套 **0 error**（先移除本轮临时脚本后复跑） |
+
+### 9.3 QA-12 边界说明
+
+| 检查 | 结果 |
+| --- | --- |
+| 代码注释 | `applyPetOp.ts` 的 `CARE_OP_HISTORY` 与 `types.ts` 的 `Pet.careOpIds` 均写明：16 条后最早一条淘汰、重放会再结算一次、受每日 3 次上限约束不会无限增长 |
+| 产品接受 | `README-r3.md` 写明三条接受理由（每日上限、覆盖 5 天以上重试窗口、需跨 5 天乱序重放） |
+| 行为是否变化 | 无代码逻辑改动，仍为 16 条有界集合；r2 实测结论继续有效 |
+
+### 9.4 结论
+
+r3 对 110 条判定**不产生状态变化**（维持 45 通过 / 41 部分通过 / 24 未执行），未新增未执行项；QA-11 已闭环、QA-12 边界已文档化，未发现漂移。
+
+**一句话结论：r3 最小增量复验通过——QA-11 已与 `APP_VERSION` 同源并在 `getInfo()` 失败时正确回退，QA-12 的 16 条淘汰边界已写入注释与 README，补丁仅含 4 个文件、无漂移；整体仍维持 r2「有条件通过、不具备发布放行」结论（24 条真机/环境项未执行）。**
