@@ -81,37 +81,40 @@ function data(insights: Insight[] = []): AppData {
 }
 
 describe('今日动态教练卡片选择', () => {
+  // 固定时钟：卡片的 24 小时窗口按真实时间判定，测试不能跟着运行日期漂
+  const NOW = Date.parse('2026-12-17T10:00:00.000Z')
+
   it('教练、助手或 AI 关闭时都不出卡', () => {
     const base = data([insight('i1', '2026-12-17', card())])
-    expect(selectCoachInsight(base, 'c1', '2026-12-17')?.id).toBe('i1')
+    expect(selectCoachInsight(base, 'c1', '2026-12-17', NOW)?.id).toBe('i1')
     const coachOff = data([insight('i1', '2026-12-17', card())])
     coachOff.settings.assistant.coach.enabled = false
-    expect(selectCoachInsight(coachOff, 'c1', '2026-12-17')).toBeNull()
+    expect(selectCoachInsight(coachOff, 'c1', '2026-12-17', NOW)).toBeNull()
     const aiOff = data([insight('i1', '2026-12-17', card())])
     aiOff.settings.ai.enabled = false
-    expect(selectCoachInsight(aiOff, 'c1', '2026-12-17')).toBeNull()
+    expect(selectCoachInsight(aiOff, 'c1', '2026-12-17', NOW)).toBeNull()
     const assistantOff = data([insight('i1', '2026-12-17', card())])
     assistantOff.settings.assistant.enabled = false
-    expect(selectCoachInsight(assistantOff, 'c1', '2026-12-17')).toBeNull()
+    expect(selectCoachInsight(assistantOff, 'c1', '2026-12-17', NOW)).toBeNull()
   })
 
   it('状态以 data.coach.state 为准：关闭与稍后都隐藏', () => {
     const dismissed = data([insight('i1', '2026-12-17', card({ state: 'dismissed' }))])
-    expect(selectCoachInsight(dismissed, 'c1', '2026-12-17')).toBeNull()
+    expect(selectCoachInsight(dismissed, 'c1', '2026-12-17', NOW)).toBeNull()
     const snoozed = data([
       insight('i1', '2026-12-17', card({ state: 'snoozed', snoozedUntil: '2026-12-20' }))
     ])
-    expect(selectCoachInsight(snoozed, 'c1', '2026-12-17')).toBeNull()
+    expect(selectCoachInsight(snoozed, 'c1', '2026-12-17', NOW)).toBeNull()
   })
 
   it('只展示 24 小时内的最新一张', () => {
     const old = data([insight('old', '2026-12-15', card())])
-    expect(selectCoachInsight(old, 'c1', '2026-12-17')).toBeNull()
+    expect(selectCoachInsight(old, 'c1', '2026-12-17', NOW)).toBeNull()
     const latest = data([
       insight('a', '2026-12-16', card()),
       insight('b', '2026-12-17', card({ state: 'opened' }))
     ])
-    expect(selectCoachInsight(latest, 'c1', '2026-12-17')?.id).toBe('b')
+    expect(selectCoachInsight(latest, 'c1', '2026-12-17', NOW)?.id).toBe('b')
     // 超过 24 小时即使还是「昨天」也不展示
     expect(
       selectCoachInsight(
@@ -141,3 +144,4 @@ describe('今日动态教练卡片选择', () => {
     ).toBe(false)
   })
 })
+

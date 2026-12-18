@@ -45,6 +45,8 @@ export type EpicTemplateId =
   | 'codeBlocks'
   | 'puzzleArt'
   | 'linkChars'
+  /** 认人：四行谜面 + 三档提示，猜出同一时刻的四个人 */
+  | 'guessWho'
 
 /** 通关条件类型 */
 export type EpicWinType =
@@ -62,6 +64,8 @@ export type EpicWinType =
   | 'outputMatched'
   | 'artSaved'
   | 'allLinked'
+  /** 认人：同一格的四个人全部猜出 */
+  | 'allGuessed'
 
 export interface EpicStoryboardLine {
   speaker: string
@@ -192,7 +196,47 @@ export interface EpicPoem {
   hint?: string
 }
 
+/** 认人关：一张人名图鉴卡（对应《人名图鉴》六字段） */
+export interface EpicGuessPerson {
+  id: string
+  name: string
+  /** 一句身份 */
+  blurb: string
+  /** 生卒 */
+  life: string
+  /** 前三个谜面行；第四行是反转行 */
+  riddles: string[]
+  /** 反转行 */
+  twist?: string
+  /** 三档提示：物件 / 动作 / 一句话 */
+  hints: string[]
+  /** 判真假用的史实 */
+  truth?: { claim: string; truth: string; verdict: string; kind?: string }
+  /** 篇名级出处 */
+  source?: { title: string; nature: string; provable: string; notProvable: string }
+  emoji?: string
+  /** 认知档：认得 / 听过 / 陌生 */
+  tier?: string
+  civ?: string
+  voice?: string
+  /** 同期同框的另外三人 */
+  peers?: string[]
+}
+
+/** 认人关：一格 = 同一时刻的四个人 */
+export interface EpicGuessData {
+  /** 格号，如「卷一·A」 */
+  slot?: string
+  /** 四人同处的年份 */
+  year?: string
+  /** 这一格在讲什么 */
+  intro?: string
+  people: EpicGuessPerson[]
+}
+
 export interface EpicGameData {
+  /** guessWho */
+  guess?: EpicGuessData
   /** assemble */
   slots?: EpicSlot[]
   pieces?: EpicPiece[]

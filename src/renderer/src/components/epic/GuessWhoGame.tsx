@@ -1,0 +1,390 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { EpicGuessPerson } from '@shared/epic'
+import { candidateOrder, grainsFor, isGoldRun, TRUTH_OPTIONS } from '../../lib/epics/moon'
+import { playEpicPlaceSound, playEpicRetrySound, playEpicSuccessSound } from '../../lib/sound'
+import type { EpicGameProps } from './games'
+
+type Phase = 'guess' | 'card' | 'truth' | 'verdict' | 'all'
+
+interface SolvedEntry {
+  id: string
+  grains: number
+  hints: number
+  wrongs: number
+  truthRight: boolean
+}
+
+/** 小年跟着认人的进度长大：灰扑扑的幼崽 → 身上有世界地图的成年年兽 */
+const COMPANION_STAGES = ['🦝', '🦊', '🐕', '🐺', '🐉']
+const COMPANION_LINES = [
+  '小年还是灰扑扑的一团，跟在你脚边。',
+  '小年长了一寸，尾巴能碰到了。',
+  '小年换了一身皮毛，会自己找路了。',
+  '小年身上的花纹开始连成线。',
+  '小年身上的花纹，已经是一幅世界地图。'
+]
+
+function riddleStepLabel(index: number): string {
+  return ['场景', '一件东西或一个动作', '代价或矛盾'][index] ?? ''
+}
+
+/**
+ * 认人关：四行谜面猜人。
+ * 前三行是谜面，第四个位置留给「反转行」——猜完人还要判一次真假。
+ */
+export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps) {
+  const guess = spec.data.guess
+  const people = useMemo(() => guess?.people ?? [], [guess])
+  const [index, setIndex] = useState(0)
+  const [revealed, setRevealed] = useState(1)
+  const [hints, setHints] = useState(0)
+  const [wrongs, setWrongs] = useState<string[]>([])
+  const [phase, setPhase] = useState<Phase>('guess')
+  const [solved, setSolved] = useState<SolvedEntry[]>([])
+  const [grains, setGrains] = useState(0)
+  const [spent, setSpent] = useState(0)
+  const [verdictPick, setVerdictPick] = useState('')
+  const [lastGrains, setLastGrains] = useState(0)
+  const won = useRef(false)
+
+  const person: EpicGuessPerson | undefined = people[index]
+  const companions = COMPANION_STAGES[Math.min(solved.length, COMPANION_STAGES.length - 1)]
+  const companionLine = COMPANION_LINES[Math.min(solved.length, COMPANION_LINES.length - 1)]
+  const candidates = useMemo(() => {
+    const seed = [...(stageId ?? 'moon')].reduce((sum, char) => sum + char.charCodeAt(0), 17)
+    return candidateOrder(
+      people.map((item) => item.name),
+      seed
+    )
+  }, [people, stageId])
+
+  // 只在总数变化时上报一次初始进度，避免父组件内联回调导致重复渲染
+  const progressRef = useRef({ done: -1, total: -1 })
+  useEffect(() => {
+    if (progressRef.current.total === people.length) return
+    progressRef.current = { done: 0, total: people.length }
+    onProgress?.(0, people.length)
+  }, [people.length, onProgress])
+
+  const answer = useCallback(
+    (name: string) => {
+      if (!person || phase !== 'guess') return
+      if (name !== person.name) {
+        setWrongs((current) => (current.includes(name) ? current : [...current, name]))
+        playEpicRetrySound()
+        // 第一次猜错，小年主动闻一闻（第一档提示免费）
+        setHints((current) => (current === 0 ? 1 : current))
+        return
+      }
+      const earned = grainsFor({ revealed, hints, wrongs: wrongs.length })
+      setLastGrains(earned)
+      setGrains((current) => current + earned)
+      setSolved((current) => [
+        ...current,
+        { id: person.id, grains: earned, hints, wrongs: wrongs.length, truthRight: false }
+      ])
+      progressRef.current = { done: solved.length + 1, total: people.length }
+      onProgress?.(solved.length + 1, people.length)
+      playEpicPlaceSound()
+      setPhase('card')
+    },
+    [person, phase, revealed, hints, wrongs.length, solved.length, people.length, onProgress]
+  )
+
+  function askHint() {
+    if (!person || hints >= person.hints.length) return
+    if (hints === 0) {
+      setHints(1)
+      playEpicPlaceSound()
+      return
+    }
+    if (grains - spent < 1) return
+    setSpent((current) => current + 1)
+    setHints((current) => current + 1)
+    playEpicPlaceSound()
+  }
+
+  function pickVerdict(option: string) {
+    setVerdictPick(option)
+    const right = !person?.truth || option === person.truth.verdict
+    setSolved((current) =>
+      current.map((item, itemIndex) => (itemIndex === current.length - 1 ? { ...item, truthRight: right } : item))
+    )
+    setPhase('verdict')
+  }
+
+  function nextPerson() {
+    const nextIndex = index + 1
+    setRevealed(1)
+    setHints(0)
+    setWrongs([])
+    setVerdictPick('')
+    if (nextIndex >= people.length) {
+      setPhase('all')
+      return
+    }
+    setIndex(nextIndex)
+    setPhase('guess')
+  }
+
+  function handOver() {
+    if (won.current) return
+    won.current = true
+    playEpicSuccessSound()
+    const earned = solved.map((item) => item.grains)
+    onWin({
+      people: people.length,
+      grains: grains - spent,
+      hints: solved.reduce((sum, item) => sum + item.hints, 0),
+      wrongs: solved.reduce((sum, item) => sum + item.wrongs, 0),
+      truthRight: solved.filter((item) => item.truthRight).length,
+      gold: isGoldRun(earned) ? 1 : 0
+    })
+  }
+
+  if (!guess || people.length === 0) {
+    return (
+      <div className="game game-unsupported">
+        <p>这一格暂时没有可认的人。</p>
+      </div>
+    )
+  }
+
+  if (phase === 'all') {
+    const earned = solved.map((item) => item.grains)
+    const gold = isGoldRun(earned)
+    const truthRight = solved.filter((item) => item.truthRight).length
+    return (
+      <div className="game moon-game moon-game-all" data-testid="moon-all">
+        <div className="moon-all-head">
+          <span className="moon-all-emoji" aria-hidden="true">
+            🌕
+          </span>
+          <div>
+            <strong>{guess.slot} 的四个人，全认出来了</strong>
+            <span>{guess.year ? `${guess.year} · ${guess.intro ?? ''}` : guess.intro ?? ''}</span>
+          </div>
+        </div>
+        <ul className="moon-all-list">
+          {solved.map((item, itemIndex) => {
+            const solvedPerson = people[itemIndex]
+            return (
+              <li key={item.id}>
+                <span aria-hidden="true">{solvedPerson?.emoji ?? '🌙'}</span>
+                <b>{solvedPerson?.name}</b>
+                <em>{solvedPerson?.blurb}</em>
+                <i>时间粮 {item.grains}</i>
+              </li>
+            )
+          })}
+        </ul>
+        <div className="moon-all-stats">
+          <span>时间粮 {grains - spent} 颗</span>
+          <span>真假判对 {truthRight} / {people.length}</span>
+          <span className={gold ? 'is-gold' : ''}>{gold ? '金粮 ×1（一次没猜错也没要提示）' : '再快一点就能拿金粮'}</span>
+        </div>
+        <p className="moon-all-companion">
+          <span aria-hidden="true">{companions}</span> {companionLine}
+        </p>
+        <button type="button" className="btn primary large" onClick={handOver} data-testid="moon-hand-over">
+          交给小年
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="game moon-game" data-testid="moon-game">
+      <header className="moon-game-head">
+        <div className="moon-slot">
+          <strong>{guess.slot}</strong>
+          <span>{guess.year}</span>
+        </div>
+        <p className="moon-slot-about">{guess.intro}</p>
+        <div className="moon-dots" aria-hidden="true">
+          {people.map((item, itemIndex) => (
+            <i
+              key={item.id}
+              className={itemIndex < solved.length ? 'is-done' : itemIndex === index ? 'is-current' : ''}
+            />
+          ))}
+        </div>
+      </header>
+
+      <div className="moon-companion">
+        <span className={`moon-companion-body${solved.length > 0 ? ' is-grown' : ''}`} aria-hidden="true">
+          {companions}
+        </span>
+        <p>{companionLine}</p>
+        <span className="moon-grains" title="时间粮：猜对得粮，问提示要花粮">
+          🌾 {grains - spent}
+        </span>
+      </div>
+
+      {phase === 'guess' ? (
+        <>
+          <ol className="moon-riddle" data-testid="moon-riddle">
+            {person?.riddles.slice(0, revealed).map((line, lineIndex) => (
+              <li key={line} className="moon-riddle-line">
+                <span className="moon-riddle-tag">{riddleStepLabel(lineIndex)}</span>
+                <p>{line}</p>
+              </li>
+            ))}
+          </ol>
+
+          {revealed < (person?.riddles.length ?? 0) ? (
+            <button
+              type="button"
+              className="btn ghost small moon-reveal"
+              onClick={() => setRevealed((current) => Math.min(current + 1, person?.riddles.length ?? 1))}
+              data-testid="moon-reveal-more"
+            >
+              再听一行 ▾（还能再听 {(person?.riddles.length ?? 1) - revealed} 行）
+            </button>
+          ) : (
+            <p className="moon-riddle-end">谜面听完了，只能靠你自己认了。</p>
+          )}
+
+          <div className="moon-hints">
+            {Array.from({ length: hints }, (_, hintIndex) => (
+              <p key={hintIndex} className="moon-hint" data-testid={`moon-hint-${hintIndex + 1}`}>
+                <span>小年闻了闻</span>
+                {person?.hints[hintIndex]}
+              </p>
+            ))}
+            {person && hints < person.hints.length ? (
+              <button
+                type="button"
+                className="btn ghost small moon-hint-btn"
+                onClick={askHint}
+                disabled={hints > 0 && grains - spent < 1}
+                data-testid="moon-ask-hint"
+              >
+                {hints === 0 ? '🐾 让小年闻一闻（免费）' : `🌾 再要一档提示（花 1 颗时间粮）`}
+              </button>
+            ) : null}
+          </div>
+
+          <div className="moon-choices" data-testid="moon-choices">
+            {candidates.map((name) => (
+              <button
+                key={name}
+                type="button"
+                className={`moon-choice${wrongs.includes(name) ? ' is-wrong' : ''}`}
+                onClick={() => answer(name)}
+                disabled={wrongs.includes(name)}
+                data-testid={`moon-choice-${name}`}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          {wrongs.length > 0 ? (
+            <p className="moon-wrong-note" data-testid="moon-wrong-note">
+              <span aria-hidden="true">🐾</span> 小年摇摇头：不是{name2(wrongs)}。再想想。
+            </p>
+          ) : null}
+        </>
+      ) : null}
+
+      {phase === 'card' && person ? (
+        <article className="moon-card" data-testid="moon-card">
+          <header className="moon-card-head">
+            <span className="moon-card-emoji" aria-hidden="true">
+              {person.emoji ?? '🌙'}
+            </span>
+            <div>
+              <strong>{person.name}</strong>
+              <span>
+                {person.life}
+                {person.blurb ? ` · ${person.blurb}` : ''}
+              </span>
+              <em>
+                {[person.civ, person.voice, person.tier].filter(Boolean).join(' · ')}
+              </em>
+            </div>
+          </header>
+          {person.peers?.length ? (
+            <p className="moon-card-peers">同一格：{person.peers.join('、')}</p>
+          ) : null}
+          {person.source ? (
+            <dl className="moon-card-source">
+              <dt>来路</dt>
+              <dd>
+                {person.source.title}
+                {person.source.nature ? `（${person.source.nature}）` : ''}
+              </dd>
+              <dt>能证明</dt>
+              <dd>{person.source.provable}</dd>
+              <dt>不能证明</dt>
+              <dd>{person.source.notProvable}</dd>
+            </dl>
+          ) : null}
+          {person.twist ? (
+            <blockquote className="moon-card-twist">
+              <span>反转行</span>
+              {person.twist}
+            </blockquote>
+          ) : null}
+          <p className="moon-card-earned">这一张得时间粮 {lastGrains} 颗。</p>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => setPhase(person.truth ? 'truth' : 'verdict')}
+            data-testid="moon-card-next"
+          >
+            {person.truth ? '这句话是真是假？' : '记住了，下一位'}
+          </button>
+        </article>
+      ) : null}
+
+      {phase === 'truth' && person?.truth ? (
+        <section className="moon-truth" data-testid="moon-truth">
+          <p className="moon-truth-claim">{person.twist || person.truth.claim}</p>
+          <p className="moon-truth-ask">这句话，你觉得是？</p>
+          <div className="moon-truth-options">
+            {TRUTH_OPTIONS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                className="moon-truth-option"
+                onClick={() => pickVerdict(option)}
+                data-testid={`moon-truth-${option}`}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {phase === 'verdict' && person ? (
+        <section className="moon-verdict" data-testid="moon-verdict">
+          {person.truth ? (
+            <>
+              <p className={`moon-verdict-result${verdictPick === person.truth.verdict ? ' is-right' : ' is-wrong'}`}>
+                {verdictPick === person.truth.verdict ? '判对了' : `正解是「${person.truth.verdict}」`}
+                {person.truth.kind ? ` · ${person.truth.kind}` : ''}
+              </p>
+              <p className="moon-verdict-truth">{person.truth.truth}</p>
+            </>
+          ) : (
+            <p className="moon-verdict-result is-right">这一位没有留下真假之争。</p>
+          )}
+          <button type="button" className="btn primary" onClick={nextPerson} data-testid="moon-next-person">
+            {index + 1 >= people.length ? '四个都认完了 ▸' : '下一位 ▸'}
+          </button>
+        </section>
+      ) : null}
+
+      <p className="game-footnote">
+        {stageId ? '谜面里不出现名字、朝代和都城。' : ''} 猜错不扣分，只是拿不到金粮。
+      </p>
+    </div>
+  )
+}
+
+/** 「不是张三、李四」这种并列，最多列三个 */
+function name2(list: string[]): string {
+  return list.slice(0, 3).join('、')
+}
