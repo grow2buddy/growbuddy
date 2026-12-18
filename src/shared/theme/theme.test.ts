@@ -28,6 +28,24 @@ describe('主题包校验', () => {
     expect(PET_GARDEN_THEME.assets?.cover).toBeTruthy()
   })
 
+  it('萌宠花园的圆角与阴影沿用引擎变量名（r-* / shadow-e*）', () => {
+    const vars = PET_GARDEN_THEME.vars
+    // 00-foundation.css 只认这几个名字，写成 radius-* / e* 会静默失效
+    expect(vars['r-sm']).toBeTruthy()
+    expect(vars['r-md']).toBeTruthy()
+    expect(vars['r-lg']).toBeTruthy()
+    expect(vars['r-xl']).toBeTruthy()
+    expect(vars['r-pill']).toBe('999px')
+    expect(vars['shadow-e1']).toBeTruthy()
+    expect(vars['shadow-e2']).toBeTruthy()
+    expect(vars['shadow-e3']).toBeTruthy()
+    expect(vars['shadow-press']).toBeTruthy()
+    for (const key of Object.keys(vars)) {
+      expect(key.startsWith('radius-')).toBe(false)
+      expect(/^(e\d|press)$/.test(key)).toBe(false)
+    }
+  })
+
   it('缺字段直接失败', () => {
     expect(validateThemePack(null).ok).toBe(false)
     expect(validateThemePack({}).ok).toBe(false)

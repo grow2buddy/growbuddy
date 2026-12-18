@@ -56,7 +56,7 @@ import { buildBeaconBody, currentTicket, startLanBeacon, stopLanBeacon } from '.
 import { initCloudSync, getCloudSync, shutdownCloudSync } from './cloudsync'
 import { initTvSetup, shutdownTvSetup } from './tvsetup'
 import { registerMobileAdbIpc } from './android'
-import { registerArtifactsIpc } from './artifacts'
+import { registerArtifactProtocols, registerArtifactsIpc } from './artifacts'
 import {
   registerAppUpdateIpc,
   startAppUpdateSchedule,
@@ -377,6 +377,9 @@ if (!gotLock) {
       latestData = await readData()
       mark('data-read')
       registerMediaProtocol()
+      // 主题封面 / 古诗词素材也走自定义协议：必须赶在 createWindow 之前注册，
+      // 否则窗口的网络进程先起来，protocol.handle 挂不上，图片会整片 404。
+      registerArtifactProtocols()
       initRecorder()
       createTray()
       mark('tray-created')
