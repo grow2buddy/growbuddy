@@ -1,6 +1,8 @@
 import type { AppData, MobileOp, MobileOpResult } from '../../shared/types'
 import { buildManifest, buildPart, hashValue } from '../../shared/sync/snapshot'
 import { SYNC_PART_NAMES, type SyncPartName } from '../../shared/sync/types'
+import { APP_VERSION } from '../../shared/version'
+import { voiceGalleryTotal } from '../../shared/voice'
 
 export interface SyncResult {
   status: number
@@ -48,7 +50,15 @@ export function createSyncHandlers(options: SyncHandlerOptions) {
       return {
         status: 200,
         headers: { etag: `"${cachedManifest!.rev}"` },
-        body: { ok: true, manifest: cachedManifest }
+        body: {
+          ok: true,
+          // 手机端用这两项识别「旧手机包连接新电脑」：版本与声音图鉴总数不一致时提示以电脑为准
+          manifest: {
+            ...cachedManifest!,
+            desktopVersion: APP_VERSION,
+            voiceTotal: voiceGalleryTotal()
+          }
+        }
       }
     },
 

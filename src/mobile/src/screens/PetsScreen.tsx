@@ -42,9 +42,10 @@ import Skeleton from '../components/Skeleton'
 import ChildSwitch from '../components/ChildSwitch'
 import ConnectionBadge from '../components/ConnectionBadge'
 import { syncEngine, useMobileStore } from '../lib/store'
-import { getDeviceTier, type DeviceTier } from '../lib/deviceTier'
+import { getDeviceTier, onReducedMotionChange, type DeviceTier } from '../lib/deviceTier'
 import { tapFeedback, celebrateFeedback } from '../lib/native'
 import { todayKey } from '../lib/format'
+import { mobileVersion } from '../lib/version'
 import '../styles/pets.css'
 
 type Panel = 'home' | 'dex' | 'memory' | 'sound'
@@ -140,7 +141,9 @@ export default function PetsScreen({ onOpenBadges }: Props) {
   const [playingId, setPlayingId] = useState<string | null>(null)
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
   const [groupLimit, setGroupLimit] = useState<Record<string, number>>({})
-  const tier = useMemo<DeviceTier>(() => getDeviceTier(), [])
+  const [drawerOpen, setDrawerOpen] = useState(true)
+  const [tier, setTier] = useState<DeviceTier>(() => getDeviceTier())
+  useEffect(() => onReducedMotionChange(() => setTier(getDeviceTier())), [])
   const timers = useRef<number[]>([])
   const pointerStart = useRef<{ x: number; y: number } | null>(null)
 
@@ -187,20 +190,30 @@ export default function PetsScreen({ onOpenBadges }: Props) {
     return () => window.clearTimeout(timer)
   }, [hint])
 
-  // 切后台 / 锁屏时不要卡在变身态：回来立刻还原
+  // 切后台 / 锁屏时不要卡在变身态：回来立刻还原，并补一句「术法时间到」
   useEffect(() => {
+    let lineTimer = 0
     const onVisibility = () => {
       if (document.visibilityState !== 'visible') return
+      const wasCasting = trickStage !== null
       clearTimers()
       setTrickStage(null)
-      setTrickLine(null)
       setCasting(false)
       stopSequence()
       setPlayingId(null)
+      if (wasCasting) {
+        setTrickLine('术法时间到，我变回来啦')
+        lineTimer = window.setTimeout(() => setTrickLine(null), 3000)
+      } else {
+        setTrickLine(null)
+      }
     }
     document.addEventListener('visibilitychange', onVisibility)
-    return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [])
+    return () => {
+      window.clearTimeout(lineTimer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [trickStage])
 
   // 眨眼只用定时器，低端机不跑常驻 rAF；关闭动效档完全不眨眼
   useEffect(() => {
@@ -447,6 +460,210 @@ export default function PetsScreen({ onOpenBadges }: Props) {
     0
   )
   const week = episodeOfWeek(Date.now())
+  // 旧手机包连接新电脑端：版本或声音图鉴总数不一致时，进度分母以电脑为准并给出口径提示
+  const desktopVoiceTotal = state.desktopVoiceTotal
+  const voiceTotalMismatch =
+    desktopVoiceTotal !== null && desktopVoiceTotal !== galleryTotal
+  const versionMismatch =
+    Boolean(state.desktopVersion) && state.desktopVersion !== mobileVersion()
+  const bundleMismatch = voiceTotalMismatch || versionMismatch
+  const progressTotal = voiceTotalMismatch
+    ? Math.max(galleryTotal, desktopVoiceTotal ?? 0)
+    : galleryTotal
+
+  const switcherNode =
+    pets.length > 1 ? (
+      <div className="chip-row scroll pet-switcher">
+        {pets.map((pet) => {
+          const sp = getSpecies(pet.speciesId)
+          return (
+            <button
+              key={pet.id}
+              type="button"
+              className={`chip ${pet.id === selected?.id ? 'active' : ''}`}
+              onClick={() => setSelectedId(pet.id)}
+            >
+              {sp?.stages[stageIndexOf(sp, pet.exp)]?.emoji ?? '🐾'} {pet.name}
+            </button>
+          )
+        })}
+      </div>
+    ) : null
+
+  const stageNode =
+    selected && species ? (
+      <section className={`pet-stage card tier-${tier}${casting ? ' is-casting' : ''}`}>
+        <img className="pet-room" src={PET_ROOM_URL} alt="" draggable={false} />
+        <button
+          type="button"
+          className="pet-trick-btn"
+          onClick={(event) => {
+            event.stopPropagation()
+            castTrick()
+          }}
+          aria-label={trickStage !== null ? '变回来' : '变个术法'}
+        >
+          🪄
+          <span>{trickStage !== null ? '变回来' : '变个术法'}</span>
+        </button>
+
+        {trickStage !== null && (
+          <div className="pet-magic" aria-hidden="true">
+            <span className="pet-magic-ring" />
+            {(tier === 'full' ? ['✨', '⭐', '💫', '🌟', '✨', '⭐', '💫', '🌟'] : ['✨', '⭐', '✨', '⭐']).map(
+              (star, index) => (
+                <span
+                  key={index}
+                  className="pet-magic-star"
+                  style={
+                    {
+                      '--i': index,
+                      '--angle': `${index * (tier === 'full' ? 45 : 90)}deg`
+                    } as CSSProperties
+                  }
+                >
+                  {star}
+                </span>
+              )
+            )}
+          </div>
+        )}
+
+        <div
+          className="pet-art"
+          role="button"
+          tabIndex={0}
+          aria-label="摸一摸伙伴"
+          onPointerDown={(event) => {
+            pointerStart.current = { x: event.clientX, y: event.clientY }
+          }}
+          onPointerUp={(event) => {
+            const start = pointerStart.current
+            pointerStart.current = null
+            if (!start) return
+            const moved = Math.abs(event.clientX - start.x) + Math.abs(event.clientY - start.y)
+            if (moved < 12) petIt()
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              petIt()
+            }
+          }}
+        >
+          <PetPortrait
+            key={careTrigger?.nonce ?? 0}
+            speciesId={selected.speciesId}
+            stageIndex={displayStage}
+            petting={petting}
+            blinking={blinking && tier !== 'off'}
+            lowMood={mood < 35}
+            careTrigger={careTrigger}
+          />
+        </div>
+
+        {trickLine && <p className="pet-bubble">{trickLine}</p>}
+        <div className="pet-stage-foot">
+          <span>
+            {selected.name} · {species.stages[displayStage]?.name ?? ''}
+          </span>
+          <span>心情 {Math.round(mood)}</span>
+        </div>
+      </section>
+    ) : null
+
+  const statusNode =
+    selected && species ? (
+      <section className="card pet-status">
+        <div className="pet-exp">
+          <div className="pet-exp-head">
+            <strong>
+              {isMaxStage(species, stageIndex)
+                ? '已经是最终形态啦'
+                : `再攒 ${expToNextStage(species, selected.exp).needed - expToNextStage(species, selected.exp).current} 点经验进化`}
+            </strong>
+            <span>{selected.exp} 点经验</span>
+          </div>
+          <div className="pet-bar" aria-hidden="true">
+            <i
+              style={{
+                width: isMaxStage(species, stageIndex)
+                  ? '100%'
+                  : `${Math.min(
+                      100,
+                      Math.round(
+                        (expToNextStage(species, selected.exp).current /
+                          Math.max(1, expToNextStage(species, selected.exp).needed)) *
+                          100
+                      )
+                    )}%`
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="pet-care-row">
+          {(['feed', 'water', 'play'] as CareAction[]).map((action) => {
+            const copy = careActionCopy(action, species.kind)
+            const left = Math.max(
+              0,
+              DAILY_CARE_LIMIT - (selected.lastCareDate === today ? selected.careToday : 0)
+            )
+            return (
+              <button
+                key={action}
+                type="button"
+                className="pet-care-btn"
+                disabled={left <= 0}
+                onClick={() => void care(action)}
+              >
+                <span aria-hidden="true">{copy.emoji}</span>
+                <strong>{copy.label}</strong>
+                <small>{left > 0 ? `今天还能 ${left} 次` : '今天还能 0 次'}</small>
+              </button>
+            )
+          })}
+        </div>
+        {!canCareToday(settlePetMood(selected, today), today) && (
+          <p className="pet-care-note">今天还能照顾 0 次，明天再来陪它吧</p>
+        )}
+      </section>
+    ) : null
+
+  // wide 档（640–819）的「列表抽屉」：舞台旁常驻伙伴列表，紧凑屏仍用顶部 chip
+  const drawerNode = (
+    <aside className="pet-drawer" aria-label="伙伴列表">
+      <button
+        type="button"
+        className={`pet-drawer-toggle${drawerOpen ? ' is-open' : ''}`}
+        aria-expanded={drawerOpen}
+        onClick={() => setDrawerOpen((open) => !open)}
+      >
+        伙伴列表 {drawerOpen ? '▾' : '▸'}
+      </button>
+      {drawerOpen && (
+        <ul className="pet-drawer-list">
+          {pets.map((pet) => {
+            const sp = getSpecies(pet.speciesId)
+            const index = sp ? stageIndexOf(sp, pet.exp) : 0
+            return (
+              <li key={pet.id}>
+                <button
+                  type="button"
+                  className={pet.id === selected?.id ? 'is-active' : ''}
+                  onClick={() => setSelectedId(pet.id)}
+                >
+                  <span aria-hidden="true">{sp?.stages[index]?.emoji ?? '🐾'}</span>
+                  <strong>{pet.name}</strong>
+                  <small>{sp?.stages[index]?.name ?? ''}</small>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </aside>
+  )
 
   return (
     <div className="screen pets-screen">
@@ -498,165 +715,19 @@ export default function PetsScreen({ onOpenBadges }: Props) {
           </button>
         </>
       ) : panel === 'home' ? (
-        <>
-          {pets.length > 1 && (
-            <div className="chip-row scroll pet-switcher">
-              {pets.map((pet) => {
-                const sp = getSpecies(pet.speciesId)
-                return (
-                  <button
-                    key={pet.id}
-                    type="button"
-                    className={`chip ${pet.id === selected?.id ? 'active' : ''}`}
-                    onClick={() => setSelectedId(pet.id)}
-                  >
-                    {sp?.stages[stageIndexOf(sp, pet.exp)]?.emoji ?? '🐾'} {pet.name}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-
-          {selected && species && (
-            <>
-              <section className={`pet-stage card tier-${tier}${casting ? ' is-casting' : ''}`}>
-                <img className="pet-room" src={PET_ROOM_URL} alt="" draggable={false} />
-                <button
-                  type="button"
-                  className="pet-trick-btn"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    castTrick()
-                  }}
-                  aria-label={trickStage !== null ? '变回来' : '变个术法'}
-                >
-                  🪄
-                  <span>{trickStage !== null ? '变回来' : '变个术法'}</span>
-                </button>
-
-                {trickStage !== null && (
-                  <div className="pet-magic" aria-hidden="true">
-                    <span className="pet-magic-ring" />
-                    {(tier === 'full' ? ['✨', '⭐', '💫', '🌟', '✨', '⭐', '💫', '🌟'] : ['✨', '⭐', '✨', '⭐']).map(
-                      (star, index) => (
-                        <span
-                          key={index}
-                          className="pet-magic-star"
-                          style={
-                            {
-                              '--i': index,
-                              '--angle': `${index * (tier === 'full' ? 45 : 90)}deg`
-                            } as CSSProperties
-                          }
-                        >
-                          {star}
-                        </span>
-                      )
-                    )}
-                  </div>
-                )}
-
-                <div
-                  className="pet-art"
-                  role="button"
-                  tabIndex={0}
-                  aria-label="摸一摸伙伴"
-                  onPointerDown={(event) => {
-                    pointerStart.current = { x: event.clientX, y: event.clientY }
-                  }}
-                  onPointerUp={(event) => {
-                    const start = pointerStart.current
-                    pointerStart.current = null
-                    if (!start) return
-                    const moved = Math.abs(event.clientX - start.x) + Math.abs(event.clientY - start.y)
-                    if (moved < 12) petIt()
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      petIt()
-                    }
-                  }}
-                >
-                  <PetPortrait
-                    key={careTrigger?.nonce ?? 0}
-                    speciesId={selected.speciesId}
-                    stageIndex={displayStage}
-                    petting={petting}
-                    blinking={blinking && tier !== 'off'}
-                    lowMood={mood < 35}
-                    careTrigger={careTrigger}
-                  />
-                </div>
-
-                {trickLine && <p className="pet-bubble">{trickLine}</p>}
-                <div className="pet-stage-foot">
-                  <span>
-                    {selected.name} · {species.stages[displayStage]?.name ?? ''}
-                  </span>
-                  <span>心情 {Math.round(mood)}</span>
-                </div>
-              </section>
-
-              <section className="card pet-status">
-                <div className="pet-exp">
-                  <div className="pet-exp-head">
-                    <strong>
-                      {isMaxStage(species, stageIndex)
-                        ? '已经是最终形态啦'
-                        : `再攒 ${expToNextStage(species, selected.exp).needed - expToNextStage(species, selected.exp).current} 点经验进化`}
-                    </strong>
-                    <span>{selected.exp} 点经验</span>
-                  </div>
-                  <div className="pet-bar" aria-hidden="true">
-                    <i
-                      style={{
-                        width: isMaxStage(species, stageIndex)
-                          ? '100%'
-                          : `${Math.min(
-                              100,
-                              Math.round(
-                                (expToNextStage(species, selected.exp).current /
-                                  Math.max(1, expToNextStage(species, selected.exp).needed)) *
-                                  100
-                              )
-                            )}%`
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div className="pet-care-row">
-                  {(['feed', 'water', 'play'] as CareAction[]).map((action) => {
-                    const copy = careActionCopy(action, species.kind)
-                    const left = Math.max(
-                      0,
-                      DAILY_CARE_LIMIT - (selected.lastCareDate === today ? selected.careToday : 0)
-                    )
-                    return (
-                      <button
-                        key={action}
-                        type="button"
-                        className="pet-care-btn"
-                        disabled={left <= 0}
-                        onClick={() => void care(action)}
-                      >
-                        <span aria-hidden="true">{copy.emoji}</span>
-                        <strong>{copy.label}</strong>
-                        <small>{left > 0 ? `今天还能 ${left} 次` : '今天还能 0 次'}</small>
-                      </button>
-                    )
-                  })}
-                </div>
-                {!canCareToday(settlePetMood(selected, today), today) && (
-                  <p className="pet-care-note">今天照顾满 3 次啦，明天再来陪它吧</p>
-                )}
-              </section>
-            </>
-          )}
-        </>
+        <div className="pet-home">
+          <div className="pet-home-main">
+            {switcherNode}
+            {stageNode}
+          </div>
+          {drawerNode}
+          {statusNode}
+        </div>
       ) : panel === 'dex' ? (
-        <DexPanel dex={parts.pets.petDex} onPreview={setPreview} />
+        <div className="pet-dex-layout">
+          <div className="pet-dex-stage">{stageNode}</div>
+          <DexPanel dex={parts.pets.petDex} onPreview={setPreview} />
+        </div>
       ) : panel === 'memory' ? (
         <MemoryPanel memories={parts.pets.petMemories} />
       ) : (
@@ -664,13 +735,30 @@ export default function PetsScreen({ onOpenBadges }: Props) {
           <header className="pet-panel-head">
             <h2>声音图鉴</h2>
             <span>
-              {galleryHeard}/{galleryTotal} 句
+              {galleryHeard}/{progressTotal} 句
             </span>
           </header>
           <div className="pet-progress" aria-hidden="true">
-            <i style={{ width: `${galleryTotal ? Math.round((galleryHeard / galleryTotal) * 100) : 0}%` }} />
+            <i style={{ width: `${progressTotal ? Math.round((galleryHeard / progressTotal) * 100) : 0}%` }} />
           </div>
-          <p className="pet-sound-note">已经听过 {galleryHeard} 句，还有 {Math.max(0, galleryTotal - galleryHeard)} 句藏在日常里</p>
+          {bundleMismatch && (
+            <div className="pet-version-note" role="status">
+              <strong>手机包与电脑端不一致</strong>
+              <span>
+                本机 v{mobileVersion()}（{galleryTotal} 句）· 电脑
+                {state.desktopVersion ? ` v${state.desktopVersion}` : ' 版本未知'}（
+                {desktopVoiceTotal ?? '未知'} 句），进度与数据以电脑为准
+              </span>
+              <button
+                type="button"
+                className="pet-version-btn"
+                onClick={() => void syncEngine.acceptDesktopTruth()}
+              >
+                按电脑端重新同步
+              </button>
+            </div>
+          )}
+          <p className="pet-sound-note">已经听过 {galleryHeard} 句，还有 {Math.max(0, progressTotal - galleryHeard)} 句藏在日常里</p>
 
           <div className="pet-theater">
             <strong>🎭 小剧场</strong>

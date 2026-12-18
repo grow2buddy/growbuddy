@@ -241,9 +241,10 @@ export const COLLECTIONS: CollectionSpec[] = [
         'createdAt',
         'redemptionId',
         'celebratedStage',
-        'lastCareOpId'
+        'lastCareOpId',
+        'careOpIds'
       ],
-      jsonColumns: [],
+      jsonColumns: ['careOpIds'],
       boolColumns: []
     }
   },
@@ -767,7 +768,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     "id" TEXT PRIMARY KEY, "childId" TEXT, "speciesId" TEXT, "name" TEXT,
     "stageIndex" INTEGER, "exp" INTEGER, "mood" INTEGER, "lastCareDate" TEXT,
     "careToday" INTEGER, "createdAt" TEXT, "redemptionId" TEXT, "celebratedStage" INTEGER,
-    "lastCareOpId" TEXT
+    "lastCareOpId" TEXT, "careOpIds" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "pet_memories" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "petId" TEXT, "speciesId" TEXT,
@@ -1072,6 +1073,8 @@ export async function ensureSchema(
   await ensureColumn(driver, 'pets', 'celebratedStage', 'INTEGER')
   // 手机端照顾操作幂等键：同一 op 重放只结算一次
   await ensureColumn(driver, 'pets', 'lastCareOpId', 'TEXT')
+  // 手机端照顾 op 的有界已应用集合：乱序重放（A→B→A）也只结算一次
+  await ensureColumn(driver, 'pets', 'careOpIds', 'TEXT')
   // 章节奖励纪念：老库 pet_memories 补主题/章节关联列；chapter_claims 为新表
   await ensureColumn(driver, 'pet_memories', 'themeId', 'TEXT')
   await ensureColumn(driver, 'pet_memories', 'chapterId', 'TEXT')

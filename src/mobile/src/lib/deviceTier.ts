@@ -33,6 +33,9 @@ function detect(): DeviceTier {
 
 export function getDeviceTier(): DeviceTier {
   if (typeof window === 'undefined') return 'lite'
+  // 系统「减弱动态效果」优先级最高：命中时直接 off，且不写回缓存，
+  // 这样用户关掉系统设置后还能恢复原来的性能档位，不会被缓存永久覆盖。
+  if (prefersReducedMotion()) return 'off'
   try {
     const saved = window.localStorage.getItem(TIER_KEY) as DeviceTier | null
     if (saved && VALID.includes(saved)) return saved
@@ -46,4 +49,17 @@ export function getDeviceTier(): DeviceTier {
     // 存不下不影响本次使用
   }
   return tier
+}
+
+/** 监听系统「减弱动态效果」切换：开启 / 关闭后立即重新分档 */
+export function onReducedMotionChange(listener: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {}
+  const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+  if (typeof query.addEventListener === 'function') {
+    query.addEventListener('change', listener)
+    return () => query.removeEventListener('change', listener)
+  }
+  // 旧 WebView 只支持 addListener
+  query.addListener(listener)
+  return () => query.removeListener(listener)
 }

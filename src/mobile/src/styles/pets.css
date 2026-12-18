@@ -662,7 +662,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: 48px;
   padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -896,8 +896,8 @@ body {
 .more-item {
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-height: 48px;
+  gap: 10px;
+  min-height: 52px;
   padding: 6px 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -909,12 +909,12 @@ body {
 .more-item-icon {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 56px;
+  height: 56px;
   flex: none;
   border-radius: var(--radius-sm);
   background: var(--card);
-  font-size: 20px;
+  font-size: 26px;
 }
 
 .more-item-text {
@@ -1002,6 +1002,113 @@ body {
 
 /* ------------------------------- 断点分档 ------------------------------- */
 
+/* 布局容器：compact 单列；wide 舞台 + 伙伴列表抽屉；tablet 横屏两栏 */
+.pet-home {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pet-home-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pet-drawer {
+  display: none;
+}
+
+.pet-drawer-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.pet-drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pet-drawer-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--ink);
+  text-align: left;
+}
+
+.pet-drawer-list button.is-active {
+  border-color: color-mix(in srgb, var(--green) 48%, transparent);
+}
+
+.pet-drawer-list strong {
+  font-size: 12.5px;
+}
+
+.pet-drawer-list small {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+}
+
+.pet-dex-stage {
+  display: none;
+}
+
+/* 两端版本 / 声音图鉴总数不一致时的「以电脑为准」提示 */
+.pet-version-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px dashed color-mix(in srgb, var(--orange) 46%, transparent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  line-height: 1.55;
+}
+
+.pet-version-note strong {
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.pet-version-btn {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+}
+
 @media (min-width: 480px) {
   .pet-stage {
     height: min(52vh, 420px);
@@ -1011,9 +1118,28 @@ body {
   }
 }
 
-@media (min-width: 640px) {
+/* wide：折叠屏 / 小平板竖屏，舞台 + 伙伴列表抽屉 */
+@media (min-width: 640px) and (max-width: 819px) {
+  .pet-home {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(180px, 220px);
+    align-items: start;
+  }
+  .pet-home-main {
+    grid-column: 1;
+  }
+  .pet-drawer {
+    display: flex;
+    flex-direction: column;
+    grid-column: 2;
+    max-height: 420px;
+    overflow: auto;
+  }
+  .pet-home .pet-status {
+    grid-column: 1 / -1;
+  }
   .pet-stage {
-    height: min(56vh, 460px);
+    height: min(52vh, 420px);
   }
   .pet-voice-cards {
     display: grid;
@@ -1036,9 +1162,34 @@ body {
   }
 }
 
+/* tablet 横屏：左舞台 / 右图鉴两栏；竖屏仍单列 */
 @media (min-width: 820px) and (orientation: landscape) {
+  .pets-screen {
+    max-width: 1180px;
+  }
+  .pet-home {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .pet-home-main {
+    grid-column: 1;
+  }
+  .pet-home .pet-status {
+    grid-column: 2;
+  }
   .pet-stage {
-    height: min(64vh, 520px);
+    height: min(58vh, 480px);
+  }
+  .pet-dex-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .pet-dex-stage {
+    display: block;
   }
 }
 

@@ -1,7 +1,7 @@
 import type { AppData, Checkin, LedgerEntry, MobileOp, WorkImage } from '@shared/types'
 import { applyMedalAdjustOp } from '@shared/sync/applyMedalAdjustOp'
 import { applyRedemptionOp } from '@shared/sync/applyRedemptionOp'
-import { applyPetAdoptOp, applyPetCareOp } from '@shared/sync/applyPetOp'
+import { applyPetAdoptOp, applyPetCareOp, resolvePetEvolveStage } from '@shared/sync/applyPetOp'
 import { applyStudyHomeworkOp, applyStudyKnowledgeReviewOp } from '@shared/sync/applyStudyOp'
 import {
   applyHabitCreateOp,
@@ -260,15 +260,20 @@ export function applyIncomingOp(
   }
   if (op.kind === 'pet.evolve') {
     const payload = op.payload as { petId?: string; stageIndex?: number }
-    if (!payload?.petId || typeof payload.stageIndex !== 'number') {
+    if (!payload?.petId) {
       throw new Error('进化记录不完整')
     }
-    if (!(data.pets ?? []).some((pet) => pet.id === payload.petId)) {
+    const pet = (data.pets ?? []).find((item) => item.id === payload.petId)
+    if (!pet) {
       throw new Error('这只养成物已经不在啦')
     }
+    // 和离线重放 merge.ts 同一份规则：非法阶段拒绝，超出经验可达阶段夹紧，
+    // 不能让旧客户端把 pet_dex.maxStage 永久抬高
+    const resolved = resolvePetEvolveStage(pet, payload.stageIndex)
+    if (!resolved.ok) throw new Error(resolved.error)
     const next = confirmEvolution(data, {
-      petId: payload.petId,
-      stageIndex: payload.stageIndex,
+      petId: pet.id,
+      stageIndex: resolved.stageIndex,
       at: nowISO(),
       makeId: () => uid('memory')
     })

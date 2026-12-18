@@ -6,9 +6,8 @@ import { findEquivalentCard } from '../study-knowledge'
 import { nowISO, todayKey } from '../date'
 import { applyRedemptionOp } from './applyRedemptionOp'
 import { applyMedalAdjustOp } from './applyMedalAdjustOp'
-import { applyPetAdoptOp, applyPetCareOp } from './applyPetOp'
+import { applyPetAdoptOp, applyPetCareOp, resolvePetEvolveStage } from './applyPetOp'
 import type { SyncParts } from './types'
-import { getSpecies, stageIndexOf } from '../pets/catalog'
 
 function defaultParts(): SyncParts {
   return {
@@ -296,10 +295,12 @@ function replayOp(parts: SyncParts, op: MobileOp): SyncParts {
     const petId = payload?.petId
     if (!petId) return parts
     const target = parts.pets.pets.find((pet) => pet.id === petId)
-    if (!target || typeof payload.stageIndex !== 'number') return parts
-    const species = getSpecies(target.speciesId)
-    const lastStage = species ? stageIndexOf(species, target.exp) : target.stageIndex
-    const stageIndex = Math.max(0, Math.min(Math.floor(payload.stageIndex), lastStage))
+    if (!target) return parts
+    // 与电脑端 incoming 路径共用同一份夹紧规则：超出当前经验可达阶段一律夹到可达阶段，
+    // 非法阶段（非整数 / 负数）直接丢弃
+    const resolved = resolvePetEvolveStage(target, payload.stageIndex)
+    if (!resolved.ok) return parts
+    const stageIndex = resolved.stageIndex
     if ((target.celebratedStage ?? target.stageIndex) >= stageIndex) return parts
     const pets = parts.pets.pets.map((pet) =>
       pet.id === petId ? { ...pet, celebratedStage: stageIndex } : pet

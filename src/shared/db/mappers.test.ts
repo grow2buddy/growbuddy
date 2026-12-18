@@ -301,7 +301,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'tags',
     'images'
   ],
-  pets: ['id', 'childId', 'speciesId', 'name', 'stageIndex', 'exp', 'mood', 'lastCareDate', 'careToday', 'createdAt', 'redemptionId', 'celebratedStage', 'lastCareOpId'],
+  pets: ['id', 'childId', 'speciesId', 'name', 'stageIndex', 'exp', 'mood', 'lastCareDate', 'careToday', 'createdAt', 'redemptionId', 'celebratedStage', 'lastCareOpId', 'careOpIds'],
   petMemories: ['id', 'childId', 'petId', 'speciesId', 'type', 'at', 'title', 'text', 'stageIndex', 'locationId', 'themeId', 'chapterId', 'imageKey', 'source'],
   petDex: ['id', 'childId', 'speciesId', 'maxStage'],
   petAdventures: ['childId', 'settledDate', 'settledCheckins', 'progress', 'totalPostcards', 'updatedAt'],

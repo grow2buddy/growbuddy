@@ -84,6 +84,56 @@ describe('applyParts · 养成与声音', () => {
     expect(twice.pets.pets[0].exp).toBe(1)
   })
 
+  it('离线重放越界进化阶段时按经验夹紧，不抬高图鉴', () => {
+    const current = baseParts()
+    current.pets.pets = [
+      {
+        id: 'pet1',
+        childId: 'c1',
+        speciesId: 'cat',
+        name: '小猫',
+        stageIndex: 0,
+        exp: 0,
+        mood: 80,
+        careToday: 0,
+        lastCareDate: todayKey(),
+        createdAt: nowISO(),
+        celebratedStage: 0
+      }
+    ]
+    const pending: MobileOp[] = [
+      { id: 'evolve-op', kind: 'pet.evolve', payload: { petId: 'pet1', stageIndex: 5 } }
+    ]
+    const next = applyParts(current, {}, pending)
+    expect(next.pets.pets[0].celebratedStage).toBe(0)
+    expect(next.pets.petDex).toHaveLength(0)
+  })
+
+  it('离线重放非法进化阶段时整条 op 丢弃', () => {
+    const current = baseParts()
+    current.pets.pets = [
+      {
+        id: 'pet1',
+        childId: 'c1',
+        speciesId: 'cat',
+        name: '小猫',
+        stageIndex: 0,
+        exp: 0,
+        mood: 80,
+        careToday: 0,
+        lastCareDate: todayKey(),
+        createdAt: nowISO(),
+        celebratedStage: 0
+      }
+    ]
+    const pending: MobileOp[] = [
+      { id: 'evolve-op', kind: 'pet.evolve', payload: { petId: 'pet1', stageIndex: -1 } }
+    ]
+    const next = applyParts(current, {}, pending)
+    expect(next.pets.pets[0].celebratedStage).toBe(0)
+    expect(next.pets.petDex).toHaveLength(0)
+  })
+
   it('离线重放领养，重复点击不会生成第二只', () => {
     const current = baseParts()
     current.awards = [

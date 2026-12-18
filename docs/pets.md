@@ -147,6 +147,7 @@
 | 期 3 | 声音图鉴 228 张卡点亮与回听 |
 
 - 手机端只发 `pet.adopt` / `pet.care` / `pet.evolve` / `voice.heard` 操作，最终由电脑端裁决并落库；离线时在本地乐观显示，联网后自动重放。
+- 幂等口径：`pet.care` 用 `pets.careOpIds` 保留最近 16 条已应用 op id（兼容 `lastCareOpId`），任意乱序重放都只结算一次；`pet.evolve` 在手机入队、电脑 incoming、`merge.ts` 离线重放三处都按 `stageIndexOf(species, exp)` 夹紧，非法阶段直接拒绝，避免 `pet_dex.maxStage` 被永久抬高。
 - 同步分区新增 `pets`（宠物、图鉴、最近 50 条纪念、探险里程）与 `voice`（已听台词），手机端从分区缓存读取，断网也能看。
 - **章节奖励仍为桌面专属**：手机端不出现章节入口；桌面领取后的勋章与纪念条目会随同步出现在手机端。
 - 探险明信片仍由桌面结算，手机端只读展示，不产生新的明信片。
