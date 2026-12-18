@@ -56,6 +56,121 @@ function timer(id: string): Timer {
   }
 }
 
+describe('applyParts · 养成与声音', () => {
+  it('离线重放照顾操作，同一 op 只加一次', () => {
+    const current = baseParts()
+    current.pets.pets = [
+      {
+        id: 'pet1',
+        childId: 'c1',
+        speciesId: 'cat',
+        name: '小猫',
+        stageIndex: 0,
+        exp: 0,
+        mood: 80,
+        careToday: 0,
+        lastCareDate: todayKey(),
+        createdAt: nowISO()
+      }
+    ]
+    const pending: MobileOp[] = [
+      { id: 'care-op', kind: 'pet.care', payload: { petId: 'pet1', action: 'feed' } }
+    ]
+    const once = applyParts(current, {}, pending)
+    expect(once.pets.pets[0].careToday).toBe(1)
+    expect(once.pets.pets[0].exp).toBe(1)
+    const twice = applyParts(once, {}, pending)
+    expect(twice.pets.pets[0].careToday).toBe(1)
+    expect(twice.pets.pets[0].exp).toBe(1)
+  })
+
+  it('离线重放越界进化阶段时按经验夹紧，不抬高图鉴', () => {
+    const current = baseParts()
+    current.pets.pets = [
+      {
+        id: 'pet1',
+        childId: 'c1',
+        speciesId: 'cat',
+        name: '小猫',
+        stageIndex: 0,
+        exp: 0,
+        mood: 80,
+        careToday: 0,
+        lastCareDate: todayKey(),
+        createdAt: nowISO(),
+        celebratedStage: 0
+      }
+    ]
+    const pending: MobileOp[] = [
+      { id: 'evolve-op', kind: 'pet.evolve', payload: { petId: 'pet1', stageIndex: 5 } }
+    ]
+    const next = applyParts(current, {}, pending)
+    expect(next.pets.pets[0].celebratedStage).toBe(0)
+    expect(next.pets.petDex).toHaveLength(0)
+  })
+
+  it('离线重放非法进化阶段时整条 op 丢弃', () => {
+    const current = baseParts()
+    current.pets.pets = [
+      {
+        id: 'pet1',
+        childId: 'c1',
+        speciesId: 'cat',
+        name: '小猫',
+        stageIndex: 0,
+        exp: 0,
+        mood: 80,
+        careToday: 0,
+        lastCareDate: todayKey(),
+        createdAt: nowISO(),
+        celebratedStage: 0
+      }
+    ]
+    const pending: MobileOp[] = [
+      { id: 'evolve-op', kind: 'pet.evolve', payload: { petId: 'pet1', stageIndex: -1 } }
+    ]
+    const next = applyParts(current, {}, pending)
+    expect(next.pets.pets[0].celebratedStage).toBe(0)
+    expect(next.pets.petDex).toHaveLength(0)
+  })
+
+  it('离线重放领养，重复点击不会生成第二只', () => {
+    const current = baseParts()
+    current.awards = [
+      { id: 'a1', childId: 'c1', ruleId: 'r1', date: todayKey(), at: nowISO(), medals: 5 }
+    ]
+    const pending: MobileOp[] = [
+      {
+        id: 'adopt-op',
+        kind: 'pet.adopt',
+        payload: { petId: 'pet1', redemptionId: 'red1', childId: 'c1', speciesId: 'cat' }
+      }
+    ]
+    const once = applyParts(current, {}, pending)
+    expect(once.pets.pets).toHaveLength(1)
+    expect(once.redemptions).toHaveLength(1)
+    const twice = applyParts(once, {}, pending)
+    expect(twice.pets.pets).toHaveLength(1)
+    expect(twice.redemptions).toHaveLength(1)
+  })
+
+  it('声音已听取并集，重复键不重复写入', () => {
+    const current = baseParts()
+    current.voice.heard = [{ childId: 'c1', keys: ['sprout|aaa'] }]
+    const pending: MobileOp[] = [
+      {
+        id: 'voice-op',
+        kind: 'voice.heard',
+        payload: { childId: 'c1', keys: ['sprout|aaa', 'cat|bbb'] }
+      }
+    ]
+    const once = applyParts(current, {}, pending)
+    expect(once.voice.heard[0].keys).toEqual(['sprout|aaa', 'cat|bbb'])
+    const twice = applyParts(once, {}, pending)
+    expect(twice.voice.heard[0].keys).toEqual(['sprout|aaa', 'cat|bbb'])
+  })
+})
+
 describe('applyParts', () => {
   it('用电脑分区整体替换本地，桌面删除会传播到手机', () => {
     const current = baseParts()

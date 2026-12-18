@@ -88,7 +88,7 @@ export function rewardSummaryText(reward: Reward): string {
     return `${device} · ${Math.max(0, Math.round(Number(reward.minutes) || 0))} 分钟`
   }
   if (reward.type === 'game') return '内置游戏 · 到电脑上玩'
-  if (reward.type === 'companion') return '养成物 · 到电脑上领养'
+  if (reward.type === 'companion') return '养成物 · 去「养成小屋」领养'
   return '实物 / 活动奖励'
 }
 

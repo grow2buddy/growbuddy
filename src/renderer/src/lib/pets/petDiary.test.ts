@@ -136,7 +136,7 @@ describe('confirmEvolution', () => {
   })
 
   it('同一宠物同一阶段重复确认不重复写纪念', () => {
-    let data = makeData({ pets: [makePet({ stageIndex: 2 })] })
+    let data = makeData({ pets: [makePet({ exp: 130, stageIndex: 2 })] })
     const input = { stageIndex: 2, at: '2026-12-16T08:00:00.000Z', makeId }
     data = confirmEvolution(data, { petId: 'pet-1', ...input })
     data = confirmEvolution(data, { petId: 'pet-1', ...input })
@@ -145,13 +145,18 @@ describe('confirmEvolution', () => {
   })
 
   it('进化到更高阶段可再次记录，图鉴只增不减', () => {
-    let data = makeData({ pets: [makePet({ stageIndex: 2 })] })
+    let data = makeData({ pets: [makePet({ exp: 130, stageIndex: 2 })] })
     data = confirmEvolution(data, {
       petId: 'pet-1',
       stageIndex: 2,
       at: '2026-12-16T08:00:00.000Z',
       makeId
     })
+    // 经验继续累积到下一阶段（250 起进入 3 阶）
+    data = {
+      ...data,
+      pets: (data.pets ?? []).map((item) => ({ ...item, exp: 250 }))
+    }
     data = confirmEvolution(data, {
       petId: 'pet-1',
       stageIndex: 3,
@@ -160,6 +165,29 @@ describe('confirmEvolution', () => {
     })
     expect(data.petMemories).toHaveLength(2)
     expect(data.petDex?.[0].maxStage).toBe(3)
+  })
+
+  it('客户端传入超出经验可达的阶段时夹紧，不抬高图鉴', () => {
+    const data = makeData({ pets: [makePet({ exp: 0, stageIndex: 0 })] })
+    const next = confirmEvolution(data, {
+      petId: 'pet-1',
+      stageIndex: 5,
+      at: '2026-12-16T08:00:00.000Z',
+      makeId
+    })
+    expect(next.pets?.[0].celebratedStage ?? 0).toBe(0)
+    expect(next.petDex?.[0]?.maxStage ?? 0).toBe(0)
+    expect(next.petMemories).toHaveLength(0)
+  })
+
+  it('非法阶段（负数 / 非整数）原样返回，不写库', () => {
+    const data = makeData({ pets: [makePet({ exp: 130, stageIndex: 2 })] })
+    expect(
+      confirmEvolution(data, { petId: 'pet-1', stageIndex: -1, at: '', makeId })
+    ).toBe(data)
+    expect(
+      confirmEvolution(data, { petId: 'pet-1', stageIndex: 1.5, at: '', makeId })
+    ).toBe(data)
   })
 
   it('宠物不存在时原样返回', () => {

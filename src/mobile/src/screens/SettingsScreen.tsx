@@ -46,6 +46,10 @@ export default function SettingsScreen({
   const config = state.config
   const activeTheme = mobileThemeOption(theme)
   const { enabled, device, devices } = useScreenTimeTarget()
+  const versionMismatch =
+    Boolean(state.desktopVersion) && state.desktopVersion !== mobileVersion()
+  const [truthBusy, setTruthBusy] = useState(false)
+  const [truthNote, setTruthNote] = useState<string | null>(null)
   const [overlay, setOverlay] = useState<OverlayStatus>({
     supported: false,
     canDrawOverlays: false,
@@ -108,6 +112,7 @@ export default function SettingsScreen({
   const updatePercent = update.totalBytes
     ? Math.min(100, Math.round((update.downloadedBytes / update.totalBytes) * 100))
     : 0
+  const sprout = state.parts?.meta.settings.sprout
 
   return (
     <div className="screen">
@@ -151,6 +156,46 @@ export default function SettingsScreen({
             <span>本机</span>
             <strong>{config.deviceName}</strong>
           </div>
+          <div className="settings-row">
+            <span>手机版本</span>
+            <strong>v{mobileVersion()}</strong>
+          </div>
+          <div className="settings-row">
+            <span>电脑版本</span>
+            <strong>
+              {state.desktopVersion
+                ? `v${state.desktopVersion}`
+                : state.desktopOnline
+                  ? '旧版电脑端未上报'
+                  : '等待电脑上报'}
+            </strong>
+          </div>
+          {versionMismatch && (
+            <div className="settings-row settings-alert-row">
+              <span>版本不一致</span>
+              <strong className="ellipsis">
+                手机包 v{mobileVersion()} 与电脑 v{state.desktopVersion} 不同，数据以电脑为准
+              </strong>
+            </div>
+          )}
+          {versionMismatch && (
+            <button
+              type="button"
+              className="btn btn-primary settings-truth-btn"
+              disabled={truthBusy || state.syncing}
+              onClick={() => {
+                setTruthBusy(true)
+                setTruthNote(null)
+                void syncEngine.acceptDesktopTruth().then((result) => {
+                  setTruthBusy(false)
+                  setTruthNote(result.ok ? '已按电脑端重新同步' : result.error ?? '同步失败，稍后再试')
+                })
+              }}
+            >
+              {truthBusy ? '正在按电脑端同步…' : '以电脑为准，重新同步'}
+            </button>
+          )}
+          {truthNote && <p className="settings-truth-note">{truthNote}</p>}
           <div className="settings-row">
             <span>当前通道</span>
             <strong>{state.channelLabel}</strong>
@@ -213,6 +258,40 @@ export default function SettingsScreen({
               })}
             </div>
             <p className="theme-note">只改变本机外观；同一家庭的不同设备可以各选各的。</p>
+          </section>
+
+          <section className="card settings-card settings-voice">
+            <div className="settings-card-head">
+              <h2>🎙️ 声音与免打扰</h2>
+              <span>家长设置</span>
+            </div>
+            <ul className="settings-voice-list">
+              <li>
+                <span>静音</span>
+                <strong>{sprout?.muted ? '已静音' : '正常出声'}</strong>
+              </li>
+              <li>
+                <span>免打扰</span>
+                <strong>
+                  {sprout ? `${sprout.sleepFrom} – ${sprout.sleepTo}` : '21:30 – 07:00'}
+                </strong>
+              </li>
+              <li>
+                <span>角色声音</span>
+                <strong>
+                  小芽 {sprout?.voiceRoles?.sprout === false ? '关' : '开'} · 伙伴{' '}
+                  {sprout?.voiceRoles?.pet === false ? '关' : '开'} · 植物{' '}
+                  {sprout?.voiceRoles?.plant === false ? '关' : '开'}
+                </strong>
+              </li>
+              <li>
+                <span>音量</span>
+                <strong>{Math.round((sprout?.voiceVolume ?? 0.9) * 100)}%</strong>
+              </li>
+            </ul>
+            <p className="settings-voice-note">
+              孩子的主动回听不受免打扰限制；静音与角色开关会同时作用于小芽和养成物。需要修改请到电脑端家长中心。
+            </p>
           </section>
 
           <section className="card settings-card settings-lan">

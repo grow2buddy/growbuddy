@@ -15,10 +15,16 @@ import type {
   MedalAdjustment,
   MobileOp,
   MobileOpResult,
+  Pet,
+  PetAdventureState,
+  PetDexEntry,
+  PetMemory,
   RedeemSettings,
   Redemption,
   Reward,
-  Timer
+  SproutSettings,
+  Timer,
+  VoiceHeardRow
 } from '../types'
 import type { EpicSettings } from '../epic'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '../study'
@@ -33,6 +39,8 @@ export type SyncPartName =
   | 'timers'
   | 'study'
   | 'habits'
+  | 'pets'
+  | 'voice'
 
 export const SYNC_PART_NAMES: SyncPartName[] = [
   'meta',
@@ -43,7 +51,9 @@ export const SYNC_PART_NAMES: SyncPartName[] = [
   'medalAdjustments',
   'timers',
   'study',
-  'habits'
+  'habits',
+  'pets',
+  'voice'
 ]
 
 export interface SyncSettings {
@@ -55,6 +65,11 @@ export interface SyncSettings {
    * 旧版桌面端没有这个字段，读取方按空数组处理。
    */
   display?: { holidays: string[] }
+  /**
+   * 孩子端小芽 / 角色语音偏好（静音、免打扰、三个角色开关、音量）。
+   * 手机端据此决定播不播、能不能回听；旧版桌面端没有该字段时按默认值处理。
+   */
+  sprout?: SproutSettings
 }
 
 export interface SyncMeta {
@@ -89,6 +104,23 @@ export interface SyncHabitsPart {
   settings: HabitSettings
 }
 
+/**
+ * 养成分区：宠物本体、图鉴、纪念册与探险里程。
+ * 章节奖励（chapter_claims）为桌面专属，不在这里下发。
+ */
+export interface SyncPetsPart {
+  pets: Pet[]
+  petDex: PetDexEntry[]
+  /** 最近 50 条纪念（进化 / 明信片），手机端只读展示 */
+  petMemories: PetMemory[]
+  petAdventures: PetAdventureState[]
+}
+
+/** 声音图鉴分区：每个孩子一行已听台词（只存 role|hash 弱标识） */
+export interface SyncVoicePart {
+  heard: VoiceHeardRow[]
+}
+
 export interface SyncParts {
   meta: SyncMeta
   checkins: Checkin[]
@@ -99,6 +131,8 @@ export interface SyncParts {
   timers: Timer[]
   study: SyncStudyPart
   habits: SyncHabitsPart
+  pets: SyncPetsPart
+  voice: SyncVoicePart
 }
 
 export type SyncPartPayload = SyncParts[SyncPartName]
@@ -108,6 +142,13 @@ export interface SyncManifest {
   rev: string
   generatedAt: string
   parts: Record<SyncPartName, string>
+  /**
+   * 电脑端版本号（如 1.19.2）。
+   * 手机包与电脑端版本不一致时，界面要给「以电脑为准」提示，不静默用旧包的数据分母。
+   */
+  desktopVersion?: string
+  /** 电脑端声音图鉴总句数，用于识别手机旧包的 bundle 差异 */
+  voiceTotal?: number
   /**
    * 电脑端当前可用的局域网入口。
    *

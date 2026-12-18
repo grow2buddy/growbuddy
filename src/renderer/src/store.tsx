@@ -3649,6 +3649,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const outcome = applyIncomingOp(next, op)
           next = outcome.data
           changed = changed || outcome.changed
+          // 手机来源的打卡同样要驱动养成物成长；失败不阻断打卡主流程
+          if (op.kind === 'checkin.create' && outcome.changed && !outcome.duplicate) {
+            const id = (op.payload as { id?: string })?.id
+            const record = next.checkins.find((item) => item.id === id)
+            if (record) {
+              try {
+                next = applyCheckinGrowth(next, record.childId, EXP_PER_CHECKIN, record.date).data
+              } catch (err) {
+                console.error('手机打卡养成结算失败', err)
+              }
+            }
+          }
           results.push({ id: op.id, ok: true, duplicate: outcome.duplicate || undefined })
         } catch (error) {
           results.push({
@@ -3657,7 +3669,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
             error: error instanceof Error ? error.message : '同步失败',
             // 兑换与勋章调整都是业务校验失败（勋章、库存、次数、时段、扣减超额），重试不会变好，让手机端丢弃这条操作
             fatal:
-              op.kind === 'redemption.create' || op.kind === 'medal.adjust' ? true : undefined
+              op.kind === 'redemption.create' ||
+              op.kind === 'medal.adjust' ||
+              op.kind === 'pet.adopt' ||
+              op.kind === 'pet.care' ||
+              op.kind === 'pet.evolve'
+                ? true
+                : undefined
           })
         }
       }
