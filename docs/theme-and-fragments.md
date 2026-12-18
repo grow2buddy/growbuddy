@@ -1,6 +1,6 @@
-# 方块大陆 · 主题与碎片商店
+# 主题与碎片商店（方块大陆 / 萌宠花园）
 
-把日常打卡攒成一场「挖矿」：孩子每完成一天的任务，就能挖到一块像素碎片，九块拼齐，整个孩子端换成《我的世界》质感的方块世界。主题只改外观和用词，不改数据与规则；家长端始终是原来的样子。
+把日常打卡攒成一场「挖矿」或一座「花园」：孩子每完成一天的任务，就能挖到一块碎片，九块拼齐，整个孩子端换成对应主题。主题只改外观和用词，不改数据与规则；家长端始终是原来的样子。桌面端目前有两套世界：像素风的**方块大陆**和绘本风的**萌宠花园**。
 
 | 演示 |
 | --- |
@@ -54,6 +54,7 @@
 - **运行时**：`ThemeProvider` 校验通过后把变量写成 CSS 自定义属性并挂 `data-theme="block-world"`，所有样式以 `html[data-theme='block-world']` 为前缀覆盖，默认主题零改动。
 - **校验失败不静默**：主题包被丢弃时 `console.warn` 打印具体原因（缺字段、值格式非法、`minAppVersion` 不满足），同时写一条审计日志，同一个问题只报一次，避免反复渲染刷屏。相对地，**未解锁的 id 允许静默回落**——那是正常的「没钱买」，不是配置错误。
 - **装备要复核**：`effectiveThemeId` 不信任存档里的 `themeId`，会重新数一遍碎片，不够 9 张就回落到默认主题。导入存档、恢复备份都绕不过这一步。
+- **协议先于窗口**：主题封面与碎片贴图走 `app-themes://`，古诗词素材走 `app-poetry://`。两个协议由 `registerArtifactProtocols()` 在 `createWindow()` **之前**注册；晚于窗口创建会让图片请求直接以网络错误失败，主进程连「资源未找到」都不会打——表现就是封面、贴图和古诗词插图整片空白。
 
 术语映射（主题模式下孩子端看到的是右边）：
 
@@ -76,6 +77,14 @@
 - **文字**：不用像素字体（中文像素字可读性差），靠字重、字距和刻痕阴影营造块面感。
 - **边界**：只做桌面端；家长端不接主题，避免家长在管理数据时看到另一套用词。
 - **覆盖层别动定位**：底图（`::before`）用 `z-index: -1` 配合 `.app-shell { isolation: isolate }` 压到内容下面，**不要**反过来给 `.app-shell` 的每个子元素加 `position: relative` —— `fixed` 的打卡反馈、toast、浮条会因此掉进文档流，出现在页面最底部、要滚动才看得到。`isolation` 只建层叠上下文，不建 `fixed` 包含块，所以覆盖层仍贴视口。
+
+## 萌宠花园（第二套主题）
+
+- **画风**：奶油纸底、暖陶土橙、植物绿，大圆角 + 暖棕漫反射阴影，不做硬边像素；一句话概括是「和小狐狸、小兔子一起照料盆栽」。
+- **术语**：只改孩子端——打卡→照料、能量→阳光、勋章→小红花、商店→花园小铺、养成→萌宠乐园；家长端仍显示原文。
+- **章节旅程**：按「累计真实照料天数」推进 3 / 30 / 90 天三章（补签不计入，漏签不清零），达成后可领小红花与章节纪念，领取幂等并写进纪念册。
+- **完整世界**：封面是一张 1280×720 的横版花园全景，九块碎片仍是可单独收集的贴纸；集齐后点「查看完整世界」看到的是整座花园，而不是九宫格拼贴。
+- **变量命名**：圆角与阴影必须沿用引擎的 `r-*` / `shadow-e*`（见 `00-foundation.css`）；写成 `radius-*` / `e*` 会静默失效，界面就会像「只换了一半主题」。`theme.test.ts` 有用例守着。
 
 ## 像素图标
 
@@ -103,12 +112,18 @@ emoji 和像素风放一起最违和，所以活动图标走「数据 + 画稿�
 | `src/shared/fragments/types.ts` | `FragmentState`（含试穿与家长试看字段） |
 | `src/shared/theme/*` | 主题包定义、校验、告警、CSS 变量注入 |
 | `src/shared/theme/packs/block-world.ts` | 方块大陆主题包（v1.2.1） |
+| `src/shared/theme/packs/pet-garden.ts` | 萌宠花园主题包（v1.0.0，含章节奖励） |
+| `src/shared/theme/chapters.ts` | 章节旅程：累计照料日与章节进度推导 |
+| `src/shared/theme/chapterRewards.ts` | 章节奖励领取（幂等，写纪念册） |
 | `src/renderer/src/components/FragmentShopPage.tsx` | 碎片商店页：九宫格、挖掘动效、概率公示、封面、家长试看 |
 | `src/renderer/src/components/ActivityIcon.tsx` | 活动图标：画稿选择 + emoji 兜底 |
 | `src/renderer/src/components/PixelIcon.tsx` | 像素画稿库（19+ 张） |
 | `src/renderer/src/styles/39-fragments.css` | 碎片商店在默认主题下的样式 |
 | `src/renderer/src/styles/40-theme-block-world.css` | 方块大陆主题覆盖层 |
+| `src/renderer/src/styles/48-theme-pet-garden.css` | 萌宠花园主题覆盖层（框架 + 内页头部） |
+| `src/renderer/src/styles/49-chapter-journey.css` | 章节旅程卡片样式（两套主题共用） |
 | `src/renderer/public/themes/block-world/` | 贴图与图块资源 |
+| `src/renderer/public/themes/pet-garden/` | 花园全景封面与九张碎片贴纸 |
 | `scripts/gen-block-textures.py` / `build-theme-assets.py` | 生成贴图与图块（固定随机种子） |
 
 ## 验收
@@ -145,8 +160,8 @@ npm run demo:theme              # 录制并编码 MP4 + GIF
 ## 已知边界
 
 - **商品 / 目标卡 / 勋章的图标还是 emoji**（本次记录，暂不处理）。详见下节「待办：图标全面像素化」。
-- 移动端与电视端还没接主题，只做了桌面端；家长界面不接主题是刻意的。
-- 目前只有一套主题。加第二套时，商店的 `FRAGMENT_THEME_ID` 需要从单一常量改成按目录遍历的多主题结构。
+- 移动端与电视端还没接主题，只做了桌面端；桌面端目前是方块大陆与萌宠花园两套，家长界面不接主题是刻意的。
+- 主题按 `FRAGMENT_CATALOG` 的键遍历生成切换条，新增主题只需补主题包、碎片目录与一份覆盖层，不再改常量。
 
 ## 待办：图标全面像素化
 

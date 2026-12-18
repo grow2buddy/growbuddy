@@ -55,10 +55,10 @@
   flex-direction: column;
   gap: 6px;
   padding: 14px 15px 15px;
-  border-radius: var(--radius-lg, 22px);
+  border-radius: var(--r-lg, 22px);
   border: 1.5px solid var(--line);
   background: var(--surface);
-  box-shadow: var(--e1, 0 2px 8px rgba(0, 0, 0, 0.05));
+  box-shadow: var(--shadow-e1, 0 2px 8px rgba(0, 0, 0, 0.05));
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
@@ -67,7 +67,7 @@
   background:
     radial-gradient(120% 150% at 100% 0%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 50%),
     var(--coral-soft);
-  box-shadow: var(--e2, 0 8px 20px rgba(0, 0, 0, 0.08));
+  box-shadow: var(--shadow-e2, 0 8px 20px rgba(0, 0, 0, 0.08));
 }
 
 .frag-chapter.is-done {

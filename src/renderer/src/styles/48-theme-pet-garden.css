@@ -9,7 +9,7 @@
 
    注意：
    - 养成主页 .pd2 是自带暖棕体系的独立作用域（见 47），
-     这里只覆盖框架类（顶栏 / 导航 / 首页 / 商店 / 碎片 / 弹窗），
+     这里只覆盖框架类（顶栏 / 导航 / 首页 / 商店 / 碎片 / 内页头部 / 弹窗），
      不写 [class*='btn'] 这类无差别通配，避免改掉照顾按钮的动效。
    - 不引用任何自定义协议贴图，背景全部用 CSS 渐变，避免打包路径问题。
    ============================================================ */
@@ -383,7 +383,7 @@ html[data-theme='pet-garden'] .frag-status.locked {
 /* 多主题切换条：选中项用花园柔彩胶囊（41 已给结构色，这里补体积感） */
 html[data-theme='pet-garden'] .frag-theme-tabs button {
   border-radius: 999px;
-  box-shadow: var(--e1);
+  box-shadow: var(--shadow-e1);
 }
 
 html[data-theme='pet-garden'] .frag-theme-tabs button.active {
@@ -516,7 +516,50 @@ html[data-theme='pet-garden'] *::-webkit-scrollbar-track {
   background: transparent;
 }
 
-/* ---------- 12. 减弱动效偏好：关闭位移 / 摇摆 / 弹出 ---------- */
+/* ---------- 12. 内页头部：学习 / 勋章 / 记账统一成同一张暖纸 ---------- */
+/* 这三页原来的头部各自带一套绿 / 紫 / 青渐变，切到花园后会像「换了一半主题」。
+   这里只换底色与描边，不动布局和内部信息。 */
+html[data-theme='pet-garden'] :is(.wall-head, .ledger-hero, .study-hero) {
+  border: 1px solid var(--pg-line);
+  background:
+    radial-gradient(120% 160% at 100% 0%, rgba(255, 238, 196, 0.6), transparent 56%),
+    radial-gradient(120% 160% at 0% 100%, rgba(227, 240, 212, 0.66), transparent 58%),
+    linear-gradient(135deg, #fffaf1 0%, #fdeee2 60%, #eff6e6 100%);
+  box-shadow: var(--pg-shadow-card);
+}
+
+/* 学习页的孩子端头部有自己的高饱和渐变，单独压回暖纸 */
+html[data-theme='pet-garden'] .study-page--child .study-hero {
+  background:
+    radial-gradient(120% 160% at 100% 0%, rgba(255, 238, 196, 0.6), transparent 56%),
+    radial-gradient(120% 160% at 0% 100%, rgba(227, 240, 212, 0.66), transparent 58%),
+    linear-gradient(135deg, #fffaf1 0%, #fdeee2 60%, #eff6e6 100%);
+}
+
+html[data-theme='pet-garden'] .study-hero-glow {
+  opacity: 0.5;
+}
+
+/* 勋章墙进度：紫→橙的彩虹条改成珊瑚→向日葵 */
+html[data-theme='pet-garden'] .wall-bar {
+  background: #f1e4d2;
+  box-shadow: inset 0 2px 5px rgba(150, 116, 78, 0.18);
+}
+
+html[data-theme='pet-garden'] .wall-bar i {
+  background: linear-gradient(90deg, #f0986a 0%, #f2b84b 100%);
+}
+
+/* 勋章卡片浮起时用暖阴影，而不是默认的冷灰 */
+html[data-theme='pet-garden'] :is(.badge-card, .goal-card, .shop-item) {
+  transition: box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+html[data-theme='pet-garden'] :is(.badge-card, .goal-card, .shop-item):hover {
+  box-shadow: var(--pg-shadow-hover);
+}
+
+/* ---------- 13. 减弱动效偏好：关闭位移 / 摇摆 / 弹出 ---------- */
 @media (prefers-reduced-motion: reduce) {
   html[data-theme='pet-garden'] .home .task-card:hover,
   html[data-theme='pet-garden'] .home .home-goal-card:hover,

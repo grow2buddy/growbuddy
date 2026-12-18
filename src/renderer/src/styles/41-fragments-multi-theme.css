@@ -14,13 +14,13 @@
   gap: 8px;
   padding: 11px 14px;
   border: 2px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-md);
   background: var(--surface);
   color: var(--ink-soft);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: var(--e1);
+  box-shadow: var(--shadow-e1);
   transition:
     transform 0.12s ease,
     border-color 0.12s ease,
@@ -59,7 +59,7 @@
   font-size: 11px;
   line-height: 1;
   padding: 3px 7px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--r-pill);
   background: var(--coral);
   color: #fff;
 }

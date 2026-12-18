@@ -931,13 +931,27 @@ function registerThemesProtocol(): void {
   )
 }
 
+let protocolsRegistered = false
+
+/**
+ * 自定义协议必须在窗口开始加载前挂好。
+ * 实测：窗口（以及它拉起的网络进程）先起来、之后再 protocol.handle，请求会直接
+ * 以 network error 失败，处理器一次都收不到——界面表现就是封面/贴图整片空白，
+ * 而且主进程日志里连「资源未找到」都没有。所以这里单独拆出来，由主进程在建窗口前调用。
+ */
+export function registerArtifactProtocols(): void {
+  if (protocolsRegistered) return
+  protocolsRegistered = true
+  registerPoetryProtocol()
+  registerThemesProtocol()
+}
+
 let registered = false
 
 export function registerArtifactsIpc(): void {
   if (registered) return
   registered = true
-  registerPoetryProtocol()
-  registerThemesProtocol()
+  registerArtifactProtocols()
   ipcMain.handle('artifacts:status', () => artifactsStatus())
   ipcMain.handle('artifacts:ensure-adb', () => ensureAdb())
   ipcMain.handle('artifacts:ensure-mobile-apk', () => ensureMobileApk())
