@@ -497,6 +497,19 @@ export interface Pet {
   redemptionId?: string
   /** 已播放过进化仪式的最高阶段；旧存档迁移时初始化为当前阶段，避免一次性补弹 */
   celebratedStage?: number
+  /**
+   * 最近一次已应用的照顾操作 id（兼容旧数据 / 快速命中）。
+   * 手机端网络重试会重放同一条 `pet.care`，靠它保证 careToday / exp / mood 只加一次。
+   */
+  lastCareOpId?: string
+  /**
+   * 有界已应用照顾操作 id 集合（保留最近 16 条）。
+   * 只记 `lastCareOpId` 时，A→B→A 的乱序重放会让 A 二次结算；
+   * 集合可以保证任意重放顺序下都只结算一次。
+   * 边界（产品已接受）：超过 16 个不同 op 后最早一条会被淘汰，
+   * 若再重放会再结算一次；受每日 3 次上限约束，不会无限增长。
+   */
+  careOpIds?: string[]
 }
 
 /** 养成纪念册条目类型：进化里程碑 / 探险明信片 / 章节旅程奖励 */
@@ -1460,9 +1473,9 @@ export interface AssistantReminderEvent {
 }
 
 /**
- * 孩子端全局小芽伙伴（Global Sprout）的界面偏好。
- * 只在本机保存（桌面 SQLite / 浏览器 localStorage），不进云端同步——
- * 这是界面偏好，不是孩子数据。
+ * 孩子端全局小芽伙伴（Global Sprout）的界面与语音偏好。
+ * 保存在桌面 SQLite，并随 `meta.settings.sprout` 下发到手机 / 平板：
+ * 静音、免打扰与角色开关属于家长设置，必须多端一致；手机端只覆盖尺寸与位置。
  */
 export interface SproutSettings {
   /** 总开关；关掉后孩子端不再渲染小芽 */
