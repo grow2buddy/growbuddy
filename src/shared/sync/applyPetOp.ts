@@ -8,7 +8,8 @@
  *
  * 幂等：
  * - 领养靠手机生成的 `pet.id` 与 `redemption.id` 去重；
- * - 照顾靠 `pet.lastCareOpId` 记录最近一次已应用的 op id，网络重试重放不会重复加次数 / 经验 / 心情。
+ * - 照顾靠 `pet.careOpIds` 记录最近已应用的 op id（有界集合），
+ *   网络重试与乱序重放（A→B→A）都不会重复加次数 / 经验 / 心情。
  */
 import type {
   BadgeAward,
@@ -18,8 +19,15 @@ import type {
   Redemption
 } from '../types'
 import { medalBalanceOf } from '../habits'
-import { INITIAL_MOOD, getSpecies } from '../pets/catalog'
+import { INITIAL_MOOD, getSpecies, stageIndexOf } from '../pets/catalog'
 import { applyCare, canCareToday, settlePetMood } from '../pets/growth'
+
+/**
+ * 每只养成物保留的已应用照顾 op id 数量。
+ * 每日照顾上限只有 3 次，保留最近 16 条足以覆盖响应丢失后的整批重放；
+ * 再早的 op 即使重放也不会影响当日计数（跨天已重置）。
+ */
+export const CARE_OP_HISTORY = 16
 
 /** 养成校验只依赖这些字段，桌面端 AppData 与手机端同步分区都能直接传进来 */
 export interface PetOpContext {
@@ -172,7 +180,10 @@ export function applyPetCareOp(
 
   const pet = ctx.pets.find((item) => item.id === input.petId)
   if (!pet) return { ok: false, error: '这只养成物已经不在啦' }
-  if (pet.lastCareOpId === opId) return { ok: true, duplicate: true }
+  const applied = Array.isArray(pet.careOpIds) ? pet.careOpIds : []
+  // 兼容只有 lastCareOpId 的旧数据；集合里命中说明这条 op 之前已经结算过
+  if (pet.lastCareOpId === opId || applied.includes(opId)) return { ok: true, duplicate: true }
+  const careOpIds = [...applied, opId].slice(-CARE_OP_HISTORY)
 
   const settled = settlePetMood(pet, options.today)
   if (!canCareToday(settled, options.today)) {
@@ -180,7 +191,7 @@ export function applyPetCareOp(
     return {
       ok: true,
       duplicate: false,
-      pet: { ...settled, lastCareOpId: opId },
+      pet: { ...settled, lastCareOpId: opId, careOpIds },
       leveledUp: false,
       cared: false
     }
@@ -189,8 +200,35 @@ export function applyPetCareOp(
   return {
     ok: true,
     duplicate: false,
-    pet: { ...next, lastCareOpId: opId },
+    pet: { ...next, lastCareOpId: opId, careOpIds },
     leveledUp,
     cared: true
   }
 }
+
+export type PetEvolveStageResult =
+  | { ok: true; stageIndex: number }
+  | { ok: false; error: string }
+
+/**
+ * 解析手机推送的 `pet.evolve` 阶段：以当前经验可达的阶段为上限夹紧。
+ *
+ * - 非整数 / 负数 / 缺字段等非法值直接拒绝，不做“截断成 0 或最大”的兜底；
+ * - 超出当前经验可达阶段时夹紧到可达阶段（与离线重放 `merge.ts` 同一份逻辑），
+ *   防止旧客户端或数据回档把 `pet_dex.maxStage` 永久抬高。
+ */
+export function resolvePetEvolveStage(pet: Pet, requested: unknown): PetEvolveStageResult {
+  if (
+    typeof requested !== 'number' ||
+    !Number.isFinite(requested) ||
+    !Number.isInteger(requested) ||
+    requested < 0
+  ) {
+    return { ok: false, error: '进化阶段不正确' }
+  }
+  const species = getSpecies(pet.speciesId)
+  if (!species) return { ok: false, error: '这个养成物不存在啦' }
+  const reachable = stageIndexOf(species, pet.exp)
+  return { ok: true, stageIndex: Math.min(requested, reachable) }
+}
+

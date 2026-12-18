@@ -143,6 +143,13 @@ export interface SyncManifest {
   generatedAt: string
   parts: Record<SyncPartName, string>
   /**
+   * 电脑端版本号（如 1.19.2）。
+   * 手机包与电脑端版本不一致时，界面要给「以电脑为准」提示，不静默用旧包的数据分母。
+   */
+  desktopVersion?: string
+  /** 电脑端声音图鉴总句数，用于识别手机旧包的 bundle 差异 */
+  voiceTotal?: number
+  /**
    * 电脑端当前可用的局域网入口。
    *
    * 手机先走云端拿到这份清单，再逐个单播探测；UDP 广播被路由器

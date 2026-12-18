@@ -498,10 +498,16 @@ export interface Pet {
   /** 已播放过进化仪式的最高阶段；旧存档迁移时初始化为当前阶段，避免一次性补弹 */
   celebratedStage?: number
   /**
-   * 最近一次已应用的照顾操作 id。
+   * 最近一次已应用的照顾操作 id（兼容旧数据 / 快速命中）。
    * 手机端网络重试会重放同一条 `pet.care`，靠它保证 careToday / exp / mood 只加一次。
    */
   lastCareOpId?: string
+  /**
+   * 有界已应用照顾操作 id 集合（保留最近 16 条）。
+   * 只记 `lastCareOpId` 时，A→B→A 的乱序重放会让 A 二次结算；
+   * 集合可以保证任意重放顺序下都只结算一次。
+   */
+  careOpIds?: string[]
 }
 
 /** 养成纪念册条目类型：进化里程碑 / 探险明信片 / 章节旅程奖励 */

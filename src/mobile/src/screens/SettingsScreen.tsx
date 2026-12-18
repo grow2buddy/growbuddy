@@ -46,6 +46,10 @@ export default function SettingsScreen({
   const config = state.config
   const activeTheme = mobileThemeOption(theme)
   const { enabled, device, devices } = useScreenTimeTarget()
+  const versionMismatch =
+    Boolean(state.desktopVersion) && state.desktopVersion !== mobileVersion()
+  const [truthBusy, setTruthBusy] = useState(false)
+  const [truthNote, setTruthNote] = useState<string | null>(null)
   const [overlay, setOverlay] = useState<OverlayStatus>({
     supported: false,
     canDrawOverlays: false,
@@ -152,6 +156,46 @@ export default function SettingsScreen({
             <span>本机</span>
             <strong>{config.deviceName}</strong>
           </div>
+          <div className="settings-row">
+            <span>手机版本</span>
+            <strong>v{mobileVersion()}</strong>
+          </div>
+          <div className="settings-row">
+            <span>电脑版本</span>
+            <strong>
+              {state.desktopVersion
+                ? `v${state.desktopVersion}`
+                : state.desktopOnline
+                  ? '旧版电脑端未上报'
+                  : '等待电脑上报'}
+            </strong>
+          </div>
+          {versionMismatch && (
+            <div className="settings-row settings-alert-row">
+              <span>版本不一致</span>
+              <strong className="ellipsis">
+                手机包 v{mobileVersion()} 与电脑 v{state.desktopVersion} 不同，数据以电脑为准
+              </strong>
+            </div>
+          )}
+          {versionMismatch && (
+            <button
+              type="button"
+              className="btn btn-primary settings-truth-btn"
+              disabled={truthBusy || state.syncing}
+              onClick={() => {
+                setTruthBusy(true)
+                setTruthNote(null)
+                void syncEngine.acceptDesktopTruth().then((result) => {
+                  setTruthBusy(false)
+                  setTruthNote(result.ok ? '已按电脑端重新同步' : result.error ?? '同步失败，稍后再试')
+                })
+              }}
+            >
+              {truthBusy ? '正在按电脑端同步…' : '以电脑为准，重新同步'}
+            </button>
+          )}
+          {truthNote && <p className="settings-truth-note">{truthNote}</p>}
           <div className="settings-row">
             <span>当前通道</span>
             <strong>{state.channelLabel}</strong>

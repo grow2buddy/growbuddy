@@ -16,6 +16,7 @@ import ScreenTimeWatcher from './components/ScreenTimeWatcher'
 import ErrorBoundary from './components/ErrorBoundary'
 import SproutCompanion from './components/SproutCompanion'
 import MoreSheet from './components/MoreSheet'
+import Skeleton from './components/Skeleton'
 import type { SproutPage } from '@shared/sprout'
 import { syncEngine, useMobileStore } from './lib/store'
 import { installVoiceHeardSink } from './lib/voiceSink'
@@ -101,6 +102,21 @@ export default function App() {
 
   if (!state.ready) return <Splash text="正在打开小花园…" />
   if (!state.config?.deviceToken) return <PairScreen />
+
+  // 首屏加载与空态互斥：还没失败过就先给骨架，只有确实拉不到数据时才出「重新同步」空态。
+  // 骨架必须先于空态判断，否则冷启动永远走不到。
+  if (!state.parts && (state.syncing || (!state.error && !state.lastSyncAt))) {
+    return (
+      <div className="app-shell">
+        <main className="app-main">
+          <div className="screen pets-screen" role="status" aria-busy="true" aria-label="正在同步">
+            <p className="screen-kicker">正在同步</p>
+            <Skeleton rows={6} />
+          </div>
+        </main>
+      </div>
+    )
+  }
 
   if (!state.parts) {
     return (

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { BadgeAward, Pet } from '../types'
-import { applyPetAdoptOp, applyPetCareOp, petAdoptBlockReason, petCareBlockReason } from './applyPetOp'
+import {
+  CARE_OP_HISTORY,
+  applyPetAdoptOp,
+  applyPetCareOp,
+  petAdoptBlockReason,
+  petCareBlockReason,
+  resolvePetEvolveStage
+} from './applyPetOp'
 
 const TODAY = '2026-12-18'
 const NOW = '2026-12-18T08:00:00.000Z'
@@ -118,6 +125,55 @@ describe('applyPetCareOp', () => {
     expect(second).toEqual({ ok: true, duplicate: true })
   })
 
+  it('乱序重放 A→B→A：A 不会二次结算', () => {
+    const first = applyPetCareOp(
+      { pets: [pet()] },
+      { petId: 'pet1', action: 'feed' },
+      { today: TODAY, nowISO: NOW, opId: 'op-a' }
+    )
+    if (!first.ok || first.duplicate) throw new Error('A 应当成功')
+    const second = applyPetCareOp(
+      { pets: [first.pet] },
+      { petId: 'pet1', action: 'water' },
+      { today: TODAY, nowISO: NOW, opId: 'op-b' }
+    )
+    if (!second.ok || second.duplicate) throw new Error('B 应当成功')
+    expect(second.pet.careToday).toBe(2)
+    expect(second.pet.exp).toBe(2)
+    const replay = applyPetCareOp(
+      { pets: [second.pet] },
+      { petId: 'pet1', action: 'feed' },
+      { today: TODAY, nowISO: NOW, opId: 'op-a' }
+    )
+    expect(replay).toEqual({ ok: true, duplicate: true })
+    expect(second.pet.careToday).toBe(2)
+    expect(second.pet.exp).toBe(2)
+    expect(second.pet.mood).toBe(100)
+  })
+
+  it('已应用 op 集合有界，只保留最近 16 条', () => {
+    let current = pet()
+    for (let index = 0; index < 20; index += 1) {
+      const result = applyPetCareOp(
+        { pets: [current] },
+        { petId: 'pet1', action: 'feed' },
+        { today: TODAY, nowISO: NOW, opId: `op-${index}` }
+      )
+      if (!result.ok) throw new Error('操作应当被接受')
+      if (!result.duplicate) current = result.pet
+    }
+    expect(current.careOpIds).toHaveLength(CARE_OP_HISTORY)
+    expect(current.careOpIds?.at(-1)).toBe('op-19')
+    // 最近一条仍在集合里，重放被识别为重复
+    expect(
+      applyPetCareOp(
+        { pets: [current] },
+        { petId: 'pet1', action: 'feed' },
+        { today: TODAY, nowISO: NOW, opId: 'op-19' }
+      )
+    ).toEqual({ ok: true, duplicate: true })
+  })
+
   it('每天第 4 次只接受操作、不再加数值', () => {
     const result = applyPetCareOp(
       { pets: [pet({ careToday: 3, exp: 4, mood: 100 })] },
@@ -148,5 +204,33 @@ describe('petCareBlockReason', () => {
     expect(petCareBlockReason({ pets: [pet({ careToday: 3 })] }, 'pet1', TODAY)).toBe(
       '今天还能照顾 0 次'
     )
+  })
+})
+
+describe('resolvePetEvolveStage', () => {
+  it('超出当前经验可达阶段时夹紧到可达阶段', () => {
+    expect(resolvePetEvolveStage(pet({ exp: 0 }), 5)).toEqual({ ok: true, stageIndex: 0 })
+    expect(resolvePetEvolveStage(pet({ exp: 130 }), 5)).toEqual({ ok: true, stageIndex: 2 })
+    expect(resolvePetEvolveStage(pet({ exp: 130 }), 2)).toEqual({ ok: true, stageIndex: 2 })
+  })
+
+  it('非法阶段直接拒绝，而不是截断成 0', () => {
+    expect(resolvePetEvolveStage(pet(), -1)).toEqual({ ok: false, error: '进化阶段不正确' })
+    expect(resolvePetEvolveStage(pet(), 1.5)).toEqual({ ok: false, error: '进化阶段不正确' })
+    expect(resolvePetEvolveStage(pet(), Number.NaN)).toEqual({
+      ok: false,
+      error: '进化阶段不正确'
+    })
+    expect(resolvePetEvolveStage(pet(), '3' as unknown as number)).toEqual({
+      ok: false,
+      error: '进化阶段不正确'
+    })
+  })
+
+  it('物种不存在时拒绝', () => {
+    expect(resolvePetEvolveStage(pet({ speciesId: 'dragon' }), 1)).toEqual({
+      ok: false,
+      error: '这个养成物不存在啦'
+    })
   })
 })
