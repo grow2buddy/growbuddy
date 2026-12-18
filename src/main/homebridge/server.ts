@@ -22,7 +22,22 @@ import { fetchWeather } from '../weather'
 
 const BODY_LIMIT = 1024
 const VOICE_TEXT_LIMIT = 4096
-const RATE_LIMIT = 30
+const RATE_WINDOW_MS = 60_000
+/** 写接口（/pair、/event、/voice）每分钟上限：会改数据，必须卡死 */
+const WRITE_RATE_LIMIT = 30
+/**
+ * 读接口（/state、/reminders、/children、/ping、/content/*）单独记额度。
+ * 书桌终端的固件是按 hello 的 2.5 秒一拍把 /state + /reminders 一起拉的，
+ * 跟写请求挤同一个 30 次/分钟的口袋就等于「自己把自己限死」：设备一拿 429
+ * 立刻重试，越重试越 429，日志也跟着炸。这里只留失控保护。
+ */
+const READ_RATE_LIMIT = 600
+/** 单 IP 读请求折算到每分钟超过这个数，汇总日志里标 over，说明终端在空转 */
+const READ_BUSY_PER_MIN = 60
+/** 硬件请求日志按分钟汇总：一条请求打一行，一天就是 8MB */
+const HTTP_ROLLUP_MS = 60_000
+/** 同一台终端的 hello 每 5 分钟最多记一条，状态一变立刻记 */
+const HELLO_LOG_MS = 5 * 60_000
 const PAIR_TTL_MS = 120_000
 const DISCOVERY_PORT = 8788
 const TIMER_DEVICE_PREFIX = 'gb-'
@@ -61,6 +76,17 @@ interface FailureState {
   lockedUntil: number
 }
 
+interface HttpStat {
+  remote: string
+  method: string
+  path: string
+  status: number
+  kind: 'read' | 'write'
+  count: number
+  totalMs: number
+  maxMs: number
+}
+
 export interface HomeBridgeServerOptions {
   store: MainDataStore
   getData: () => AppData | null
@@ -77,19 +103,25 @@ export interface HomeBridgeServerOptions {
 }
 
 class HttpError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly retryAfterMs?: number) {
     super(message)
   }
 }
 
-function json(res: ServerResponse, status: number, body: unknown): void {
+function json(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+): void {
   if (res.writableEnded) return
   const text = JSON.stringify(body)
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(text),
     'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff'
+    'X-Content-Type-Options': 'nosniff',
+    ...headers
   })
   res.end(text)
 }
@@ -204,7 +236,15 @@ export class HomeBridgeServer {
   private lastError: string | undefined
   private actualPort = 0
   private readonly failures = new Map<string, FailureState>()
-  private readonly requests = new Map<string, number[]>()
+  /** 按 IP 分读 / 写两本账：读松写紧，别让终端自己的轮询把写额度吃光 */
+  private readonly requests = new Map<string, { read: number[]; write: number[] }>()
+  /** 硬件请求按 分钟 + 来源 + 接口 + 状态码 归并，窗口到点才落一行 */
+  private readonly httpStats = new Map<string, HttpStat>()
+  private httpWindowAt = 0
+  /** hello 日志限频：key = 设备|IP */
+  private readonly helloLogs = new Map<string, { at: number; signature: string }>()
+  /** /ping 写库限频：心跳只证明活着，一分钟刷一次 lastSeen 就够 */
+  private readonly pingWrites = new Map<string, number>()
   private readonly seenEventIds = new Set<string>()
   /**
    * 「敲门但没接上」的终端：设备每 6 秒喊一次 hello，不记下来界面就只剩一句「按了没反应」。
@@ -328,6 +368,8 @@ export class HomeBridgeServer {
         server.closeAllConnections()
       })
     }
+    // 别把最后不到一分钟的请求统计吞掉
+    this.flushHttpStats(true)
     this.emitState()
   }
 
@@ -442,15 +484,18 @@ export class HomeBridgeServer {
     const known = devices.find((item) => item.id === deviceId || item.id === dev)
     const token = typeof body.token === 'string' ? body.token.trim() : ''
     const matched = Boolean(known && token && tokenMatches(token, known.tokenHash))
-    // 现场排查用：设备有没有找过来、配对表里有没有它、带的令牌对不对
-    this.options.log?.('hardware.hello', {
-      dev,
-      remote: rinfo.address,
-      known: Boolean(known),
-      token: token.length > 0,
-      tokenLen: token.length,
-      matched
-    })
+    // 现场排查用：设备有没有找过来、配对表里有没有它、带的令牌对不对。
+    // 固件 2.5 秒喊一次，状态没变就别每喊一声写一行。
+    if (this.shouldLogHello(deviceId, rinfo.address, `${known ? 1 : 0}${matched ? 1 : 0}${token.length}`)) {
+      this.options.log?.('hardware.hello', {
+        dev,
+        remote: rinfo.address,
+        known: Boolean(known),
+        token: token.length > 0,
+        tokenLen: token.length,
+        matched
+      })
+    }
     if (known) {
       if (!known.enabled) return
       if (matched) {
@@ -730,18 +775,146 @@ export class HomeBridgeServer {
     }
   }
 
-  private checkSource(req: IncomingMessage): string {
+  private checkSource(req: IncomingMessage, kind: 'read' | 'write'): string {
     const address = addressOf(req)
     if (!isPrivateAddress(address)) throw new HttpError(403, '只允许私网设备访问')
     const now = this.now()
     const failure = this.failures.get(address)
-    if (failure && failure.lockedUntil > now) throw new HttpError(423, '失败次数过多，请稍后重试')
+    if (failure && failure.lockedUntil > now) {
+      throw new HttpError(423, '失败次数过多，请稍后重试', failure.lockedUntil - now)
+    }
     if (failure && failure.lockedUntil > 0 && failure.lockedUntil <= now) this.failures.delete(address)
-    const recent = (this.requests.get(address) ?? []).filter((time) => now - time < 60_000)
-    if (recent.length >= RATE_LIMIT) throw new HttpError(429, '请求过于频繁')
+    const book = this.requests.get(address) ?? { read: [], write: [] }
+    const recent = book[kind].filter((time) => now - time < RATE_WINDOW_MS)
+    const limit = kind === 'read' ? READ_RATE_LIMIT : WRITE_RATE_LIMIT
+    if (recent.length >= limit) {
+      // 一定要给 Retry-After：设备收到 429 立刻重试，只会把风暴放大
+      const oldest = recent[0] ?? now
+      const retryAfterMs = Math.max(1_000, RATE_WINDOW_MS - (now - oldest))
+      book[kind] = recent
+      this.requests.set(address, book)
+      throw new HttpError(429, '请求过于频繁', retryAfterMs)
+    }
     recent.push(now)
-    this.requests.set(address, recent)
+    book[kind] = recent
+    this.requests.set(address, book)
     return address
+  }
+
+  /**
+   * 记一笔硬件请求。
+   * 以前是一条请求一行 hardware.http，一台 2.5 秒轮询的终端一天就能把日志刷到 8MB；
+   * 现在 2xx 只进分钟桶，4xx/5xx 首次出现立刻单记一条（现场排查 401 靠它），
+   * 重复的只加计数，窗口到点汇总成一行。
+   */
+  private recordHttp(entry: Omit<HttpStat, 'count' | 'totalMs' | 'maxMs'> & { ms: number }): void {
+    const key = `${entry.remote}|${entry.path}|${entry.status}`
+    const bucket = this.httpStats.get(key)
+    if (bucket) {
+      bucket.count += 1
+      bucket.totalMs += entry.ms
+      bucket.maxMs = Math.max(bucket.maxMs, entry.ms)
+    } else {
+      this.httpStats.set(key, {
+        remote: entry.remote,
+        method: entry.method,
+        path: entry.path,
+        status: entry.status,
+        kind: entry.kind,
+        count: 1,
+        totalMs: entry.ms,
+        maxMs: entry.ms
+      })
+      if (entry.status >= 400) {
+        this.options.log?.('hardware.http', {
+          method: entry.method,
+          path: entry.path,
+          remote: entry.remote,
+          status: entry.status,
+          ms: entry.ms,
+          first: true
+        })
+      }
+    }
+    this.flushHttpStats(false)
+  }
+
+  /** 到点或退出时把分钟桶落成一行；空闲不产生任何日志 */
+  private flushHttpStats(force: boolean): void {
+    const now = this.now()
+    if (!this.httpWindowAt) this.httpWindowAt = now
+    const windowMs = Math.max(1, now - this.httpWindowAt)
+    if (!force && windowMs < HTTP_ROLLUP_MS) return
+    // 空转很久之后来的第一笔：真实跨度可能是几小时，按一个窗口折算，别算出「0 次/分钟」
+    const spanMs = Math.min(windowMs, HTTP_ROLLUP_MS)
+    this.httpWindowAt = now
+    if (this.httpStats.size === 0) return
+    const byRemote = new Map<string, HttpStat[]>()
+    for (const stat of this.httpStats.values()) {
+      const list = byRemote.get(stat.remote)
+      if (list) list.push(stat)
+      else byRemote.set(stat.remote, [stat])
+    }
+    this.httpStats.clear()
+    for (const [remote, stats] of byRemote) {
+      const reads = stats.filter((item) => item.kind === 'read').reduce((sum, item) => sum + item.count, 0)
+      const writes = stats.filter((item) => item.kind === 'write').reduce((sum, item) => sum + item.count, 0)
+      const count = reads + writes
+      const totalMs = stats.reduce((sum, item) => sum + item.totalMs, 0)
+      const maxMs = stats.reduce((max, item) => Math.max(max, item.maxMs), 0)
+      // 窗口太短（比如退出时补记的那一笔）折算成「每分钟」会放大，只报条数
+      const steady = spanMs >= 30_000
+      const perMinute = steady ? Math.round((count / spanMs) * RATE_WINDOW_MS) : undefined
+      const readPerMinute = steady ? Math.round((reads / spanMs) * RATE_WINDOW_MS) : undefined
+      // 只要出现 429 就说明终端在撞限流往回退，单看条数会被限流本身压平，两个都要看
+      const throttled = stats
+        .filter((item) => item.status === 429)
+        .reduce((sum, item) => sum + item.count, 0)
+      const busy = throttled > 0 || (readPerMinute ?? 0) > READ_BUSY_PER_MIN
+      this.options.log?.('hardware.http', {
+        remote,
+        windowSec: Math.round(spanMs / 1000),
+        requests: count,
+        reads,
+        writes,
+        ...(perMinute === undefined ? {} : { perMinute }),
+        ...(throttled > 0 ? { throttled } : {}),
+        avgMs: Math.round(totalMs / count),
+        maxMs,
+        paths: stats
+          .slice()
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 8)
+          .map((item) => ({ path: item.path, status: item.status, count: item.count })),
+        ...(busy ? { over: true } : {})
+      })
+      if (busy) {
+        const top = stats
+          .filter((item) => item.kind === 'read')
+          .sort((a, b) => b.count - a.count)[0]
+        this.options.log?.('hardware.poll', {
+          remote,
+          reads,
+          ...(readPerMinute === undefined ? {} : { readPerMinute }),
+          throttled,
+          budget: READ_BUSY_PER_MIN,
+          top: top ? `${top.path} ×${top.count}` : ''
+        })
+      }
+    }
+  }
+
+  /** hello 是 2.5 秒一次的心跳：状态没变就每 5 分钟留一条，变了立刻记 */
+  private shouldLogHello(deviceId: string, ip: string, signature: string): boolean {
+    const key = `${deviceId}|${ip}`
+    const at = this.now()
+    const previous = this.helloLogs.get(key)
+    if (previous && previous.signature === signature && at - previous.at < HELLO_LOG_MS) {
+      previous.at = at
+      return false
+    }
+    this.helloLogs.set(key, { at, signature })
+    return true
   }
 
   private fail(address: string): never {
@@ -799,11 +972,16 @@ export class HomeBridgeServer {
   }
 
   private async ping(device: HardwareDevice): Promise<void> {
-    const at = new Date(this.now()).toISOString()
+    const at = this.now()
+    const last = this.pingWrites.get(device.id) ?? 0
+    // 心跳只用来证明「它还活着」：一分钟写一次 lastSeen 足够，不必每来一次就落库
+    if (at - last < 60_000) return
+    this.pingWrites.set(device.id, at)
+    const stamp = new Date(at).toISOString()
     await this.options.store.mutate((data) => {
       const current = data.settings.hardware.devices.find((item) => item.id === device.id)
       if (!current || !current.enabled) throw new HttpError(403, '设备已禁用或删除')
-      current.lastSeen = at
+      current.lastSeen = stamp
     })
     this.emitState()
   }
@@ -847,19 +1025,24 @@ export class HomeBridgeServer {
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     let address = ''
     const started = this.now()
+    const path = (req.url ?? '/').split('?')[0]
+    const kind: 'read' | 'write' = req.method === 'GET' ? 'read' : 'write'
+    let recorded = false
     res.on('finish', () => {
       // 现场排查用：终端有没有打过来、打到哪个接口、是不是 401
-      this.options.log?.('hardware.http', {
-        method: req.method,
-        path: (req.url ?? '/').split('?')[0],
+      if (recorded) return
+      recorded = true
+      this.recordHttp({
+        method: req.method ?? '',
+        path,
         remote: (req.socket.remoteAddress ?? '').replace(/^::ffff:/, ''),
         status: res.statusCode,
-        ms: this.now() - started
+        kind,
+        ms: Math.max(0, this.now() - started)
       })
     })
     try {
-      address = this.checkSource(req)
-      const path = (req.url ?? '/').split('?')[0]
+      address = this.checkSource(req, kind)
       if (req.method === 'POST' && path === '/pair') {
         const result = await this.pair(req, address)
         json(res, 200, { ok: true, token: result.token, serverTime: new Date(this.now()).toISOString() })
@@ -934,6 +1117,16 @@ export class HomeBridgeServer {
       const status = error instanceof HttpError ? error.status : 500
       const message = error instanceof HttpError ? error.message : '家庭桥处理失败'
       if (status >= 500) this.lastError = message
+      const retryAfterMs = error instanceof HttpError ? error.retryAfterMs : undefined
+      if (retryAfterMs) {
+        json(
+          res,
+          status,
+          { ok: false, error: message, retryAfterMs: Math.round(retryAfterMs) },
+          { 'Retry-After': String(Math.max(1, Math.ceil(retryAfterMs / 1000))) }
+        )
+        return
+      }
       json(res, status, { ok: false, error: message })
     }
   }
