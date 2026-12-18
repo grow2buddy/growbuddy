@@ -16,6 +16,7 @@ import type {
   PetMemory
 } from '@shared/types'
 import { getSpecies, stageIndexOf } from './catalog'
+import { resolvePetEvolveStage } from '@shared/sync/applyPetOp'
 
 /** 每累计多少探险里程寄回一张明信片（约 3~5 天一张，常量可后续按反馈调整） */
 export const POSTCARD_EVERY = 15
@@ -87,7 +88,8 @@ export function evolutionCopy(
 }
 
 function fillLine(template: string, placeName: string): string {
-  return template.replaceAll('{place}', placeName)
+  // 手机端构建目标是 Chrome 80 WebView，不能用 String.prototype.replaceAll
+  return template.split('{place}').join(placeName)
 }
 
 export interface PostcardContent {
@@ -185,25 +187,38 @@ export interface ConfirmEvolutionInput {
 
 /**
  * 关闭/确认进化仪式时调用：
+ * - 按当前经验可达阶段夹紧后再落库（非法阶段原样返回，不写库）；
  * - 抬高 pet.celebratedStage；
- * - upsert 图鉴最高阶段；
- * - 追加一条进化纪念（同宠物同阶段已存在则不重复写）。
+ * - upsert 图鉴最高阶段（只增不减）；
+ * - 追加一条进化纪念（同宠物同阶段已存在、或阶段低于已庆祝阶段时不重复写）。
  */
 export function confirmEvolution(data: AppData, input: ConfirmEvolutionInput): AppData {
   const pets = data.pets ?? []
   const target = pets.find((p) => p.id === input.petId)
   if (!target) return data
 
-  const stageIndex = Math.max(0, Math.floor(input.stageIndex))
+  const resolved = resolvePetEvolveStage(target, input.stageIndex)
+  if (!resolved.ok) return data
+  const stageIndex = resolved.stageIndex
   const species = getSpecies(target.speciesId)
-  const stageName = species?.stages[stageIndex]?.name ?? ''
+  if (!species) return data
+  const stageName = species.stages[stageIndex]?.name ?? ''
+
+  const celebrated = Math.max(0, Math.floor(target.celebratedStage ?? 0))
+  if (stageIndex <= celebrated) {
+    // 乱序重放的低阶段不再写纪念；只有图鉴落后于已庆祝阶段时才顺手修正，
+    // 没有图鉴条目时保持原样，避免被一条无效 op 凭空建出记录
+    const hasEntry = (data.petDex ?? []).some(
+      (entry) => entry.childId === target.childId && entry.speciesId === target.speciesId
+    )
+    if (!hasEntry) return data
+    const repaired = upsertDex(data.petDex ?? [], target.childId, target.speciesId, celebrated)
+    return repaired === data.petDex ? data : { ...data, petDex: repaired }
+  }
 
   const nextPets = pets.map((p) =>
-    p.id === target.id
-      ? { ...p, celebratedStage: Math.max(p.celebratedStage ?? p.stageIndex, stageIndex) }
-      : p
+    p.id === target.id ? { ...p, celebratedStage: stageIndex } : p
   )
-
   const dex = upsertDex(data.petDex ?? [], target.childId, target.speciesId, stageIndex)
 
   const memories = data.petMemories ?? []
@@ -211,7 +226,7 @@ export function confirmEvolution(data: AppData, input: ConfirmEvolutionInput): A
     (m) => m.type === 'evolve' && m.petId === target.id && m.stageIndex === stageIndex
   )
   let nextMemories = memories
-  if (!duplicated && species) {
+  if (!duplicated) {
     const memory: PetMemory = {
       id: input.makeId(),
       childId: target.childId,

@@ -10,6 +10,13 @@ import {
   medalAdjustBlockReason
 } from '@shared/sync/applyMedalAdjustOp'
 import {
+  petAdoptBlockReason,
+  petCareBlockReason,
+  resolvePetEvolveStage
+} from '@shared/sync/applyPetOp'
+import { getSpecies } from '@shared/pets/catalog'
+import { heardKey, type VoiceRole } from '@shared/voice'
+import {
   createCloudTransport,
   createLanTransport,
   pingLan,
@@ -53,6 +60,10 @@ export interface MobileState {
   lastSyncAt: string | null
   error: string | null
   desktopOnline: boolean
+  /** 电脑端版本（来自同步清单）；未同步过时为 null */
+  desktopVersion: string | null
+  /** 电脑端声音图鉴总句数；旧桌面端不带该字段时为 null */
+  desktopVoiceTotal: number | null
 }
 
 /** 一次提交的结果：被日限额或 30 分钟合并拦下的孩子单独返回，手机端据此提示 */
@@ -111,7 +122,9 @@ const initialState: MobileState = {
   pending: 0,
   lastSyncAt: null,
   error: null,
-  desktopOnline: false
+  desktopOnline: false,
+  desktopVersion: null,
+  desktopVoiceTotal: null
 }
 
 export class SyncEngine {
@@ -316,6 +329,24 @@ export class SyncEngine {
     this.setState({ config: { ...this.config } })
   }
 
+  /**
+   * 「以电脑为准」：丢弃本机分区 ETag，整份重新拉取电脑端数据。
+   * 本机待同步操作（离线打卡、照顾等）仍保留，电脑上线后照常提交。
+   */
+  async acceptDesktopTruth(): Promise<{ ok: boolean; error?: string }> {
+    if (!this.config?.deviceToken) return { ok: false, error: '尚未配对' }
+    this.cache = { ...this.cache, etags: {} }
+    await savePartCache(this.cache)
+    await this.sync()
+    if (!this.state.desktopOnline) {
+      return { ok: false, error: this.state.error ?? '电脑未连接，稍后再试' }
+    }
+    logger.info('sync', '已按电脑端重新拉取全部分区', {
+      desktopVersion: this.state.desktopVersion
+    })
+    return { ok: true }
+  }
+
   /* -------------------------------- 同步核心 ------------------------------- */
 
   private async pullInitial(): Promise<void> {
@@ -395,6 +426,7 @@ export class SyncEngine {
 
   private async pull(transport: Transport): Promise<SyncManifest> {
     const manifest = await transport.manifest()
+    this.applyDesktopMeta(manifest)
     // 云端清单可能带着电脑的局域网地址；先试单播，成功就缓存下来，
     // 下一次同步即可绕开被路由器/系统拦掉的 UDP 广播。
     void this.applyLanHints(manifest)
@@ -429,6 +461,31 @@ export class SyncEngine {
     const fallback = parts.meta.activeChildId ?? children[0]?.id ?? null
     const activeChildId = valid ? current : fallback
     this.setState({ parts, activeChildId })
+  }
+
+  /** 记录电脑端版本与声音图鉴总数：两端不一致时界面据此提示「以电脑为准」 */
+  private applyDesktopMeta(manifest: SyncManifest): void {
+    const desktopVersion =
+      typeof manifest.desktopVersion === 'string' && manifest.desktopVersion
+        ? manifest.desktopVersion
+        : null
+    const desktopVoiceTotal =
+      typeof manifest.voiceTotal === 'number' && Number.isFinite(manifest.voiceTotal)
+        ? Math.max(0, Math.floor(manifest.voiceTotal))
+        : null
+    if (
+      desktopVersion === this.state.desktopVersion &&
+      desktopVoiceTotal === this.state.desktopVoiceTotal
+    ) {
+      return
+    }
+    this.setState({ desktopVersion, desktopVoiceTotal })
+    if (desktopVersion && desktopVersion !== mobileVersion()) {
+      logger.warn('sync', '手机包与电脑端版本不一致', {
+        mobile: mobileVersion(),
+        desktop: desktopVersion
+      })
+    }
   }
 
   private async flush(transport: Transport): Promise<boolean> {
@@ -997,8 +1054,91 @@ export class SyncEngine {
     return { ok: true }
   }
 
-  async saveStudyHomework(record: StudyHomework): Promise<boolean> {
-    await this.enqueue({ id: uid('op'), kind: 'study.homework.upsert', payload: record })
+  /**
+   * 领养养成物：先按电脑端同一套规则预检（孩子、物种、勋章余额），
+   * 通过后生成 pet.id 与 redemption.id 进入待同步队列，由电脑端做最终裁决。
+   * 两个 id 都是手机端生成的，重试与重复提交靠它们幂等。
+   */
+  async adoptCompanion(speciesId: string): Promise<{ ok: boolean; error?: string; petId?: string }> {
+    const parts = this.cache.parts
+    const childId = this.state.activeChildId
+    if (!parts || !childId) return { ok: false, error: '请先选择孩子' }
+    if (!getSpecies(speciesId)) return { ok: false, error: '这个养成物不存在啦' }
+    const blocked = petAdoptBlockReason(
+      {
+        children: parts.meta.children,
+        pets: parts.pets.pets,
+        redemptions: parts.redemptions,
+        awards: parts.awards,
+        medalAdjustments: parts.medalAdjustments
+      },
+      childId,
+      speciesId
+    )
+    if (blocked) {
+      logger.warn('pets', blocked, { childId, speciesId })
+      return { ok: false, error: blocked }
+    }
+    const petId = uid('pet')
+    const redemptionId = uid('redeem')
+    await this.enqueue({
+      id: uid('op'),
+      kind: 'pet.adopt',
+      payload: { petId, redemptionId, childId, speciesId }
+    })
+    logger.info('pets', '领养请求已入队', { childId, speciesId, pending: this.queue.length })
+    return { ok: true, petId }
+  }
+
+  /** 照顾一次：先预检今日次数，入队后由电脑端按自己的本地日期结算 */
+  async carePet(petId: string, action: 'feed' | 'water' | 'play'): Promise<{ ok: boolean; error?: string }> {
+    const parts = this.cache.parts
+    if (!parts) return { ok: false, error: '数据还没准备好' }
+    const blocked = petCareBlockReason({ pets: parts.pets.pets }, petId, todayKey())
+    if (blocked) return { ok: false, error: blocked }
+    await this.enqueue({ id: uid('op'), kind: 'pet.care', payload: { petId, action } })
+    return { ok: true }
+  }
+
+  /**
+   * 关闭进化仪式：把已庆祝阶段写回电脑端，同时补图鉴与纪念册（电脑端幂等）。
+   * 入队前先按本机缓存里的经验夹紧阶段，避免离线期间把越界阶段发给电脑端。
+   */
+  async confirmPetEvolution(petId: string, stageIndex: number): Promise<boolean> {
+    if (!petId) return false
+    const parts = this.cache.parts
+    const pet = parts?.pets.pets.find((item) => item.id === petId)
+    if (!pet) return false
+    const resolved = resolvePetEvolveStage(pet, stageIndex)
+    if (!resolved.ok) {
+      logger.warn('pets', resolved.error, { petId, stageIndex })
+      return false
+    }
+    if ((pet.celebratedStage ?? 0) >= resolved.stageIndex) return true
+    await this.enqueue({
+      id: uid('op'),
+      kind: 'pet.evolve',
+      payload: { petId, stageIndex: resolved.stageIndex }
+    })
+    return true
+  }
+
+  /** 声音图鉴：记一句"听过了"，只存 role|hash；电脑端按集合并集合并 */
+  async markVoiceHeard(role: VoiceRole, text: string): Promise<void> {
+    const parts = this.cache.parts
+    const childId = this.state.activeChildId
+    if (!parts || !childId) return
+    const key = heardKey(role, text)
+    const existing = parts.voice.heard.find((row) => row.childId === childId)?.keys ?? []
+    if (existing.includes(key)) return
+    await this.enqueue({
+      id: uid('op'),
+      kind: 'voice.heard',
+      payload: { childId, keys: [key] }
+    })
+  }
+
+  async saveStudyHomework(record: StudyHomework): Promise<boolean> {    await this.enqueue({ id: uid('op'), kind: 'study.homework.upsert', payload: record })
     return true
   }
 
