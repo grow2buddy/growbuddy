@@ -12,9 +12,9 @@
 | --- | --- |
 | 能否"全部移植" | **技术上可以，但不能"照搬"，也不建议一次全搬**。养成链路的可视化与规则层 0 处依赖 Electron 专有 API，可平移；瓶颈在手机端没有养成数据通路、没有养成页面、没有家长语音控制开关 |
 | 现在能不能直接跑 | **不能**。手机端 8 个页签无养成入口；9 个同步分区不含 `pets` 系列 6 张表中的任何一张；手机端打卡目前**不会**给养成物加经验 |
-| 建议范围 | 期 1 做「领养 + 打卡成长 + 图鉴查看」，期 2 做「照顾 + 纪念册/明信片 + 进化仪式 + 术法」；**声音图鉴 / 每周小剧场 / 章节奖励不建议上手机** |
-| 工作量量级 | 期 1 **9–14 人日**；期 2 **7–13 人日**；跨端联调与真机回归 **3–5 人日**；合计 **19–32 人日**（不含声音图鉴，若加声音再 +4–7 人日） |
-| 最大风险 | ①手机端打卡当前不触发养成经验（必须补，属功能断点）②照顾动作缺幂等键，重试会重复计数 ③家长静音/免打扰设置不在同步分区里 ④规则层代码在 `renderer/` 下、不在 `shared/`，与"共享层"定位不符 |
+| 建议范围 | 期 1 做「领养 + 打卡成长 + 图鉴查看」，期 2 做「照顾 + 纪念册/明信片 + 进化仪式 + 术法 + 每周小剧场」，期 3 单开「声音图鉴 + 章节旅程」（详见 §6） |
+| 工作量量级 | 期 1 **9–14 人日**；期 2 **7.5–14.5 人日**（含小剧场）；期 3 **5.5–11.5 人日**（声音图鉴 + 章节奖励）；跨端联调与真机回归 **4–6 人日**；合计 **26–46 人日** |
+| 最大风险 | ①手机端打卡当前不触发养成经验（必须补，属功能断点）②照顾动作缺幂等键，重试会重复计数 ③家长静音/免打扰设置不在同步分区里 ④规则层代码在 `renderer/` 下、不在 `shared/`，与"共享层"定位不符 ⑤章节进度依赖超过 60 天的历史打卡，手机本地算不出来（见 §6.3） |
 
 ### 与任务描述不一致的 4 点（先更正，避免按错误前提决策）
 
@@ -33,7 +33,8 @@
 
 - 养成相关代码：逻辑 **949 行**（5 个模块）+ 测试 **791 行**（5 个文件）+ 组件 **1941 行**（4 个）+ 样式 **3021 行**（4 个，不含手机预览用 `27-mobile-preview-pets.css` 338 行）
 - 美术：`src/renderer/public/pets2d/` **98 张 webp / 3.4MB**（25 张基础立绘 ≈1.4MB + 房间背景 120K + 72 张表情层 2.0MB）
-- 语音：`src/renderer/public/voice/` 中宠物与植物 **204 条 / 约 2.8MB**（另有小芽 87 条 / 1.3MB，手机端已带）
+- 语音：`src/renderer/public/voice/` 291 条 / 3.44MB（按 `index.json` 字节合计）。其中宠物与植物 **204 条 / 2.36MB**（非变体 141 条 1.61MB + 成长/情绪变体 63 条 0.75MB），小芽 87 条 / 1.08MB（手机端已带）
+- 声音图鉴卡片：**228 张**（`voiceGalleryTotal()`，非变体按 `role|text` 去重），不是文档里写的 291（详见 §6.1）
 - 数据表：`pets`、`pet_memories`、`pet_dex`、`pet_adventures`、`chapter_claims`、`voice_heard`
 - **宠物专用主进程 IPC：0 个**。渲染端持整份 `AppData`，只有 `data:load` / `data:save` 两个通用通道（[preload/index.ts:64-65](../src/preload/index.ts#L64)），宠物数据随整份文档落盘
 - **Electron 专有 API 依赖：0 处**。宠物代码不 import `fs` / `path` / `electron` / `better-sqlite3`；不涉及窗口、托盘、原生模块
@@ -56,8 +57,8 @@
 | 探险明信片结算 | [petDiary.ts:282](../src/renderer/src/lib/pets/petDiary.ts#L282) `settleAdventure`；[PetsPage.tsx:128-134](../src/renderer/src/components/PetsPage.tsx#L128) 进页触发 | `pet_adventures` + `pet_memories` | 无 | 桌面结算、手机只读展示最省 |
 | 调皮术法 | [trick.ts](../src/renderer/src/lib/pets/trick.ts)（56 行，按立绘去重抽形态）；UI [PetsPage.tsx:435-475](../src/renderer/src/components/PetsPage.tsx#L435)（12 秒自动还原、14 个粒子） | 纯展示，不写库 | 无 | 需重做（动效裁剪） |
 | 声音：事件语音 | [shared/voice/pets.ts](../src/shared/voice/pets.ts)（149 行台词）+ [lib/voice/player.ts](../src/renderer/src/lib/voice/player.ts)（281 行） | 预合成 mp3 + `voice/index.json` | 无（`HTMLAudioElement` + `fetch` 相对路径） | 播放器已被手机端复用（`@renderer/lib/voice`），台词/音频需搬运 |
-| 声音图鉴 / 每周小剧场 | [SoundBook.tsx](../src/renderer/src/components/pets2d/SoundBook.tsx)（149 行）+ [shared/voice/gallery.ts](../src/shared/voice/gallery.ts)、[theater.ts](../src/shared/voice/theater.ts) | `voice_heard`（`role|hash`，每孩子一行） | 无 | 组件可复用，成本在音频体积与收集进度同步 |
-| 章节奖励领取 | [chapterRewards.ts](../src/shared/theme/chapterRewards.ts) + [FragmentShopPage.tsx:115](../src/renderer/src/components/FragmentShopPage.tsx#L115) | `chapter_claims` | 无 | 不适合（依赖桌面主题世界/碎片商店） |
+| 声音图鉴 / 每周小剧场 | [SoundBook.tsx](../src/renderer/src/components/pets2d/SoundBook.tsx)（149 行）+ [shared/voice/gallery.ts](../src/shared/voice/gallery.ts)、[theater.ts](../src/shared/voice/theater.ts) | `voice_heard`（`role|hash`，每孩子一行，最多 4000 键） | 无 | **可完整上手机**，代价是 +1.61MB 音频与新分区（见 §6.1/§6.2） |
+| 章节奖励领取 | [chapterRewards.ts](../src/shared/theme/chapterRewards.ts) + [FragmentShopPage.tsx:115](../src/renderer/src/components/FragmentShopPage.tsx#L115) | `chapter_claims`（+ `medal_adjustments` + `pet_memories`） | 无 | **只能做"旅程展示 + 领取"裁剪版**，不做碎片/开箱（见 §6.3） |
 | 持久化 | [schema.ts:227-317](../src/shared/db/schema.ts#L227) 的 `COLLECTIONS` 6 个表描述 + [repository.ts](../src/shared/db/repository.ts) 通用增删改 | 6 张表 | 桌面经 better-sqlite3，Android 经 Capacitor SQLite，**同一份 `ensureSchema`** | 表结构无需改 |
 
 ### 1.3 关于 Phaser / Three
@@ -156,12 +157,12 @@
 | 进化仪式 / 术法动效 | 12 秒计时 + 14 粒子 + WAAPI 抖动在低端 WebView 有掉帧风险，需裁剪并尊重 `prefers-reduced-motion` | 1–2 |
 | 4 套主题适配 | 宠物 CSS 3021 行（45/46/47/48），其中 `45-pets-2d.css` 542 行 + `46-pet-diary.css` 790 行可基本复用（类名 `pet2d-*` / `pd-*` 前缀冲突风险低）；`47-pet-sprite.css` 1156 行是桌面 HUD 版式，手机不复用；34 处 `var(--…)` 需按 ink/space/block-world 校准 | 1.5–3 |
 
-### 档 4 · 手机端不适合做（0 人日投入）
+### 档 4 · 手机端仍不建议做（0 人日投入）
+
+> 声音图鉴、每周小剧场、章节奖励**已移出本档**，改为可做（见 §6）；保留在本档的是下面三项。
 
 | 项 | 原因 |
 | --- | --- |
-| 声音图鉴（291 句）+ 每周小剧场 | 需再带 **204 条 / 约 2.8MB** 音频；`voice_heard` 无同步分区，手机点亮状态无法回流；且家长静音设置未同步（见档 2-E）。收集玩法在桌面上更成立 |
-| 章节奖励（`chapter_claims`） | 奖励来自主题世界章节（`pet-garden` 等），入口在桌面碎片商店 `FragmentShopPage`；手机端没有主题世界，孤立刻章只会让数据半残 |
 | 探险明信片**写路径** | 里程由"当天真实打卡（排除补签）"结算，跨天不补；在多端离线场景下容易重复/漏结算。保留桌面结算、手机只读展示即可 |
 | 72 张表情层立绘 + 指针视差 | 收益是桌面大屏细节；手机体积（2.0MB）与帧率不划算 |
 | 调皮术法（建议降级为"换装按钮"或直接不做） | 纯视觉彩蛋，成本 1–2 人日，且是本期最低价值项 |
