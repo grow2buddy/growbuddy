@@ -143,6 +143,10 @@
         "to": "icon-alert.ico"
       },
       {
+        "from": "build/icon-alert.png",
+        "to": "icon-alert.png"
+      },
+      {
         "from": "resources/tv-web",
         "to": "tv-web"
       },
