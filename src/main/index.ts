@@ -973,6 +973,9 @@ function trayIcon(alert: boolean): NativeImage | string {
     }
     return assetPath('icon.png')
   }
+  // Linux 的 nativeImage 解不了 ICO（实测 ICO empty=true、PNG 正常），
+  // 拿 ICO 调 new Tray() 会抛 "Failed to load image"，所以非 Windows 一律给 PNG
+  if (process.platform !== 'win32') return assetPath(alert ? 'icon-alert.png' : 'icon.png')
   return assetPath(alert ? 'icon-alert.ico' : 'icon.ico')
 }
 
@@ -1084,30 +1087,39 @@ function keepWindowOnScreen(): void {
 }
 
 function createTray(): void {
-  tray = new Tray(trayIcon(false))
-  tray.setToolTip('宝贝快长大')
-  // macOS 上点击托盘图标即弹出菜单（菜单里有「显示主界面」），不再额外绑定点击切换，避免菜单与窗口同时响应
-  if (process.platform !== 'darwin') {
-    // Windows 双击托盘时 click 会连发两次，直接 toggle 等于"开了又收"。
-    // 这里把单击延后 240ms：第二下到达就取消，交给 double-click 处理。
-    tray.on('click', () => {
-      if (trayClickTimer) {
-        clearTimeout(trayClickTimer)
-        trayClickTimer = null
-        return
-      }
-      trayClickTimer = setTimeout(() => {
-        trayClickTimer = null
-        toggleMainWindow()
-      }, TRAY_CLICK_DELAY_MS)
-    })
-    tray.on('double-click', () => {
-      if (trayClickTimer) {
-        clearTimeout(trayClickTimer)
-        trayClickTimer = null
-      }
-      showMainWindow()
-    })
+  // 托盘只是锦上添花：图标解不出来 / 桌面没有托盘宿主（Linux 无 StatusNotifier 等）时
+  // new Tray() 会抛错，绝不能让它中断初始化把主窗口一起带走，这里降级为无托盘运行
+  try {
+    const created = new Tray(trayIcon(false))
+    tray = created
+    created.setToolTip('宝贝快长大')
+    // macOS 上点击托盘图标即弹出菜单（菜单里有「显示主界面」），不再额外绑定点击切换，避免菜单与窗口同时响应
+    if (process.platform !== 'darwin') {
+      // Windows 双击托盘时 click 会连发两次，直接 toggle 等于"开了又收"。
+      // 这里把单击延后 240ms：第二下到达就取消，交给 double-click 处理。
+      created.on('click', () => {
+        if (trayClickTimer) {
+          clearTimeout(trayClickTimer)
+          trayClickTimer = null
+          return
+        }
+        trayClickTimer = setTimeout(() => {
+          trayClickTimer = null
+          toggleMainWindow()
+        }, TRAY_CLICK_DELAY_MS)
+      })
+      created.on('double-click', () => {
+        if (trayClickTimer) {
+          clearTimeout(trayClickTimer)
+          trayClickTimer = null
+        }
+        showMainWindow()
+      })
+    }
+  } catch (error) {
+    tray = null
+    logger.warn('托盘创建失败，已降级为无托盘运行（主窗口不受影响）', error)
+    return
   }
   refreshTrayMenu(true)
 }
