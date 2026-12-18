@@ -1,0 +1,1208 @@
+/* ==========================================================================
+   手机端养成小屋
+   - 四档断点：compact 360–479 / regular 480–639 / wide 640–819 / tablet ≥820
+   - 只使用 themes.css 的设计令牌，不写死圆角
+   - 动效只动 transform / opacity，避免低端 WebView 的滤镜掉帧
+   ========================================================================== */
+
+/* 背景装饰 blob 会探出视口；统一裁掉横向滚动，避免 360/390 下出现 10px 抖动 */
+html,
+body {
+  overflow-x: hidden;
+}
+
+.pets-screen {
+  padding-left: max(0px, env(safe-area-inset-left));
+  padding-right: max(0px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pets-segmented {
+  margin-top: 2px;
+}
+
+.pets-segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  font-size: 12.5px;
+}
+
+.pet-switcher {
+  gap: 8px;
+}
+
+/* -------------------------------- 舞台 --------------------------------- */
+
+.pet-stage {
+  position: relative;
+  height: min(46vh, 360px);
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--bg-soft);
+  contain: paint;
+}
+
+.pet-room {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 72%;
+}
+
+.pet-trick-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 52px;
+  height: 52px;
+  border: 1px solid color-mix(in srgb, var(--orange) 38%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  color: var(--orange-deep);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.pet-trick-btn span {
+  font-size: 9.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.pet-trick-btn:active {
+  transform: scale(0.94);
+}
+
+.pet-art {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 34px 12px 24px;
+  touch-action: manipulation;
+}
+
+.pet-portrait {
+  position: relative;
+  display: block;
+  width: min(72%, 300px);
+  aspect-ratio: 1;
+}
+
+.pet-sprite {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pet-expr {
+  opacity: 0;
+  transition: opacity 0.14s ease;
+  pointer-events: none;
+}
+
+.pet-expr.is-on {
+  opacity: 1;
+}
+
+.pet-emoji {
+  font-size: clamp(84px, 30vw, 150px);
+  line-height: 1;
+}
+
+.pet-portrait.is-happy .pet-sprite {
+  animation: pet-hop 0.62s var(--spring);
+}
+
+.pet-portrait.is-react .pet-sprite {
+  animation: pet-hop 0.56s var(--spring);
+}
+
+@keyframes pet-hop {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  34% {
+    transform: translate3d(0, -14px, 0) scale(0.985, 1.035);
+  }
+  68% {
+    transform: translate3d(0, 0, 0) scale(1.06, 0.94);
+  }
+  84% {
+    transform: translate3d(0, -3px, 0) scale(0.995, 1.015);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.pet-stage.is-casting .pet-portrait {
+  animation: pet-form-pop 0.72s var(--spring);
+}
+
+@keyframes pet-form-pop {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.35;
+  }
+  58% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.pet-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: 42px;
+  z-index: 4;
+  max-width: calc(100% - 40px);
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: var(--shadow-sm);
+}
+
+.pet-stage-foot {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* 法阵与星星：静态光晕 + transform/opacity，低端机不掉帧 */
+.pet-magic {
+  position: absolute;
+  left: 50%;
+  bottom: 12%;
+  z-index: 1;
+  width: 210px;
+  height: 66px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.pet-magic-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px dashed color-mix(in srgb, var(--sun) 78%, transparent);
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--sun) 30%, transparent),
+    transparent 70%
+  );
+  animation: pet-ring 1.1s var(--spring) both;
+}
+
+@keyframes pet-ring {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+}
+
+.pet-magic-star {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  color: var(--sun);
+  font-size: 18px;
+  transform: rotate(var(--angle)) translateY(-8px) scale(0.4);
+  opacity: 0;
+  animation: pet-star 1.15s ease-out both;
+  animation-delay: calc(var(--i) * 24ms);
+}
+
+@keyframes pet-star {
+  0% {
+    transform: rotate(var(--angle)) translateY(-6px) scale(0.4);
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(var(--angle)) translateY(-78px) scale(1);
+    opacity: 0;
+  }
+}
+
+.tier-lite .pet-magic-star {
+  animation-duration: 0.8s;
+}
+
+.tier-off .pet-magic-ring,
+.tier-off .pet-magic-star,
+.tier-off .pet-portrait,
+.tier-off .pet-sprite {
+  animation: none !important;
+}
+
+/* ------------------------------ 状态与照顾 ------------------------------ */
+
+.pet-status {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pet-exp-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.pet-exp-head strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.pet-bar,
+.pet-progress {
+  height: 8px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+}
+
+.pet-bar i,
+.pet-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--green), var(--sun));
+  transition: width 0.5s var(--spring);
+}
+
+.pet-care-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pet-care-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: 78px;
+  padding: 10px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--ink);
+}
+
+.pet-care-btn > span {
+  font-size: 22px;
+}
+
+.pet-care-btn strong {
+  font-size: 13px;
+}
+
+.pet-care-btn small {
+  color: var(--ink-soft);
+  font-size: 10.5px;
+}
+
+.pet-care-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.pet-care-btn:disabled {
+  opacity: 0.5;
+}
+
+.pet-care-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+/* -------------------------------- 图鉴 --------------------------------- */
+
+.pet-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.pet-panel-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.pet-panel-head span {
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.pet-dex-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.pet-dex-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+}
+
+.pet-dex-card.is-locked {
+  opacity: 0.68;
+}
+
+.pet-dex-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pet-dex-title strong {
+  font-size: 13.5px;
+}
+
+.pet-dex-title small {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+}
+
+.pet-dex-title button,
+.pet-dex-avatar {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  overflow: hidden;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+
+.pet-dex-title > .pet-dex-avatar {
+  width: 46px;
+  height: 46px;
+}
+
+.pet-dex-title button .pet-dex-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pet-dex-avatar.is-emoji {
+  font-size: 26px;
+}
+
+.pet-dex-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+  gap: 6px;
+}
+
+.pet-dex-stages button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 58px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+.pet-dex-stages button.is-on {
+  border-color: color-mix(in srgb, var(--green) 46%, transparent);
+}
+
+.pet-dex-stages button:disabled {
+  opacity: 0.6;
+}
+
+.pet-dex-stage-img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+
+.pet-dex-stages em {
+  font-style: normal;
+}
+
+/* ------------------------------- 纪念册 -------------------------------- */
+
+.pet-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pet-timeline li {
+  display: flex;
+  gap: 9px;
+}
+
+.pet-timeline-dot {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  font-size: 15px;
+}
+
+.pet-memory-card {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+}
+
+.pet-memory-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pet-memory-meta strong {
+  font-size: 12.5px;
+}
+
+.pet-memory-meta time {
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+.pet-memory-card p {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.pet-postcard-stamp {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 2px 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+/* ------------------------------ 声音图鉴 ------------------------------- */
+
+.pet-sound {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pet-sound-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+}
+
+.pet-theater {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+}
+
+.pet-episodes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pet-episode {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12px;
+  text-align: left;
+}
+
+.pet-episode.is-week {
+  border-color: var(--orange);
+}
+
+.pet-episode em {
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--orange) 18%, transparent);
+  color: var(--orange-deep);
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.pet-episode b {
+  margin-left: auto;
+}
+
+.pet-episode:disabled {
+  opacity: 0.55;
+}
+
+.pet-voice-group {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  overflow: hidden;
+}
+
+.pet-voice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.pet-voice-head small {
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.pet-voice-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 10px 10px;
+}
+
+.pet-voice-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 11.5px;
+  text-align: left;
+}
+
+.pet-voice-card b {
+  margin-left: auto;
+}
+
+.pet-voice-card.is-locked {
+  justify-content: center;
+  color: var(--ink-soft);
+  opacity: 0.7;
+}
+
+.pet-voice-card.is-playing {
+  border-color: var(--orange);
+}
+
+.pet-voice-more {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* ------------------------------- 弹窗 ---------------------------------- */
+
+.pet-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(30, 20, 10, 0.48);
+  backdrop-filter: blur(3px);
+  animation: pet-mask-in 0.2s ease both;
+}
+
+@keyframes pet-mask-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.pet-modal {
+  position: relative;
+  width: min(100%, 420px);
+  max-height: 86dvh;
+  overflow-y: auto;
+  padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+  animation: pet-modal-in 0.3s var(--spring) both;
+}
+
+@keyframes pet-modal-in {
+  from {
+    transform: translate3d(0, 24px, 0);
+    opacity: 0.4;
+  }
+}
+
+.pet-modal h2 {
+  margin: 8px 0 12px;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.pet-modal-kicker {
+  display: inline-block;
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--orange) 16%, transparent);
+  color: var(--orange-deep);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.pet-modal-art {
+  display: grid;
+  place-items: center;
+  height: min(34vh, 240px);
+  margin-bottom: 10px;
+}
+
+.pet-modal-img {
+  width: min(70%, 230px);
+  height: 100%;
+  object-fit: contain;
+}
+
+.pet-modal-img.is-emoji {
+  display: grid;
+  place-items: center;
+  font-size: 84px;
+}
+
+.pet-modal-text {
+  margin: 0 0 14px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.pet-modal-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 50%;
+  background: var(--bg-soft);
+  color: var(--ink-soft);
+  font-size: 18px;
+}
+
+.pet-preview-nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pet-preview-nav button {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pet-preview-nav button:disabled {
+  opacity: 0.45;
+}
+
+.pet-confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pet-confetti span {
+  position: absolute;
+  top: -10px;
+  left: calc(8% + var(--i) * 8.4%);
+  width: 6px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--sun);
+  animation: pet-confetti 1.3s ease-out both;
+  animation-delay: calc(var(--i) * 40ms);
+}
+
+.pet-confetti span:nth-child(2n) {
+  background: var(--green);
+}
+
+.pet-confetti span:nth-child(3n) {
+  background: var(--coral);
+}
+
+@keyframes pet-confetti {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(14px, 300px, 0) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+/* ------------------------------ 更多面板 ------------------------------- */
+
+.sheet.more-sheet {
+  max-height: min(46vh, 420px);
+  max-width: 560px;
+  padding-top: 10px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+
+.sheet.more-sheet .sheet-body {
+  gap: 6px;
+}
+
+.sheet.more-sheet .sheet-head {
+  margin-bottom: 10px;
+}
+
+.sheet.more-sheet .sheet-head h3 {
+  font-size: 17px;
+}
+
+.more-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.more-divider {
+  height: 1px;
+  margin: 4px 0 2px;
+  background: var(--line);
+}
+
+.more-group-title {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.more-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--ink);
+  text-align: left;
+}
+
+.more-item-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  font-size: 26px;
+}
+
+.more-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.more-item-text strong {
+  font-size: 13px;
+}
+
+.more-item-text small {
+  color: var(--ink-soft);
+  font-size: 10.5px;
+}
+
+.more-item-arrow {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-size: 18px;
+}
+
+/* ------------------------------- 设置卡 -------------------------------- */
+
+.settings-voice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.settings-voice-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.settings-voice-list li span {
+  color: var(--ink-soft);
+}
+
+.settings-voice-list li strong {
+  font-size: 11.5px;
+  text-align: right;
+}
+
+.settings-voice-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+/* ------------------------------- 骨架屏 -------------------------------- */
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.skeleton-row {
+  height: 14px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--bg-soft), var(--card-warm), var(--bg-soft));
+  background-size: 200% 100%;
+  animation: skeleton-shine 1.2s linear infinite;
+}
+
+@keyframes skeleton-shine {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* ------------------------------- 断点分档 ------------------------------- */
+
+/* 布局容器：compact 单列；wide 舞台 + 伙伴列表抽屉；tablet 横屏两栏 */
+.pet-home {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pet-home-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pet-drawer {
+  display: none;
+}
+
+.pet-drawer-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.pet-drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pet-drawer-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--ink);
+  text-align: left;
+}
+
+.pet-drawer-list button.is-active {
+  border-color: color-mix(in srgb, var(--green) 48%, transparent);
+}
+
+.pet-drawer-list strong {
+  font-size: 12.5px;
+}
+
+.pet-drawer-list small {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+}
+
+.pet-dex-stage {
+  display: none;
+}
+
+/* 两端版本 / 声音图鉴总数不一致时的「以电脑为准」提示 */
+.pet-version-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px dashed color-mix(in srgb, var(--orange) 46%, transparent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  line-height: 1.55;
+}
+
+.pet-version-note strong {
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.pet-version-btn {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+@media (min-width: 480px) {
+  .pet-stage {
+    height: min(52vh, 420px);
+  }
+  .pet-dex-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* wide：折叠屏 / 小平板竖屏，舞台 + 伙伴列表抽屉 */
+@media (min-width: 640px) and (max-width: 819px) {
+  .pet-home {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(180px, 220px);
+    align-items: start;
+  }
+  .pet-home-main {
+    grid-column: 1;
+  }
+  .pet-drawer {
+    display: flex;
+    flex-direction: column;
+    grid-column: 2;
+    max-height: 420px;
+    overflow: auto;
+  }
+  .pet-home .pet-status {
+    grid-column: 1 / -1;
+  }
+  .pet-stage {
+    height: min(52vh, 420px);
+  }
+  .pet-voice-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 820px) {
+  .pets-screen {
+    max-width: 900px;
+  }
+  .pet-dex-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pet-care-btn {
+    min-height: 88px;
+  }
+  .pet-voice-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* tablet 横屏：左舞台 / 右图鉴两栏；竖屏仍单列 */
+@media (min-width: 820px) and (orientation: landscape) {
+  .pets-screen {
+    max-width: 1180px;
+  }
+  .pet-home {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .pet-home-main {
+    grid-column: 1;
+  }
+  .pet-home .pet-status {
+    grid-column: 2;
+  }
+  .pet-stage {
+    height: min(58vh, 480px);
+  }
+  .pet-dex-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .pet-dex-stage {
+    display: block;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-portrait,
+  .pet-portrait .pet-sprite,
+  .pet-magic-ring,
+  .pet-magic-star,
+  .pet-confetti span,
+  .skeleton-row,
+  .pet-modal,
+  .pet-modal-mask {
+    animation: none !important;
+    transition: none !important;
+  }
+}
