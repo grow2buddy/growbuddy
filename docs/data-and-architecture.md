@@ -68,7 +68,7 @@ AppData（打卡 / 周目标 / 学习 / 公约修复）
                                         → SQLite（唯一权威数据源）
 ```
 
-- 数据按 9 个分区传输：`meta`（孩子/项目/目标/勋章规则/奖励/设置）、`checkins`、`ledger`、`awards`、`redemptions`、`medalAdjustments`、`timers`、`study`、`habits`（公约 / 记录 / 习惯设置）。每区带 ETag，未变化返回 304。
+- 数据按 11 个分区传输：`meta`（孩子/项目/目标/勋章规则/奖励/设置，含小芽语音偏好）、`checkins`、`ledger`、`awards`、`redemptions`、`medalAdjustments`、`timers`、`study`、`habits`（公约 / 记录 / 习惯设置）、`pets`（宠物 / 图鉴 / 最近 50 条纪念 / 探险里程）、`voice`（每个孩子已听台词）。每区带 ETag，未变化返回 304。
 - 手机本地修改先立即生效，同时进入 `ops-queue`；桌面按记录 id 幂等写入，删除也会同步到其他设备。
 - 云端服务器只保存账号、家庭、设备令牌哈希与配对码，转发请求与图片二进制，不落盘任何业务数据；唯一例外是孩子的背诵录音——家长要回听，所以按 `DATA_DIR/recordings/<familyId>/` 存成 WAV，每户 200 条 / 400MB 上限，可在后台关掉存档（见 [云端同步服务器](server.md) 的「背诵录音存档」）。
 - 作品照片先压缩上传，成功后再提交带远程文件名的打卡记录；上传成功后删除手机本地原图。

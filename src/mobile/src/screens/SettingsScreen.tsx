@@ -108,6 +108,7 @@ export default function SettingsScreen({
   const updatePercent = update.totalBytes
     ? Math.min(100, Math.round((update.downloadedBytes / update.totalBytes) * 100))
     : 0
+  const sprout = state.parts?.meta.settings.sprout
 
   return (
     <div className="screen">
@@ -213,6 +214,40 @@ export default function SettingsScreen({
               })}
             </div>
             <p className="theme-note">只改变本机外观；同一家庭的不同设备可以各选各的。</p>
+          </section>
+
+          <section className="card settings-card settings-voice">
+            <div className="settings-card-head">
+              <h2>🎙️ 声音与免打扰</h2>
+              <span>家长设置</span>
+            </div>
+            <ul className="settings-voice-list">
+              <li>
+                <span>静音</span>
+                <strong>{sprout?.muted ? '已静音' : '正常出声'}</strong>
+              </li>
+              <li>
+                <span>免打扰</span>
+                <strong>
+                  {sprout ? `${sprout.sleepFrom} – ${sprout.sleepTo}` : '21:30 – 07:00'}
+                </strong>
+              </li>
+              <li>
+                <span>角色声音</span>
+                <strong>
+                  小芽 {sprout?.voiceRoles?.sprout === false ? '关' : '开'} · 伙伴{' '}
+                  {sprout?.voiceRoles?.pet === false ? '关' : '开'} · 植物{' '}
+                  {sprout?.voiceRoles?.plant === false ? '关' : '开'}
+                </strong>
+              </li>
+              <li>
+                <span>音量</span>
+                <strong>{Math.round((sprout?.voiceVolume ?? 0.9) * 100)}%</strong>
+              </li>
+            </ul>
+            <p className="settings-voice-note">
+              孩子的主动回听不受免打扰限制；静音与角色开关会同时作用于小芽和养成物。需要修改请到电脑端家长中心。
+            </p>
           </section>
 
           <section className="card settings-card settings-lan">

@@ -95,6 +95,7 @@ hardware/firmware/gb-terminal/
 
 # 语音包烘焙产物（手机端由 scripts/sync-mobile-voice.mjs 生成）
 /src/mobile/public/voice/
+/src/mobile/public/pets2d/
 .voice-catalog.mjs
 .env.voice.local
 

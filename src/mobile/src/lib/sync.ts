@@ -10,6 +10,12 @@ import {
   medalAdjustBlockReason
 } from '@shared/sync/applyMedalAdjustOp'
 import {
+  petAdoptBlockReason,
+  petCareBlockReason
+} from '@shared/sync/applyPetOp'
+import { getSpecies } from '@shared/pets/catalog'
+import { heardKey, type VoiceRole } from '@shared/voice'
+import {
   createCloudTransport,
   createLanTransport,
   pingLan,
@@ -997,8 +1003,75 @@ export class SyncEngine {
     return { ok: true }
   }
 
-  async saveStudyHomework(record: StudyHomework): Promise<boolean> {
-    await this.enqueue({ id: uid('op'), kind: 'study.homework.upsert', payload: record })
+  /**
+   * 领养养成物：先按电脑端同一套规则预检（孩子、物种、勋章余额），
+   * 通过后生成 pet.id 与 redemption.id 进入待同步队列，由电脑端做最终裁决。
+   * 两个 id 都是手机端生成的，重试与重复提交靠它们幂等。
+   */
+  async adoptCompanion(speciesId: string): Promise<{ ok: boolean; error?: string; petId?: string }> {
+    const parts = this.cache.parts
+    const childId = this.state.activeChildId
+    if (!parts || !childId) return { ok: false, error: '请先选择孩子' }
+    if (!getSpecies(speciesId)) return { ok: false, error: '这个养成物不存在啦' }
+    const blocked = petAdoptBlockReason(
+      {
+        children: parts.meta.children,
+        pets: parts.pets.pets,
+        redemptions: parts.redemptions,
+        awards: parts.awards,
+        medalAdjustments: parts.medalAdjustments
+      },
+      childId,
+      speciesId
+    )
+    if (blocked) {
+      logger.warn('pets', blocked, { childId, speciesId })
+      return { ok: false, error: blocked }
+    }
+    const petId = uid('pet')
+    const redemptionId = uid('redeem')
+    await this.enqueue({
+      id: uid('op'),
+      kind: 'pet.adopt',
+      payload: { petId, redemptionId, childId, speciesId }
+    })
+    logger.info('pets', '领养请求已入队', { childId, speciesId, pending: this.queue.length })
+    return { ok: true, petId }
+  }
+
+  /** 照顾一次：先预检今日次数，入队后由电脑端按自己的本地日期结算 */
+  async carePet(petId: string, action: 'feed' | 'water' | 'play'): Promise<{ ok: boolean; error?: string }> {
+    const parts = this.cache.parts
+    if (!parts) return { ok: false, error: '数据还没准备好' }
+    const blocked = petCareBlockReason({ pets: parts.pets.pets }, petId, todayKey())
+    if (blocked) return { ok: false, error: blocked }
+    await this.enqueue({ id: uid('op'), kind: 'pet.care', payload: { petId, action } })
+    return { ok: true }
+  }
+
+  /** 关闭进化仪式：把已庆祝阶段写回电脑端，同时补图鉴与纪念册（电脑端幂等） */
+  async confirmPetEvolution(petId: string, stageIndex: number): Promise<boolean> {
+    if (!petId) return false
+    await this.enqueue({ id: uid('op'), kind: 'pet.evolve', payload: { petId, stageIndex } })
+    return true
+  }
+
+  /** 声音图鉴：记一句"听过了"，只存 role|hash；电脑端按集合并集合并 */
+  async markVoiceHeard(role: VoiceRole, text: string): Promise<void> {
+    const parts = this.cache.parts
+    const childId = this.state.activeChildId
+    if (!parts || !childId) return
+    const key = heardKey(role, text)
+    const existing = parts.voice.heard.find((row) => row.childId === childId)?.keys ?? []
+    if (existing.includes(key)) return
+    await this.enqueue({
+      id: uid('op'),
+      kind: 'voice.heard',
+      payload: { childId, keys: [key] }
+    })
+  }
+
+  async saveStudyHomework(record: StudyHomework): Promise<boolean> {    await this.enqueue({ id: uid('op'), kind: 'study.homework.upsert', payload: record })
     return true
   }
 

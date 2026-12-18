@@ -240,7 +240,8 @@ export const COLLECTIONS: CollectionSpec[] = [
         'careToday',
         'createdAt',
         'redemptionId',
-        'celebratedStage'
+        'celebratedStage',
+        'lastCareOpId'
       ],
       jsonColumns: [],
       boolColumns: []
@@ -765,7 +766,8 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS "pets" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "speciesId" TEXT, "name" TEXT,
     "stageIndex" INTEGER, "exp" INTEGER, "mood" INTEGER, "lastCareDate" TEXT,
-    "careToday" INTEGER, "createdAt" TEXT, "redemptionId" TEXT, "celebratedStage" INTEGER
+    "careToday" INTEGER, "createdAt" TEXT, "redemptionId" TEXT, "celebratedStage" INTEGER,
+    "lastCareOpId" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "pet_memories" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "petId" TEXT, "speciesId" TEXT,
@@ -1068,6 +1070,8 @@ export async function ensureSchema(
   await ensureColumn(driver, 'redemptions', 'speciesId', 'TEXT')
   // 萌宠第一期：记录已播放进化仪式的阶段；新表由 CREATE TABLE IF NOT EXISTS 建立
   await ensureColumn(driver, 'pets', 'celebratedStage', 'INTEGER')
+  // 手机端照顾操作幂等键：同一 op 重放只结算一次
+  await ensureColumn(driver, 'pets', 'lastCareOpId', 'TEXT')
   // 章节奖励纪念：老库 pet_memories 补主题/章节关联列；chapter_claims 为新表
   await ensureColumn(driver, 'pet_memories', 'themeId', 'TEXT')
   await ensureColumn(driver, 'pet_memories', 'chapterId', 'TEXT')

@@ -14,7 +14,9 @@ const PART_NAMES = new Set([
   'medalAdjustments',
   'timers',
   'study',
-  'habits'
+  'habits',
+  'pets',
+  'voice'
 ])
 
 function sanitizeOps(value: unknown): { id: string; kind: string; payload: unknown }[] {

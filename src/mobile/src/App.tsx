@@ -7,6 +7,7 @@ import WorksScreen from './screens/WorksScreen'
 import StudyScreen from './screens/StudyScreen'
 import LedgerScreen from './screens/LedgerScreen'
 import BadgesScreen from './screens/BadgesScreen'
+import PetsScreen from './screens/PetsScreen'
 import FeedScreen from './screens/FeedScreen'
 import SettingsScreen from './screens/SettingsScreen'
 import PairScreen from './screens/PairScreen'
@@ -14,8 +15,10 @@ import PoemScreen from './screens/PoemScreen'
 import ScreenTimeWatcher from './components/ScreenTimeWatcher'
 import ErrorBoundary from './components/ErrorBoundary'
 import SproutCompanion from './components/SproutCompanion'
+import MoreSheet from './components/MoreSheet'
 import type { SproutPage } from '@shared/sprout'
 import { syncEngine, useMobileStore } from './lib/store'
+import { installVoiceHeardSink } from './lib/voiceSink'
 import { onAppResume, onSystemBack, setupNative } from './lib/native'
 import {
   applyMobileTheme,
@@ -35,7 +38,7 @@ function Splash({ text }: { text: string }) {
   )
 }
 
-/** 手机端的 8 个 Tab → 小芽认识的 10 个页面；习惯、动态与设置没有独立的芽台词 */
+/** 手机端的页签 → 小芽认识的页面；习惯、动态与设置没有独立的芽台词 */
 const SPROUT_PAGE_OF: Record<TabKey, SproutPage> = {
   home: 'home',
   habits: 'home',
@@ -44,13 +47,15 @@ const SPROUT_PAGE_OF: Record<TabKey, SproutPage> = {
   ledger: 'ledger',
   badges: 'badges',
   feed: 'home',
-  settings: 'home'
+  settings: 'home',
+  pets: 'home'
 }
 
 export default function App() {
   const state = useMobileStore()
   const [tab, setTab] = useState<TabKey>('home')
   const [poemOpen, setPoemOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const [workPrefill, setWorkPrefill] = useState<string | null>(null)
   const [theme, setTheme] = useState<MobileThemeId>(() => loadMobileTheme())
 
@@ -69,11 +74,18 @@ export default function App() {
     return () => syncEngine.stop()
   }, [])
 
+  // 播放器播过的台词落到本机孩子的 voice_heard，再随 voice.heard 同步给电脑
+  useEffect(() => installVoiceHeardSink(), [])
+
   useEffect(() => onAppResume(() => void syncEngine.sync()), [])
 
   useEffect(
     () =>
       onSystemBack(() => {
+        if (moreOpen) {
+          setMoreOpen(false)
+          return true
+        }
         if (poemOpen) {
           setPoemOpen(false)
           return true
@@ -84,7 +96,7 @@ export default function App() {
         }
         return false
       }),
-    [tab, poemOpen]
+    [tab, poemOpen, moreOpen]
   )
 
   if (!state.ready) return <Splash text="正在打开小花园…" />
@@ -142,14 +154,21 @@ export default function App() {
           {tab === 'study' && <StudyScreen />}
           {tab === 'ledger' && <LedgerScreen />}
           {tab === 'badges' && <BadgesScreen />}
+          {tab === 'pets' && <PetsScreen onOpenBadges={() => setTab('badges')} />}
           {tab === 'feed' && <FeedScreen />}
           {tab === 'settings' && <SettingsScreen theme={theme} onThemeChange={changeTheme} />}
         </ErrorBoundary>
       </main>
-      <TabBar tab={tab} onChange={setTab} />
+      <TabBar
+        tab={tab}
+        moreOpen={moreOpen}
+        onChange={setTab}
+        onMore={() => setMoreOpen((open) => !open)}
+      />
+      <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onSelect={setTab} />
       <SproutCompanion
         page={SPROUT_PAGE_OF[tab]}
-        hidden={tab === 'settings' || poemOpen}
+        hidden={tab === 'settings' || tab === 'pets' || poemOpen || moreOpen}
         onNavigate={(target) => {
           const next = (Object.keys(SPROUT_PAGE_OF) as TabKey[]).find(
             (key) => SPROUT_PAGE_OF[key] === target

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DEFAULT_SPROUT_SETTINGS,
   createInitialState,
@@ -39,11 +39,8 @@ const LONG_PRESS_MS = 420
 const MAX_RECORD_SECONDS = 15
 const MIN_VOICE_MS = 1000
 
-const SETTINGS = {
-  ...DEFAULT_SPROUT_SETTINGS,
-  size: 's' as const,
-  offsetY: 0.78
-}
+const SETTINGS_SIZE = 's' as const
+const SETTINGS_OFFSET_Y = 0.78
 
 type VoicePhase = 'idle' | 'listening' | 'thinking' | 'speaking'
 
@@ -97,9 +94,22 @@ interface SproutCompanionProps {
 
 export default function SproutCompanion({ page, hidden, onNavigate, remaining }: SproutCompanionProps) {
   const mobile = useMobileStore()
+  // 家长在电脑端设置的静音 / 免打扰 / 角色开关随 meta.settings.sprout 同步下来；
+  // 手机端只覆盖尺寸与位置，不覆盖家长的声音偏好。
+  const sproutSettings = useMemo(
+    () => ({
+      ...DEFAULT_SPROUT_SETTINGS,
+      ...(mobile.parts?.meta.settings.sprout ?? {}),
+      size: SETTINGS_SIZE,
+      offsetY: SETTINGS_OFFSET_Y
+    }),
+    [mobile.parts?.meta.settings.sprout]
+  )
+  const settingsRef = useRef(sproutSettings)
+  settingsRef.current = sproutSettings
   const [state, setState] = useState<SproutState>(() => {
     const now = Date.now()
-    const initial = createInitialState(now, page, SETTINGS)
+    const initial = createInitialState(now, page, sproutSettings)
     const saved = loadBudget(now)
     if (!saved) return initial
     return {
@@ -121,7 +131,7 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
 
   const ctx = (): ReduceContext => ({
     now: Date.now(),
-    settings: SETTINGS,
+    settings: settingsRef.current,
     remaining,
     hiddenReason: hidden ? 'parent' : null
   })
@@ -177,7 +187,7 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
       id: voiceTextHash(bubble.text),
       priority,
       delayMs: priority === 3 ? 60 : 240,
-      ...sproutVoiceGate(SETTINGS, false)
+      ...sproutVoiceGate(settingsRef.current, false)
     })
   }, [state.bubble, state.phase, voicePhase])
 
