@@ -461,10 +461,19 @@ export function MoonAtlas({ unlocked, owned, onClose }: MoonAtlasProps) {
             ) : (
               <div className="moon-atlas-empty">
                 <span aria-hidden="true">🌙</span>
-                <p>点左边任意一条，这里会摊开它的全部内容。</p>
-                <p className="moon-atlas-tip">
-                  图鉴一共十一本：认人的那本跟着关卡长；另外几本是工具书，想到就翻。
-                </p>
+                {keyword.trim() || chip !== '全部' ? (
+                  <>
+                    <p>按现在这个搜索词和筛选，一条都没剩下。</p>
+                    <p className="moon-atlas-tip">换个词，或点「全部」把它们放回来。</p>
+                  </>
+                ) : (
+                  <>
+                    <p>点左边任意一条，这里会摊开它的全部内容。</p>
+                    <p className="moon-atlas-tip">
+                      图鉴一共十一本：认人的那本跟着关卡长；另外几本是工具书，想到就翻。
+                    </p>
+                  </>
+                )}
               </div>
             )}
           </aside>
