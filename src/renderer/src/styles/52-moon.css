@@ -1,0 +1,1069 @@
+/* ==========================================================================
+   52 · 《同一轮月亮下》世界史认人包（skin-moon）
+   夜蓝底 + 月白卡片：认人关、图鉴馆、十二册读本
+   ========================================================================== */
+
+:root {
+  --moon-night: #1f2547;
+  --moon-night-soft: #2b3260;
+  --moon-paper: #fdf7ec;
+  --moon-paper-line: #e7dcc7;
+  --moon-glow: #ffe9b8;
+  --moon-gold: #d9a343;
+  --moon-ink: #2f3055;
+}
+
+/* ---------------------------- 史诗页皮肤 ---------------------------- */
+
+.epics-page.skin-moon .epic-hero {
+  background:
+    radial-gradient(120% 120% at 82% 8%, rgba(255, 233, 184, 0.28) 0%, rgba(31, 37, 71, 0) 46%),
+    linear-gradient(160deg, #232a52 0%, #1a1f3d 62%, #141830 100%);
+  border: 1px solid rgba(255, 233, 184, 0.22);
+  color: #f3f1ea;
+}
+
+.epics-page.skin-moon .epic-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 18% 24%, rgba(255, 255, 255, 0.7) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 62% 16%, rgba(255, 255, 255, 0.55) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 84% 42%, rgba(255, 255, 255, 0.5) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 36% 62%, rgba(255, 255, 255, 0.4) 0 1px, transparent 1.6px);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.epics-page.skin-moon .epic-hero h2 {
+  color: #fff6e3;
+}
+
+.epics-page.skin-moon .epic-hero p,
+.epics-page.skin-moon .epic-hero .epic-band-picker > span,
+.epics-page.skin-moon .epic-hero-note {
+  color: rgba(243, 241, 234, 0.82);
+}
+
+.epics-page.skin-moon .epic-band {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 233, 184, 0.32);
+  color: #f3f1ea;
+}
+
+.epics-page.skin-moon .epic-band.is-active {
+  background: var(--moon-glow);
+  border-color: var(--moon-gold);
+  color: var(--moon-ink);
+}
+
+.epics-page.skin-moon .epic-chapter {
+  background: linear-gradient(180deg, #fffdf8 0%, #fbf4e6 100%);
+  border: 1px solid var(--moon-paper-line);
+}
+
+.epics-page.skin-moon .epic-node.is-locked {
+  opacity: 0.55;
+}
+
+.epics-page.skin-moon .epic-node.is-done {
+  background: #fff4d8;
+  border-color: var(--moon-gold);
+}
+
+/* ---------------------------- 皮肤内的按钮 ---------------------------- */
+
+.skin-moon .btn.primary,
+.epics-page.skin-moon .btn.primary {
+  background: linear-gradient(135deg, #3b4373, #262c50);
+  color: #fff5df;
+  box-shadow: 0 4px 0 #141830;
+}
+
+.skin-moon .btn.primary:hover,
+.epics-page.skin-moon .btn.primary:hover {
+  box-shadow: 0 6px 0 #141830;
+}
+
+.skin-moon .btn.ghost,
+.epics-page.skin-moon .btn.ghost {
+  background: #fffdf6;
+  border: 2px solid var(--moon-paper-line);
+  color: var(--moon-ink);
+}
+
+/* ---------------------------- 图鉴书架条 ---------------------------- */
+
+.moon-shelf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+  padding: 14px 84px 14px 18px;
+  margin: 4px 0 12px;
+  border-radius: 18px;
+  border: 1px solid rgba(217, 163, 67, 0.35);
+  background: linear-gradient(120deg, #fffaf0 0%, #fff3d9 100%);
+  box-shadow: 0 4px 0 rgba(59, 51, 85, 0.04);
+}
+
+.moon-shelf-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 240px;
+  flex: 1;
+}
+
+.moon-shelf-main strong {
+  font-size: 15px;
+  color: var(--moon-ink);
+}
+
+.moon-shelf-main span {
+  font-size: 12.5px;
+  color: var(--ink-soft, #5f5677);
+}
+
+.moon-shelf-bar {
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(47, 48, 85, 0.12);
+  overflow: hidden;
+}
+
+.moon-shelf-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #f0c86a, #d9a343);
+  transition: width 0.35s ease;
+}
+
+.moon-shelf-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------------------------- 认人关 ---------------------------- */
+
+.game.moon-game {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #fffdf8 0%, #fbf3e4 100%);
+  border: 1px solid var(--moon-paper-line);
+  color: var(--moon-ink);
+}
+
+.moon-game-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.moon-slot {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.moon-slot strong {
+  font-size: 19px;
+  letter-spacing: 0.04em;
+  color: var(--moon-ink);
+}
+
+.moon-slot span {
+  font-size: 12.5px;
+  color: var(--ink-faint, #6f6685);
+}
+
+.moon-slot-about {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink-soft, #5f5677);
+}
+
+.moon-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.moon-dots i {
+  width: 22px;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(47, 48, 85, 0.14);
+}
+
+.moon-dots i.is-current {
+  background: #c9b58a;
+}
+
+.moon-dots i.is-done {
+  background: var(--moon-gold);
+}
+
+.moon-companion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(31, 37, 71, 0.06);
+}
+
+.moon-companion-body {
+  font-size: 22px;
+  line-height: 1;
+  transition: transform 0.4s ease, font-size 0.4s ease;
+}
+
+.moon-companion-body.is-grown {
+  font-size: 26px;
+  transform: translateY(-1px) scale(1.04);
+}
+
+.moon-companion p {
+  margin: 0;
+  flex: 1;
+  font-size: 12.5px;
+  color: var(--ink-soft, #5f5677);
+}
+
+.moon-grains {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #8a6520;
+  background: #fff2cf;
+  border-radius: 99px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+
+.moon-riddle {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.moon-riddle-line {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid var(--moon-paper-line);
+  animation: moon-fade-in 0.35s ease both;
+}
+
+.moon-riddle-tag {
+  flex: none;
+  font-size: 11px;
+  color: #8a6520;
+  background: #fff3d6;
+  border-radius: 8px;
+  padding: 2px 7px;
+  margin-top: 2px;
+}
+
+.moon-riddle-line p {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.75;
+}
+
+.moon-riddle-end {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-faint, #6f6685);
+}
+
+.moon-reveal {
+  align-self: flex-start;
+}
+
+.moon-hints {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.moon-hint {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #eef3ff;
+  border: 1px dashed #b9c8ea;
+  color: #33406b;
+}
+
+.moon-hint span {
+  display: inline-block;
+  margin-right: 8px;
+  font-size: 11px;
+  color: #5b6b9a;
+  background: #dfe7fb;
+  border-radius: 8px;
+  padding: 1px 7px;
+}
+
+.moon-hint-btn {
+  align-self: flex-start;
+}
+
+.moon-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.moon-choice {
+  padding: 14px 10px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--moon-ink);
+  background: #fff;
+  border: 1px solid var(--moon-paper-line);
+  border-radius: 16px;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.moon-choice:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--moon-gold);
+  box-shadow: 0 6px 0 rgba(217, 163, 67, 0.18);
+}
+
+.moon-choice.is-wrong {
+  color: #a0a0b0;
+  background: #f5f2ee;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.moon-wrong-note {
+  margin: 0;
+  font-size: 13px;
+  color: #a3541c;
+  background: #fff2e6;
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+.moon-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 20px;
+  background: #fff;
+  border: 1px solid var(--moon-paper-line);
+  box-shadow: 0 8px 0 rgba(47, 48, 85, 0.04);
+  animation: moon-fade-in 0.3s ease both;
+}
+
+.moon-card-head {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.moon-card-emoji {
+  font-size: 34px;
+  line-height: 1;
+}
+
+.moon-card-head strong {
+  display: block;
+  font-size: 22px;
+  letter-spacing: 0.02em;
+}
+
+.moon-card-head span {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-soft, #5f5677);
+  margin-top: 2px;
+}
+
+.moon-card-head em {
+  display: block;
+  font-style: normal;
+  font-size: 11.5px;
+  color: #8a6520;
+  margin-top: 4px;
+}
+
+.moon-card-peers {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-faint, #6f6685);
+}
+
+.moon-card-source {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  gap: 6px 10px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.moon-card-source dt {
+  color: #8a6520;
+  font-weight: 700;
+}
+
+.moon-card-source dd {
+  margin: 0;
+  color: var(--moon-ink);
+}
+
+.moon-card-twist {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fff8e6;
+  border-left: 4px solid var(--moon-gold);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.moon-card-twist span {
+  display: block;
+  font-size: 11px;
+  color: #8a6520;
+  margin-bottom: 4px;
+}
+
+.moon-card-earned {
+  margin: 0;
+  font-size: 12.5px;
+  color: #8a6520;
+}
+
+.moon-truth,
+.moon-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 18px;
+  background: #fff;
+  border: 1px solid var(--moon-paper-line);
+  animation: moon-fade-in 0.3s ease both;
+}
+
+.moon-truth-claim {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff8e6;
+}
+
+.moon-truth-ask {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-soft, #5f5677);
+}
+
+.moon-truth-options {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.moon-truth-option {
+  flex: 1;
+  min-width: 96px;
+  padding: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  border-radius: 14px;
+  border: 1px solid var(--moon-paper-line);
+  background: #fffdf8;
+  color: var(--moon-ink);
+  cursor: pointer;
+}
+
+.moon-truth-option:hover {
+  border-color: var(--moon-gold);
+}
+
+.moon-verdict-result {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.moon-verdict-result.is-right {
+  color: #17795e;
+}
+
+.moon-verdict-result.is-wrong {
+  color: #b45309;
+}
+
+.moon-verdict-truth {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink-soft, #5f5677);
+}
+
+.moon-game-all {
+  align-items: stretch;
+  gap: 16px;
+}
+
+.moon-all-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.moon-all-emoji {
+  font-size: 34px;
+}
+
+.moon-all-head strong {
+  display: block;
+  font-size: 18px;
+}
+
+.moon-all-head span {
+  font-size: 12.5px;
+  color: var(--ink-soft, #5f5677);
+}
+
+.moon-all-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.moon-all-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--moon-paper-line);
+  font-size: 13.5px;
+}
+
+.moon-all-list b {
+  font-size: 15px;
+}
+
+.moon-all-list em {
+  flex: 1;
+  font-style: normal;
+  color: var(--ink-soft, #5f5677);
+}
+
+.moon-all-list i {
+  font-style: normal;
+  font-size: 11.5px;
+  color: #8a6520;
+}
+
+.moon-all-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--ink-soft, #5f5677);
+}
+
+.moon-all-stats .is-gold {
+  color: #8a6520;
+  font-weight: 700;
+}
+
+.moon-all-companion {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-soft, #5f5677);
+}
+
+@keyframes moon-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---------------------------- 图鉴馆 ---------------------------- */
+
+.moon-atlas,
+.moon-reader {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(19, 23, 45, 0.6);
+  backdrop-filter: blur(4px);
+}
+
+.moon-atlas-panel,
+.moon-reader-panel {
+  width: min(1180px, 100%);
+  height: min(88vh, 900px);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #fffdf8 0%, #faf2e3 100%);
+  border-radius: 24px;
+  border: 1px solid rgba(217, 163, 67, 0.35);
+  box-shadow: 0 24px 60px rgba(13, 16, 34, 0.35);
+  overflow: hidden;
+}
+
+.moon-atlas-head,
+.moon-reader-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  background: linear-gradient(120deg, #232a52, #1a1f3d);
+  color: #f6f2e6;
+}
+
+.moon-atlas-head strong,
+.moon-reader-head strong {
+  display: block;
+  font-size: 16px;
+}
+
+.moon-atlas-head span,
+.moon-reader-head span {
+  font-size: 12px;
+  color: rgba(246, 242, 230, 0.72);
+}
+
+.moon-atlas-tabs,
+.moon-reader-books {
+  display: flex;
+  gap: 6px;
+  padding: 10px 16px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--moon-paper-line);
+  background: #fff9ee;
+}
+
+.moon-atlas-tab,
+.moon-book-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 99px;
+  border: 1px solid var(--moon-paper-line);
+  background: #fff;
+  font-size: 12.5px;
+  color: var(--moon-ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.moon-atlas-tab em {
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--ink-faint, #6f6685);
+}
+
+.moon-atlas-tab.is-active,
+.moon-book-chip.is-active {
+  background: var(--moon-ink);
+  border-color: var(--moon-ink);
+  color: #fff6e3;
+}
+
+.moon-atlas-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--moon-paper-line);
+}
+
+.moon-atlas-search {
+  flex: 1;
+  min-width: 200px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--moon-paper-line);
+  background: #fff;
+  font-size: 13px;
+  color: var(--moon-ink);
+}
+
+.moon-atlas-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.moon-chip {
+  padding: 5px 11px;
+  border-radius: 99px;
+  border: 1px solid var(--moon-paper-line);
+  background: #fff;
+  font-size: 11.5px;
+  color: var(--ink-soft, #5f5677);
+  cursor: pointer;
+}
+
+.moon-chip.is-active {
+  background: #fff2cf;
+  border-color: var(--moon-gold);
+  color: #8a6520;
+  font-weight: 700;
+}
+
+.moon-atlas-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 0;
+  min-height: 0;
+}
+
+.moon-atlas-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  overflow-y: auto;
+}
+
+.moon-atlas-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--moon-paper-line);
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.moon-atlas-row.is-picked {
+  border-color: var(--moon-gold);
+  background: #fff8e6;
+}
+
+.moon-atlas-row.is-locked {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.moon-atlas-row strong {
+  font-size: 14px;
+  color: var(--moon-ink);
+}
+
+.moon-atlas-row span {
+  font-size: 12px;
+  color: var(--ink-soft, #5f5677);
+  line-height: 1.55;
+}
+
+.moon-atlas-row-foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 11px;
+}
+
+.moon-atlas-row-foot b {
+  color: #8a6520;
+  background: #fff2cf;
+  border-radius: 8px;
+  padding: 1px 7px;
+  font-weight: 700;
+}
+
+.moon-atlas-row-foot em {
+  font-style: normal;
+  color: var(--ink-faint, #6f6685);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moon-atlas-detail {
+  padding: 18px;
+  overflow-y: auto;
+  border-left: 1px solid var(--moon-paper-line);
+  background: #fffdf7;
+}
+
+.moon-atlas-detail h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  color: var(--moon-ink);
+  line-height: 1.4;
+}
+
+.moon-atlas-detail-meta {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--ink-soft, #5f5677);
+  line-height: 1.6;
+}
+
+.moon-atlas-detail dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.moon-atlas-detail dl div {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.moon-atlas-detail dt {
+  color: #8a6520;
+  font-weight: 700;
+}
+
+.moon-atlas-detail dd {
+  margin: 0;
+  color: var(--moon-ink);
+  word-break: break-word;
+}
+
+.moon-atlas-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  text-align: center;
+  color: var(--ink-soft, #5f5677);
+  font-size: 13px;
+}
+
+.moon-atlas-empty span {
+  font-size: 34px;
+}
+
+.moon-atlas-tip {
+  max-width: 280px;
+  font-size: 12px;
+  color: var(--ink-faint, #6f6685);
+  line-height: 1.7;
+}
+
+/* ---------------------------- 十二册读本 ---------------------------- */
+
+.moon-reader-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.moon-reader-toc {
+  padding: 16px 14px;
+  border-right: 1px solid var(--moon-paper-line);
+  overflow-y: auto;
+  background: #fffaf1;
+}
+
+.moon-reader-toc > p {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: #8a6520;
+}
+
+.moon-reader-toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.moon-reader-toc a {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-soft, #5f5677);
+  text-decoration: none;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+
+.moon-reader-toc li.is-h1 a {
+  color: var(--moon-ink);
+  font-weight: 700;
+}
+
+.moon-reader-toc a:hover {
+  background: #fff2cf;
+}
+
+.moon-reader-article {
+  padding: 22px 28px 60px;
+  overflow-y: auto;
+  font-size: 15px;
+  line-height: 1.9;
+  color: var(--moon-ink);
+}
+
+.moon-reader-title {
+  margin: 0 0 18px;
+  font-size: 21px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+
+.moon-reader-h1 {
+  margin: 30px 0 12px;
+  padding-top: 10px;
+  font-size: 18px;
+  color: #1f2547;
+  border-top: 1px dashed var(--moon-paper-line);
+}
+
+.moon-reader-h2 {
+  margin: 22px 0 10px;
+  font-size: 16px;
+  color: #8a6520;
+}
+
+.moon-reader-p {
+  margin: 0 0 12px;
+  text-align: justify;
+}
+
+.moon-reader-quote {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #f3f6ff;
+  border-left: 4px solid #8fa8e6;
+  font-size: 14.5px;
+  line-height: 1.85;
+  color: #33406b;
+}
+
+.moon-reader-list {
+  margin: 0 0 14px;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.moon-reader-list li {
+  line-height: 1.8;
+}
+
+.moon-reader-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0 16px;
+  font-size: 13.5px;
+}
+
+.moon-reader-table td {
+  border: 1px solid var(--moon-paper-line);
+  padding: 8px 10px;
+  vertical-align: top;
+  line-height: 1.7;
+}
+
+.moon-reader-table td.is-key {
+  width: 96px;
+  background: #fff8e6;
+  color: #8a6520;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ---------------------------- 小屏适配 ---------------------------- */
+
+@media (max-width: 900px) {
+  .moon-shelf {
+    padding-right: 18px;
+  }
+
+  .moon-atlas-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .moon-atlas-detail {
+    border-left: none;
+    border-top: 1px solid var(--moon-paper-line);
+    max-height: 40vh;
+  }
+
+  .moon-reader-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .moon-reader-toc {
+    display: none;
+  }
+
+  .moon-atlas,
+  .moon-reader {
+    padding: 0;
+  }
+
+  .moon-atlas-panel,
+  .moon-reader-panel {
+    height: 100vh;
+    border-radius: 0;
+  }
+
+  .moon-reader-article {
+    padding: 18px 16px 50px;
+  }
+
+  .moon-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
