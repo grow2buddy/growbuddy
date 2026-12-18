@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Redemption, Reward, RewardCategory } from '@shared/types'
+import type { CompanionSpecies, Redemption, Reward, RewardCategory } from '@shared/types'
+import { COMPANION_SPECIES } from '@shared/pets/catalog'
+import { petAdoptBlockReason } from '@shared/sync/applyPetOp'
+import { petSpriteFile } from '@renderer/lib/pets/sprites'
 import {
   getRewardStock,
   isRewardSeasonBlocked,
@@ -58,13 +61,32 @@ function typeLabel(record: Redemption): string {
   return '实物 / 活动'
 }
 
-export default function BadgesScreen() {
-  const state = useMobileStore()
+function SpeciesThumb({ species }: { species: CompanionSpecies }) {
+  const url = petSpriteFile(species.id, 0)
+  const [broken, setBroken] = useState(false)
+  if (!url || broken) {
+    return (
+      <span className="redeem-emoji" aria-hidden="true">
+        {species.stages[0]?.emoji ?? '🐾'}
+      </span>
+    )
+  }
+  return (
+    <span className="redeem-emoji" aria-hidden="true">
+      <img src={url} alt="" onError={() => setBroken(true)} />
+    </span>
+  )
+}
+
+export default function BadgesScreen() {  const state = useMobileStore()
   const parts = state.parts
   const childId = state.activeChildId
   const [filter, setFilter] = useState<CategoryFilter>('all')
-  const [view, setView] = useState<'shop' | 'records'>('shop')
+  const [view, setView] = useState<'shop' | 'records' | 'adopt'>('shop')
   const [selected, setSelected] = useState<Reward | null>(null)
+  const [adoptSpecies, setAdoptSpecies] = useState<CompanionSpecies | null>(null)
+  const [adoptBusy, setAdoptBusy] = useState(false)
+  const [adoptError, setAdoptError] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -170,6 +192,28 @@ export default function BadgesScreen() {
     setSelected(reward)
     setNote('')
     setError(null)
+  }
+
+  const openAdopt = (species: CompanionSpecies) => {
+    tapFeedback()
+    setAdoptSpecies(species)
+    setAdoptError(null)
+  }
+
+  const submitAdopt = async () => {
+    if (!adoptSpecies) return
+    setAdoptBusy(true)
+    setAdoptError(null)
+    const result = await syncEngine.adoptCompanion(adoptSpecies.id)
+    setAdoptBusy(false)
+    if (!result.ok) {
+      setAdoptError(result.error ?? '领养失败，请稍后再试')
+      return
+    }
+    setSuccess(`领养了${adoptSpecies.name}，去「养成」页看看它吧！`)
+    setAdoptSpecies(null)
+    celebrateFeedback()
+    void syncEngine.sync()
   }
 
   const submit = async () => {
@@ -342,9 +386,69 @@ export default function BadgesScreen() {
         >
           兑换记录 {records.length > 0 ? `(${records.length})` : ''}
         </button>
+        <button
+          type="button"
+          className={view === 'adopt' ? 'active' : ''}
+          onClick={() => setView('adopt')}
+        >
+          养成小屋
+        </button>
       </div>
 
-      {view === 'shop' ? (
+      {view === 'adopt' ? (
+        <>
+          <p className="badges-footnote">领养会用勋章兑换，重复点击不会重复扣；已领养的也能再领一只。</p>
+          <div className="redeem-grid">
+            {COMPANION_SPECIES.map((species) => {
+              const owned = (parts.pets.pets ?? []).filter(
+                (pet) => pet.childId === childId && pet.speciesId === species.id
+              ).length
+              const reason = petAdoptBlockReason(
+                {
+                  children: parts.meta.children,
+                  pets: parts.pets.pets,
+                  redemptions: parts.redemptions,
+                  awards: parts.awards,
+                  medalAdjustments: parts.medalAdjustments
+                },
+                child.id,
+                species.id
+              )
+              return (
+                <article key={species.id} className={`redeem-card card${reason ? ' is-locked' : ''}`}>
+                  <SpeciesThumb species={species} />
+                  <div className="redeem-main">
+                    <div className="redeem-title">
+                      <strong>{species.name}</strong>
+                      <span className={`redeem-tag tag-${species.kind === 'plant' ? 'small' : 'medium'}`}>
+                        {species.kind === 'plant' ? '植物' : '伙伴'}
+                      </span>
+                    </div>
+                    <p className="redeem-sub">
+                      {species.kind === 'plant'
+                        ? `${species.stages.length} 个生长阶段，浇水施肥慢慢长大`
+                        : `${species.stages.length} 个成长阶段，打卡照顾陪它长大`}
+                    </p>
+                    <div className="redeem-meta">
+                      <span className="redeem-cost">🏅 {species.cost}</span>
+                      {owned > 0 && <span className="redeem-stock">已领养 {owned} 只</span>}
+                    </div>
+                    {reason ? <p className="redeem-reason">{reason}</p> : <p className="redeem-ready">现在就能领养</p>}
+                  </div>
+                  <button
+                    type="button"
+                    className="redeem-action"
+                    disabled={Boolean(reason)}
+                    onClick={() => openAdopt(species)}
+                  >
+                    {reason ? '暂不可领' : '领养'}
+                  </button>
+                </article>
+              )
+            })}
+          </div>
+        </>
+      ) : view === 'shop' ? (
         <>
           <div className="chip-row scroll medal-filter">
             <button
@@ -454,6 +558,45 @@ export default function BadgesScreen() {
           ))}
         </ul>
       )}
+
+      <Sheet open={Boolean(adoptSpecies)} title="确认领养" onClose={() => setAdoptSpecies(null)}>
+        {adoptSpecies && (
+          <div className="redeem-sheet">
+            <div className="redeem-sheet-hero">
+              <span aria-hidden="true">{adoptSpecies.stages[0]?.emoji ?? '🐾'}</span>
+              <strong>{adoptSpecies.name}</strong>
+              <p>领养后去「养成」页打卡照顾，它会一点点长大。</p>
+            </div>
+            <div className="redeem-sheet-balance">
+              <div>
+                <span>现在</span>
+                <strong>🏅 {balance}</strong>
+              </div>
+              <span className="redeem-arrow" aria-hidden="true">
+                →
+              </span>
+              <div>
+                <span>领养后</span>
+                <strong>🏅 {Math.max(0, balance - adoptSpecies.cost)}</strong>
+              </div>
+            </div>
+            <p className="redeem-sheet-hint">
+              {state.desktopOnline
+                ? '提交后电脑端会立即记账，两边的勋章余额保持一致。'
+                : '会先记在手机里，电脑上线后自动同步过去。'}
+            </p>
+            {adoptError && <p className="field-error">{adoptError}</p>}
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={adoptBusy}
+              onClick={() => void submitAdopt()}
+            >
+              {adoptBusy ? '正在领养…' : `确认领养 · 🏅 ${adoptSpecies.cost}`}
+            </button>
+          </div>
+        )}
+      </Sheet>
 
       <Sheet open={Boolean(selected)} title="确认兑换" onClose={() => setSelected(null)}>
         {selected && (

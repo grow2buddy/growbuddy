@@ -61,7 +61,8 @@ function buildMeta(data: AppData): SyncMeta {
       checkin: data.settings.checkin,
       redeem: data.settings.redeem,
       epic: data.settings.epic,
-      display: { holidays: data.settings.display?.holidays ?? [] }
+      display: { holidays: data.settings.display?.holidays ?? [] },
+      sprout: data.settings.sprout
     },
     hasParentPin: Boolean(data.settings.parentPin),
     activeChildId: data.activeChildId
@@ -140,6 +141,25 @@ export function buildPart(data: AppData, name: SyncPartName): SyncPartPayload {
         .sort((a, b) => b.at.localeCompare(a.at))
     }
   }
+  if (name === 'pets') {
+    const visible = phoneVisible(data)
+    return {
+      pets: (data.pets ?? []).filter((item) => visible(item.childId)),
+      petDex: (data.petDex ?? []).filter((item) => visible(item.childId)),
+      // 手机端只读展示纪念册，下发最近 50 条即可（桌面仍保留全量）
+      petMemories: (data.petMemories ?? [])
+        .filter((item) => visible(item.childId))
+        .sort((a, b) => b.at.localeCompare(a.at))
+        .slice(0, 50),
+      petAdventures: (data.petAdventures ?? []).filter((item) => visible(item.childId))
+    }
+  }
+  if (name === 'voice') {
+    const visible = phoneVisible(data)
+    return {
+      heard: (data.voiceHeard ?? []).filter((item) => visible(item.childId))
+    }
+  }
   const since = isoBefore(AWARD_DAYS)
   return (data.medalAdjustments ?? []).filter((item) => !item.at || item.at >= since)
 }
@@ -166,6 +186,8 @@ export function buildAllParts(data: AppData): SyncParts {
     medalAdjustments: buildPart(data, 'medalAdjustments') as SyncParts['medalAdjustments'],
     timers: buildPart(data, 'timers') as SyncParts['timers'],
     study: buildPart(data, 'study') as SyncParts['study'],
-    habits: buildPart(data, 'habits') as SyncParts['habits']
+    habits: buildPart(data, 'habits') as SyncParts['habits'],
+    pets: buildPart(data, 'pets') as SyncParts['pets'],
+    voice: buildPart(data, 'voice') as SyncParts['voice']
   }
 }

@@ -1,6 +1,7 @@
 import type { AppData, Checkin, LedgerEntry, MobileOp, WorkImage } from '@shared/types'
 import { applyMedalAdjustOp } from '@shared/sync/applyMedalAdjustOp'
 import { applyRedemptionOp } from '@shared/sync/applyRedemptionOp'
+import { applyPetAdoptOp, applyPetCareOp } from '@shared/sync/applyPetOp'
 import { applyStudyHomeworkOp, applyStudyKnowledgeReviewOp } from '@shared/sync/applyStudyOp'
 import {
   applyHabitCreateOp,
@@ -12,8 +13,9 @@ import {
 import type { StudyHomework, StudyRating } from '@shared/study'
 import type { HabitObservation } from '@shared/types'
 import { LEDGER_NOTE_LIMIT } from '../constants'
-import { nowISO, todayKey } from '../date'
+import { nowISO, todayKey, uid } from '../date'
 import { buildRewardTimer } from './helpers'
+import { confirmEvolution } from '../pets/petDiary'
 
 export function incomingCheckin(data: AppData, payload: unknown): Checkin {
   const record = payload as Partial<Checkin> | null
@@ -214,6 +216,87 @@ export function applyIncomingOp(
     op.kind === 'habit.excuse'
   ) {
     return applyHabitSignalOp(data, op.kind, op.payload as { id?: string; at?: string })
+  }
+  if (op.kind === 'pet.adopt') {
+    const outcome = applyPetAdoptOp(
+      {
+        children: data.children,
+        pets: data.pets ?? [],
+        redemptions: data.redemptions,
+        awards: data.awards,
+        medalAdjustments: data.medalAdjustments
+      },
+      op.payload,
+      { today: todayKey(), nowISO: nowISO() }
+    )
+    if (!outcome.ok) throw new Error(outcome.error)
+    if (outcome.duplicate) return { data, changed: false, duplicate: true }
+    return {
+      data: {
+        ...data,
+        pets: [...(data.pets ?? []), outcome.pet],
+        redemptions: [...data.redemptions, outcome.redemption]
+      },
+      changed: true,
+      duplicate: false
+    }
+  }
+  if (op.kind === 'pet.care') {
+    const outcome = applyPetCareOp(
+      { pets: data.pets ?? [] },
+      op.payload,
+      { today: todayKey(), nowISO: nowISO(), opId: op.id }
+    )
+    if (!outcome.ok) throw new Error(outcome.error)
+    if (outcome.duplicate) return { data, changed: false, duplicate: true }
+    return {
+      data: {
+        ...data,
+        pets: (data.pets ?? []).map((pet) => (pet.id === outcome.pet.id ? outcome.pet : pet))
+      },
+      changed: true,
+      duplicate: false
+    }
+  }
+  if (op.kind === 'pet.evolve') {
+    const payload = op.payload as { petId?: string; stageIndex?: number }
+    if (!payload?.petId || typeof payload.stageIndex !== 'number') {
+      throw new Error('进化记录不完整')
+    }
+    if (!(data.pets ?? []).some((pet) => pet.id === payload.petId)) {
+      throw new Error('这只养成物已经不在啦')
+    }
+    const next = confirmEvolution(data, {
+      petId: payload.petId,
+      stageIndex: payload.stageIndex,
+      at: nowISO(),
+      makeId: () => uid('memory')
+    })
+    if (next === data) return { data, changed: false, duplicate: true }
+    return { data: next, changed: true, duplicate: false }
+  }
+  if (op.kind === 'voice.heard') {
+    const payload = op.payload as { childId?: string; keys?: string[] }
+    const childId = payload?.childId
+    if (!childId || !data.children.some((child) => child.id === childId)) {
+      throw new Error('找不到对应的孩子')
+    }
+    const keys = (payload.keys ?? []).filter((key) => typeof key === 'string' && key)
+    if (keys.length === 0) return { data, changed: false, duplicate: true }
+    const rows = data.voiceHeard ?? []
+    const index = rows.findIndex((row) => row.childId === childId)
+    const existing = index >= 0 ? rows[index].keys : []
+    const merged = [...new Set([...existing, ...keys])].slice(-4000)
+    if (merged.length === existing.length) return { data, changed: false, duplicate: true }
+    const row = { childId, keys: merged }
+    return {
+      data: {
+        ...data,
+        voiceHeard: index >= 0 ? rows.map((item, i) => (i === index ? row : item)) : [...rows, row]
+      },
+      changed: true,
+      duplicate: false
+    }
   }
   throw new Error('不支持的操作类型')
 }

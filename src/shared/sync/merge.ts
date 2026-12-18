@@ -6,7 +6,9 @@ import { findEquivalentCard } from '../study-knowledge'
 import { nowISO, todayKey } from '../date'
 import { applyRedemptionOp } from './applyRedemptionOp'
 import { applyMedalAdjustOp } from './applyMedalAdjustOp'
+import { applyPetAdoptOp, applyPetCareOp } from './applyPetOp'
 import type { SyncParts } from './types'
+import { getSpecies, stageIndexOf } from '../pets/catalog'
 
 function defaultParts(): SyncParts {
   return {
@@ -35,7 +37,9 @@ function defaultParts(): SyncParts {
     medalAdjustments: [],
     timers: [],
     study: { homework: [], scores: [], knowledge: [], insights: [] },
-    habits: { rules: [], observations: [], settings: HABIT_DEFAULT_SETTINGS }
+    habits: { rules: [], observations: [], settings: HABIT_DEFAULT_SETTINGS },
+    pets: { pets: [], petDex: [], petMemories: [], petAdventures: [] },
+    voice: { heard: [] }
   }
 }
 
@@ -253,6 +257,89 @@ function replayOp(parts: SyncParts, op: MobileOp): SyncParts {
       }
     }
   }
+  if (op.kind === 'pet.adopt') {
+    const outcome = applyPetAdoptOp(
+      {
+        children: parts.meta.children,
+        pets: parts.pets.pets,
+        redemptions: parts.redemptions,
+        awards: parts.awards,
+        medalAdjustments: parts.medalAdjustments
+      },
+      op.payload,
+      { today: todayKey(), nowISO: nowISO() }
+    )
+    if (!outcome.ok || outcome.duplicate) return parts
+    return {
+      ...parts,
+      pets: { ...parts.pets, pets: [...parts.pets.pets, outcome.pet] },
+      redemptions: [...parts.redemptions, outcome.redemption]
+    }
+  }
+  if (op.kind === 'pet.care') {
+    const outcome = applyPetCareOp(
+      { pets: parts.pets.pets },
+      op.payload,
+      { today: todayKey(), nowISO: nowISO(), opId: op.id }
+    )
+    if (!outcome.ok || outcome.duplicate) return parts
+    return {
+      ...parts,
+      pets: {
+        ...parts.pets,
+        pets: parts.pets.pets.map((pet) => (pet.id === outcome.pet.id ? outcome.pet : pet))
+      }
+    }
+  }
+  if (op.kind === 'pet.evolve') {
+    const payload = op.payload as { petId?: string; stageIndex?: number }
+    const petId = payload?.petId
+    if (!petId) return parts
+    const target = parts.pets.pets.find((pet) => pet.id === petId)
+    if (!target || typeof payload.stageIndex !== 'number') return parts
+    const species = getSpecies(target.speciesId)
+    const lastStage = species ? stageIndexOf(species, target.exp) : target.stageIndex
+    const stageIndex = Math.max(0, Math.min(Math.floor(payload.stageIndex), lastStage))
+    if ((target.celebratedStage ?? target.stageIndex) >= stageIndex) return parts
+    const pets = parts.pets.pets.map((pet) =>
+      pet.id === petId ? { ...pet, celebratedStage: stageIndex } : pet
+    )
+    const dex = parts.pets.petDex.some(
+      (entry) => entry.childId === target.childId && entry.speciesId === target.speciesId
+    )
+      ? parts.pets.petDex.map((entry) =>
+          entry.childId === target.childId && entry.speciesId === target.speciesId
+            ? { ...entry, maxStage: Math.max(entry.maxStage, stageIndex) }
+            : entry
+        )
+      : [
+          ...parts.pets.petDex,
+          { childId: target.childId, speciesId: target.speciesId, maxStage: stageIndex }
+        ]
+    return { ...parts, pets: { ...parts.pets, pets, petDex: dex } }
+  }
+  if (op.kind === 'voice.heard') {
+    const payload = op.payload as { childId?: string; keys?: string[] }
+    const childId = payload?.childId
+    if (!childId || !Array.isArray(payload.keys) || payload.keys.length === 0) return parts
+    const keys = payload.keys.filter((key) => typeof key === 'string' && key)
+    if (keys.length === 0) return parts
+    const index = parts.voice.heard.findIndex((row) => row.childId === childId)
+    const existing = index >= 0 ? parts.voice.heard[index].keys : []
+    const merged = [...new Set([...existing, ...keys])].slice(-4000)
+    if (index >= 0 && merged.length === existing.length) return parts
+    const row = { childId, keys: merged }
+    return {
+      ...parts,
+      voice: {
+        ...parts.voice,
+        heard:
+          index >= 0
+            ? parts.voice.heard.map((item, i) => (i === index ? row : item))
+            : [...parts.voice.heard, row]
+      }
+    }
+  }
   return parts
 }
 
@@ -276,7 +363,9 @@ export function applyParts(
     ...(next.medalAdjustments ? { medalAdjustments: next.medalAdjustments } : {}),
     ...(next.timers ? { timers: next.timers } : {}),
     ...(next.study ? { study: next.study } : {}),
-    ...(next.habits ? { habits: next.habits } : {})
+    ...(next.habits ? { habits: next.habits } : {}),
+    ...(next.pets ? { pets: next.pets } : {}),
+    ...(next.voice ? { voice: next.voice } : {})
   }
   return pending.reduce(replayOp, merged)
 }

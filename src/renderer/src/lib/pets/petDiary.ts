@@ -87,7 +87,8 @@ export function evolutionCopy(
 }
 
 function fillLine(template: string, placeName: string): string {
-  return template.replaceAll('{place}', placeName)
+  // 手机端构建目标是 Chrome 80 WebView，不能用 String.prototype.replaceAll
+  return template.split('{place}').join(placeName)
 }
 
 export interface PostcardContent {
