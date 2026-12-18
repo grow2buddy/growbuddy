@@ -101,17 +101,32 @@ describe('HomeBridgeServer', () => {
     expect(notices.some((item) => item.channel === 'hardware:event')).toBe(true)
   })
 
-  it('每次硬件请求都留一条底线日志，401 也能看出是哪个地址打过来的', async () => {
+  it('硬件请求不再一条一行：4xx 首条立刻记，2xx 攒到分钟窗口再汇总', async () => {
     const token = await pair()
     logs.length = 0
     expect((await request('/ping', { token })).status).toBe(200)
     expect((await request('/state')).status).toBe(401)
-    const http = logs.filter((item) => item.event === 'hardware.http')
-    expect(http.map((item) => [item.payload?.path, item.payload?.status])).toEqual([
-      ['/ping', 200],
-      ['/state', 401]
-    ])
-    expect(http[0].payload?.remote).toBe('127.0.0.1')
+    const detail = logs.filter((item) => item.event === 'hardware.http')
+    expect(detail).toHaveLength(1)
+    expect(detail[0].payload).toMatchObject({
+      path: '/state',
+      status: 401,
+      remote: '127.0.0.1',
+      first: true
+    })
+    // 窗口没到，2xx 一行都不出
+    expect(detail.some((item) => item.payload?.status === 200)).toBe(false)
+    now += 61_000
+    expect((await request('/ping', { token })).status).toBe(200)
+    const rollup = logs.filter(
+      (item) => item.event === 'hardware.http' && typeof item.payload?.reads === 'number'
+    )
+    expect(rollup).toHaveLength(1)
+    expect(rollup[0].payload?.reads).toBeGreaterThanOrEqual(2)
+    expect(rollup[0].payload?.paths).toEqual(expect.arrayContaining([
+      { path: '/ping', status: 200, count: 2 },
+      { path: '/state', status: 401, count: 1 }
+    ]))
   })
 
   it('拒绝过期配对与错误码五次后的锁定', async () => {
@@ -135,7 +150,7 @@ describe('HomeBridgeServer', () => {
     expect(data.hardwareEvents).toHaveLength(1)
   })
 
-  it('执行 1KB 限制、30 次/分钟限流和严格事件白名单', async () => {
+  it('写接口 30 次/分钟封顶且 429 带 Retry-After，读接口不占这份额度', async () => {
     const token = await pair()
     expect((await request('/event', { token, raw: JSON.stringify({ ...eventBody('large'), pad: 'x'.repeat(1100) }) })).status).toBe(413)
     expect((await request('/event', { token, body: { id: 'bad', type: 'button', timestamp: now, payload: { action: 'shell' } } })).status).toBe(400)
@@ -143,7 +158,27 @@ describe('HomeBridgeServer', () => {
     for (let index = 0; index < 26; index += 1) {
       expect((await request('/event', { token, body: eventBody(`rate-${index}`) })).status).toBe(200)
     }
-    expect((await request('/ping', { token })).status).toBe(429)
+    // 配对 + 3 次非法 + 26 次事件 = 30 条写请求，第 31 条起封顶
+    const blocked = await request('/event', { token, body: eventBody('rate-over') })
+    expect(blocked.status).toBe(429)
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect((await blocked.json() as { retryAfterMs?: number }).retryAfterMs).toBeGreaterThan(0)
+    // 读接口单独记账：写额度用光不影响终端轮询
+    expect((await request('/state', { token })).status).toBe(200)
+  })
+
+  it('书桌终端按 2.5 秒轮询不撞 429，超出预算只在汇总日志里标 over', async () => {
+    const token = await pair()
+    logs.length = 0
+    for (let index = 0; index < 110; index += 1) {
+      expect((await request('/state', { token })).status).toBe(200)
+    }
+    now += 61_000
+    expect((await request('/state', { token })).status).toBe(200)
+    const poll = logs.find((item) => item.event === 'hardware.poll')
+    expect(poll?.payload?.reads).toBeGreaterThanOrEqual(110)
+    expect(poll?.payload?.remote).toBe('127.0.0.1')
+    expect(poll?.payload?.readPerMinute).toBeGreaterThan(90)
   })
 
   it('禁用和删除设备立即使 token 失效', async () => {
