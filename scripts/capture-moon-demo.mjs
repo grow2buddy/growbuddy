@@ -206,8 +206,10 @@ async function main() {
     await shot(page, '11-图鉴馆-小年形态')
     await page.getByTestId('moon-tab-truth').click()
     await page.waitForTimeout(400)
-    await page.getByTestId('moon-atlas-search').fill('月亮')
+    // 搜「书」：真假图鉴里「书」能命中一批，用来演示按关键词筛
+    await page.getByTestId('moon-atlas-search').fill('书')
     await page.waitForTimeout(400)
+    await page.locator('.moon-atlas-list .moon-atlas-row').first().click().catch(() => undefined)
     await shot(page, '12-图鉴馆-真假检索')
     await page.getByTestId('moon-atlas').locator('.icon-btn').click()
     await page.waitForTimeout(400)

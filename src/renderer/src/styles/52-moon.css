@@ -93,6 +93,13 @@
   color: var(--moon-ink);
 }
 
+/* 通关页内容少，别贴着顶边，让收星这一幕立住 */
+.skin-moon .epic-done {
+  min-height: 460px;
+  justify-content: center;
+  padding: 40px 24px 56px;
+}
+
 /* ---------------------------- 图鉴书架条 ---------------------------- */
 
 .moon-shelf {

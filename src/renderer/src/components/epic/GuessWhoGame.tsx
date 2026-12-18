@@ -260,7 +260,11 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
                 disabled={hints > 0 && grains - spent < 1}
                 data-testid="moon-ask-hint"
               >
-                {hints === 0 ? '🐾 让小年闻一闻（免费）' : `🌾 再要一档提示（花 1 颗时间粮）`}
+                {hints === 0
+                  ? '🐾 让小年闻一闻（免费）'
+                  : grains - spent < 1
+                    ? '🌾 再要一档提示（时间粮不够，先猜对攒粮）'
+                    : '🌾 再要一档提示（花 1 颗时间粮）'}
               </button>
             ) : null}
           </div>
