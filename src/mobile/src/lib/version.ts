@@ -1,7 +1,13 @@
 import { App as CapApp } from '@capacitor/app'
+import { APP_VERSION } from '@shared/version'
 
-/** 拿不到原生版本信息时的兜底值，与 android/app/build.gradle 的 versionName 保持一致 */
-export const MOBILE_VERSION_FALLBACK = '1.16.29'
+/**
+ * 拿不到原生版本信息时的兜底值。
+ *
+ * 直接复用共享的 `APP_VERSION`（发版脚本要求它与 package.json 一致），
+ * 不再手写版本号，避免升版时漏改导致 Web / 浏览器预览误报「版本不一致」。
+ */
+export const MOBILE_VERSION_FALLBACK = APP_VERSION
 
 let currentVersion = MOBILE_VERSION_FALLBACK
 
