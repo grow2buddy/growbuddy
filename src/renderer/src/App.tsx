@@ -19,7 +19,7 @@ import TimerDock from './components/TimerDock'
 import RecorderDock from './components/RecorderDock'
 import { SproutCompanion } from './components/sprout/SproutCompanion'
 import TimerPage from './components/TimerPage'
-import { shouldShowBoard, isIdleTimeout, hasActiveTask } from './lib/display'
+import { hasActiveTask, autoBoardEntrySource } from './lib/display'
 import { shouldExitParentMode } from './lib/parentIdle'
 import { visibleTimers, isTimerEnded } from './lib/timer'
 import { onAndroidBack } from './lib/native'
@@ -29,6 +29,7 @@ import { PixelIcon, hasPixelIcon } from './components/PixelIcon'
 import { ThemeProvider, useTheme } from './theme/ThemeProvider'
 import { effectiveThemeId } from '@shared/fragments'
 import type { TermKey } from '@shared/theme'
+import type { DisplayEntrySource } from '@shared/types'
 
 type Tab = 'home' | 'timers' | 'goals' | 'epics' | 'study' | 'ledger' | 'works' | 'badges' | 'pets' | 'rewards'
 
@@ -75,13 +76,17 @@ export default function App() {
     })
   }, [ready, data])
   const [displayMode, setDisplayMode] = useState(false)
+  /** 本次进入看板的来源：主进程据此决定要不要 show / 置顶 / 抢焦点 */
+  const displaySourceRef = useRef<DisplayEntrySource>('user')
+  const enterDisplay = useCallback((source: DisplayEntrySource) => {
+    displaySourceRef.current = source
+    setDisplayMode(true)
+  }, [])
   const [snoozeUntil, setSnoozeUntil] = useState(0)
   // 主题试穿到期需要一个时间基准，30 秒足够精确到分钟级
   const [nowTick, setNowTick] = useState(() => Date.now())
   const lastActivity = useRef(Date.now())
   const parentActiveAt = useRef(Date.now())
-  /** 系统空闲状态查询防重入：避免上一次 IPC 未返回时定时器又触发一轮 */
-  const idleCheckBusy = useRef(false)
   const [bootGuardUntil, setBootGuardUntil] = useState(() => Date.now() + BOOT_BOARD_GRACE_MS)
   const activeChildRef = useRef(activeChild)
   const tabByChild = useRef<Record<string, Tab>>({})
@@ -154,9 +159,9 @@ export default function App() {
       setParentOpen(false)
       setPinOpen(false)
       setSnoozeUntil(0)
-      setDisplayMode(true)
+      enterDisplay('user')
     })
-  }, [])
+  }, [enterDisplay])
 
   useEffect(() => {
     return window.babyAPI?.onAutoLaunchChanged?.((enabled) => {
@@ -231,46 +236,51 @@ export default function App() {
 
   useEffect(() => {
     if (!displaySettings?.enabled || displayMode || parentOpen || pinOpen) return
-    const check = async () => {
+    const check = () => {
       const now = Date.now()
       // 启动静默期内一律不抢屏：先让用户看到主窗口，之后按时间点/无操作规则照常进入看板
       if (now < bootGuardUntil) return
       if (now < snoozeUntil) return
+      // 窗口已收起 / 最小化：不自动进入看板，更不能把后台窗口放出来打扰其他应用
+      const windowVisible = document.visibilityState !== 'hidden'
+      if (!windowVisible) return
       const runningTimerCount = visibleTimers(data, now).filter(
         (timer) => timer.status === 'running' && !isTimerEnded(timer, now)
       ).length
       // 游戏对局、进行中的专注计时属于主动任务，不被看板打断
-      if (hasActiveTask({ gameOpen, runningTimerCount })) return
-      if (shouldShowBoard(displaySettings)) {
-        setDisplayMode(true)
-        return
-      }
-      if (!isIdleTimeout(lastActivity.current, now, displaySettings.idleMinutes)) return
-      // 本应用内看似空闲，再核对整机键鼠状态：用户在其他应用里仍有操作时不计为空闲，避免误抢屏
-      if (idleCheckBusy.current) return
-      idleCheckBusy.current = true
-      try {
-        const thresholdSeconds = Math.max(1, (displaySettings.idleMinutes || 0) * 60)
-        const sys = await window.babyAPI?.getSystemIdleState?.(thresholdSeconds)
-        if (sys?.state === 'active') {
-          lastActivity.current = Date.now()
-          return
-        }
-        // idle / locked / unknown，以及接口不可用时，沿用原有应用内判定进入看板
-        setDisplayMode(true)
-      } catch {
-        setDisplayMode(true)
-      } finally {
-        idleCheckBusy.current = false
-      }
+      const activeTask = hasActiveTask({ gameOpen, runningTimerCount })
+      if (activeTask) return
+      const source = autoBoardEntrySource({
+        display: displaySettings,
+        now,
+        windowVisible,
+        // 应用不在前台（用户正在别的软件里操作）时 autoBoardEntrySource 直接返回 null，
+        // 后续主进程还会再用 isFocused() 复核一次，防止判定与 IPC 之间用户切走
+        windowFocused: document.hasFocus(),
+        lastActiveAt: lastActivity.current,
+        bootGuardUntil,
+        snoozeUntil,
+        activeTask
+      })
+      if (source) enterDisplay(source)
     }
-    void check()
-    const timer = window.setInterval(() => void check(), 20000)
+    check()
+    const timer = window.setInterval(check, 20000)
     return () => window.clearInterval(timer)
-  }, [displaySettings, displayMode, parentOpen, pinOpen, snoozeUntil, bootGuardUntil, data, gameOpen])
+  }, [
+    displaySettings,
+    displayMode,
+    parentOpen,
+    pinOpen,
+    snoozeUntil,
+    bootGuardUntil,
+    data,
+    gameOpen,
+    enterDisplay
+  ])
 
   useEffect(() => {
-    if (displayMode) void window.babyAPI?.enterDisplayMode()
+    if (displayMode) void window.babyAPI?.enterDisplayMode(displaySourceRef.current)
   }, [displayMode])
 
   const exitDisplay = () => {
@@ -488,7 +498,7 @@ export default function App() {
           onPreviewDisplay={() => {
             setParentOpen(false)
             setSnoozeUntil(0)
-            setDisplayMode(true)
+            enterDisplay('user')
           }}
         />
       )}

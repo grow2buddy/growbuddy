@@ -65,6 +65,11 @@ import {
 } from './updater'
 import { closeDatabase, closeDatabaseAndWait, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage, backupDatabaseTo, saveRescueSnapshot } from './db'
 import { applyGpuFallbackFromDisk, clearGpuFallbackFlag, readGpuFallbackFlag, registerGpuCrashGuard, writeGpuFallbackFlag } from './gpuFallback'
+import {
+  enterDisplayWindow,
+  exitDisplayWindow,
+  normalizeDisplayEntrySource
+} from './displayWindow'
 import { shouldTripSlowFirstFrame } from './gpuGuard'
 import {
   isSnapshotPath,
@@ -1496,6 +1501,12 @@ function attachRendererRecovery(win: BrowserWindow): void {
     unresponsiveTimer = setTimeout(() => {
       unresponsiveTimer = null
       if (win.isDestroyed() || quitting) return
+      // 窗口已收起到托盘时不要弹出来：用户可能正在别的软件里工作，
+      // 后台渲染卡顿只记日志，等用户主动唤醒窗口后再处理
+      if (!win.isVisible()) {
+        logger.warn('界面暂无响应，但窗口在后台，保持静默不抢焦点')
+        return
+      }
       showMainWindow()
       void dialog
         .showMessageBox(win, {
@@ -1527,6 +1538,14 @@ function attachRendererRecovery(win: BrowserWindow): void {
     if (now - lastRendererRecoveryAt > RENDERER_RECOVERY_WINDOW_MS) {
       lastRendererRecoveryAt = now
       logger.warn('界面崩溃，2 分钟内首次自动恢复')
+      setTimeout(() => {
+        if (!win.isDestroyed()) win.webContents.reload()
+      }, 500)
+      return
+    }
+    // 连续崩溃且窗口在后台：静默再 reload 一次，不把窗口弹出来打断别的软件
+    if (!win.isVisible()) {
+      logger.warn('界面连续崩溃，但窗口在后台，保持静默并再次尝试自动恢复')
       setTimeout(() => {
         if (!win.isDestroyed()) win.webContents.reload()
       }, 500)
@@ -1977,20 +1996,23 @@ function registerIpc(): void {
   ipcMain.on('coach:log', (_event, event, data) => logCoachEvent(event, data))
   ipcMain.handle('coach:export-logs', () => exportCoachLogs())
 
-  ipcMain.on('display:enter', () => {
+  ipcMain.on('display:enter', (_event, source: unknown) => {
     if (!mainWindow) return
+    const origin = normalizeDisplayEntrySource(source)
+    const decision = enterDisplayWindow(mainWindow, origin, {
+      platform: process.platform,
+      demoCapture: isDemoCapture
+    })
+    if (decision.startsWith('skipped')) {
+      // 用户正在其他软件里操作时，到点/空闲的看板请求只记日志，不动窗口：
+      // 这是「看板自己弹出来打断工作」的根因修复点之一
+      logger.info('已忽略看板进入请求，避免抢焦点', { source: origin, decision })
+      return
+    }
     if (displayBlockerId === null) {
       displayBlockerId = powerSaveBlocker.start('prevent-display-sleep')
     }
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    if (!mainWindow.isVisible()) mainWindow.show()
-    if (!isDemoCapture) {
-      // macOS 的原生全屏会切到独立 Space，配合置顶会失效；用 simpleFullScreen 才能稳稳盖住桌面
-      if (process.platform === 'darwin') mainWindow.setSimpleFullScreen(true)
-      else mainWindow.setFullScreen(true)
-      mainWindow.setAlwaysOnTop(true, 'screen-saver')
-    }
-    mainWindow.focus()
+    logger.info('成长看板已进入展示', { source: origin, decision })
   })
 
   ipcMain.on('display:exit', () => {
@@ -1999,9 +2021,7 @@ function registerIpc(): void {
       displayBlockerId = null
     }
     if (!mainWindow) return
-    mainWindow.setAlwaysOnTop(false)
-    if (process.platform === 'darwin') mainWindow.setSimpleFullScreen(false)
-    else mainWindow.setFullScreen(false)
+    exitDisplayWindow(mainWindow, { platform: process.platform, demoCapture: isDemoCapture })
   })
 
   ipcMain.handle('camera:list', () => listDevices(app.getPath('userData')))

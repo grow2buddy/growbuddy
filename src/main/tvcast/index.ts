@@ -149,9 +149,10 @@ function emitState(): void {
 function ensureFrameWindow(): BrowserWindow {
   if (frameWindow && !frameWindow.isDestroyed()) return frameWindow
   // 用「屏幕外 + 全透明」的真实窗口渲染，CDP 才能稳定截到 4K 画面；
-  // 隐藏窗口的截图会一直挂起，所以这里必须 show 出来再放到屏幕外。
+  // 隐藏窗口的截图会一直挂起，所以这里必须显示出来再放到屏幕外。
+  // 先 show:false 建窗、再 showInactive()：由定时器触发的投屏刷新绝不会激活应用或抢焦点。
   frameWindow = new BrowserWindow({
-    show: true,
+    show: false,
     x: -20000,
     y: -20000,
     width: 1280,
@@ -169,6 +170,7 @@ function ensureFrameWindow(): BrowserWindow {
     }
   })
   frameWindow.webContents.setAudioMuted(true)
+  frameWindow.showInactive()
   return frameWindow
 }
 
