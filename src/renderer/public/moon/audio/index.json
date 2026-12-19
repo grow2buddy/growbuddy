@@ -1,0 +1,74 @@
+{
+  "v01": {
+    "volumeId": "TqjZdb7fLoVmzqxrGuCcCT0anCe",
+    "title": "第一册 两个人同时在问，人该怎么活",
+    "file": "v01.mp3",
+    "seconds": 45
+  },
+  "v02": {
+    "volumeId": "JAIgdax2LoLSnaxWBipcjYKcngg",
+    "title": "第二册 帝国是怎么做成的",
+    "file": "v02.mp3",
+    "seconds": 43
+  },
+  "v03": {
+    "volumeId": "UosWdQyLOoLS1Tx1V1Sc2nLbneb",
+    "title": "第三册 纸、星星与一部没写完的史",
+    "file": "v03.mp3",
+    "seconds": 56
+  },
+  "v04": {
+    "volumeId": "NqkodHAeeoOrRexaA8PcjmbLnjB",
+    "title": "第四册 书变成可以翻的东西",
+    "file": "v04.mp3",
+    "seconds": 53
+  },
+  "v05": {
+    "volumeId": "H44wd5D2doTgowxZR6RcMfZLn7d",
+    "title": "第五册 三条路，一本书",
+    "file": "v05.mp3",
+    "seconds": 52
+  },
+  "v06": {
+    "volumeId": "ZPNadpBXCo64YYxh4KKc7F47nPg",
+    "title": "第六册 让不识字的人也听得懂",
+    "file": "v06.mp3",
+    "seconds": 58
+  },
+  "v07": {
+    "volumeId": "CjAFdeJvao8BkDx9TDWc18vPnqh",
+    "title": "第七册 先疑，再信",
+    "file": "v07.mp3",
+    "seconds": 55
+  },
+  "v08": {
+    "volumeId": "SuN8dTKjwomBq6xNZZ0cgCJenAe",
+    "title": "第八册 一条路能走到多远",
+    "file": "v08.mp3",
+    "seconds": 60
+  },
+  "v09": {
+    "volumeId": "Jotodopq8obmT7xf74xcsQgBnre",
+    "title": "第九册 世界第一次被一起看见",
+    "file": "v09.mp3",
+    "seconds": 62
+  },
+  "v10": {
+    "volumeId": "L1Und7omBoMMnaxE8pVcXjmin9g",
+    "title": "第十册 谁有资格解释",
+    "file": "v10.mp3",
+    "seconds": 63
+  },
+  "v11": {
+    "volumeId": "RAfCd9vW8ozrNxxVPO8c5IncnUz",
+    "title": "第十一册 算出来的世界",
+    "file": "v11.mp3",
+    "seconds": 66
+  },
+  "v12": {
+    "volumeId": "HjtNd83aNoFj3jxccV4cy6wxn9c",
+    "title": "第十二册 同一轮月亮下",
+    "file": "v12.mp3",
+    "seconds": 65
+  }
+}

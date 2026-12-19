@@ -16,6 +16,7 @@ import {
   type MoonPerson
 } from '@shared/moon'
 import { filterPeople, searchRows, xiaonianId } from '../../lib/epics/moon'
+import { MoonArt } from './MoonArt'
 
 interface MoonAtlasProps {
   /** 已经认过的人（玩过那一格就算） */
@@ -46,6 +47,8 @@ interface AtlasRow {
   body?: string
   locked?: boolean
   fields?: [string, string][]
+  /** 有立绘/插画的条目：列表缩略图 + 详情大图 */
+  art?: { kind: 'people' | 'xiaonian'; id: string; alt: string }
 }
 
 const TABS: { id: TabId; label: string; emoji: string; count: number }[] = [
@@ -93,6 +96,7 @@ function personRow(person: MoonPerson, unlocked: Set<string>): AtlasRow {
     meta: `${person.life} · ${person.blurb}`,
     tag: person.tier,
     body: person.civ,
+    art: { kind: 'people', id: person.id, alt: `${person.name}的画像` },
     fields: [
       ['编号', `${person.id}（卷${person.volume}·${person.slot}）`],
       ['名字与生卒', `${person.name}｜${person.life}`],
@@ -136,6 +140,7 @@ function buildRows(tab: TabId, chip: string, keyword: string, unlocked: Set<stri
         meta: `卷${item.volume}·${item.slot} · ${item.action}`,
         tag: lit ? '已点亮' : undefined,
         locked: !lit,
+        art: lit ? { kind: 'xiaonian', id: item.id, alt: `小年：${item.form}` } : undefined,
         body: lit ? item.look : '过关后小年才换这一身。',
         fields: lit
           ? [
@@ -427,9 +432,20 @@ export function MoonAtlas({ unlocked, owned, onClose }: MoonAtlasProps) {
               <button
                 key={row.key}
                 type="button"
-                className={`moon-atlas-row${row.locked ? ' is-locked' : ''}${row.key === picked ? ' is-picked' : ''}`}
+                className={`moon-atlas-row${row.locked ? ' is-locked' : ''}${row.key === picked ? ' is-picked' : ''}${
+                  row.art ? ' has-art' : ''
+                }`}
                 onClick={() => setPicked(row.key)}
               >
+                {row.art ? (
+                  <MoonArt
+                    kind={row.art.kind}
+                    id={row.art.id}
+                    alt={row.art.alt}
+                    className="moon-atlas-thumb"
+                    fallback={row.art.kind === 'people' ? '🌙' : '🐾'}
+                  />
+                ) : null}
                 <strong>{row.title}</strong>
                 {row.meta ? <span>{row.meta}</span> : null}
                 <div className="moon-atlas-row-foot">
@@ -443,6 +459,15 @@ export function MoonAtlas({ unlocked, owned, onClose }: MoonAtlasProps) {
           <aside className="moon-atlas-detail">
             {detail ? (
               <>
+                {detail.art ? (
+                  <MoonArt
+                    kind={detail.art.kind}
+                    id={detail.art.id}
+                    alt={detail.art.alt}
+                    className="moon-atlas-figure"
+                    fallback={detail.art.kind === 'people' ? '🌙' : '🐾'}
+                  />
+                ) : null}
                 <h3>{detail.title}</h3>
                 {detail.meta ? <p className="moon-atlas-detail-meta">{detail.meta}</p> : null}
                 {detail.fields ? (

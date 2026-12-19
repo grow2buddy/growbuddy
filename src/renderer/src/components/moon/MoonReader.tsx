@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { loadMoonVolumes, type MoonBlock, type MoonVolume } from '@shared/moon'
+import { MoonVolumeAudio } from './MoonVolumeAudio'
 
 interface MoonReaderProps {
   onClose: () => void
@@ -129,6 +130,7 @@ export function MoonReader({ onClose }: MoonReaderProps) {
               {volumes ? `${volumes.length} 册` : '加载中…'}
               {volume ? ` · 本册 ${chars.toLocaleString()} 字` : ''}
             </span>
+            {volume ? <MoonVolumeAudio volumeId={volume.id} /> : null}
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭读本">
             ✕
