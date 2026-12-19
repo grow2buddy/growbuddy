@@ -643,6 +643,49 @@ describe('多级勋章满级后重新开始', () => {
 })
 
 describe('勋章启动校准', () => {
+  it('收回失效勋章时写一条可复算的审计，余额保持不变', () => {
+    const today = todayKey()
+    const rule = makeRule({ id: 'rule_gone', threshold: 99 })
+    const award = makeAward('a_gone', rule.id, today, { medals: 10 })
+    const data = makeData({ rules: [rule], awards: [award] })
+    expect(balanceOf(data, CHILD).balance).toBe(10)
+
+    const result = calibrateBadges(data)
+    expect(result.revoked.map((item) => item.id)).toEqual(['a_gone'])
+    expect(result.data.awards).toHaveLength(0)
+    const audit = result.data.medalAdjustments.find((item) => item.kind === 'calibration')
+    expect(audit).toMatchObject({ childId: CHILD, amount: 10, date: today })
+    expect(audit?.at).toBeTruthy()
+    expect(audit?.reason).toContain('收回「测试勋章」')
+    expect(balanceOf(result.data, CHILD).balance).toBe(10)
+  })
+
+  it('同一 awardKey 重复启动不重复写审计', () => {
+    const rule = makeRule({ id: 'rule_gone', threshold: 99 })
+    const data = makeData({
+      rules: [rule],
+      awards: [makeAward('a_gone', rule.id, todayKey(), { medals: 10 })]
+    })
+    const once = calibrateBadges(data)
+    const twice = calibrateBadges(once.data)
+    expect(twice.data.medalAdjustments.filter((item) => item.kind === 'calibration')).toHaveLength(1)
+    expect(balanceOf(twice.data, CHILD).balance).toBe(10)
+  })
+
+  it('校准明细只保留最近 50 条', () => {
+    const rules = Array.from({ length: 55 }, (_, index) =>
+      makeRule({ id: `rule_gone_${index}`, threshold: 99 })
+    )
+    const awards = rules.map((rule, index) =>
+      makeAward(`a_${index}`, rule.id, todayKey(), { medals: 1 })
+    )
+    const result = calibrateBadges(makeData({ rules, awards }))
+    const audit = result.data.medalAdjustments.filter((item) => item.kind === 'calibration')
+    expect(audit).toHaveLength(50)
+    expect(audit.map((item) => item.id)).toContain('cal_' + CHILD + '_rule_gone_54_once_1')
+    expect(audit.map((item) => item.id)).not.toContain('cal_' + CHILD + '_rule_gone_0_once_1')
+  })
+
   it('补发历史周勋章，重复执行不重复发', () => {
     const today = todayKey()
     const lastWeek = addDays(startOfWeek(today), -7)
