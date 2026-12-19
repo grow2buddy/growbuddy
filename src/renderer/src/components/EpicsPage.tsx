@@ -22,6 +22,11 @@ import { childActivityRestriction } from '../lib/schedule'
 import { EpicStageModal } from './epic/EpicStageModal'
 import { PoetryPath } from './epic/PoetryPath'
 import { HardwareWorkshop } from './hardware/HardwareWorkshop'
+import { MoonAtlas } from './moon/MoonAtlas'
+import { MoonReader } from './moon/MoonReader'
+import { MoonScroll } from './moon/MoonScroll'
+import { MOON_PACK_ID, revealedCount, revealedPersonIds, xiaonianId } from '../lib/epics/moon'
+import { MOON_XIAONIAN } from '@shared/moon'
 
 const TEMPLATE_LABELS: Record<string, string> = {
   story: '动画分镜',
@@ -37,7 +42,8 @@ const TEMPLATE_LABELS: Record<string, string> = {
   flowWire: '流程连线',
   codeBlocks: '代码积木',
   puzzleArt: '自由创作',
-  linkChars: '连字'
+  linkChars: '连字',
+  guessWho: '认人'
 }
 
 export function EpicsPage() {
@@ -45,6 +51,8 @@ export function EpicsPage() {
   const { startEpic, updateEpicSettings } = actions
   const [playing, setPlaying] = useState<EpicStage | null>(null)
   const [albumOpen, setAlbumOpen] = useState(false)
+  const [atlasOpen, setAtlasOpen] = useState(false)
+  const [readerOpen, setReaderOpen] = useState(false)
   const [packId, setPackId] = useState(EPIC_PACKS[0]?.id ?? '')
   const PACK = getEpicPack(packId) ?? EPIC_PACKS[0]
   const child = data?.children.find((item) => item.id === data.activeChildId) ?? null
@@ -127,6 +135,13 @@ export function EpicsPage() {
   const poets = useMemo(() => poetCards(PACK, displayBand, completed), [PACK, displayBand, completed])
   const setsDone = poets.filter((card) => card.complete).length
   const medals = data && child ? epicMedalsEarned(data, child.id, PACK.id) : 0
+  const knownPeople = useMemo(
+    () =>
+      data && child
+        ? revealedCount(revealedPersonIds(data.epicStageRecords ?? [], PACK.id, child.id))
+        : { done: 0, total: 96 },
+    [data, child, PACK]
+  )
   const showPinyin = data?.settings.epic?.showPinyin ?? true
   const hasPoem = PACK.stages.some((stage) => Boolean(stage.game.data.poem))
   const packSwitch = (
@@ -301,6 +316,43 @@ export function EpicsPage() {
           </span>
         ))}
       </div>
+
+      {PACK.id === MOON_PACK_ID ? (
+        <>
+          <MoonScroll />
+          <section className="moon-shelf" data-testid="moon-shelf">
+            <div className="moon-shelf-main">
+              <strong>🌙 认人图鉴</strong>
+              <span>
+                已认出 {knownPeople.done} / {knownPeople.total} 人 · 小年点亮{' '}
+                {MOON_XIAONIAN.filter((item) => ownedCollectibles.has(xiaonianId(item.id))).length} /{' '}
+                {MOON_XIAONIAN.length} 形态
+              </span>
+              <div className="moon-shelf-bar" aria-hidden="true">
+                <i style={{ width: `${Math.round((knownPeople.done / Math.max(knownPeople.total, 1)) * 100)}%` }} />
+              </div>
+            </div>
+            <div className="moon-shelf-actions">
+              <button
+                type="button"
+                className="btn primary small"
+                onClick={() => setAtlasOpen(true)}
+                data-testid="moon-open-atlas"
+              >
+                打开图鉴馆
+              </button>
+              <button
+                type="button"
+                className="btn ghost small"
+                onClick={() => setReaderOpen(true)}
+                data-testid="moon-open-reader"
+              >
+                翻十二册读本
+              </button>
+            </div>
+          </section>
+        </>
+      ) : null}
 
       {PACK.id === 'poetry' ? (
         <section className={`poet-album${albumOpen ? ' is-open' : ' is-collapsed'}`} data-testid="poet-album">
@@ -505,6 +557,16 @@ export function EpicsPage() {
       {playing ? (
         <EpicStageModal pack={PACK} stage={playing} band={displayBand} onClose={() => setPlaying(null)} />
       ) : null}
+
+      {atlasOpen ? (
+        <MoonAtlas
+          unlocked={revealedPersonIds(data.epicStageRecords ?? [], PACK.id, child.id)}
+          owned={new Set(enrollment.collectibles ?? [])}
+          onClose={() => setAtlasOpen(false)}
+        />
+      ) : null}
+
+      {readerOpen ? <MoonReader onClose={() => setReaderOpen(false)} /> : null}
     </div>
   )
 }
