@@ -672,18 +672,23 @@ describe('勋章启动校准', () => {
     expect(balanceOf(twice.data, CHILD).balance).toBe(10)
   })
 
-  it('校准明细只保留最近 50 条', () => {
+  it('明细展示上限不截断补偿行：55 枚失效勋章 ×10，余额保持不变', () => {
     const rules = Array.from({ length: 55 }, (_, index) =>
       makeRule({ id: `rule_gone_${index}`, threshold: 99 })
     )
     const awards = rules.map((rule, index) =>
-      makeAward(`a_${index}`, rule.id, todayKey(), { medals: 1 })
+      makeAward(`a_${index}`, rule.id, todayKey(), { medals: 10 })
     )
-    const result = calibrateBadges(makeData({ rules, awards }))
+    const data = makeData({ rules, awards })
+    expect(balanceOf(data, CHILD).balance).toBe(550)
+
+    const result = calibrateBadges(data)
     const audit = result.data.medalAdjustments.filter((item) => item.kind === 'calibration')
-    expect(audit).toHaveLength(50)
+    // 55 条全部保留（展示层只取最近 50 条），否则余额会被截断吞掉 50 枚
+    expect(audit).toHaveLength(55)
+    expect(audit.map((item) => item.id)).toContain('cal_' + CHILD + '_rule_gone_0_once_1')
     expect(audit.map((item) => item.id)).toContain('cal_' + CHILD + '_rule_gone_54_once_1')
-    expect(audit.map((item) => item.id)).not.toContain('cal_' + CHILD + '_rule_gone_0_once_1')
+    expect(balanceOf(result.data, CHILD).balance).toBe(550)
   })
 
   it('补发历史周勋章，重复执行不重复发', () => {

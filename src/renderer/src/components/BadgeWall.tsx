@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useApp } from '../store'
-import { balanceOf, getBadgeProgress } from '../lib/badges'
+import { balanceOf, CALIBRATION_AUDIT_LIMIT, getBadgeProgress } from '../lib/badges'
 import { REPEAT_LABEL } from '../lib/constants'
 import { dateKey, formatCN } from '../lib/date'
 import { EPIC_PACKS } from '../lib/epics'
@@ -49,7 +49,7 @@ export default function BadgeWall() {
   const recentAdjustments = data.medalAdjustments
     .filter((item) => item.childId === activeChild.id)
     .sort((a, b) => (a.at < b.at ? 1 : -1))
-    .slice(0, 50)
+    .slice(0, CALIBRATION_AUDIT_LIMIT)
 
   const epicGroups = EPIC_PACKS.map((pack) => {
     const enrollment = getEnrollment(data, activeChild.id, pack.id)

@@ -1049,7 +1049,7 @@ function awardStillEarned(data: AppData, rule: BadgeRule, award: BadgeAward): bo
   return value >= rule.threshold
 }
 
-/** 校准审计明细最多保留的条数 */
+/** 校准审计明细的展示上限；账本记录本身不截断，避免删掉影响余额的补偿行 */
 export const CALIBRATION_AUDIT_LIMIT = 50
 
 /** 校准审计的稳定 id：同一 awardKey 重复启动只会命中同一条，避免重复写账 */
@@ -1104,13 +1104,7 @@ export function revokeUnsupportedAwards(
       ]
       existing.add(id)
     }
-    const calibrationRows = medalAdjustments.filter((item) => item.kind === 'calibration')
-    if (calibrationRows.length > CALIBRATION_AUDIT_LIMIT) {
-      const keep = new Set(calibrationRows.slice(-CALIBRATION_AUDIT_LIMIT).map((item) => item.id))
-      medalAdjustments = medalAdjustments.filter(
-        (item) => item.kind !== 'calibration' || keep.has(item.id)
-      )
-    }
+    // 展示上限只作用于 UI（BadgeWall）：账本记录不截断，避免删掉影响余额的补偿行
   }
 
   return { data: { ...data, awards, medalAdjustments }, revoked }
