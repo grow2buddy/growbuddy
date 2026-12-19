@@ -6,6 +6,7 @@ import { personPin } from '../../lib/epics/moonMap'
 import { playEpicPlaceSound, playEpicRetrySound, playEpicSuccessSound } from '../../lib/sound'
 import { MoonArt } from '../moon/MoonArt'
 import { MoonPinView } from '../moon/MoonPin'
+import { MoonSameMoment } from '../moon/MoonSameMoment'
 import type { EpicGameProps } from './games'
 
 type Phase = 'guess' | 'card' | 'truth' | 'verdict' | 'all'
@@ -159,6 +160,7 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
     const earned = solved.map((item) => item.grains)
     const gold = isGoldRun(earned)
     const truthRight = solved.filter((item) => item.truthRight).length
+    const grainsById = Object.fromEntries(solved.map((item) => [item.id, item.grains]))
     return (
       <div className="game moon-game moon-game-all" data-testid="moon-all">
         <div className="moon-all-head">
@@ -170,29 +172,7 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
             <span>{guess.year ? `${guess.year} · ${guess.intro ?? ''}` : guess.intro ?? ''}</span>
           </div>
         </div>
-        <ul className="moon-all-list">
-          {solved.map((item, itemIndex) => {
-            const solvedPerson = people[itemIndex]
-            return (
-              <li key={item.id}>
-                {solvedPerson ? (
-                  <MoonArt
-                    kind="people"
-                    id={solvedPerson.id}
-                    alt={`${solvedPerson.name}的画像`}
-                    className="moon-all-art"
-                    fallback={solvedPerson.emoji ?? '🌙'}
-                  />
-                ) : (
-                  <span aria-hidden="true">🌙</span>
-                )}
-                <b>{solvedPerson?.name}</b>
-                <em>{solvedPerson?.blurb}</em>
-                <i>时间粮 {item.grains}</i>
-              </li>
-            )
-          })}
-        </ul>
+        <MoonSameMoment people={people} grains={grainsById} year={guess.year} />
         <div className="moon-all-stats">
           <span>时间粮 {grains - spent} 颗</span>
           <span>真假判对 {truthRight} / {people.length}</span>
