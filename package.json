@@ -40,6 +40,7 @@
     "voice:bake": "node scripts/voice-bake.mjs",
     "voice:check": "node scripts/voice-bake.mjs --check",
     "android:assets": "node scripts/generate-android-assets.cjs",
+    "android:test": "cd android && gradlew.bat testDebugUnitTest",
     "android:sync": "npm run build:mobile && cap sync android",
     "android:open": "cap open android",
     "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug && cd .. && node -e \"const fs=require('fs');fs.mkdirSync('resources/mobile',{recursive:true});fs.copyFileSync('android/app/build/outputs/apk/debug/app-debug.apk','resources/mobile/GrowBuddyMobile.apk')\"",
