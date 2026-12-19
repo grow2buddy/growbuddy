@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EpicGuessPerson } from '@shared/epic'
 import { candidateOrder, grainsFor, isGoldRun, TRUTH_OPTIONS } from '../../lib/epics/moon'
+import { xiaonianOfIndex, xiaonianOfStage } from '../../lib/epics/moonArt'
 import { playEpicPlaceSound, playEpicRetrySound, playEpicSuccessSound } from '../../lib/sound'
+import { MoonArt } from '../moon/MoonArt'
 import type { EpicGameProps } from './games'
 
 type Phase = 'guess' | 'card' | 'truth' | 'verdict' | 'all'
@@ -14,14 +16,13 @@ interface SolvedEntry {
   truthRight: boolean
 }
 
-/** 小年跟着认人的进度长大：灰扑扑的幼崽 → 身上有世界地图的成年年兽 */
+/** 小年跟着认人的进度换一身：每格一个形态，格内四个人一点点长大 */
 const COMPANION_STAGES = ['🦝', '🦊', '🐕', '🐺', '🐉']
 const COMPANION_LINES = [
-  '小年还是灰扑扑的一团，跟在你脚边。',
-  '小年长了一寸，尾巴能碰到了。',
-  '小年换了一身皮毛，会自己找路了。',
-  '小年身上的花纹开始连成线。',
-  '小年身上的花纹，已经是一幅世界地图。'
+  '小年跟在你脚边，先看你猜。',
+  '小年凑近了一点，尾巴扫到了你的鞋。',
+  '小年把这一身皮毛抖开，等你认第三个。',
+  '这一格四个人，小年都记住了。'
 ]
 
 function riddleStepLabel(index: number): string {
@@ -49,6 +50,7 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
 
   const person: EpicGuessPerson | undefined = people[index]
   const companions = COMPANION_STAGES[Math.min(solved.length, COMPANION_STAGES.length - 1)]
+  const companionForm = xiaonianOfIndex(Number(xiaonianOfStage(stageId).slice(2)) + solved.length)
   const companionLine = COMPANION_LINES[Math.min(solved.length, COMPANION_LINES.length - 1)]
   const candidates = useMemo(() => {
     const seed = [...(stageId ?? 'moon')].reduce((sum, char) => sum + char.charCodeAt(0), 17)
@@ -170,7 +172,17 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
             const solvedPerson = people[itemIndex]
             return (
               <li key={item.id}>
-                <span aria-hidden="true">{solvedPerson?.emoji ?? '🌙'}</span>
+                {solvedPerson ? (
+                  <MoonArt
+                    kind="people"
+                    id={solvedPerson.id}
+                    alt={`${solvedPerson.name}的画像`}
+                    className="moon-all-art"
+                    fallback={solvedPerson.emoji ?? '🌙'}
+                  />
+                ) : (
+                  <span aria-hidden="true">🌙</span>
+                )}
                 <b>{solvedPerson?.name}</b>
                 <em>{solvedPerson?.blurb}</em>
                 <i>时间粮 {item.grains}</i>
@@ -184,7 +196,8 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
           <span className={gold ? 'is-gold' : ''}>{gold ? '金粮 ×1（一次没猜错也没要提示）' : '再快一点就能拿金粮'}</span>
         </div>
         <p className="moon-all-companion">
-          <span aria-hidden="true">{companions}</span> {companionLine}
+          <MoonArt kind="xiaonian" id={companionForm} alt="小年" className="moon-all-companion-art" fallback={companions} />{' '}
+          {companionLine}
         </p>
         <button type="button" className="btn primary large" onClick={handOver} data-testid="moon-hand-over">
           交给小年
@@ -212,9 +225,13 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
       </header>
 
       <div className="moon-companion">
-        <span className={`moon-companion-body${solved.length > 0 ? ' is-grown' : ''}`} aria-hidden="true">
-          {companions}
-        </span>
+        <MoonArt
+          kind="xiaonian"
+          id={companionForm}
+          alt={`小年：${companionForm}`}
+          className={`moon-companion-art${solved.length > 0 ? ' is-grown' : ''}`}
+          fallback={companions}
+        />
         <p>{companionLine}</p>
         <span className="moon-grains" title="时间粮：猜对得粮，问提示要花粮">
           🌾 {grains - spent}
@@ -294,9 +311,13 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
       {phase === 'card' && person ? (
         <article className="moon-card" data-testid="moon-card">
           <header className="moon-card-head">
-            <span className="moon-card-emoji" aria-hidden="true">
-              {person.emoji ?? '🌙'}
-            </span>
+            <MoonArt
+              kind="people"
+              id={person.id}
+              alt={`${person.name}的画像`}
+              className="moon-card-portrait"
+              fallback={person.emoji ?? '🌙'}
+            />
             <div>
               <strong>{person.name}</strong>
               <span>

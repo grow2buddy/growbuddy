@@ -37,6 +37,8 @@
     "demo:mobile": "node scripts/capture-mobile-demo.mjs",
     "demo:poem": "node scripts/capture-poem-demo.mjs",
     "fetch:ffmpeg": "node scripts/fetch-ffmpeg.mjs",
+    "moon:art": "node scripts/fetch-moon-art.mjs",
+    "moon:audio": "node scripts/moon-audio-scripts.mjs && node scripts/moon-audio-fetch.mjs",
     "voice:bake": "node scripts/voice-bake.mjs",
     "voice:check": "node scripts/voice-bake.mjs --check",
     "android:assets": "node scripts/generate-android-assets.cjs",

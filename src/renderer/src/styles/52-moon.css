@@ -1074,3 +1074,168 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ------------------------- 立绘 / 小年插画 ------------------------- */
+
+.moon-art {
+  display: block;
+  object-fit: cover;
+  border-radius: 14px;
+  background: #f6f1e4;
+}
+
+.moon-art.is-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  line-height: 1;
+}
+
+/* 卡面：左侧一张立绘，右侧名字与身份 */
+.moon-card-head .moon-card-portrait {
+  flex: none;
+  width: 112px;
+  height: 132px;
+  border-radius: 16px;
+  border: 1px solid var(--moon-paper-line);
+  box-shadow: 0 4px 0 rgba(47, 48, 85, 0.05);
+}
+
+.moon-card-head .moon-card-portrait.is-fallback {
+  font-size: 40px;
+  color: var(--moon-ink);
+}
+
+.moon-card-head > div {
+  min-width: 0;
+  flex: 1;
+}
+
+/* 认人关里的小年：跟着格号换形态 */
+.moon-companion .moon-companion-art {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  transition: width 0.4s ease, height 0.4s ease, transform 0.4s ease;
+}
+
+.moon-companion .moon-companion-art.is-grown {
+  width: 58px;
+  height: 58px;
+  transform: translateY(-1px);
+}
+
+/* 一格四人结算 */
+.moon-all-list .moon-all-art {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+
+.moon-all-companion .moon-all-companion-art {
+  display: inline-block;
+  vertical-align: middle;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+/* 图鉴馆：列表缩略图 */
+.moon-atlas-row.has-art {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 4px;
+  align-items: start;
+}
+
+.moon-atlas-row.has-art > .moon-atlas-thumb {
+  grid-row: 1 / -1;
+  grid-column: 1;
+  align-self: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+}
+
+.moon-atlas-row.has-art > strong,
+.moon-atlas-row.has-art > span,
+.moon-atlas-row.has-art > .moon-atlas-row-foot {
+  grid-column: 2;
+}
+
+/* 图鉴馆：详情大图 */
+.moon-atlas-detail .moon-atlas-figure {
+  width: 100%;
+  max-height: 230px;
+  margin-bottom: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--moon-paper-line);
+}
+
+.moon-atlas-detail .moon-atlas-figure.is-fallback {
+  height: 120px;
+  font-size: 40px;
+}
+
+/* 读本：听这一册 */
+.moon-audio-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  border: 1px solid var(--moon-paper-line);
+  background: #fffdf7;
+  color: var(--moon-ink);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.moon-audio-btn.is-playing {
+  border-color: var(--moon-gold);
+  background: #fff8e6;
+  color: #8a6520;
+}
+
+/* 读本头部：标题、字数、听这一册竖排，避免和字数挤在一行 */
+.moon-reader-head > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.moon-reader-head .moon-audio-btn {
+  margin-top: 8px;
+  background: rgba(246, 242, 230, 0.1);
+  border-color: rgba(246, 242, 230, 0.28);
+  color: #f6f2e6;
+}
+
+.moon-reader-head .moon-audio-btn.is-playing {
+  background: rgba(233, 196, 106, 0.22);
+  border-color: var(--moon-gold);
+  color: #ffe6a8;
+}
+
+/* 小年立绘比例微调：认人关里它是主角之一 */
+.moon-companion .moon-companion-art {
+  width: 62px;
+  height: 62px;
+}
+
+.moon-companion .moon-companion-art.is-grown {
+  width: 70px;
+  height: 70px;
+}
+
+.moon-all-companion .moon-all-companion-art {
+  width: 40px;
+  height: 40px;
+}
