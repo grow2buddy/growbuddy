@@ -21,6 +21,7 @@ body {
 
 .pets-segmented {
   margin-top: 2px;
+  max-width: 520px;
 }
 
 .pets-segmented button {
@@ -30,6 +31,31 @@ body {
   gap: 4px;
   min-height: 44px;
   font-size: 12.5px;
+}
+
+/* 空态：图标 / 文案 / 主按钮居中收窄，避免宽屏下按钮拉满、内容贴顶 */
+.pets-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: clamp(28px, 6vh, 56px) 0;
+}
+
+.pets-empty .empty-state {
+  padding: 0;
+  gap: 8px;
+}
+
+.pets-empty .empty-emoji {
+  width: 88px;
+  height: 88px;
+  font-size: 40px;
+}
+
+.pets-empty .btn-primary {
+  width: 100%;
+  max-width: 320px;
 }
 
 .pet-switcher {

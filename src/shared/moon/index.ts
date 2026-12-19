@@ -314,3 +314,6 @@ export async function loadMoonVolumes(): Promise<MoonVolume[]> {
   const mod = await import('./data/volumes.json')
   return (mod.default ?? mod) as unknown as MoonVolume[]
 }
+
+/** 依据分级（一手 / 二手 / 仅传说）与外部引用，见 evidence.ts */
+export * from './evidence'

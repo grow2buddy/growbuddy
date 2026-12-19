@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "generatedAt": null,
+  "source": "wikidata",
+  "note": "占位文件：执行 npm run moon:link（需能访问 wikidata.org）后由 scripts/moon-wikidata.mjs 写入 links / refs。运行时只读，不联网。",
+  "links": {},
+  "refs": {}
+}

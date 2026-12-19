@@ -366,3 +366,30 @@
   }
 }
 
+/* 平板 / 宽屏：小芽与气泡适当放大，避免在大屏上缩成小点；底部多留一点避让底栏 */
+@media (min-width: 820px) {
+  .sprout {
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+    right: 22px;
+  }
+
+  .sprout-body {
+    width: 112px;
+    height: 140px;
+    aspect-ratio: 200 / 250;
+  }
+
+  .sprout-mic {
+    left: -48px;
+    bottom: 22px;
+    width: 46px;
+    height: 46px;
+    font-size: 19px;
+  }
+
+  .sprout-bubble {
+    max-width: 240px;
+    font-size: 13.5px;
+  }
+}
+

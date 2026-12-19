@@ -584,7 +584,7 @@ html[data-theme='ink'] .screen-title {
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
-html[data-theme='ink'] .screen-title::after {
+html[data-theme='ink'] .screen-title[data-seal]::after {
   content: attr(data-seal);
   display: inline-grid;
   place-items: center;
@@ -886,6 +886,17 @@ html[data-theme='ink'] .tabbar {
     0 -10px 28px rgba(80, 60, 40, 0.1);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
+}
+
+/* ink 主题窄屏为通栏底栏；宽屏/平板下恢复居中悬浮，避免导航拉满整宽 */
+@media (min-width: 820px) {
+  html[data-theme='ink'] .tabbar {
+    left: 50%;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    width: min(calc(100% - 48px), 680px);
+    transform: translateX(-50%);
+    border-radius: 20px;
+  }
 }
 
 html[data-theme='ink'] .tabbar-pill {

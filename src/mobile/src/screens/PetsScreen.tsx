@@ -708,12 +708,12 @@ export default function PetsScreen({ onOpenBadges }: Props) {
       </div>
 
       {pets.length === 0 ? (
-        <>
+        <div className="pets-empty">
           <EmptyState emoji="🐣" title="还没有领养伙伴" hint="去勋章页的养成小屋挑一只吧" />
           <button type="button" className="btn btn-primary" onClick={onOpenBadges}>
             去领养
           </button>
-        </>
+        </div>
       ) : panel === 'home' ? (
         <div className="pet-home">
           <div className="pet-home-main">
