@@ -1,4 +1,13 @@
-import type { Activity, AppData, BadgeAward, BadgeRound, BadgeRule, BadgeTier, WorkGroup } from '@shared/types'
+import type {
+  Activity,
+  AppData,
+  BadgeAward,
+  BadgeRound,
+  BadgeRule,
+  BadgeTier,
+  MedalAdjustment,
+  WorkGroup
+} from '@shared/types'
 import { TIER_MEDALS, TIER_ORDER } from './constants'
 import { addDays, endOfMonth, monthKey, startOfMonth, startOfWeek, todayKey, uid, weekDates } from './date'
 import { civilCount } from '@shared/habits'
@@ -681,8 +690,20 @@ export function getBadgeProgress(data: AppData, childId: string): BadgeProgress[
 }
 
 /** 检查所有孩子是否满足新勋章条件，返回补发的勋章 */
-export function syncAwards(data: AppData): { data: AppData; newAwards: BadgeAward[] } {
+export function syncAwards(
+  data: AppData,
+  sourceIds: readonly string[] = []
+): { data: AppData; newAwards: BadgeAward[] } {
   const existing = new Set(data.awards.map((award) => awardKey(award)))
+  // 防刷：同一来源记录被删除后重新添加时，不再为同一规则重复发奖
+  const tombstonedRules = new Set(
+    data.medalAdjustments
+      .filter(
+        (item) =>
+          item.kind === 'deduction' && item.sourceId && item.ruleId && sourceIds.includes(item.sourceId)
+      )
+      .map((item) => item.ruleId as string)
+  )
   const newAwards: BadgeAward[] = []
   const today = todayKey()
   const activities = activeActivities(data)
@@ -703,6 +724,7 @@ export function syncAwards(data: AppData): { data: AppData; newAwards: BadgeAwar
     const metrics = computeMetrics(data, child.id)
     for (const rule of data.rules) {
       if (!rule.enabled) continue
+      if (tombstonedRules.has(rule.id)) continue
 
       if (rule.levels?.length) {
         const levels = [...rule.levels].sort((a, b) => a - b)
@@ -843,20 +865,23 @@ function periodsFor(data: AppData, childId: string, rule: BadgeRule, today: stri
 export interface BadgeCalibration {
   data: AppData
   added: BadgeAward[]
+  /** 启动校准只提示、不扣减：这些勋章等待家长核对 */
+  pending: BadgeAward[]
+  /** 兼容旧调用方：启动校准不再自动收回 */
   revoked: BadgeAward[]
 }
 
 /**
  * 勋章校准：数据合并、恢复或启动时，把勋章重新对齐到真实记录。
- * 1. 收回不再满足条件的勋章；
+ * 1. 把不再满足条件的勋章记为“待核对”，只写审计，不扣余额；
  * 2. 补发累计型、等级型漏发的勋章；
  * 3. 回补历史周/月周期勋章；
  * 4. 回补曾经达到过的连续类勋章（按达标当天记日期）。
- * 幂等：同一份数据重复执行不会重复发奖。
+ * 幂等：同一份数据重复执行不会重复发奖，也不会重复写待核对审计。
  */
 export function calibrateBadges(data: AppData): BadgeCalibration {
-  const checked = revokeUnsupportedAwards(data, { audit: true })
-  const base = checked.data
+  const audited = auditUnsupportedAwards(data)
+  const base = audited.data
   const existing = new Set(base.awards.map((award) => awardKey(award)))
   const added: BadgeAward[] = []
   const today = todayKey()
@@ -956,11 +981,14 @@ export function calibrateBadges(data: AppData): BadgeCalibration {
     }
   }
 
-  if (added.length === 0) return { data: base, added, revoked: checked.revoked }
+  if (added.length === 0) {
+    return { data: base, added, pending: audited.pending, revoked: [] }
+  }
   return {
     data: { ...base, awards: [...base.awards, ...added] },
     added,
-    revoked: checked.revoked
+    pending: audited.pending,
+    revoked: []
   }
 }
 
@@ -1049,65 +1077,138 @@ function awardStillEarned(data: AppData, rule: BadgeRule, award: BadgeAward): bo
   return value >= rule.threshold
 }
 
-/** 校准审计明细的展示上限；账本记录本身不截断，避免删掉影响余额的补偿行 */
+/** 审计明细的展示上限；账本记录本身不截断，余额计算与展示条数无关 */
 export const CALIBRATION_AUDIT_LIMIT = 50
+
+export interface AuditSource {
+  kind: 'checkin' | 'ledger'
+  /** 被删除的打卡 / 记账记录 id */
+  id: string
+  /** 原记录发生时间，写入 occurredAt */
+  occurredAt?: string
+}
 
 /** 校准审计的稳定 id：同一 awardKey 重复启动只会命中同一条，避免重复写账 */
 export function calibrationAdjustmentId(award: BadgeAward): string {
   return `cal_${award.childId}_${award.ruleId}_${award.period ?? 'once'}_${award.level ?? 1}`
 }
 
+function unsupportedAwards(data: AppData): BadgeAward[] {
+  return data.awards.filter((award) => {
+    const rule = data.rules.find((item) => item.id === award.ruleId)
+    // 已停用、已删除规则的历史勋章保留，与勋章墙展示规则一致
+    if (!rule || !rule.enabled) return false
+    return !awardStillEarned(data, rule, award)
+  })
+}
+
 /**
- * 重新核对已有勋章：数据变动后不再满足条件的勋章收回。
- * 已停用规则、已删除规则对应的历史勋章保留，与勋章墙展示规则一致。
- *
- * audit=true 时（启动校准）为每条收回写一条等额正向调整，
- * 既留下可复算的明细，又不改变 balanceOf 的算法与孩子余额。
+ * 启动校准只做审计：把不再满足条件的勋章记为“待核对”，不收回、不改余额。
+ * 同一 awardKey 重复启动不会重复写；家长可在勋章页看到待核对数量后自行处理。
+ */
+export function auditUnsupportedAwards(data: AppData): { data: AppData; pending: BadgeAward[] } {
+  const pending = unsupportedAwards(data)
+  if (pending.length === 0) return { data, pending }
+
+  const at = new Date().toISOString()
+  const existing = new Set(data.medalAdjustments.map((item) => item.id))
+  let medalAdjustments = data.medalAdjustments
+  for (const award of pending) {
+    const amount = award.medals ?? 1
+    if (amount <= 0) continue
+    const id = calibrationAdjustmentId(award)
+    if (existing.has(id)) continue
+    const ruleName = data.rules.find((item) => item.id === award.ruleId)?.name ?? award.ruleId
+    medalAdjustments = [
+      ...medalAdjustments,
+      {
+        id,
+        childId: award.childId,
+        amount: -amount,
+        reason: `勋章校准·待核对「${ruleName}」`,
+        at,
+        occurredAt: award.at,
+        by: 'system',
+        kind: 'calibration',
+        sourceId: award.id,
+        ruleId: award.ruleId,
+        date: award.date
+      }
+    ]
+    existing.add(id)
+  }
+  return { data: { ...data, medalAdjustments }, pending }
+}
+
+/**
+ * 删除打卡 / 记账后收回不再满足条件的勋章（余额照常扣减），
+ * 并为每条收回写一条 deduction 审计（金额、occurredAt、来源记录 id 与规则 id）。
+ * 审计行不参与余额计算，避免同一次扣除被记两遍。
  */
 export function revokeUnsupportedAwards(
   data: AppData,
-  options: { audit?: boolean } = {}
+  options: { source?: AuditSource } = {}
 ): { data: AppData; revoked: BadgeAward[] } {
   if (data.awards.length === 0) return { data, revoked: [] }
-  const revoked: BadgeAward[] = []
-  const awards = data.awards.filter((award) => {
-    const rule = data.rules.find((item) => item.id === award.ruleId)
-    if (!rule || !rule.enabled) return true
-    if (awardStillEarned(data, rule, award)) return true
-    revoked.push(award)
-    return false
-  })
+  const revoked = unsupportedAwards(data)
   if (revoked.length === 0) return { data, revoked }
+  const revokedIds = new Set(revoked.map((award) => award.id))
+  const awards = data.awards.filter((award) => !revokedIds.has(award.id))
+  if (!options.source) return { data: { ...data, awards }, revoked }
 
+  const source = options.source
+  const at = new Date().toISOString()
+  const existing = new Set(data.medalAdjustments.map((item) => item.id))
   let medalAdjustments = data.medalAdjustments
-  if (options.audit) {
-    const at = new Date().toISOString()
-    const existing = new Set(medalAdjustments.map((item) => item.id))
-    for (const award of revoked) {
-      const amount = award.medals ?? 1
-      if (amount <= 0) continue
-      const id = calibrationAdjustmentId(award)
-      if (existing.has(id)) continue
-      const ruleName = data.rules.find((item) => item.id === award.ruleId)?.name ?? award.ruleId
-      medalAdjustments = [
-        ...medalAdjustments,
-        {
-          id,
-          childId: award.childId,
-          amount,
-          reason: `勋章校准·收回「${ruleName}」，已得勋章保留`,
-          at,
-          by: 'system',
-          kind: 'calibration',
-          date: award.date
-        }
-      ]
-      existing.add(id)
-    }
-    // 展示上限只作用于 UI（BadgeWall）：账本记录不截断，避免删掉影响余额的补偿行
+  for (const award of revoked) {
+    const amount = award.medals ?? 1
+    if (amount <= 0) continue
+    const id = `ded_${source.kind}_${source.id}_${awardKey(award)}`
+    if (existing.has(id)) continue
+    const ruleName = data.rules.find((item) => item.id === award.ruleId)?.name ?? award.ruleId
+    medalAdjustments = [
+      ...medalAdjustments,
+      {
+        id,
+        childId: award.childId,
+        amount: -amount,
+        reason: `删除${source.kind === 'checkin' ? '打卡' : '记账'}·收回「${ruleName}」`,
+        at,
+        occurredAt: source.occurredAt ?? at,
+        by: 'system',
+        kind: 'deduction',
+        sourceId: source.id,
+        ruleId: award.ruleId,
+        date: award.date
+      }
+    ]
+    existing.add(id)
   }
-
   return { data: { ...data, awards, medalAdjustments }, revoked }
+}
+
+export interface MedalLogGroup {
+  key: string
+  ruleId?: string
+  count: number
+  amount: number
+}
+
+/** 勋章小账本超出展示上限后，把更早的记录按规则汇总，不删除账本行 */
+export function olderMedalLogGroups(
+  adjustments: readonly MedalAdjustment[],
+  limit = CALIBRATION_AUDIT_LIMIT
+): MedalLogGroup[] {
+  const older = [...adjustments].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(limit)
+  const groups = new Map<string, MedalLogGroup>()
+  for (const item of older) {
+    const key = item.ruleId ?? item.kind ?? 'other'
+    const group = groups.get(key) ?? { key, ruleId: item.ruleId, count: 0, amount: 0 }
+    group.count += 1
+    group.amount += item.amount
+    groups.set(key, group)
+  }
+  return [...groups.values()]
 }
 
 export function currentStreak(data: AppData, childId: string): number {
@@ -1122,7 +1223,10 @@ export function balanceOf(
     .filter((a) => a.childId === childId)
     .reduce((sum, award) => sum + (award.medals ?? 1), 0)
   const adjusted = data.medalAdjustments
-    .filter((item) => item.childId === childId)
+    .filter(
+      (item) =>
+        item.childId === childId && item.kind !== 'calibration' && item.kind !== 'deduction'
+    )
     .reduce((sum, item) => sum + item.amount, 0)
   const spent = data.redemptions.filter((r) => r.childId === childId).reduce((sum, r) => sum + r.cost, 0)
   return { earned, adjusted, spent, balance: earned + adjusted - spent }

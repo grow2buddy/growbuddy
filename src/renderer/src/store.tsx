@@ -1601,7 +1601,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...base,
         ledger: (base.ledger ?? []).filter((entry) => entry.id !== id)
       }
-      const checked = revokeUnsupportedAwards(withoutLedger)
+      const checked = revokeUnsupportedAwards(withoutLedger, {
+        source: { kind: 'ledger', id, occurredAt: record.at }
+      })
       commit(checked.data)
 
       const seen = new Set<string>()
