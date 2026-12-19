@@ -1,0 +1,296 @@
+{
+  "base": "http://127.0.0.1:8799",
+  "chrome": "Chrome/157.0.8103.38",
+  "generatedAt": "2026-12-19T14:55:33.277Z",
+  "consoleErrors": [],
+  "files": [
+    {
+      "theme": "light",
+      "viewport": "1440x900",
+      "view": "01-login",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/1440x900/01-login.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "1440x900",
+      "view": "02-families",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/1440x900/02-families.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "1440x900",
+      "view": "03-family-detail",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/1440x900/03-family-detail.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "1440x900",
+      "view": "04-device-search",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/1440x900/04-device-search.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "1440x900",
+      "view": "05-diagnostics",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/1440x900/05-diagnostics.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "1440x900",
+      "view": "06-metrics",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/1440x900/06-metrics.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "1440x900",
+      "view": "07-backup",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/1440x900/07-backup.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "1440x900",
+      "view": "08-speech",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/1440x900/08-speech.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "1440x900",
+      "view": "09-voice",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/1440x900/09-voice.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "1440x900",
+      "view": "10-config",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/1440x900/10-config.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "1440x900",
+      "view": "11-actions",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/1440x900/11-actions.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "1440x900",
+      "view": "12-modal-editor",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/1440x900/12-modal-editor.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "390x844",
+      "view": "01-login",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/390x844/01-login.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "390x844",
+      "view": "02-families",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/390x844/02-families.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "390x844",
+      "view": "03-family-detail",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/390x844/03-family-detail.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "390x844",
+      "view": "04-device-search",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/390x844/04-device-search.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "390x844",
+      "view": "05-diagnostics",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/390x844/05-diagnostics.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "390x844",
+      "view": "06-metrics",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/390x844/06-metrics.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "390x844",
+      "view": "07-backup",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/390x844/07-backup.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "390x844",
+      "view": "08-speech",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/390x844/08-speech.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "390x844",
+      "view": "09-voice",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/390x844/09-voice.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "390x844",
+      "view": "10-config",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/390x844/10-config.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "390x844",
+      "view": "11-actions",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/390x844/11-actions.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "1440x900",
+      "view": "01-login",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/1440x900/01-login.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "1440x900",
+      "view": "02-families",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/1440x900/02-families.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "1440x900",
+      "view": "03-family-detail",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/1440x900/03-family-detail.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "1440x900",
+      "view": "04-device-search",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/1440x900/04-device-search.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "1440x900",
+      "view": "05-diagnostics",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/1440x900/05-diagnostics.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "1440x900",
+      "view": "06-metrics",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/1440x900/06-metrics.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "1440x900",
+      "view": "07-backup",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/1440x900/07-backup.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "1440x900",
+      "view": "08-speech",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/1440x900/08-speech.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "1440x900",
+      "view": "09-voice",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/1440x900/09-voice.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "1440x900",
+      "view": "10-config",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/1440x900/10-config.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "1440x900",
+      "view": "11-actions",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/1440x900/11-actions.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "1440x900",
+      "view": "12-modal-editor",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/1440x900/12-modal-editor.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "390x844",
+      "view": "01-login",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/390x844/01-login.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "390x844",
+      "view": "02-families",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/390x844/02-families.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "390x844",
+      "view": "03-family-detail",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/390x844/03-family-detail.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "390x844",
+      "view": "04-device-search",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/390x844/04-device-search.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "390x844",
+      "view": "05-diagnostics",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/390x844/05-diagnostics.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "390x844",
+      "view": "06-metrics",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/390x844/06-metrics.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "390x844",
+      "view": "07-backup",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/390x844/07-backup.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "390x844",
+      "view": "08-speech",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/390x844/08-speech.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "390x844",
+      "view": "09-voice",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/390x844/09-voice.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "390x844",
+      "view": "10-config",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/390x844/10-config.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "390x844",
+      "view": "11-actions",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/390x844/11-actions.png"
+    },
+    {
+      "theme": "light",
+      "viewport": "1440x1292",
+      "view": "family-detail-full",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/light/family-detail-full.png"
+    },
+    {
+      "theme": "dark",
+      "viewport": "1440x1292",
+      "view": "family-detail-full",
+      "path": "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/dark/family-detail-full.png"
+    }
+  ]
+}
