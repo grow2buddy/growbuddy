@@ -12,12 +12,15 @@ import { dirname, join, resolve } from 'node:path'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const failures = []
+let total = 0
 
 function ok(label) {
+  total += 1
   console.log(`OK   ${label}`)
 }
 
 function fail(label, detail) {
+  total += 1
   failures.push(label)
   console.log(`FAIL ${label}${detail ? `：${detail}` : ''}`)
 }
@@ -95,7 +98,7 @@ if (changelog.includes("version: '1.20.1'")) ok('changelog 保留 1.20.1')
 else fail('changelog 保留 1.20.1', '未找到 1.20.1 条目')
 
 if (failures.length > 0) {
-  console.error(`\n共 ${failures.length} 项检查失败`)
+  console.error(`\n共 ${total} 项检查，${failures.length} 项失败`)
   process.exit(1)
 }
-console.log('\n全部恢复产物检查通过')
+console.log(`\n共 ${total} 项检查，全部通过`)
