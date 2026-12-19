@@ -1,0 +1,25 @@
+# repo HEAD
+ab39f611c2e74f2c165a2bfa609526c0ca358da0
+ab39f61 test(coach): 补回显式 now 的同日、24h 边界与跨年用例
+
+# git status --porcelain (工作区)
+(end)
+
+# 制品 tarball 内容
+drwxr-xr-x trae/trae         0 2026-12-19 22:56 admin-ui/
+-rw-r--r-- trae/trae      1261 2026-12-19 22:56 admin-ui/index.html
+-rw-r--r-- trae/trae    135424 2026-12-19 22:56 admin-ui/app.js
+-rw-r--r-- trae/trae     45349 2026-12-19 22:56 admin-ui/styles.css
+-rw-r--r-- trae/trae      1461 2026-12-19 22:56 README.md
+
+# SHA256 制品
+f34eeb5dd23138174d89e01ebf5ae7b4153550bbe93430b923dfc38daae90dd5  /trae/shared/agv2_880dc6d3ceb376dee3e5fc7287d0efa0e4b0fbb0/admin-ui-polish/admin-ui-polish-5271507.tar.gz
+
+# 与基线 diff -rq server/admin-ui
+Files server/admin-ui/app.js and /tmp/acc/deliv/admin-ui/app.js differ
+Files server/admin-ui/index.html and /tmp/acc/deliv/admin-ui/index.html differ
+Files server/admin-ui/styles.css and /tmp/acc/deliv/admin-ui/styles.css differ
+(diff exit=1)
+
+# server/src 与 server/test 是否出现在制品中
+none

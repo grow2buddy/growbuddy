@@ -1,0 +1,368 @@
+{
+  "login-light": {
+    "total": 7,
+    "min": 5.18,
+    "worst": [
+      {
+        "tag": "BUTTON",
+        "cls": "btn btn--block",
+        "text": "登录",
+        "ratio": 5.18,
+        "size": 13.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "P",
+        "cls": "sub",
+        "text": "登录成功后，此浏览器 180 天内免登录",
+        "ratio": 5.36,
+        "size": 12.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "text": "会话保存在本标签页",
+        "ratio": 5.36,
+        "size": 11.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "text": "需 HTTPS 或本机访问",
+        "ratio": 5.36,
+        "size": 11.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "LABEL",
+        "cls": "",
+        "text": "邮箱",
+        "ratio": 6.81,
+        "size": 12.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      }
+    ],
+    "fails": 0,
+    "failSamples": [],
+    "skipped": [
+      {
+        "reason": "gradient",
+        "tag": "SPAN",
+        "cls": "brand-mark"
+      },
+      {
+        "reason": "gradient",
+        "tag": "STRONG",
+        "cls": ""
+      },
+      {
+        "reason": "gradient",
+        "tag": "SPAN",
+        "cls": ""
+      },
+      {
+        "reason": "gradient",
+        "tag": "H2",
+        "cls": ""
+      },
+      {
+        "reason": "gradient",
+        "tag": "P",
+        "cls": ""
+      },
+      {
+        "reason": "gradient",
+        "tag": "LI",
+        "cls": ""
+      }
+    ]
+  },
+  "loginA11y": {
+    "emailLabel": true,
+    "passwordLabel": true,
+    "submitType": "submit",
+    "formCount": 1
+  },
+  "detail-light": {
+    "total": 89,
+    "min": 4.6,
+    "worst": [
+      {
+        "tag": "SPAN",
+        "cls": "badge no-dot muted",
+        "text": "只读优先",
+        "ratio": 4.6,
+        "size": 11.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "badge offline",
+        "text": "电脑离线",
+        "ratio": 4.6,
+        "size": 11.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "badge offline",
+        "text": "离线",
+        "ratio": 4.6,
+        "size": 11.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "usage__label",
+        "text": "设备总数",
+        "ratio": 5.15,
+        "size": 11.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "usage__hint",
+        "text": "电脑 1 · 手机 / 平板 0",
+        "ratio": 5.15,
+        "size": 11.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      }
+    ],
+    "fails": 0,
+    "failSamples": [],
+    "skipped": [
+      {
+        "reason": "gradient",
+        "tag": "SPAN",
+        "cls": "brand-mark"
+      },
+      {
+        "reason": "gradient",
+        "tag": "BUTTON",
+        "cls": "breadcrumb__item"
+      },
+      {
+        "reason": "gradient",
+        "tag": "SPAN",
+        "cls": "breadcrumb__sep"
+      },
+      {
+        "reason": "gradient",
+        "tag": "BUTTON",
+        "cls": "breadcrumb__item"
+      },
+      {
+        "reason": "gradient",
+        "tag": "SPAN",
+        "cls": "breadcrumb__sep"
+      },
+      {
+        "reason": "gradient",
+        "tag": "SPAN",
+        "cls": "breadcrumb__item is-current"
+      }
+    ]
+  },
+  "login-dark": {
+    "total": 7,
+    "min": 6.49,
+    "worst": [
+      {
+        "tag": "BUTTON",
+        "cls": "btn btn--block",
+        "text": "登录",
+        "ratio": 6.49,
+        "size": 13.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "P",
+        "cls": "sub",
+        "text": "登录成功后，此浏览器 180 天内免登录",
+        "ratio": 7.75,
+        "size": 12.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "text": "会话保存在本标签页",
+        "ratio": 7.75,
+        "size": 11.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "",
+        "text": "需 HTTPS 或本机访问",
+        "ratio": 7.75,
+        "size": 11.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "LABEL",
+        "cls": "",
+        "text": "邮箱",
+        "ratio": 9.92,
+        "size": 12.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      }
+    ],
+    "fails": 0,
+    "failSamples": [],
+    "skipped": [
+      {
+        "reason": "gradient",
+        "tag": "SPAN",
+        "cls": "brand-mark"
+      },
+      {
+        "reason": "gradient",
+        "tag": "STRONG",
+        "cls": ""
+      },
+      {
+        "reason": "gradient",
+        "tag": "SPAN",
+        "cls": ""
+      },
+      {
+        "reason": "gradient",
+        "tag": "H2",
+        "cls": ""
+      },
+      {
+        "reason": "gradient",
+        "tag": "P",
+        "cls": ""
+      },
+      {
+        "reason": "gradient",
+        "tag": "LI",
+        "cls": ""
+      }
+    ]
+  },
+  "detail-dark": {
+    "total": 88,
+    "min": 6.72,
+    "worst": [
+      {
+        "tag": "SPAN",
+        "cls": "badge no-dot muted",
+        "text": "只读优先",
+        "ratio": 6.72,
+        "size": 11.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "badge offline",
+        "text": "电脑离线",
+        "ratio": 6.72,
+        "size": 11.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "badge offline",
+        "text": "离线",
+        "ratio": 6.72,
+        "size": 11.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "badge no-dot desktop",
+        "text": "电脑",
+        "ratio": 7.13,
+        "size": 11.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      },
+      {
+        "tag": "SPAN",
+        "cls": "usage__label",
+        "text": "设备总数",
+        "ratio": 7.32,
+        "size": 11.5,
+        "bold": false,
+        "need": 4.5,
+        "pass": true
+      }
+    ],
+    "fails": 0,
+    "failSamples": [],
+    "skipped": [
+      {
+        "reason": "gradient",
+        "tag": "SPAN",
+        "cls": "brand-mark"
+      },
+      {
+        "reason": "gradient",
+        "tag": "BUTTON",
+        "cls": "breadcrumb__item"
+      },
+      {
+        "reason": "gradient",
+        "tag": "SPAN",
+        "cls": "breadcrumb__sep"
+      },
+      {
+        "reason": "gradient",
+        "tag": "BUTTON",
+        "cls": "breadcrumb__item"
+      },
+      {
+        "reason": "gradient",
+        "tag": "SPAN",
+        "cls": "breadcrumb__sep"
+      },
+      {
+        "reason": "gradient",
+        "tag": "SPAN",
+        "cls": "breadcrumb__item is-current"
+      }
+    ]
+  }
+}

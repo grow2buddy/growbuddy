@@ -1,0 +1,1178 @@
+{
+  "base": "http://127.0.0.1:8899/admin/",
+  "startedAt": "2026-12-19T15:15:13.028Z",
+  "pages": {
+    "login": {
+      "title": "GrowBuddy 管理后台"
+    },
+    "list": {
+      "missing": [],
+      "missingOptional": [],
+      "clickableRows": 4,
+      "allRows": 4
+    },
+    "detail": {
+      "missing": [],
+      "missingOptional": []
+    },
+    "devices": {
+      "missing": [],
+      "missingOptional": [],
+      "search": {
+        "rows": 3,
+        "count": "已扫描 4 个家庭 · 命中 3 台设备",
+        "status": "已扫描 4 个家庭",
+        "text": "设备4\n主电脑\ndev_e08fc6…\n\t\n测试家庭4\nfamily4@example.com\n\t电脑\t离线\t未上报\t—\t\n2026/12/19 23:05:06\n10 分钟前\n\t127.0.0.1\t查看家庭\n\n设备3\n主电脑\ndev_8b3ef2…\n\t\n测试家庭3\nfamily3@example.com\n\t电脑\t离线\t未上报\t—\t\n2026/12/19 23:05:06\n10 分钟前\n\t127."
+      }
+    },
+    "diagnostics": {
+      "missing": [],
+      "missingOptional": []
+    },
+    "metrics": {
+      "missing": [],
+      "missingOptional": []
+    },
+    "backup": {
+      "title": "备份与恢复只读运维须知",
+      "hasInputs": 0
+    },
+    "actions": {
+      "missing": [],
+      "missingOptional": [],
+      "auditRows": 20,
+      "targetTypeOptions": [
+        "",
+        "admin",
+        "family",
+        "device",
+        "config",
+        "setting"
+      ],
+      "actionOptions": 3
+    },
+    "config": {
+      "missing": [],
+      "missingOptional": []
+    },
+    "speech": {
+      "missing": [],
+      "missingOptional": []
+    },
+    "voice": {
+      "missing": [],
+      "missingOptional": []
+    }
+  },
+  "console": [],
+  "requests": {
+    "adminApi": [
+      {
+        "tag": "light",
+        "url": "/api/login",
+        "status": 200,
+        "method": "POST"
+      },
+      {
+        "tag": "light",
+        "url": "/api/overview",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/overview",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families?page=1&pageSize=20&q=%E9%99%88%E5%AE%B6",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families/fam_b617681d-167d-4a72-afa4-73c9e3978d9c",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families/fam_b617681d-167d-4a72-afa4-73c9e3978d9c",
+        "status": 200,
+        "method": "PATCH"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families/fam_b617681d-167d-4a72-afa4-73c9e3978d9c",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families?page=1&pageSize=100",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families/fam_c66fbfdb-2bba-41bb-badf-a51657893646",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families/fam_d6dbf03a-2e0d-46e2-9d62-7db4ecc2a43c",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families/fam_9d349633-9ba3-4f55-8e0f-3133eb099858",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families/fam_b617681d-167d-4a72-afa4-73c9e3978d9c",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/diagnostics/logs?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/metrics",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/actions?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/config",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/speech",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/voice",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/overview",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families?page=1&pageSize=20&q=%E9%99%88%E5%AE%B6",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/diagnostics/logs?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/metrics",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/actions?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/config",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/speech",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/voice",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/overview",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families?page=1&pageSize=20&q=%E9%99%88%E5%AE%B6",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/overview",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families?page=1&pageSize=20&q=%E9%99%88%E5%AE%B6",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/actions?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/metrics",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/diagnostics/logs?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/overview",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families?page=1&pageSize=20&q=%E9%99%88%E5%AE%B6",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "light",
+        "url": "/api/families/fam_b617681d-167d-4a72-afa4-73c9e3978d9c",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/login",
+        "status": 200,
+        "method": "POST"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/overview",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/families?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/overview",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/families?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/diagnostics/logs?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/metrics",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/actions?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/config",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/speech",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/voice",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/overview",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/families?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/families/fam_c66fbfdb-2bba-41bb-badf-a51657893646",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/overview",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/families?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/diagnostics/logs?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/metrics",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/actions?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/config",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/speech",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/voice",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/overview",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/families?page=1&pageSize=20",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "tag": "narrow",
+        "url": "/api/families/fam_c66fbfdb-2bba-41bb-badf-a51657893646",
+        "status": 200,
+        "method": "GET"
+      }
+    ],
+    "bad": []
+  },
+  "keyboard": {
+    "login": {
+      "tabsToEmail": 1,
+      "pwdFocused": "password",
+      "submitFocused": "login-submit",
+      "loggedIn": true
+    },
+    "search": {
+      "tabsToSearch": 15,
+      "rows": 1,
+      "text": "陈家小院-验收116\nfam_b617…\n\tfamily1@example.com\t1\t离线\t2026/12/19 23:04:49\t查看"
+    },
+    "tabsToRow": 18,
+    "editSave": {
+      "newName": "陈家小院-验收8693",
+      "saved": true,
+      "inputId": "editor-field-0",
+      "tabsToEdit": 18,
+      "tabsToSave": 2
+    },
+    "esc": {
+      "focusBefore": "edit-family",
+      "focusAfter": "edit-family",
+      "restored": true
+    }
+  },
+  "a11y": {
+    "dialog": {
+      "ariaModal": "true",
+      "labelOk": true,
+      "focusInside": true,
+      "activeId": "editor-field-0",
+      "trapOk": true
+    },
+    "tables": {
+      "diagnostics": [
+        {
+          "caption": true,
+          "thCount": 8,
+          "thWithoutScope": 0
+        }
+      ],
+      "metrics": [
+        {
+          "caption": true,
+          "thCount": 9,
+          "thWithoutScope": 0
+        }
+      ],
+      "backup": [],
+      "actions": [
+        {
+          "caption": true,
+          "thCount": 6,
+          "thWithoutScope": 0
+        }
+      ],
+      "config": [],
+      "speech": [],
+      "voice": [],
+      "list": [
+        {
+          "caption": true,
+          "thCount": 6,
+          "thWithoutScope": 0
+        }
+      ]
+    },
+    "contrast": {
+      "diagnostics": {
+        "total": 55,
+        "min": 4.97,
+        "worst": [
+          {
+            "tag": "SUMMARY",
+            "id": "",
+            "cls": "",
+            "text": "查看",
+            "ratio": 4.97,
+            "size": 12.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "SUMMARY",
+            "id": "",
+            "cls": "",
+            "text": "查看",
+            "ratio": 4.97,
+            "size": 12.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "hint",
+            "text": "未按家庭筛选",
+            "ratio": 5.15,
+            "size": 12.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          }
+        ],
+        "fails": 0,
+        "failSamples": [],
+        "skipped": [
+          {
+            "reason": "gradient",
+            "tag": "H1",
+            "id": "page-title"
+          },
+          {
+            "reason": "gradient",
+            "tag": "P",
+            "id": "page-sub"
+          }
+        ]
+      },
+      "metrics": {
+        "total": 165,
+        "min": 4.6,
+        "worst": [
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "badge no-dot muted",
+            "text": "APM 未开启",
+            "ratio": 4.6,
+            "size": 11.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "DIV",
+            "id": "",
+            "cls": "chart__hint",
+            "text": "按 P95 排序，柱状图为原生 SVG，无外部图",
+            "ratio": 5.15,
+            "size": 11.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "",
+            "text": "平均",
+            "ratio": 5.15,
+            "size": 11.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          }
+        ],
+        "fails": 0,
+        "failSamples": [],
+        "skipped": [
+          {
+            "reason": "gradient",
+            "tag": "H1",
+            "id": "page-title"
+          },
+          {
+            "reason": "gradient",
+            "tag": "P",
+            "id": "page-sub"
+          }
+        ]
+      },
+      "backup": {
+        "total": 39,
+        "min": 4.6,
+        "worst": [
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "badge no-dot muted",
+            "text": "只读运维须知",
+            "ratio": 4.6,
+            "size": 11.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "DIV",
+            "id": "",
+            "cls": "panel__foot",
+            "text": "命令中的路径按实际部署替换；生产环境建议把备份目",
+            "ratio": 5.15,
+            "size": 12.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "badge no-dot warn",
+            "text": "两处必须一起备份",
+            "ratio": 5.37,
+            "size": 11.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          }
+        ],
+        "fails": 0,
+        "failSamples": [],
+        "skipped": [
+          {
+            "reason": "gradient",
+            "tag": "H1",
+            "id": "page-title"
+          },
+          {
+            "reason": "gradient",
+            "tag": "P",
+            "id": "page-sub"
+          }
+        ]
+      },
+      "actions": {
+        "total": 183,
+        "min": 4.97,
+        "worst": [
+          {
+            "tag": "SUMMARY",
+            "id": "",
+            "cls": "",
+            "text": "查看",
+            "ratio": 4.97,
+            "size": 12.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "SUMMARY",
+            "id": "",
+            "cls": "",
+            "text": "查看",
+            "ratio": 4.97,
+            "size": 12.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "hint",
+            "text": "快捷时间范围",
+            "ratio": 5.15,
+            "size": 12.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          }
+        ],
+        "fails": 0,
+        "failSamples": [],
+        "skipped": [
+          {
+            "reason": "gradient",
+            "tag": "H1",
+            "id": "page-title"
+          },
+          {
+            "reason": "gradient",
+            "tag": "P",
+            "id": "page-sub"
+          }
+        ]
+      },
+      "config": {
+        "total": 30,
+        "min": 4.6,
+        "worst": [
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "badge offline",
+            "text": "未配置",
+            "ratio": 4.6,
+            "size": 11.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "field-hint",
+            "text": "关掉后所有注册一律 403，邀请码也不能绕过",
+            "ratio": 5.15,
+            "size": 12.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "DIV",
+            "id": "",
+            "cls": "panel__foot",
+            "text": "邀请码只在服务端加密保存，后台与审计流水都不会显",
+            "ratio": 5.15,
+            "size": 12.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          }
+        ],
+        "fails": 0,
+        "failSamples": [],
+        "skipped": [
+          {
+            "reason": "gradient",
+            "tag": "H1",
+            "id": "page-title"
+          },
+          {
+            "reason": "gradient",
+            "tag": "P",
+            "id": "page-sub"
+          }
+        ]
+      },
+      "speech": {
+        "total": 40,
+        "min": 4.6,
+        "worst": [
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "badge no-dot muted",
+            "text": "古诗脱稿背诵",
+            "ratio": 4.6,
+            "size": 11.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "badge offline",
+            "text": "未配置",
+            "ratio": 4.6,
+            "size": 11.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "badge offline",
+            "text": "未启用",
+            "ratio": 4.6,
+            "size": 11.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          }
+        ],
+        "fails": 0,
+        "failSamples": [],
+        "skipped": [
+          {
+            "reason": "gradient",
+            "tag": "H1",
+            "id": "page-title"
+          },
+          {
+            "reason": "gradient",
+            "tag": "P",
+            "id": "page-sub"
+          }
+        ]
+      },
+      "voice": {
+        "total": 44,
+        "min": 4.6,
+        "worst": [
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "badge no-dot muted",
+            "text": "小芽",
+            "ratio": 4.6,
+            "size": 11.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "badge offline",
+            "text": "未配置",
+            "ratio": 4.6,
+            "size": 11.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "badge offline",
+            "text": "未启用",
+            "ratio": 4.6,
+            "size": 11.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          }
+        ],
+        "fails": 0,
+        "failSamples": [],
+        "skipped": [
+          {
+            "reason": "gradient",
+            "tag": "H1",
+            "id": "page-title"
+          },
+          {
+            "reason": "gradient",
+            "tag": "P",
+            "id": "page-sub"
+          }
+        ]
+      },
+      "list": {
+        "total": 40,
+        "min": 4.6,
+        "worst": [
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "badge offline",
+            "text": "离线",
+            "ratio": 4.6,
+            "size": 11.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "SPAN",
+            "id": "",
+            "cls": "hint",
+            "text": "按创建时间倒序排列",
+            "ratio": 5.15,
+            "size": 12.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          },
+          {
+            "tag": "TH",
+            "id": "",
+            "cls": "sticky-col",
+            "text": "家庭",
+            "ratio": 5.15,
+            "size": 11.5,
+            "bold": false,
+            "need": 4.5,
+            "pass": true
+          }
+        ],
+        "fails": 0,
+        "failSamples": [],
+        "skipped": [
+          {
+            "reason": "gradient",
+            "tag": "H1",
+            "id": "page-title"
+          },
+          {
+            "reason": "gradient",
+            "tag": "P",
+            "id": "page-sub"
+          }
+        ]
+      }
+    }
+  },
+  "responsive": [
+    {
+      "page": "login",
+      "width": 360,
+      "scrollWidth": 360,
+      "vw": 360
+    },
+    {
+      "page": "list",
+      "width": 360,
+      "vw": 360,
+      "scrollWidth": 360,
+      "overflow": 0,
+      "clipped": [
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "link",
+          "left": 688,
+          "right": 721,
+          "inScroller": true
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "link",
+          "left": 688,
+          "right": 721,
+          "inScroller": true
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "link",
+          "left": 688,
+          "right": 721,
+          "inScroller": true
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "link",
+          "left": 688,
+          "right": 721,
+          "inScroller": true
+        }
+      ]
+    },
+    {
+      "page": "devices",
+      "width": 360,
+      "vw": 360,
+      "scrollWidth": 360,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "diagnostics",
+      "width": 360,
+      "vw": 360,
+      "scrollWidth": 360,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "metrics",
+      "width": 360,
+      "vw": 360,
+      "scrollWidth": 360,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "backup",
+      "width": 360,
+      "vw": 360,
+      "scrollWidth": 360,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "actions",
+      "width": 360,
+      "vw": 360,
+      "scrollWidth": 360,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "config",
+      "width": 360,
+      "vw": 360,
+      "scrollWidth": 360,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "speech",
+      "width": 360,
+      "vw": 360,
+      "scrollWidth": 360,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "voice",
+      "width": 360,
+      "vw": 360,
+      "scrollWidth": 360,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "detail",
+      "width": 360,
+      "vw": 360,
+      "scrollWidth": 360,
+      "overflow": 0,
+      "clipped": [
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "link",
+          "left": 993,
+          "right": 1026,
+          "inScroller": true
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "link danger",
+          "left": 1028,
+          "right": 1061,
+          "inScroller": true
+        }
+      ]
+    },
+    {
+      "page": "list",
+      "width": 768,
+      "vw": 768,
+      "scrollWidth": 768,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "devices",
+      "width": 768,
+      "vw": 768,
+      "scrollWidth": 768,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "diagnostics",
+      "width": 768,
+      "vw": 768,
+      "scrollWidth": 768,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "metrics",
+      "width": 768,
+      "vw": 768,
+      "scrollWidth": 768,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "backup",
+      "width": 768,
+      "vw": 768,
+      "scrollWidth": 768,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "actions",
+      "width": 768,
+      "vw": 768,
+      "scrollWidth": 768,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "config",
+      "width": 768,
+      "vw": 768,
+      "scrollWidth": 768,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "speech",
+      "width": 768,
+      "vw": 768,
+      "scrollWidth": 768,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "voice",
+      "width": 768,
+      "vw": 768,
+      "scrollWidth": 768,
+      "overflow": 0,
+      "clipped": []
+    },
+    {
+      "page": "detail",
+      "width": 768,
+      "vw": 768,
+      "scrollWidth": 768,
+      "overflow": 0,
+      "clipped": [
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "link",
+          "left": 999,
+          "right": 1032,
+          "inScroller": true
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "link danger",
+          "left": 1034,
+          "right": 1067,
+          "inScroller": true
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "consoleErrors": 0,
+  "finishedAt": "2026-12-19T15:16:02.694Z"
+}

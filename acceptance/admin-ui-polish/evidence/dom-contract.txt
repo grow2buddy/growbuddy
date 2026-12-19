@@ -1,0 +1,13 @@
+# 测试/脚本对后台选择器的引用（服务器端测试、e2e、scripts）
+(end)
+
+# 基线 ID 与交付 ID 静态差集
+baseline-only: diag-count, diag-prev, diag-next, count, prev, next, audit-count, audit-prev, audit-next
+delivered-only: prompt-input, prompt-hint, prompt-error, sidebar, sidebar-backdrop, nav-toggle, main-content, login-submit, families-refresh, search-clear, editor-title, diag-refresh-inline, device-search-refresh, device-search-input, device-search-btn, device-search-reset, device-scan-status, device-rows, device-count, audit-refresh, speech-reload, speech-secret-id, speech-secret-key, speech-app-id, speech-score-coeff, speech-pass-score, speech-max-seconds, speech-enabled, speech-archive, voice-reload, voice-secret-id, voice-secret-key, voice-app-id, voice-asr-engine, voice-asr-max, voice-tts-voice, voice-tts-rate, voice-tts-speed, voice-tts-volume, voice-rate, voice-enabled, voice-cache, voice-moderation, config-open, config-invite, password-title, password-current, password-new, password-confirm
+data-* baseline-only: (none)
+
+# 动态分页 ID 在交付代码中的生成位置
+658:function pager({ total, page, pageSize, prevId, nextId, metaId, unit = '条' }) {
+907:          : pager({ total: state.total, page: state.page, pageSize: state.pageSize, prevId: 'prev', nextId: 'next', metaId: 'count', unit: '个家庭' })}
+1648:          : pager({ total: diag.total, page: diag.page, pageSize: diag.pageSize, prevId: 'diag-prev', nextId: 'diag-next', metaId: 'diag-count', unit: '条' })}
+2405:          : pager({ total: actions.total, page: actions.page, pageSize: actions.pageSize, prevId: 'audit-prev', nextId: 'audit-next', metaId: 'audit-count', unit: '条' })}

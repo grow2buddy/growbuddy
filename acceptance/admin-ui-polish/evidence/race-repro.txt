@@ -1,0 +1,14 @@
+[
+  {
+    "label": "resize 后 0ms 点击备份",
+    "waitAfterResize": 0,
+    "h1": "运行指标",
+    "activeNav": "metrics"
+  },
+  {
+    "label": "resize 后 300ms 点击备份",
+    "waitAfterResize": 300,
+    "h1": "备份与恢复",
+    "activeNav": "backup"
+  }
+]

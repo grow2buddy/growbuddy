@@ -1,0 +1,24 @@
+{
+  "before": {
+    "scrollWidth": 360,
+    "vw": 360,
+    "expanded": "false"
+  },
+  "open": {
+    "scrollWidth": 360,
+    "vw": 360,
+    "expanded": "true",
+    "linkCount": 9,
+    "linksOutsideX": 0,
+    "belowFold": 0,
+    "sidebarScrollable": {
+      "scrollHeight": 780,
+      "clientHeight": 780,
+      "overflowY": "visible"
+    }
+  },
+  "afterEsc": {
+    "expanded": "false",
+    "focus": "nav-toggle"
+  }
+}

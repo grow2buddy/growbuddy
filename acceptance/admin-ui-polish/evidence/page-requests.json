@@ -1,0 +1,54 @@
+{
+  "backup": {
+    "apiRequests": []
+  },
+  "devicesInitial": {
+    "apiRequests": [
+      {
+        "method": "GET",
+        "url": "/admin/api/families?page=1&pageSize=100"
+      },
+      {
+        "method": "GET",
+        "url": "/admin/api/families/fam_c66fbfdb-2bba-41bb-badf-a51657893646"
+      },
+      {
+        "method": "GET",
+        "url": "/admin/api/families/fam_d6dbf03a-2e0d-46e2-9d62-7db4ecc2a43c"
+      },
+      {
+        "method": "GET",
+        "url": "/admin/api/families/fam_9d349633-9ba3-4f55-8e0f-3133eb099858"
+      },
+      {
+        "method": "GET",
+        "url": "/admin/api/families/fam_b617681d-167d-4a72-afa4-73c9e3978d9c"
+      }
+    ]
+  },
+  "devices": {
+    "apiRequests": [
+      {
+        "method": "GET",
+        "url": "/admin/api/families?page=1&pageSize=100"
+      },
+      {
+        "method": "GET",
+        "url": "/admin/api/families/fam_c66fbfdb-2bba-41bb-badf-a51657893646"
+      },
+      {
+        "method": "GET",
+        "url": "/admin/api/families/fam_d6dbf03a-2e0d-46e2-9d62-7db4ecc2a43c"
+      },
+      {
+        "method": "GET",
+        "url": "/admin/api/families/fam_9d349633-9ba3-4f55-8e0f-3133eb099858"
+      },
+      {
+        "method": "GET",
+        "url": "/admin/api/families/fam_b617681d-167d-4a72-afa4-73c9e3978d9c"
+      }
+    ],
+    "rows": 3
+  }
+}

@@ -1,0 +1,15 @@
+├── /admin/api/login (POST)
+├── /admin/api/logout (POST)
+├── /admin/api/me (GET, HEAD)
+├── /admin/api/password (POST)
+├── /admin/api/overview (GET, HEAD)
+├── /admin/api/families (GET, HEAD)
+├── /admin/api/users/:id (PATCH)
+├── /admin/api/devices/:id (PATCH)
+├── /admin/api/diagnostics/logs (GET, HEAD)
+├── /admin/api/config (GET, HEAD, PATCH)
+├── /admin/api/actions (GET, HEAD)
+├── /admin/api/speech (GET, HEAD, PATCH)
+├── /admin/api/voice (GET, HEAD, PATCH)
+
+GET devices route present: false

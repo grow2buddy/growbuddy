@@ -1,0 +1,160 @@
+{
+  "items": [
+    {
+      "index": 1,
+      "display": "grid",
+      "columns": "22px 1063px",
+      "children": [
+        {
+          "type": "text",
+          "text": "停掉中继服务，确认端口无残留连接（所有设备会暂时离线）。",
+          "rect": null
+        }
+      ],
+      "rect": {
+        "x": 297,
+        "y": 1388,
+        "w": 1094,
+        "h": 22
+      },
+      "text": "停掉中继服务，确认端口无残留连接（所有设备会暂时离线）。"
+    },
+    {
+      "index": 2,
+      "display": "grid",
+      "columns": "22px 1063px",
+      "children": [
+        {
+          "type": "text",
+          "text": "把当前",
+          "rect": null
+        },
+        {
+          "type": "CODE",
+          "text": "data/",
+          "x": 297,
+          "y": 1449,
+          "w": 22
+        },
+        {
+          "type": "text",
+          "text": "整体复制一份到",
+          "rect": null
+        },
+        {
+          "type": "CODE",
+          "text": "restore-points/",
+          "x": 297,
+          "y": 1478,
+          "w": 22
+        },
+        {
+          "type": "text",
+          "text": "作为退路。",
+          "rect": null
+        }
+      ],
+      "rect": {
+        "x": 297,
+        "y": 1418,
+        "w": 1094,
+        "h": 97
+      },
+      "text": "把当前 data/ 整体复制一份到 restore-points/ 作为退路。"
+    },
+    {
+      "index": 3,
+      "display": "grid",
+      "columns": "22px 1063px",
+      "children": [
+        {
+          "type": "text",
+          "text": "解压最近的备份，覆盖",
+          "rect": null
+        },
+        {
+          "type": "CODE",
+          "text": "growup-accounts.db",
+          "x": 297,
+          "y": 1555,
+          "w": 22
+        },
+        {
+          "type": "text",
+          "text": "与",
+          "rect": null
+        },
+        {
+          "type": "CODE",
+          "text": "recordings/",
+          "x": 297,
+          "y": 1601,
+          "w": 22
+        },
+        {
+          "type": "text",
+          "text": "。",
+          "rect": null
+        }
+      ],
+      "rect": {
+        "x": 297,
+        "y": 1524,
+        "w": 1094,
+        "h": 97
+      },
+      "text": "解压最近的备份，覆盖 growup-accounts.db 与 recordings/。"
+    },
+    {
+      "index": 4,
+      "display": "grid",
+      "columns": "22px 1063px",
+      "children": [
+        {
+          "type": "text",
+          "text": "用",
+          "rect": null
+        },
+        {
+          "type": "CODE",
+          "text": "PRAGMA integrity_check",
+          "x": 297,
+          "y": 1660,
+          "w": 22
+        },
+        {
+          "type": "text",
+          "text": "校验数据库，再拉起服务。",
+          "rect": null
+        }
+      ],
+      "rect": {
+        "x": 297,
+        "y": 1629,
+        "w": 1094,
+        "h": 69
+      },
+      "text": "用 PRAGMA integrity_check 校验数据库，再拉起服务。"
+    },
+    {
+      "index": 5,
+      "display": "grid",
+      "columns": "22px 1063px",
+      "children": [
+        {
+          "type": "text",
+          "text": "用管理员账号登录后台，确认家庭数、设备数与审计流水符合预期。",
+          "rect": null
+        }
+      ],
+      "rect": {
+        "x": 297,
+        "y": 1706,
+        "w": 1094,
+        "h": 22
+      },
+      "text": "用管理员账号登录后台，确认家庭数、设备数与审计流水符合预期。"
+    }
+  ],
+  "panelText": "恢复流程\n停掉中继服务，确认端口无残留连接（所有设备会暂时离线）。\n把当前\ndata/\n整体复制一份到\nrestore-points/\n作为退路。\n解压最近的备份，覆盖\ngrowup-accounts.db\n与\nrecordings/\n。\n用\nPRAGMA integrity_check\n校验数据库，再拉起服务。\n用管理员账号登录后台，确认家庭数、设备数与审计流水符合预期。"
+}
