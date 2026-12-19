@@ -166,3 +166,62 @@ describe.each(CLOCKS)('今日动态教练卡片选择（假时钟 %s）', (clock
     ).toBe(false)
   })
 })
+
+describe('今日动态教练卡片选择（显式传入 now）', () => {
+  const NOW = Date.parse('2026-12-17T10:00:00.000Z')
+  const today = dateKey(new Date(NOW))
+  const at = (msAgo: number): string => new Date(NOW - msAgo).toISOString()
+  const item = (id: string, msAgo: number, coach = card()): Insight =>
+    insight(id, dateKey(new Date(NOW - msAgo)), at(msAgo), coach)
+
+  it('同日：显式 now 命中当天卡片', () => {
+    const base = data([item('i1', 2 * HOUR)])
+    expect(selectCoachInsight(base, 'c1', today, NOW)?.id).toBe('i1')
+    const coachOff = data([item('i1', 2 * HOUR)])
+    coachOff.settings.assistant.coach.enabled = false
+    expect(selectCoachInsight(coachOff, 'c1', today, NOW)).toBeNull()
+    const aiOff = data([item('i1', 2 * HOUR)])
+    aiOff.settings.ai.enabled = false
+    expect(selectCoachInsight(aiOff, 'c1', today, NOW)).toBeNull()
+    const assistantOff = data([item('i1', 2 * HOUR)])
+    assistantOff.settings.assistant.enabled = false
+    expect(selectCoachInsight(assistantOff, 'c1', today, NOW)).toBeNull()
+  })
+
+  it('状态以 data.coach.state 为准：关闭与稍后都隐藏', () => {
+    const dismissed = data([item('i1', 2 * HOUR, card({ state: 'dismissed' }))])
+    expect(selectCoachInsight(dismissed, 'c1', today, NOW)).toBeNull()
+    const snoozed = data([
+      item('i1', 2 * HOUR, card({ state: 'snoozed', snoozedUntil: addDays(today, 3) }))
+    ])
+    expect(selectCoachInsight(snoozed, 'c1', today, NOW)).toBeNull()
+  })
+
+  it('只展示 24 小时内的最新一张', () => {
+    const old = data([item('old', 48 * HOUR)])
+    expect(selectCoachInsight(old, 'c1', today, NOW)).toBeNull()
+    const latest = data([
+      item('a', 20 * HOUR),
+      item('b', 2 * HOUR, card({ state: 'opened' }))
+    ])
+    expect(selectCoachInsight(latest, 'c1', today, NOW)?.id).toBe('b')
+    expect(selectCoachInsight(data([item('a', 25 * HOUR)]), 'c1', today, NOW)).toBeNull()
+  })
+
+  it('24 小时边界：恰好 24 小时仍展示，超过 1ms 不展示', () => {
+    expect(selectCoachInsight(data([item('edge', 24 * HOUR)]), 'c1', today, NOW)?.id).toBe('edge')
+    expect(selectCoachInsight(data([item('edge', 24 * HOUR + 1)]), 'c1', today, NOW)).toBeNull()
+  })
+
+  it('跨年：now 与卡片日期跨年时仍按 24 小时窗口判断', () => {
+    const newYearNow = Date.parse('2027-01-01T12:00:00.000Z')
+    const newYearToday = dateKey(new Date(newYearNow))
+    const previousYear = insight(
+      'ny',
+      '2026-12-31',
+      new Date(newYearNow - 13 * HOUR).toISOString(),
+      card()
+    )
+    expect(selectCoachInsight(data([previousYear]), 'c1', newYearToday, newYearNow)?.id).toBe('ny')
+  })
+})
