@@ -22,6 +22,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.mobile.json",
     "verify": "npm run typecheck && npm test",
     "verify:full": "npm run verify && npm run server:test && npm run server:build",
+    "verify:restore": "node scripts/check-restore-artifacts.mjs",
     "test": "vitest run",
     "test:ui": "npm run build && vitest run --config vitest.e2e.config.ts",
     "test:all": "npm test && npm run test:ui",
