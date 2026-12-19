@@ -54,6 +54,22 @@ export async function settle(page: Page, ms = 800): Promise<void> {
   await page.waitForTimeout(ms)
 }
 
+/**
+ * 把渲染层时钟固定到当天白天（默认 10:00）并重载。
+ *
+ * 夜间跑 E2E 时有两类真实时段依赖：
+ * - 小芽默认 21:30–07:00 静默，点击气泡会被策略丢弃；
+ * - 习惯记录按 ISO 字符串切日期（UTC），00:00–08:00 会落到前一天，和本地“今日”对不上。
+ * 这里只固定测试内的渲染层时钟，产品逻辑与默认策略保持原样。
+ */
+export async function pinDaytimeClock(page: Page, hour = 10): Promise<void> {
+  const daytime = new Date()
+  daytime.setHours(hour, 0, 0, 0)
+  await page.clock.setFixedTime(daytime)
+  await page.reload()
+  await page.waitForLoadState('domcontentloaded')
+}
+
 /** 本地日期 YYYY-MM-DD，与渲染层 todayKey() 保持一致 */
 export function todayKey(): string {
   const now = new Date()

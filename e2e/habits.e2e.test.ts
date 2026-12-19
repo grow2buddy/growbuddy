@@ -10,6 +10,7 @@ import {
   launchOrSkip,
   loadFixture,
   makeUserDataDir,
+  pinDaytimeClock,
   readDbRows,
   seedJson,
   settle,
@@ -38,6 +39,10 @@ describe('习惯提醒：记录 → 孩子端可见 → 修复不扣章', () => 
     const { app, page } = await launchOrSkip(dir, '习惯提醒全链路')
 
     try {
+      // 习惯记录日期按 at 的 UTC 片段切分，00:00–08:00 本地时间会落到前一天，
+      // 与「今日」的本地日期对不上；固定到白天时钟后再验证，产品逻辑不变。
+      await pinDaytimeClock(page)
+
       await waitForHome(page)
       await openParentPanel(page)
       await openPanelTab(page, '习惯提醒')
