@@ -99,3 +99,10 @@ hardware/firmware/gb-terminal/
 .voice-catalog.mjs
 .env.voice.local
 
+
+# 飞书同步的临时探针与原始落盘（scripts/sync-moon-epic.mjs --raw）
+.moon-sync/
+
+# 月亮史诗素材原图与原音（325MB PNG / 114MB WAV，只留转好的 webp/mp3）
+/assets-src/moon/*/raw/
+

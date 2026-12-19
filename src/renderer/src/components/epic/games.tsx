@@ -22,6 +22,7 @@ import { CodeBlocksGame } from './CodeBlocksGame'
 import { FlowWireGame } from './FlowWireGame'
 import { LinkBoardGame } from './LinkBoardGame'
 import { StoryGame } from './StoryGame'
+import { GuessWhoGame } from './GuessWhoGame'
 
 export interface EpicGameProps {
   spec: EpicGameSpec
@@ -1553,6 +1554,8 @@ function PoemCaption({ lines }: { lines: string[] }) {
 
 export function EpicGame(props: EpicGameProps) {
   switch (props.spec.template) {
+    case 'guessWho':
+      return <GuessWhoGame {...props} />
     case 'story':
       return <StoryGame {...props} />
     case 'flowWire':
