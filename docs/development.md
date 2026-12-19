@@ -177,6 +177,14 @@ npm test
 | 日志在哪里看 | `%APPDATA%\GrowBuddy\logs\main-YYYY-MM-DD.log`，按天分文件、保留 30 天；Windows 辅助安装另写 `update.log`；崩溃转储在 `crashDumps\` |
 | 修改图标后 exe 未更新 | 运行 `npm run icons`，再重新打包；`after-pack.cjs` 会写入图标与版本信息 |
 
+## 待办（阶段 A/B 后续，不阻塞合 main）
+
+- **E2E 进 CI**：把 `npm run build && npm run test:ui` 纳入流水线前，先补 Linux 图形会话与 Electron 依赖，并单独评估耗时与稳定性。
+- **lint 全量**：仓库当前没有 ESLint 配置与脚本，先统一规则集再一次性接入，避免本轮混入大规模格式化改动。
+- **epic 跨平台阈值**：史诗布局的像素阈值需要 Windows/macOS 双平台基线，暂不在 Linux 环境下判定。
+- **真机 24 条**：仍需 Windows/macOS 真机与硬件终端复核，本轮不判通过。
+- **勋章校准口径**：当前按“收回勋章墙、等额调整保留余额”实现；若产品要求实际扣减余额，需要另立单项并同步 `balanceOf` 口径。
+
 ## 相关文档
 
 - [数据与架构](data-and-architecture.md)
