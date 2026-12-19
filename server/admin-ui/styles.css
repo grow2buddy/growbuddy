@@ -1524,20 +1524,30 @@ td.empty { padding: 34px 12px; text-align: center; }
 
 .code-block {
   position: relative;
+  display: grid;
+  gap: 6px;
   padding: 11px 13px;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   background: var(--surface-3);
   color: var(--ink-soft);
-  overflow-x: auto;
+  overflow: hidden;
   font-size: var(--fs-sm);
   line-height: 1.6;
+  /* 只让内部的 code 保留换行，避免模板缩进被当成可见空白 */
+  white-space: normal;
+}
+.code-block code {
+  display: block;
+  padding: 0;
+  background: none;
+  border-radius: 0;
   white-space: pre;
+  overflow-x: auto;
 }
 .code-block__copy {
-  position: absolute;
-  top: 6px;
-  right: 6px;
+  position: static;
+  justify-self: end;
 }
 
 .step-list {
@@ -1549,14 +1559,20 @@ td.empty { padding: 34px 12px; text-align: center; }
   counter-reset: step;
 }
 .step-list li {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  gap: 9px;
+  position: relative;
+  /* 用定位的序号 + 正常文本流：行内 code 可换行，不会被挤成 22px 一列 */
+  display: block;
+  min-height: 22px;
+  padding-left: 31px;
   font-size: var(--fs-sm);
+  line-height: 1.65;
   color: var(--ink-soft);
   counter-increment: step;
 }
 .step-list li::before {
+  position: absolute;
+  left: 0;
+  top: 1px;
   content: counter(step);
   display: grid;
   place-items: center;
@@ -1567,6 +1583,11 @@ td.empty { padding: 34px 12px; text-align: center; }
   color: var(--brand-soft-ink);
   font-size: var(--fs-xs);
   font-weight: 700;
+}
+.step-list code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
 }
 
 /* ---------- 20. 搜索类页面 ---------- */
