@@ -145,11 +145,11 @@ describe('applyRedemptionOp', () => {
       redeem: { enabled: true, weekdayStart: '16:30', weekdayEnd: '21:30' },
       display: { holidays: [] }
     }
-    const early = new Date('2026-06-15T10:00:00+08:00')
+    const early = new Date(2026, 5, 15, 10, 0)
     expect(redemptionBlockReason(makeCtx({ settings }), makeReward(), 'c1', TODAY, early)).toBe(
       '工作日 16:30 后才能兑换哦'
     )
-    const weekend = new Date('2026-06-14T10:00:00+08:00')
+    const weekend = new Date(2026, 5, 14, 10, 0)
     expect(redemptionBlockReason(makeCtx({ settings }), makeReward(), 'c1', REST, weekend)).toBeNull()
   })
 

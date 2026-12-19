@@ -57,7 +57,7 @@ npm install
 | `npm run build:mobile` | 构建手机 / 平板端到 `dist-mobile/` |
 | `npm run android:sync` | 构建并同步到 Capacitor Android 工程 |
 | `npm run android:open` | 用 Android Studio 打开工程 |
-| `npm run android:apk` | 同步并执行 `gradlew assembleDebug` 生成调试 APK |
+| `npm run android:apk` | 同步后由 `scripts/android-apk.mjs` 构建：Linux/macOS 用 `gradlew`，Windows 用 `gradlew.bat` |
 | `npm run android:install` | 构建调试 APK 并通过内置 adb 覆盖安装到已连接的手机 / 平板 |
 | `npm run android:assets` | 生成 Android 图标等资源 |
 | `npm run server:dev` | 启动云端同步服务器（开发模式） |
@@ -176,6 +176,14 @@ npm test
 | 开发模式开机自启无效 | 开发模式不写入真实启动项，仅安装版生效 |
 | 日志在哪里看 | `%APPDATA%\GrowBuddy\logs\main-YYYY-MM-DD.log`，按天分文件、保留 30 天；Windows 辅助安装另写 `update.log`；崩溃转储在 `crashDumps\` |
 | 修改图标后 exe 未更新 | 运行 `npm run icons`，再重新打包；`after-pack.cjs` 会写入图标与版本信息 |
+
+## 待办（阶段 A/B 后续，不阻塞合 main）
+
+- **E2E 进 CI**：把 `npm run build && npm run test:ui` 纳入流水线前，先补 Linux 图形会话与 Electron 依赖，并单独评估耗时与稳定性。
+- **lint 全量**：仓库当前没有 ESLint 配置与脚本，先统一规则集再一次性接入，避免本轮混入大规模格式化改动。
+- **epic 跨平台阈值**：史诗布局的像素阈值需要 Windows/macOS 双平台基线；`e2e/epic.e2e.test.ts` 的 131 行布局溢出为已知豁免，本期不修断言，发布说明中注明。
+- **真机 24 条**：仍需 Windows/macOS 真机与硬件终端复核，本轮不判通过。
+- **勋章校准口径**：启动校准只写 `calibration` 审计并在勋章页提示“发现 X 枚待核对”，不自动扣余额；删除打卡/记账照常扣减并写 `deduction` 审计。
 
 ## 相关文档
 

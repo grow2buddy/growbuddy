@@ -16,7 +16,8 @@ import { reciteFeedback } from './recite'
 
 const CHILD_ID = 'child_1'
 const OTHER_ID = 'child_2'
-const NOW = '2026-12-16T19:30:00+08:00'
+// 本地时间锚点：各时区下本地时刻都固定为 19:30，避免期望文案随进程时区漂移
+const NOW = new Date(2026, 11, 16, 19, 30).getTime()
 
 function replayData(): AppData {
   const data = {
