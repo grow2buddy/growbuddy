@@ -57,7 +57,7 @@ npm install
 | `npm run build:mobile` | 构建手机 / 平板端到 `dist-mobile/` |
 | `npm run android:sync` | 构建并同步到 Capacitor Android 工程 |
 | `npm run android:open` | 用 Android Studio 打开工程 |
-| `npm run android:apk` | 同步并执行 `gradlew assembleDebug` 生成调试 APK |
+| `npm run android:apk` | 同步后由 `scripts/android-apk.mjs` 构建：Linux/macOS 用 `gradlew`，Windows 用 `gradlew.bat` |
 | `npm run android:install` | 构建调试 APK 并通过内置 adb 覆盖安装到已连接的手机 / 平板 |
 | `npm run android:assets` | 生成 Android 图标等资源 |
 | `npm run server:dev` | 启动云端同步服务器（开发模式） |
