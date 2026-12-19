@@ -11,6 +11,7 @@ import {
   ensureHabitRules,
   habitChecklist,
   habitDailyUsed,
+  habitNoBalanceLabel,
   habitSettings,
   habitTodaySummary,
   habitWeekReport,
@@ -319,6 +320,36 @@ describe('扣章结算', () => {
     expect(first.actualDeducted).toBe(0)
     expect(settled.adjustments).toHaveLength(0)
     expect(settled.outcomes[0].reason).toBe('no_balance')
+    expect(habitNoBalanceLabel(first.status, first.actualDeducted)).toBe('超时·未扣章（余额不足）')
+  })
+
+  it('未扣章时补修不写退回、不占每周退回次数', () => {
+    let data = makeData({ awards: [] })
+    for (const at of ['2026-12-05T02:00:00.000Z', '2026-12-05T03:00:00.000Z', '2026-12-05T04:00:00.000Z']) {
+      data = record(data, { ruleId: 'habit_rule_socks', at })
+    }
+    const settled = settleHabitObservations(data, '2026-12-05T20:00:00.000Z')
+    const first = settled.data.habitObservations!.find((item) => item.status === 'expired_deducted')!
+    const refunded: AppData = {
+      ...settled.data,
+      medalAdjustments: Array.from({ length: 3 }, (_, index) => ({
+        id: `refund_${index}`,
+        childId: 'c1',
+        amount: 1,
+        reason: '补修退回·测试',
+        at: '2026-12-05T21:00:00.000Z',
+        by: 'system' as const,
+        kind: 'habit_refund' as const
+      }))
+    }
+
+    const result = repairExpiredHabit(refunded, first.id, '2026-12-06T10:00:00.000Z')
+    expect(result.reason).toBeUndefined()
+    expect(result.observation?.status).toBe('repaired')
+    expect(result.adjustment).toBeUndefined()
+    expect(
+      result.data.medalAdjustments.filter((item) => item.kind === 'habit_refund')
+    ).toHaveLength(3)
   })
 
   it('孩子的两条出口与待确认状态一律跳过结算', () => {

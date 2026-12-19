@@ -63,14 +63,12 @@ export function useStoreRuntimeEffects({
         notes.push(allowanceGrantMessage(settled.grants, initial.children))
       }
       const addedMedals = calibrated.added.reduce((sum, award) => sum + (award.medals ?? 1), 0)
-      const revokedMedals = calibrated.revoked.reduce(
-        (sum, award) => sum + (award.medals ?? 1),
-        0
-      )
-      if (addedMedals > 0 || revokedMedals > 0) {
-        notes.push(
-          `勋章校准完成：补发 ${addedMedals} 枚${revokedMedals > 0 ? `，收回 ${revokedMedals} 枚` : ''}`
-        )
+      const pendingMedals = calibrated.pending.reduce((sum, award) => sum + (award.medals ?? 1), 0)
+      if (addedMedals > 0 || pendingMedals > 0) {
+        const parts: string[] = []
+        if (addedMedals > 0) parts.push(`补发 ${addedMedals} 枚`)
+        if (pendingMedals > 0) parts.push(`发现 ${pendingMedals} 枚待核对`)
+        notes.push(`勋章校准：${parts.join('，')}`)
       }
       if (notes.length > 0) setToast(notes.join('；'))
     })()

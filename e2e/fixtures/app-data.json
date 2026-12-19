@@ -77,6 +77,17 @@
       "note": "画了一只小猫",
       "images": [],
       "shared": false
+    },
+    {
+      "id": "k2",
+      "childId": "c1",
+      "activityId": "act_read",
+      "date": "2026-01-05",
+      "at": "2026-01-05T12:10:00.000Z",
+      "by": "child",
+      "note": "读了两本绘本",
+      "images": [],
+      "shared": false
     }
   ],
   "ledger": [
@@ -113,7 +124,6 @@
       "ruleId": "rule_read",
       "date": "2026-01-05",
       "at": "2026-01-05T12:00:00.000Z",
-      "period": "2026-01-05",
       "level": 1,
       "medals": 10
     }

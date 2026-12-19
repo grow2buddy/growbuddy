@@ -20,6 +20,18 @@ const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
+/** 余额不足时实际扣减为 0：家长端、孩子端统一显示这句，避免与周报「扣章 0」矛盾 */
+export const HABIT_NO_BALANCE_LABEL = '超时·未扣章（余额不足）'
+
+export function habitNoBalanceLabel(
+  status: HabitObservationStatus,
+  actualDeducted?: number
+): string | null {
+  return status === 'expired_deducted' && (actualDeducted ?? 0) <= 0
+    ? HABIT_NO_BALANCE_LABEL
+    : null
+}
+
 export const HABIT_LIMITS = {
   /** 记录后多久内可撤销（含整批） */
   cooloffMinutes: 30,
@@ -567,15 +579,18 @@ export function repairExpiredHabit(
   if (new Date(at).getTime() - deadline > HABIT_LIMITS.makeupWindowDays * DAY) {
     return { data, reason: 'makeup_window_over' }
   }
-  const windowStart = shiftIso(at, -HABIT_LIMITS.makeupWindowDays * DAY)
-  const makeupCount = (data.medalAdjustments ?? []).filter(
-    (item) =>
-      item.childId === observation.childId && item.kind === 'habit_refund' && item.at >= windowStart
-  ).length
-  if (makeupCount >= HABIT_LIMITS.makeupRefundWeeklyCap) {
-    return { data, reason: 'makeup_quota_exhausted' }
-  }
   const refundAmount = Math.abs(observation.actualDeducted ?? 0)
+  // 余额不足未扣章时无需退回，也不占用每周补修退回次数
+  if (refundAmount > 0) {
+    const windowStart = shiftIso(at, -HABIT_LIMITS.makeupWindowDays * DAY)
+    const makeupCount = (data.medalAdjustments ?? []).filter(
+      (item) =>
+        item.childId === observation.childId && item.kind === 'habit_refund' && item.at >= windowStart
+    ).length
+    if (makeupCount >= HABIT_LIMITS.makeupRefundWeeklyCap) {
+      return { data, reason: 'makeup_quota_exhausted' }
+    }
+  }
   let next = patchObservation(data, observation, {
     status: 'repaired',
     repairedAt: at,

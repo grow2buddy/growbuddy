@@ -46,9 +46,10 @@
     "voice:bake": "node scripts/voice-bake.mjs",
     "voice:check": "node scripts/voice-bake.mjs --check",
     "android:assets": "node scripts/generate-android-assets.cjs",
+    "android:test": "node scripts/android-test.mjs",
     "android:sync": "npm run build:mobile && cap sync android",
     "android:open": "cap open android",
-    "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug && cd .. && node -e \"const fs=require('fs');fs.mkdirSync('resources/mobile',{recursive:true});fs.copyFileSync('android/app/build/outputs/apk/debug/app-debug.apk','resources/mobile/GrowBuddyMobile.apk')\"",
+    "android:apk": "npm run android:sync && node scripts/android-apk.mjs",
     "android:install": "npm run android:apk && resources\\adb\\adb.exe install -r android\\app\\build\\outputs\\apk\\debug\\app-debug.apk",
     "android:install:wireless": "node scripts/install-mobile-apk.mjs",
     "android:tv": "node scripts/build-tv-apk.mjs",
@@ -149,6 +150,10 @@
       {
         "from": "build/icon-alert.ico",
         "to": "icon-alert.ico"
+      },
+      {
+        "from": "build/icon-alert.png",
+        "to": "icon-alert.png"
       },
       {
         "from": "resources/tv-web",

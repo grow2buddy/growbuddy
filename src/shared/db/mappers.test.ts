@@ -204,7 +204,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'createdAt',
     'updatedAt'
   ],
-  medalAdjustments: ['id', 'childId', 'amount', 'reason', 'at', 'by', 'activityId', 'date', 'kind', 'refundOf'],
+  medalAdjustments: ['id', 'childId', 'amount', 'reason', 'at', 'by', 'activityId', 'date', 'kind', 'refundOf', 'occurredAt', 'sourceId', 'ruleId'],
   badgeRounds: ['id', 'childId', 'ruleId', 'round', 'baseline', 'at'],
   epicEnrollments: [
     'id',

@@ -11,7 +11,7 @@ import {
 } from './policy'
 import type { ReduceContext, SproutState } from './types'
 
-const T = new Date('2026-12-17T10:00:00+08:00').getTime()
+const T = new Date(2026, 11, 17, 10, 0).getTime()
 
 function settings(patch: Partial<SproutSettings> = {}): SproutSettings {
   return {
@@ -178,8 +178,8 @@ describe('配额与免打扰', () => {
   })
 
   it('免打扰判断支持跨午夜', () => {
-    const at2230 = new Date('2026-12-17T22:30:00+08:00').getTime()
-    const at0300 = new Date('2026-12-17T03:00:00+08:00').getTime()
+    const at2230 = new Date(2026, 11, 17, 22, 30).getTime()
+    const at0300 = new Date(2026, 11, 17, 3, 0).getTime()
     expect(isQuietWindow(at2230, '21:30', '07:00')).toBe(true)
     expect(isQuietWindow(at0300, '21:30', '07:00')).toBe(true)
     expect(isQuietWindow(T, '21:30', '07:00')).toBe(false)

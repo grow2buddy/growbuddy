@@ -62,6 +62,8 @@ export function medalFinanceSeries(
   }
   for (const adjustment of data.medalAdjustments ?? []) {
     if (adjustment.childId !== childId) continue
+    // 校准/删除审计只用于展示，不参与余额与曲线
+    if (adjustment.kind === 'calibration' || adjustment.kind === 'deduction') continue
     const date = adjustment.date ?? dateKey(new Date(adjustment.at))
     if (adjustment.amount >= 0) bump(date, adjustment.amount, 0)
     else bump(date, 0, -adjustment.amount)

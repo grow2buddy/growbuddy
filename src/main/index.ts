@@ -56,6 +56,7 @@ import { buildBeaconBody, currentTicket, startLanBeacon, stopLanBeacon } from '.
 import { initCloudSync, getCloudSync, shutdownCloudSync } from './cloudsync'
 import { initTvSetup, shutdownTvSetup } from './tvsetup'
 import { registerMobileAdbIpc } from './android'
+import { trayIcon as buildTrayIcon, createTraySafely } from './tray'
 import { registerArtifactProtocols, registerArtifactsIpc } from './artifacts'
 import {
   registerAppUpdateIpc,
@@ -965,18 +966,11 @@ function windowIcon(): string {
 }
 
 function trayIcon(alert: boolean): NativeImage | string {
-  if (process.platform === 'darwin') {
-    // macOS 的 nativeImage 不支持 PNG 压缩条目的 ICO，且菜单栏只留 18pt 高度
-    const image = nativeImage.createFromPath(assetPath('icon.png'))
-    if (!image.isEmpty()) {
-      const resized = image.resize({ width: 18, height: 18 })
-      // 提醒态用彩色图标，普通态保持原样，都与浅色/深色菜单栏兼容
-      if (alert) resized.setTemplateImage(false)
-      return resized
-    }
-    return assetPath('icon.png')
-  }
-  return assetPath(alert ? 'icon-alert.ico' : 'icon.ico')
+  return buildTrayIcon(alert, {
+    platform: process.platform,
+    assetPath,
+    createImage: (path) => nativeImage.createFromPath(path)
+  })
 }
 
 function localToday(): string {
@@ -1087,13 +1081,23 @@ function keepWindowOnScreen(): void {
 }
 
 function createTray(): void {
-  tray = new Tray(trayIcon(false))
-  tray.setToolTip('宝贝快长大')
+  // 托盘只是锦上添花：图标解不出来 / 桌面没有托盘宿主（Linux 无 StatusNotifier 等）时
+  // new Tray() 会抛错，绝不能让它中断初始化把主窗口一起带走，这里降级为无托盘运行
+  const created = createTraySafely(
+    () => new Tray(trayIcon(false)),
+    (error) => logger.warn('托盘创建失败，已降级为无托盘运行（主窗口不受影响）', error)
+  )
+  if (!created) {
+    tray = null
+    return
+  }
+  tray = created
+  created.setToolTip('宝贝快长大')
   // macOS 上点击托盘图标即弹出菜单（菜单里有「显示主界面」），不再额外绑定点击切换，避免菜单与窗口同时响应
   if (process.platform !== 'darwin') {
     // Windows 双击托盘时 click 会连发两次，直接 toggle 等于"开了又收"。
     // 这里把单击延后 240ms：第二下到达就取消，交给 double-click 处理。
-    tray.on('click', () => {
+    created.on('click', () => {
       if (trayClickTimer) {
         clearTimeout(trayClickTimer)
         trayClickTimer = null
@@ -1104,7 +1108,7 @@ function createTray(): void {
         toggleMainWindow()
       }, TRAY_CLICK_DELAY_MS)
     })
-    tray.on('double-click', () => {
+    created.on('double-click', () => {
       if (trayClickTimer) {
         clearTimeout(trayClickTimer)
         trayClickTimer = null

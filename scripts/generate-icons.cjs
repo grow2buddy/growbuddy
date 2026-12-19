@@ -108,6 +108,8 @@ function makeIco(images) {
 
   // electron-builder 通用图标入口（512 PNG）
   fs.copyFileSync(path.join(PNG_DIR, 'icon-512.png'), path.join(ROOT, 'build', 'icon.png'))
+  // Linux 托盘只能用 PNG，提醒态同样补一份顶层 512 PNG
+  fs.copyFileSync(path.join(PNG_DIR, 'icon-alert-512.png'), path.join(ROOT, 'build', 'icon-alert.png'))
 
   await browser.close()
 })().catch((err) => {
