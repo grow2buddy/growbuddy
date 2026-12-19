@@ -4,7 +4,7 @@ import { createInitialState, reduce } from './machine'
 import { DEFAULT_SPROUT_SETTINGS, resolveSproutSettings } from './defaults'
 import type { ReduceContext } from './types'
 
-const T = new Date('2026-12-17T10:00:00+08:00').getTime()
+const T = new Date(2026, 11, 17, 10, 0).getTime()
 
 function settings(patch: Partial<SproutSettings> = {}): SproutSettings {
   return { ...DEFAULT_SPROUT_SETTINGS, ...patch }
@@ -24,7 +24,7 @@ describe('say：界面事件让芽说一句', () => {
 
   it('免打扰里不出声也不弹', () => {
     const state = createInitialState(T, 'home', settings())
-    const quiet = ctx({ now: new Date('2026-12-17T22:30:00+08:00').getTime() })
+    const quiet = ctx({ now: new Date(2026, 11, 17, 22, 30).getTime() })
     const result = reduce(state, { type: 'say', text: '该睡了。' }, quiet)
     expect(result.state.bubble).toBeNull()
   })

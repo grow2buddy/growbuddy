@@ -220,7 +220,7 @@ describe('出声闸门', () => {
 })
 
 describe('彩蛋', () => {
-  const at = (text: string) => new Date(`${text}T10:00:00+08:00`).getTime()
+  const at = (text: string) => new Date(`${text}T10:00:00`).getTime()
 
   it('生日优先于节日', () => {
     expect(easterLineFor({ now: at('2026-06-01'), birthday: '2014-06-01' })?.id).toBe(

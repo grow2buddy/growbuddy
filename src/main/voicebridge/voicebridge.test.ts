@@ -543,7 +543,7 @@ describe('回应生成', () => {
     const seen: { input?: AiChatRequest } = {}
     const reply = createVoiceReplier({
       getData: () => data,
-      now: () => new Date('2026-12-15T09:00:00+08:00'),
+      now: () => new Date(2026, 11, 15, 9, 0),
       chat: async (input) => {
         seen.input = input
         return { ok: true, text: ' 太棒了\u0007，继续加油 ' }
