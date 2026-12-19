@@ -2827,3 +2827,275 @@
   background: #efe2c6;
   filter: saturate(1.06) contrast(1.02);
 }
+
+/* --------------------------------------------------------------------------
+   一格结算 · 同一时刻四座城（设计样例 03-同期长卷 的下半部分）
+   -------------------------------------------------------------------------- */
+
+.moon-moment {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--moon-paper-line);
+  border-top: 2px solid rgba(179, 133, 74, 0.55);
+  background: linear-gradient(180deg, #f7eed6 0%, var(--moon-paper) 40%, #efe0c1 100%), var(--moon-noise);
+  background-blend-mode: normal, multiply;
+}
+
+.moon-moment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  padding: 0 2px;
+}
+
+.moon-moment-head strong {
+  font-family: var(--moon-serif);
+  font-size: 14px;
+  letter-spacing: 0.18em;
+  color: var(--moon-ink);
+}
+
+.moon-moment-head span {
+  font-size: 12px;
+  color: #7d6c52;
+}
+
+.moon-moment-head em {
+  flex: 1 1 100%;
+  font-style: normal;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #8a7a5e;
+}
+
+.moon-moment-rail {
+  display: flex;
+  gap: 8px;
+}
+
+.moon-moment-panel {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(179, 133, 74, 0.55);
+  border-radius: 9px;
+  overflow: hidden;
+  background: #fbf3de;
+  box-shadow: 0 1px 4px rgba(58, 44, 24, 0.1);
+}
+
+.moon-moment-scene {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background:
+    radial-gradient(70% 46% at 74% 16%, rgba(246, 226, 182, 0.9) 0%, rgba(246, 226, 182, 0) 62%),
+    linear-gradient(170deg, #e7e4d6 0%, #dcd6c2 100%);
+}
+
+.moon-moment-panel[data-civ='中国'] .moon-moment-scene {
+  background:
+    radial-gradient(70% 46% at 74% 16%, rgba(246, 226, 182, 0.92) 0%, rgba(246, 226, 182, 0) 62%),
+    linear-gradient(170deg, #e2ece5 0%, #cfe0d7 100%);
+}
+
+.moon-moment-panel[data-civ='印度'] .moon-moment-scene {
+  background:
+    radial-gradient(70% 46% at 74% 16%, rgba(248, 224, 188, 0.9) 0%, rgba(248, 224, 188, 0) 62%),
+    linear-gradient(170deg, #f0dcc4 0%, #e3c6a2 100%);
+}
+
+.moon-moment-panel[data-civ='伊斯兰'] .moon-moment-scene {
+  background:
+    radial-gradient(70% 46% at 74% 16%, rgba(248, 236, 198, 0.9) 0%, rgba(248, 236, 198, 0) 62%),
+    linear-gradient(170deg, #eae4cf 0%, #d6cbac 100%);
+}
+
+.moon-moment-panel[data-civ='欧洲'] .moon-moment-scene {
+  background:
+    radial-gradient(70% 46% at 74% 16%, rgba(240, 226, 220, 0.9) 0%, rgba(240, 226, 220, 0) 62%),
+    linear-gradient(170deg, #e5dce1 0%, #d1c2cd 100%);
+}
+
+.moon-moment-panel[data-civ='日本'] .moon-moment-scene {
+  background:
+    radial-gradient(70% 46% at 74% 16%, rgba(246, 228, 200, 0.9) 0%, rgba(246, 228, 200, 0) 62%),
+    linear-gradient(170deg, #ebe4d5 0%, #dbcbb0 100%);
+}
+
+.moon-moment-panel[data-civ='波斯'] .moon-moment-scene {
+  background:
+    radial-gradient(70% 46% at 74% 16%, rgba(246, 232, 196, 0.9) 0%, rgba(246, 232, 196, 0) 62%),
+    linear-gradient(170deg, #e8e1d0 0%, #d1c5a6 100%);
+}
+
+.moon-moment-panel[data-civ='朝鲜'] .moon-moment-scene {
+  background:
+    radial-gradient(70% 46% at 74% 16%, rgba(238, 238, 218, 0.9) 0%, rgba(238, 238, 218, 0) 62%),
+    linear-gradient(170deg, #e5e8dd 0%, #ccd5c3 100%);
+}
+
+.moon-moment-panel[data-civ='非洲'] .moon-moment-scene {
+  background:
+    radial-gradient(70% 46% at 74% 16%, rgba(250, 226, 176, 0.92) 0%, rgba(250, 226, 176, 0) 62%),
+    linear-gradient(170deg, #eeddc1 0%, #d9bd93 100%);
+}
+
+.moon-moment-panel[data-civ='迦太基'] .moon-moment-scene {
+  background:
+    radial-gradient(70% 46% at 74% 16%, rgba(226, 238, 240, 0.9) 0%, rgba(226, 238, 240, 0) 62%),
+    linear-gradient(170deg, #dde6e9 0%, #c3d2d8 100%);
+}
+
+.moon-moment-panel[data-civ='美洲'] .moon-moment-scene {
+  background:
+    radial-gradient(70% 46% at 74% 16%, rgba(248, 228, 186, 0.9) 0%, rgba(248, 228, 186, 0) 62%),
+    linear-gradient(170deg, #e7ddc7 0%, #d2bf9d 100%);
+}
+
+.moon-moment-sun {
+  position: absolute;
+  top: 14%;
+  right: 16%;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 40%, #fff6df 0%, #f3d79a 70%, rgba(243, 215, 154, 0) 100%);
+  box-shadow: 0 0 12px rgba(243, 215, 154, 0.55);
+}
+
+.moon-moment-ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 30%;
+  background: linear-gradient(180deg, rgba(180, 158, 116, 0.16) 0%, rgba(150, 126, 86, 0.3) 100%);
+  clip-path: polygon(0 34%, 18% 24%, 38% 32%, 60% 22%, 82% 30%, 100% 20%, 100% 100%, 0 100%);
+}
+
+.moon-moment-glyph {
+  position: absolute;
+  left: 50%;
+  top: 31%;
+  width: 66%;
+  transform: translate(-50%, -50%);
+  fill: none;
+  stroke: rgba(96, 72, 38, 0.5);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.moon-moment-art {
+  position: absolute;
+  left: 50%;
+  bottom: 7%;
+  width: 62%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid rgba(179, 133, 74, 0.7);
+  background: #f2e6c9;
+  box-shadow: 0 2px 8px rgba(48, 36, 18, 0.22);
+  filter: saturate(1.04) contrast(1.02);
+}
+
+.moon-moment-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 9px 9px;
+  border-top: 1px dashed rgba(179, 133, 74, 0.5);
+  background: rgba(252, 246, 230, 0.92);
+}
+
+.moon-moment-city {
+  font-family: var(--moon-serif);
+  font-size: 14px;
+  letter-spacing: 0.12em;
+  color: var(--moon-ink);
+}
+
+.moon-moment-modern {
+  font-size: 10.5px;
+  color: #97865f;
+}
+
+.moon-moment-caption b {
+  margin-top: 2px;
+  font-family: var(--moon-serif);
+  font-size: 13.5px;
+  letter-spacing: 0.06em;
+  color: var(--moon-ink);
+}
+
+.moon-moment-caption em {
+  font-style: normal;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #6e6047;
+}
+
+.moon-moment-caption i {
+  font-style: normal;
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: #8a6520;
+}
+
+@media (max-width: 760px) {
+  .moon-moment-rail {
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scroll-snap-type: x mandatory;
+  }
+
+  .moon-moment-panel {
+    flex: 0 0 152px;
+    scroll-snap-align: start;
+  }
+
+  .moon-moment-scene {
+    aspect-ratio: 1;
+  }
+}
+
+/* 同一文明里几座城也要分开：太阳高低、地平线起伏按面板错开 */
+.moon-moment-panel:nth-child(2) .moon-moment-sun {
+  top: 20%;
+  right: 26%;
+  width: 18px;
+  height: 18px;
+}
+
+.moon-moment-panel:nth-child(3) .moon-moment-sun {
+  top: 11%;
+  right: 9%;
+}
+
+.moon-moment-panel:nth-child(4) .moon-moment-sun {
+  top: 24%;
+  right: 34%;
+  width: 16px;
+  height: 16px;
+}
+
+.moon-moment-panel:nth-child(2) .moon-moment-ground {
+  clip-path: polygon(0 26%, 22% 18%, 44% 26%, 66% 16%, 86% 24%, 100% 14%, 100% 100%, 0 100%);
+}
+
+.moon-moment-panel:nth-child(3) .moon-moment-ground {
+  clip-path: polygon(0 40%, 20% 30%, 40% 38%, 62% 28%, 80% 36%, 100% 26%, 100% 100%, 0 100%);
+}
+
+.moon-moment-panel:nth-child(4) .moon-moment-ground {
+  clip-path: polygon(0 20%, 16% 30%, 34% 22%, 56% 32%, 78% 24%, 100% 34%, 100% 100%, 0 100%);
+}
