@@ -425,35 +425,61 @@ export function MoonAtlas({ unlocked, owned, onClose }: MoonAtlasProps) {
           </div>
         </div>
 
-        <div className="moon-atlas-body">
-          <div className="moon-atlas-list" data-testid="moon-atlas-list">
+        <div className={`moon-atlas-body${tab === 'xiaonian' ? ' is-gallery' : ''}`}>
+          <div className={`moon-atlas-list${tab === 'xiaonian' ? ' is-gallery' : ''}`} data-testid="moon-atlas-list">
             {rows.length === 0 ? <p className="empty-hint">这一档还没有条目。</p> : null}
-            {rows.map((row) => (
-              <button
-                key={row.key}
-                type="button"
-                className={`moon-atlas-row${row.locked ? ' is-locked' : ''}${row.key === picked ? ' is-picked' : ''}${
-                  row.art ? ' has-art' : ''
-                }`}
-                onClick={() => setPicked(row.key)}
-              >
-                {row.art ? (
-                  <MoonArt
-                    kind={row.art.kind}
-                    id={row.art.id}
-                    alt={row.art.alt}
-                    className="moon-atlas-thumb"
-                    fallback={row.art.kind === 'people' ? '🌙' : '🐾'}
-                  />
-                ) : null}
-                <strong>{row.title}</strong>
-                {row.meta ? <span>{row.meta}</span> : null}
-                <div className="moon-atlas-row-foot">
-                  {row.tag ? <b>{row.tag}</b> : null}
-                  {row.body ? <em>{row.body}</em> : null}
-                </div>
-              </button>
-            ))}
+            {tab === 'xiaonian'
+              ? rows.map((row) => (
+                  <button
+                    key={row.key}
+                    type="button"
+                    className={`moon-atlas-row moon-xiaonian-panel${row.locked ? ' is-locked' : ''}${
+                      row.key === picked ? ' is-picked' : ''
+                    }`}
+                    onClick={() => setPicked(row.key)}
+                  >
+                    <span className="moon-xiaonian-window">
+                      <MoonArt
+                        kind="xiaonian"
+                        id={row.art?.id ?? row.key}
+                        alt={row.art?.alt ?? row.title}
+                        hidden={row.locked}
+                        className="moon-xiaonian-img"
+                        fallback="🐾"
+                      />
+                    </span>
+                    <span className="moon-xiaonian-plate">
+                      <b>{row.title}</b>
+                      <em>{row.meta}</em>
+                    </span>
+                  </button>
+                ))
+              : rows.map((row) => (
+                  <button
+                    key={row.key}
+                    type="button"
+                    className={`moon-atlas-row${row.locked ? ' is-locked' : ''}${row.key === picked ? ' is-picked' : ''}${
+                      row.art ? ' has-art' : ''
+                    }`}
+                    onClick={() => setPicked(row.key)}
+                  >
+                    {row.art ? (
+                      <MoonArt
+                        kind={row.art.kind}
+                        id={row.art.id}
+                        alt={row.art.alt}
+                        className="moon-atlas-thumb"
+                        fallback={row.art.kind === 'people' ? '🌙' : '🐾'}
+                      />
+                    ) : null}
+                    <strong>{row.title}</strong>
+                    {row.meta ? <span>{row.meta}</span> : null}
+                    <div className="moon-atlas-row-foot">
+                      {row.tag ? <b>{row.tag}</b> : null}
+                      {row.body ? <em>{row.body}</em> : null}
+                    </div>
+                  </button>
+                ))}
           </div>
 
           <aside className="moon-atlas-detail">

@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EpicGuessPerson } from '@shared/epic'
 import { candidateOrder, grainsFor, isGoldRun, TRUTH_OPTIONS } from '../../lib/epics/moon'
 import { xiaonianOfIndex, xiaonianOfStage } from '../../lib/epics/moonArt'
+import { personPin } from '../../lib/epics/moonMap'
 import { playEpicPlaceSound, playEpicRetrySound, playEpicSuccessSound } from '../../lib/sound'
 import { MoonArt } from '../moon/MoonArt'
+import { MoonPinView } from '../moon/MoonPin'
 import type { EpicGameProps } from './games'
 
 type Phase = 'guess' | 'card' | 'truth' | 'verdict' | 'all'
@@ -49,6 +51,7 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
   const won = useRef(false)
 
   const person: EpicGuessPerson | undefined = people[index]
+  const pin = useMemo(() => (person ? personPin(person.id) : null), [person])
   const companions = COMPANION_STAGES[Math.min(solved.length, COMPANION_STAGES.length - 1)]
   const companionForm = xiaonianOfIndex(Number(xiaonianOfStage(stageId).slice(2)) + solved.length)
   const companionLine = COMPANION_LINES[Math.min(solved.length, COMPANION_LINES.length - 1)]
@@ -310,56 +313,80 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
 
       {phase === 'card' && person ? (
         <article className="moon-card" data-testid="moon-card">
-          <header className="moon-card-head">
-            <MoonArt
-              kind="people"
-              id={person.id}
-              alt={`${person.name}的画像`}
-              className="moon-card-portrait"
-              fallback={person.emoji ?? '🌙'}
-            />
-            <div>
-              <strong>{person.name}</strong>
-              <span>
-                {person.life}
-                {person.blurb ? ` · ${person.blurb}` : ''}
-              </span>
-              <em>
-                {[person.civ, person.voice, person.tier].filter(Boolean).join(' · ')}
-              </em>
+          <div className="moon-card-frame">
+            <figure className="moon-card-plate">
+              <MoonArt
+                kind="people"
+                id={person.id}
+                alt={`${person.name}的画像`}
+                className="moon-card-portrait"
+                fallback={person.emoji ?? '🌙'}
+              />
+              <span className="moon-card-plate-edge" aria-hidden="true" />
+            </figure>
+
+            <div className="moon-card-body">
+              <p className="moon-card-index">
+                <b>{person.id}</b>
+                <span>{guess.slot}</span>
+              </p>
+
+              <header className="moon-card-head">
+                <strong>{person.name}</strong>
+                <span>{person.life}</span>
+                {person.blurb ? <em>{person.blurb}</em> : null}
+              </header>
+
+              <ol className="moon-card-riddle">
+                {person.riddles.map((line, lineIndex) => (
+                  <li key={lineIndex}>{line}</li>
+                ))}
+                {person.twist ? (
+                  <li className="is-twist">
+                    <span>反转行</span>
+                    {person.twist}
+                  </li>
+                ) : null}
+              </ol>
+
+              {person.hints?.length ? (
+                <ul className="moon-card-hints">
+                  {person.hints.map((hint, hintIndex) => (
+                    <li key={hint}>
+                      <b>{['物件', '动作', '一句话'][hintIndex] ?? `提示${hintIndex + 1}`}</b>
+                      <span>{hint}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+
+              <div className="moon-card-together">
+                <div className="moon-card-meta">
+                  {person.peers?.length ? (
+                    <p className="moon-card-peers">同期同框：{person.peers.join('、')}</p>
+                  ) : null}
+                  {person.source ? (
+                    <p className="moon-card-provenance">
+                      <b>来路</b>
+                      {person.source.title}
+                      {person.source.nature ? `（${person.source.nature}）` : ''}
+                    </p>
+                  ) : null}
+                </div>
+                {pin ? <MoonPinView pin={pin} /> : null}
+              </div>
+
+              <p className="moon-card-earned">这一张得时间粮 {lastGrains} 颗。</p>
+              <button
+                type="button"
+                className="btn primary moon-card-next"
+                onClick={() => setPhase(person.truth ? 'truth' : 'verdict')}
+                data-testid="moon-card-next"
+              >
+                {person.truth ? '这句话是真是假？' : '记住了，下一位'}
+              </button>
             </div>
-          </header>
-          {person.peers?.length ? (
-            <p className="moon-card-peers">同一格：{person.peers.join('、')}</p>
-          ) : null}
-          {person.source ? (
-            <dl className="moon-card-source">
-              <dt>来路</dt>
-              <dd>
-                {person.source.title}
-                {person.source.nature ? `（${person.source.nature}）` : ''}
-              </dd>
-              <dt>能证明</dt>
-              <dd>{person.source.provable}</dd>
-              <dt>不能证明</dt>
-              <dd>{person.source.notProvable}</dd>
-            </dl>
-          ) : null}
-          {person.twist ? (
-            <blockquote className="moon-card-twist">
-              <span>反转行</span>
-              {person.twist}
-            </blockquote>
-          ) : null}
-          <p className="moon-card-earned">这一张得时间粮 {lastGrains} 颗。</p>
-          <button
-            type="button"
-            className="btn primary"
-            onClick={() => setPhase(person.truth ? 'truth' : 'verdict')}
-            data-testid="moon-card-next"
-          >
-            {person.truth ? '这句话是真是假？' : '记住了，下一位'}
-          </button>
+          </div>
         </article>
       ) : null}
 

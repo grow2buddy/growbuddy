@@ -24,6 +24,7 @@ import { PoetryPath } from './epic/PoetryPath'
 import { HardwareWorkshop } from './hardware/HardwareWorkshop'
 import { MoonAtlas } from './moon/MoonAtlas'
 import { MoonReader } from './moon/MoonReader'
+import { MoonScroll } from './moon/MoonScroll'
 import { MOON_PACK_ID, revealedCount, revealedPersonIds, xiaonianId } from '../lib/epics/moon'
 import { MOON_XIAONIAN } from '@shared/moon'
 
@@ -317,37 +318,40 @@ export function EpicsPage() {
       </div>
 
       {PACK.id === MOON_PACK_ID ? (
-        <section className="moon-shelf" data-testid="moon-shelf">
-          <div className="moon-shelf-main">
-            <strong>🌙 认人图鉴</strong>
-            <span>
-              已认出 {knownPeople.done} / {knownPeople.total} 人 · 小年点亮{' '}
-              {MOON_XIAONIAN.filter((item) => ownedCollectibles.has(xiaonianId(item.id))).length} /{' '}
-              {MOON_XIAONIAN.length} 形态
-            </span>
-            <div className="moon-shelf-bar" aria-hidden="true">
-              <i style={{ width: `${Math.round((knownPeople.done / Math.max(knownPeople.total, 1)) * 100)}%` }} />
+        <>
+          <MoonScroll />
+          <section className="moon-shelf" data-testid="moon-shelf">
+            <div className="moon-shelf-main">
+              <strong>🌙 认人图鉴</strong>
+              <span>
+                已认出 {knownPeople.done} / {knownPeople.total} 人 · 小年点亮{' '}
+                {MOON_XIAONIAN.filter((item) => ownedCollectibles.has(xiaonianId(item.id))).length} /{' '}
+                {MOON_XIAONIAN.length} 形态
+              </span>
+              <div className="moon-shelf-bar" aria-hidden="true">
+                <i style={{ width: `${Math.round((knownPeople.done / Math.max(knownPeople.total, 1)) * 100)}%` }} />
+              </div>
             </div>
-          </div>
-          <div className="moon-shelf-actions">
-            <button
-              type="button"
-              className="btn primary small"
-              onClick={() => setAtlasOpen(true)}
-              data-testid="moon-open-atlas"
-            >
-              打开图鉴馆
-            </button>
-            <button
-              type="button"
-              className="btn ghost small"
-              onClick={() => setReaderOpen(true)}
-              data-testid="moon-open-reader"
-            >
-              翻十二册读本
-            </button>
-          </div>
-        </section>
+            <div className="moon-shelf-actions">
+              <button
+                type="button"
+                className="btn primary small"
+                onClick={() => setAtlasOpen(true)}
+                data-testid="moon-open-atlas"
+              >
+                打开图鉴馆
+              </button>
+              <button
+                type="button"
+                className="btn ghost small"
+                onClick={() => setReaderOpen(true)}
+                data-testid="moon-open-reader"
+              >
+                翻十二册读本
+              </button>
+            </div>
+          </section>
+        </>
       ) : null}
 
       {PACK.id === 'poetry' ? (
