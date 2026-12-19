@@ -107,3 +107,24 @@ describe('图鉴筛选与检索', () => {
     expect(new Set(one).size).toBe(4)
   })
 })
+
+describe('小地图位置点', () => {
+  it('九十六个人每个人都能落到一个点上', async () => {
+    const { personPin } = await import('./moonMap')
+    const missing = MOON_PEOPLE.filter((person) => !personPin(person.id)).map((person) => person.name)
+    expect(missing).toEqual([])
+  })
+
+  it('点落在框里，不会跑出小地图', async () => {
+    const { personPin, pinPercent } = await import('./moonMap')
+    for (const person of MOON_PEOPLE) {
+      const pin = personPin(person.id)
+      if (!pin) continue
+      const at = pinPercent(pin)
+      expect(at.x).toBeGreaterThanOrEqual(0)
+      expect(at.x).toBeLessThanOrEqual(100)
+      expect(at.y).toBeGreaterThanOrEqual(0)
+      expect(at.y).toBeLessThanOrEqual(100)
+    }
+  })
+})
