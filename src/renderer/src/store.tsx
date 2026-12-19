@@ -3100,7 +3100,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const makeupHabit = useCallback(
     (id: string) => {
-      runHabitAction((data) => repairExpiredHabit(data, id, nowISO()), '补修完成')
+      const current = dataRef.current
+      const observation = current?.habitObservations?.find((item) => item.id === id)
+      const noRefund =
+        observation?.status === 'expired_deducted' && (observation.actualDeducted ?? 0) <= 0
+      runHabitAction(
+        (data) => repairExpiredHabit(data, id, nowISO()),
+        noRefund ? '补修完成，未扣章无需退回' : '补修完成'
+      )
     },
     [runHabitAction]
   )
