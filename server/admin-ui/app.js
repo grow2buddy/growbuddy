@@ -28,7 +28,22 @@ let state = {
     to: '',
     actionNames: []
   },
-  diag: { items: [], total: 0, page: 1, pageSize: 20, familyId: '' }
+  diag: {
+    items: [],
+    total: 0,
+    page: 1,
+    pageSize: 20,
+    familyId: '',
+    familyLabel: '',
+    level: '',
+    topic: '',
+    deviceId: '',
+    q: ''
+  },
+  devices: { items: [], total: 0, page: 1, pageSize: 20, q: '', maxPageSize: 50 },
+  usage: null,
+  obs: null,
+  backups: null
 }
 
 function setToken(value) {
@@ -67,6 +82,20 @@ function formatTime(value) {
   return d.toLocaleString('zh-CN', { hour12: false })
 }
 
+function formatBytes(bytes) {
+  const value = Number(bytes)
+  if (!Number.isFinite(value) || value < 0) return '—'
+  if (value < 1024) return `${Math.round(value)} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let size = value / 1024
+  let index = 0
+  while (size >= 1024 && index < units.length - 1) {
+    size /= 1024
+    index += 1
+  }
+  return `${size.toFixed(size >= 10 ? 1 : 2)} ${units[index]}`
+}
+
 function platformLabel(value) {
   const map = {
     windows: 'Windows',
@@ -91,12 +120,14 @@ function versionText(value) {
 /* ---------- 顶部导航（各页共用） ---------- */
 const NAV_ITEMS = [
   ['list', '家庭列表'],
+  ['devices', '设备搜索'],
   ['config', '注册设置'],
   ['actions', '审计流水'],
   ['metrics', '指标'],
   ['speech', '语音评测'],
   ['voice', '语音对话'],
-  ['diagnostics', '诊断日志']
+  ['diagnostics', '诊断日志'],
+  ['backups', '备份']
 ]
 
 function topbar(title) {
@@ -122,6 +153,8 @@ function navigate(view) {
     state.view = 'diagnostics'
     return refreshDiagnostics()
   }
+  if (view === 'devices') return openDevices()
+  if (view === 'backups') return openBackups()
   return loadHome()
 }
 
@@ -203,6 +236,10 @@ async function loadDiagnostics() {
   const diag = state.diag
   const params = new URLSearchParams({ page: String(diag.page), pageSize: String(diag.pageSize) })
   if (diag.familyId) params.set('familyId', diag.familyId)
+  if (diag.level) params.set('level', diag.level)
+  if (diag.topic) params.set('topic', diag.topic)
+  if (diag.deviceId) params.set('deviceId', diag.deviceId)
+  if (diag.q) params.set('q', diag.q)
   const data = await api(`/admin/api/diagnostics/logs?${params}`)
   diag.items = data.items || []
   diag.total = data.total || 0
@@ -223,22 +260,30 @@ function familyName(familyId) {
 function renderDiagnostics() {
   if (!token) return renderLogin()
   const diag = state.diag
-  const familyOptions = [
-    '<option value="">全部家庭</option>',
-    ...state.families.map(
-      (f) => `<option value="${escapeHtml(f.id)}" ${f.id === diag.familyId ? 'selected' : ''}>${escapeHtml(f.name)}</option>`
-    )
-  ].join('')
 
   app.innerHTML = `
     <div class="container">
       ${topbar('诊断日志')}
       <div class="panel">
-        <div class="toolbar">
-          <select id="diag-family" class="diag-select">${familyOptions}</select>
-          <button class="btn" id="diag-refresh">刷新</button>
-          <span class="muted">手机 / 平板端临时上报的同步、兑换与报错日志，保留 14 天</span>
+        <div class="toolbar diag-toolbar">
+          <div class="remote-search" id="diag-family-wrap">
+            <input id="diag-family-search" autocomplete="off" placeholder="搜索家庭名称或邮箱（全部家庭）"
+              value="${escapeHtml(diag.familyLabel)}" />
+            <div class="remote-list" id="diag-family-list" hidden></div>
+          </div>
+          <button class="btn ghost" id="diag-family-clear">全部家庭</button>
+          <select id="diag-level" class="diag-select">
+            <option value="">全部级别</option>
+            ${['info', 'warn', 'error']
+              .map((level) => `<option value="${level}" ${level === diag.level ? 'selected' : ''}>${level}</option>`)
+              .join('')}
+          </select>
+          <input id="diag-topic" placeholder="主题（精确）" value="${escapeHtml(diag.topic)}" />
+          <input id="diag-device" placeholder="设备 ID" value="${escapeHtml(diag.deviceId)}" />
+          <input id="diag-q" placeholder="消息 / 设备名 / 主题关键词" value="${escapeHtml(diag.q)}" />
+          <button class="btn" id="diag-refresh">筛选</button>
         </div>
+        <div class="muted small diag-hint">手机 / 平板端临时上报的同步、兑换与报错日志，保留 14 天；关键词最长 60 字符。</div>
         <table>
           <thead>
             <tr><th>时间</th><th>家庭</th><th>设备</th><th>平台 / 版本</th><th>级别</th><th>主题</th><th>消息</th><th>附加信息</th></tr>
@@ -254,12 +299,29 @@ function renderDiagnostics() {
     </div>`
 
   bindTopbar()
-  document.getElementById('diag-refresh').addEventListener('click', () => void refreshDiagnostics())
-  document.getElementById('diag-family').addEventListener('change', (e) => {
-    diag.familyId = e.target.value
+
+  const applyFilters = () => {
+    diag.level = document.getElementById('diag-level').value
+    diag.topic = document.getElementById('diag-topic').value.trim()
+    diag.deviceId = document.getElementById('diag-device').value.trim()
+    diag.q = document.getElementById('diag-q').value.trim()
+    diag.page = 1
+    void refreshDiagnostics()
+  }
+  document.getElementById('diag-refresh').addEventListener('click', applyFilters)
+  for (const id of ['diag-topic', 'diag-device', 'diag-q']) {
+    document.getElementById(id).addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') applyFilters()
+    })
+  }
+  document.getElementById('diag-level').addEventListener('change', applyFilters)
+  document.getElementById('diag-family-clear').addEventListener('click', () => {
+    diag.familyId = ''
+    diag.familyLabel = ''
     diag.page = 1
     void refreshDiagnostics()
   })
+  bindFamilyRemoteSearch()
   document.getElementById('diag-prev').addEventListener('click', () => {
     if (diag.page > 1) { diag.page -= 1; void refreshDiagnostics() }
   })
@@ -274,7 +336,7 @@ function renderDiagnostics() {
     tbody.innerHTML = diag.items.map((log) => `
       <tr>
         <td class="muted small">${formatTime(log.created_at)}</td>
-        <td>${escapeHtml(familyName(log.family_id))}</td>
+        <td>${escapeHtml(log.family_name || familyName(log.family_id))}</td>
         <td>${escapeHtml(log.device_name || '—')}</td>
         <td>${escapeHtml(platformLabel(log.platform))} ${versionText(log.app_version)}</td>
         <td>${levelBadge(log.level)}</td>
@@ -286,9 +348,195 @@ function renderDiagnostics() {
   document.getElementById('diag-count').textContent = `共 ${diag.total} 条`
 }
 
+/** 家庭下拉改为远程搜索：输入去后端查，点选后按家庭 ID 过滤 */
+function bindFamilyRemoteSearch() {
+  const diag = state.diag
+  const input = document.getElementById('diag-family-search')
+  const list = document.getElementById('diag-family-list')
+  if (!input || !list) return
+  let timer = null
+
+  const render = (items) => {
+    if (!items.length) {
+      list.innerHTML = '<div class="remote-empty">没有匹配的家庭</div>'
+      list.hidden = false
+      return
+    }
+    list.innerHTML = items
+      .map(
+        (f) => `<button type="button" class="remote-item" data-id="${escapeHtml(f.id)}">
+          <strong>${escapeHtml(f.name)}</strong>
+          <span>${escapeHtml(f.ownerEmail || '—')} · ${escapeHtml(f.id)}</span>
+        </button>`
+      )
+      .join('')
+    list.hidden = false
+    list.querySelectorAll('[data-id]').forEach((button) => {
+      // mousedown 先于 blur，避免点击时下拉先被收起
+      button.addEventListener('mousedown', (event) => {
+        event.preventDefault()
+        const id = button.dataset.id
+        const name = button.querySelector('strong')?.textContent || ''
+        diag.familyId = id
+        diag.familyLabel = `${name}（${id}）`
+        diag.page = 1
+        list.hidden = true
+        void refreshDiagnostics()
+      })
+    })
+  }
+
+  const search = async () => {
+    const q = input.value.trim()
+    try {
+      const params = new URLSearchParams({ page: '1', pageSize: '10' })
+      if (q) params.set('q', q)
+      const data = await api(`/admin/api/families?${params}`)
+      render(data.items || [])
+    } catch {
+      list.hidden = true
+    }
+  }
+
+  input.addEventListener('input', () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => void search(), 250)
+  })
+  input.addEventListener('focus', () => void search())
+  input.addEventListener('blur', () => {
+    // 给 mousedown 留出时间再收起
+    setTimeout(() => {
+      list.hidden = true
+    }, 180)
+  })
+}
+
 async function refreshDiagnostics() {
   await loadDiagnostics()
   renderDiagnostics()
+}
+
+/* ---------- 设备搜索：ID / 名称 / 令牌前缀 / IP / 家庭 ID ---------- */
+
+async function openDevices() {
+  state.view = 'devices'
+  try {
+    await loadDevices()
+  } catch (err) {
+    state.error = err.message
+  }
+  renderDevices()
+}
+
+async function loadDevices() {
+  const devices = state.devices
+  const params = new URLSearchParams({
+    page: String(devices.page),
+    pageSize: String(devices.pageSize)
+  })
+  if (devices.q) params.set('q', devices.q)
+  const data = await api(`/admin/api/devices?${params}`)
+  devices.items = data.items || []
+  devices.total = data.total || 0
+  devices.pageSize = data.pageSize || devices.pageSize
+  devices.maxPageSize = data.maxPageSize || 50
+}
+
+function renderDevices() {
+  if (!token) return renderLogin()
+  const devices = state.devices
+
+  app.innerHTML = `
+    <div class="container">
+      ${topbar('设备搜索')}
+      <div class="panel">
+        <div class="toolbar">
+          <input id="device-search" placeholder="设备 ID / 名称 / 令牌前缀 / IP / 家庭 ID"
+            value="${escapeHtml(devices.q)}" />
+          <button class="btn" id="device-search-btn">搜索</button>
+          <span class="muted small">每页最多 ${devices.maxPageSize} 条，关键词最长 64 字符</span>
+        </div>
+        <table>
+          <thead>
+            <tr><th>设备</th><th>家庭</th><th>类型</th><th>状态</th><th>版本 / 平台</th><th>最近活跃</th><th>最近 IP</th><th>令牌前缀</th><th></th></tr>
+          </thead>
+          <tbody id="device-rows"></tbody>
+        </table>
+        <div class="pager">
+          <span class="muted" id="device-count"></span>
+          <button class="btn ghost" id="device-prev">上一页</button>
+          <button class="btn ghost" id="device-next">下一页</button>
+        </div>
+      </div>
+    </div>`
+
+  bindTopbar()
+
+  const search = () => {
+    devices.q = document.getElementById('device-search').value.trim().slice(0, 64)
+    devices.page = 1
+    void refreshDevices()
+  }
+  document.getElementById('device-search-btn').addEventListener('click', search)
+  document.getElementById('device-search').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') search()
+  })
+  document.getElementById('device-prev').addEventListener('click', () => {
+    if (devices.page > 1) { devices.page -= 1; void refreshDevices() }
+  })
+  document.getElementById('device-next').addEventListener('click', () => {
+    if (devices.page * devices.pageSize < devices.total) { devices.page += 1; void refreshDevices() }
+  })
+
+  const tbody = document.getElementById('device-rows')
+  if (!devices.items.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="empty">没有匹配的设备</td></tr>'
+  } else {
+    tbody.innerHTML = devices.items
+      .map(
+        (device) => `<tr class="clickable" data-family="${escapeHtml(device.familyId)}">
+          <td>
+            ${escapeHtml(device.name)}
+            ${device.primary ? '<span class="badge primary">主电脑</span>' : ''}
+            <div class="muted small">${escapeHtml(device.id)}</div>
+          </td>
+          <td>
+            ${escapeHtml(device.familyName || '—')}
+            <div class="muted small">${escapeHtml(device.ownerEmail || '—')}</div>
+            <div class="muted small">${escapeHtml(device.familyId)}</div>
+          </td>
+          <td><span class="badge ${device.kind}">${kindLabel(device.kind)}</span></td>
+          <td>${device.revoked
+            ? '<span class="badge offline">已撤销</span>'
+            : `<span class="badge ${device.online ? 'online' : 'offline'}">${device.online ? '在线' : '离线'}</span>`}</td>
+          <td>${versionText(device.appVersion)}<div class="muted small">${escapeHtml(platformLabel(device.platform))}</div></td>
+          <td class="muted small">${formatTime(device.lastSeenAt)}</td>
+          <td class="muted small">${escapeHtml(device.lastIp || '—')}</td>
+          <td class="muted small">${escapeHtml(device.tokenHashPrefix)}</td>
+          <td><button class="link" data-open-family="${escapeHtml(device.familyId)}">查看家庭</button></td>
+        </tr>`
+      )
+      .join('')
+    tbody.querySelectorAll('[data-open-family]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation()
+        void openDetail(button.dataset.openFamily)
+      })
+    })
+    tbody.querySelectorAll('tr[data-family]').forEach((row) => {
+      row.addEventListener('click', () => void openDetail(row.dataset.family))
+    })
+  }
+  document.getElementById('device-count').textContent = `共 ${devices.total} 台设备`
+}
+
+async function refreshDevices() {
+  try {
+    await loadDevices()
+  } catch (err) {
+    state.error = err.message
+  }
+  renderDevices()
 }
 
 function renderMain() {
@@ -372,8 +620,12 @@ async function refresh() {
 /* ---------- 详情 ---------- */
 async function openDetail(id) {
   try {
-    const data = await api(`/admin/api/families/${id}`)
+    const [data, usageData] = await Promise.all([
+      api(`/admin/api/families/${id}`),
+      api(`/admin/api/families/${id}/usage`).catch(() => null)
+    ])
     state.detail = data.family
+    state.usage = usageData ? usageData.usage : null
     state.view = 'detail'
     renderDetail()
   } catch (err) {
@@ -385,12 +637,33 @@ async function openDetail(id) {
 async function refreshDetail() {
   if (!state.detail) return
   try {
-    const data = await api(`/admin/api/families/${state.detail.id}`)
+    const id = state.detail.id
+    const [data, usageData] = await Promise.all([
+      api(`/admin/api/families/${id}`),
+      api(`/admin/api/families/${id}/usage`).catch(() => null)
+    ])
     state.detail = data.family
+    state.usage = usageData ? usageData.usage : null
     renderDetail()
   } catch (err) {
     state.error = err.message
   }
+}
+
+function renderUsage(usage) {
+  if (!usage) return '<div class="empty">暂无用量数据</div>'
+  const items = [
+    ['最近同步', formatTime(usage.lastSyncedAt)],
+    ['活跃设备', usage.activeDevices ?? '—'],
+    ['在线设备', usage.onlineDevices ?? '—'],
+    ['背诵录音', `${usage.recordings?.count ?? 0} 条 · ${formatBytes(usage.recordings?.bytes ?? 0)}`],
+    ['小芽对话', `${usage.voiceTurns?.count ?? 0} 轮`]
+  ]
+  return `
+    <div class="usage-grid">
+      ${items.map(([label, value]) => `<div class="usage-item"><span>${label}</span><strong>${value}</strong></div>`).join('')}
+    </div>
+    <div class="muted small">只返回条数 / 字节数，不展示录音文件名与对话正文。</div>`
 }
 
 function renderDetail() {
@@ -457,6 +730,9 @@ function renderDetail() {
           </tbody>
         </table>
         <div class="muted small">手机 / 平板最近 5 分钟内有同步记为在线；电脑以 WebSocket 连接为准。版本与平台由客户端上报。</div>
+
+        <div class="section-title">用量（只读计数）</div>
+        ${renderUsage(state.usage)}
 
         <div class="section-title">有效配对码（${f.activePairingCodes.length}）</div>
         ${f.activePairingCodes.length
@@ -974,7 +1250,7 @@ function renderConfig() {
       <div class="panel">
         <p class="muted">
           保存后立即生效，无需重启。这里的设置优先于环境变量 <code>ALLOW_REGISTRATION</code> /
-          <code>REGISTRATION_INVITE_CODE</code>；关闭注册且未配置邀请码时，<code>POST /v1/auth/register</code> 会直接返回 403。
+          <code>REGISTRATION_INVITE_CODE</code>；关闭注册后，<code>POST /v1/auth/register</code> 一律返回 403，即使带了邀请码也不能绕过。
           邀请码只在服务端加密保存，后台与审计流水都不会显示明文。
         </p>
         <form id="config-form" class="speech-form">
@@ -1098,7 +1374,7 @@ function renderActions() {
           <input id="audit-admin" placeholder="管理员邮箱或 ID" value="${escapeHtml(actions.admin)}" />
           <select id="audit-target-type" class="diag-select">
             <option value="">全部对象类型</option>
-            ${['admin', 'family', 'device', 'config', 'setting']
+            ${['admin', 'family', 'device', 'user', 'config', 'setting']
               .map((type) => `<option value="${type}" ${type === actions.targetType ? 'selected' : ''}>${type}</option>`)
               .join('')}
           </select>
@@ -1196,7 +1472,12 @@ async function refreshActions() {
 async function openMetrics() {
   state.view = 'metrics'
   try {
-    state.metrics = await api('/admin/api/metrics')
+    const [metrics, obs] = await Promise.all([
+      api('/admin/api/metrics'),
+      api('/admin/api/observability')
+    ])
+    state.metrics = metrics
+    state.obs = obs
   } catch (err) {
     state.error = err.message
   }
@@ -1211,20 +1492,31 @@ function percentText(value) {
 function renderMetrics() {
   if (!token) return renderLogin()
   const metrics = state.metrics || {}
+  const obs = state.obs || {}
+  const relay = obs.relay || {}
+  const http = obs.http || {}
+  const window = http.window || {}
   const totals = metrics.totals || {}
-  const online = metrics.online || {}
+  const online = relay.online || metrics.online || {}
   const routes = metrics.routes || []
-  const errorRate = totals.requests ? (totals.errors / totals.requests) * 100 : 0
   const uptimeMinutes = Math.round((metrics.uptimeMs || 0) / 60000)
+  const perMinute = relay.messages?.perMinute || {}
+  const alerts = obs.alerts || {}
+  const latestAlert = (alerts.lastAlerts || [])[0]
 
   app.innerHTML = `
     <div class="container">
       ${topbar('运行指标')}
       <div class="cards">
-        <div class="card"><div class="label">在线家庭</div><div class="value">${online.families ?? '—'}</div></div>
-        <div class="card"><div class="label">在线设备</div><div class="value">${online.devices ?? '—'}</div></div>
-        <div class="card"><div class="label">5xx 率</div><div class="value">${percentText(errorRate.toFixed(2))}</div></div>
-        <div class="card"><div class="label">请求总数</div><div class="value">${totals.requests ?? 0}</div></div>
+        <div class="card"><div class="label">当前在线家庭</div><div class="value">${online.families ?? '—'}</div></div>
+        <div class="card"><div class="label">当前在线设备</div><div class="value">${online.devices ?? '—'}</div></div>
+        <div class="card"><div class="label">峰值在线（家庭 / 设备）</div><div class="value small">${online.peakFamilies ?? 0} / ${online.peakDevices ?? 0}</div></div>
+        <div class="card"><div class="label">每分钟消息（收 / 发）</div><div class="value small">${perMinute.received ?? 0} / ${perMinute.sent ?? 0}</div></div>
+        <div class="card"><div class="label">5xx 率（近 ${Math.round((window.windowMs || 600000) / 60000)} 分钟）</div><div class="value">${percentText((window.errorRatePercent ?? 0).toFixed(2))}</div></div>
+        <div class="card"><div class="label">P95（近 ${Math.round((window.windowMs || 600000) / 60000)} 分钟）</div><div class="value small">${window.p95Ms ?? 0} ms</div></div>
+        <div class="card"><div class="label">消息累计（收 / 发）</div><div class="value small">${relay.messages?.received ?? 0} / ${relay.messages?.sent ?? 0}</div></div>
+        <div class="card"><div class="label">媒体流量</div><div class="value small">${formatBytes(relay.media?.totalBytes ?? 0)}</div></div>
+        <div class="card"><div class="label">配对成功 / 失败</div><div class="value small">${relay.pairing?.success ?? 0} / ${relay.pairing?.failure ?? 0}</div></div>
         <div class="card"><div class="label">运行时长</div><div class="value small">${uptimeMinutes} 分钟</div></div>
       </div>
       <div class="panel">
@@ -1238,7 +1530,16 @@ function renderMetrics() {
           </thead>
           <tbody id="metrics-rows"></tbody>
         </table>
-        <div class="muted small">P50 / P95 / P99 基于每个路由最近 ${metrics.window?.maxSamplesPerRoute ?? 2048} 个请求样本；5xx 率按进程启动以来累计请求计算。</div>
+        <div class="muted small">P50 / P95 / P99 基于每个路由最近 ${metrics.window?.maxSamplesPerRoute ?? 2048} 个请求样本；顶部 5xx 率与 P95 为近 10 分钟窗口，累计错误见下表。</div>
+        <div class="section-title">中继连接与告警</div>
+        <div class="usage-grid">
+          <div class="usage-item"><span>连接（当前 / 峰值 / 累计）</span><strong>${relay.connections?.current ?? 0} / ${relay.connections?.peak ?? 0} / ${relay.connections?.total ?? 0}</strong></div>
+          <div class="usage-item"><span>告警（已开启 / 检查次数）</span><strong>${alerts.enabled ? '是' : '否'} / ${alerts.checks ?? 0}</strong></div>
+          <div class="usage-item"><span>active 告警</span><strong>${(alerts.active || []).length ? (alerts.active || []).map((item) => escapeHtml(item.rule)).join('、') : '无'}</strong></div>
+          <div class="usage-item"><span>最近告警</span><strong>${latestAlert ? `${escapeHtml(latestAlert.rule || latestAlert.kind)} · ${escapeHtml(latestAlert.status || '')}` : '无'}</strong></div>
+          <div class="usage-item"><span>Webhook</span><strong>${alerts.webhookConfigured ? '已配置' : '未配置'}</strong></div>
+        </div>
+        <div class="muted small">窗口 10 分钟、条件需持续 10 分钟且窗口内请求 ≥50；比较为严格大于阈值。进程内计数，重启清零；最近告警最多保留 20 条，只写结构化日志（可选 webhook），不接通知平台。</div>
       </div>
     </div>`
 
@@ -1261,6 +1562,86 @@ function renderMetrics() {
       </tr>`).join('')
   }
   document.getElementById('metrics-refresh').addEventListener('click', () => void openMetrics())
+}
+
+/* ---------- 备份（只读） ---------- */
+
+async function openBackups() {
+  state.view = 'backups'
+  try {
+    state.backups = await api('/admin/api/backups')
+  } catch (err) {
+    state.error = err.message
+  }
+  renderBackups()
+}
+
+function renderBackups() {
+  if (!token) return renderLogin()
+  const data = state.backups || {}
+  const latest = data.latest
+  const items = data.items || []
+  const status = data.status
+  const statusBanner =
+    status?.status === 'failed'
+      ? `<div class="alert-banner danger">
+          <strong>最近一次备份失败</strong>
+          <span>${formatTime(status.at)} · 耗时 ${status.durationMs ?? 0} ms</span>
+          <code>${escapeHtml(status.error || '未知原因')}</code>
+        </div>`
+      : status?.status === 'success'
+        ? `<div class="alert-banner ok"><strong>最近一次备份成功</strong><span>${formatTime(status.at)} · 耗时 ${status.durationMs ?? 0} ms${status.backupName ? ` · ${escapeHtml(status.backupName)}` : ''}</span></div>`
+        : ''
+
+  app.innerHTML = `
+    <div class="container">
+      ${topbar('备份')}
+      <div class="panel">
+        <div class="toolbar">
+          <button class="btn" id="backup-refresh">刷新</button>
+          <span class="muted">后台只读展示，不提供下载或一键恢复；恢复必须停服后走命令行。</span>
+        </div>
+        ${statusBanner}
+        ${latest
+          ? `<div class="cards backup-cards">
+              <div class="card"><div class="label">最近成功备份</div><div class="value small">${formatTime(latest.createdAt)}</div></div>
+              <div class="card"><div class="label">总大小</div><div class="value">${formatBytes(latest.totalBytes)}</div></div>
+              <div class="card"><div class="label">账号库 / 录音</div><div class="value small">${formatBytes(latest.dbBytes)} / ${formatBytes(latest.recordingsBytes)}</div></div>
+              <div class="card"><div class="label">录音文件</div><div class="value small">${latest.recordingsFiles ?? 0} 个</div></div>
+            </div>
+            <div class="backup-path"><span class="muted">备份路径</span><code>${escapeHtml(latest.relativePath || latest.name || '')}</code></div>`
+          : '<div class="empty">还没有成功备份记录。按下方命令执行一次后会显示在这里。</div>'}
+        <div class="section-title">备份目录</div>
+        <div class="backup-path"><code>${escapeHtml(data.backupsDir || 'backups')}</code></div>
+        ${items.length
+          ? `<table>
+              <thead><tr><th>时间</th><th>账号库</th><th>录音</th><th>总大小</th><th>路径</th></tr></thead>
+              <tbody>${items.map((item) => `<tr>
+                <td class="muted small">${formatTime(item.createdAt)}</td>
+                <td>${formatBytes(item.dbBytes)}</td>
+                <td>${formatBytes(item.recordingsBytes)}（${item.recordingsFiles ?? 0} 个）</td>
+                <td>${formatBytes(item.totalBytes)}</td>
+                <td class="muted small mono">${escapeHtml(item.relativePath || item.name || '')}</td>
+              </tr>`).join('')}</tbody>
+            </table>`
+          : ''}
+        <div class="section-title">命令行</div>
+        <pre class="code-block"># 备份（账号库 + recordings/，可在线执行）
+cd server && npm run backup
+
+# 容器内（镜像已包含编译后的脚本）
+docker compose exec api node dist/server/scripts/backup.js
+
+# 恢复：先停服，再一起还原账号库与 recordings/
+docker compose stop api
+# 将备份目录里的 growup-accounts.db 与 recordings/ 复制回 DATA_DIR
+docker compose start api</pre>
+        <div class="muted small">备份清单由 server/scripts/backup.ts 写入，同名文件 latest.json 指向最近一次；每户录音仍受 200 条 / 400MB 上限约束。</div>
+      </div>
+    </div>`
+
+  bindTopbar()
+  document.getElementById('backup-refresh').addEventListener('click', () => void openBackups())
 }
 
 /* ---------- 修改管理员密码 ---------- */

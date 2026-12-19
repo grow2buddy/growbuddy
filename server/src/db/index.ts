@@ -106,6 +106,8 @@ export interface DiagnosticLogRow {
   message: string
   extra: string | null
   created_at: string
+  /** 后台列表联表带出，便于按家庭名核对 */
+  family_name?: string | null
 }
 
 const SCHEMA = `
@@ -222,6 +224,12 @@ CREATE TABLE IF NOT EXISTS voice_turns (
 );
 CREATE INDEX IF NOT EXISTS idx_turn_family ON voice_turns(family_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_turn_device ON voice_turns(device_id, created_at);
+-- v1.20 管理后台阶段二：家庭 / 设备搜索与诊断过滤
+CREATE INDEX IF NOT EXISTS idx_families_created ON families(created_at);
+CREATE INDEX IF NOT EXISTS idx_users_family ON users(family_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_devices_created ON devices(created_at);
+CREATE INDEX IF NOT EXISTS idx_diag_level_time ON diagnostic_logs(level, created_at);
+CREATE INDEX IF NOT EXISTS idx_diag_device_time ON diagnostic_logs(device_id, created_at);
 `
 
 /** 老库补列：CREATE TABLE IF NOT EXISTS 不会给已存在的表加字段，这里按 PRAGMA 幂等补齐 */
@@ -263,5 +271,7 @@ export function openDatabase(path: string): Database.Database {
   db.exec(
     'CREATE INDEX IF NOT EXISTS idx_admin_actions_admin_time ON admin_actions(admin_id, created_at)'
   )
+  // last_ip 是老库补列后才有的，索引必须放在 ALTER TABLE 之后
+  db.exec('CREATE INDEX IF NOT EXISTS idx_devices_last_ip ON devices(last_ip)')
   return db
 }

@@ -12,12 +12,30 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 
 | 端 | 当前形态 | 现有可观测能力 | 当前状态 |
 | --- | --- | --- | --- |
-| 云端中继服务 | Fastify + Node 22，Docker Compose 部署 | Fastify 控制台日志；健康检查 `/health`；账号库与在线状态在进程内 | 已补本地指标：路由级 P50/P95/P99、错误数、在线设备；APM 开关默认关闭，打开后才输出结构化日志 / OTLP |
+| 云端中继服务 | Fastify + Node 22，Docker Compose 部署 | Fastify 控制台日志；健康检查 `/health`；账号库与在线状态在进程内 | 已补本地指标：路由级 P50/P95/P99、错误数、在线设备；**阶段二新增 Hub 连接 / 消息 / 媒体字节 / 配对计数、`/admin/api/observability`、最小告警**；APM 开关默认关闭，打开后才输出结构化日志 / OTLP |
 | 桌面渲染层 | Electron Renderer + React | 已接 RUM Web SDK；`error` / `unhandledrejection` / bootstrap 异常仍转入主进程日志 | 已接入：JS 错误、Promise 异常、接口测速、静态资源测速、SPA PV；后续补页面切换事件 |
 | 桌面主进程 | Electron Main + electron-log | 按天写本地日志；崩溃转储在 `crashDumps/`；渲染异常转主进程 | 已补本地脱敏诊断包：版本、运行环境、数据库完整性、启动耗时与 warn/error 模板摘要；应用不自动上传 |
 | 手机/平板 H5 | Capacitor WebView + React | 已接 RUM Web SDK；`ErrorBoundary`、请求超时/离线错误分类、版本与平台请求头保留 | 已接入：WebView 内 JS 错误、接口测速、页面 PV；原生崩溃能力待后续评估 |
 | 电视 Web | React Web，内嵌电视 WebView | 已接 RUM Web SDK；`apiGet/apiPost` 统一捕获连接失败 | 已接入：加载失败、轮询失败、连接电脑超时、静态资源与接口测速 |
 | Android 原生壳 | Capacitor Android 工程 | 原生插件只做状态栏、返回键、屏幕时间、更新安装 | 第二阶段评估原生 Android 监控；当前先复用 WebView 侧错误与接口指标 |
+
+### 2.1 中继进程内观测与最小告警（v1.20 阶段二，已落地）
+
+不引入 Prometheus / Redis，也不做跨实例聚合；所有计数保存在单个进程内存，重启清零。
+
+| 能力 | 说明 | 落点 |
+| --- | --- | --- |
+| 连接数 | 当前 / 峰值 / 累计建连 / 已关闭 | `RelayStats`，Hub attach 与真实 close 时计数 |
+| 在线数 | 当前 / 峰值家庭与设备，由 Hub 在连接变化后同步 | `RelayHub.syncOnline()` |
+| 消息数 | 收 / 发累计，以及最近 60 秒固定容量环形窗口（60 个秒桶） | `DesktopConnection` 文本帧收发时计数 |
+| 媒体字节 | 上传 / 下载 / 合计；上传结束与每个下载分片累加 | `DesktopConnection` 媒体传输 |
+| 配对 | `/v1/pair` 成功 / 失败 / 成功率 | `routes/auth.ts` |
+| HTTP | 近 10 分钟请求数、5xx 率、P50 / P95 / P99；累计值仍在 `/admin/api/metrics` | `HttpMetrics.windowTotals()` |
+| 查询入口 | `GET /admin/api/observability`（管理员）；指标页展示当前 / 峰值在线、每分钟消息、5xx 率、P95 | `routes/observability.ts` |
+| 结构化事件 | `relay.ws.connection`（建连 / 断开）、`relay.admin.action`（后台写操作、登录 / 登出） | Fastify 日志 |
+| 最小告警 | 5xx 率、在线数为 0、数据目录磁盘使用率超阈值（10 分钟窗口 + 持续 10 分钟）→ `relay.alert`；备份失败事件 → `backup_failed` 告警；可选 webhook | `observability/alerts.ts` |
+
+告警边界：指标类使用 10 分钟滑动窗口，条件需连续成立 10 分钟且窗口内请求数 ≥50（硬下限）才触发；阈值比较为严格大于，5% 边界不触发。触发后保持 active，连续 3 次健康检查才 resolved，期间不重复通知。事件类（备份失败）立即触发。默认只写结构化日志；`ALERT_WEBHOOK_URL` 配置后才额外 POST 同一份 JSON，失败只记日志。同类告警默认冷却 10 分钟；不接短信 / 邮件 / 通知平台，不做告警确认、静默与升级策略。窗口、持续时长、阈值与冷却时间可用 `ALERT_WINDOW_SECONDS` / `ALERT_SUSTAIN_SECONDS` / `ALERT_5XX_RATE` / `ALERT_MIN_REQUESTS` / `ALERT_DISK_PERCENT` / `ALERT_ONLINE_ZERO` / `ALERT_COOLDOWN_SECONDS` 调整。
 
 ## 3. 控制台资源规划
 
@@ -59,7 +77,7 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 | 桌面渲染层 RUM | Electron Renderer React | 已接入，类型检查与构建通过 | `src/shared/rum.ts`、`src/renderer/src/main.tsx` |
 | Mobile H5 RUM | Capacitor WebView / 浏览器预览 | 已接入，类型检查与构建通过 | `src/shared/rum.ts`、`src/mobile/src/main.tsx` |
 | TV Web RUM | 电视 WebView React | 已接入，类型检查与构建通过 | `src/shared/rum.ts`、`src/tv/main.tsx` |
-| 中继服务 APM/CLS | Fastify/Node 链路、日志、指标 | 本地指标已接入；APM 可选（默认关闭） | `server/src/observability/*`、`server/src/routes/metrics.ts`；`APM_ENABLED=false` 时不产生任何上报 |
+| 中继服务 APM/CLS | Fastify/Node 链路、日志、指标 | 本地指标与观测接口已接入；APM 可选（默认关闭） | `server/src/observability/*`、`server/src/routes/metrics.ts`、`server/src/routes/observability.ts`；`APM_ENABLED=false` 时不产生任何上报 |
 | 桌面主进程崩溃/错误 | Electron Main | 已补本地脱敏诊断包 | `src/main/diagnostics/*`；托盘 / 家长中心「导出诊断包」，只在本机保存 |
 
 ### 第 0 步：控制台准备（不改代码）
@@ -168,12 +186,12 @@ Mobile 与 TV 已通过 `src/shared/rum.ts` 接入独立 RUM 应用，入口分�
 | 指标/事件 | 类型 | 标签 | 说明 |
 | --- | --- | --- | --- |
 | `relay.http.request` | 指标 | `route`、`method`、`statusCode`、`deviceType` | HTTP 请求数、耗时、错误数 |
-| `relay.ws.connection` | 指标 | `direction`、`state` | 桌面 WebSocket 连接建立/断开 |
-| `relay.pair.result` | 事件 | `result`、`failureReason` | 配对成功/失败 |
+| `relay.ws.connection` | 事件（已落地） | `state`、`familyIdHash`、`deviceIdHash` | 桌面 WebSocket 建连 / 断开；ID 只写 SESSION_SECRET 加盐哈希前缀，不写原始值 |
+| `relay.pair.result` | 计数（已落地） | 无独立事件 | 配对成功 / 失败计入 `observability.pairing` |
 | `relay.sync.manifest` | 指标 | `result`、`durationMs` | 同步清单拉取 |
 | `relay.sync.ops` | 指标 | `result`、`opCount`、`durationMs` | 同步操作提交 |
-| `relay.media.forward` | 指标 | `result`、`sizeKb` | 媒体分片转发，不含文件内容 |
-| `relay.admin.action` | 事件 | `action`、`result` | 管理后台操作留痕 |
+| `relay.media.forward` | 计数（已落地） | 方向、字节数 | 上传 / 下载字节计入 `observability.media`，不含文件内容 |
+| `relay.admin.action` | 事件（已落地） | `action`、`targetType`、`result` | 管理后台写操作与登录 / 登出留痕 |
 
 ### 客户端事件
 
@@ -269,6 +287,27 @@ CLS_SECRET_KEY=<cls-secret-key>
 - `.env.local` 已在仓库外使用；不要把真实 APM Token、CLS Secret Key 提交到 Git。
 - 本地开发默认应关闭服务端上报，避免把调试日志发送到生产可观测平台。
 
+### 服务端最小告警（阶段二，默认开启日志）
+
+```env
+ALERT_ENABLED=true
+# 留空只写结构化日志；填写后额外 POST 同一份 JSON
+ALERT_WEBHOOK_URL=
+ALERT_INTERVAL_SECONDS=60
+ALERT_5XX_RATE=0.05
+ALERT_WINDOW_SECONDS=600
+ALERT_SUSTAIN_SECONDS=600
+ALERT_MIN_REQUESTS=50
+ALERT_DISK_PERCENT=85
+ALERT_ONLINE_ZERO=true
+ALERT_COOLDOWN_SECONDS=600
+```
+
+- 告警只写 `relay.alert` 结构化日志；未配置 webhook 时不产生任何外部请求。
+- 在线为 0 需连续 10 分钟成立才告警，避免启动瞬间与夜间短暂离线误报；夜间长期无人使用如需静默，可设 `ALERT_ONLINE_ZERO=false`。
+- 备份失败由 `latest-status.json` 事件触发，同一失败只报一次，备份恢复成功后发 resolved；后台「备份」页同时展示失败时间与原因。
+- 磁盘使用率通过 `statfs` 读取 `DATA_DIR` 所在分区；读取失败时跳过该项，不影响其他告警。
+
 ## 8. 排障对照
 
 | 现象 | 优先查看 |
@@ -285,7 +324,7 @@ CLS_SECRET_KEY=<cls-secret-key>
 1. 服务端接 APM 与结构化日志，跑通 `/health` 和一次真实配对/同步。
 2. 补充桌面渲染层、Mobile、TV 的自定义错误事件与页面切换事件。
 3. 评估桌面主进程错误/崩溃上报策略，先只上传失败事件与脱敏堆栈。
-4. 补服务端业务指标、采样规则与告警策略。
+4. 服务端业务指标与告警：v1.20 阶段二已完成进程内连接 / 消息 / 媒体 / 配对计数与最小告警；跨实例聚合与通知平台对接仍待后续。
 5. 最后评估 Android 原生壳崩溃、冷启动与帧率监控。
 
 ## 10. 本地验证记录
@@ -299,5 +338,6 @@ CLS_SECRET_KEY=<cls-secret-key>
 - 2026-12-07 23:41 左右二次复查控制台：桌面应用 `growbuddy-desktop-web` 已收到 **2 条请求量**，说明 Electron 渲染层 RUM SDK 已成功连通腾讯云上报链路；当前样本量仍很少，后续需在桌面渲染进程 DevTools Network 中继续观察 `/collect`、`/collect/events`、`/speed` 等请求及返回码，确认错误、接口测速与 PV 数据是否持续上报。
 
 - 2026-12-17：中继服务补本地路由耗时指标（P50/P95/P99）与可选 APM 开关；桌面主进程补脱敏诊断包。`npm run typecheck`、`npm test`、`npm run server:test`、`npm run server:build` 与 `npm run verify` 均通过。
+- 2026-12-17（阶段二）：新增 `relay-stats` / `alerts` / `/admin/api/observability`，指标页补当前 / 峰值在线、每分钟消息量、5xx 率与 P95；`server/test/admin-p2.test.ts` 覆盖计数、环形窗口、告警冷却与 webhook。1 万家庭 / 3 万设备搜索基准 `npm run bench:admin-search`：3 轮 × 3000 样本，最差 P95 约 26ms（阈值 500ms）。
 
 参考官方资料：Node.js 通过 OpenTelemetry-JS 接入 APM；Web RUM 通过 `aegis-web-sdk` 按控制台生成的版本接入；APM 与 CLS 可通过 `traceId`、`spanId` 做日志关联。RUM 403 通常来自页面域名校验或上报 ID/地域域名不匹配；非 Web 应用域名校验可在应用设置中放开或填写 `*`。
