@@ -858,6 +858,14 @@ export interface DisplaySettings {
   exitHoldSeconds: number
 }
 
+/**
+ * 进入成长看板的来源，主进程据此决定能不能动窗口：
+ * - user：用户主动打开（托盘、家长中心预览），允许显示/置顶/抢焦点
+ * - schedule：到点自动展示，仅在窗口已在前台时生效，绝不把后台窗口放出来
+ * - idle：应用内空闲自动展示，仅在窗口已在前台时生效，不 show / 不 focus
+ */
+export type DisplayEntrySource = 'user' | 'schedule' | 'idle'
+
 /** 到点把今日打卡情况推送到电视（DLNA） */
 /** 电视电源处理方式：auto 米家电视直连，scene 米家手动场景，none 不处理 */
 export type TvCastPowerAction = 'auto' | 'scene' | 'none'
@@ -1923,7 +1931,7 @@ export interface BabyAPI {
   }>
   onAutoLaunchChanged: (callback: (enabled: boolean) => void) => () => void
   onOpenBoard: (callback: () => void) => () => void
-  enterDisplayMode: () => Promise<void>
+  enterDisplayMode: (source?: DisplayEntrySource) => Promise<void>
   exitDisplayMode: () => Promise<void>
   quit: () => void
   miGetState: () => Promise<MiState>
