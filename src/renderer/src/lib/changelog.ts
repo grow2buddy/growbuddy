@@ -7,6 +7,15 @@ export interface ChangelogRelease {
 /** 版本更新日志，新的版本追加在数组最前面 */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.20.2',
+    date: '2026-12-19',
+    items: [
+      '版本口径说明：v1.20.1 为不含 P2/P3 的先行标签，v1.20.2 补齐 v1.20 阶段二与 P2/P3 批次；功能内容与此前设计一致，本次仅恢复被覆盖的提交',
+      '恢复 v1.20 管理后台阶段二：设备检索与筛选、观测指标与最小告警、备份清单与失败可见性、日志隐私脱敏，并补回 families / users 的时间索引',
+      '恢复 P2/P3 批次：勋章启动校准只审计不扣余额并保留最近 50 条审计、托盘图标平台选图与创建失败降级、android:apk 与 android:test 跨平台脚本、勋章账本渲染 E2E 与 coach 边界用例'
+    ]
+  },
+  {
     version: '1.20.1',
     date: '2026-12-19',
     items: [
