@@ -1,0 +1,55 @@
+{
+  "generatedAt": "2026-12-19T15:24:31.748Z",
+  "shots": [
+    "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/fix-p2/backup-390.png",
+    "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/fix-p2/config-390.png",
+    "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/fix-p2/backup-768.png",
+    "/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/fix-p2/config-768.png"
+  ],
+  "reproCases": [
+    {
+      "label": "旧包（5271507）· 防抖窗口内 0ms 切页",
+      "base": "http://127.0.0.1:8801",
+      "delayMs": 0,
+      "navClickAtMs": 18,
+      "configForm": true,
+      "metricsTable": false,
+      "title": "注册设置",
+      "activeNav": "注册设置",
+      "pass": true
+    },
+    {
+      "label": "新包（修复后）· 防抖窗口内 0ms 切页",
+      "base": "http://127.0.0.1:8799",
+      "delayMs": 0,
+      "navClickAtMs": 8,
+      "configForm": true,
+      "metricsTable": false,
+      "title": "注册设置",
+      "activeNav": "注册设置",
+      "pass": true
+    },
+    {
+      "label": "旧包 · 先等 300ms 再切页（对照）",
+      "base": "http://127.0.0.1:8801",
+      "delayMs": 300,
+      "navClickAtMs": 315,
+      "configForm": true,
+      "metricsTable": false,
+      "title": "注册设置",
+      "activeNav": "注册设置",
+      "pass": true
+    },
+    {
+      "label": "新包 · 先等 300ms 再切页（对照）",
+      "base": "http://127.0.0.1:8799",
+      "delayMs": 300,
+      "navClickAtMs": 315,
+      "configForm": true,
+      "metricsTable": false,
+      "title": "注册设置",
+      "activeNav": "注册设置",
+      "pass": true
+    }
+  ]
+}

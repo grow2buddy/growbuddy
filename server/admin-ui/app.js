@@ -3,6 +3,7 @@
 
 const app = document.getElementById('app')
 let token = sessionStorage.getItem('gb_admin_token') || ''
+let metricsResizeTimer = null
 const state = {
   view: 'list',
   admin: null,
@@ -594,6 +595,9 @@ function bindShell() {
 }
 
 function navigate(view) {
+  /* 离开当前页就作废指标页待执行的 resize 重绘，避免防抖回调覆盖新页面 */
+  clearTimeout(metricsResizeTimer)
+  metricsResizeTimer = null
   if (view === 'list') return loadHome()
   if (view === 'config') return openConfig()
   if (view === 'actions') return openActions()
@@ -2111,6 +2115,8 @@ function renderMetricsBars(items) {
 
 function renderMetrics() {
   if (!token) return renderLogin()
+  /* 防抖窗口内可能已经切走：只在指标页仍是当前页时才渲染，避免覆盖新页面 */
+  if (state.view !== 'metrics') return
   const loading = Boolean(state.metricsLoading)
   const metrics = state.metrics || {}
   const totals = metrics.totals || {}
@@ -3251,11 +3257,15 @@ function openPasswordDialog() {
 /* ---------- 启动 ---------- */
 
 /* 指标页的图形随视口切换（宽屏 SVG 柱状 / 窄屏 CSS 条形） */
-let metricsResizeTimer = null
 window.addEventListener('resize', () => {
   if (state.view !== 'metrics' || !state.metrics) return
   clearTimeout(metricsResizeTimer)
-  metricsResizeTimer = setTimeout(() => renderMetrics(), 180)
+  metricsResizeTimer = setTimeout(() => {
+    metricsResizeTimer = null
+    if (state.view !== 'metrics' || !state.metrics) return
+    if (!document.getElementById('metrics-rows')) return
+    renderMetrics()
+  }, 180)
 })
 
 ;(async function init() {
