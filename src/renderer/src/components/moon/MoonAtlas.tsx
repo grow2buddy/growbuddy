@@ -13,6 +13,8 @@ import {
   MOON_WORKS,
   MOON_XIAONIAN,
   bookIndex,
+  evidenceBadge,
+  evidenceOfPerson,
   type MoonPerson
 } from '@shared/moon'
 import { filterPeople, searchRows, xiaonianId } from '../../lib/epics/moon'
@@ -79,6 +81,13 @@ const CHIPS: Record<TabId, string[]> = {
   cross: ['全部', '吃什么', '用什么', '谁说了算']
 }
 
+/** 依据等级：一手 / 二手 / 仅传说，顺带把和真假档打架的地方标出来 */
+function evidenceField(person: MoonPerson): string {
+  const evidence = evidenceOfPerson(person)
+  const flag = evidence.flags.length ? `｜${evidence.flags.join('；')}` : ''
+  return `${evidenceBadge(evidence)}｜${evidence.reason}${flag}`
+}
+
 function personRow(person: MoonPerson, unlocked: Set<string>): AtlasRow {
   const known = unlocked.has(person.id)
   if (!known) {
@@ -107,6 +116,7 @@ function personRow(person: MoonPerson, unlocked: Set<string>): AtlasRow {
       ['同期同框', person.peers.join('、')],
       ['文明 / 声音家族', `${person.civ} · ${person.voice}`],
       ['出处', person.source ? `${person.source.title}（${person.source.nature}）` : '—'],
+      ['依据等级', evidenceField(person)],
       ['能证明什么', person.source?.provable ?? '—'],
       ['不能证明什么', person.source?.notProvable ?? '—'],
       ['真假图鉴', person.truth ? `${person.truth.claim} → ${person.truth.verdict}｜${person.truth.truth}` : '—']

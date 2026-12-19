@@ -1,6 +1,6 @@
 {
   "name": "growbuddy",
-  "version": "1.20.0",
+  "version": "1.20.1",
   "description": "GrowBuddy — 儿童课外打卡与勋章奖励桌面应用",
   "main": "./out/main/index.js",
   "author": "GrowBuddy",
@@ -39,6 +39,10 @@
     "fetch:ffmpeg": "node scripts/fetch-ffmpeg.mjs",
     "moon:art": "node scripts/fetch-moon-art.mjs",
     "moon:audio": "node scripts/moon-audio-scripts.mjs && node scripts/moon-audio-fetch.mjs",
+    "moon:link": "node scripts/moon-wikidata.mjs link",
+    "moon:queries": "node scripts/moon-wikidata.mjs queries",
+    "moon:snapshot": "node scripts/moon-wikidata.mjs snapshot",
+    "moon:refs": "node scripts/moon-wikidata.mjs refs",
     "voice:bake": "node scripts/voice-bake.mjs",
     "voice:check": "node scripts/voice-bake.mjs --check",
     "android:assets": "node scripts/generate-android-assets.cjs",
