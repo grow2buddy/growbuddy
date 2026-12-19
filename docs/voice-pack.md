@@ -78,12 +78,12 @@ npm run voice:check                 # CI：校验覆盖、指纹、文件完整�
 ## 3. 总体结构（三层）
 
 ```
-台词层  src/shared/voice/lines.ts      唯一事实源：id / text / role / scene / 优先级 / 冷却
+台词层  src/shared/voice/catalog.ts    唯一事实源：id / text / role / variant（场景白名单见同文件 SPOKEN_SCENES）
 资产层  src/renderer/public/voice/     index.json + <role>/<voiceId>-<textHash>.mp3
 运行时  src/renderer/src/lib/voice/   选句 → 查表 → 门禁 → 单通道播放
 ```
 
-运行时链路：`事件 → 台词 id（复用 lines.ts 的 pickLine 选句）→ {n} 等参数替换 → textHash → index 查音频 → 播放`。查不到就**只出气泡不出声**，不报错、不等待。
+运行时链路：`事件 → 台词 id（复用 src/shared/sprout/lines.ts 的 pickLine 选句）→ {n} 等参数替换 → textHash → index 查音频 → 播放`。查不到就**只出气泡不出声**，不报错、不等待。
 
 ## 4. 音色分配（超自然大模型 2.0）
 
@@ -113,7 +113,7 @@ npm run voice:check                 # CI：校验覆盖、指纹、文件完整�
 | remaining | ✅ | 1 | 每个页面每天最多 1 次 |
 | drag / listen / thinking / quiet / pet / works / badges / rewards / study / sleep | ❌ | — | 只出气泡，避免话痨 |
 
-**养成小屋**：新增 `src/shared/pets/voiceLines.ts`，宠物 / 植物两套文案：
+**养成小屋**：台词在 `src/shared/voice/pets.ts`（`SPECIES_VOICE_LINES`），宠物 / 植物两套文案：
 
 | 事件 | 宠物（猫/狗/兔/狐） | 植物（菜/萝卜/麦） |
 | --- | --- | --- |
@@ -144,7 +144,7 @@ npm run voice:check                       # CI：只校验，不合成
 
 流程：
 
-1. 读台词表 → 算 `textHash = sha1(text).slice(0,12)`。
+1. 读台词表 → 算 `textHash`：归一化空白后做双种子 FNV-1a，拼成 12 位十六进制（`src/shared/voice/hash.ts`）。不用 SHA-1/SHA-256，是因为桌面端跑在 `file://` 下没有 `crypto.subtle`，烘焙脚本与浏览器必须算出同一个值。
 2. 与 `index.json` 比对：hash 相同且文件存在且大小 > 1KB → 跳过。
 3. 待合成的按 **3 并发**调 `TextToVoice`（ModelType=1、SampleRate=24000、Codec=wav、超 150 字自动切句）。
 4. ffmpeg 后处理：去首尾静音 → `loudnorm I=-16:TP=-2` → 48kbps 单声道 mp3。
@@ -162,10 +162,10 @@ src/renderer/public/voice/
 
 ```json
 {
-  "version": 3,
-  "voice": { "sprout": 403000, "cat": 403008, "dog": 403022, "plant": 402001 },
+  "version": 1,
+  "voices": { "sprout": { "voiceType": 403000, "speed": 0.05 }, "cat": { "voiceType": 403008, "speed": 0.1 } },
   "format": { "codec": "mp3", "bitrate": 48000, "sampleRate": 24000, "channels": 1 },
-  "generatedAt": "2026-12-17T13:20:00+08:00",
+  "generatedAt": "2026-12-17T05:46:36.526Z",
   "entries": [
     {
       "id": "sprout.tap.0",
@@ -187,13 +187,13 @@ src/renderer/public/voice/
 
 ## 7. 运行时（渲染层）
 
-新增 `src/renderer/src/lib/voice/`：
+新增语音模块（共享层负责索引与门禁，渲染层负责播放）：
 
-- `pack.ts`：懒加载 `index.json`（`BASE_URL` 拼路径，与 pets2d 同一套规则），`resolveLine(id, ctx)`、`resolveText(text)` 返回 url；缓存 `Map<textHash, entry>`。
-- `player.ts`：单通道 `HTMLAudioElement`；`speak(entry, { volume, priority })`、`stop()`、`unlock()`（首次用户手势解锁，手机 WebView 必需）；正在播报时新请求按优先级抢占或丢弃。
-- `index.ts`：`speakScene(scene, ctx)`、`speakPetEvent(event, pet)`、`stopVoice()`。
+- `src/shared/voice/pack.ts`：懒加载 `index.json`（`BASE_URL` 拼路径，与 pets2d 同一套规则），`resolveLine(id, ctx)`、`resolveText(text)` 返回 url；缓存 `Map<textHash, entry>`。
+- `src/renderer/src/lib/voice/player.ts`：单通道 `HTMLAudioElement`；`speak(entry, { volume, priority })`、`stop()`、`unlock()`（首次用户手势解锁，手机 WebView 必需）；正在播报时新请求按优先级抢占或丢弃。
+- `src/renderer/src/lib/voice/index.ts`：`speakScene(scene, ctx)`、`speakPetEvent(event, pet)`、`stopVoice()`。
 
-门禁（扩展 `src/shared/sprout/policy.ts`）：
+门禁（`src/shared/voice/gates.ts`）：
 
 | 规则 | 默认 |
 | --- | --- |
@@ -230,7 +230,7 @@ src/renderer/public/voice/
 
 | 项 | 数值 |
 | --- | --- |
-| 条数 | **实测 291 条**（小芽 87 + 养成物 155 + 情绪变声 21 + 小剧场 34，含成长变声 young/grown 与彩蛋） |
+| 条数 | **实测 291 条** = 小芽 87 + 养成物基础 107 + 小剧场 34 + 成长/情绪变体 63（young / grown / low 各 21）。依据 `index.json`：291 条中 `variant` 63 条、`theater.*` 34 条；小芽以外的 204 条去掉 63 条变体、34 条小剧场，余 107 条基础台词 |
 | 字符 | 实测 3008 字（去重后） |
 | 2.0 价格 | 2.5 元 / 万字符（后付费）；免费资源包 2 万字符、3 个月有效、每账号一次 |
 | 首批成本 | 0 元（在免费额度内）；之后每次全量重烘约 0.75 元 |
@@ -327,7 +327,7 @@ src/renderer/public/voice/
 
 **声音图鉴（孩子视角）**
 
-- 入口：养成小屋第四个标签「声音图鉴」🔊，顶部一条总进度（已听 x / 291 句）。
+- 入口：养成小屋第四个标签「声音图鉴」🔊，顶部一条总进度（已听 x / **228** 张卡；291 是随包音频条目数，含变体与小剧场，不是卡片分母）。
 - 卡片分八组（小芽、四种宠物、三种植物），**听过的显示原句 + 🔊，没听过的显示 🔒 ？？？**——孩子为了点亮会主动去点各种按钮，这正是想要的行为。
 - 回听走 priority 3 通道：不占每日 8 次额度、不受 90 秒间隔限制、夜里也能听（孩子主动点的），但仍尊重静音与角色开关。
 - 收集进度存在 `AppData.voiceHeard`，落库到 **`voice_heard` 表**（每个孩子一行 `childId` + `keys` JSON，只存 `role|textHash`，不含原句、不含隐私），随现有数据一起本地保存与云同步。
