@@ -52,12 +52,12 @@ describe('核心功能端到端', () => {
       await settle(page)
       await closeApp(app)
 
-      expect(countTable(dir, 'checkins')).toBe(2)
+      expect(countTable(dir, 'checkins')).toBe(3)
       const rows = readDbRows<{ count: number }>(
         dir,
         `SELECT COUNT(*) AS "count" FROM "checkins" WHERE "activityId" = 'act_read'`
       )
-      expect(Number(rows[0].count)).toBe(1)
+      expect(Number(rows[0].count)).toBe(2)
 
       const restarted = await launchOrSkip(dir, '打卡后重启')
       if (!restarted) return
@@ -100,8 +100,8 @@ describe('核心功能端到端', () => {
       await closeApp(app)
 
       expect(countTable(dir, 'ledger')).toBe(2)
-      // fixture 1 条作品打卡 + 记账自动生成的 1 条支出打卡
-      expect(countTable(dir, 'checkins')).toBe(2)
+      // fixture 2 条打卡（作品 + 阅读）+ 记账自动生成的 1 条支出打卡
+      expect(countTable(dir, 'checkins')).toBe(3)
 
       const restarted = await launchOrSkip(dir, '记账后重启')
       if (!restarted) return
@@ -261,8 +261,9 @@ describe('核心功能端到端', () => {
 
       await settle(page)
       await closeApp(app)
-      expect(countTable(dir, 'activities')).toBe(initialActivities + 5)
-      expect(countTable(dir, 'rules')).toBe(initialRules + 5)
+      // 模板 5 项 + 启动时补齐的 1 项默认活动/规则
+      expect(countTable(dir, 'activities')).toBe(initialActivities + 6)
+      expect(countTable(dir, 'rules')).toBe(initialRules + 6)
       expect(countTable(dir, 'rewards')).toBe(initialRewards)
       expect(countTable(dir, 'checkins')).toBe(initialCheckins)
 
@@ -305,8 +306,8 @@ describe('核心功能端到端', () => {
 
       await settle(secondPage)
       await closeApp(second.app)
-      expect(countTable(dir, 'activities')).toBe(initialActivities + 7)
-      expect(countTable(dir, 'rules')).toBe(initialRules + 7)
+      expect(countTable(dir, 'activities')).toBe(initialActivities + 8)
+      expect(countTable(dir, 'rules')).toBe(initialRules + 8)
       expect(countTable(dir, 'rewards')).toBe(initialRewards)
       expect(countTable(dir, 'checkins')).toBe(initialCheckins + 1)
       const bedCheckins = readDbRows<{ childId: string }>(
@@ -324,8 +325,8 @@ describe('核心功能端到端', () => {
       await third.page.getByTestId('task-act_tpl_eye').waitFor({ state: 'visible' })
       await settle(third.page)
       await closeApp(third.app)
-      expect(countTable(dir, 'activities')).toBe(initialActivities + 7)
-      expect(countTable(dir, 'rules')).toBe(initialRules + 7)
+      expect(countTable(dir, 'activities')).toBe(initialActivities + 8)
+      expect(countTable(dir, 'rules')).toBe(initialRules + 8)
       expect(countTable(dir, 'checkins')).toBe(initialCheckins + 1)
     } finally {
       await cleanup(dir)
@@ -480,12 +481,12 @@ describe('核心功能端到端', () => {
 
       const expected: Array<[string, number]> = [
         ['children', 1],
-        ['activities', 4],
+        ['activities', 5],
         ['goals', 1],
-        ['checkins', 1],
+        ['checkins', 2],
         ['ledger', 1],
         ['ledger_allowances', 0],
-        ['rules', 1],
+        ['rules', 2],
         ['awards', 1],
         ['rewards', 1],
         ['redemptions', 1],
@@ -507,7 +508,7 @@ describe('核心功能端到端', () => {
         dir,
         `SELECT "value" FROM "meta" WHERE "key" = 'schemaVersion'`
       )
-      expect(meta[0]?.value).toBe('20')
+      expect(meta[0]?.value).toBe('29')
     } finally {
       await cleanup(dir)
     }
