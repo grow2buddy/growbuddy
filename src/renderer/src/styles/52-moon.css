@@ -2803,3 +2803,27 @@
   border: 1px solid rgba(179, 133, 74, 0.55);
   box-shadow: 0 2px 6px rgba(58, 44, 24, 0.12);
 }
+
+/* 小年换暖白皮之后，纸底上的小缩略图容易发飘：给缩略图补一圈金边与浅纸底 */
+.moon-all-companion .moon-all-companion-art {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  border: 1px solid rgba(179, 133, 74, 0.55);
+  background: #efe2c6;
+  box-shadow: 0 1px 3px rgba(58, 44, 24, 0.14);
+  filter: saturate(1.08) contrast(1.03);
+}
+
+.moon-companion .moon-companion-art {
+  border: 1px solid rgba(179, 133, 74, 0.5);
+  background: #efe2c6;
+  box-shadow: 0 1px 3px rgba(58, 44, 24, 0.12);
+  filter: saturate(1.08) contrast(1.03);
+}
+
+.moon-all-list .moon-all-art {
+  border: 1px solid rgba(179, 133, 74, 0.5);
+  background: #efe2c6;
+  filter: saturate(1.06) contrast(1.02);
+}

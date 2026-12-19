@@ -14,7 +14,7 @@ interface MoonArtProps {
 
 /**
  * 立绘/插画容器：统一处理取址、懒加载与缺图回退。
- * 孙中山一张被内容策略拦下，这里不写死名单，交给 onError 兜住。
+ * 96 人 96 张已齐（孙中山是一张不画面孔的书房场景卡），仍不写死名单，缺图交给 onError 兜住。
  */
 export function MoonArt({ kind, id, alt, className = '', fallback, hidden }: MoonArtProps) {
   const [broken, setBroken] = useState(false)
