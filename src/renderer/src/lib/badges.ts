@@ -855,7 +855,7 @@ export interface BadgeCalibration {
  * 幂等：同一份数据重复执行不会重复发奖。
  */
 export function calibrateBadges(data: AppData): BadgeCalibration {
-  const checked = revokeUnsupportedAwards(data)
+  const checked = revokeUnsupportedAwards(data, { audit: true })
   const base = checked.data
   const existing = new Set(base.awards.map((award) => awardKey(award)))
   const added: BadgeAward[] = []
@@ -1049,11 +1049,25 @@ function awardStillEarned(data: AppData, rule: BadgeRule, award: BadgeAward): bo
   return value >= rule.threshold
 }
 
+/** 校准审计明细最多保留的条数 */
+export const CALIBRATION_AUDIT_LIMIT = 50
+
+/** 校准审计的稳定 id：同一 awardKey 重复启动只会命中同一条，避免重复写账 */
+export function calibrationAdjustmentId(award: BadgeAward): string {
+  return `cal_${award.childId}_${award.ruleId}_${award.period ?? 'once'}_${award.level ?? 1}`
+}
+
 /**
  * 重新核对已有勋章：数据变动后不再满足条件的勋章收回。
  * 已停用规则、已删除规则对应的历史勋章保留，与勋章墙展示规则一致。
+ *
+ * audit=true 时（启动校准）为每条收回写一条等额正向调整，
+ * 既留下可复算的明细，又不改变 balanceOf 的算法与孩子余额。
  */
-export function revokeUnsupportedAwards(data: AppData): { data: AppData; revoked: BadgeAward[] } {
+export function revokeUnsupportedAwards(
+  data: AppData,
+  options: { audit?: boolean } = {}
+): { data: AppData; revoked: BadgeAward[] } {
   if (data.awards.length === 0) return { data, revoked: [] }
   const revoked: BadgeAward[] = []
   const awards = data.awards.filter((award) => {
@@ -1064,7 +1078,42 @@ export function revokeUnsupportedAwards(data: AppData): { data: AppData; revoked
     return false
   })
   if (revoked.length === 0) return { data, revoked }
-  return { data: { ...data, awards }, revoked }
+
+  let medalAdjustments = data.medalAdjustments
+  if (options.audit) {
+    const at = new Date().toISOString()
+    const existing = new Set(medalAdjustments.map((item) => item.id))
+    for (const award of revoked) {
+      const amount = award.medals ?? 1
+      if (amount <= 0) continue
+      const id = calibrationAdjustmentId(award)
+      if (existing.has(id)) continue
+      const ruleName = data.rules.find((item) => item.id === award.ruleId)?.name ?? award.ruleId
+      medalAdjustments = [
+        ...medalAdjustments,
+        {
+          id,
+          childId: award.childId,
+          amount,
+          reason: `勋章校准·收回「${ruleName}」，已得勋章保留`,
+          at,
+          by: 'system',
+          kind: 'calibration',
+          date: award.date
+        }
+      ]
+      existing.add(id)
+    }
+    const calibrationRows = medalAdjustments.filter((item) => item.kind === 'calibration')
+    if (calibrationRows.length > CALIBRATION_AUDIT_LIMIT) {
+      const keep = new Set(calibrationRows.slice(-CALIBRATION_AUDIT_LIMIT).map((item) => item.id))
+      medalAdjustments = medalAdjustments.filter(
+        (item) => item.kind !== 'calibration' || keep.has(item.id)
+      )
+    }
+  }
+
+  return { data: { ...data, awards, medalAdjustments }, revoked }
 }
 
 export function currentStreak(data: AppData, childId: string): number {

@@ -49,7 +49,7 @@ export default function BadgeWall() {
   const recentAdjustments = data.medalAdjustments
     .filter((item) => item.childId === activeChild.id)
     .sort((a, b) => (a.at < b.at ? 1 : -1))
-    .slice(0, 5)
+    .slice(0, 50)
 
   const epicGroups = EPIC_PACKS.map((pack) => {
     const enrollment = getEnrollment(data, activeChild.id, pack.id)
@@ -229,7 +229,11 @@ export default function BadgeWall() {
                 </span>
                 <div className="medal-log-body">
                   <strong>
-                    {item.amount > 0 ? `多了 ${item.amount} 枚勋章` : `少了 ${Math.abs(item.amount)} 枚勋章`}
+                    {item.kind === 'calibration'
+                      ? `保留 ${item.amount} 枚勋章`
+                      : item.amount > 0
+                        ? `多了 ${item.amount} 枚勋章`
+                        : `少了 ${Math.abs(item.amount)} 枚勋章`}
                   </strong>
                   <span>{item.reason}</span>
                   <em>{formatCN(dateKey(new Date(item.at)))}</em>

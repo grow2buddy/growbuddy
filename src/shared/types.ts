@@ -676,8 +676,8 @@ export interface MedalAdjustment {
   activityId?: string
   /** 自动记录归属的漏打日期 YYYY-MM-DD */
   date?: string
-  /** penalty=漏打扣减；refund=补卡退回；habit=习惯提醒超时扣减；habit_refund=补修/撤销退回；chapter_reward=章节旅程奖励 */
-  kind?: 'penalty' | 'refund' | 'habit' | 'habit_refund' | 'chapter_reward'
+  /** penalty=漏打扣减；refund=补卡退回；habit=习惯提醒超时扣减；habit_refund=补修/撤销退回；chapter_reward=章节旅程奖励；calibration=启动校准收回审计 */
+  kind?: 'penalty' | 'refund' | 'habit' | 'habit_refund' | 'chapter_reward' | 'calibration'
   /** refund 记录对应的 penalty 记录 id，用于幂等与撤销 */
   refundOf?: string
   /** 习惯提醒：扣减/退回关联的observation id */
