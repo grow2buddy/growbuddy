@@ -1,6 +1,12 @@
 # 云端同步服务器
 
-手机 / 平板在外网时，通过这台服务器把请求转发给家里的电脑。服务器是**纯中继**：只保存账号、家庭、设备令牌哈希和配对码，不保存打卡、账目、作品图片等任何业务数据。
+手机 / 平板在外网时，通过这台服务器把请求转发给家里的电脑。服务器只承担账号与中继：保存账号、家庭、设备令牌哈希、配对码，**不保存打卡、账目、作品图片等业务数据**。有三类例外，均为功能所需且可在后台清理：
+
+- `speech_recordings` + `data/recordings/`：古诗背诵录音（WAV 文件 + 元数据），供家长回放；
+- `voice_turns`：小芽对话文本（不含音频），家长可在终端面板关闭上报，后台可按家庭清空；
+- `diagnostic_logs`：手机 / 平板临时诊断日志，按保留期滚动删除。
+
+管理操作另有 `admin_actions` 审计表（管理员、动作、对象、时间、IP），后台只读可查。
 
 ## 演示视频
 
@@ -32,20 +38,45 @@
 
 | 变量 | 必填 | 说明 |
 | --- | --- | --- |
-| `SESSION_SECRET` | 是 | 会话密钥，至少 16 个字符 |
+| `SESSION_SECRET` | 是 | 会话密钥，至少 16 个字符，否则启动直接报错 |
 | `PORT` | 否 | 监听端口，默认 `8787` |
 | `HOST` | 否 | 监听地址，默认 `0.0.0.0` |
-| `DATA_DIR` | 否 | 账号库目录，默认 `./data` |
-| `ALLOW_REGISTRATION` | 否 | 是否开放注册，默认 `false` |
+| `DATA_DIR` | 否 | 账号库目录，默认 `./data`（库文件名固定 `growup-accounts.db`） |
+| `ALLOW_REGISTRATION` | 否 | 是否开放注册，默认 `false`；管理后台可在线改（落 `settings` 表） |
 | `REGISTRATION_INVITE_CODE` | 否 | 开放注册时要求的邀请码 |
-| `ALLOWED_ORIGINS` | 否 | 允许的跨域来源，逗号分隔；默认允许全部 |
+| `ALLOWED_ORIGINS` | 否 | 允许的跨域来源，逗号分隔；留空表示不限制 |
+| `ADMIN_UI_DIR` | 否 | 后台静态页目录，默认 `<cwd>/admin-ui` |
 | `ALERT_ENABLED` | 否 | 最小告警开关，默认 `true`（只写结构化日志） |
 | `ALERT_WEBHOOK_URL` | 否 | 可选 webhook；留空不产生网络请求 |
 | `ALERT_5XX_RATE` | 否 | 5xx 率阈值，默认 `0.05`，严格大于才触发 |
 | `ALERT_MIN_REQUESTS` | 否 | 10 分钟窗口请求样本下限，默认 `50` |
 | `ALERT_DISK_PERCENT` | 否 | 数据目录磁盘使用率阈值，默认 `85` |
 | `ALERT_ONLINE_ZERO` | 否 | 在线设备为 0 是否告警，默认 `true`；需连续 10 分钟成立 |
-| `ALERT_WINDOW_SECONDS` / `ALERT_SUSTAIN_SECONDS` | 否 | 指标窗口与持续时长，默认均为 600 秒 |
+| `ALERT_INTERVAL_SECONDS` / `ALERT_WINDOW_SECONDS` / `ALERT_SUSTAIN_SECONDS` / `ALERT_COOLDOWN_SECONDS` | 否 | 告警检查间隔、指标窗口、持续时长与同类告警冷却，默认 60 / 600 / 600 / 600 秒 |
+| `APP_VERSION` | 否 | APM 上报的 `service.version`，未设置时 APM 不带上该标签 |
+| `SOE_ENABLED` | 否 | 语音评测开关；`SOE_SECRET_ID` / `SOE_SECRET_KEY` / `SOE_APP_ID` 齐全时默认开启 |
+| `SOE_SECRET_ID` / `SOE_SECRET_KEY` / `SOE_APP_ID` | 否 | 腾讯云智聆评测密钥；缺任意一项则评测接口不可用 |
+| `SOE_SCORE_COEFF` | 否 | 苛刻指数，默认 `1.4`（1–4，越小越宽松） |
+| `SOE_PASS_SCORE` | 否 | 过关分数线，默认 `90` |
+| `SOE_MAX_SECONDS` | 否 | 单次录音上限秒数，默认 `55`（5–60） |
+| `VOICE_ENABLED` | 否 | 语音对话开关；留空时回退 `SOE_*` 凭据并自动开启 |
+| `VOICE_SECRET_ID` / `VOICE_SECRET_KEY` / `VOICE_APP_ID` | 否 | 语音对话（ASR/TTS）密钥，留空回退 `SOE_*` |
+| `VOICE_ASR_ENGINE` | 否 | 一句话识别引擎，默认 `16k_zh` |
+| `VOICE_ASR_MAX_SECONDS` | 否 | 识别音频上限秒数，默认 `55` |
+| `VOICE_TTS_VOICE_TYPE` | 否 | 合成音色，默认 `502007`（智小虎童声，支持 24k） |
+| `VOICE_TTS_SAMPLE_RATE` | 否 | 合成采样率，默认 `16000`（8000–24000） |
+| `VOICE_TTS_SPEED` | 否 | 语速，默认 `-0.2`（略慢，儿童更易听清） |
+| `VOICE_TTS_VOLUME` | 否 | 音量，默认 `0`（-10–10） |
+| `VOICE_RATE_PER_MINUTE` | 否 | 每家庭每分钟语音对话次数上限，默认 `20` |
+| `VOICE_MODERATION` | 否 | 是否开启内容审核，默认 `false` |
+| `APM_ENABLED` | 否 | 是否开启 APM 指标日志 / OTLP 推送，默认 `false` |
+| `OTEL_SERVICE_NAME` | 否 | APM 服务名，默认 `growbuddy-relay` |
+| `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | 否 | OTLP/HTTP 指标地址；也可用 `APM_METRICS_ENDPOINT`，留空只写本地结构化日志 |
+| `APM_EXPORT_INTERVAL_SECONDS` | 否 | 推送间隔秒数，默认 `60`（10–3600） |
+| `OTEL_EXPORTER_OTLP_HEADERS` | 否 | OTLP 请求头，`k=v,k2=v2` 形式 |
+| `OTEL_RESOURCE_ATTRIBUTES` | 否 | 附加 resource 属性，`env=prod` 形式 |
+
+完整清单与默认值见 `server/src/config.ts` 与 `server/.env.example`；`server/src` 内没有 `ADMIN_BOOTSTRAP_*` 之类的首启引导实现（见 [管理后台方案](admin-console.md) 的未实现清单）。
 
 ## Docker 部署
 
@@ -118,6 +149,17 @@
 | GET | `/v1/speech/recordings` | 孩子已存档的背诵录音列表，支持 `limit` / `poemId` / `deviceId` / `childId`（需设备令牌；给 `childId` 只出这个孩子的，没标孩子的老录音不会认领） |
 | GET | `/v1/speech/recordings/:id/audio` | 取回录音本体，`audio/wav`，支持 `Range` 拖动进度（需设备令牌） |
 | DELETE | `/v1/speech/recordings/:id` | 删掉某一条录音（需设备令牌，只限本家庭） |
+| GET | `/v1/voice/status` | 语音对话是否可用、ASR 引擎、TTS 音色 / 采样率、限流阈值（需设备令牌） |
+| POST | `/v1/voice/tts` | 文本合成语音，返回音频与时长（需设备令牌；未配置时 503 `NotConfigured`） |
+| POST | `/v1/voice/asr` | 一句话识别（16k WAV / base64），返回转写文本（需设备令牌） |
+| GET | `/v1/voice/asr/stream` | 实时识别 WebSocket：中间结果 `partial`、收尾 `final`、异常 `error`（需设备令牌） |
+| GET | `/v1/voice/turns` | 小芽对话记录分页查询（只存文本不存音频，需设备令牌） |
+| POST | `/v1/voice/turns` | 电脑端上报一轮对话（文本 / 情绪 / 延迟，需设备令牌） |
+| DELETE | `/v1/voice/turns` | 清空本家庭的小芽对话记录（需设备令牌） |
+| GET | `/v1/sprout/status` | 小芽对话服务是否可用（需设备令牌） |
+| POST | `/v1/sprout/listen` | 手机端上传录音 → 识别 → 生成小芽回复（需手机 / 平板设备令牌） |
+| POST | `/v1/sprout/speak` | 把一段文本合成小芽声音（需设备令牌） |
+| POST | `/v1/diagnostics/logs` | 手机 / 平板上报临时诊断日志（需手机 / 平板设备令牌，服务端只保留短期记录） |
 | GET | `/admin/api/speech` | 读取语音评测配置（密钥脱敏，需管理员令牌） |
 | PATCH | `/admin/api/speech` | 修改密钥 / 苛刻指数 / 过关分 / 启停（需管理员令牌，写审计） |
 | GET | `/admin/` | 后台静态页面（同源挂载） |

@@ -16,7 +16,7 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 | 桌面渲染层 | Electron Renderer + React | 已接 RUM Web SDK；`error` / `unhandledrejection` / bootstrap 异常仍转入主进程日志 | 已接入：JS 错误、Promise 异常、接口测速、静态资源测速、SPA PV；后续补页面切换事件 |
 | 桌面主进程 | Electron Main + electron-log | 按天写本地日志；崩溃转储在 `crashDumps/`；渲染异常转主进程 | 已补本地脱敏诊断包：版本、运行环境、数据库完整性、启动耗时与 warn/error 模板摘要；应用不自动上传 |
 | 手机/平板 H5 | Capacitor WebView + React | 已接 RUM Web SDK；`ErrorBoundary`、请求超时/离线错误分类、版本与平台请求头保留 | 已接入：WebView 内 JS 错误、接口测速、页面 PV；原生崩溃能力待后续评估 |
-| 电视 Web | React Web，内嵌电视 WebView | 已接 RUM Web SDK；`apiGet/apiPost` 统一捕获连接失败 | 已接入：加载失败、轮询失败、连接电脑超时、静态资源与接口测速 |
+| 电视 Web 预览 | React Web（`src/tv/`，浏览器演示/预览用） | 已接 RUM Web SDK；`apiGet/apiPost` 统一捕获连接失败 | 已接入：加载失败、轮询失败、连接电脑超时、静态资源与接口测速。电视端实际运行的是原生 APK（`android/tvapp/`），原生监控未接 |
 | Android 原生壳 | Capacitor Android 工程 | 原生插件只做状态栏、返回键、屏幕时间、更新安装 | 第二阶段评估原生 Android 监控；当前先复用 WebView 侧错误与接口指标 |
 
 ### 2.1 中继进程内观测与最小告警（v1.20 阶段二，已落地）
@@ -46,7 +46,7 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 | 业务系统 | `growbuddy` | — | `rum-WYsq4WhGOj1Z7b` | 广州地域，统一管理 GrowBuddy 各端 RUM 应用 |
 | RUM 应用 | `growbuddy-desktop-web` | `160363` | `O59n8tQ98bznjp38Lj` | Electron 渲染层 |
 | RUM 应用 | `growbuddy-mobile-web` | `160364` | `p0LJeskmaQGJoqXX4V` | Android WebView / 手机浏览器预览 |
-| RUM 应用 | `growbuddy-tv-web` | `160365` | `p0LJWFkmaQGxPr8yJZ` | 电视 WebView |
+| RUM 应用 | `growbuddy-tv-web` | `160365` | `p0LJWFkmaQGxPr8yJZ` | 电视 Web 预览（原生电视端未接 RUM） |
 
 后续仍需在 APM 与 CLS 创建：
 
@@ -61,7 +61,7 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 统一 Resource / 标签：
 
 - `service.name`：服务或应用名，使用小写字母、数字和 `-`。
-- `service.version`：应用版本，例如 `1.15.7`。
+- `service.version`：应用版本，例如 `1.20.1`。
 - `client.platform`：`windows`、`macos`、`android`、`tv-web`、`web-preview`。
 - `client.channel`：`desktop`、`mobile`、`tv`、`relay`。
 - `env`：`dev`、`staging`、`prod`。
@@ -76,7 +76,7 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 | 控制台 RUM | 广州地域业务系统与 3 个 Web 应用 | 已创建，运行中 | 业务系统 `rum-WYsq4WhGOj1Z7b`；应用 ID 与上报 ID 见第 3 节 |
 | 桌面渲染层 RUM | Electron Renderer React | 已接入，类型检查与构建通过 | `src/shared/rum.ts`、`src/renderer/src/main.tsx` |
 | Mobile H5 RUM | Capacitor WebView / 浏览器预览 | 已接入，类型检查与构建通过 | `src/shared/rum.ts`、`src/mobile/src/main.tsx` |
-| TV Web RUM | 电视 WebView React | 已接入，类型检查与构建通过 | `src/shared/rum.ts`、`src/tv/main.tsx` |
+| TV Web RUM | 电视 Web 预览（React；原生电视端未接） | 已接入，类型检查与构建通过 | `src/shared/rum.ts`、`src/tv/main.tsx` |
 | 中继服务 APM/CLS | Fastify/Node 链路、日志、指标 | 本地指标与观测接口已接入；APM 可选（默认关闭） | `server/src/observability/*`、`server/src/routes/metrics.ts`、`server/src/routes/observability.ts`；`APM_ENABLED=false` 时不产生任何上报 |
 | 桌面主进程崩溃/错误 | Electron Main | 已补本地脱敏诊断包 | `src/main/diagnostics/*`；托盘 / 家长中心「导出诊断包」，只在本机保存 |
 
@@ -116,7 +116,7 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 **已落地动作：**
 
 1. RUM Web SDK 在 React 渲染前初始化，避免漏掉首帧前错误。
-2. 固定标签：`ext1=desktop`、`ext2=navigator.platform`、`ext3=env`，版本当前取 `1.15.7`。
+2. 固定标签：`ext1=desktop`、`ext2=navigator.platform`、`ext3=env`，版本取 `APP_VERSION`（由 `package.json` 注入，当前 `1.20.1`；电视端 RUM 仍硬编码 `1.15.7`，待统一）。
 3. 开启接口测速、静态资源测速、SPA PV；关闭接口请求参数、返回体、请求头/响应头采集。
 4. URL 中的敏感 query 参数会在 `beforeRequest` 与 `beforeReportSpeed` 中剥离。
 5. 设置 `VITE_RUM_ENABLED=false` 可完全关闭本地上报；SDK 初始化失败只输出警告，不阻塞应用启动。
@@ -220,7 +220,7 @@ Mobile 与 TV 已通过 `src/shared/rum.ts` 接入独立 RUM 应用，入口分�
 | `coach.notify.disabled` | 教练通知由开转关（append-only 事件同时写 settings） |
 | `coach.weekly.summary` | 每周日 07:30 输出一次本地汇总 |
 
-对应 8 个指标口径见 v1.18 迭代计划第 2.2 节，均可从 `settings.assistant.coach` 与 `insights` 复算：
+对应 8 个指标口径如下（均从 `settings.assistant.coach` 与 `insights` 复算，计数实现见 `src/shared/ai/coach/stats.ts`）：
 
 1. 曝光→打开：打开卡片数 / 曝光卡片数（曝光 = 可见面积 ≥50% 且连续 1 秒，切页或滚出视口重新计时）；主口径为合并打开率，另按 `exposedVia` / `openedVia` 拆出两个子口径：卡片曝光后打开率（`openRateByCard`）与通知直点打开率（`openRateByNotification`，分母为发出通知的卡片数），周报同时输出三者；
 2. 采纳率：采纳任务或提醒的卡片数 / 曝光卡片数；

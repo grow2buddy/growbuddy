@@ -64,15 +64,17 @@ docker compose up -d --build
 
 ## 3. 初始化管理员（部署后必做）
 
-服务端**不会自动创建管理员**。容器启动后，在服务器上执行引导脚本创建后台账号：
+服务端**不会自动创建管理员**。官方镜像只包含 `dist/`、`admin-ui/` 和生产依赖，**不含 `scripts/` 与 `tsx`**，因此不能在 `api` 容器里直接跑引导脚本。请在服务器上准备一份源码（或在本地生成后同步数据库），用宿主机的 Node ≥ 22 执行：
 
 ```bash
-# 进入 api 容器执行（容器内已含 tsx 与源码）
-docker compose exec api node --import tsx scripts/admin-create.ts --email admin@example.com
+# 在服务器的 server/ 目录（与容器共用 data/）
+cd /opt/growbuddy/server
+npm ci
+DATA_DIR=/opt/growbuddy/server/data npm run admin:create -- --email admin@example.com
 # 按提示输入至少 12 位密码并二次确认
 ```
 
-> 若镜像为纯生产构建（不含 devDependencies / tsx），可在宿主机用一次性临时容器执行，或先在本地生成管理员哈希后写入数据库；详见方案文档「引导脚本」一节。
+> `DATA_DIR` 必须与 Compose 里挂载给容器的目录一致，脚本会写入同一份 `growup-accounts.db`。若不方便装 Node，也可以在本地 `npm ci` 后用同样命令生成账号，再把 `data/growup-accounts.db` 同步到服务器（先停容器，避免写冲突）。
 
 后台地址：`https://<DOMAIN>/admin/`。
 

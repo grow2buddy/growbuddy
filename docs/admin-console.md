@@ -32,9 +32,9 @@ CREATE TABLE IF NOT EXISTS admins (
 ```
 
 - 密码哈希复用 `hashPassword / verifyPassword`（scrypt + 随机盐）。
-- 初始管理员**不在代码里硬编码**，两种引导方式任选：
-  1. **CLI 引导脚本**（推荐）：`npm run admin:create -- --email admin@example.com`，交互式输入密码，写入数据库；
-  2. **环境变量首启引导**：启动时若 `ADMIN_BOOTSTRAP_EMAIL / ADMIN_BOOTSTRAP_PASSWORD` 存在且 `admins` 表为空，则写入首个管理员，随后应从环境变量移除。
+- 初始管理员**不在代码里硬编码**。当前只实现了 CLI 引导：
+  1. **CLI 引导脚本**（已实现）：`npm run admin:create -- --email admin@example.com`，交互式输入密码，写入数据库；`ADMIN_BOOTSTRAP_EMAIL` 只作为脚本的默认邮箱，不参与服务启动。
+  2. **环境变量首启引导**（未实现，规划）：原计划启动时若 `ADMIN_BOOTSTRAP_EMAIL / ADMIN_BOOTSTRAP_PASSWORD` 存在且 `admins` 表为空则写入首个管理员。`server/src` 目前没有读取 `ADMIN_BOOTSTRAP_PASSWORD` 的代码，生产镜像也没有内置建号脚本，实际建号方式见 [部署指南](../server/DEPLOY.md)。
 
 ### 2.2 会话令牌（管理员 JWT）
 
@@ -498,7 +498,7 @@ server/
 
 - 静态页与 API 同源，Caddy 无需额外反代配置；若选方案 C，把后台路由绑到内网地址即可。
 - 备份策略：持久化内容不是单一文件，账号库 `data/growup-accounts.db` 与背诵录音目录 `data/recordings/` 必须一起备份；用 `server/scripts/backup.ts`（`npm run backup`）生成一致性快照与清单，后台「备份」页只读展示最近备份，恢复仍走 CLI 且要求停服。新表随库一起备份。
-- 环境变量新增（可选）：`ADMIN_BOOTSTRAP_EMAIL`、`ADMIN_BOOTSTRAP_PASSWORD`（首启后移除）。
+- 环境变量（规划，未实现）：`ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD` 的首启引导尚未接入服务启动流程，当前请用 `npm run admin:create` 或部署指南里的做法建号。
 
 ## 9. 分期实施路线
 
@@ -536,6 +536,17 @@ server/
 1. ✅ 改密（校验旧密码、至少 12 位、递增 `token_version`）；⬜ 管理员新建 / 停用后台页面（当前用 `npm run admin:create` 与直接改库）。
 2. ⬜ 导出（CSV）与更多筛选维度；设备搜索已落地，不做业务数据查看 / 导出。
 3. ⬜ 多实例预留：在线状态查询接口与 Redis 路由对齐（与现有单实例限制同步演进）。
+
+### 明确未实现（不要在文档/对外介绍里说成已完成）
+
+| 能力 | 现状 | 说明 |
+| --- | --- | --- |
+| 云资源页 / 云资源统计 | 未实现 | 无对应路由与后台页面；服务器是单实例 + 本机 SQLite，暂无云主机 / 对象存储 / 带宽口径可统计 |
+| 备份页面 / 定时备份 | 未实现 | 只在部署层手工备份 `data/growup-accounts.db` 与 `data/recordings/`（见 §8） |
+| 告警 / 通知 | 未实现 | 无阈值配置、无 webhook / 邮件通道；仅 `/admin/api/metrics` 可人工查看 |
+| 操作事务日志 | 未实现 | 现有 `admin_actions` 只记管理员操作，不是业务数据的事务流水 |
+| 管理员新建 / 停用页面、CSV 导出 | 未实现 | 用 `npm run admin:create` 与直接改库替代 |
+| 多实例 / 多副本 | 未实现 | `Hub` 在线状态在进程内存，需单实例部署 |
 
 ## 10. 代码改动清单（v1.20）
 
