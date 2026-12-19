@@ -2,7 +2,7 @@
 
 const BASE = (import.meta.env.BASE_URL || './').replace(/\/+$/, '')
 
-/** 人物立绘：id 形如 P-001；孙中山暂无立绘，调用方需回退 */
+/** 人物立绘：id 形如 P-001；孙中山用一张不画面孔的书房场景卡（同穆罕默德口径） */
 export function moonPersonArt(id: string): string {
   return `${BASE}/moon/people/${id}.webp`
 }
