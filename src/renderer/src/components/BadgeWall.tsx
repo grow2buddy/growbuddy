@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useApp } from '../store'
-import { balanceOf, getBadgeProgress } from '../lib/badges'
+import { balanceOf, CALIBRATION_AUDIT_LIMIT, getBadgeProgress, olderMedalLogGroups } from '../lib/badges'
 import { REPEAT_LABEL } from '../lib/constants'
 import { dateKey, formatCN } from '../lib/date'
 import { EPIC_PACKS } from '../lib/epics'
@@ -46,10 +46,14 @@ export default function BadgeWall() {
     const prev = latestAwardDate.get(award.ruleId)
     if (!prev || award.date > prev) latestAwardDate.set(award.ruleId, award.date)
   }
-  const recentAdjustments = data.medalAdjustments
+  const adjustmentLog = data.medalAdjustments
     .filter((item) => item.childId === activeChild.id)
     .sort((a, b) => (a.at < b.at ? 1 : -1))
-    .slice(0, 50)
+  const recentAdjustments = adjustmentLog.slice(0, CALIBRATION_AUDIT_LIMIT)
+  const olderAdjustments = olderMedalLogGroups(adjustmentLog, CALIBRATION_AUDIT_LIMIT)
+  const pendingCalibration = adjustmentLog
+    .filter((item) => item.kind === 'calibration')
+    .reduce((sum, item) => sum + Math.abs(item.amount), 0)
 
   const epicGroups = EPIC_PACKS.map((pack) => {
     const enrollment = getEnrollment(data, activeChild.id, pack.id)
@@ -89,6 +93,11 @@ export default function BadgeWall() {
               : ''} ·{' '}
             {earned.length === 0 ? '从今天的第一次打卡开始，就能点亮第一枚勋章！' : percent === 100 ? '整面墙都亮起来啦，太了不起了！' : '继续加油，下一枚勋章就在前面～'}
           </p>
+          {pendingCalibration > 0 && (
+            <p className="wall-tip">
+              发现 {pendingCalibration} 枚待核对，请家长在「勋章调整」里确认处理
+            </p>
+          )}
         </div>
         <div className="wall-trophy" aria-hidden="true">
           🏆
@@ -230,13 +239,31 @@ export default function BadgeWall() {
                 <div className="medal-log-body">
                   <strong>
                     {item.kind === 'calibration'
-                      ? `保留 ${item.amount} 枚勋章`
-                      : item.amount > 0
-                        ? `多了 ${item.amount} 枚勋章`
-                        : `少了 ${Math.abs(item.amount)} 枚勋章`}
+                      ? `待核对 ${Math.abs(item.amount)} 枚勋章`
+                      : item.kind === 'deduction'
+                        ? `删除记录收回 ${Math.abs(item.amount)} 枚勋章`
+                        : item.amount > 0
+                          ? `多了 ${item.amount} 枚勋章`
+                          : `少了 ${Math.abs(item.amount)} 枚勋章`}
                   </strong>
                   <span>{item.reason}</span>
-                  <em>{formatCN(dateKey(new Date(item.at)))}</em>
+                  <em>{formatCN(dateKey(new Date(item.occurredAt ?? item.at)))}</em>
+                </div>
+              </li>
+            ))}
+            {olderAdjustments.map((group) => (
+              <li key={`older-${group.key}`} className="medal-log-item">
+                <span className="medal-log-icon" aria-hidden="true">
+                  🗂️
+                </span>
+                <div className="medal-log-body">
+                  <strong>
+                    更早 {group.count} 条记录合计 {group.amount > 0 ? '+' : ''}
+                    {group.amount} 枚
+                  </strong>
+                  <span>
+                    {data.rules.find((rule) => rule.id === group.ruleId)?.name ?? '其他调整'}
+                  </span>
                 </div>
               </li>
             ))}

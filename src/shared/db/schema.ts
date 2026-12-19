@@ -368,7 +368,7 @@ export const COLLECTIONS: CollectionSpec[] = [
     key: 'medalAdjustments',
     spec: {
       name: 'medal_adjustments',
-      columns: ['id', 'childId', 'amount', 'reason', 'at', 'by', 'activityId', 'date', 'kind', 'refundOf'],
+      columns: ['id', 'childId', 'amount', 'reason', 'at', 'by', 'activityId', 'date', 'kind', 'refundOf', 'occurredAt', 'sourceId', 'ruleId'],
       jsonColumns: [],
       boolColumns: []
     }
@@ -805,7 +805,8 @@ export const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS "medal_adjustments" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "amount" INTEGER, "reason" TEXT, "at" TEXT,
-    "by" TEXT, "activityId" TEXT, "date" TEXT, "kind" TEXT, "refundOf" TEXT
+    "by" TEXT, "activityId" TEXT, "date" TEXT, "kind" TEXT, "refundOf" TEXT,
+    "occurredAt" TEXT, "sourceId" TEXT, "ruleId" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "epic_enrollments" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "epicId" TEXT, "stageBand" TEXT,
@@ -1055,6 +1056,9 @@ export async function ensureSchema(
   await ensureColumn(driver, 'medal_adjustments', 'date', 'TEXT')
   await ensureColumn(driver, 'medal_adjustments', 'kind', 'TEXT')
   await ensureColumn(driver, 'medal_adjustments', 'refundOf', 'TEXT')
+  await ensureColumn(driver, 'medal_adjustments', 'occurredAt', 'TEXT')
+  await ensureColumn(driver, 'medal_adjustments', 'sourceId', 'TEXT')
+  await ensureColumn(driver, 'medal_adjustments', 'ruleId', 'TEXT')
   // v18：记账本支持零花钱自动发放
   await ensureColumn(driver, 'ledger', 'allowanceId', 'TEXT')
   // v19：孩子档案支持人脸照片
