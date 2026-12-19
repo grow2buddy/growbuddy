@@ -109,9 +109,23 @@ export function registerDiagnostics(
   app.get('/admin/api/diagnostics/logs', { preHandler: [guard] }, async (request) => {
     const query = (request.query ?? {}) as Record<string, unknown>
     const familyId = typeof query.familyId === 'string' && query.familyId ? query.familyId : undefined
+    const rawLevel = typeof query.level === 'string' ? query.level.trim() : ''
+    // 非法级别按「不过滤」处理，避免拼出空结果让管理员误以为没有日志
+    const level = LEVELS.has(rawLevel) ? rawLevel : undefined
+    const topic = typeof query.topic === 'string' ? query.topic.trim().slice(0, MAX_TOPIC_LEN) : ''
+    const deviceId = typeof query.deviceId === 'string' ? query.deviceId.trim().slice(0, 80) : ''
+    const q = typeof query.q === 'string' ? query.q.trim().slice(0, 60) : ''
     const page = Number(query.page) || 1
     const pageSize = Number(query.pageSize) || 20
-    const { total, items } = repo.listDiagnosticLogs({ familyId, page, pageSize })
+    const { total, items } = repo.listDiagnosticLogs({
+      familyId,
+      level,
+      topic: topic || undefined,
+      deviceId: deviceId || undefined,
+      q,
+      page,
+      pageSize
+    })
     return { ok: true, total, page, pageSize, items }
   })
 }
