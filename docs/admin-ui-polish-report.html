@@ -85,9 +85,9 @@
     <p>纯表现层重做：浅色为主、跟随系统深色、与客户端一致的品牌色；数据密集页统一为紧凑表格 + 固定表头；表单、按钮、状态标签、提示、空态、骨架屏、确认弹窗与 Toast 收敛为一套组件。API 路径、请求参数与后端代码零改动。</p>
     <div class="chips">
       <span>分支 <b>feat/admin-ui-polish</b></span>
-      <span>HEAD <b>5271507</b></span>
+      <span>代码修复提交 <b>0b21f72</b></span>
       <span>基线 main <b>ab39f61</b></span>
-      <span>bundle <b>admin-ui-polish-5271507.tar.gz</b></span>
+      <span>bundle <b>admin-ui-polish-0b21f72.tar.gz</b></span>
       <span>截图 <b>48 + 10 张对照</b></span>
     </div>
   </header>
@@ -100,6 +100,7 @@
     <a href="#verify">验收证据</a>
     <a href="#constraints">约束核对</a>
     <a href="#gaps">未覆盖 / 需真机目检</a>
+    <a href="#fixes">验收后修复</a>
   </div>
 
   <h2 id="result">一、结论</h2>
@@ -398,7 +399,7 @@
     <figure class="shot"><a href="admin-ui-screenshots/dark/family-detail-full.png" target="_blank"><img src="admin-ui-screenshots/dark/family-detail-full.png" loading="lazy" alt="家庭详情整页长图（深色）"></a><figcaption>家庭详情整页（深色）</figcaption></figure>
   </div>
   <h3>改动前对照（origin/main）</h3>
-  <p><code>docs/admin-ui-screenshots/before/{1440x900|390x844}/</code>：登录、家庭列表、家庭详情、诊断日志、运行指标，共 10 张。</p>
+  <p><code>docs/admin-ui-screenshots/before/{1440x900|390x844}/</code>：登录、家庭列表、家庭详情、诊断日志、运行指标，共 10 张。修复后的 P2 专项截图在 <code>docs/admin-ui-screenshots/fix-p2/</code>，含 <code>fix-verify.json</code> 复现数据。</p>
 
   <h2 id="verify">五、验收证据</h2>
   <div class="two-col">
@@ -446,7 +447,7 @@
       <tr><td>零构建 / 零依赖</td><td class="ok">无 import、无 npm 包、无 CDN；只用系统字体与内联 SVG；<code>node --check</code> 通过</td></tr>
       <tr><td>DOM 契约保留</td><td class="ok">保留 <code>#login-form/#email/#password/#login-error</code>、<code>#rows/#count/#search/#search-btn/#prev/#next</code>、<code>#back/#refresh/#kick-family/#edit-family/#edit-owner</code>、<code>#diag-family/#diag-id…/#diag-rows/#diag-count</code>、<code>audit-action/audit-admin/audit-target-type/audit-target-id/audit-from/audit-to/audit-rows/#audit-count</code>、<code>#editor-mask/#editor-form/#editor-error/#editor-save</code>、<code>#password-*</code>、<code>#speech-*</code>、<code>#voice-*</code>、<code>#config-*</code>、<code>#metrics-rows/#metrics-refresh</code>、<code>tr.clickable/data-id</code>、<code>data-edit-device/data-revoke-device</code> 与既有 <code>badge</code> 类名；新增内容一律用新 id / 属性</td></tr>
       <tr><td>不新增业务功能</td><td class="ok">未新增写接口或写操作；「设备搜索」为只读聚合，复用家庭列表与详情接口；「备份与恢复」为静态运维须知，不读写数据</td></tr>
-      <tr><td>不升版本 / 不发版 / 不推送</td><td class="ok">package.json 未改，仅本地提交 <code>5271507</code>；<code>origin/main</code> 未推送</td></tr>
+      <tr><td>不升版本 / 不发版 / 不推送</td><td class="ok">package.json 未改，仅本地提交 <code>0b21f72</code>；<code>origin/main</code> 未推送</td></tr>
     </tbody>
   </table>
 
@@ -462,16 +463,52 @@
     <li><b>焦点顺序细节</b>：侧栏抽屉的焦点在关闭后回到汉堡按钮，但打开抽屉时不会自动 trap 焦点（侧栏是页面一部分，不是模态框）；如需模态级 trap 可后续补充。</li>
   </ul>
 
+
+  <h2 id="fixes">九、验收后修复记录（P2 / P3）</h2>
+  <p>「有条件通过」后按分支 <code>feat/admin-ui-polish</code> 追加一个提交 <code>0b21f72</code>（未合并、未 rebase、未推送，<code>main</code> 未改动）。只涉及 <code>styles.css</code> 与 <code>app.js</code> 两个表现层文件。</p>
+
+  <h3>P2 · 恢复流程步骤里行内 <code>code</code> 与文字重叠</h3>
+  <table>
+    <thead><tr><th style="width:130px">项目</th><th>内容</th></tr></thead>
+    <tbody>
+      <tr><td>原因</td><td><code>.step-list li</code> 是 <code>display:grid; grid-template-columns:22px 1fr</code>，行内 <code>&lt;code&gt;</code> 会被当成独立 grid item，落进 22px 的第一列并另起一行，与序号圆点重叠。注册设置「配置优先级」第 2 条同理（较轻）。</td></tr>
+      <tr><td>修复</td><td>改为「绝对定位序号 + 正常文本流」（<code>padding-left:31px</code>），文本与行内 <code>code</code> 一起参与换行；补 <code>.step-list code { overflow-wrap:anywhere; word-break:break-word }</code>。顺带修掉 <code>.code-block</code> 继承 <code>white-space:pre</code> 把模板缩进渲染成可见空白的问题（code 内部才保留 <code>pre</code>，复制按钮改为流内右对齐）。</td></tr>
+      <tr><td>截图证据</td><td><a href="admin-ui-screenshots/fix-p2/backup-390.png" target="_blank">backup-390.png</a> · <a href="admin-ui-screenshots/fix-p2/backup-768.png" target="_blank">backup-768.png</a> · <a href="admin-ui-screenshots/fix-p2/config-390.png" target="_blank">config-390.png</a> · <a href="admin-ui-screenshots/fix-p2/config-768.png" target="_blank">config-768.png</a>（均为浅色；同目录另有 <code>fix-verify.json</code> 记录生成时间）</td></tr>
+      <tr><td>复核</td><td>360 / 768 / 1024 / 1440 × 浅/深 × 备份页与注册设置页：横向溢出 0，行内文字与 <code>code</code> 抽样对比度最低 5.96:1。主图集中的 07-backup、10-config 已按修复后重拍（8 张）。</td></tr>
+    </tbody>
+  </table>
+
+  <div class="compare">
+    <figure><a href="admin-ui-screenshots/fix-p2/backup-390.png" target="_blank"><img src="admin-ui-screenshots/fix-p2/backup-390.png" loading="lazy" alt="390 宽度备份页恢复流程"></a><figcaption>备份页 390×844：步骤 2–4 与 code 正常换行</figcaption></figure>
+    <figure><a href="admin-ui-screenshots/fix-p2/backup-768.png" target="_blank"><img src="admin-ui-screenshots/fix-p2/backup-768.png" loading="lazy" alt="768 宽度备份页恢复流程"></a><figcaption>备份页 768×1024</figcaption></figure>
+  </div>
+  <div class="compare">
+    <figure><a href="admin-ui-screenshots/fix-p2/config-390.png" target="_blank"><img src="admin-ui-screenshots/fix-p2/config-390.png" loading="lazy" alt="390 宽度注册设置配置优先级"></a><figcaption>注册设置 390×844：优先级第 2 条不再错位</figcaption></figure>
+    <figure><a href="admin-ui-screenshots/fix-p2/config-768.png" target="_blank"><img src="admin-ui-screenshots/fix-p2/config-768.png" loading="lazy" alt="768 宽度注册设置配置优先级"></a><figcaption>注册设置 768×1024</figcaption></figure>
+  </div>
+
+  <h3>P3 · 指标页 180ms resize 防抖内切导航被覆盖</h3>
+  <table>
+    <thead><tr><th style="width:130px">项目</th><th>内容</th></tr></thead>
+    <tbody>
+      <tr><td>原因</td><td>窗口 resize 会排一个 180ms 定时器，到点直接调 <code>renderMetrics()</code>；若这 180ms 内点了侧栏，新页面已渲染完成，随后定时器把整页重绘回指标页。</td></tr>
+      <tr><td>修复</td><td>① <code>renderMetrics()</code> 开头增加 <code>if (state.view !== 'metrics') return</code>；② <code>navigate()</code> 进入任何页面时 <code>clearTimeout(metricsResizeTimer)</code> 并置空；③ 定时器回调执行前再查一次当前页与 <code>#metrics-rows</code> 是否存在。</td></tr>
+      <tr><td>复现方法</td><td>打开「运行指标」→ 拖动窗口改变宽度（触发防抖）→ 180ms 内点击「注册设置」。旧包会停在「运行指标」，新包保持「注册设置」；等 300ms 后再点则两者都正常。</td></tr>
+      <tr><td>自动化结果</td><td>CDP 实际按键/点击复现（<code>fix-p2/fix-verify.json</code>）：旧包 resize 后 <b>15ms</b> 切页 → <code>configForm:false, metricsTable:true</code>，标题「运行指标」，<b>失败</b>；新包 <b>8ms</b> 切页 → <code>configForm:true, metricsTable:false</code>，标题「注册设置」，<b>通过</b>；300ms 对照组旧包 312ms / 新包 310ms 均通过。</td></tr>
+      <tr><td>代码位置</td><td><code>server/admin-ui/app.js</code>：<code>renderMetrics()</code> 入口守卫、<code>navigate()</code> 清理定时器、resize 监听回调二次校验。</td></tr>
+    </tbody>
+  </table>
+
   <h2>交付位置</h2>
   <table>
     <tbody>
-      <tr><td style="width:150px">分支 / HEAD</td><td class="mono">feat/admin-ui-polish / 5271507（基线 origin/main ab39f61）</td></tr>
-      <tr><td>bundle</td><td class="mono">/trae/shared/agv2_880dc6d3ceb376dee3e5fc7287d0efa0e4b0fbb0/admin-ui-polish/admin-ui-polish-5271507.tar.gz</td></tr>
-      <tr><td>bundle SHA256</td><td class="mono">f34eeb5dd23138174d89e01ebf5ae7b4153550bbe93430b923dfc38daae90dd5</td></tr>
+      <tr><td style="width:150px">分支 / HEAD</td><td class="mono">feat/admin-ui-polish / 代码修复提交 0b21f72（分支 workspace 基线 20cdbe5）</td></tr>
+      <tr><td>bundle</td><td class="mono">/trae/shared/agv2_880dc6d3ceb376dee3e5fc7287d0efa0e4b0fbb0/admin-ui-polish/admin-ui-polish-0b21f72.tar.gz</td></tr>
+      <tr><td>bundle SHA256</td><td class="mono">0e494fd361db6d3ce63c9ec7a3317ade983da24cf379a0ade794786661d9f758</td></tr>
       <tr><td>单文件 SHA256</td><td class="mono">
         index.html 2cd26edd45be47c452cabda5ad3f9a16989ec9c1d85282e420bf3d2d16a46ae4<br>
-        styles.css 5a8e31bc5cb93eb39db0aeec34e8abc740470d70e0d96c88e9bc24852186bc35<br>
-        app.js 24f792da5d315aa3b4ddea352807a8cfb60585d18b298656de5afa397476a903
+        styles.css c3d126f939ebbf85c52bea7b603cb8c06d36321712b77911990fe363e3ab47ae<br>
+        app.js c730e0bf1516500d1913165100cd2658dd585bf28c0253acbe01a5de87598deb
       </td></tr>
       <tr><td>截图目录</td><td class="mono">/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/</td></tr>
       <tr><td>审计原始数据</td><td class="mono">/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/verify.json</td></tr>
