@@ -12,6 +12,7 @@ import {
   type TerminalReminder
 } from '../../shared/hardware'
 import { habitMedalBalance } from '../../shared/habits'
+import { childWalletTotal } from '../../shared/wallets'
 import { childrenForChannel } from '../../shared/childChannels'
 import { surfaceQuote } from '../../shared/quotes'
 import { parseHardwareEvent, publicDevice } from './events'
@@ -636,10 +637,8 @@ export class HomeBridgeServer {
     }
 
     const { childId, name } = this.childForDevice(device, preferChild)
-    const balanceFen = (data.ledger ?? []).reduce((sum, entry) => {
-      if (entry.childId !== childId) return sum
-      return sum + (entry.direction === 'income' ? entry.amount : -entry.amount)
-    }, 0)
+    // v1.23：书桌/Homebridge 默认展示全部活跃钱包总余额（含有效转账）
+    const balanceFen = childWalletTotal(data, childId)
     const medals = Math.max(0, habitMedalBalance(data, childId))
     const quote = surfaceQuote(childId || 'guest', date, 'device')
     const city = (terminal.city || data.settings.assistant?.schoolReminder?.city || '').trim()

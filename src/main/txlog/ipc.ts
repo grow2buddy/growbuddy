@@ -18,7 +18,7 @@ import {
 import { markParentUnlocked } from '../parentSession'
 
 const FORMATS = new Set<TxLogExportFormat>(['jsonl', 'csv', 'zip'])
-const OPS = new Set(['create', 'update', 'delete', 'batch', 'restore', 'import', 'migrate', 'sync', 'intent', 'result'])
+const OPS = new Set(['create', 'update', 'delete', 'void', 'batch', 'restore', 'import', 'migrate', 'sync', 'intent', 'result'])
 
 function normalizeFilter(input: unknown): TxLogQueryFilter {
   const raw = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}

@@ -98,3 +98,4 @@
 .parent-wallet-transfers li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; padding: 6px 0; }
 .parent-wallet-transfers li span { flex: 1; }
 .parent-wallet-transfers li small { color: var(--text-soft, #777); }
+.wallet-negative-warning { color: #b23b2e; font-size: 12px; }

@@ -1,6 +1,7 @@
 import type { AppData, Checkin, ChildChannel } from '../../shared/types'
 import { childShownOn, childrenForChannel } from '../../shared/childChannels'
 import { habitChecklist, habitMedalBalance, habitSettings, HABIT_PRESETS } from '../../shared/habits'
+import { childWalletTotal } from '../../shared/wallets'
 import type { TvEpicCard, TvTrendDay } from '../../shared/tv'
 import type { TvFrameChild, TvFrameTimer } from './frame'
 
@@ -128,20 +129,18 @@ function ledgerSummaryOf(
   childId: string,
   today: string
 ): TvFrameChild['ledger'] {
-  let balance = 0
   let incomeToday = 0
   let expenseToday = 0
   for (const entry of data.ledger ?? []) {
     if (entry.childId !== childId) continue
     if (entry.direction === 'income') {
-      balance += entry.amount
       if (entry.date === today) incomeToday += entry.amount
-    } else {
-      balance -= entry.amount
-      if (entry.date === today) expenseToday += entry.amount
+    } else if (entry.date === today) {
+      expenseToday += entry.amount
     }
   }
-  return { balance, incomeToday, expenseToday }
+  // v1.23：默认显示全部活跃钱包总余额（含有效转账净流入），不再只算 ledger
+  return { balance: childWalletTotal(data, childId), incomeToday, expenseToday }
 }
 
 export function dateKeyOf(now: Date): string {

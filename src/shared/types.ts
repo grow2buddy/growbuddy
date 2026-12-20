@@ -48,16 +48,10 @@ export type ActivityType = 'behavior' | 'work'
 /** 记账方向 */
 export type LedgerDirection = 'income' | 'expense'
 
-/** 记账分类：用于收支图按分类汇总；老账目缺省归入 other */
-export type LedgerCategory =
-  | 'allowance'
-  | 'reward'
-  | 'gift'
-  | 'food'
-  | 'study'
-  | 'play'
-  | 'save'
-  | 'other'
+/** 记账分类：收入与支出各一套固定枚举，自定义分类二期再做 */
+export type LedgerIncomeCategory = 'allowance' | 'gift' | 'chore' | 'study' | 'other'
+export type LedgerExpenseCategory = 'snack' | 'toy' | 'book' | 'game' | 'donation' | 'other'
+export type LedgerCategory = LedgerIncomeCategory | LedgerExpenseCategory
 
 /** 钱包：每个孩子最多 10 个活跃钱包，默认钱包不可删除/归档 */
 export interface Wallet {

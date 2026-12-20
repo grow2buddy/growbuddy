@@ -4353,3 +4353,21 @@ img {
     padding: 11px 12px;
   }
 }
+
+/* ---------- v1.23 手机端只读钱包 ---------- */
+.wallet-mobile-total { display: block; font-size: 30px; margin: 4px 0; }
+.wallet-mobile-hint { display: block; color: var(--ink-soft, #777); margin-bottom: 8px; }
+.wallet-chip-row { display: flex; gap: 8px; overflow-x: auto; padding: 6px 0; }
+.wallet-chip-row .chip.active { border-color: var(--accent, #4c7bd9); color: var(--accent, #4c7bd9); }
+.chip.active { border-color: var(--accent, #4c7bd9); color: var(--accent, #4c7bd9); }
+.wallet-chart { margin: 10px 0; padding: 12px; border-radius: 14px; background: var(--card, #fff); }
+.wallet-chart-head { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
+.wallet-chart-svg { width: 100%; height: auto; }
+.wallet-chart-warning { font-size: 11px; color: #b2672f; margin-top: 4px; }
+.wallet-chart-legend { display: flex; gap: 12px; font-size: 11px; }
+.wallet-chart-legend i, .wallet-share-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+.wallet-share-wrap { display: flex; align-items: center; gap: 10px; }
+.wallet-chart-donut { width: 120px; height: 120px; flex: 0 0 auto; }
+.wallet-share-legend { list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+.wallet-share-legend li { display: flex; align-items: center; gap: 4px; }
+.wallet-share-legend span { flex: 1; }

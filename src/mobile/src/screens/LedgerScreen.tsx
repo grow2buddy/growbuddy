@@ -1,21 +1,15 @@
 import { useMemo, useState } from 'react'
-import type { LedgerDirection } from '@shared/types'
-import {
-  walletBalanceSeries,
-  walletBalancesOf,
-  walletFlowSeries,
-  walletShareSeries
-} from '@shared/wallets'
+import EmptyState from '../components/EmptyState'
+import ConnectionBadge from '../components/ConnectionBadge'
+import ChildSwitch from '../components/ChildSwitch'
+import { syncEngine, useMobileStore } from '../lib/store'
+import { dayLabel, formatMoney, monthLabel, todayKey } from '../lib/format'
 import {
   WalletBalanceTrendChart,
   WalletFlowChart,
   WalletShareChart
 } from '@shared/ui/WalletCharts'
-import EmptyState from '../components/EmptyState'
-import ConnectionBadge from '../components/ConnectionBadge'
-import ChildSwitch from '../components/ChildSwitch'
-import { useMobileStore } from '../lib/store'
-import { dayLabel, formatMoney, monthLabel, todayKey } from '../lib/format'
+import type { LedgerEntry } from '@shared/types'
 
 function pad2(value: number): string {
   return String(value).padStart(2, '0')
@@ -35,18 +29,25 @@ function addDaysKey(key: string, days: number): string {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
 }
 
+function shiftDay(key: string, days: number): string {
+  return addDaysKey(key, days)
+}
+
+/**
+ * 手机端钱包：一期只读。
+ * 只展示钱包、余额、图表与账目；不提供创建/编辑/转账，也没有转账列表（二期随同步上线）。
+ */
 export default function LedgerScreen() {
   const state = useMobileStore()
   const parts = state.parts
   const childId = state.activeChildId
-  const [sheetOpen, setSheetOpen] = useState(false)
-  const [direction, setDirection] = useState<LedgerDirection>('expense')
-  const [amount, setAmount] = useState('')
-  const [note, setNote] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [walletId, setWalletId] = useState<'all' | string>('all')
+  const [range, setRange] = useState<7 | 30 | 90>(30)
+  const [flowMode, setFlowMode] = useState<'month' | 'category'>('month')
 
   const month = new Date()
   const monthKey = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`
+  const today = todayKey()
 
   const entries = useMemo(() => {
     if (!parts || !childId) return []
@@ -57,9 +58,87 @@ export default function LedgerScreen() {
 
   const income = entries.filter((item) => item.direction === 'income').reduce((sum, item) => sum + item.amount, 0)
   const expense = entries.filter((item) => item.direction === 'expense').reduce((sum, item) => sum + item.amount, 0)
-  const today = todayKey()
 
-  // 零花钱达标进度：与桌面端同一口径（周一为一周起点，自动发放的账目不计数）
+  const wallets = (parts?.ledger.wallets ?? []).filter((wallet) => wallet.childId === childId)
+  const summary = parts?.ledger.walletSummary?.find((item) => item.childId === childId)
+  // 余额以桌面端摘要为准，手机本地 90 天账目只用于画图
+  const total = summary?.total ?? 0
+  const selectedBalance =
+    walletId === 'all' ? total : summary?.balances?.[walletId] ?? 0
+
+  const walletIds = walletId === 'all' ? wallets.map((wallet) => wallet.id) : [walletId]
+  const allEntries = (parts?.ledger.entries ?? []).filter(
+    (item) =>
+      item.childId === childId &&
+      (walletIds.length === 0 || walletIds.includes(item.walletId ?? `wallet_default_${childId}`))
+  )
+
+  const trend = useMemo(() => {
+    const start = shiftDay(today, -(range - 1))
+    const daily = new Map<string, number>()
+    for (const entry of allEntries) {
+      if (entry.date < start || entry.date > today) continue
+      const delta = entry.direction === 'income' ? entry.amount : -entry.amount
+      daily.set(entry.date, (daily.get(entry.date) ?? 0) + delta)
+    }
+    const points: { date: string; balance: number }[] = []
+    const warnings: string[] = []
+    const windowNet = [...daily.values()].reduce((sum, value) => sum + value, 0)
+    // 以桌面摘要余额为终点反推窗口起点，避免手机只有 90 天账目时曲线从 0 开始
+    let running = Math.max(0, selectedBalance) - windowNet
+    for (let offset = 0; offset < range; offset += 1) {
+      const date = shiftDay(start, offset)
+      running += daily.get(date) ?? 0
+      if (running < 0) warnings.push(`${date} 余额为负，按 0 显示`)
+      points.push({ date, balance: Math.max(0, running) })
+    }
+    return { points, warnings }
+  }, [allEntries, range, today, selectedBalance])
+
+  const flow = useMemo(() => {
+    const buckets: { key: string; label: string; income: number; expense: number }[] = []
+    if (flowMode === 'category') {
+      const map = new Map<string, { key: string; label: string; income: number; expense: number }>()
+      for (const entry of allEntries) {
+        const key = entry.category ?? 'other'
+        const bucket = map.get(key) ?? { key, label: key, income: 0, expense: 0 }
+        bucket[entry.direction] += entry.amount
+        map.set(key, bucket)
+      }
+      buckets.push(...map.values())
+    } else {
+      for (let offset = 5; offset >= 0; offset -= 1) {
+        const date = new Date(month.getFullYear(), month.getMonth() - offset, 1)
+        const key = `${date.getFullYear()}-${pad2(date.getMonth() + 1)}`
+        buckets.push({ key, label: `${date.getMonth() + 1}月`, income: 0, expense: 0 })
+      }
+      const index = new Map(buckets.map((bucket) => [bucket.key, bucket]))
+      for (const entry of allEntries) {
+        const bucket = index.get(entry.date.slice(0, 7))
+        if (!bucket) continue
+        bucket[entry.direction] += entry.amount
+      }
+    }
+    return { buckets, warnings: [] as string[] }
+  }, [allEntries, flowMode, month])
+
+  const share = useMemo(() => {
+    const valueOf = (id: string) => Math.max(0, summary?.balances?.[id] ?? 0)
+    const list = wallets.map((wallet) => ({
+      walletId: wallet.id,
+      label: wallet.name,
+      value: valueOf(wallet.id)
+    }))
+    const sum = list.reduce((acc, item) => acc + item.value, 0)
+    return {
+      slices: list.map((item) => ({
+        ...item,
+        percent: sum > 0 ? Math.round((item.value / sum) * 1000) / 10 : 0
+      })),
+      warnings: [] as string[]
+    }
+  }, [wallets, summary])
+
   const allowanceView = (() => {
     if (!parts || !childId) return null
     const rule = parts.ledger.allowances.find((item) => item.childId === childId)
@@ -70,51 +149,8 @@ export default function LedgerScreen() {
       (item) => item.childId === childId && !item.allowanceId
     )
     const recorded = manual.filter((item) => item.date >= weekStart && item.date <= weekEnd).length
-    const required =
-      rule.period === 'weekly'
-        ? Math.min(7, Math.max(1, Math.round(Number(rule.minRecords) || 2)))
-        : 0
-    const prevStart = addDaysKey(weekStart, -7)
-    const prevEnd = addDaysKey(weekStart, -1)
-    const prevRecorded = manual.filter(
-      (item) => item.date >= prevStart && item.date <= prevEnd
-    ).length
-    const prevSettled = Boolean(rule.lastSettledPeriod && rule.lastSettledPeriod >= prevStart)
-    const prevGranted = parts.ledger.entries.some(
-      (item) =>
-        item.childId === childId &&
-        item.allowanceId === rule.id &&
-        item.date >= weekStart &&
-        item.date <= weekEnd
-    )
-    return { rule, recorded, required, prevRecorded, prevSettled, prevGranted }
+    return { rule, recorded }
   })()
-
-  const openComposer = (next: LedgerDirection) => {
-    setDirection(next)
-    setAmount('')
-    setNote('')
-    setError(null)
-    setSheetOpen(true)
-  }
-
-  const save = async () => {
-    const yuan = Number(amount)
-    if (!Number.isFinite(yuan) || yuan <= 0) {
-      setError('请输入大于 0 的金额')
-      return
-    }
-    const ok = await syncEngine.addLedger({
-      direction,
-      amount: Math.round(yuan * 100),
-      note
-    })
-    if (!ok) {
-      setError('保存失败，请稍后重试')
-      return
-    }
-    setSheetOpen(false)
-  }
 
   if (!parts || !childId) {
     return (
@@ -128,8 +164,8 @@ export default function LedgerScreen() {
     <div className="screen">
       <header className="screen-head">
         <div>
-          <p className="screen-kicker">记账</p>
-          <h1 className="screen-title">小小账本</h1>
+          <p className="screen-kicker">零花钱</p>
+          <h1 className="screen-title">我的钱包</h1>
         </div>
         <ConnectionBadge
           channel={state.channel}
@@ -146,166 +182,120 @@ export default function LedgerScreen() {
         onChange={(id) => void syncEngine.setActiveChild(id)}
       />
 
-      <div className="ledger-layout">
-        <section className="ledger-summary card">
-          <p className="ledger-month">{monthLabel(month)}</p>
-          <div className="ledger-stats">
-            <div>
-              <span>收入</span>
-              <strong className="income">+{formatMoney(income)}</strong>
-            </div>
-            <div>
-              <span>支出</span>
-              <strong className="expense">-{formatMoney(expense)}</strong>
-            </div>
-            <div>
-              <span>本月结余</span>
-              <strong>{formatMoney(income - expense)}</strong>
-            </div>
-          </div>
-          <div className="ledger-actions">
-            <button type="button" className="btn btn-soft" onClick={() => openComposer('income')}>
-              记一笔收入
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => openComposer('expense')}>
-              记一笔支出
-            </button>
-          </div>
-          {allowanceView && (
-            <div className="ledger-allowance-card">
-              <strong>
-                🎁 {allowanceView.rule.period === 'weekly' ? '每周' : '每月'}零花钱{' '}
-                {formatMoney(allowanceView.rule.amount)}
-              </strong>
-              {allowanceView.rule.requireStreak ? (
-                <p className={allowanceView.recorded >= allowanceView.required ? 'done' : ''}>
-                  {allowanceView.recorded >= allowanceView.required
-                    ? `本周已记满 ${allowanceView.required} 次，下周一自动到账`
-                    : `本周已记 ${allowanceView.recorded}/${allowanceView.required} 次，再记 ${
-                        allowanceView.required - allowanceView.recorded
-                      } 次就能领到`}
-                </p>
-              ) : (
-                <p>到期自动到账，记不记账都会发放</p>
-              )}
-              {allowanceView.prevSettled && !allowanceView.prevGranted && (
-                <p className="missed">
-                  {allowanceView.prevRecorded < allowanceView.required
-                    ? `上周只记了 ${allowanceView.prevRecorded} 次，没到 ${allowanceView.required} 次，这周没有发放零花钱`
-                    : '上周的零花钱没有发放'}
-                </p>
-              )}
-            </div>
-          )}
-        </section>
-
-        <section className="section ledger-section">
-          <div className="section-head">
-            <h2>
-              <span className="section-emoji" aria-hidden="true">
-                🧾
-              </span>
-              本月记录
-            </h2>
-            <span className="section-hint">{entries.length} 笔</span>
-          </div>
-          {entries.length ? (
-            <ul className="ledger-list card">
-              {entries.map((entry) => (
-                <li key={entry.id}>
-                  <span className={`ledger-icon ${entry.direction}`} aria-hidden="true">
-                    {entry.direction === 'income' ? '↓' : '↑'}
-                  </span>
-                  <div className="ledger-text">
-                    <strong>{entry.note}</strong>
-                    <small>{dayLabel(entry.date)}</small>
-                  </div>
-                  <strong className={`ledger-amount ${entry.direction}`}>
-                    {entry.direction === 'income' ? '+' : '-'}
-                    {formatMoney(entry.amount)}
-                  </strong>
-                  {entry.date === today && (
-                    <button
-                      type="button"
-                      className="ledger-delete"
-                      onClick={() => void syncEngine.deleteLedger(entry.id)}
-                      aria-label="撤销这笔记录"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState emoji="🪙" title="本月还没有记录" hint="点上面的按钮记下第一笔" />
-          )}
-        </section>
-      </div>
-
-      <Sheet
-        open={sheetOpen}
-        title={direction === 'income' ? '记一笔收入' : '记一笔支出'}
-        onClose={() => setSheetOpen(false)}
-      >
-        <div className="segmented">
+      <section className="ledger-summary card">
+        <p className="ledger-month">全部钱包</p>
+        <strong className="wallet-mobile-total">{formatMoney(Math.max(0, selectedBalance))}</strong>
+        <small className="wallet-mobile-hint">只读 · 转账由家长在电脑端发起</small>
+        <div className="wallet-chip-row">
           <button
             type="button"
-            className={direction === 'expense' ? 'active' : ''}
-            onClick={() => setDirection('expense')}
+            className={`chip ${walletId === 'all' ? 'active' : ''}`}
+            onClick={() => setWalletId('all')}
           >
-            支出
+            全部
           </button>
-          <button
-            type="button"
-            className={direction === 'income' ? 'active' : ''}
-            onClick={() => setDirection('income')}
-          >
-            收入
-          </button>
-        </div>
-
-        <label className="field">
-          <span>金额（元）</span>
-          <input
-            className="amount-input"
-            type="text"
-            inputMode="decimal"
-            value={amount}
-            onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, '').slice(0, 8))}
-            placeholder="0.00"
-          />
-        </label>
-        <div className="chip-row">
-          {QUICK_AMOUNTS.map((value) => (
-            <button key={value} type="button" className="chip" onClick={() => setAmount(String(value))}>
-              ¥{formatMoneyShort(value * 100)}
+          {wallets.map((wallet) => (
+            <button
+              key={wallet.id}
+              type="button"
+              className={`chip ${walletId === wallet.id ? 'active' : ''}`}
+              onClick={() => setWalletId(wallet.id)}
+            >
+              {wallet.emoji || '👛'} {wallet.name}
             </button>
           ))}
         </div>
+        <div className="ledger-stats">
+          <div>
+            <span>本月收入</span>
+            <strong className="income">+{formatMoney(income)}</strong>
+          </div>
+          <div>
+            <span>本月支出</span>
+            <strong className="expense">-{formatMoney(expense)}</strong>
+          </div>
+          <div>
+            <span>本月结余</span>
+            <strong>{formatMoney(income - expense)}</strong>
+          </div>
+        </div>
+        {allowanceView && (
+          <div className="ledger-allowance-card">
+            <strong>
+              🎁 {allowanceView.rule.period === 'weekly' ? '每周' : '每月'}零花钱{' '}
+              {formatMoney(allowanceView.rule.amount)}
+            </strong>
+            <p>本周已记 {allowanceView.recorded} 次</p>
+          </div>
+        )}
+      </section>
 
-        <label className="field">
-          <span>备注</span>
-          <input
-            type="text"
-            value={note}
-            onChange={(event) => setNote(event.target.value.slice(0, 40))}
-            placeholder="买了什么 / 什么收入"
-          />
-        </label>
+      <section className="section">
+        <div className="section-head">
+          <h2>余额与收支</h2>
+          <span className="section-hint">{range} 天</span>
+        </div>
         <div className="chip-row">
-          {NOTES[direction].map((text) => (
-            <button key={text} type="button" className="chip ghost" onClick={() => setNote(text)}>
-              {text}
+          {([7, 30, 90] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={`chip ${range === value ? 'active' : ''}`}
+              onClick={() => setRange(value)}
+            >
+              {value} 天
             </button>
           ))}
+          <button
+            type="button"
+            className={`chip ${flowMode === 'month' ? 'active' : ''}`}
+            onClick={() => setFlowMode('month')}
+          >
+            按月
+          </button>
+          <button
+            type="button"
+            className={`chip ${flowMode === 'category' ? 'active' : ''}`}
+            onClick={() => setFlowMode('category')}
+          >
+            按分类
+          </button>
         </div>
+        <WalletBalanceTrendChart points={trend.points} range={range} warnings={trend.warnings} />
+        <WalletFlowChart buckets={flow.buckets} mode={flowMode} warnings={flow.warnings} />
+        <WalletShareChart slices={share.slices} warnings={share.warnings} />
+      </section>
 
-        {error && <p className="field-error">{error}</p>}
-        <button type="button" className="btn btn-primary" onClick={() => void save()}>
-          保存
-        </button>
-      </Sheet>
+      <section className="section ledger-section">
+        <div className="section-head">
+          <h2>
+            <span className="section-emoji" aria-hidden="true">🧾</span>
+            本月记录
+          </h2>
+          <span className="section-hint">{entries.length} 笔</span>
+        </div>
+        {entries.length ? (
+          <ul className="ledger-list card">
+            {entries.map((entry: LedgerEntry) => (
+              <li key={entry.id}>
+                <span className={`ledger-icon ${entry.direction}`} aria-hidden="true">
+                  {entry.direction === 'income' ? '↓' : '↑'}
+                </span>
+                <div className="ledger-text">
+                  <strong>{entry.note}</strong>
+                  <small>{dayLabel(entry.date)}</small>
+                </div>
+                <strong className={`ledger-amount ${entry.direction}`}>
+                  {entry.direction === 'income' ? '+' : '-'}
+                  {formatMoney(entry.amount)}
+                </strong>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState emoji="🪙" title="本月还没有记录" hint="记账请在电脑端完成" />
+        )}
+      </section>
     </div>
   )
 }

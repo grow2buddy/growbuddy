@@ -51,7 +51,14 @@ export default function WalletOverview({
         .slice(0, 8),
     [data.transfers, childId]
   )
-  const nameOf = (id: string) => wallets.find((row) => row.wallet.id === id)?.wallet.name ?? '钱包'
+  // Q20：孩子端只见金额/方向/日期与通用文案，不暴露对方孩子姓名或钱包名
+  const transferLabel = (fromChildId: string, toChildId: string): string => {
+    const out = fromChildId === childId
+    const into = toChildId === childId
+    if (out && into) return '钱包互转'
+    if (out) return '转出到家庭钱包'
+    return '从家庭钱包转入'
+  }
 
   return (
     <section className="wallet-overview" aria-label="我的钱包">
@@ -154,11 +161,11 @@ export default function WalletOverview({
             {transfers.map((transfer) => (
               <li key={transfer.id} className={transfer.status === 'voided' ? 'voided' : ''}>
                 <span className="wallet-transfer-route">
-                  {nameOf(transfer.fromWalletId)} → {nameOf(transfer.toWalletId)}
+                  {transferLabel(transfer.fromChildId, transfer.toChildId)}
                 </span>
                 <span className="wallet-transfer-note">{transfer.note || '转账'}</span>
                 <strong>{formatMoneyCN(transfer.amount)}</strong>
-                {transfer.status === 'voided' && <em>已作废</em>}
+                <em>{transfer.status === 'voided' ? '已作废' : transfer.date}</em>
               </li>
             ))}
           </ul>

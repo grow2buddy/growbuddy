@@ -9,7 +9,7 @@ import {
   sanitizeRecord
 } from './privacy'
 
-export type TxLogChangeOp = 'create' | 'update' | 'delete'
+export type TxLogChangeOp = 'create' | 'update' | 'delete' | 'void'
 
 export interface TxLogChangeItem {
   op: TxLogChangeOp
@@ -93,8 +93,10 @@ export function diffAppData(
         continue
       }
       if (sameValue(old, record)) continue
+      const voided =
+        entity === 'transfers' && old.status === 'active' && record.status === 'voided'
       changes.push({
-        op: 'update',
+        op: voided ? 'void' : 'update',
         entity,
         entityId: entityIdOf(entity, record),
         // C2：更新必须保留变更字段旧值；after 仍是新值全量
@@ -146,7 +148,10 @@ export function summarizeAction(changes: TxLogChangeItem[]): string {
   const ops = new Set(changes.map((item) => item.op))
   if (ops.size === 1) {
     const op = [...ops][0]
-    return op === 'create' ? 'create' : op === 'update' ? 'update' : 'delete'
+    if (op === 'create') return 'create'
+    if (op === 'update') return 'update'
+    if (op === 'void') return 'void'
+    return 'delete'
   }
   return 'mixed'
 }
