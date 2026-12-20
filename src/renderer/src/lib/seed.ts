@@ -617,6 +617,7 @@ export const DEFAULT_TIMER_PRESETS: TimerPreset[] = [
 
 export const DEFAULT_SETTINGS: AppData['settings'] = {
   parentPin: '1234',
+  pinConfigured: false,
   autoLaunch: false,
   parent: {
     idleMinutes: 10

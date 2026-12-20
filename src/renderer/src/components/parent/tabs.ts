@@ -20,5 +20,6 @@ export const TABS: { key: PanelTab; label: string; icon: IconName }[] = [
   { key: 'rewards', label: '奖励库', icon: 'gift' },
   { key: 'medals', label: '勋章调整', icon: 'coin' },
   { key: 'relay', label: '中转服务', icon: 'cloud' },
+  { key: 'txlog', label: '事务日志', icon: 'database' },
   { key: 'settings', label: '设置', icon: 'settings' }
 ]

@@ -12,6 +12,17 @@ import type {
 import type { MobileOpKind } from './sync/opKinds'
 import type { StoredClientLog } from './clientLogs'
 import type {
+  TxLogClearResult,
+  TxLogExportFormat,
+  TxLogExportResult,
+  TxLogPinStatus,
+  TxLogQueryFilter,
+  TxLogQueryResult,
+  TxLogRetentionDays,
+  TxLogStats,
+  TxLogVerifyResult
+} from './txlog/types'
+import type {
   HardwareAiAudit,
   HardwareAiResult,
   HardwareAiUsage,
@@ -1591,6 +1602,8 @@ export interface ParentSettings {
 
 export interface Settings {
   parentPin: string
+  /** 是否由用户显式设置过 PIN；区分默认 1234 与用户自设 1234 */
+  pinConfigured?: boolean
   autoLaunch: boolean
   /** 家长模式空闲自动退出 */
   parent: ParentSettings
@@ -1898,6 +1911,25 @@ export interface BabyAPI {
   perfMark?: (name: string, at: number) => void
   loadData: () => Promise<AppData | null>
   saveData: (data: AppData) => Promise<boolean>
+  /** v1.22 事务日志：只读查询/统计/校验与导出/清空（导出/清空需家长 PIN） */
+  txlogStats?: () => Promise<TxLogStats | null>
+  txlogQuery?: (filter: TxLogQueryFilter) => Promise<TxLogQueryResult>
+  txlogCount?: (filter: TxLogQueryFilter) => Promise<number>
+  txlogGetByDate?: (date: string) => Promise<unknown[]>
+  txlogVerify?: () => Promise<TxLogVerifyResult | null>
+  txlogExport?: (input: {
+    format: TxLogExportFormat
+    filter: TxLogQueryFilter
+    pin: string
+  }) => Promise<TxLogExportResult>
+  txlogClear?: (input: { pin: string }) => Promise<TxLogClearResult>
+  txlogSetRetention?: (days: TxLogRetentionDays) => Promise<TxLogRetentionDays | null>
+  txlogPinStatus?: (action: 'enter' | 'export' | 'clear') => Promise<TxLogPinStatus>
+  txlogVerifyParentPin?: (pin: string) => Promise<{
+    ok: boolean
+    error?: string
+    lockedUntil?: number | null
+  }>
   setAutoLaunch: (enabled: boolean) => Promise<boolean>
   getAutoLaunch: () => Promise<boolean>
   /** 图形加速偏好：下次启动生效 */

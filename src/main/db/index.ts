@@ -9,6 +9,15 @@ import { ensureSchema } from '../../shared/db/schema'
 import { BetterSqliteDriver } from './driver'
 import { backupLegacyFile, dataJsonPath, fileExists } from './legacyFile'
 import { SNAPSHOT_DIR, SNAPSHOT_KEEP, SNAPSHOT_PREFIX } from './restore'
+import {
+  appendImportRecord,
+  appendIntent,
+  appendIntentResult,
+  appendWritePlan,
+  getTxLog,
+  planWrite,
+  type IntentHandle
+} from '../txlog/service'
 import log from '../logger'
 
 const logger = log.scope('db')
@@ -82,6 +91,7 @@ async function importLegacyJson(active: BetterSqliteDriver): Promise<void> {
     const backup = await backupLegacyFile(jsonPath)
     const counts = await countRows(active)
     const total = Object.values(counts).reduce((sum, value) => sum + value, 0)
+    await appendImportRecord({ source: 'data.json', counts, total })
     logger.info(`[db] 已从 data.json 导入 ${total} 条记录，原文件备份为 ${backup}`)
   } catch (error) {
     logger.error('[db] 迁移 data.json 失败', error)
@@ -230,7 +240,35 @@ async function saveWithRepair(active: BetterSqliteDriver, data: AppData): Promis
 export async function writeData(data: AppData): Promise<boolean> {
   if (!driver) return false
   const active = driver
-  const next = writeQueue.then(() => saveWithRepair(active, data))
+  const next = writeQueue.then(async () => {
+    // 事务日志：先读旧快照算 diff；未初始化 txlog 时完全跳过，不影响原有写入
+    const txlogActive = getTxLog() !== null
+    const before = txlogActive ? await loadAppData(active).catch(() => null) : null
+    const plan = txlogActive
+      ? planWrite(
+          before as unknown as Record<string, unknown> | null,
+          data as unknown as Record<string, unknown>,
+          'writeData'
+        )
+      : null
+    // 高危无 intent 不执行：intent 写失败会抛错，让本次业务写中止
+    let intent: IntentHandle | null = null
+    if (plan && plan.highRisk && plan.changes.length > 0) {
+      intent = await appendIntent(plan, `${plan.action} ${plan.changes.length} 条`)
+    }
+    try {
+      await saveWithRepair(active, data)
+    } catch (error) {
+      if (intent) await appendIntentResult(intent, 'failed', plan?.changes.length ?? 0, String(error))
+      throw error
+    }
+    if (plan && plan.changes.length > 0) {
+      const logged = await appendWritePlan(plan, intent)
+      if (!logged) logger.warn('[db] 业务已提交，但事务日志追加失败，已记日志缺口')
+    } else if (intent) {
+      await appendIntentResult(intent, 'ok', 0)
+    }
+  })
   writeQueue = next.catch(() => undefined)
   await next
   return true
