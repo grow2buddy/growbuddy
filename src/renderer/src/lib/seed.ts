@@ -17,6 +17,7 @@ import { DEFAULT_VOICE_TTS_SETTINGS } from '@shared/speech/provider'
 import { DEFAULT_SPROUT_SETTINGS } from '@shared/sprout'
 export { DEFAULT_HARDWARE_SETTINGS }
 import { emptyCoachSettings } from '@shared/ai/coach/stats'
+import { createDefaultWallet, defaultWalletId } from '@shared/wallets'
 import { addDays, todayKey, uid } from './date'
 
 export const DEFAULT_ACTIVITIES: Activity[] = [
@@ -900,7 +901,9 @@ function buildLedger(plan: SeedLedger[], childId: string): LedgerEntry[] {
       date,
       at: at.toISOString(),
       by: 'child',
-      activityId: item.activityId
+      activityId: item.activityId,
+      walletId: defaultWalletId(childId),
+      category: item.direction === 'income' ? 'allowance' : 'other'
     }
   })
 }
@@ -973,7 +976,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 26,
+    schemaVersion: 31,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -986,6 +989,8 @@ export function createSeedData(): AppData {
     recordings: [],
     ledger: buildSeedLedger(),
     ledgerAllowances: [],
+    wallets: children.map((child) => createDefaultWallet(child.id, now)),
+    transfers: [],
     rules: [...DEFAULT_RULES.map((r) => ({ ...r })), { ...SEED_GOAL_RULE }],
     awards: [],
     rewards: DEFAULT_REWARDS.map((r) => ({ ...r })),
@@ -1027,7 +1032,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 26,
+    schemaVersion: 31,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],
@@ -1035,6 +1040,8 @@ export function createEmptyData(settings?: AppData['settings']): AppData {
     recordings: [],
     ledger: [],
     ledgerAllowances: [],
+    wallets: [],
+    transfers: [],
     rules: DEFAULT_RULES.map((r) => ({ ...r })),
     awards: [],
     rewards: DEFAULT_REWARDS.map((r) => ({ ...r })),

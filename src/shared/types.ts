@@ -48,6 +48,60 @@ export type ActivityType = 'behavior' | 'work'
 /** 记账方向 */
 export type LedgerDirection = 'income' | 'expense'
 
+/** 记账分类：用于收支图按分类汇总；老账目缺省归入 other */
+export type LedgerCategory =
+  | 'allowance'
+  | 'reward'
+  | 'gift'
+  | 'food'
+  | 'study'
+  | 'play'
+  | 'save'
+  | 'other'
+
+/** 钱包：每个孩子最多 10 个活跃钱包，默认钱包不可删除/归档 */
+export interface Wallet {
+  id: string
+  childId: string
+  name: string
+  emoji?: string
+  color?: string
+  /** 默认钱包固定 id 为 wallet_default_<childId>，可改名但不可删除/归档 */
+  isDefault?: boolean
+  /** 归档钱包不占 10 个上限，也不出现在孩子端余额里 */
+  archived?: boolean
+  /** 孩子端钱包顺序，小的在前 */
+  sort?: number
+  createdAt: string
+  updatedAt: string
+  archivedAt?: string
+}
+
+/** 同家庭内钱包转账：只移动余额，不计收支、不发勋章 */
+export type TransferStatus = 'active' | 'voided'
+
+export interface Transfer {
+  /** 客户端生成的幂等 id（transferId），重复提交返回原记录 */
+  id: string
+  fromWalletId: string
+  toWalletId: string
+  fromChildId: string
+  toChildId: string
+  /** 金额，单位：分（整数，> 0） */
+  amount: number
+  note: string
+  /** 本地日期 YYYY-MM-DD */
+  date: string
+  /** ISO 时间戳 */
+  at: string
+  status: TransferStatus
+  /** 一期仅家长可建 */
+  by: 'parent'
+  createdAt: string
+  voidedAt?: string
+  voidedBy?: string
+}
+
 /** 作品型下的方向：编程 / AI / 艺术（画画、手工同属艺术） */
 export type WorkGroup = 'code' | 'ai' | 'art'
 
@@ -318,6 +372,10 @@ export interface LedgerEntry {
   checkinId?: string
   /** 由零花钱规则自动发放时，对应规则的 id */
   allowanceId?: string
+  /** 所属钱包 id；迁移时统一回填 wallet_default_<childId> */
+  walletId?: string
+  /** 收支分类，用于图表汇总 */
+  category?: LedgerCategory
 }
 
 export type AllowancePeriod = 'weekly' | 'monthly'
@@ -340,6 +398,8 @@ export interface LedgerAllowance {
   lastSettledPeriod?: string
   /** 最近一次自动发放生成的账目 id */
   lastEntryId?: string
+  /** 发放到哪个钱包；迁移时统一回填 wallet_default_<childId> */
+  walletId?: string
   updatedAt: string
 }
 
@@ -1647,6 +1707,10 @@ export interface AppData {
   ledger: LedgerEntry[]
   /** 零花钱自动发放规则 */
   ledgerAllowances?: LedgerAllowance[]
+  /** 多钱包：每个孩子一个默认钱包 + 最多 9 个自建钱包 */
+  wallets?: Wallet[]
+  /** 钱包转账：一期仅家长端写、本地不同步 */
+  transfers?: Transfer[]
   rules: BadgeRule[]
   awards: BadgeAward[]
   rewards: Reward[]
@@ -1903,6 +1967,11 @@ export interface GpuPreferenceState {
   reason: string
 }
 
+/** 钱包写操作统一返回；失败带稳定错误码，便于 UI 显示与测试断言 */
+export type WalletOpResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; code: string; error: string }
+
 export interface BabyAPI {
   reportError?: (report: RendererErrorReport) => void
   /** 渲染层上报关键操作日志（清空数据、删除孩子等），写入当天日志文件 */
@@ -1930,6 +1999,33 @@ export interface BabyAPI {
     error?: string
     lockedUntil?: number | null
   }>
+  /** v1.23 多钱包：写操作仅家长会话可用，孩子端只读 */
+  walletCreate?: (input: {
+    childId: string
+    name: string
+    emoji?: string
+    color?: string
+    id?: string
+  }) => Promise<WalletOpResult<Wallet>>
+  walletUpdate?: (input: {
+    walletId: string
+    name?: string
+    emoji?: string
+    color?: string
+    sort?: number
+  }) => Promise<WalletOpResult<Wallet>>
+  walletArchive?: (input: { walletId: string }) => Promise<WalletOpResult<Wallet>>
+  walletRestore?: (input: { walletId: string }) => Promise<WalletOpResult<Wallet>>
+  walletTransfer?: (input: {
+    id?: string
+    fromWalletId: string
+    toWalletId: string
+    amount: number
+    note?: string
+    date?: string
+    at?: string
+  }) => Promise<WalletOpResult<{ transfer: Transfer; duplicate: boolean }>>
+  walletVoidTransfer?: (input: { transferId: string }) => Promise<WalletOpResult<Transfer>>
   setAutoLaunch: (enabled: boolean) => Promise<boolean>
   getAutoLaunch: () => Promise<boolean>
   /** 图形加速偏好：下次启动生效 */

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useApp } from './store'
 import KidHome from './components/KidHome'
+import TodayPage from './components/TodayPage'
 import BadgeWall from './components/BadgeWall'
 import RewardsPage from './components/RewardsPage'
 import PetsPage from './components/PetsPage'
@@ -31,32 +32,42 @@ import { effectiveThemeId } from '@shared/fragments'
 import type { TermKey } from '@shared/theme'
 import type { DisplayEntrySource } from '@shared/types'
 
-type Tab = 'home' | 'timers' | 'goals' | 'epics' | 'study' | 'ledger' | 'works' | 'badges' | 'pets' | 'rewards'
+type Tab = 'today' | 'home' | 'timers' | 'goals' | 'epics' | 'study' | 'ledger' | 'works' | 'badges' | 'pets' | 'rewards'
+type TabBarItem = Tab | 'more'
+type ParentTab = import('./components/parent/types').PanelTab
 
 /** 启动后的静默期：刚打开程序先给用户看主窗口，不要立刻抢屏切到成长看板 */
 const BOOT_BOARD_GRACE_MS = 3 * 60 * 1000
 /** 开机静默自启（--hidden）再额外延长一点缓冲，避免一开机就弹看板 */
 const HIDDEN_LAUNCH_GRACE_MS = 2 * 60 * 1000
 
-const TABS: { key: Tab; label: string; icon: IconName; term?: TermKey }[] = [
-  { key: 'home', label: '打卡', icon: 'home', term: 'checkin' },
+/** 底栏 5 格：首页/今日、打卡、零花钱、宠物、更多；其余入口收进「更多」 */
+const TABS: { key: TabBarItem; label: string; icon: IconName; term?: TermKey }[] = [
+  { key: 'today', label: '首页', icon: 'home' },
+  { key: 'home', label: '打卡', icon: 'checkCircle', term: 'checkin' },
+  { key: 'ledger', label: '零花钱', icon: 'wallet', term: 'pocketMoney' },
+  { key: 'pets', label: '宠物', icon: 'paw', term: 'pet' },
+  { key: 'more', label: '更多', icon: 'news' }
+]
+
+/** 更多面板：保持现有 IA 全量可达，不删功能 */
+const MORE_TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'study', label: '学习', icon: 'book' },
   { key: 'timers', label: '计时', icon: 'timer' },
-  { key: 'goals', label: '目标', icon: 'target', term: 'quest' },
+  { key: 'goals', label: '目标', icon: 'target' },
   { key: 'epics', label: '史诗', icon: 'map' },
-  { key: 'ledger', label: '记账', icon: 'wallet', term: 'pocketMoney' },
   { key: 'works', label: '作品', icon: 'image' },
-  { key: 'badges', label: '勋章', icon: 'medal', term: 'medal' },
-  { key: 'pets', label: '养成', icon: 'paw', term: 'pet' },
-  { key: 'rewards', label: '商店', icon: 'cart', term: 'shop' }
+  { key: 'badges', label: '勋章', icon: 'medal' },
+  { key: 'rewards', label: '商店', icon: 'cart' }
 ]
 
 export default function App() {
   const { data, ready, activeChild, toast, actions, gameOpen } = useApp()
-  const [tab, setTab] = useState<Tab>('home')
+  const [tab, setTab] = useState<Tab>('today')
+  const [moreOpen, setMoreOpen] = useState(false)
   const [pinOpen, setPinOpen] = useState(false)
   const [parentOpen, setParentOpen] = useState(false)
-  const [parentInitialTab, setParentInitialTab] = useState<'assistant' | 'daily' | undefined>(
+  const [parentInitialTab, setParentInitialTab] = useState<ParentTab | undefined>(
     undefined
   )
   const [parentSession, setParentSession] = useState(0)
@@ -441,6 +452,14 @@ export default function App() {
       </header>
 
       <main className={`page page-${tab}`} key={tab}>
+        {tab === 'today' && (
+          <TodayPage
+            onGoCheckin={() => setTab('home')}
+            onGoLedger={() => setTab('ledger')}
+            onGoPets={() => setTab('pets')}
+            onGoBadges={() => setTab('badges')}
+          />
+        )}
         {tab === 'home' && (
           <KidHome
             onGoBadges={() => setTab('badges')}
@@ -460,7 +479,41 @@ export default function App() {
         {tab === 'rewards' && <RewardsPage />}
       </main>
 
-      <TabBar tab={tab} onPick={setTab} />
+      <TabBar
+        tab={moreOpen ? 'more' : tab}
+        onPick={(next) => {
+          if (next === 'more') {
+            setMoreOpen(true)
+            return
+          }
+          setMoreOpen(false)
+          setTab(next)
+        }}
+      />
+      {moreOpen && (
+        <MorePanel
+          onPick={(next) => {
+            setMoreOpen(false)
+            setTab(next)
+          }}
+          onOpenParent={() => {
+            setMoreOpen(false)
+            setParentInitialTab(undefined)
+            setPinOpen(true)
+          }}
+          onOpenGrowth={() => {
+            setMoreOpen(false)
+            setParentInitialTab('growth')
+            setPinOpen(true)
+          }}
+          onOpenSettings={() => {
+            setMoreOpen(false)
+            setParentInitialTab('settings')
+            setPinOpen(true)
+          }}
+          onClose={() => setMoreOpen(false)}
+        />
+      )}
 
       <TimerDock />
       <RecorderDock />
@@ -511,7 +564,7 @@ export default function App() {
  * 底部导航：单独抽出来，是为了能在 ThemeProvider 内部取到主题术语。
  * 主题换了词（打卡→采集）后，导航会跟着变，家长端在 ParentPanel 里看不到这些词。
  */
-function TabBar({ tab, onPick }: { tab: Tab; onPick: (tab: Tab) => void }) {
+function TabBar({ tab, onPick }: { tab: TabBarItem; onPick: (tab: TabBarItem) => void }) {
   const { t, theme } = useTheme()
   // 方块大陆换成手绘像素图标；其它主题仍用细线矢量图标
   const pixel = theme.id === 'block-world'
@@ -537,5 +590,64 @@ function TabBar({ tab, onPick }: { tab: Tab; onPick: (tab: Tab) => void }) {
         </button>
       ))}
     </nav>
+  )
+}
+
+/** 更多面板：底栏只留 5 格后，其余入口全部在这里保持可达 */
+function MorePanel({
+  onPick,
+  onOpenParent,
+  onOpenGrowth,
+  onOpenSettings,
+  onClose
+}: {
+  onPick: (tab: Tab) => void
+  onOpenParent: () => void
+  onOpenGrowth: () => void
+  onOpenSettings: () => void
+  onClose: () => void
+}) {
+  return (
+    <div className="more-backdrop" onMouseDown={onClose}>
+      <section
+        className="more-panel card"
+        aria-label="更多功能"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header className="more-panel-head">
+          <strong>更多</strong>
+          <button type="button" className="icon-btn" aria-label="关闭更多" onClick={onClose}>
+            ✕
+          </button>
+        </header>
+        <div className="more-grid">
+          {MORE_TABS.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className="more-item"
+              data-testid={`more-${item.key}`}
+              onClick={() => onPick(item.key)}
+            >
+              <Icon name={item.icon} size={22} />
+              <span>{item.label}</span>
+            </button>
+          ))}
+          <button type="button" className="more-item" onClick={onOpenGrowth}>
+            <Icon name="growth" size={22} />
+            <span>成长</span>
+          </button>
+          <button type="button" className="more-item" onClick={onOpenSettings}>
+            <Icon name="settings" size={22} />
+            <span>设置</span>
+          </button>
+          <button type="button" className="more-item" onClick={onOpenParent}>
+            <Icon name="child" size={22} />
+            <span>家长中心</span>
+          </button>
+        </div>
+        <p className="more-hint">成长、设置与家长中心需要家长 PIN。</p>
+      </section>
+    </div>
   )
 }

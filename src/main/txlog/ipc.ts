@@ -15,6 +15,7 @@ import {
   validateParentPin,
   verifyTxLog
 } from './service'
+import { markParentUnlocked } from '../parentSession'
 
 const FORMATS = new Set<TxLogExportFormat>(['jsonl', 'csv', 'zip'])
 const OPS = new Set(['create', 'update', 'delete', 'batch', 'restore', 'import', 'migrate', 'sync', 'intent', 'result'])
@@ -79,7 +80,12 @@ export function registerTxLogIpc(): void {
   })
 
   ipcMain.handle('txlog:set-retention', (_event, days: unknown) => setRetention(days))
-  ipcMain.handle('txlog:pin-verify', (_event, pin: unknown) => validateParentPin(pin))
+  ipcMain.handle('txlog:pin-verify', async (_event, pin: unknown) => {
+    const result = await validateParentPin(pin)
+    // 家长中心入口验证通过后，钱包写操作在 30 分钟内可用；孩子端没有这条会话
+    if (result.ok) markParentUnlocked()
+    return result
+  })
   ipcMain.handle('txlog:pin-status', (_event, action: unknown) =>
     pinStatus(action === 'clear' ? 'clear' : action === 'enter' ? 'enter' : 'export')
   )

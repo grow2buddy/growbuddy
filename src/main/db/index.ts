@@ -5,7 +5,8 @@ import { join } from 'path'
 import type { AppData, TokenUsageRecord } from '../../shared/types'
 import { reshapeLegacyData, shouldImportLegacy } from '../../shared/db/legacy'
 import { countRows, loadAppData, saveAppData } from '../../shared/db/repository'
-import { ensureSchema } from '../../shared/db/schema'
+import { ensureSchema, SCHEMA_VERSION } from '../../shared/db/schema'
+import { assertWalletData, normalizeWalletData } from '../../shared/wallets'
 import { BetterSqliteDriver } from './driver'
 import { backupLegacyFile, dataJsonPath, fileExists } from './legacyFile'
 import { SNAPSHOT_DIR, SNAPSHOT_KEEP, SNAPSHOT_PREFIX } from './restore'
@@ -13,6 +14,7 @@ import {
   appendImportRecord,
   appendIntent,
   appendIntentResult,
+  appendMigrateRecord,
   appendWritePlan,
   getTxLog,
   planWrite,
@@ -51,6 +53,19 @@ async function openDriver(): Promise<BetterSqliteDriver> {
     opened = new BetterSqliteDriver(databasePath)
     await opened.init()
     const schema = await ensureSchema(opened)
+    if (schema.walletMigration) {
+      logger.info(
+        `[db] 已迁移到 schemaVersion ${SCHEMA_VERSION}`,
+        `从 ${schema.walletMigration.fromVersion}`,
+        schema.walletMigration.counts
+      )
+      // 迁移只记一条批量计数，避免逐行刷满事务日志
+      await appendMigrateRecord({
+        fromVersion: schema.walletMigration.fromVersion,
+        toVersion: schema.walletMigration.toVersion,
+        counts: schema.walletMigration.counts
+      })
+    }
     if (schema.rebuilt.length > 0) {
       logger.warn('[db] 表结构缺少主键，已重建并保留原有数据', schema.rebuilt.join(', '))
     }
@@ -86,7 +101,9 @@ async function importLegacyJson(active: BetterSqliteDriver): Promise<void> {
 
   try {
     const raw = await fs.readFile(jsonPath, 'utf8')
-    const parsed = reshapeLegacyData(JSON.parse(raw) as Record<string, unknown>)
+    const parsed = normalizeWalletData(
+      reshapeLegacyData(JSON.parse(raw) as Record<string, unknown>) as unknown as AppData
+    ).data
     await saveAppData(active, parsed as unknown as AppData)
     const backup = await backupLegacyFile(jsonPath)
     const counts = await countRows(active)
@@ -240,6 +257,9 @@ async function saveWithRepair(active: BetterSqliteDriver, data: AppData): Promis
 export async function writeData(data: AppData): Promise<boolean> {
   if (!driver) return false
   const active = driver
+  // DB 层最后一道闸：即使调用方绕过主进程队列，也不允许把负余额/坏钱包引用写进库
+  const prepared = normalizeWalletData(data).data
+  assertWalletData(prepared)
   const next = writeQueue.then(async () => {
     // 事务日志：先读旧快照算 diff；未初始化 txlog 时完全跳过，不影响原有写入
     const txlogActive = getTxLog() !== null
@@ -247,7 +267,7 @@ export async function writeData(data: AppData): Promise<boolean> {
     const plan = txlogActive
       ? planWrite(
           before as unknown as Record<string, unknown> | null,
-          data as unknown as Record<string, unknown>,
+          prepared as unknown as Record<string, unknown>,
           'writeData'
         )
       : null
@@ -257,7 +277,7 @@ export async function writeData(data: AppData): Promise<boolean> {
       intent = await appendIntent(plan, `${plan.action} ${plan.changes.length} 条`)
     }
     try {
-      await saveWithRepair(active, data)
+      await saveWithRepair(active, prepared)
     } catch (error) {
       if (intent) await appendIntentResult(intent, 'failed', plan?.changes.length ?? 0, String(error))
       throw error

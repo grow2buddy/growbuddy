@@ -1,6 +1,7 @@
 import type { AppData } from '../../shared/types'
 import { DEFAULT_HARDWARE_SETTINGS, normalizeTerminalSettings } from '../../shared/hardware'
 import type { HardwareSettings } from '../../shared/hardware'
+import { assertWalletData, normalizeWalletData } from '../../shared/wallets'
 
 /** v25 之前的 JSON/数据库没有硬件设置，主进程读写前也必须补齐默认值。 */
 export function ensureHardwareSettings(data: AppData): HardwareSettings {
@@ -37,6 +38,16 @@ export function rendererSnapshot(data: AppData | null): AppData | null {
   })
   next.settings.hardware.devices = devices as unknown as AppData['settings']['hardware']['devices']
   return next
+}
+
+/**
+ * 钱包不变量在主进程写队列内再校验一次：
+ * 渲染层被绕过、手机端同步或主进程自建数据，都必须在这里补默认钱包并拒绝负余额。
+ */
+export function prepareWalletData(data: AppData): AppData {
+  const normalized = normalizeWalletData(data).data
+  assertWalletData(normalized)
+  return normalized
 }
 
 /** 主进程拥有的字段不能被渲染层旧快照覆盖。 */
@@ -77,15 +88,17 @@ export class MainDataStore {
       const next = structuredClone(current)
       ensureHardwareSettings(next)
       mutator(next)
-      if (!(await this.options.writeData(next))) throw new Error('保存主进程数据失败')
-      this.options.applyData(next)
-      return next
+      const prepared = prepareWalletData(next)
+      if (!(await this.options.writeData(prepared))) throw new Error('保存主进程数据失败')
+      this.options.applyData(prepared)
+      return prepared
     })
   }
 
   saveRenderer(incoming: AppData): Promise<boolean> {
     return this.enqueue(async () => {
-      const next = mergeRendererData(incoming, await this.current())
+      const merged = mergeRendererData(incoming, await this.current())
+      const next = prepareWalletData(merged)
       const saved = await this.options.writeData(next)
       if (saved) this.options.applyData(next)
       return saved
