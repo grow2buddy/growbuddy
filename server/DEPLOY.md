@@ -1,6 +1,6 @@
 # 服务端部署指南（GrowBuddy 云端中继 + 管理后台）
 
-本文档说明如何把 `server/` 部署到生产 Linux VPS。服务端为纯 Fastify + WebSocket 中继，Docker Compose 编排，Caddy 自动 HTTPS。
+本文档说明如何把 `server/` 部署到生产 Linux VPS。服务端为 Fastify + WebSocket 中继（只保存账号 / 家庭 / 设备令牌哈希 / 配对码 / 管理员，另落背诵录音、小芽对话文本与诊断日志等少量功能数据），Docker Compose 编排，Caddy 自动 HTTPS，管理后台同源挂在 `/admin/`。
 
 ## 1. 前置条件
 
@@ -66,15 +66,17 @@ docker compose up -d --build
 
 ## 3. 初始化管理员（部署后必做）
 
-服务端**不会自动创建管理员**。容器启动后，在服务器上执行引导脚本创建后台账号：
+服务端**不会自动创建管理员**。官方镜像只包含 `dist/`、`admin-ui/` 和生产依赖，**不含 `scripts/` 与 `tsx`**，因此不能在 `api` 容器里直接跑引导脚本。请在服务器上准备一份源码（或在本地生成后同步数据库），用宿主机的 Node ≥ 22 执行：
 
 ```bash
-# 进入 api 容器执行（容器内已含 tsx 与源码）
-docker compose exec api node --import tsx scripts/admin-create.ts --email admin@example.com
+# 在服务器的 server/ 目录（与容器共用 data/）
+cd /opt/growbuddy/server
+npm ci
+DATA_DIR=/opt/growbuddy/server/data npm run admin:create -- --email admin@example.com
 # 按提示输入至少 12 位密码并二次确认
 ```
 
-> 若镜像为纯生产构建（不含 devDependencies / tsx），可在宿主机用一次性临时容器执行，或先在本地生成管理员哈希后写入数据库；详见方案文档「引导脚本」一节。
+> `DATA_DIR` 必须与 Compose 里挂载给容器的目录一致，脚本会写入同一份 `growup-accounts.db`。若不方便装 Node，也可以在本地 `npm ci` 后用同样命令生成账号，再把 `data/growup-accounts.db` 同步到服务器（先停容器，避免写冲突）。
 
 后台地址：`https://<DOMAIN>/admin/`。
 
@@ -115,9 +117,10 @@ curl https://<DOMAIN>/health
 curl -i https://<DOMAIN>/admin/
 curl -i https://<DOMAIN>/admin/api/overview
 
-# 登录后检查观测与备份只读接口（TOKEN 换成 /admin/api/login 返回的 JWT）
+# 登录后检查观测、备份与设备搜索只读接口（TOKEN 换成 /admin/api/login 返回的 JWT）
 curl -s https://<DOMAIN>/admin/api/observability -H "Authorization: Bearer $TOKEN"
 curl -s https://<DOMAIN>/admin/api/backups -H "Authorization: Bearer $TOKEN"
+curl -s "https://<DOMAIN>/admin/api/devices?page=1&pageSize=20&q=" -H "Authorization: Bearer $TOKEN"
 
 # 云资源用量：未登录应 401，登录后返回四个语音入口的 calls / seconds / characters 与估算费用
 curl -i https://<DOMAIN>/admin/api/usage
