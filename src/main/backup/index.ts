@@ -1,7 +1,16 @@
 import { app, dialog, ipcMain, shell } from 'electron'
+import Database from 'better-sqlite3'
 import { existsSync, promises as fs } from 'fs'
 import type { Dirent } from 'fs'
 import { isAbsolute, join, normalize, resolve, sep } from 'path'
+import { COLLECTIONS } from '../../shared/db/schema'
+import {
+  appendIntentResult,
+  appendRestoreIntent,
+  appendRestoreRecord,
+  getTxLog,
+  type IntentHandle
+} from '../txlog/service'
 import type {
   BackupConfig,
   BackupHistoryEntry,
@@ -398,7 +407,16 @@ async function restoreEntry(target: unknown): Promise<BackupRestoreResult> {
   if (!config.dir) return { ok: false, message: '还没有备份目录，无法恢复' }
 
   const active = deps
+  let intent: IntentHandle | null = null
+  if (getTxLog()) {
+    try {
+      intent = await appendRestoreIntent('backup')
+    } catch {
+      return { ok: false, message: '事务日志 intent 写入失败，已取消恢复' }
+    }
+  }
   setPhase('restore', '正在恢复备份…')
+  const restoreCount = countRestoredRows(join(path, 'growup.db'))
   const result = await restoreFromBackup({
     folder: path,
     root: config.dir,
@@ -411,12 +429,41 @@ async function restoreEntry(target: unknown): Promise<BackupRestoreResult> {
   if (result.ok) logger.info('[backup] 恢复完成', path, result.message)
   else logger.warn('[backup] 恢复失败', path, result.message)
 
+  if (result.ok) {
+    await appendRestoreRecord({ source: 'backup', count: restoreCount, backupFolder: path })
+    if (intent) await appendIntentResult(intent, 'ok', restoreCount)
+  } else if (intent) {
+    await appendIntentResult(intent, 'failed', 0, result.message)
+  }
+
   setPhase(result.ok ? 'done' : 'failed', result.message)
   if (result.closedDatabase) {
     // 数据库已经换过（或已经关掉）：不重启就没法继续用，重启后走正常的启动流程
     active.relaunch()
   }
   return result
+}
+
+/** 恢复后统计业务表总行数，写进 restore 批量记录（只读打开已替换的库） */
+function countRestoredRows(file: string): number {
+  try {
+    const db = new Database(file, { readonly: true })
+    try {
+      let total = 0
+      for (const { spec } of COLLECTIONS) {
+        const row = db.prepare(`SELECT COUNT(*) AS "count" FROM "${spec.name}"`).get() as
+          | { count?: number }
+          | undefined
+        total += Number(row?.count ?? 0)
+      }
+      return total
+    } finally {
+      db.close()
+    }
+  } catch (error) {
+    logger.warn('[backup] 统计恢复行数失败', error)
+    return 0
+  }
 }
 
 async function maybeRunAuto(startup = false): Promise<void> {
