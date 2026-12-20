@@ -6,7 +6,6 @@ import {
   DEFAULT_ACTIVITIES,
   DEFAULT_REWARDS,
   DEFAULT_RULES,
-  LEDGER_ACTIVITIES,
   LEDGER_RULES,
   REWARD_TEMPLATES
 } from './seed'
@@ -102,21 +101,12 @@ describe('REWARD_TEMPLATES 模板数据', () => {
   })
 })
 
-describe('内置记账项目', () => {
-  it('恰好包含收入与支出两个项目', () => {
-    expect(LEDGER_ACTIVITIES).toHaveLength(2)
-    expect(LEDGER_ACTIVITIES.map((item) => item.ledgerTrigger).sort()).toEqual(['expense', 'income'])
-  })
-
-  it('项目字段完整且未被归档', () => {
-    for (const activity of LEDGER_ACTIVITIES) {
-      expect(activity.name).toBeTruthy()
-      expect(activity.emoji).toBeTruthy()
-      expect(activity.category).toBe('habit')
-      expect(activity.type).toBe('behavior')
-      expect(activity.weeklyGoal).toBeGreaterThanOrEqual(1)
-      expect(activity.archived).toBeFalsy()
-    }
+describe('默认打卡项目', () => {
+  it('不再包含「记一笔收入 / 支出」，记账交给记账页', () => {
+    const ids = DEFAULT_ACTIVITIES.map((item) => item.id)
+    expect(ids).not.toContain('act_ledger_income')
+    expect(ids).not.toContain('act_ledger_expense')
+    expect(DEFAULT_ACTIVITIES.some((item) => item.ledgerTrigger)).toBe(false)
   })
 
   it('默认项目 id 唯一', () => {
@@ -164,10 +154,10 @@ describe('种子账目', () => {
     }
   })
 
-  it('账目关联的打卡项目与收支方向一致', () => {
+  it('账目不再挂打卡项目，只记收支', () => {
     for (const entry of buildSeedLedger()) {
-      const expected = entry.direction === 'income' ? 'act_ledger_income' : 'act_ledger_expense'
-      expect(entry.activityId).toBe(expected)
+      expect(entry.activityId).toBeUndefined()
+      expect(entry.checkinId).toBeUndefined()
     }
   })
 

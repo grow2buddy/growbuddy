@@ -172,15 +172,13 @@ describe('normalizeData - 语音合成配置', () => {
 })
 
 describe('normalizeData - 记账本', () => {
-  it('旧数据补齐内置记账项目与记账勋章', () => {
+  it('旧数据只补记账勋章，不再补打卡项目', () => {
     const normalized = normalizeData(baseData())
-    const income = normalized.activities.find((item) => item.id === 'act_ledger_income')
-    const expense = normalized.activities.find((item) => item.id === 'act_ledger_expense')
-    expect(income?.ledgerTrigger).toBe('income')
-    expect(expense?.ledgerTrigger).toBe('expense')
+    expect(normalized.activities.some((item) => item.id === 'act_ledger_income')).toBe(false)
+    expect(normalized.activities.some((item) => item.id === 'act_ledger_expense')).toBe(false)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerCount')).toBe(true)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerStreak')).toBe(true)
-    expect(normalized.schemaVersion).toBe(29)
+    expect(normalized.schemaVersion).toBe(30)
     expect(normalized.ledger).toEqual([])
   })
 
@@ -211,9 +209,10 @@ describe('normalizeData - 记账本', () => {
     expect(normalized.ledger[0].amount).toBe(500)
   })
 
-  it('已存在的内置记账项目不会被覆盖', () => {
+  it('老数据的「记一笔收入 / 支出」项目迁移时归档，历史原样保留', () => {
     const normalized = normalizeData(
       baseData({
+        schemaVersion: 29,
         activities: [
           {
             id: 'act_ledger_income',
@@ -230,6 +229,7 @@ describe('normalizeData - 记账本', () => {
     const matched = normalized.activities.filter((item) => item.id === 'act_ledger_income')
     expect(matched).toHaveLength(1)
     expect(matched[0].name).toBe('我的记收入')
+    expect(matched[0].archived).toBe(true)
   })
 
   it('归一化说明长度、金额、记录人与关联 id', () => {
@@ -299,7 +299,7 @@ describe('normalizeData - 记账本', () => {
     const normalized = normalizeData(baseData({ schemaVersion: 9, ledger: [existing] }))
     expect(normalized.ledger).toHaveLength(1)
     expect(normalized.ledger[0].id).toBe('legacy')
-    expect(normalized.activities.some((item) => item.id === 'act_ledger_expense')).toBe(true)
+    expect(normalized.activities.some((item) => item.id === 'act_ledger_expense')).toBe(false)
   })
 
   it('ledger 缺失或非数组时返回空数组', () => {
@@ -345,8 +345,8 @@ describe('normalizeData - 记账本', () => {
   it('重复归一化不会重复追加内置项目与规则', () => {
     const once = normalizeData(baseData())
     const twice = normalizeData(once)
-    expect(twice.activities.filter((item) => item.id === 'act_ledger_income')).toHaveLength(1)
-    expect(twice.activities.filter((item) => item.id === 'act_ledger_expense')).toHaveLength(1)
+    expect(twice.activities.filter((item) => item.id === 'act_ledger_income')).toHaveLength(0)
+    expect(twice.activities.filter((item) => item.id === 'act_ledger_expense')).toHaveLength(0)
     expect(twice.rules.filter((rule) => rule.type === 'ledgerCount')).toHaveLength(
       once.rules.filter((rule) => rule.type === 'ledgerCount').length
     )
@@ -591,7 +591,7 @@ describe('normalizeData - v25 智能硬件', () => {
     const legacySettings = { ...DEFAULT_SETTINGS } as Partial<AppData['settings']>
     delete legacySettings.hardware
     const normalized = normalizeData(baseData({ settings: legacySettings as AppData['settings'] }))
-    expect(normalized.schemaVersion).toBe(29)
+    expect(normalized.schemaVersion).toBe(30)
     expect(normalized.settings.hardware?.bridgeEnabled).toBe(false)
     expect(normalized.settings.hardware?.port).toBe(8787)
     expect(normalized.settings.hardware?.ai.dailyLimit).toBe(20)
@@ -642,7 +642,7 @@ describe('normalizeData - v28 养成曲线拉长迁移', () => {
     const normalized = normalizeData(
       baseData({ schemaVersion: 27, pets: [legacyPet({})] })
     )
-    expect(normalized.schemaVersion).toBe(29)
+    expect(normalized.schemaVersion).toBe(30)
     expect(normalized.pets?.[0]?.exp).toBe(250)
     expect(normalized.pets?.[0]?.stageIndex).toBe(3)
   })
@@ -676,7 +676,7 @@ describe('normalizeData - v28 养成曲线拉长迁移', () => {
         pets: [legacyPet({ exp: 320, stageIndex: 3 })]
       })
     )
-    expect(normalized.schemaVersion).toBe(29)
+    expect(normalized.schemaVersion).toBe(30)
     expect(normalized.pets?.[0]?.celebratedStage).toBe(3)
     expect(normalized.petDex).toContainEqual({ childId: 'c1', speciesId: 'fox', maxStage: 3 })
     expect(normalized.petMemories).toEqual([])

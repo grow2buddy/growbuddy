@@ -71,7 +71,7 @@ describe('核心功能端到端', () => {
     }
   })
 
-  it('记账：新增支出自动完成打卡，重启后账目仍在', async () => {
+  it('记账：新增支出只记收支，不再自动打卡，重启后账目仍在', async () => {
     const { dir, launched } = await startWithFixture('记账')
     if (!launched) {
       await cleanup(dir)
@@ -94,14 +94,14 @@ describe('核心功能端到端', () => {
 
       await page.getByTestId('tab-home').click()
       await waitForHome(page)
-      const cardText = await page.getByTestId('task-act_ledger_expense').textContent()
-      expect(cardText).toContain('今天完成啦')
+      // 老固件里的「记一笔支出」项目迁移时归档，首页不再出现，也不会被自动打卡
+      expect(await page.getByTestId('task-act_ledger_expense').count()).toBe(0)
       await settle(page)
       await closeApp(app)
 
       expect(countTable(dir, 'ledger')).toBe(2)
-      // fixture 1 条作品打卡 + 记账自动生成的 1 条支出打卡
-      expect(countTable(dir, 'checkins')).toBe(2)
+      // 只剩固件里的 1 条作品打卡：记账不再生成打卡
+      expect(countTable(dir, 'checkins')).toBe(1)
 
       const restarted = await launchOrSkip(dir, '记账后重启')
       if (!restarted) return

@@ -92,7 +92,7 @@ export default function ParentLedgerTab({
               <div>
                 <h3>记账本 · {activeChild.name}</h3>
                 <p>
-                  孩子记账后会自动完成「记一笔收入 / 支出」打卡；家长可以在这里代记或删除，删除自动打卡生成的账目会同步撤销打卡
+                  账目只记收支，不再自动变成打卡；孩子自己记，家长也可以在这里代记或删除，记错了直接删掉重记
                 </p>
               </div>
               <div className="panel-head-actions">

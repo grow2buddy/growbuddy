@@ -65,7 +65,7 @@ export default function LedgerPage() {
   const removeEntry = async (id: string, note: string) => {
     const ok = await confirm({
       title: `撤销「${note}」这笔账？`,
-      message: '如果它是自动打卡生成的，会同步撤销当天打卡并回退相关勋章。',
+      message: '删除后这笔账会从账本里移除；早期自动打卡生成的老账目还会一并撤销当天的打卡。',
       confirmText: '撤销账目',
       tone: 'danger',
       icon: '🧾'
@@ -251,7 +251,7 @@ export default function LedgerPage() {
             🧾
           </span>
           <strong>这个月还没有记账</strong>
-          <p>记下第一笔零花钱吧；记完会自动完成对应的记账打卡。</p>
+          <p>记下第一笔零花钱吧，收入和支出都记在这本账上。</p>
           <button type="button" className="btn btn-primary small" onClick={() => setOpen(true)}>
             记下第一笔
           </button>

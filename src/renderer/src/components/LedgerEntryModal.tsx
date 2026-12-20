@@ -9,7 +9,7 @@ import Modal from './Modal'
 interface Props {
   by?: 'child' | 'parent'
   date?: string
-  /** 预选方向：从首页「记一笔收入/支出」卡片进入时使用 */
+  /** 预选方向：记账页点「收入 / 支出」直接进入时使用（老版本也从首页记账卡片进入） */
   initialDirection?: LedgerDirection
   onClose: () => void
 }
@@ -69,8 +69,6 @@ export default function LedgerEntryModal({
       else setSaving(false)
     }, 0)
   }
-
-  const meta = LEDGER_DIRECTIONS[direction]
 
   return (
     <Modal
@@ -171,7 +169,7 @@ export default function LedgerEntryModal({
       <p className={`ledger-auto-hint ${activity ? 'ok' : 'muted'}`}>
         {activity
           ? `保存后会自动完成${dateLabel}「${activity.emoji} ${activity.name}」的打卡`
-          : `保存后会记入账本，但「${meta.label}」记账打卡项目已停用，不会补打卡`}
+          : '保存后只记入账本，收支不再占用打卡'}
       </p>
     </Modal>
   )

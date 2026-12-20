@@ -27,24 +27,6 @@ export const DEFAULT_ACTIVITIES: Activity[] = [
   { id: 'act_talent', name: '练习才艺', emoji: '🎨', icon: 'palette', category: 'talent', type: 'behavior', weeklyGoal: 4 },
   { id: 'act_homework', name: '写作业', emoji: '✍️', icon: 'pencil', category: 'habit', type: 'behavior', weeklyGoal: 5 },
   {
-    id: 'act_ledger_income',
-    name: '记一笔收入',
-    emoji: '💰',
-    category: 'habit',
-    type: 'behavior',
-    weeklyGoal: 2,
-    ledgerTrigger: 'income'
-  },
-  {
-    id: 'act_ledger_expense',
-    name: '记一笔支出',
-    emoji: '🧾',
-    category: 'habit',
-    type: 'behavior',
-    weeklyGoal: 2,
-    ledgerTrigger: 'expense'
-  },
-  {
     id: 'act_code',
     name: '编程小作品',
     emoji: '🚀',
@@ -436,11 +418,11 @@ export const WORK_RULES: BadgeRule[] = DEFAULT_RULES.filter(
 /** 旧版本升级时追加的目标勋章（累计完成目标数） */
 export const GOAL_RULES: BadgeRule[] = DEFAULT_RULES.filter((rule) => rule.type === 'goalTotal')
 
-/** 内置记账打卡项目与勋章 */
-export const LEDGER_ACTIVITIES: Activity[] = DEFAULT_ACTIVITIES.filter(
-  (activity) => Boolean(activity.ledgerTrigger)
-)
-
+/**
+ * 内置记账勋章。
+ * 「记一笔收入 / 支出」两个内置打卡项目已下线（入口由底部记账页承担），
+ * 只剩勋章规则仍然有效：它们统计的是账目笔数与连续天数，与打卡无关。
+ */
 export const LEDGER_RULES: BadgeRule[] = DEFAULT_RULES.filter(
   (rule) => rule.type === 'ledgerCount' || rule.type === 'ledgerStreak'
 )
@@ -782,14 +764,14 @@ interface SeedDay {
 }
 
 const XIAOXING_PLAN: SeedDay[] = [
-  { daysAgo: 1, acts: ['act_read', 'act_sport', 'act_habit', 'act_ledger_income'] },
+  { daysAgo: 1, acts: ['act_read', 'act_sport', 'act_habit'] },
   { daysAgo: 2, acts: ['act_read', 'act_habit'] },
   {
     daysAgo: 3,
-    acts: ['act_read', 'act_sport', 'act_talent', 'act_habit', 'act_ledger_expense']
+    acts: ['act_read', 'act_sport', 'act_talent', 'act_habit']
   },
   { daysAgo: 4, acts: ['act_read', 'act_chores'] },
-  { daysAgo: 5, acts: ['act_read', 'act_sport', 'act_habit', 'act_ledger_income'] },
+  { daysAgo: 5, acts: ['act_read', 'act_sport', 'act_habit'] },
   { daysAgo: 6, acts: ['act_read', 'act_talent'] },
   { daysAgo: 7, acts: ['act_read', 'act_sport', 'act_habit', 'act_chores'] },
   { daysAgo: 8, acts: ['act_read', 'act_habit'] },
@@ -803,8 +785,8 @@ const XIAOXING_PLAN: SeedDay[] = [
 
 const XIAOYUE_PLAN: SeedDay[] = [
   { daysAgo: 1, acts: ['act_read', 'act_habit'] },
-  { daysAgo: 2, acts: ['act_read', 'act_ledger_income'] },
-  { daysAgo: 4, acts: ['act_read', 'act_talent', 'act_ledger_expense'] },
+  { daysAgo: 2, acts: ['act_read', 'act_habit'] },
+  { daysAgo: 4, acts: ['act_read', 'act_talent'] },
   { daysAgo: 6, acts: ['act_read', 'act_habit'] },
   { daysAgo: 8, acts: ['act_sport'] },
   { daysAgo: 10, acts: ['act_read'] }
@@ -871,18 +853,17 @@ interface SeedLedger {
   direction: LedgerEntry['direction']
   amount: number
   note: string
-  activityId?: string
 }
 
 const XIAOXING_LEDGER: SeedLedger[] = [
-  { daysAgo: 1, direction: 'income', amount: 500, note: '帮奶奶拿报纸', activityId: 'act_ledger_income' },
-  { daysAgo: 3, direction: 'expense', amount: 300, note: '买贴纸', activityId: 'act_ledger_expense' },
-  { daysAgo: 5, direction: 'income', amount: 1000, note: '存钱罐里的零花钱', activityId: 'act_ledger_income' }
+  { daysAgo: 1, direction: 'income', amount: 500, note: '帮奶奶拿报纸' },
+  { daysAgo: 3, direction: 'expense', amount: 300, note: '买贴纸' },
+  { daysAgo: 5, direction: 'income', amount: 1000, note: '存钱罐里的零花钱' }
 ]
 
 const XIAOYUE_LEDGER: SeedLedger[] = [
-  { daysAgo: 2, direction: 'income', amount: 500, note: '自己整理玩具', activityId: 'act_ledger_income' },
-  { daysAgo: 4, direction: 'expense', amount: 200, note: '买橡皮', activityId: 'act_ledger_expense' }
+  { daysAgo: 2, direction: 'income', amount: 500, note: '自己整理玩具' },
+  { daysAgo: 4, direction: 'expense', amount: 200, note: '买橡皮' }
 ]
 
 function buildLedger(plan: SeedLedger[], childId: string): LedgerEntry[] {
@@ -898,8 +879,7 @@ function buildLedger(plan: SeedLedger[], childId: string): LedgerEntry[] {
       note: item.note,
       date,
       at: at.toISOString(),
-      by: 'child',
-      activityId: item.activityId
+      by: 'child'
     }
   })
 }
@@ -1065,3 +1045,4 @@ export function createEmptyData(settings?: AppData['settings']): AppData {
     activeChildId: null
   }
 }
+
