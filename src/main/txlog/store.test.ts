@@ -45,6 +45,20 @@ describe('txlog store 轮转与查询', () => {
     expect(Number.isInteger(shanghaiMidnight)).toBe(true)
   })
 
+  it('TZ=America/New_York 下仍按 Asia/Shanghai 切天（TC-05-21）', () => {
+    const originalTz = process.env.TZ
+    process.env.TZ = 'America/New_York'
+    try {
+      const ts = Date.parse('2025-12-20T16:00:00.000Z')
+      // 宿主时区确实是 12-20（EST 11:00），但日志日界固定上海 12-21
+      expect(new Date(ts).getDate()).toBe(20)
+      expect(localDateKey(ts)).toBe('2025-12-21')
+      expect(localDateKey(ts - 1)).toBe('2025-12-20')
+    } finally {
+      process.env.TZ = originalTz
+    }
+  })
+
   it('按本地日期分天，更新追加新条目且不重写旧 ts', async () => {
     store = await newStore()
     const first = await store.appendBatch([entry()])
