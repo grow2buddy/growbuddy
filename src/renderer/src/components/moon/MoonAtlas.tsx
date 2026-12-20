@@ -26,6 +26,8 @@ interface MoonAtlasProps {
   /** 已经点亮的小年形态 */
   owned: Set<string>
   onClose: () => void
+  /** 从长河边某颗星进来时，直接停在那一个页签 */
+  initialTab?: MoonAtlasTab
 }
 
 type TabId =
@@ -40,6 +42,8 @@ type TabId =
   | 'work'
   | 'thread'
   | 'cross'
+
+export type MoonAtlasTab = TabId
 
 interface AtlasRow {
   key: string
@@ -363,8 +367,8 @@ function buildRows(tab: TabId, chip: string, keyword: string, unlocked: Set<stri
   }))
 }
 
-export function MoonAtlas({ unlocked, owned, onClose }: MoonAtlasProps) {
-  const [tab, setTab] = useState<TabId>('people')
+export function MoonAtlas({ unlocked, owned, onClose, initialTab = 'people' }: MoonAtlasProps) {
+  const [tab, setTab] = useState<TabId>(initialTab)
   const [chip, setChip] = useState('全部')
   const [keyword, setKeyword] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
