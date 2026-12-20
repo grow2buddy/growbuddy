@@ -569,6 +569,9 @@ export function registerUsage(
     const changed: string[] = []
     const before: Record<string, unknown> = {}
     const after: Record<string, unknown> = {}
+    // 审计里的「改前值」取生效值：settings 没有时也包含 env / 内置产品默认价，
+    // 这样默认价改价也能看到 before=0.001 → after=0.002。
+    const pricingBefore = resolveUsagePricing(repo, config)
 
     for (const key of Object.keys(prices)) {
       if (!(USAGE_RESOURCE_KEYS as string[]).includes(key)) {
@@ -590,7 +593,8 @@ export function registerUsage(
       }
       if ((previous ?? '') === nextValue) continue
       repo.setSetting(settingKey, nextValue)
-      before[`price.${resource}`] = previous ? formatMicroYuan(Number(previous)) : null
+      const previousMicro = pricingBefore[resource].unitPriceMicroYuan
+      before[`price.${resource}`] = previousMicro === null ? null : formatMicroYuan(previousMicro)
       after[`price.${resource}`] = display
       changed.push(`price.${resource}`)
     }
@@ -615,7 +619,7 @@ export function registerUsage(
       }
       if ((previous ?? '') === nextValue) continue
       repo.setSetting(settingKey, nextValue)
-      before[`quota.${resource}`] = previous === null || previous === '' ? null : Number(previous)
+      before[`quota.${resource}`] = pricingBefore[resource].quotaPerMonth
       after[`quota.${resource}`] = display
       changed.push(`quota.${resource}`)
     }

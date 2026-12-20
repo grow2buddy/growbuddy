@@ -166,19 +166,36 @@ function loadVoiceConfig(): VoiceEnvConfig {
   }
 }
 
+/** 产品定价（元 / 计费单位）：流式 ASR 0.02/会话、TTS 0.0001/字符 */
+export const DEFAULT_USAGE_PRICES = {
+  soe: '0.01',
+  asr: '0.001',
+  asr_stream: '0.02',
+  tts: '0.0001'
+} as const
+
+/** 产品口径免费额度为 0；仍可通过环境变量显式改大 */
+export const DEFAULT_USAGE_QUOTAS = {
+  soe: '0',
+  asr: '0',
+  asr_stream: '0',
+  tts: '0'
+} as const
+
 function loadUsageConfig(): UsageEnvConfig {
+  // 未设置环境变量时用产品默认价；显式设为空串表示「未配置」，保留页面显示「—」的能力
   return {
     prices: {
-      soe: (process.env.USAGE_PRICE_SOE || '').trim(),
-      asr: (process.env.USAGE_PRICE_ASR || '').trim(),
-      asr_stream: (process.env.USAGE_PRICE_ASR_STREAM || '').trim(),
-      tts: (process.env.USAGE_PRICE_TTS || '').trim()
+      soe: (process.env.USAGE_PRICE_SOE ?? DEFAULT_USAGE_PRICES.soe).trim(),
+      asr: (process.env.USAGE_PRICE_ASR ?? DEFAULT_USAGE_PRICES.asr).trim(),
+      asr_stream: (process.env.USAGE_PRICE_ASR_STREAM ?? DEFAULT_USAGE_PRICES.asr_stream).trim(),
+      tts: (process.env.USAGE_PRICE_TTS ?? DEFAULT_USAGE_PRICES.tts).trim()
     },
     quotas: {
-      soe: (process.env.USAGE_QUOTA_SOE || '').trim(),
-      asr: (process.env.USAGE_QUOTA_ASR || '').trim(),
-      asr_stream: (process.env.USAGE_QUOTA_ASR_STREAM || '').trim(),
-      tts: (process.env.USAGE_QUOTA_TTS || '').trim()
+      soe: (process.env.USAGE_QUOTA_SOE ?? DEFAULT_USAGE_QUOTAS.soe).trim(),
+      asr: (process.env.USAGE_QUOTA_ASR ?? DEFAULT_USAGE_QUOTAS.asr).trim(),
+      asr_stream: (process.env.USAGE_QUOTA_ASR_STREAM ?? DEFAULT_USAGE_QUOTAS.asr_stream).trim(),
+      tts: (process.env.USAGE_QUOTA_TTS ?? DEFAULT_USAGE_QUOTAS.tts).trim()
     }
   }
 }

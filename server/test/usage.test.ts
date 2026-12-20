@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { buildApp, type BuildAppOptions } from '../src/app.js'
-import type { ServerConfig } from '../src/config.js'
+import { DEFAULT_USAGE_PRICES, loadConfig, type ServerConfig } from '../src/config.js'
 import { openDatabase } from '../src/db/index.js'
 import { Repository } from '../src/db/repository.js'
 import { hashPassword } from '../src/auth/password.js'
@@ -16,7 +16,8 @@ import {
   countMonths,
   formatCents,
   formatMicroYuan,
-  parsePriceToMicroYuan
+  parsePriceToMicroYuan,
+  resolveUsagePricing
 } from '../src/usage/pricing.js'
 import { UsageMeter, measureAsrAudio } from '../src/usage/metering.js'
 
@@ -351,6 +352,44 @@ describe('金额换算与免费额度', () => {
     expect(noPrice.amountCents).toBeNull()
     expect(noPrice.freeQuota).toBeNull()
     expect(noPrice.billableQuantity).toBe(10)
+  })
+
+  it('未设置环境变量时默认单价是产品口径，且走同一条 resolveUsagePricing 读取路径', () => {
+    const keys = [
+      'USAGE_PRICE_SOE',
+      'USAGE_PRICE_ASR',
+      'USAGE_PRICE_ASR_STREAM',
+      'USAGE_PRICE_TTS',
+      'USAGE_QUOTA_SOE',
+      'USAGE_QUOTA_ASR',
+      'USAGE_QUOTA_ASR_STREAM',
+      'USAGE_QUOTA_TTS'
+    ]
+    const previous: Record<string, string | undefined> = { SESSION_SECRET: process.env.SESSION_SECRET }
+    for (const key of keys) previous[key] = process.env[key]
+    for (const key of keys) delete process.env[key]
+    process.env.SESSION_SECRET = 'usage-secret-usage-secret-usage'
+    try {
+      const config = loadConfig()
+      expect(config.usage?.prices).toEqual(DEFAULT_USAGE_PRICES)
+      const repo = { getSettingOrNull: () => null } as unknown as Repository
+      const pricing = resolveUsagePricing(repo, config)
+      // 产品价：SOE 0.01 / ASR 0.001 / 流式 0.02 / TTS 0.0001
+      expect(formatMicroYuan(pricing.soe.unitPriceMicroYuan)).toBe('0.01')
+      expect(formatMicroYuan(pricing.asr.unitPriceMicroYuan)).toBe('0.001')
+      expect(formatMicroYuan(pricing.asr_stream.unitPriceMicroYuan)).toBe('0.02')
+      expect(formatMicroYuan(pricing.tts.unitPriceMicroYuan)).toBe('0.0001')
+      // 产品口径免费额度为 0
+      expect(pricing.soe.quotaPerMonth).toBe(0)
+      expect(pricing.asr.quotaPerMonth).toBe(0)
+      expect(pricing.asr_stream.quotaPerMonth).toBe(0)
+      expect(pricing.tts.quotaPerMonth).toBe(0)
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    }
   })
 })
 
@@ -1095,9 +1134,10 @@ describe('流式 ASR 计量', () => {
 
 describe('对账样本', () => {
   it('家庭 A 单日 SOE 10 次 + ASR 120 秒 + 流式 3 会话 + TTS 100 字符（20 缓存）估算 0.29 元', async () => {
-    // 固定单价（元 / 计费单位）：
-    // SOE 0.01 元/次、一句话 ASR 0.001 元/秒、流式 ASR 0.01 元/会话、TTS 0.0005 元/字符
-    // 计算：10×0.01 + 120×0.001 + 3×0.01 + (100-20)×0.0005 = 0.10 + 0.12 + 0.03 + 0.04 = 0.29 元
+    // 产品固定单价（元 / 计费单位）：
+    // SOE 0.01 元/次、一句话 ASR 0.001 元/秒、流式 ASR 0.02 元/会话、TTS 0.0001 元/字符
+    // 计算：10×0.01 + 120×0.001 + 3×0.02 + (100-20)×0.0001
+    //     = 0.10 + 0.12 + 0.06 + 0.008 → 四舍五入到分：0.10 + 0.12 + 0.06 + 0.01 = 0.29 元
     const { app, config } = await createApp()
     const familyA = await registerFamily(app, 'reconcile-a@example.com', '对账家庭 A')
     const familyB = await registerFamily(app, 'reconcile-b@example.com', '对账家庭 B')
@@ -1106,8 +1146,8 @@ describe('对账样本', () => {
     const repo = new Repository(db)
     repo.setSetting('usage.price.soe', '10000')
     repo.setSetting('usage.price.asr', '1000')
-    repo.setSetting('usage.price.asr_stream', '10000')
-    repo.setSetting('usage.price.tts', '500')
+    repo.setSetting('usage.price.asr_stream', '20000')
+    repo.setSetting('usage.price.tts', '100')
 
     const day = new Date().toISOString().slice(0, 10)
     const meter = new UsageMeter(repo, undefined, () => `${day}T10:00:00.000Z`)
@@ -1152,18 +1192,20 @@ describe('对账样本', () => {
     expect(asr.seconds).toBe(120)
     expect(asr.amountCents).toBe(12)
     expect(stream.calls).toBe(3)
-    expect(stream.amountCents).toBe(3)
+    expect(stream.amountCents).toBe(6)
     expect(tts.calls).toBe(1)
     expect(tts.characters).toBe(80)
     expect(tts.cache_hits).toBe(1)
-    expect(tts.amountCents).toBe(4)
+    // 80×0.0001 = 0.008 元 = 0.8 分，四舍五入到 1 分；显式钉住舍入口径
+    expect(tts.amountCents).toBe(1)
+    expect(tts.amountCny).toBe('0.01')
 
     const familyRow = body.families.find((item) => item.familyName === '对账家庭 A')!
     expect(familyRow.amountCents).toBe(29)
     expect(familyRow.amountCny).toBe('0.29')
     // 对账输出：便于 CI 直接看到单价与结果
     console.log(
-      `[reconcile] SOE 10×0.01 + ASR 120×0.001 + stream 3×0.01 + TTS 80×0.0005 = ${familyRow.amountCny} CNY`
+      `[reconcile] SOE 10×0.01 + ASR 120×0.001 + stream 3×0.02 + TTS 80×0.0001 = 0.10 + 0.12 + 0.06 + 0.01 = ${familyRow.amountCny} CNY`
     )
     expect(familyRow.calls).toBe(15)
     expect(familyRow.seconds).toBe(120)
@@ -1409,6 +1451,49 @@ describe('后台云资源接口', () => {
       payload: { prices: { asr: '1.2345678' } }
     })
     expect(invalid.statusCode).toBe(400)
+  })
+
+  it('从内置默认价改价时审计 before 记录生效默认价', async () => {
+    const { app } = await createApp({
+      usage: {
+        prices: { ...DEFAULT_USAGE_PRICES },
+        quotas: { soe: '0', asr: '0', asr_stream: '0', tts: '0' }
+      }
+    })
+    const auth = await login(app)
+
+    const initial = await app.inject({
+      method: 'GET',
+      url: '/admin/api/usage/settings',
+      headers: auth
+    })
+    const asrInitial = (
+      initial.json() as { resources: Array<{ resource: string; priceCnyPerUnit: string; priceSource: string }> }
+    ).resources.find((item) => item.resource === 'asr')!
+    expect(asrInitial.priceCnyPerUnit).toBe('0.001')
+    expect(asrInitial.priceSource).toBe('env')
+
+    const patch = await app.inject({
+      method: 'PATCH',
+      url: '/admin/api/usage/settings',
+      headers: auth,
+      payload: { prices: { asr: '0.002' } }
+    })
+    expect(patch.statusCode).toBe(200)
+
+    const actions = await app.inject({
+      method: 'GET',
+      url: '/admin/api/actions?action=update_usage_pricing',
+      headers: auth
+    })
+    const items = (actions.json() as { items: Array<{ detail: string }> }).items
+    const detail = JSON.parse(items[0].detail) as {
+      before: Record<string, unknown>
+      after: Record<string, unknown>
+    }
+    // 默认值也走同一条 resolveUsagePricing 读取路径，审计能看出默认 0.001 → 0.002
+    expect(detail.before['price.asr']).toBe('0.001')
+    expect(detail.after['price.asr']).toBe('0.002')
   })
 
   it('未配置单价时只显示用量，不显示金额', async () => {
