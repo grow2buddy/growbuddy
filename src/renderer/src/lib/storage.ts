@@ -54,7 +54,6 @@ import {
   DEFAULT_TIMER_PRESETS,
   GOAL_RULES,
   HABIT_RULES,
-  LEDGER_ACTIVITIES,
   LEDGER_RULES,
   LONG_TERM_RULES,
   WORK_ACTIVITIES,
@@ -1258,8 +1257,11 @@ export function normalizeData(input: AppData): AppData {  const version = input.
   const legacyGoal = version < 4
   // schemaVersion < 9 还没有周期重复勋章，补默认长期目标
   const legacyLongTerm = version < 9
-  // schemaVersion < 10 还没有记账本，补内置记账项目与相关勋章
+  // schemaVersion < 10 还没有记账本，补记账勋章
   const legacyLedger = version < 10
+  // schemaVersion < 30 内置「记一笔收入 / 支出」打卡项目下线：归档保留历史记录，
+  // 记账本照常使用，只是不再自动生成打卡
+  const legacyLedgerCardRetired = version < 30
   // schemaVersion < 11 冰淇淋默认成本从 1 枚调整为 2 枚
   const legacyIceCream = version < 11
   // schemaVersion < 23 还没有作业与学习，补内置「写作业」打卡项目
@@ -1303,13 +1305,6 @@ export function normalizeData(input: AppData): AppData {  const version = input.
       }
     }
   }
-  if (legacyLedger) {
-    for (const template of LEDGER_ACTIVITIES) {
-      if (!activities.some((activity) => activity.id === template.id)) {
-        activities.push({ ...template })
-      }
-    }
-  }
   if (legacyStudy) {
     if (!activities.some((activity) => activity.id === 'act_homework')) {
       activities.push({
@@ -1320,6 +1315,14 @@ export function normalizeData(input: AppData): AppData {  const version = input.
         type: 'behavior',
         weeklyGoal: 5
       })
+    }
+  }
+
+  if (legacyLedgerCardRetired) {
+    for (const activity of activities) {
+      if (activity.id === 'act_ledger_income' || activity.id === 'act_ledger_expense') {
+        activity.archived = true
+      }
     }
   }
 
@@ -1386,7 +1389,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
 
   const data: AppData = {
     ...input,
-    schemaVersion: 29,
+    schemaVersion: 30,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
