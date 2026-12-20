@@ -125,7 +125,7 @@ async function main() {
     await page.setViewportSize({ width: 1360, height: 900 })
     await waitForHome(page)
 
-    // 1. 关卡地图（12 册 24 格 + 认人图鉴书架条）
+    // 1. 长河首页（十二册立在一条从上到下的河上）
     await page.getByTestId('tab-epics').click()
     await page.getByTestId('epic-pack-moon').click()
     await page.getByTestId('stage-moon_1a').waitFor({ state: 'visible', timeout: 20_000 })
@@ -134,9 +134,30 @@ async function main() {
     await page.locator('.toast').first().waitFor({ state: 'detached', timeout: 8000 }).catch(() => undefined)
     await shot(page, '01-关卡地图')
 
-    // 1b. 关卡卡：每格一张封面 + 格名（滚到第五册一带，四册八格一屏可见）
-    await page.locator('.epic-chapter').nth(4).scrollIntoViewIfNeeded()
+    // 1b. 山石地标：石面只刻册号，悬停才展开册名（滚到第五册一带）
+    await page.locator('.moon-river-book').nth(4).scrollIntoViewIfNeeded()
+    await page.locator('.moon-river-book').nth(4).locator('.moon-river-peak').hover()
+    await page.waitForTimeout(320)
     await shot(page, '15-关卡封面')
+
+    // 1b2. 渡口：桥上只刻 A/B，悬停展开这一格的封面与格名
+    const dock = page.getByTestId(`stage-${stageId(GRID[4].code)}`)
+    await dock.scrollIntoViewIfNeeded()
+    await dock.hover()
+    await page.waitForTimeout(320)
+    await shot(page, '18-长河-渡口悬停')
+
+    // 1c. 河岸上较亮的星：悬停出提示（图鉴馆入口）
+    const star = page.getByTestId('moon-star-people')
+    await star.scrollIntoViewIfNeeded()
+    await star.hover()
+    await page.waitForTimeout(320)
+    await shot(page, '16-长河-星提示')
+
+    // 1d. 卷尾：第十二册与入海口
+    await page.locator('.moon-river-book[data-book="12"]').scrollIntoViewIfNeeded()
+    await page.waitForTimeout(260)
+    await shot(page, '17-长河-卷尾')
 
     // 2. 认人关：谜面两行 + 四个候选（卷四·A 是下一格可玩的关卡）
     const target = stageId(GRID[6].code)

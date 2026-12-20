@@ -103,8 +103,8 @@ describe('同一轮月亮下 · 史诗落地', () => {
       await waitForHome(page)
       await openMoonPack(page)
 
-      // 12 册 24 格：地图上一共有 24 个关卡节点
-      const nodes = page.locator('.epic-node')
+      // 12 册 24 格：长河画卷上一共有 24 座渡口
+      const nodes = page.locator('[data-testid^="stage-"]')
       await expect.poll(async () => nodes.count(), { timeout: 15_000 }).toBe(moonPack.stages.length)
       expect(await visible(page, 'moon-shelf')).toBe(true)
 
