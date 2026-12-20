@@ -6,7 +6,13 @@ import type { ServerConfig } from '../config.js'
 import type { Repository } from '../db/repository.js'
 import { authenticate } from '../auth/middleware.js'
 import { resolveVoiceConfig, type VoiceRuntime } from '../voice/config.js'
-import { ASR_STREAM_CHUNK_BYTES, createAsrStreamRelay, parseHotwordsQuery } from '../voice/asrStream.js'
+import {
+  ASR_STREAM_CHUNK_BYTES,
+  createAsrStreamRelay,
+  parseHotwordsQuery,
+  type AsrStreamRelayOptions
+} from '../voice/asrStream.js'
+import { UsageMeter, classifyVoiceError, createStreamSessionMeter, measureAsrAudio } from '../usage/metering.js'
 import {
   MAX_TTS_CHARS,
   VoiceError,
@@ -145,6 +151,8 @@ export function createTtsCache(dir: string) {
 export interface VoiceRouteOptions {
   /** 单测注入假 fetch，默认走内置 fetch */
   fetchImpl?: FetchLike
+  /** 单测注入假的上游实时识别连接，避免真的连腾讯云 */
+  asrStreamSocketFactory?: AsrStreamRelayOptions['socketFactory']
 }
 
 export function registerVoice(
@@ -158,6 +166,7 @@ export function registerVoice(
   /** 10 秒内同文本去重 */
   const recent = new Map<string, { at: number; wav: Buffer }>()
   const cache = createTtsCache(config.dataDir)
+  const meter = new UsageMeter(repo, app.log)
 
   function allow(deviceId: string, runtime: VoiceRuntime): boolean {
     const now = Date.now()
@@ -276,13 +285,28 @@ export function registerVoice(
       if (!auth) return reply.code(401).send({ ok: false, error: '设备未配对' })
       const runtime = resolveVoiceConfig(repo, config)
       if (!runtime.enabled) {
+        meter.record({
+          resource: 'asr',
+          familyId: auth.familyId,
+          deviceId: auth.device.id,
+          outcome: 'not_configured'
+        })
         return reply.code(503).send({
           ok: false,
           code: 'NotConfigured',
           error: '服务端语音对话还没配好（或在后台关掉了）'
         })
       }
-      if (!allow(auth.device.id, runtime)) return tooFast(reply)
+      if (!allow(auth.device.id, runtime)) {
+        meter.record({
+          resource: 'asr',
+          familyId: auth.familyId,
+          deviceId: auth.device.id,
+          outcome: 'rate_limited',
+          calls: 1
+        })
+        return tooFast(reply)
+      }
 
       const body = bodyOf(request) as AsrBody
       const audio = decodeAudio(body.audio)
@@ -290,6 +314,8 @@ export function registerVoice(
       const hotwords = Array.isArray(body.hotwords)
         ? body.hotwords.filter((item): item is string => typeof item === 'string').slice(0, 128)
         : []
+      /** 按秒计费：失败 / 超时也按这段音频的实际秒数记；缺时长记 0 秒并标记 duration_missing，不伪造秒数 */
+      const audioMeter = measureAsrAudio(audio)
 
       const startedAt = Date.now()
       try {
@@ -300,6 +326,15 @@ export function registerVoice(
           maxSeconds: runtime.asrMaxSeconds,
           hotwords,
           fetchImpl: options.fetchImpl
+        })
+        meter.record({
+          resource: 'asr',
+          familyId: auth.familyId,
+          deviceId: auth.device.id,
+          outcome: 'success',
+          calls: 1,
+          seconds: audioMeter.seconds,
+          durationMissing: audioMeter.durationMissing
         })
         request.log.info(
           { device: auth.device.id, ms: Date.now() - startedAt, requestId: result.requestId, chars: result.text.length },
@@ -313,13 +348,31 @@ export function registerVoice(
           ms: Date.now() - startedAt
         }
       } catch (error) {
+        const classification = classifyVoiceError(error)
+        // 缺时长不再当参数错误丢弃：按实际尝试的 1 次调用记录，秒数记 0 并标 duration_missing
+        if (classification || audioMeter.durationMissing) {
+          meter.record({
+            resource: 'asr',
+            familyId: auth.familyId,
+            deviceId: auth.device.id,
+            outcome: classification?.outcome ?? 'failure',
+            calls: classification ? (classification.upstream ? 1 : 0) : 1,
+            seconds: classification?.upstream ? audioMeter.seconds : 0,
+            durationMissing: audioMeter.durationMissing,
+            errorCode: error instanceof Error ? (error as { code?: string }).code ?? 'Unknown' : 'Unknown'
+          })
+        }
         const info = friendly(error)
         request.log.warn({ device: auth.device.id, code: info.code }, 'voice asr failed')
-        return reply.code(info.code === 'TooLong' || info.code === 'BadAudio' ? 400 : 502).send({
+        const clientError = info.code === 'TooLong' || info.code === 'BadAudio'
+        // 缺时长用 422 而不是 5xx：已经记录 1 次调用、0 秒与 duration_missing，
+        // 明确 retryable=false，避免客户端把这段没有时长的录音再重试一遍。
+        return reply.code(audioMeter.durationMissing ? 422 : clientError ? 400 : 502).send({
           ok: false,
           code: info.code,
-          error: info.message,
-          retryable: info.retryable
+          error: audioMeter.durationMissing ? '这段录音没有可用时长，已按 0 秒记录' : info.message,
+          retryable: audioMeter.durationMissing ? false : info.retryable,
+          duration_missing: audioMeter.durationMissing || undefined
         })
       }
     }
@@ -339,7 +392,9 @@ export function registerVoice(
       }
     },
     (socket, request) => {
-      const auth = (request as unknown as { __voiceAuth?: { device: { id: string } } }).__voiceAuth
+      const auth = (
+        request as unknown as { __voiceAuth?: { device: { id: string }; familyId: string } }
+      ).__voiceAuth
       if (!auth) {
         socket.close(4401, 'unauthorized')
         return
@@ -353,11 +408,24 @@ export function registerVoice(
       }
       const runtime = resolveVoiceConfig(repo, config)
       if (!runtime.enabled || !runtime.secretId || !runtime.secretKey || !runtime.appId) {
+        meter.record({
+          resource: 'asr_stream',
+          familyId: auth.familyId,
+          deviceId: auth.device.id,
+          outcome: 'not_configured'
+        })
         send({ type: 'error', code: 'NotConfigured', message: '服务端语音对话还没配好' })
         socket.close()
         return
       }
       if (!allow(auth.device.id, runtime)) {
+        meter.record({
+          resource: 'asr_stream',
+          familyId: auth.familyId,
+          deviceId: auth.device.id,
+          outcome: 'rate_limited',
+          calls: 1
+        })
         send({ type: 'error', code: 'RateLimited', message: '说得太快啦，歇一会儿再试' })
         socket.close()
         return
@@ -367,17 +435,41 @@ export function registerVoice(
        * 这里只做拆分和截断，真正的格式清洗在 buildHotwordList 里。 */
       const hotwords = parseHotwordsQuery((request.query as { hotwords?: string } | undefined)?.hotwords)
 
-      const relay = createAsrStreamRelay({
-        credentials: { secretId: runtime.secretId, secretKey: runtime.secretKey, appId: runtime.appId },
-        engineType: runtime.asrEngine,
-        hotwords,
-        onPartial: (text, index) => send({ type: 'partial', text, index }),
-        onFinal: (text) => {
-          send({ type: 'final', text })
-          socket.close()
-        },
-        onError: (error) => send({ type: 'error', code: error.code, message: error.message })
+      /** 一次会话只计 1 次：无论中间多少分片、成功还是失败 */
+      const session = createStreamSessionMeter(meter, {
+        familyId: auth.familyId,
+        deviceId: auth.device.id
       })
+      let relay: ReturnType<typeof createAsrStreamRelay>
+      try {
+        relay = createAsrStreamRelay({
+          credentials: { secretId: runtime.secretId, secretKey: runtime.secretKey, appId: runtime.appId },
+          engineType: runtime.asrEngine,
+          hotwords,
+          onPartial: (text, index) => send({ type: 'partial', text, index }),
+          onFinal: (text) => {
+            session.success()
+            send({ type: 'final', text })
+            socket.close()
+          },
+          onError: (error) => {
+            session.fail(error.code)
+            send({ type: 'error', code: error.code, message: error.message })
+          },
+          socketFactory: options.asrStreamSocketFactory
+        })
+      } catch (error) {
+        meter.record({
+          resource: 'asr_stream',
+          familyId: auth.familyId,
+          deviceId: auth.device.id,
+          outcome: 'not_configured',
+          errorCode: error instanceof Error ? (error as { code?: string }).code ?? 'Unknown' : 'Unknown'
+        })
+        send({ type: 'error', code: 'NotConfigured', message: '服务端语音对话还没配好' })
+        socket.close()
+        return
+      }
       send({ type: 'ready', rate: 16000, chunkBytes: ASR_STREAM_CHUNK_BYTES, engine: runtime.asrEngine })
 
       socket.on('message', (raw: Buffer | ArrayBuffer | Buffer[], isBinary?: boolean) => {
@@ -402,13 +494,28 @@ export function registerVoice(
       if (!auth) return reply.code(401).send({ ok: false, error: '设备未配对' })
       const runtime = resolveVoiceConfig(repo, config)
       if (!runtime.enabled) {
+        meter.record({
+          resource: 'tts',
+          familyId: auth.familyId,
+          deviceId: auth.device.id,
+          outcome: 'not_configured'
+        })
         return reply.code(503).send({
           ok: false,
           code: 'NotConfigured',
           error: '服务端语音对话还没配好（或在后台关掉了）'
         })
       }
-      if (!allow(auth.device.id, runtime)) return tooFast(reply)
+      if (!allow(auth.device.id, runtime)) {
+        meter.record({
+          resource: 'tts',
+          familyId: auth.familyId,
+          deviceId: auth.device.id,
+          outcome: 'rate_limited',
+          calls: 1
+        })
+        return tooFast(reply)
+      }
 
       const body = bodyOf(request) as TtsBody
       const text = typeof body.text === 'string' ? body.text.trim() : ''
@@ -419,10 +526,21 @@ export function registerVoice(
       const speed = Number.isFinite(Number(body.speed)) ? Number(body.speed) : runtime.ttsSpeed
       const cacheKey = `${text.slice(0, MAX_TTS_CHARS)}|${voiceType}|${sampleRate}|${speed}|${runtime.ttsVolume}`
 
+      /** 缓存命中单独计数，不产生上游请求、不计费 */
+      const recordCacheHit = () =>
+        meter.record({
+          resource: 'tts',
+          familyId: auth.familyId,
+          deviceId: auth.device.id,
+          outcome: 'success',
+          cacheHit: true
+        })
+
       const startedAt = Date.now()
       if (runtime.cache) {
         const hit = cache.read(cacheKey)
         if (hit) {
+          recordCacheHit()
           return {
             ok: true,
             audio: hit.toString('base64'),
@@ -433,6 +551,7 @@ export function registerVoice(
         }
         const repeat = recent.get(cacheKey)
         if (repeat && Date.now() - repeat.at < REPEAT_WINDOW_MS) {
+          recordCacheHit()
           return {
             ok: true,
             audio: repeat.wav.toString('base64'),
@@ -443,11 +562,16 @@ export function registerVoice(
         }
       }
 
+      const sentences = splitSentences(text)
+      /** TTS 按字符计费：只累计真正发到上游的句子 */
+      let sentCalls = 0
+      let sentChars = 0
       try {
-        const sentences = splitSentences(text)
         const parts: Buffer[] = []
         let requestId = ''
         for (const sentence of sentences) {
+          sentCalls += 1
+          sentChars += sentence.length
           const result = await synthesizeSpeech({
             credentials: runtime,
             text: sentence,
@@ -461,6 +585,14 @@ export function registerVoice(
           requestId = result.requestId || requestId
         }
         const wav = concatWav(parts)
+        meter.record({
+          resource: 'tts',
+          familyId: auth.familyId,
+          deviceId: auth.device.id,
+          outcome: 'success',
+          calls: sentCalls,
+          characters: sentChars
+        })
         if (runtime.cache) {
           cache.write(cacheKey, wav)
           recent.set(cacheKey, { at: Date.now(), wav })
@@ -481,6 +613,18 @@ export function registerVoice(
           ms: Date.now() - startedAt
         }
       } catch (error) {
+        const classification = classifyVoiceError(error)
+        if (classification) {
+          meter.record({
+            resource: 'tts',
+            familyId: auth.familyId,
+            deviceId: auth.device.id,
+            outcome: classification.outcome,
+            calls: classification.upstream ? sentCalls : 0,
+            characters: classification.upstream ? sentChars : 0,
+            errorCode: error instanceof Error ? (error as { code?: string }).code ?? 'Unknown' : 'Unknown'
+          })
+        }
         const info = friendly(error)
         request.log.warn({ device: auth.device.id, code: info.code }, 'voice tts failed')
         // 云端合成失败：电脑端会回退本地 SAPI，这里只把错误讲清楚

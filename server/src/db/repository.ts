@@ -1,6 +1,19 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { AdminActionRow, AdminRow, DiagnosticLogRow, DeviceRow, FamilyRow, SpeechRecordingRow, UserRow, VoiceTurnRow } from './index.js'
+import type {
+  AdminActionRow,
+  AdminRow,
+  DiagnosticLogRow,
+  DeviceRow,
+  FamilyRow,
+  SpeechRecordingRow,
+  UsageAggregateRow,
+  UsageEventRow,
+  UsageOutcome,
+  UsageResource,
+  UserRow,
+  VoiceTurnRow
+} from './index.js'
 
 export interface FamilySummary {
   id: string
@@ -578,6 +591,157 @@ export class Repository {
 
   cleanup(now = Date.now()): void {
     this.db.prepare('DELETE FROM pairing_codes WHERE expires_at < ?').run(now)
+  }
+
+  // ---- 云资源用量（v1.21）----
+
+  /**
+   * 写一条调用记录，并在同一条事务里累加到按天聚合表。
+   * 只记计数、结果与错误码；音频、文本、提示词、令牌一律不进库。
+   */
+  addUsageEvent(input: {
+    id: string
+    resource: UsageResource
+    familyId: string
+    deviceId?: string | null
+    outcome: UsageOutcome
+    calls: number
+    seconds?: number
+    characters?: number
+    cacheHit?: boolean
+    durationMissing?: boolean
+    errorCode?: string | null
+    at?: string
+  }): UsageEventRow {
+    const createdAt = input.at ?? this.now()
+    const day = createdAt.slice(0, 10)
+    const calls = Math.max(0, Math.floor(input.calls))
+    const seconds = Math.max(0, Math.floor(input.seconds ?? 0))
+    const characters = Math.max(0, Math.floor(input.characters ?? 0))
+    const cacheHit = input.cacheHit ? 1 : 0
+    const durationMissing = input.durationMissing ? 1 : 0
+
+    const tx = this.db.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO usage_events
+             (id, day, resource, family_id, device_id, outcome, calls, seconds, characters, cache_hit, duration_missing, error_code, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          input.id,
+          day,
+          input.resource,
+          input.familyId,
+          input.deviceId ?? null,
+          input.outcome,
+          calls,
+          seconds,
+          characters,
+          cacheHit,
+          durationMissing,
+          input.errorCode ?? null,
+          createdAt
+        )
+      this.db
+        .prepare(
+          `INSERT INTO usage_daily
+             (day, resource, family_id, outcome, event_count, calls, seconds, characters, cache_hits, duration_missing)
+           VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
+           ON CONFLICT(day, resource, family_id, outcome) DO UPDATE SET
+             event_count = event_count + 1,
+             calls = calls + excluded.calls,
+             seconds = seconds + excluded.seconds,
+             characters = characters + excluded.characters,
+             cache_hits = cache_hits + excluded.cache_hits,
+             duration_missing = duration_missing + excluded.duration_missing`
+        )
+        .run(
+          day,
+          input.resource,
+          input.familyId,
+          input.outcome,
+          calls,
+          seconds,
+          characters,
+          cacheHit,
+          durationMissing
+        )
+    })
+    tx()
+
+    return {
+      id: input.id,
+      day,
+      resource: input.resource,
+      family_id: input.familyId,
+      device_id: input.deviceId ?? null,
+      outcome: input.outcome,
+      calls,
+      seconds,
+      characters,
+      cache_hit: cacheHit,
+      duration_missing: durationMissing,
+      error_code: input.errorCode ?? null,
+      created_at: createdAt
+    }
+  }
+
+  /** 后台云资源页 / CSV：按资源、家庭、结果聚合，日期为 YYYY-MM-DD（含端点） */
+  aggregateUsage(query: {
+    from: string
+    to: string
+    resource?: UsageResource
+    familyId?: string
+  }): UsageAggregateRow[] {
+    const where = ['d.day >= ?', 'd.day <= ?']
+    const params: unknown[] = [query.from, query.to]
+    if (query.resource) {
+      where.push('d.resource = ?')
+      params.push(query.resource)
+    }
+    if (query.familyId) {
+      where.push('d.family_id = ?')
+      params.push(query.familyId)
+    }
+    return this.db
+      .prepare(
+        `SELECT d.resource AS resource,
+                d.family_id AS family_id,
+                f.name AS family_name,
+                d.outcome AS outcome,
+                SUM(d.event_count) AS event_count,
+                SUM(d.calls) AS calls,
+                SUM(d.seconds) AS seconds,
+                SUM(d.characters) AS characters,
+                SUM(d.cache_hits) AS cache_hits,
+                SUM(d.duration_missing) AS duration_missing
+         FROM usage_daily d
+         LEFT JOIN families f ON f.id = d.family_id
+         WHERE ${where.join(' AND ')}
+         GROUP BY d.resource, d.family_id, d.outcome, f.name
+         ORDER BY d.resource ASC, calls DESC, d.family_id ASC`
+      )
+      .all(...params) as UsageAggregateRow[]
+  }
+
+  /** 云资源筛选用的家庭引用：只取 id / name，不返回主账号信息 */
+  listFamilyRefs(): { id: string; name: string }[] {
+    return this.db
+      .prepare('SELECT id, name FROM families ORDER BY created_at DESC')
+      .all() as { id: string; name: string }[]
+  }
+
+  /** 原始事件与按天聚合都按 180 天裁剪，口径一致 */
+  cleanupUsageEvents(olderThanDays = 180): void {
+    const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10)
+    const tx = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM usage_events WHERE day < ?').run(cutoff)
+      this.db.prepare('DELETE FROM usage_daily WHERE day < ?').run(cutoff)
+    })
+    tx()
   }
 
   // ---- 诊断日志 ----

@@ -21,6 +21,8 @@
 | `ALERT_WINDOW_SECONDS` / `ALERT_SUSTAIN_SECONDS` | 可选；指标窗口与持续时长，默认均 600 秒 |
 | `ALERT_MIN_REQUESTS` | 可选；10 分钟窗口请求样本下限，默认 50 |
 | `ALERT_ONLINE_ZERO` | 可选；在线设备为 0 是否告警，默认 `true`，需连续 10 分钟成立 |
+| `USAGE_PRICE_SOE` / `USAGE_PRICE_ASR` / `USAGE_PRICE_ASR_STREAM` / `USAGE_PRICE_TTS` | 可选；云资源单价（元 / 次、秒、会话、字符），只作首次种子，不填时首次启动写出厂价 `0.01 / 0.001 / 0.02 / 0.0001`；后台清空后保持未配置，不回落默认价 |
+| `USAGE_QUOTA_*` | 可选；每月免费额度（单位同上），只作首次种子，不填时首次启动写 0；后台清空后保持未配置 |
 
 模板见 `.env.production.example`。
 
@@ -119,6 +121,11 @@ curl -i https://<DOMAIN>/admin/api/overview
 curl -s https://<DOMAIN>/admin/api/observability -H "Authorization: Bearer $TOKEN"
 curl -s https://<DOMAIN>/admin/api/backups -H "Authorization: Bearer $TOKEN"
 curl -s "https://<DOMAIN>/admin/api/devices?page=1&pageSize=20&q=" -H "Authorization: Bearer $TOKEN"
+
+# 云资源用量：未登录应 401，登录后返回四个语音入口的 calls / seconds / characters 与估算费用
+curl -i https://<DOMAIN>/admin/api/usage
+curl -s "https://<DOMAIN>/admin/api/usage?from=2026-12-01&to=2026-12-20" -H "Authorization: Bearer $TOKEN"
+curl -s https://<DOMAIN>/admin/api/usage/settings -H "Authorization: Bearer $TOKEN"
 ```
 
 客户端验证：电脑端「家长中心 → 设置 → 手机与平板」填写 `https://<DOMAIN>`，注册/登录后状态显示「云端已连接」；手机用配对码接入。
@@ -126,7 +133,7 @@ curl -s "https://<DOMAIN>/admin/api/devices?page=1&pageSize=20&q=" -H "Authoriza
 ## 7. 备份与回滚
 
 - **持久化内容不是单一文件，而是两类，必须一起备份**：
-  - `data/growup-accounts.db`：账号 / 设备 / 配对码 / 管理员 / 审计；
+  - `data/growup-accounts.db`：账号 / 设备 / 配对码 / 管理员 / 审计 / **云资源用量 `usage_events` 与 `usage_daily`**；
   - `data/recordings/`：孩子背诵录音存档（家长回听用，按家庭分目录）。
 
   两者都在 `DATA_DIR` 挂载卷里。推荐用仓库自带脚本（数据库用 `VACUUM INTO` 做一致性快照，录音原样复制，写 `manifest.json` + `latest.json`；`outDir/.backup.lock` 防止同秒并发）：
@@ -140,7 +147,7 @@ curl -s "https://<DOMAIN>/admin/api/devices?page=1&pageSize=20&q=" -H "Authoriza
   docker compose exec api node dist/server/scripts/backup.js
   ```
 
-  管理后台「备份」页只读展示最近一次执行状态（成功 / 失败、失败时间与原因）、最近成功备份的时间、总大小与相对路径；**不提供下载或一键恢复**。失败同时写 `relay.alert`（rule=`backup_failed`）结构化日志，可用 `ALERT_WEBHOOK_URL` 转发。
+  管理后台「备份」页只读展示最近一次执行状态（成功 / 失败、失败时间与原因）、最近成功备份的时间、总大小与相对路径；**不提供下载或一键恢复**。失败同时写 `relay.alert`（rule=`backup_failed`）结构化日志，可用 `ALERT_WEBHOOK_URL` 转发。备份清单额外写入 `usageEvents` / `usageDaily`，可确认云资源用量表已随账号库进入快照。
 
 - **恢复必须停服，仍走命令行**：
 

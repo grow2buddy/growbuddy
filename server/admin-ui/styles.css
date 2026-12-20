@@ -1759,3 +1759,69 @@ td.empty { padding: 34px 12px; text-align: center; }
   .stat,
   .modal { border-width: 2px; }
 }
+
+/* ---------- 云资源用量 ---------- */
+
+.usage-note { margin: 0; }
+.data-table--usage { min-width: 1080px; }
+.data-table--usage-family { min-width: 720px; }
+.usage-price-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--sp-4);
+}
+.usage-price-item {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.usage-price-item .field { gap: 6px; }
+.usage-price-item input { width: 100%; }
+.usage-family {
+  position: relative;
+  flex: 1 1 220px;
+  min-width: 200px;
+  max-width: 320px;
+}
+.usage-family input { width: 100%; }
+.usage-family__list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 260px;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-md);
+}
+.usage-family__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.usage-family__item:last-child { border-bottom: 0; }
+.usage-family__item:hover,
+.usage-family__item:focus-visible { background: var(--surface-hover); }
+.usage-family__item span { font-size: var(--fs-xs); color: var(--ink-faint); }
+.usage-family__empty { padding: 10px 12px; font-size: var(--fs-sm); color: var(--ink-faint); }
+.panel__head--sub { border-top: 1px solid var(--line); }
+
+@media (max-width: 640px) {
+  .usage-family { max-width: none; flex-basis: 100%; }
+  .usage-price-grid { grid-template-columns: minmax(0, 1fr); }
+}
