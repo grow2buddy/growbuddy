@@ -119,6 +119,7 @@ import { ACTIVITY_ICON_OPTIONS } from './ActivityIcon'
 import ParentDailyTab from './parent/ParentDailyTab'
 import ParentLedgerTab from './parent/ParentLedgerTab'
 import ParentSettingsTab, { SETTINGS_GROUPS } from './parent/ParentSettingsTab'
+import ParentTxLogTab from './parent/ParentTxLogTab'
 import type { PanelTab, SettingsGroup } from './parent/types'
 import { TABS } from './parent/tabs'
 
@@ -163,7 +164,7 @@ const TAB_GROUPS: {
     label: '系统设置',
     hint: '账号 · 安全 · 数据',
     blurb: '中转账号、看板、智能家居与数据，都在这一层设置',
-    tabs: ['relay', 'settings']
+    tabs: ['relay', 'txlog', 'settings']
   }
 ]
 
@@ -1529,8 +1530,8 @@ export default function ParentPanel({
   }
 
   const savePin = () => {
-    if (!/^\d{4}$/.test(pinDraft)) {
-      actions.showToast('PIN 需要是 4 位数字')
+    if (!/^\d{4,6}$/.test(pinDraft)) {
+      actions.showToast('PIN 需要是 4–6 位数字')
       return
     }
     actions.updateSettings({ parentPin: pinDraft })
@@ -2872,6 +2873,7 @@ export default function ParentPanel({
         {tab === 'assistant' && <AssistantPanel />}
 
         {tab === 'relay' && <RelayServicePage />}
+        {tab === 'txlog' && <ParentTxLogTab />}
 
         {tab === 'settings' && (
           <ParentSettingsTab

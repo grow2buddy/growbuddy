@@ -364,10 +364,10 @@ export default function ParentSettingsTab(props: ParentSettingsTabProps) {
                   <input
                     className="pin-input"
                     inputMode="numeric"
-                    maxLength={4}
-                    placeholder="新的 4 位 PIN"
+                    maxLength={6}
+                    placeholder="新的 4–6 位 PIN"
                     value={pinDraft}
-                    onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   />
                   <button type="button" className="btn btn-secondary small" onClick={savePin}>
                     保存
@@ -437,11 +437,11 @@ export default function ParentSettingsTab(props: ParentSettingsTabProps) {
 
                 <div className="settings-overview">
                   <div
-                    className={`settings-overview-tile ${String(data.settings.parentPin ?? '').length === 4 ? 'on' : 'off'}`}
+                    className={`settings-overview-tile ${/^\d{4,6}$/.test(String(data.settings.parentPin ?? '')) ? 'on' : 'off'}`}
                   >
                     <span className="settings-overview-label">家长 PIN</span>
-                    <strong>{String(data.settings.parentPin ?? '').length === 4 ? '已设置' : '未设置'}</strong>
-                    <small>4 位数字，进家长中心时输入</small>
+                    <strong>{/^\d{4,6}$/.test(String(data.settings.parentPin ?? '')) ? '已设置' : '未设置'}</strong>
+                    <small>4–6 位数字；默认 1234 视为未设置事务日志 PIN</small>
                   </div>
                   <div
                     className={`settings-overview-tile ${(data.settings.parent?.idleMinutes ?? 0) > 0 ? 'on' : 'off'}`}
