@@ -21,8 +21,8 @@
 | `ALERT_WINDOW_SECONDS` / `ALERT_SUSTAIN_SECONDS` | 可选；指标窗口与持续时长，默认均 600 秒 |
 | `ALERT_MIN_REQUESTS` | 可选；10 分钟窗口请求样本下限，默认 50 |
 | `ALERT_ONLINE_ZERO` | 可选；在线设备为 0 是否告警，默认 `true`，需连续 10 分钟成立 |
-| `USAGE_PRICE_SOE` / `USAGE_PRICE_ASR` / `USAGE_PRICE_ASR_STREAM` / `USAGE_PRICE_TTS` | 可选；云资源单价（元 / 次、秒、会话、字符），只是初始值，后台「云资源」页 settings 优先，留空表示未配置 |
-| `USAGE_QUOTA_*` | 可选；每月免费额度（单位同上），只是初始值，留空表示不显示免费额度 |
+| `USAGE_PRICE_SOE` / `USAGE_PRICE_ASR` / `USAGE_PRICE_ASR_STREAM` / `USAGE_PRICE_TTS` | 可选；云资源单价（元 / 次、秒、会话、字符），不填使用产品默认价 `0.01 / 0.001 / 0.02 / 0.0001`，后台「云资源」页 settings 优先，显式留空表示未配置 |
+| `USAGE_QUOTA_*` | 可选；每月免费额度（单位同上），不填默认 `0`，后台 settings 优先 |
 
 模板见 `.env.production.example`。
 

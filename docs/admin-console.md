@@ -452,7 +452,7 @@ PATCH 请求 / 响应：
 - `familyId` 只在服务端内部使用：`/admin/api/usage` 的筛选参数是 HMAC 截断的 `familyKey`，服务端解析后再查库；后台页面 DOM、URL、CSV、结构化日志都不出现原始 `familyId`。
 - `resources[]` / `totals` / `families[]` 把 `calls`、`seconds`、`characters`、`success`、`failure`、`timeout`、`rate_limited`、`cache_hits`、`duration_missing` **分列返回**，不再合并成 `quantity`；流式 ASR 的 `calls` 即会话数，TTS 的 `characters` 只含实际发到上游的字符。
 - 金额：`amountCents` 为整数分，`amountCny` 为两位小数；单价未配置时两者为 `null`，页面与 CSV 显示「—」而不是 0。免费额度按自然月 × 查询月数、按家庭分别抵扣；未配置时不抵扣。
-- settings 键：`usage.price.soe` / `usage.price.asr` / `usage.price.asr_stream` / `usage.price.tts`（整数微元 / 计费单位），`usage.quota.*`（每月额度）；环境变量 `USAGE_PRICE_*` / `USAGE_QUOTA_*` 只作初始值。
+- settings 键：`usage.price.soe` / `usage.price.asr` / `usage.price.asr_stream` / `usage.price.tts`（整数微元 / 计费单位），`usage.quota.*`（每月额度）；环境变量 `USAGE_PRICE_*` / `USAGE_QUOTA_*` 只作初始值，未设置时使用产品默认价 `0.01 / 0.001 / 0.02 / 0.0001`，免费额度默认 0。
 - 审计动作 `update_usage_pricing`（`target_type=setting`、`target_id=usage`）只记变更字段与前后值，不含密钥或令牌。
 
 ### 4.5 审计

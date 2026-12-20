@@ -52,7 +52,7 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 - `calls` / `seconds` / `characters` / `success` / `failure` / `timeout` / `rate_limited` / `cache_hits` / `duration_missing` 独立成列，不复用合并用量。
 - 计量结果按 `success / failure / timeout / rate_limited / not_configured` 分类；本地频控与上游限流都按 1 次调用计，未配置密钥 `calls=0`，客户端参数校验失败不入库。
 - **隐私边界**：只记计数、结果、错误码、家庭 / 设备 ID 与时间；不记音频、识别文本、提示词、令牌。原始 `familyId` 只在服务端内部使用，后台筛选走 HMAC 截断的 `familyKey`；页面 / URL / CSV / 结构化日志都不出现原始 `familyId`，家庭明细只显示家庭名，不返回主账号邮箱。
-- 费用是**估算值**：单价与每月免费额度由管理员在后台「云资源」页配置（settings 优先，`USAGE_PRICE_*` / `USAGE_QUOTA_*` 只作初始值），金额内部以整数分计算；单价未配置时只显示用量，金额显示「—」。
+- 费用是**估算值**：单价与每月免费额度由管理员在后台「云资源」页配置（settings 优先，`USAGE_PRICE_*` / `USAGE_QUOTA_*` 只作初始值；未设置时使用产品默认价 SOE 0.01 / ASR 0.001 / 流式 0.02 / TTS 0.0001，免费额度 0），金额内部以整数分计算；单价未配置时只显示用量，金额显示「—」。
 - `usage_events` 与 `usage_daily` 都保留 180 天（每小时同一事务清理）；备份脚本的数据库快照包含这两张表，清单写 `usageEvents` / `usageDaily` 行数。
 - 结构化日志：后台改价写 `relay.admin.action`（`action=update_usage_pricing`），只带管理员 ID 哈希与动作，不写价格之外的业务内容。
 
