@@ -312,6 +312,10 @@ export interface EpicStage {
   primarySubject: Subject
   subjects?: Subject[]
   summary: string
+  /** 封面插画地址；月亮史诗每格一张，其它内容包可不填 */
+  cover?: string
+  /** 原始编号（如「卷一·A」），卡面上作为小字出现 */
+  code?: string
   game: EpicGameSpec
   /** 实物史诗教程；verify=build 时必填 */
   hardware?: HardwareTutorial
@@ -336,6 +340,8 @@ export interface EpicChapter {
   title: string
   emoji: string
   summary: string
+  /** 卷首缩略图；月亮史诗取这一册第一格的封面 */
+  cover?: string
   stageIds: string[]
 }
 

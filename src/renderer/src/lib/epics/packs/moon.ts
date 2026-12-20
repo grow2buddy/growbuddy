@@ -9,6 +9,8 @@ import {
   type MoonPerson
 } from '@shared/moon'
 import { xiaonianId } from '../moon'
+import { momentOfCode } from '../moonMoments'
+import { moonMomentArt } from '../moonArt'
 
 /**
  * 史诗 05：《同一轮月亮下》世界史共时认人
@@ -56,10 +58,13 @@ function buildStage(code: string, chapterId: string, volumeNumber: number): Epic
     (item) => item.volume === code.split('·')[0].replace(/^卷/, '') && item.slot === code.split('·')[1]
   )
   const threads = threadsOfSlot(code)
+  const moment = momentOfCode(code)
   return {
     id: stageId,
     chapterId,
-    title: code,
+    title: moment?.name ?? code,
+    code,
+    cover: moonMomentArt(code),
     emoji: VOLUME_EMOJI[volumeNumber - 1] ?? '🌙',
     ageBands: ALL,
     kind: 'game',
@@ -131,8 +136,15 @@ function buildChapters(): { chapters: EpicChapter[]; stages: EpicStage[] } {
       id: chapterId,
       title: `第${['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'][index - 1]}册 · ${book?.theme ?? ''}`,
       emoji: VOLUME_EMOJI[index - 1] ?? '🌙',
+      cover: slots.length ? moonMomentArt(slots[0].code) : undefined,
       summary: slots.length
-        ? `这一册两格：${slots.map((slot) => `${slot.code.replace(/^卷[\u4e00-\u9fa5]+·/, '')} ${slot.years}`).join('｜')}`
+        ? `两格：${slots
+            .map((slot) => {
+              // 「差 11 年（846 之后 857 才出生）」这种带注解的年份，摘要里只留前半句
+              const years = slot.years.replace(/（[^）]*）\s*$/, '').trim()
+              return `${momentOfCode(slot.code)?.name ?? slot.code} ${years}`
+            })
+            .join('｜')}`
         : '',
       stageIds: codes.map((code) => slotStageId(code))
     })

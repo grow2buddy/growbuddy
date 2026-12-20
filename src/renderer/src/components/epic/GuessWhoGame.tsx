@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EpicGuessPerson } from '@shared/epic'
 import { candidateOrder, grainsFor, isGoldRun, TRUTH_OPTIONS } from '../../lib/epics/moon'
 import { xiaonianOfIndex, xiaonianOfStage } from '../../lib/epics/moonArt'
+import { momentOfCode } from '../../lib/epics/moonMoments'
 import { personPin } from '../../lib/epics/moonMap'
 import { playEpicPlaceSound, playEpicRetrySound, playEpicSuccessSound } from '../../lib/sound'
 import { MoonArt } from '../moon/MoonArt'
@@ -39,6 +40,8 @@ function riddleStepLabel(index: number): string {
 export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps) {
   const guess = spec.data.guess
   const people = useMemo(() => guess?.people ?? [], [guess])
+  /** 这一格的名字（卷一·A → 四个人同时抬头）；没有名字时回退到编号 */
+  const moment = momentOfCode(guess?.slot)
   const [index, setIndex] = useState(0)
   const [revealed, setRevealed] = useState(1)
   const [hints, setHints] = useState(0)
@@ -168,8 +171,8 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
             🌕
           </span>
           <div>
-            <strong>{guess.slot} 的四个人，全认出来了</strong>
-            <span>{guess.year ? `${guess.year} · ${guess.intro ?? ''}` : guess.intro ?? ''}</span>
+            <strong>{moment ? `${moment.name} · 四个人，全认出来了` : `${guess.slot} 的四个人，全认出来了`}</strong>
+            <span>{`${guess.slot}${guess.year ? ` · ${guess.year}` : ''} · ${guess.intro ?? ''}`}</span>
           </div>
         </div>
         <MoonSameMoment people={people} grains={grainsById} year={guess.year} />
@@ -193,8 +196,8 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
     <div className="game moon-game" data-testid="moon-game">
       <header className="moon-game-head">
         <div className="moon-slot">
-          <strong>{guess.slot}</strong>
-          <span>{guess.year}</span>
+          <strong>{moment?.name ?? guess.slot}</strong>
+          <span>{moment ? `${guess.slot} · ${guess.year}` : guess.year}</span>
         </div>
         <p className="moon-slot-about">{guess.intro}</p>
         <div className="moon-dots" aria-hidden="true">
