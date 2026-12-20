@@ -16,6 +16,9 @@ export interface BackupManifest {
   dbBytes: number
   recordingsBytes: number
   recordingsFiles: number
+  /** v1.21 云资源用量表随账号库一起快照；老备份没有这两个字段 */
+  usageEvents?: number
+  usageDaily?: number
 }
 
 export interface BackupStatus {
@@ -62,7 +65,9 @@ function parseManifest(text: string): BackupManifest | null {
       totalBytes,
       dbBytes,
       recordingsBytes,
-      recordingsFiles
+      recordingsFiles,
+      usageEvents: Number.isFinite(Number(value.usageEvents)) ? Number(value.usageEvents) : undefined,
+      usageDaily: Number.isFinite(Number(value.usageDaily)) ? Number(value.usageDaily) : undefined
     }
   } catch {
     return null

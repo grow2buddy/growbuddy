@@ -31,6 +31,11 @@ export interface ServerConfig {
   speech: SpeechConfig
   /** 语音对话（腾讯云 ASR / TTS）环境变量回退值；未配置时用内置默认 */
   voice?: VoiceEnvConfig
+  /**
+   * 云资源用量计价的初始值（元 / 计费单位、每月免费额度）。
+   * 后台 settings 优先；env 只在 settings 没有配置过时兜底。
+   */
+  usage?: UsageEnvConfig
   /** 可选 APM 接入；默认关闭，只保留本地 /admin/api/metrics */
   apm?: ApmConfig
   /** 最小告警：结构化日志 + 可选 webhook；缺省时告警关闭，便于测试与本地开发 */
@@ -102,6 +107,14 @@ export interface VoiceEnvConfig {
   moderation: boolean
 }
 
+/** 云资源用量：价格与免费额度的环境变量初始值（后台 settings 优先） */
+export interface UsageEnvConfig {
+  /** 元 / 计费单位，十进制字符串；留空表示未配置 */
+  prices: Partial<Record<'soe' | 'asr' | 'asr_stream' | 'tts', string>>
+  /** 每月免费额度（次 / 秒 / 会话 / 字符）；留空表示未配置 */
+  quotas: Partial<Record<'soe' | 'asr' | 'asr_stream' | 'tts', string>>
+}
+
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined || value === '') return fallback
   return /^(1|true|yes|on)$/i.test(value)
@@ -150,6 +163,41 @@ function loadVoiceConfig(): VoiceEnvConfig {
     ttsVolume: parseNumber(process.env.VOICE_TTS_VOLUME, 0, -10, 10),
     ratePerMinute: parseNumber(process.env.VOICE_RATE_PER_MINUTE, 20, 1, 120),
     moderation: parseBoolean(process.env.VOICE_MODERATION, false)
+  }
+}
+
+/** 产品定价（元 / 计费单位）：流式 ASR 0.02/会话、TTS 0.0001/字符 */
+export const DEFAULT_USAGE_PRICES = {
+  soe: '0.01',
+  asr: '0.001',
+  asr_stream: '0.02',
+  tts: '0.0001'
+} as const
+
+/** 产品口径免费额度为 0；仍可通过环境变量显式改大 */
+export const DEFAULT_USAGE_QUOTAS = {
+  soe: '0',
+  asr: '0',
+  asr_stream: '0',
+  tts: '0'
+} as const
+
+function loadUsageConfig(): UsageEnvConfig {
+  // 环境变量只作为首次种子的初始值，不再注入内置产品价；
+  // 未设置时由 seedUsageSettings() 写入出厂种子，用户清空后不会回落到这里。
+  return {
+    prices: {
+      soe: (process.env.USAGE_PRICE_SOE ?? '').trim(),
+      asr: (process.env.USAGE_PRICE_ASR ?? '').trim(),
+      asr_stream: (process.env.USAGE_PRICE_ASR_STREAM ?? '').trim(),
+      tts: (process.env.USAGE_PRICE_TTS ?? '').trim()
+    },
+    quotas: {
+      soe: (process.env.USAGE_QUOTA_SOE ?? '').trim(),
+      asr: (process.env.USAGE_QUOTA_ASR ?? '').trim(),
+      asr_stream: (process.env.USAGE_QUOTA_ASR_STREAM ?? '').trim(),
+      tts: (process.env.USAGE_QUOTA_TTS ?? '').trim()
+    }
   }
 }
 
@@ -222,6 +270,7 @@ export function loadConfig(): ServerConfig {
     adminUiDir: resolve(process.env.ADMIN_UI_DIR || process.cwd(), 'admin-ui'),
     speech: loadSpeechConfig(),
     voice: loadVoiceConfig(),
+    usage: loadUsageConfig(),
     apm: loadApmConfig(),
     alert: loadAlertConfig()
   }

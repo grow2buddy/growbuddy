@@ -53,6 +53,31 @@ describe('云语音客户端', () => {
     expect(bodies[0]).not.toHaveProperty('hotwords')
   })
 
+  it('缺时长 422 带 retryable=false，客户端不按可重试失败处理', async () => {
+    const fetchImpl = vi.fn(async () => ({
+      ok: false,
+      status: 422,
+      text: async () =>
+        JSON.stringify({
+          ok: false,
+          code: 'BadAudio',
+          error: '这段录音没有可用时长，已按 0 秒记录',
+          retryable: false,
+          duration_missing: true
+        })
+    }))
+    const cloud = createCloudVoice({
+      baseUrl: 'https://growbuddy.example.com',
+      token: 'dev-token',
+      fetchImpl: fetchImpl as unknown as typeof fetch
+    })
+
+    await expect(cloud.transcribe(PCM)).rejects.toMatchObject({
+      code: 'BadAudio',
+      retryable: false
+    })
+  })
+
   it('实时识别建连时把热词放进地址', () => {
     const urls: string[] = []
     const socketFactory = (url: string): AsrSocketLike => {

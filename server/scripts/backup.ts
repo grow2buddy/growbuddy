@@ -59,6 +59,28 @@ function directorySize(path: string): { bytes: number; files: number } {
   return { bytes, files }
 }
 
+/** 快照里的云资源用量行数：确认 usage_events / usage_daily 也进了备份 */
+function countUsageRows(snapshotPath: string): { usageEvents?: number; usageDaily?: number } {
+  try {
+    const db = new Database(snapshotPath, { readonly: true })
+    try {
+      const count = (table: string): number | undefined => {
+        try {
+          return (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n
+        } catch {
+          // 老库还没升级到 v1.21 时没有这两张表
+          return undefined
+        }
+      }
+      return { usageEvents: count('usage_events'), usageDaily: count('usage_daily') }
+    } finally {
+      db.close()
+    }
+  } catch {
+    return {}
+  }
+}
+
 function pruneOldBackups(outDir: string, keep: number): number {
   if (!Number.isFinite(keep) || keep <= 0) return 0
   const dirs = readdirSync(outDir, { withFileTypes: true })
@@ -150,7 +172,8 @@ export async function createBackup(options: BackupOptions): Promise<BackupManife
       totalBytes: dbBytes + recordings.bytes,
       dbBytes,
       recordingsBytes: recordings.bytes,
-      recordingsFiles: recordings.files
+      recordingsFiles: recordings.files,
+      ...countUsageRows(dbBackup)
     }
     writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
     writeFileSync(join(outDir, 'latest.json'), `${JSON.stringify(manifest, null, 2)}\n`)

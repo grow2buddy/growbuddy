@@ -705,6 +705,14 @@ describe('备份', () => {
       refText: '备份用诗文',
       size: 12
     })
+    // v1.21：云资源用量表也要进备份
+    repo.addUsageEvent({
+      id: 'use_backup_1',
+      resource: 'soe',
+      familyId: family.familyId,
+      outcome: 'success',
+      calls: 1
+    })
     db.close()
 
     const recordingDir = join(handle.config.dataDir, 'recordings', family.familyId)
@@ -722,6 +730,9 @@ describe('备份', () => {
     expect(manifest.dbBytes).toBeGreaterThan(0)
     expect(manifest.recordingsBytes).toBe(12)
     expect(manifest.recordingsFiles).toBe(1)
+    // 快照里能看到 usage_events / usage_daily，说明新表随备份一起走
+    expect(manifest.usageEvents).toBe(1)
+    expect(manifest.usageDaily).toBe(1)
     expect(manifest.path.startsWith(outDir)).toBe(true)
 
     const auth = await login(handle.app)
