@@ -14,9 +14,12 @@ const state = {
   pageSize: 20,
   q: '',
   detail: null,
+  /* 家庭用量（服务端只读计数：录音条数 / 小芽对话轮次等） */
+  usage: null,
   error: '',
   config: null,
   metrics: null,
+  obs: null,
   speech: null,
   voice: null,
   actions: {
@@ -32,20 +35,25 @@ const state = {
     to: '',
     actionNames: []
   },
-  diag: { items: [], total: 0, page: 1, pageSize: 20, familyId: '' },
-  /* 设备搜索：跨家庭检索只用现有 /admin/api/families 与 /admin/api/families/:id，不新增后端接口 */
+  diag: { items: [], total: 0, page: 1, pageSize: 20, familyId: '', level: '', topic: '', deviceId: '', q: '' },
+  /* 设备搜索：单一真实接口 /admin/api/devices，服务端搜索 + 分页 */
   devices: {
     q: '',
     kind: '',
     status: '',
     items: [],
-    scanned: 0,
-    matched: 0,
+    total: 0,
+    page: 1,
+    pageSize: 20,
+    maxPageSize: 50,
     loading: false,
     searched: false,
     error: '',
-    cache: {}
-  }
+    rateLimited: false
+  },
+  /* 备份与恢复：只读取 /admin/api/backups 的展示数据 */
+  backup: null,
+  backupLoading: false
 }
 
 function setToken(value) {
@@ -69,8 +77,10 @@ async function api(path, options = {}) {
     state.families = []
     state.total = 0
     state.detail = null
+    state.usage = null
     state.config = null
     state.metrics = null
+    state.obs = null
     state.speech = null
     state.voice = null
     state.actions.items = []
@@ -78,8 +88,10 @@ async function api(path, options = {}) {
     state.diag.items = []
     state.diag.total = 0
     state.devices.items = []
+    state.devices.total = 0
+    state.devices.page = 1
     state.devices.searched = false
-    state.devices.cache = {}
+    state.backup = null
     state.view = 'list'
     state.error = data.error || '未登录或会话已过期'
     setTimeout(() => {
@@ -130,6 +142,20 @@ function formatCount(value) {
   const number = Number(value)
   if (!Number.isFinite(number)) return '—'
   return number.toLocaleString('zh-CN')
+}
+
+function formatBytes(bytes) {
+  const value = Number(bytes)
+  if (!Number.isFinite(value) || value < 0) return '—'
+  if (value < 1024) return `${Math.round(value)} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let size = value / 1024
+  let index = 0
+  while (size >= 1024 && index < units.length - 1) {
+    size /= 1024
+    index += 1
+  }
+  return `${size.toFixed(size >= 10 ? 1 : 2)} ${units[index]}`
 }
 
 function percentText(value) {
@@ -973,11 +999,16 @@ function renderFamiliesPage({ loading = false } = {}) {
 async function openDetail(id) {
   state.view = 'detail'
   state.detail = null
+  state.usage = null
   state.error = ''
   renderDetail({ loading: true })
   try {
-    const data = await api(`/admin/api/families/${encodeURIComponent(id)}`)
+    const [data, usageData] = await Promise.all([
+      api(`/admin/api/families/${encodeURIComponent(id)}`),
+      api(`/admin/api/families/${encodeURIComponent(id)}/usage`).catch(() => null)
+    ])
     state.detail = data.family
+    state.usage = usageData ? usageData.usage : null
     renderDetail()
   } catch (err) {
     state.error = err.message
@@ -993,8 +1024,13 @@ async function refreshDetail() {
     button.innerHTML = '<span class="btn__spinner" aria-hidden="true"></span>刷新中'
   }
   try {
-    const data = await api(`/admin/api/families/${encodeURIComponent(state.detail.id)}`)
+    const id = encodeURIComponent(state.detail.id)
+    const [data, usageData] = await Promise.all([
+      api(`/admin/api/families/${id}`),
+      api(`/admin/api/families/${id}/usage`).catch(() => null)
+    ])
     state.detail = data.family
+    state.usage = usageData ? usageData.usage : null
     state.error = ''
     renderDetail()
     toast('已刷新家庭状态', 'success')
@@ -1036,6 +1072,28 @@ function familyUsage(family) {
     lastSeen,
     pairingCodes: (family.activePairingCodes || []).length
   }
+}
+
+function renderServerUsage(usage) {
+  if (!usage) {
+    return emptyState('暂无用量数据', '家庭用量接口没有返回计数，刷新后再试。', 'activity')
+  }
+  const items = [
+    { label: '最近同步', value: formatTime(usage.lastSyncedAt), hint: usage.lastSyncedAt ? formatRelative(usage.lastSyncedAt) : '尚未同步', text: true },
+    { label: '活跃设备', value: formatCount(usage.activeDevices ?? 0), hint: '未吊销的设备' },
+    { label: '在线设备', value: formatCount(usage.onlineDevices ?? 0), hint: '手机 / 平板 5 分钟内同步记为在线' },
+    { label: '背诵录音', value: formatCount(usage.recordings?.count ?? 0), hint: `${formatBytes(usage.recordings?.bytes ?? 0)} · 每户上限 200 条` },
+    { label: '小芽对话', value: formatCount(usage.voiceTurns?.count ?? 0), hint: '已归档的对话轮次' }
+  ]
+  return `
+    <div class="usage-grid">
+      ${items.map((item) => `
+        <div class="usage">
+          <span class="usage__label">${item.label}</span>
+          <span class="usage__value"${item.text ? ' style="font-size:var(--fs-md)"' : ''}>${item.value}</span>
+          <span class="usage__hint">${escapeHtml(item.hint)}</span>
+        </div>`).join('')}
+    </div>`
 }
 
 function detailCrumbs(family) {
@@ -1186,6 +1244,17 @@ function renderDetail({ loading = false, error = '' } = {}) {
           </div>` : ''}
         <p class="form-note">用量只反映设备与配对码这些服务端已保存的元数据；打卡、账目、作品等业务数据仍在家庭电脑本地，后台不读取。</p>
       </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel__head">
+        <div class="panel__title">服务端用量 <span class="count">只读计数</span></div>
+        <span class="badge no-dot muted">不含文件名与对话正文</span>
+      </div>
+      <div class="panel__body">
+        ${renderServerUsage(state.usage)}
+      </div>
+      <div class="panel__foot">数据取自家庭用量接口：最近同步时间、活跃与在线设备、背诵录音条数与字节数、小芽对话轮次。</div>
     </div>
 
     <div class="panel">
@@ -1560,6 +1629,10 @@ async function loadDiagnostics() {
   const diag = state.diag
   const params = new URLSearchParams({ page: String(diag.page), pageSize: String(diag.pageSize) })
   if (diag.familyId) params.set('familyId', diag.familyId)
+  if (diag.level) params.set('level', diag.level)
+  if (diag.topic) params.set('topic', diag.topic)
+  if (diag.deviceId) params.set('deviceId', diag.deviceId)
+  if (diag.q) params.set('q', diag.q)
   const data = await api(`/admin/api/diagnostics/logs?${params}`)
   diag.items = data.items || []
   diag.total = data.total || 0
@@ -1592,7 +1665,7 @@ function renderDiagnostics() {
     ? skeletonRows(8, 8)
     : (diag.items.length
       ? diag.items.map((log) => {
-        const name = familyName(log.family_id)
+        const name = log.family_name || familyName(log.family_id)
         return `
         <tr>
           <td class="cell-nowrap cell-muted">${formatTime(log.created_at)}</td>
@@ -1625,9 +1698,22 @@ function renderDiagnostics() {
         <div class="toolbar">
           <label class="sr-only" for="diag-family">按家庭筛选</label>
           <select id="diag-family" class="diag-select" ${loading ? 'disabled' : ''}>${familyOptions}</select>
+          <label class="sr-only" for="diag-level">按级别筛选</label>
+          <select id="diag-level" class="diag-select" ${loading ? 'disabled' : ''}>
+            <option value="">全部级别</option>
+            ${['info', 'warn', 'error']
+              .map((level) => `<option value="${level}" ${level === diag.level ? 'selected' : ''}>${level}</option>`)
+              .join('')}
+          </select>
+          <label class="sr-only" for="diag-topic">按主题筛选</label>
+          <input id="diag-topic" placeholder="主题（精确）" value="${escapeHtml(diag.topic)}" ${loading ? 'disabled' : ''} />
+          <label class="sr-only" for="diag-device">按设备筛选</label>
+          <input id="diag-device" placeholder="设备 ID" value="${escapeHtml(diag.deviceId)}" ${loading ? 'disabled' : ''} />
+          <label class="sr-only" for="diag-q">按关键词筛选</label>
+          <input id="diag-q" placeholder="消息 / 设备名 / 主题关键词" value="${escapeHtml(diag.q)}" ${loading ? 'disabled' : ''} />
           <button type="button" class="btn" id="diag-refresh-inline" ${loading ? 'disabled' : ''}>${icon('filter')}应用筛选</button>
           <span class="spacer"></span>
-          <span class="hint">${diag.familyId ? '只看选中家庭' : '未按家庭筛选'}</span>
+          <span class="hint">${diag.familyId ? '只看选中家庭' : '全部家庭'} · 关键词最长 60 字符</span>
         </div>
         <div class="table-wrap table-wrap--tall">
           <table class="data-table data-table--diag">
@@ -1656,12 +1742,26 @@ function renderDiagnostics() {
   if (loading) return
 
   document.getElementById('diag-refresh').addEventListener('click', () => void refreshDiagnostics())
-  document.getElementById('diag-refresh-inline').addEventListener('click', () => void refreshDiagnostics())
-  document.getElementById('diag-family').addEventListener('change', (event) => {
-    diag.familyId = event.target.value
+  const applyFilters = () => {
+    diag.familyId = document.getElementById('diag-family').value
+    diag.level = document.getElementById('diag-level').value
+    diag.topic = document.getElementById('diag-topic').value.trim()
+    diag.deviceId = document.getElementById('diag-device').value.trim()
+    diag.q = document.getElementById('diag-q').value.trim()
     diag.page = 1
     void refreshDiagnostics()
-  })
+  }
+  document.getElementById('diag-refresh-inline').addEventListener('click', applyFilters)
+  for (const id of ['diag-topic', 'diag-device', 'diag-q']) {
+    document.getElementById(id).addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        applyFilters()
+      }
+    })
+  }
+  document.getElementById('diag-family').addEventListener('change', applyFilters)
+  document.getElementById('diag-level').addEventListener('change', applyFilters)
   document.getElementById('diag-prev').addEventListener('click', () => {
     if (diag.page > 1) {
       diag.page -= 1
@@ -1692,134 +1792,84 @@ async function refreshDiagnostics() {
   renderDiagnostics()
 }
 
-/* ---------- 设备搜索（跨家庭，只读聚合） ---------- */
+/* ---------- 设备搜索（真实接口 /admin/api/devices：服务端搜索 + 分页） ---------- */
 
-const DEVICE_CACHE_TTL = 5 * 60 * 1000
-const DEVICE_SCAN_PAGE_SIZE = 100
-const DEVICE_SCAN_MAX_FAMILIES = 200
-const DEVICE_SCAN_CONCURRENCY = 5
-
-async function cachedFamilyDetail(familyId) {
-  const cache = state.devices.cache
-  const hit = cache[familyId]
-  if (hit && Date.now() - hit.at < DEVICE_CACHE_TTL) return hit.family
-  const data = await api(`/admin/api/families/${encodeURIComponent(familyId)}`)
-  cache[familyId] = { at: Date.now(), family: data.family }
-  return data.family
-}
-
-async function collectFamiliesForScan() {
-  const families = []
-  for (let page = 1; page <= 2; page += 1) {
-    const data = await api(`/admin/api/families?page=${page}&pageSize=${DEVICE_SCAN_PAGE_SIZE}`)
-    families.push(...(data.items || []))
-    if (families.length >= (data.total || 0) || families.length >= DEVICE_SCAN_MAX_FAMILIES) break
-  }
-  return families.slice(0, DEVICE_SCAN_MAX_FAMILIES)
-}
-
-async function runDeviceSearch() {
+async function loadDevices() {
   const devices = state.devices
-  if (devices.loading) return
-  const keyword = devices.q.trim().toLowerCase()
-  if (!keyword && !devices.kind && !devices.status) {
-    toast('请输入设备名、平台、版本或 IP 等关键词再搜索', 'info')
-    document.getElementById('device-search-input')?.focus()
-    return
-  }
-  devices.loading = true
-  devices.error = ''
-  devices.searched = true
-  devices.items = []
-  devices.scanned = 0
-  devices.matched = 0
-  renderDeviceSearch()
+  const params = new URLSearchParams({
+    page: String(devices.page),
+    pageSize: String(devices.pageSize)
+  })
+  if (devices.q) params.set('q', devices.q)
+  const data = await api(`/admin/api/devices?${params}`)
+  devices.items = data.items || []
+  devices.total = data.total || 0
+  devices.pageSize = data.pageSize || devices.pageSize
+  devices.maxPageSize = data.maxPageSize || 50
+  devices.q = data.q ?? devices.q
+}
 
-  try {
-    const families = await collectFamiliesForScan()
-    const queue = [...families]
-    const collected = []
-    let done = 0
-    let aborted = false
-    const status = document.getElementById('device-scan-status')
-    const updateStatus = () => {
-      if (!status) return
-      status.textContent = `正在扫描 ${done} / ${families.length} 个家庭…`
-    }
-    updateStatus()
-
-    const worker = async () => {
-      while (queue.length && !aborted) {
-        const family = queue.shift()
-        try {
-          const detail = await cachedFamilyDetail(family.id)
-          for (const device of detail.devices || []) {
-            collected.push({ family: detail, device })
-          }
-        } catch (error) {
-          /* 服务端限流（300 次/分钟）时停止继续扫描，保留已拿到的结果 */
-          if (error.status === 429) aborted = true
-        }
-        done += 1
-        updateStatus()
-        if (!aborted) await new Promise((resolve) => setTimeout(resolve, 45))
-      }
-    }
-    await Promise.all(Array.from({ length: DEVICE_SCAN_CONCURRENCY }, () => worker()))
-    if (aborted) {
-      devices.error = `服务端触发限流（300 次/分钟），本次只扫描了 ${done} / ${families.length} 个家庭，已保留部分结果；稍后可重试，5 分钟内的家庭详情会走缓存。`
-    }
-
-    const matchText = (item) => {
-      if (!keyword) return true
-      const haystack = [
-        item.device.name,
-        kindLabel(item.device.kind),
-        platformLabel(item.device.platform),
-        item.device.appVersion || '',
-        item.device.lastIp || '',
-        item.device.tokenHashPrefix || '',
-        item.family.name,
-        item.family.id,
-        item.family.owner?.email || ''
-      ].join(' ').toLowerCase()
-      return haystack.includes(keyword)
-    }
-
-    devices.items = collected
-      .filter((item) => {
-        if (!matchText(item)) return false
-        if (devices.kind && item.device.kind !== devices.kind) return false
-        if (devices.status === 'online' && !item.device.online) return false
-        if (devices.status === 'offline' && (item.device.online || item.device.revoked)) return false
-        if (devices.status === 'revoked' && !item.device.revoked) return false
-        if (devices.status === 'primary' && !item.device.primary) return false
-        return true
-      })
-      .sort((a, b) => {
-        if (a.device.online !== b.device.online) return a.device.online ? -1 : 1
-        return (Date.parse(b.device.lastSeenAt) || 0) - (Date.parse(a.device.lastSeenAt) || 0)
-      })
-    devices.scanned = families.length
-    devices.matched = devices.items.length
-  } catch (err) {
-    devices.error = err.message
-  }
-  devices.loading = false
-  renderDeviceSearch()
-  if (devices.error) toast(devices.error, 'error')
+/** 类型 / 状态是页面内的视图筛选，只作用在当前页的返回结果上（接口只有关键词 q 一个参数） */
+function visibleDevices() {
+  const devices = state.devices
+  return devices.items.filter((device) => {
+    if (devices.kind && device.kind !== devices.kind) return false
+    if (devices.status === 'online' && !device.online) return false
+    if (devices.status === 'offline' && (device.online || device.revoked)) return false
+    if (devices.status === 'revoked' && !device.revoked) return false
+    if (devices.status === 'primary' && !device.primary) return false
+    return true
+  })
 }
 
 async function openDeviceSearch() {
   state.view = 'devices'
   state.error = ''
+  const devices = state.devices
+  devices.loading = !devices.items.length
   renderDeviceSearch()
-  await ensureFamilies()
+  await refreshDeviceSearch()
+}
+
+async function refreshDeviceSearch() {
+  const devices = state.devices
+  devices.loading = true
+  devices.error = ''
+  devices.rateLimited = false
+  renderDeviceSearch()
+  try {
+    await loadDevices()
+    devices.searched = true
+  } catch (err) {
+    /* 429 属于降级：保留上一次结果，只提示稍后重试；其他错误照常显示 */
+    devices.rateLimited = err.status === 429
+    devices.error = devices.rateLimited
+      ? '服务端触发限流（300 次/分钟），本次没有更新结果；页面保留上一次的搜索内容，稍后重试即可。'
+      : err.message
+  }
+  devices.loading = false
+  renderDeviceSearch()
+  if (devices.error) toast(devices.error, devices.rateLimited ? 'warn' : 'error')
+}
+
+function emptyDeviceState(devices) {
+  if (!devices.searched) {
+    return emptyState('输入关键词开始搜索', '留空直接搜索会列出全部设备；类型与状态筛选作用在当前页结果上。', 'search')
+  }
+  if (devices.items.length) {
+    return emptyState('当前页没有符合筛选的设备', '清空类型或状态筛选，或翻到下一页继续查看。', 'filter')
+  }
+  return devices.q
+    ? emptyState('没有匹配的设备', '换个关键词（设备 ID、名称、令牌前缀、IP 或家庭 ID）再试。', 'search')
+    : emptyState('还没有设备', '家庭在电脑或手机上完成配对后，设备会出现在这里。', 'device')
 }
 
 function renderDeviceSearch() {
   if (!token) return renderLogin()
   const devices = state.devices
+  const loading = Boolean(devices.loading)
+  const pending = loading && !devices.items.length
+  const visible = visibleDevices()
   const filters = [
     ['kind', '', '全部类型'],
     ['kind', 'desktop', '电脑'],
@@ -1833,10 +1883,10 @@ function renderDeviceSearch() {
     ['status', 'primary', '主电脑']
   ]
 
-  const rows = devices.loading
+  const rows = pending
     ? skeletonRows(9, 6)
-    : (devices.items.length
-      ? devices.items.map(({ family, device }) => `
+    : (visible.length
+      ? visible.map((device) => `
         <tr>
           <td class="sticky-col">
             <div class="cell-stack">
@@ -1849,8 +1899,8 @@ function renderDeviceSearch() {
           </td>
           <td>
             <div class="cell-stack">
-              <span>${escapeHtml(family.name)}</span>
-              <small>${escapeHtml(family.owner?.email || '—')}</small>
+              <span>${escapeHtml(device.familyName || '—')}</span>
+              <small>${escapeHtml(device.ownerEmail || '—')}</small>
             </div>
           </td>
           <td><span class="badge no-dot ${device.kind}">${kindLabel(device.kind)}</span></td>
@@ -1865,53 +1915,55 @@ function renderDeviceSearch() {
           </td>
           <td class="cell-muted mono">${escapeHtml(device.lastIp || '—')}</td>
           <td class="cell-actions">
-            <button type="button" class="link" data-open-family="${escapeHtml(family.id)}"
-              aria-label="打开 ${escapeHtml(family.name)} 的家庭详情">查看家庭</button>
+            <button type="button" class="link" data-open-family="${escapeHtml(device.familyId)}"
+              aria-label="打开 ${escapeHtml(device.familyName || '该')} 的家庭详情">查看家庭</button>
           </td>
         </tr>`).join('')
-      : `<tr><td colspan="9">${devices.searched
-        ? emptyState('没有匹配的设备', '换个关键词（设备名、平台、版本、IP 或家庭名）再试，或放宽筛选条件。', 'search')
-        : emptyState('输入关键词开始搜索', `只读聚合现有家庭接口，最多扫描最近 ${DEVICE_SCAN_MAX_FAMILIES} 个家庭。`, 'search')}</td></tr>`)
+      : `<tr><td colspan="9">${emptyDeviceState(devices)}</td></tr>`)
 
-  const activeCount = devices.items.length
+  const matchedCount = visible.length
+
   paint({
     active: 'devices',
     crumbs: [{ label: '管理后台', nav: 'list' }, { label: '设备搜索' }],
     title: '设备搜索',
-    subtitle: '按设备名、平台、版本或 IP 跨家庭查找设备。只读视图：复用现有家庭与详情接口，不新增后端能力。',
-    actions: `<button type="button" class="btn ghost btn--sm" id="device-search-refresh">${icon('refresh')}重新扫描</button>`,
+    subtitle: '按设备 ID、名称、令牌前缀、IP 或家庭 ID 跨家庭查找设备；服务端搜索与分页，只读。',
+    actions: `<button type="button" class="btn ghost btn--sm" id="device-search-refresh" ${loading ? 'disabled' : ''}>${icon('refresh')}刷新</button>`,
     body: `
-      ${alertBox(devices.error)}
+      ${alertBox(devices.error, devices.rateLimited ? 'warn' : 'error')}
       ${state.error ? alertBox(state.error) : ''}
       <div class="panel">
         <div class="panel__head">
-          <div class="panel__title">查找设备 <span class="count">${devices.searched ? `命中 ${formatCount(activeCount)} 台` : ''}</span></div>
-          <span class="badge no-dot muted">最多扫描 ${DEVICE_SCAN_MAX_FAMILIES} 个家庭 · 5 分钟缓存</span>
+          <div class="panel__title">查找设备
+            <span class="count">${devices.searched ? `共 ${formatCount(devices.total)} 台` : ''}</span>
+          </div>
+          <span class="badge no-dot muted">每页最多 ${formatCount(devices.maxPageSize)} 条 · 关键词最长 64 字符</span>
         </div>
         <div class="toolbar">
           <div class="searchbar">
             <label class="sr-only" for="device-search-input">设备关键词</label>
             <input id="device-search-input" type="search" autocomplete="off"
-              placeholder="设备名 / 平台 / 版本 / IP / 家庭名" value="${escapeHtml(devices.q)}" />
-            <button type="button" class="btn" id="device-search-btn" ${devices.loading ? 'disabled' : ''}>${icon('search')}搜索</button>
-            <button type="button" class="btn ghost" id="device-search-reset" ${devices.loading ? 'disabled' : ''}>重置</button>
+              placeholder="设备 ID / 名称 / 令牌前缀 / IP / 家庭 ID" value="${escapeHtml(devices.q)}"
+              ${loading ? 'disabled' : ''} />
+            <button type="button" class="btn" id="device-search-btn" ${loading ? 'disabled' : ''}>${icon('search')}搜索</button>
+            <button type="button" class="btn ghost" id="device-search-reset" ${loading ? 'disabled' : ''}>重置</button>
           </div>
           <span class="spacer"></span>
-          <span class="scan-progress" id="device-scan-status" role="status" aria-live="polite">
-            ${devices.loading ? '正在扫描…' : devices.searched ? `已扫描 ${formatCount(devices.scanned)} 个家庭` : ''}
+          <span class="searchbar__meta" id="device-scan-status" role="status" aria-live="polite">
+            ${loading ? '正在查询…' : devices.searched ? `当前页 ${formatCount(matchedCount)} 台` : ''}
           </span>
         </div>
         <div class="toolbar">
           <div class="chip-row" role="group" aria-label="按设备类型筛选">
             ${filters.map(([key, value, label]) => `
-              <button type="button" class="chip ${devices.kind === value ? 'is-active' : ''}"
-                data-filter="${key}" data-value="${value}" ${devices.loading ? 'disabled' : ''}>${label}</button>`).join('')}
+              <button type="button" class="chip ${devices[key] === value ? 'is-active' : ''}"
+                data-filter="${key}" data-value="${value}" ${loading ? 'disabled' : ''}>${label}</button>`).join('')}
           </div>
           <span class="spacer"></span>
           <div class="chip-row" role="group" aria-label="按设备状态筛选">
             ${statusFilters.map(([key, value, label]) => `
-              <button type="button" class="chip ${devices.status === value ? 'is-active' : ''}"
-                data-filter="${key}" data-value="${value}" ${devices.loading ? 'disabled' : ''}>${label}</button>`).join('')}
+              <button type="button" class="chip ${devices[key] === value ? 'is-active' : ''}"
+                data-filter="${key}" data-value="${value}" ${loading ? 'disabled' : ''}>${label}</button>`).join('')}
           </div>
         </div>
         <div class="table-wrap table-wrap--tall">
@@ -1933,51 +1985,55 @@ function renderDeviceSearch() {
             <tbody id="device-rows">${rows}</tbody>
           </table>
         </div>
-        <div class="pager">
-          <span class="pager__meta" id="device-count">${devices.searched
-            ? `已扫描 ${formatCount(devices.scanned)} 个家庭 · 命中 ${formatCount(devices.matched)} 台设备`
-            : '尚未搜索'}</span>
-          <span class="pager__meta">结果按在线状态与最近活跃排序</span>
+        ${loading && !devices.items.length
+          ? '<div class="pager"><span class="skeleton skeleton--sm" style="width:120px"></span></div>'
+          : pager({ total: devices.total, page: devices.page, pageSize: devices.pageSize, prevId: 'device-prev', nextId: 'device-next', metaId: 'device-count', unit: '台' })}
+        <div class="panel__foot">
+          正常返回 200 时按服务端分页展示；出现 429 表示触发服务端限流（300 次/分钟），页面会保留上一次结果并给出提示。类型 / 状态筛选只作用在当前页结果上。
         </div>
       </div>`
   })
 
-  const run = () => void runDeviceSearch()
+  if (loading) return
+
   const input = document.getElementById('device-search-input')
+  const submit = () => {
+    devices.q = input.value.trim().slice(0, 64)
+    devices.page = 1
+    void refreshDeviceSearch()
+  }
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault()
-      devices.q = input.value.trim()
-      run()
+      submit()
     }
   })
   input.addEventListener('input', () => { devices.q = input.value })
-  document.getElementById('device-search-btn').addEventListener('click', () => {
-    devices.q = input.value.trim()
-    run()
-  })
+  document.getElementById('device-search-btn').addEventListener('click', submit)
   document.getElementById('device-search-reset').addEventListener('click', () => {
     devices.q = ''
     devices.kind = ''
     devices.status = ''
-    devices.items = []
-    devices.searched = false
-    devices.scanned = 0
-    devices.matched = 0
-    devices.error = ''
-    renderDeviceSearch()
+    devices.page = 1
+    void refreshDeviceSearch()
   })
-  document.getElementById('device-search-refresh').addEventListener('click', () => {
-    if (devices.loading) return
-    devices.cache = {}
-    if (devices.q || devices.kind || devices.status) run()
-    else toast('输入关键词或选择筛选条件后即可重新扫描', 'info')
+  document.getElementById('device-search-refresh').addEventListener('click', () => void refreshDeviceSearch())
+  document.getElementById('device-prev').addEventListener('click', () => {
+    if (devices.page > 1) {
+      devices.page -= 1
+      void refreshDeviceSearch()
+    }
+  })
+  document.getElementById('device-next').addEventListener('click', () => {
+    if (devices.page * devices.pageSize < devices.total) {
+      devices.page += 1
+      void refreshDeviceSearch()
+    }
   })
   document.querySelectorAll('[data-filter]').forEach((chip) => {
     chip.addEventListener('click', () => {
       devices[chip.dataset.filter] = chip.dataset.value
-      if (devices.searched) run()
-      else renderDeviceSearch()
+      renderDeviceSearch()
     })
   })
   document.querySelectorAll('[data-open-family]').forEach((btn) => {
@@ -1993,7 +2049,12 @@ async function openMetrics() {
   state.metricsLoading = !state.metrics
   renderMetrics()
   try {
-    state.metrics = await api('/admin/api/metrics')
+    const [metrics, obs] = await Promise.all([
+      api('/admin/api/metrics'),
+      api('/admin/api/observability').catch(() => null)
+    ])
+    state.metrics = metrics
+    state.obs = obs
   } catch (err) {
     state.error = err.message
   }
@@ -2128,6 +2189,75 @@ function renderMetrics() {
     ? `${Math.floor(uptimeMinutes / 60)} 小时 ${uptimeMinutes % 60} 分`
     : `${uptimeMinutes} 分钟`
   const maxP95 = routes.reduce((max, route) => Math.max(max, Number(route.p95Ms) || 0), 0) || 1
+  const obs = state.obs || {}
+  const relay = obs.relay || {}
+  const alertState = obs.alerts || {}
+  const httpWindow = obs.http?.window || {}
+  const windowMinutes = Math.round((httpWindow.windowMs || 600000) / 60000)
+  const activeAlerts = alertState.active || []
+  const latestAlert = (alertState.lastAlerts || [])[0]
+  const relayCards = [
+    {
+      label: `5xx 率（近 ${windowMinutes} 分钟）`,
+      value: percentText(Number(httpWindow.errorRatePercent ?? 0).toFixed(2)),
+      hint: `窗口内请求 ${formatCount(httpWindow.requests ?? 0)} 次`
+    },
+    { label: `P95（近 ${windowMinutes} 分钟）`, value: `${formatCount(httpWindow.p95Ms ?? 0)} ms`, hint: '窗口内响应时间' },
+    {
+      label: '连接（当前 / 峰值 / 累计）',
+      value: `${formatCount(relay.connections?.current ?? 0)} / ${formatCount(relay.connections?.peak ?? 0)} / ${formatCount(relay.connections?.total ?? 0)}`,
+      hint: '进程内计数，重启清零'
+    },
+    {
+      label: '每分钟消息（收 / 发）',
+      value: `${formatCount(relay.messages?.perMinute?.received ?? 0)} / ${formatCount(relay.messages?.perMinute?.sent ?? 0)}`,
+      hint: `累计 ${formatCount(relay.messages?.received ?? 0)} / ${formatCount(relay.messages?.sent ?? 0)}`
+    },
+    { label: '媒体流量', value: formatBytes(relay.media?.totalBytes ?? 0), hint: '上传 + 下载字节' },
+    {
+      label: '配对成功 / 失败',
+      value: `${formatCount(relay.pairing?.success ?? 0)} / ${formatCount(relay.pairing?.failure ?? 0)}`,
+      hint: '只统计次数'
+    },
+    {
+      label: '告警检查',
+      value: formatCount(alertState.checks ?? 0),
+      hint: alertState.enabled ? '告警已开启' : '告警未开启'
+    },
+    {
+      label: 'active 告警',
+      value: activeAlerts.length ? formatCount(activeAlerts.length) : '无',
+      hint: activeAlerts.length ? activeAlerts.map((item) => item.rule).join('、') : '当前没有持续超阈值的规则'
+    },
+    {
+      label: '最近告警',
+      value: latestAlert ? String(latestAlert.rule || latestAlert.kind || '—') : '无',
+      hint: latestAlert ? `${String(latestAlert.status || '')} · ${formatTime(latestAlert.at)}` : '最近 20 条内没有记录'
+    }
+  ]
+
+  const relayPanel = `
+    <div class="panel">
+      <div class="panel__head">
+        <div class="panel__title">中继连接与告警</div>
+        <span class="badge no-dot ${alertState.webhookConfigured ? 'online' : 'muted'}">Webhook ${alertState.webhookConfigured ? '已配置' : '未配置'}</span>
+      </div>
+      <div class="panel__body">
+        ${loading
+          ? '<span class="skeleton" style="height:120px;width:100%"></span>'
+          : (!state.obs
+            ? emptyState('没有取到观测数据', '观测接口暂时不可用，点刷新后再看；分路由指标不受影响。', 'activity')
+            : `<div class="usage-grid">
+                ${relayCards.map((card) => `
+                  <div class="usage">
+                    <span class="usage__label">${escapeHtml(card.label)}</span>
+                    <span class="usage__value"${String(card.value).length > 6 ? ' style="font-size:var(--fs-md)"' : ''}>${escapeHtml(String(card.value))}</span>
+                    <span class="usage__hint">${escapeHtml(card.hint)}</span>
+                  </div>`).join('')}
+              </div>`)}
+        <p class="form-note">窗口 ${windowMinutes} 分钟、条件需持续 10 分钟且窗口内请求 ≥50，比较为严格大于阈值；进程内计数，重启清零。最近告警最多保留 20 条，只写结构化日志（可选 webhook），不接通知平台。</p>
+      </div>
+    </div>`
 
   const cards = loading
     ? skeletonStats(5)
@@ -2190,6 +2320,7 @@ function renderMetrics() {
     body: `
       ${alertBox(state.error)}
       ${cards}
+      ${relayPanel}
       <div class="panel">
         <div class="panel__head">
           <div class="panel__title">响应时间分布 <span class="count">按 P95 排序</span></div>
@@ -2267,6 +2398,7 @@ const TARGET_LABELS = {
   admin: '管理员',
   family: '家庭',
   device: '设备',
+  user: '用户',
   config: '配置',
   setting: '设置'
 }
@@ -2367,7 +2499,7 @@ function renderActions() {
           <label class="sr-only" for="audit-target-type">对象类型</label>
           <select id="audit-target-type" class="diag-select" ${loading ? 'disabled' : ''}>
             <option value="">全部对象类型</option>
-            ${['admin', 'family', 'device', 'config', 'setting']
+            ${['admin', 'family', 'device', 'user', 'config', 'setting']
               .map((type) => `<option value="${type}" ${type === actions.targetType ? 'selected' : ''}>${TARGET_LABELS[type] || type}</option>`)
               .join('')}
           </select>
@@ -2948,7 +3080,7 @@ function renderConfig() {
     active: 'config',
     crumbs: [{ label: '管理后台', nav: 'list' }, { label: '注册设置' }],
     title: '注册设置',
-    subtitle: '保存后立即生效，无需重启。这里的设置优先于环境变量；关闭注册且未配置邀请码时，注册接口直接返回 403。',
+    subtitle: '保存后立即生效，无需重启。这里的设置优先于环境变量；关闭注册后，注册接口一律返回 403，即使带了邀请码也不能绕过。',
     body: `
       ${alertBox(state.error)}
       ${cards}
@@ -3037,22 +3169,22 @@ function renderConfig() {
   })
 }
 
-/* ---------- 备份与恢复（只读运维须知，不调用接口） ---------- */
+/* ---------- 备份与恢复（只读展示 /admin/api/backups；恢复仍走命令行） ---------- */
 
 const BACKUP_COMMANDS = [
   {
-    title: '每日备份（cron 示例）',
-    code: `# 每 2 小时 30 分备份账号库与背诵录音（按天覆盖）
-30 2 * * * cd /srv/growbuddy && \\
-  tar -czf /srv/backup/growbuddy-$(date +\\%F).tar.gz \\
-    data/growup-accounts.db data/recordings`
+    title: '立即备份（账号库 + 录音）',
+    code: `cd server && npm run backup
+
+# 容器内（镜像已包含编译后的脚本）
+docker compose exec api node dist/server/scripts/backup.js`
   },
   {
     title: '恢复前先留退路',
-    code: `# 停服务 → 备份当前库 → 解压旧备份 → 拉起
+    code: `# 停服务 → 备份当前数据目录 → 还原备份内容 → 拉起
 docker compose -f server/docker-compose.yml down
-mv data/growup-accounts.db data/growup-accounts.db.before-restore
-tar -xzf /srv/backup/growbuddy-2026-01-01.tar.gz -C /srv/growbuddy
+cp -a data data.before-restore-$(date +%F-%H%M)
+# 把备份目录里的 growup-accounts.db 与 recordings/ 复制回 data/
 docker compose -f server/docker-compose.yml up -d`
   },
   {
@@ -3062,16 +3194,138 @@ du -sh data/growup-accounts.db data/recordings`
   }
 ]
 
-function openBackup() {
-  state.view = 'backup'
-  state.error = ''
+function backupStatusBanner(status) {
+  if (!status) return ''
+  const tone = status.status === 'failed' ? 'error' : 'success'
+  const title = status.status === 'failed' ? '最近一次备份失败' : '最近一次备份成功'
+  return `
+    <div class="alert alert--${tone}" role="status">
+      <span class="alert__icon">${icon(status.status === 'failed' ? 'alert' : 'check')}</span>
+      <span>
+        <strong>${title}</strong> · ${formatTime(status.at)} · 耗时 ${formatCount(status.durationMs ?? 0)} ms
+        ${status.backupName ? ` · <span class="mono">${escapeHtml(status.backupName)}</span>` : ''}
+        ${status.status === 'failed' && status.error ? `<br /><span class="mono">${escapeHtml(status.error)}</span>` : ''}
+      </span>
+    </div>`
+}
+
+function renderBackupStats(latest) {
+  if (!latest) {
+    return emptyState(
+      '还没有成功备份记录',
+      '按下方「立即备份」命令跑一次后，这里会显示最近备份的时间、大小与相对路径。',
+      'archive'
+    )
+  }
+  const cards = [
+    { label: '最近成功备份', value: formatTime(latest.createdAt), icon: 'clock', hint: formatRelative(latest.createdAt), text: true },
+    { label: '总大小', value: formatBytes(latest.totalBytes), icon: 'archive', hint: `账号库 + 录音` },
+    { label: '账号库', value: formatBytes(latest.dbBytes), icon: 'database', hint: latest.dbFile || 'growup-accounts.db' },
+    { label: '背诵录音', value: formatBytes(latest.recordingsBytes), icon: 'mic', hint: `${formatCount(latest.recordingsFiles ?? 0)} 个文件` }
+  ]
+  return `
+    <div class="stat-grid">
+      ${cards.map((card) => `
+        <div class="stat">
+          <div class="stat__top">
+            <span class="stat__label">${card.label}</span>
+            <span class="stat__icon">${icon(card.icon)}</span>
+          </div>
+          <div class="stat__value${card.text && String(card.value).length > 8 ? ' stat__value--text' : ''}">${card.value}</div>
+          <div class="stat__hint">${escapeHtml(card.hint)}</div>
+        </div>`).join('')}
+    </div>
+    <div class="info-grid">
+      <div class="kv">
+        <span class="kv__k">备份目录（相对 DATA_DIR）</span>
+        <span class="kv__v mono">${escapeHtml(latest.relativePath || latest.name || '')}</span>
+      </div>
+      <div class="kv">
+        <span class="kv__k">备份名称</span>
+        <span class="kv__v mono">${escapeHtml(latest.name || '—')}</span>
+      </div>
+    </div>`
+}
+
+function renderBackupItems(items) {
+  if (!items.length) {
+    return emptyState('最近 5 次备份为空', '备份目录里还没有带清单的备份，按下方命令执行一次即可。', 'archive')
+  }
+  return `
+    <div class="table-wrap">
+      <table class="data-table data-table--backups">
+        <caption class="sr-only">最近 5 次备份：时间、总大小、账号库、录音与相对路径</caption>
+        <thead>
+          <tr>
+            <th scope="col">时间</th>
+            <th scope="col" class="cell-num">总大小</th>
+            <th scope="col" class="cell-num">账号库</th>
+            <th scope="col" class="cell-num">录音</th>
+            <th scope="col">相对路径</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${items.map((item) => `
+            <tr>
+              <td class="cell-nowrap">${formatTime(item.createdAt)}</td>
+              <td class="cell-num">${formatBytes(item.totalBytes)}</td>
+              <td class="cell-num">${formatBytes(item.dbBytes)}</td>
+              <td class="cell-num">${formatBytes(item.recordingsBytes)}<small class="cell-muted"> · ${formatCount(item.recordingsFiles ?? 0)} 个</small></td>
+              <td class="cell-muted mono">${escapeHtml(item.relativePath || item.name || '')}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`
+}
+
+function renderBackup() {
+  if (!token) return renderLogin()
+  const data = state.backup || {}
+  const latest = data.latest || null
+  const items = data.items || []
+  const status = data.status || null
+  const loading = Boolean(state.backupLoading) && !state.backup
+
   paint({
     active: 'backup',
     crumbs: [{ label: '管理后台', nav: 'list' }, { label: '备份与恢复' }],
     title: '备份与恢复',
-    badges: '<span class="badge no-dot muted">只读运维须知</span>',
-    subtitle: '后台不提供一键备份或恢复；数据修复统一走下面的命令行流程，避免误操作。本页不调用任何接口。',
+    badges: '<span class="badge no-dot muted">只读 · 恢复走命令行</span>',
+    subtitle: '最近一次备份结果、最近 5 次备份与相对路径；后台不提供下载或一键恢复，恢复统一走命令行。',
+    actions: `<button type="button" class="btn ghost btn--sm" id="backup-refresh" ${loading ? 'disabled' : ''}>${icon('refresh')}刷新</button>`,
     body: `
+      ${alertBox(state.error)}
+      ${loading
+        ? `<div class="stat-grid">${Array.from({ length: 4 }, () => `
+            <div class="stat">
+              <span class="skeleton skeleton--sm" style="width:42%"></span>
+              <span class="skeleton skeleton--lg"></span>
+            </div>`).join('')}</div>`
+        : backupStatusBanner(status)}
+
+      <div class="panel">
+        <div class="panel__head">
+          <div class="panel__title">最近备份
+            <span class="count">${loading ? '' : latest ? formatRelative(latest.createdAt) : '暂无记录'}</span>
+          </div>
+          <span class="badge no-dot muted">目录 <span class="mono">${escapeHtml(data.backupsDir || 'backups')}</span></span>
+        </div>
+        <div class="panel__body">
+          ${loading
+            ? '<span class="skeleton" style="height:120px;width:100%"></span>'
+            : renderBackupStats(latest)}
+        </div>
+        <div class="panel__foot">清单由服务端备份脚本写入，页面只读取清单与执行状态；不返回服务器绝对路径、录音文件名或任何业务内容。</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__head">
+          <div class="panel__title">最近 5 次备份 <span class="count">${loading ? '' : `${formatCount(items.length)} 条`}</span></div>
+        </div>
+        ${loading ? '<div class="panel__body"><span class="skeleton" style="height:160px;width:100%"></span></div>' : renderBackupItems(items)}
+        <div class="panel__foot">按备份时间倒序，最多 5 条；大小包含账号库与 recordings/，失败状态只看上方横幅。</div>
+      </div>
+
       <div class="panel">
         <div class="panel__head">
           <div class="panel__title">备份对象</div>
@@ -3098,10 +3352,10 @@ function openBackup() {
               </ul>
             </div>
             <div class="doc-card">
-              <h3>${icon('shield')}不要在后台做的事</h3>
+              <h3>${icon('shield')}不要在本页做的事</h3>
               <ul>
                 <li>不做物理删除家庭 / 用户 / 设备</li>
-                <li>不做一键恢复：先留退路再替换文件</li>
+                <li>不做下载或一键恢复：先留退路再替换文件</li>
                 <li>不通过页面导出密钥或邀请码明文</li>
               </ul>
             </div>
@@ -3126,12 +3380,12 @@ function openBackup() {
       </div>
 
       <div class="panel">
-        <div class="panel__head"><div class="panel__title">恢复流程</div></div>
+        <div class="panel__head"><div class="panel__title">恢复流程（命令行）</div></div>
         <div class="panel__body">
           <ol class="step-list">
             <li>停掉中继服务，确认端口无残留连接（所有设备会暂时离线）。</li>
             <li>把当前 <code>data/</code> 整体复制一份到 <code>restore-points/</code> 作为退路。</li>
-            <li>解压最近的备份，覆盖 <code>growup-accounts.db</code> 与 <code>recordings/</code>。</li>
+            <li>把备份目录里的 <code>growup-accounts.db</code> 与 <code>recordings/</code> 复制回 <code>data/</code>。</li>
             <li>用 <code>PRAGMA integrity_check</code> 校验数据库，再拉起服务。</li>
             <li>用管理员账号登录后台，确认家庭数、设备数与审计流水符合预期。</li>
           </ol>
@@ -3139,6 +3393,7 @@ function openBackup() {
       </div>`
   })
 
+  document.getElementById('backup-refresh')?.addEventListener('click', () => void openBackup())
   document.querySelectorAll('[data-copy-code]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const text = btn.parentElement.querySelector('code')?.textContent || ''
@@ -3150,6 +3405,21 @@ function openBackup() {
       }
     })
   })
+}
+
+async function openBackup() {
+  state.view = 'backup'
+  state.error = ''
+  state.backupLoading = !state.backup
+  renderBackup()
+  try {
+    state.backup = await api('/admin/api/backups')
+  } catch (err) {
+    state.error = err.message
+  }
+  state.backupLoading = false
+  renderBackup()
+  if (state.error) toast(state.error, 'error')
 }
 
 /* ---------- 修改管理员密码 ---------- */
