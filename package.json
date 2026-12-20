@@ -43,6 +43,8 @@
     "moon:queries": "node scripts/moon-wikidata.mjs queries",
     "moon:snapshot": "node scripts/moon-wikidata.mjs snapshot",
     "moon:refs": "node scripts/moon-wikidata.mjs refs",
+    "moon:claims": "node scripts/moon-wikidata.mjs claims",
+    "moon:assert": "node scripts/moon-wikidata.mjs assert",
     "voice:bake": "node scripts/voice-bake.mjs",
     "voice:check": "node scripts/voice-bake.mjs --check",
     "android:assets": "node scripts/generate-android-assets.cjs",
