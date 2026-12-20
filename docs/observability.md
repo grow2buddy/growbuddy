@@ -44,14 +44,15 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 | 入口 | 计量单位 | 口径 |
 | --- | --- | --- |
 | SOE 评测 | 次 | 成功 / 失败 / 超时 / 重试都按实际发出的上游请求累加 |
-| 一句话 ASR | 秒 | 按上传音频秒数向上取整；失败与超时同样计入 |
+| 一句话 ASR | 秒 | 按上传音频秒数向上取整；失败与超时同样计入；缺时长按 1 秒兜底并标记 `duration_missing` |
 | 流式 ASR | 会话 | 一次 WebSocket 会话只计 1 次，不按分片累加 |
 | TTS | 字符 | 按实际发到上游的字符数；固定话术缓存命中单独计数、不计费 |
 
 - 每次调用写 `usage_events`，同时按天 / 资源 / 家庭 / 结果累加到 `usage_daily`；后台 `GET /admin/api/usage` 只读聚合表。
+- `calls` / `seconds` / `characters` / `success` / `failure` / `timeout` / `rate_limited` / `cache_hits` / `duration_missing` 独立成列，不复用合并用量。
 - 计量结果按 `success / failure / timeout / rate_limited / not_configured` 分类；限流与未配置密钥 `calls=0`，客户端参数校验失败不入库。
-- **隐私边界**：只记计数、结果、错误码、家庭 / 设备 ID 与时间；不记音频、识别文本、提示词、令牌。家庭明细只返回家庭名，不返回主账号邮箱。
-- 费用是**估算值**：单价与每月免费额度由管理员在后台「云资源」页配置（settings 优先，`USAGE_PRICE_*` / `USAGE_QUOTA_*` 只作初始值），金额内部以整数分计算，未配置单价时只显示用量。
+- **隐私边界**：只记计数、结果、错误码、家庭 / 设备 ID 与时间；不记音频、识别文本、提示词、令牌。`familyId` 只用于 admin JSON 内部稳定键与过滤，页面 / CSV / 结构化日志都不出现；家庭明细只显示家庭名，不返回主账号邮箱。
+- 费用是**估算值**：单价与每月免费额度由管理员在后台「云资源」页配置（settings 优先，`USAGE_PRICE_*` / `USAGE_QUOTA_*` 只作初始值），金额内部以整数分计算；未配置单价时只显示用量，金额显示「—」。
 - 原始事件保留 180 天，按天聚合永久保留；备份脚本的数据库快照包含这两张表，清单写 `usageEvents` / `usageDaily` 行数。
 - 结构化日志：后台改价写 `relay.admin.action`（`action=update_usage_pricing`），只带管理员 ID 哈希与动作，不写价格之外的业务内容。
 

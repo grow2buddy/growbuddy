@@ -1,16 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import type { UsageOutcome, UsageResource } from '../db/index.js'
 import type { Repository } from '../db/repository.js'
-import { SoeError } from '../soe/client.js'
+import { SoeError, wavDurationSeconds } from '../soe/client.js'
 import { VoiceError } from '../voice/tencent.js'
 
 /**
  * 云资源计量：四个上游入口在成功 / 失败 / 超时 / 限流 / 未配置时都写一条记录。
  *
  * - `calls` 只数实际发出的上游请求（限流、未配置、客户端参数校验失败不计）；
- * - `quantity` 是计费用量：SOE 次、一句话 ASR 秒、流式 ASR 会话、TTS 字符；
- * - TTS 缓存命中单独记 `cacheHit`，`calls` 与 `quantity` 都是 0，不计费；
- * - 计量写库失败只记日志，绝不阻断语音主流程。
+ * - `seconds` 只给一句话 ASR，按音频秒数；`characters` 只给 TTS，按实际发出的字符；
+ * - 流式 ASR 按会话：`calls` 每次会话固定 1；
+ * - TTS 缓存命中单独记 `cacheHit`，`calls` / `characters` 都是 0，不计费；
+ * - 计量写库失败只记日志，绝不阻断语音主流程；日志不带 familyId。
  */
 
 export interface MeterLogger {
@@ -23,8 +24,10 @@ export interface UsageRecordInput {
   deviceId?: string | null
   outcome: UsageOutcome
   calls?: number
-  quantity?: number
+  seconds?: number
+  characters?: number
   cacheHit?: boolean
+  durationMissing?: boolean
   errorCode?: string | null
 }
 
@@ -44,8 +47,10 @@ export class UsageMeter {
         deviceId: input.deviceId ?? null,
         outcome: input.outcome,
         calls: input.calls ?? 0,
-        quantity: input.quantity ?? 0,
+        seconds: input.seconds ?? 0,
+        characters: input.characters ?? 0,
         cacheHit: input.cacheHit ?? false,
+        durationMissing: input.durationMissing ?? false,
         errorCode: input.errorCode ?? null,
         at: this.now()
       })
@@ -58,9 +63,22 @@ export class UsageMeter {
   }
 }
 
+/**
+ * 一句话 ASR 的计费秒数：
+ * - 能从 WAV 算出时长时向上取整，最少 1 秒；
+ * - 缺时长（拿不到 / 为 0）时按 1 次兜底，并返回 durationMissing 供后台标记。
+ */
+export function measureAsrAudio(audio: Buffer): { seconds: number; durationMissing: boolean } {
+  const raw = wavDurationSeconds(audio)
+  if (!Number.isFinite(raw) || raw <= 0) {
+    return { seconds: 1, durationMissing: true }
+  }
+  return { seconds: Math.max(1, Math.ceil(raw)), durationMissing: false }
+}
+
 export interface ErrorClassification {
   outcome: UsageOutcome
-  /** 是否已经向上游发出请求（决定 calls / quantity 是否计入） */
+  /** 是否已经向上游发出请求（决定 calls / seconds / characters 是否计入） */
   upstream: boolean
 }
 
@@ -124,7 +142,6 @@ export function createStreamSessionMeter(
       deviceId: context.deviceId ?? null,
       outcome,
       calls: 1,
-      quantity: 1,
       errorCode: errorCode ?? null
     })
   }

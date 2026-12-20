@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { ServerConfig } from '../config.js'
 import type { Repository } from '../db/repository.js'
-import type { UsageOutcome, UsageResource } from '../db/index.js'
+import type { UsageResource } from '../db/index.js'
 import { createAdminAuth } from '../auth/admin.js'
 import { hashLogId } from '../observability/hash-id.js'
 import {
@@ -29,13 +29,6 @@ import {
 
 const MAX_RANGE_DAYS = 366
 const DEFAULT_RANGE_DAYS = 30
-const OUTCOMES: UsageOutcome[] = [
-  'success',
-  'failure',
-  'timeout',
-  'rate_limited',
-  'not_configured'
-]
 
 interface AdminIdentity {
   id: string
@@ -125,7 +118,15 @@ function parseUsageQuery(
   return { ok: true, query: { from, to, resource, familyId } }
 }
 
-interface ResourceSummary {
+interface OutcomeCounts {
+  success: number
+  failure: number
+  timeout: number
+  rate_limited: number
+  not_configured: number
+}
+
+interface ResourceSummary extends OutcomeCounts {
   resource: UsageResource
   label: string
   unit: string
@@ -133,9 +134,10 @@ interface ResourceSummary {
   description: string
   events: number
   calls: number
-  quantity: number
-  cacheHits: number
-  outcomes: Record<UsageOutcome, number>
+  seconds: number
+  characters: number
+  cache_hits: number
+  duration_missing: number
   price: { configured: boolean; cnyPerUnit: string | null; source: string }
   quota: { configured: boolean; perMonth: number | null; months: number; freeQuota: number | null }
   billableQuantity: number
@@ -143,25 +145,45 @@ interface ResourceSummary {
   amountCny: string | null
 }
 
-interface FamilyResourceSummary {
+interface FamilyResourceSummary extends OutcomeCounts {
   resource: UsageResource
+  unit: string
   calls: number
-  quantity: number
-  cacheHits: number
+  seconds: number
+  characters: number
+  cache_hits: number
+  duration_missing: number
   amountCents: number | null
   amountCny: string | null
 }
 
-interface FamilySummary {
+interface FamilySummary extends OutcomeCounts {
   familyId: string
   familyName: string
   events: number
   calls: number
-  cacheHits: number
+  seconds: number
+  characters: number
+  cache_hits: number
+  duration_missing: number
   amountCents: number | null
   amountCny: string | null
   amountComplete: boolean
   resources: FamilyResourceSummary[]
+}
+
+function emptyOutcomes(): OutcomeCounts {
+  return { success: 0, failure: 0, timeout: 0, rate_limited: 0, not_configured: 0 }
+}
+
+/** 计费用量：SOE / 流式 ASR 按次，一句话 ASR 按秒，TTS 按字符 */
+function billableOf(
+  resource: UsageResource,
+  usage: { calls: number; seconds: number; characters: number }
+): number {
+  if (resource === 'asr') return usage.seconds
+  if (resource === 'tts') return usage.characters
+  return usage.calls
 }
 
 function buildUsageView(
@@ -172,17 +194,26 @@ function buildUsageView(
   const months = countMonths(query.from, query.to)
   const metas = USAGE_RESOURCES.filter((meta) => !query.resource || meta.key === query.resource)
 
+  interface FamilyResourceEntry extends OutcomeCounts {
+    calls: number
+    seconds: number
+    characters: number
+    cache_hits: number
+    duration_missing: number
+  }
+
   const familyMap = new Map<
     string,
     {
       familyName: string
       events: number
       calls: number
-      cacheHits: number
-      resources: Map<
-        UsageResource,
-        { calls: number; quantity: number; cacheHits: number }
-      >
+      seconds: number
+      characters: number
+      cache_hits: number
+      duration_missing: number
+      outcomes: OutcomeCounts
+      resources: Map<UsageResource, FamilyResourceEntry>
     }
   >()
 
@@ -194,39 +225,60 @@ function buildUsageView(
         familyName: row.family_name || '未知家庭',
         events: 0,
         calls: 0,
-        cacheHits: 0,
+        seconds: 0,
+        characters: 0,
+        cache_hits: 0,
+        duration_missing: 0,
+        outcomes: emptyOutcomes(),
         resources: new Map()
       }
-    entry.events += Number(row.event_count) || 0
-    entry.calls += Number(row.calls) || 0
-    entry.cacheHits += Number(row.cache_hits) || 0
+    const calls = Number(row.calls) || 0
+    const seconds = Number(row.seconds) || 0
+    const characters = Number(row.characters) || 0
+    const cacheHits = Number(row.cache_hits) || 0
+    const durationMissing = Number(row.duration_missing) || 0
+    const events = Number(row.event_count) || 0
+    entry.events += events
+    entry.calls += calls
+    entry.seconds += seconds
+    entry.characters += characters
+    entry.cache_hits += cacheHits
+    entry.duration_missing += durationMissing
+    entry.outcomes[row.outcome] = (entry.outcomes[row.outcome] ?? 0) + events
+
     const resourceEntry =
-      entry.resources.get(row.resource) ?? { calls: 0, quantity: 0, cacheHits: 0 }
-    resourceEntry.calls += Number(row.calls) || 0
-    resourceEntry.quantity += Number(row.quantity) || 0
-    resourceEntry.cacheHits += Number(row.cache_hits) || 0
+      entry.resources.get(row.resource) ??
+      { ...emptyOutcomes(), calls: 0, seconds: 0, characters: 0, cache_hits: 0, duration_missing: 0 }
+    resourceEntry.calls += calls
+    resourceEntry.seconds += seconds
+    resourceEntry.characters += characters
+    resourceEntry.cache_hits += cacheHits
+    resourceEntry.duration_missing += durationMissing
+    resourceEntry[row.outcome] = (resourceEntry[row.outcome] ?? 0) + events
     entry.resources.set(row.resource, resourceEntry)
     familyMap.set(familyId, entry)
   }
 
   const resources: ResourceSummary[] = metas.map((meta) => {
     const rule = pricing[meta.key]
-    const outcomes = Object.fromEntries(OUTCOMES.map((outcome) => [outcome, 0])) as Record<
-      UsageOutcome,
-      number
-    >
+    const outcomes = emptyOutcomes()
     let events = 0
     let calls = 0
-    let quantity = 0
+    let seconds = 0
+    let characters = 0
     let cacheHits = 0
+    let durationMissing = 0
 
     for (const row of rows) {
       if (row.resource !== meta.key) continue
-      outcomes[row.outcome] = (outcomes[row.outcome] ?? 0) + (Number(row.event_count) || 0)
-      events += Number(row.event_count) || 0
+      const count = Number(row.event_count) || 0
+      outcomes[row.outcome] = (outcomes[row.outcome] ?? 0) + count
+      events += count
       calls += Number(row.calls) || 0
-      quantity += Number(row.quantity) || 0
+      seconds += Number(row.seconds) || 0
+      characters += Number(row.characters) || 0
       cacheHits += Number(row.cache_hits) || 0
+      durationMissing += Number(row.duration_missing) || 0
     }
 
     // 免费额度按家庭分别抵扣，金额与计费用量也按家庭累加
@@ -235,12 +287,12 @@ function buildUsageView(
     for (const family of familyMap.values()) {
       const usage = family.resources.get(meta.key)
       if (!usage) continue
-      const cost = computeUsageCost(usage.quantity, rule, months)
+      const cost = computeUsageCost(billableOf(meta.key, usage), rule, months)
       billableQuantity += cost.billableQuantity
       if (cost.amountCents !== null) amountCents += cost.amountCents
     }
 
-    const freeQuota = computeUsageCost(quantity, rule, months).freeQuota
+    const freeQuota = computeUsageCost(0, rule, months).freeQuota
     const configured = rule.unitPriceMicroYuan !== null
     return {
       resource: meta.key,
@@ -250,9 +302,11 @@ function buildUsageView(
       description: meta.description,
       events,
       calls,
-      quantity,
-      cacheHits,
-      outcomes,
+      seconds,
+      characters,
+      cache_hits: cacheHits,
+      duration_missing: durationMissing,
+      ...outcomes,
       price: {
         configured,
         cnyPerUnit: configured ? formatMicroYuan(rule.unitPriceMicroYuan) : null,
@@ -279,14 +333,22 @@ function buildUsageView(
       const usage = family.resources.get(meta.key)
       if (!usage) continue
       const rule = pricing[meta.key]
-      const cost = computeUsageCost(usage.quantity, rule, months)
+      const cost = computeUsageCost(billableOf(meta.key, usage), rule, months)
       if (cost.amountCents === null) amountComplete = false
       else familyAmount += cost.amountCents
       resourceSummaries.push({
         resource: meta.key,
+        unit: meta.unit,
         calls: usage.calls,
-        quantity: usage.quantity,
-        cacheHits: usage.cacheHits,
+        seconds: usage.seconds,
+        characters: usage.characters,
+        cache_hits: usage.cache_hits,
+        duration_missing: usage.duration_missing,
+        success: usage.success,
+        failure: usage.failure,
+        timeout: usage.timeout,
+        rate_limited: usage.rate_limited,
+        not_configured: usage.not_configured,
         amountCents: cost.amountCents,
         amountCny: cost.amountCny
       })
@@ -296,7 +358,15 @@ function buildUsageView(
       familyName: family.familyName,
       events: family.events,
       calls: family.calls,
-      cacheHits: family.cacheHits,
+      seconds: family.seconds,
+      characters: family.characters,
+      cache_hits: family.cache_hits,
+      duration_missing: family.duration_missing,
+      success: family.outcomes.success,
+      failure: family.outcomes.failure,
+      timeout: family.outcomes.timeout,
+      rate_limited: family.outcomes.rate_limited,
+      not_configured: family.outcomes.not_configured,
       amountCents: amountComplete ? familyAmount : null,
       amountCny: amountComplete ? formatCents(familyAmount) : null,
       amountComplete,
@@ -306,9 +376,24 @@ function buildUsageView(
 
   families.sort((a, b) => b.calls - a.calls || b.events - a.events)
 
-  const pricedResources = resources.filter((item) => item.quantity > 0 || item.calls > 0)
-  const amountComplete = pricedResources.every((item) => item.price.configured)
+  const amountComplete = metas.every((meta) => pricing[meta.key].unitPriceMicroYuan !== null)
   const totalCents = resources.reduce((sum, item) => sum + (item.amountCents ?? 0), 0)
+  const totals = {
+    events: resources.reduce((sum, item) => sum + item.events, 0),
+    calls: resources.reduce((sum, item) => sum + item.calls, 0),
+    seconds: resources.reduce((sum, item) => sum + item.seconds, 0),
+    characters: resources.reduce((sum, item) => sum + item.characters, 0),
+    cache_hits: resources.reduce((sum, item) => sum + item.cache_hits, 0),
+    duration_missing: resources.reduce((sum, item) => sum + item.duration_missing, 0),
+    success: resources.reduce((sum, item) => sum + item.success, 0),
+    failure: resources.reduce((sum, item) => sum + item.failure, 0),
+    timeout: resources.reduce((sum, item) => sum + item.timeout, 0),
+    rate_limited: resources.reduce((sum, item) => sum + item.rate_limited, 0),
+    not_configured: resources.reduce((sum, item) => sum + item.not_configured, 0),
+    amountCents: amountComplete ? totalCents : null,
+    amountCny: amountComplete ? formatCents(totalCents) : null,
+    amountComplete
+  }
 
   return {
     range: {
@@ -322,18 +407,14 @@ function buildUsageView(
       familyId: query.familyId ?? null
     },
     resources,
-    totals: {
-      events: resources.reduce((sum, item) => sum + item.events, 0),
-      calls: resources.reduce((sum, item) => sum + item.calls, 0),
-      cacheHits: resources.reduce((sum, item) => sum + item.cacheHits, 0),
-      amountCents: amountComplete ? totalCents : null,
-      amountCny: amountComplete ? formatCents(totalCents) : null,
-      amountComplete
-    },
+    totals,
     families,
     ranking: families.slice(0, 10).map((item) => ({
       familyName: item.familyName,
       calls: item.calls,
+      seconds: item.seconds,
+      characters: item.characters,
+      cache_hits: item.cache_hits,
       amountCents: item.amountCents,
       amountCny: item.amountCny
     })),
@@ -516,11 +597,18 @@ export function registerUsage(
       'unit',
       'events',
       'calls',
-      'quantity',
+      'seconds',
+      'characters',
+      'success',
+      'failure',
+      'timeout',
+      'rate_limited',
+      'not_configured',
+      'cache_hits',
+      'duration_missing',
       'free_quota',
       'billable_quantity',
-      'amount_cny',
-      'cache_hits'
+      'amount_cny'
     ]
     const lines = [header.join(',')]
     for (const item of view.resources) {
@@ -533,11 +621,18 @@ export function registerUsage(
           item.unitLabel,
           item.events,
           item.calls,
-          item.quantity,
+          item.seconds,
+          item.characters,
+          item.success,
+          item.failure,
+          item.timeout,
+          item.rate_limited,
+          item.not_configured,
+          item.cache_hits,
+          item.duration_missing,
           item.quota.freeQuota ?? '',
           item.billableQuantity,
-          item.amountCny ?? '',
-          item.cacheHits
+          item.amountCny ?? '—'
         ]
           .map(csvCell)
           .join(',')
@@ -555,11 +650,18 @@ export function registerUsage(
             meta?.unitLabel ?? '',
             '',
             item.calls,
-            item.quantity,
+            item.seconds,
+            item.characters,
+            item.success,
+            item.failure,
+            item.timeout,
+            item.rate_limited,
+            item.not_configured,
+            item.cache_hits,
+            item.duration_missing,
             '',
             '',
-            item.amountCny ?? '',
-            item.cacheHits
+            item.amountCny ?? '—'
           ]
             .map(csvCell)
             .join(',')

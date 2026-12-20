@@ -195,29 +195,33 @@
 | 入口 | 路由 | 计费基座 |
 | --- | --- | --- |
 | SOE 评测 | `POST /v1/speech/poem-eval` | 按次 |
-| 一句话 ASR | `POST /v1/voice/asr` | 按音频秒数（向上取整，至少 1 秒） |
+| 一句话 ASR | `POST /v1/voice/asr` | 按音频秒数（向上取整，至少 1 秒）；缺时长按 1 秒兜底并标记 `duration_missing` |
 | 流式 ASR | `GET /v1/voice/asr/stream` | 按会话，一次会话只计 1 次 |
 | TTS | `POST /v1/voice/tts` | 按发送到上游的字符数；缓存命中不计费 |
 
 计量口径：
 
 - 每次调用落一条 `usage_events`，同时累加到 `usage_daily`（按天 / 资源 / 家庭 / 结果）。两张表都在 server 本地库，**不改客户端 schema 与同步分区**。
+- `calls` / `seconds` / `characters` / `success` / `failure` / `timeout` / `rate_limited` / `cache_hits` / `duration_missing` **全部独立成列**：SOE 与流式 ASR 只累加 `calls`，一句话 ASR 只累加 `seconds`，TTS 只累加 `characters`，不复用同一个「用量」字段。
 - `calls` 只数**实际发出的上游请求**：成功、失败、超时、重试都累加；限流与未配置密钥只记结果、`calls` 为 0；客户端参数校验失败（缺诗文、坏 WAV、超长、空文本）**不落记录**。
 - 流式 ASR 在会话开始建立上游连接，无论中间多少分片、成功还是失败，都只记 1 次会话。
-- TTS 固定话术缓存命中单独记 `cache_hits`，`calls` / `quantity` 都是 0，不计费；多句合成中途失败时，按已经发出的句数与字符累加。
+- TTS 固定话术缓存命中单独记 `cache_hits`，`calls` / `characters` 都是 0，不计费；多句合成中途失败时，按已经发出的句数与字符累加。
+- 一句话 ASR 拿不到音频时长时按 1 秒兜底，同时把 `duration_missing` 置 1，后台可单独看到兜底次数。
 - 原始事件保留 180 天（每小时清理），按天聚合永久保留，费用报表不受影响。
 
 金额与免费额度：
 
 - 金额一律以**整数分**计算与返回（`amountCents`），展示时格式化为两位小数（`amountCny`）；单价在 settings 里存整数微元（1 元 = 1,000,000 微元），避免按秒 / 按字符的浮点累加误差。
 - 单价与每月免费额度放服务端 `settings`（`usage.price.*` / `usage.quota.*`），环境变量 `USAGE_PRICE_*` / `USAGE_QUOTA_*` 只作为初始值；后台「云资源」页可改，改价写现有 `admin_actions` 审计（`update_usage_pricing`，记录前后值，不含任何密钥）。
-- 单价未配置时只显示用量、金额返回 `null`；免费额度未配置时不显示，也不抵扣。免费额度按自然月，查询区间跨几个月就乘几个月，并**按家庭分别抵扣**。
+- 单价未配置时只显示用量，金额返回 `null`、页面与 CSV 显示「—」（不是 0）；免费额度未配置时不显示，也不抵扣。免费额度按自然月，查询区间跨几个月就乘几个月，并**按家庭分别抵扣**。
+- 对账样本（单测固定单价）：SOE 0.01 元/次、一句话 ASR 0.001 元/秒、流式 ASR 0.01 元/会话、TTS 0.0005 元/字符；家庭 A 单日 SOE 10 次 + ASR 120 秒 + 流式 3 会话 + TTS 80 字符（另 1 次缓存命中不计费）= `10×0.01 + 120×0.001 + 3×0.01 + 80×0.0005 = 0.29` 元。
 
 接口与隐私：
 
 - `GET /admin/api/usage` 支持日期范围（默认最近 30 天，最多 366 天）、`resource`（`soe` / `asr` / `asr_stream` / `tts`）与 `familyId` 过滤；未登录 401。
 - 只返回计数、费用、免费额度、家庭名与排行；**不返回音频、识别文本、提示词、令牌或家庭主账号邮箱**。
-- `GET /admin/api/usage/export` 导出同一份汇总 + 家庭明细 CSV（UTF-8 BOM，Excel 可直接打开中文家庭名）。
+- `familyId` 只作为 admin JSON 的内部稳定键与过滤参数，**页面、CSV、结构化日志都不出现**；页面家庭明细只显示家庭名。
+- `GET /admin/api/usage/export` 导出同一份汇总 + 家庭明细 CSV（UTF-8 BOM，Excel 可直接打开中文家庭名），列包含 `calls` / `seconds` / `characters` / 各结果次数 / `cache_hits` / `duration_missing`，不含 `family_id`。
 
 运维：
 

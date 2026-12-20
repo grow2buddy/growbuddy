@@ -109,10 +109,14 @@ export interface UsageEventRow {
   outcome: UsageOutcome
   /** 实际发出的上游请求数：校验失败 / 限流 / 未配置为 0 */
   calls: number
-  /** 计费用量：SOE 次、一句话 ASR 秒、流式 ASR 会话、TTS 字符 */
-  quantity: number
+  /** 一句话 ASR 的音频秒数；其他资源为 0 */
+  seconds: number
+  /** TTS 实际发到上游的字符数；其他资源为 0 */
+  characters: number
   /** TTS 缓存命中单独计数，不计费 */
   cache_hit: number
+  /** 一句话 ASR 拿不到音频时长时按 1 秒兜底，并置 1 */
+  duration_missing: number
   error_code: string | null
   created_at: string
 }
@@ -125,8 +129,10 @@ export interface UsageDailyRow {
   outcome: UsageOutcome
   event_count: number
   calls: number
-  quantity: number
+  seconds: number
+  characters: number
   cache_hits: number
+  duration_missing: number
 }
 
 /** 聚合查询行：联表带出家庭名，页面只展示家庭名 */
@@ -137,8 +143,10 @@ export interface UsageAggregateRow {
   outcome: UsageOutcome
   event_count: number
   calls: number
-  quantity: number
+  seconds: number
+  characters: number
   cache_hits: number
+  duration_missing: number
 }
 
 export interface DiagnosticLogRow {
@@ -286,8 +294,10 @@ CREATE TABLE IF NOT EXISTS usage_events (
   device_id TEXT,
   outcome TEXT NOT NULL,
   calls INTEGER NOT NULL DEFAULT 0,
-  quantity INTEGER NOT NULL DEFAULT 0,
+  seconds INTEGER NOT NULL DEFAULT 0,
+  characters INTEGER NOT NULL DEFAULT 0,
   cache_hit INTEGER NOT NULL DEFAULT 0,
+  duration_missing INTEGER NOT NULL DEFAULT 0,
   error_code TEXT,
   created_at TEXT NOT NULL
 );
@@ -301,8 +311,10 @@ CREATE TABLE IF NOT EXISTS usage_daily (
   outcome TEXT NOT NULL,
   event_count INTEGER NOT NULL DEFAULT 0,
   calls INTEGER NOT NULL DEFAULT 0,
-  quantity INTEGER NOT NULL DEFAULT 0,
+  seconds INTEGER NOT NULL DEFAULT 0,
+  characters INTEGER NOT NULL DEFAULT 0,
   cache_hits INTEGER NOT NULL DEFAULT 0,
+  duration_missing INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (day, resource, family_id, outcome)
 );
 CREATE INDEX IF NOT EXISTS idx_usage_daily_family_day ON usage_daily(family_id, day);
@@ -343,6 +355,17 @@ export function openDatabase(path: string): Database.Database {
   // v1.20：管理员令牌版本，老库补列后默认 0，旧令牌继续有效直到首次登出 / 改密
   ensureColumns(db, 'admins', {
     token_version: 'INTEGER NOT NULL DEFAULT 0'
+  })
+  // v1.21：用量按 calls / seconds / characters 分列；早期试用库只有 quantity，这里幂等补列
+  ensureColumns(db, 'usage_events', {
+    seconds: 'INTEGER NOT NULL DEFAULT 0',
+    characters: 'INTEGER NOT NULL DEFAULT 0',
+    duration_missing: 'INTEGER NOT NULL DEFAULT 0'
+  })
+  ensureColumns(db, 'usage_daily', {
+    seconds: 'INTEGER NOT NULL DEFAULT 0',
+    characters: 'INTEGER NOT NULL DEFAULT 0',
+    duration_missing: 'INTEGER NOT NULL DEFAULT 0'
   })
   db.exec('CREATE INDEX IF NOT EXISTS idx_rec_child ON speech_recordings(child_id, created_at)')
   db.exec(

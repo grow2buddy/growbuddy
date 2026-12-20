@@ -92,9 +92,11 @@ CREATE TABLE IF NOT EXISTS usage_events (
   family_id TEXT NOT NULL,
   device_id TEXT,
   outcome TEXT NOT NULL,          -- success / failure / timeout / rate_limited / not_configured
-  calls INTEGER NOT NULL DEFAULT 0,     -- 实际发出的上游请求数
-  quantity INTEGER NOT NULL DEFAULT 0,  -- 计费用量：次 / 秒 / 会话 / 字符
-  cache_hit INTEGER NOT NULL DEFAULT 0, -- TTS 缓存命中
+  calls INTEGER NOT NULL DEFAULT 0,       -- 实际发出的上游请求数
+  seconds INTEGER NOT NULL DEFAULT 0,     -- 一句话 ASR 音频秒数
+  characters INTEGER NOT NULL DEFAULT 0,  -- TTS 实际发到上游的字符数
+  cache_hit INTEGER NOT NULL DEFAULT 0,   -- TTS 缓存命中
+  duration_missing INTEGER NOT NULL DEFAULT 0, -- ASR 缺时长按 1 秒兜底
   error_code TEXT,
   created_at TEXT NOT NULL
 );
@@ -110,8 +112,10 @@ CREATE TABLE IF NOT EXISTS usage_daily (
   outcome TEXT NOT NULL,
   event_count INTEGER NOT NULL DEFAULT 0,
   calls INTEGER NOT NULL DEFAULT 0,
-  quantity INTEGER NOT NULL DEFAULT 0,
+  seconds INTEGER NOT NULL DEFAULT 0,
+  characters INTEGER NOT NULL DEFAULT 0,
   cache_hits INTEGER NOT NULL DEFAULT 0,
+  duration_missing INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (day, resource, family_id, outcome)
 );
 CREATE INDEX IF NOT EXISTS idx_usage_daily_family_day ON usage_daily(family_id, day);
@@ -145,7 +149,7 @@ CREATE INDEX IF NOT EXISTS idx_usage_daily_resource_day ON usage_daily(resource,
 | `recordAdminAction(...)` | 写审计日志 |
 | `listAdminActions({ page, pageSize, action, admin, from, to })` | 审计分页查询（联表管理员邮箱） |
 | `listAdminActionNames()` | 审计页动作筛选项 |
-| `addUsageEvent({ resource, familyId, outcome, calls, quantity, ... })` | 写一条云资源调用记录，并在同一事务累加到 `usage_daily` |
+| `addUsageEvent({ resource, familyId, outcome, calls, seconds, characters, ... })` | 写一条云资源调用记录，并在同一事务累加到 `usage_daily` |
 | `aggregateUsage({ from, to, resource, familyId })` | 按资源 / 家庭 / 结果聚合用量，联表带出家庭名 |
 | `cleanupUsageEvents(olderThanDays)` | 裁剪 180 天前的原始事件，按天聚合不动 |
 
@@ -437,15 +441,16 @@ PATCH 请求 / 响应：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/admin/api/usage?from=&to=&resource=&familyId=` | 四类云资源的调用量、计费用量、免费额度、估算费用、家庭明细与排行；默认最近 30 天，最多 366 天 |
+| GET | `/admin/api/usage?from=&to=&resource=&familyId=` | 四类云资源的调用次数 / 秒数 / 字符数、免费额度、估算费用、家庭明细与排行；默认最近 30 天，最多 366 天 |
 | GET | `/admin/api/usage/settings` | 当前单价、每月免费额度与来源（settings / env / 未配置） |
 | PATCH | `/admin/api/usage/settings` | 修改 `prices` / `quotas`；留空或 `null` 表示清除，写审计 `update_usage_pricing` |
 | GET | `/admin/api/usage/export?from=&to=&resource=&familyId=` | CSV（汇总 + 家庭明细，UTF-8 BOM） |
 
 - 资源类型固定 `soe` / `asr` / `asr_stream` / `tts`；非法值、日期倒置、超过 366 天都返回 400。
 - 响应含 `range`、`resources[]`、`totals`、`families[]`、`ranking[]`、`unavailable: ['LLM','存储','带宽']` 与说明文案；家庭明细只返回 `familyId` 与 `familyName`，不返回主账号邮箱、设备、音频、识别文本或令牌。
-- `resources[].calls` 只数实际发出的上游请求；`outcomes` 另列成功 / 失败 / 超时 / 限流 / 未配置次数；`quantity` 是计费用量，`cacheHits` 为 TTS 缓存命中，单独显示且不计费。
-- 金额：`amountCents` 为整数分，`amountCny` 为两位小数；单价未配置时两者为 `null`，页面只显示用量。免费额度按自然月 × 查询月数、按家庭分别抵扣；未配置时不抵扣。
+- `familyId` 只允许出现在 admin JSON 作内部稳定键与过滤参数；后台页面 DOM、CSV、结构化日志都不出现 `familyId`。
+- `resources[]` / `totals` / `families[]` 把 `calls`、`seconds`、`characters`、`success`、`failure`、`timeout`、`rate_limited`、`cache_hits`、`duration_missing` **分列返回**，不再合并成 `quantity`；流式 ASR 的 `calls` 即会话数，TTS 的 `characters` 只含实际发到上游的字符。
+- 金额：`amountCents` 为整数分，`amountCny` 为两位小数；单价未配置时两者为 `null`，页面与 CSV 显示「—」而不是 0。免费额度按自然月 × 查询月数、按家庭分别抵扣；未配置时不抵扣。
 - settings 键：`usage.price.soe` / `usage.price.asr` / `usage.price.asr_stream` / `usage.price.tts`（整数微元 / 计费单位），`usage.quota.*`（每月额度）；环境变量 `USAGE_PRICE_*` / `USAGE_QUOTA_*` 只作初始值。
 - 审计动作 `update_usage_pricing`（`target_type=setting`、`target_id=usage`）只记变更字段与前后值，不含密钥或令牌。
 
@@ -514,7 +519,7 @@ server/
 | 指标 | **当前 / 峰值在线、每分钟消息量、5xx 率（近 10 分钟）、P95**、消息累计、媒体流量、配对成功 / 失败、active 告警；分路由 P50 / P95 / P99 | 刷新 |
 | 语音评测 | 密钥状态、来源、自动测评开关、录音存档；SecretId / SecretKey / AppID / 苛刻指数 / 过关分 / 录音上限 | 保存配置、清除后台密钥 |
 | 语音对话 | 密钥状态、来源、识别引擎、音色、采样率、限流 | 保存配置、清除后台密钥 |
-| 云资源 | 4 类资源卡片与汇总：调用次数、计费用量、估算费用、免费额度、缓存命中、结果分布；日期范围 / 资源类型 / 家庭筛选；家庭明细与排行；**LLM / 存储 / 带宽 未接入**说明位 | 筛选、导出 CSV、修改单价与每月免费额度（写审计） |
+| 云资源 | 4 类资源卡片与汇总：调用次数、秒数、字符数、估算费用（未配置显示「—」）、免费额度、缓存命中、结果分布；日期范围 / 资源类型 / 家庭筛选；家庭明细与排行；**LLM / 存储 / 带宽 未接入**说明位 | 筛选、导出 CSV、修改单价与每月免费额度（写审计） |
 | 诊断日志 | 手机 / 平板上报的同步、兑换与报错日志（保留 14 天）；家庭远程搜索，级别 / 主题 / 设备 ID / 关键词过滤 | 组合筛选、翻页 |
 | 备份 | 最近备份时间、总大小、账号库 / 录音大小、路径与最近 5 次备份；命令行提示 | 刷新（只读，不提供下载 / 恢复） |
 
