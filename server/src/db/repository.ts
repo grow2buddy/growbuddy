@@ -1,6 +1,19 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { AdminActionRow, AdminRow, DiagnosticLogRow, DeviceRow, FamilyRow, SpeechRecordingRow, UserRow, VoiceTurnRow } from './index.js'
+import type {
+  AdminActionRow,
+  AdminRow,
+  DiagnosticLogRow,
+  DeviceRow,
+  FamilyRow,
+  SpeechRecordingRow,
+  UsageAggregateRow,
+  UsageEventRow,
+  UsageOutcome,
+  UsageResource,
+  UserRow,
+  VoiceTurnRow
+} from './index.js'
 
 export interface FamilySummary {
   id: string
@@ -578,6 +591,124 @@ export class Repository {
 
   cleanup(now = Date.now()): void {
     this.db.prepare('DELETE FROM pairing_codes WHERE expires_at < ?').run(now)
+  }
+
+  // ---- 云资源用量（v1.21）----
+
+  /**
+   * 写一条调用记录，并在同一条事务里累加到按天聚合表。
+   * 只记计数、结果与错误码；音频、文本、提示词、令牌一律不进库。
+   */
+  addUsageEvent(input: {
+    id: string
+    resource: UsageResource
+    familyId: string
+    deviceId?: string | null
+    outcome: UsageOutcome
+    calls: number
+    quantity: number
+    cacheHit?: boolean
+    errorCode?: string | null
+    at?: string
+  }): UsageEventRow {
+    const createdAt = input.at ?? this.now()
+    const day = createdAt.slice(0, 10)
+    const calls = Math.max(0, Math.floor(input.calls))
+    const quantity = Math.max(0, Math.floor(input.quantity))
+    const cacheHit = input.cacheHit ? 1 : 0
+
+    const tx = this.db.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO usage_events
+             (id, day, resource, family_id, device_id, outcome, calls, quantity, cache_hit, error_code, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          input.id,
+          day,
+          input.resource,
+          input.familyId,
+          input.deviceId ?? null,
+          input.outcome,
+          calls,
+          quantity,
+          cacheHit,
+          input.errorCode ?? null,
+          createdAt
+        )
+      this.db
+        .prepare(
+          `INSERT INTO usage_daily
+             (day, resource, family_id, outcome, event_count, calls, quantity, cache_hits)
+           VALUES (?, ?, ?, ?, 1, ?, ?, ?)
+           ON CONFLICT(day, resource, family_id, outcome) DO UPDATE SET
+             event_count = event_count + 1,
+             calls = calls + excluded.calls,
+             quantity = quantity + excluded.quantity,
+             cache_hits = cache_hits + excluded.cache_hits`
+        )
+        .run(day, input.resource, input.familyId, input.outcome, calls, quantity, cacheHit)
+    })
+    tx()
+
+    return {
+      id: input.id,
+      day,
+      resource: input.resource,
+      family_id: input.familyId,
+      device_id: input.deviceId ?? null,
+      outcome: input.outcome,
+      calls,
+      quantity,
+      cache_hit: cacheHit,
+      error_code: input.errorCode ?? null,
+      created_at: createdAt
+    }
+  }
+
+  /** 后台云资源页 / CSV：按资源、家庭、结果聚合，日期为 YYYY-MM-DD（含端点） */
+  aggregateUsage(query: {
+    from: string
+    to: string
+    resource?: UsageResource
+    familyId?: string
+  }): UsageAggregateRow[] {
+    const where = ['d.day >= ?', 'd.day <= ?']
+    const params: unknown[] = [query.from, query.to]
+    if (query.resource) {
+      where.push('d.resource = ?')
+      params.push(query.resource)
+    }
+    if (query.familyId) {
+      where.push('d.family_id = ?')
+      params.push(query.familyId)
+    }
+    return this.db
+      .prepare(
+        `SELECT d.resource AS resource,
+                d.family_id AS family_id,
+                f.name AS family_name,
+                d.outcome AS outcome,
+                SUM(d.event_count) AS event_count,
+                SUM(d.calls) AS calls,
+                SUM(d.quantity) AS quantity,
+                SUM(d.cache_hits) AS cache_hits
+         FROM usage_daily d
+         LEFT JOIN families f ON f.id = d.family_id
+         WHERE ${where.join(' AND ')}
+         GROUP BY d.resource, d.family_id, d.outcome, f.name
+         ORDER BY d.resource ASC, calls DESC, d.family_id ASC`
+      )
+      .all(...params) as UsageAggregateRow[]
+  }
+
+  /** 原始事件按调用时间裁剪；按天聚合永久保留，费用报表不受影响 */
+  cleanupUsageEvents(olderThanDays = 180): void {
+    const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10)
+    this.db.prepare('DELETE FROM usage_events WHERE day < ?').run(cutoff)
   }
 
   // ---- 诊断日志 ----
