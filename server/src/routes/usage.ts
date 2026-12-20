@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { ServerConfig } from '../config.js'
 import type { Repository } from '../db/repository.js'
@@ -39,7 +40,26 @@ interface UsageQuery {
   from: string
   to: string
   resource?: UsageResource
+  /** 页面只传不可逆 hash key，原始 familyId 不出现在 URL / 日志 / DOM */
+  familyKey?: string
+  /** 服务端解析出的家庭 ID，仅内部过滤使用 */
   familyId?: string
+}
+
+/** 家庭筛选 key：HMAC 截断，稳定且不可逆，避免原始 familyId 进 URL / 日志 */
+function usageFamilyKey(secret: string, familyId: string): string {
+  return createHmac('sha256', secret).update(`usage-family:${familyId}`).digest('hex').slice(0, 16)
+}
+
+function resolveUsageFamilyKey(
+  repo: Repository,
+  secret: string,
+  key: string
+): string | undefined {
+  for (const family of repo.listFamilyRefs()) {
+    if (usageFamilyKey(secret, family.id) === key) return family.id
+  }
+  return undefined
 }
 
 function adminOf(request: FastifyRequest): AdminIdentity {
@@ -110,12 +130,16 @@ function parseUsageQuery(
     resource = value as UsageResource
   }
 
-  const familyId =
-    typeof raw.familyId === 'string' && raw.familyId.trim()
-      ? raw.familyId.trim().slice(0, 120)
-      : undefined
+  let familyKey: string | undefined
+  if (typeof raw.familyKey === 'string' && raw.familyKey.trim()) {
+    const value = raw.familyKey.trim().toLowerCase()
+    if (!/^[a-f0-9]{16}$/.test(value)) {
+      return { ok: false, error: '家庭筛选参数不正确，请重新选择家庭' }
+    }
+    familyKey = value
+  }
 
-  return { ok: true, query: { from, to, resource, familyId } }
+  return { ok: true, query: { from, to, resource, familyKey } }
 }
 
 interface OutcomeCounts {
@@ -153,12 +177,13 @@ interface FamilyResourceSummary extends OutcomeCounts {
   characters: number
   cache_hits: number
   duration_missing: number
+  billableQuantity: number
   amountCents: number | null
   amountCny: string | null
 }
 
 interface FamilySummary extends OutcomeCounts {
-  familyId: string
+  familyKey: string
   familyName: string
   events: number
   calls: number
@@ -189,7 +214,8 @@ function billableOf(
 function buildUsageView(
   rows: ReturnType<Repository['aggregateUsage']>,
   query: UsageQuery,
-  pricing: Record<UsageResource, UsagePriceRule>
+  pricing: Record<UsageResource, UsagePriceRule>,
+  sessionSecret: string
 ) {
   const months = countMonths(query.from, query.to)
   const metas = USAGE_RESOURCES.filter((meta) => !query.resource || meta.key === query.resource)
@@ -344,6 +370,7 @@ function buildUsageView(
         characters: usage.characters,
         cache_hits: usage.cache_hits,
         duration_missing: usage.duration_missing,
+        billableQuantity: cost.billableQuantity,
         success: usage.success,
         failure: usage.failure,
         timeout: usage.timeout,
@@ -354,7 +381,7 @@ function buildUsageView(
       })
     }
     families.push({
-      familyId,
+      familyKey: usageFamilyKey(sessionSecret, familyId),
       familyName: family.familyName,
       events: family.events,
       calls: family.calls,
@@ -404,7 +431,7 @@ function buildUsageView(
     },
     filter: {
       resource: query.resource ?? null,
-      familyId: query.familyId ?? null
+      familyKey: query.familyKey ?? null
     },
     resources,
     totals,
@@ -498,14 +525,35 @@ export function registerUsage(
     }
   }
 
+  app.get('/admin/api/usage/families', { preHandler: [guard] }, async (request) => {
+    const raw = (request.query ?? {}) as Record<string, unknown>
+    const q = typeof raw.q === 'string' ? raw.q.trim().slice(0, 80) : ''
+    const page = repo.listFamilies({ page: 1, pageSize: 10, q })
+    return {
+      ok: true,
+      items: page.items.map((family) => ({
+        familyKey: usageFamilyKey(config.sessionSecret, family.id),
+        familyName: family.name
+      }))
+    }
+  })
+
   app.get('/admin/api/usage', { preHandler: [guard] }, async (request, reply) => {
     const parsed = parseUsageQuery(request)
     if (!parsed.ok) return reply.code(400).send({ ok: false, error: parsed.error })
-    const rows = repo.aggregateUsage(parsed.query)
+    let familyId: string | undefined
+    if (parsed.query.familyKey) {
+      familyId = resolveUsageFamilyKey(repo, config.sessionSecret, parsed.query.familyKey)
+      if (!familyId) {
+        return reply.code(400).send({ ok: false, error: '家庭筛选已失效，请重新选择家庭' })
+      }
+    }
+    const query = { ...parsed.query, familyId }
+    const rows = repo.aggregateUsage(query)
     const pricing = resolveUsagePricing(repo, config)
     return {
       ok: true,
-      ...buildUsageView(rows, parsed.query, pricing),
+      ...buildUsageView(rows, query, pricing, config.sessionSecret),
       settings: settingsView()
     }
   })
@@ -585,82 +633,44 @@ export function registerUsage(
   app.get('/admin/api/usage/export', { preHandler: [guard] }, async (request, reply) => {
     const parsed = parseUsageQuery(request)
     if (!parsed.ok) return reply.code(400).send({ ok: false, error: parsed.error })
-    const rows = repo.aggregateUsage(parsed.query)
+    let familyId: string | undefined
+    if (parsed.query.familyKey) {
+      familyId = resolveUsageFamilyKey(repo, config.sessionSecret, parsed.query.familyKey)
+      if (!familyId) {
+        return reply.code(400).send({ ok: false, error: '家庭筛选已失效，请重新选择家庭' })
+      }
+    }
+    const query = { ...parsed.query, familyId }
+    const rows = repo.aggregateUsage(query)
     const pricing = resolveUsagePricing(repo, config)
-    const view = buildUsageView(rows, parsed.query, pricing)
+    const view = buildUsageView(rows, query, pricing, config.sessionSecret)
 
+    // CSV 固定 9 列：日期、资源、家庭名、calls、seconds、duration_missing、characters、billable、金额
+    // 一行一个「家庭 × 资源」，金额与 API 家庭明细完全一致；不含任何 ID，家庭名之外不返回业务内容
     const header = [
-      'section',
+      'date',
       'resource',
-      'resource_label',
-      'family',
-      'unit',
-      'events',
+      'family_name',
       'calls',
       'seconds',
-      'characters',
-      'success',
-      'failure',
-      'timeout',
-      'rate_limited',
-      'not_configured',
-      'cache_hits',
       'duration_missing',
-      'free_quota',
-      'billable_quantity',
+      'characters',
+      'billable',
       'amount_cny'
     ]
     const lines = [header.join(',')]
-    for (const item of view.resources) {
-      lines.push(
-        [
-          'summary',
-          item.resource,
-          item.label,
-          '全部家庭',
-          item.unitLabel,
-          item.events,
-          item.calls,
-          item.seconds,
-          item.characters,
-          item.success,
-          item.failure,
-          item.timeout,
-          item.rate_limited,
-          item.not_configured,
-          item.cache_hits,
-          item.duration_missing,
-          item.quota.freeQuota ?? '',
-          item.billableQuantity,
-          item.amountCny ?? '—'
-        ]
-          .map(csvCell)
-          .join(',')
-      )
-    }
     for (const family of view.families) {
       for (const item of family.resources) {
-        const meta = USAGE_RESOURCES.find((entry) => entry.key === item.resource)
         lines.push(
           [
-            'family',
+            view.range.to,
             item.resource,
-            meta?.label ?? item.resource,
             family.familyName,
-            meta?.unitLabel ?? '',
-            '',
             item.calls,
             item.seconds,
-            item.characters,
-            item.success,
-            item.failure,
-            item.timeout,
-            item.rate_limited,
-            item.not_configured,
-            item.cache_hits,
             item.duration_missing,
-            '',
-            '',
+            item.characters,
+            item.billableQuantity,
             item.amountCny ?? '—'
           ]
             .map(csvCell)
@@ -673,7 +683,7 @@ export function registerUsage(
     const csv = `\uFEFF${lines.join('\r\n')}\r\n`
     reply.header(
       'Content-Disposition',
-      `attachment; filename="growbuddy-usage-${parsed.query.from}-${parsed.query.to}.csv"`
+      `attachment; filename="growbuddy-usage-${view.range.from}-${view.range.to}.csv"`
     )
     return reply.type('text/csv; charset=utf-8').send(csv)
   })

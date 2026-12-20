@@ -63,7 +63,7 @@ const state = {
     from: '',
     to: '',
     resource: '',
-    familyId: '',
+    familyKey: '',
     familyLabel: ''
   }
 }
@@ -3056,7 +3056,7 @@ function usageParams() {
   if (u.from) params.set('from', u.from)
   if (u.to) params.set('to', u.to)
   if (u.resource) params.set('resource', u.resource)
-  if (u.familyId) params.set('familyId', u.familyId)
+  if (u.familyKey) params.set('familyKey', u.familyKey)
   return params
 }
 
@@ -3126,6 +3126,11 @@ function usageQuotaText(item) {
   return `${item.quota.perMonth} ${escapeHtml(item.unitLabel)}/月 × ${item.quota.months}`
 }
 
+/** 价格来源：none 在云资源页统一显示「—」，避免出现「未配置单价」文案 */
+function usageSourceLabel(source) {
+  return source === 'none' || !source ? '—' : sourceLabel(source)
+}
+
 function usageStatCard({ label, value, hint, iconName, text = false }) {
   return `
     <div class="stat">
@@ -3160,7 +3165,7 @@ function renderCloudUsage() {
           iconName: 'chart',
           hint: totals.amountComplete
             ? `估算 ¥${escapeHtml(totals.amountCny || '0.00')}`
-            : '估算 —（部分资源未配置单价）'
+            : '估算 —（部分资源价格缺失）'
         })}
         ${resources.map((item) => usageStatCard({
           label: item.label,
@@ -3177,7 +3182,7 @@ function renderCloudUsage() {
         <tr>
           <td><div class="cell-stack"><span>${escapeHtml(item.label)}</span><small class="cell-muted">${escapeHtml(item.description || '')}</small></div></td>
           <td class="cell-num">${formatCount(item.calls)}</td>
-          <td class="cell-num">${formatCount(item.seconds)}${item.duration_missing ? `<small class="cell-muted"> · 缺时长 ${item.duration_missing}</small>` : ''}</td>
+          <td class="cell-num">${formatCount(item.seconds)}${item.duration_missing ? `<small class="cell-muted"> · 缺时长 ${item.duration_missing} 次</small>` : ''}</td>
           <td class="cell-num">${formatCount(item.characters)}</td>
           <td class="cell-num">${formatCount(item.billableQuantity)} ${escapeHtml(item.unitLabel)}
             <small class="cell-muted">${usageQuotaText(item)}</small>
@@ -3223,15 +3228,15 @@ function renderCloudUsage() {
           <div class="field">
             <label for="usage-price-${item.resource}">${escapeHtml(item.label)} · 元 / ${escapeHtml(item.unitLabel)}</label>
             <input id="usage-price-${item.resource}" name="price_${item.resource}"
-              value="${escapeHtml(item.priceCnyPerUnit || '')}" placeholder="未配置" autocomplete="off" />
+              value="${escapeHtml(item.priceCnyPerUnit || '')}" placeholder="留空" autocomplete="off" />
           </div>
           <div class="field">
             <label for="usage-quota-${item.resource}">免费额度 / 月（${escapeHtml(item.unitLabel)}）</label>
             <input id="usage-quota-${item.resource}" name="quota_${item.resource}" type="number" min="0" step="1"
               value="${item.quotaPerMonth === null || item.quotaPerMonth === undefined ? '' : item.quotaPerMonth}"
-              placeholder="未配置" />
+              placeholder="留空" />
           </div>
-          <div class="field-hint">单价来源：${escapeHtml(sourceLabel(item.priceSource))} · 额度来源：${escapeHtml(sourceLabel(item.quotaSource))}</div>
+          <div class="field-hint">单价来源：${escapeHtml(usageSourceLabel(item.priceSource))} · 额度来源：${escapeHtml(usageSourceLabel(item.quotaSource))}</div>
         </div>`).join('')
     : emptyState('暂无计费配置', '服务端 settings 里还没有可编辑的云资源价格。', 'settings')
 
@@ -3293,7 +3298,7 @@ function renderCloudUsage() {
             <tbody>${summaryRows}</tbody>
           </table>
         </div>
-        <div class="panel__foot">调用次数按实际发出的上游请求计：失败 / 超时 / 重试都会累加；限流与未配置密钥只记结果、不计调用。一句话 ASR 按秒、TTS 按字符分列；缺时长按 1 秒兜底并标记 duration_missing；TTS 缓存命中单独计数、不计费。</div>
+        <div class="panel__foot">调用次数按实际发出的上游请求计：失败 / 超时 / 重试都会累加；本地频控与上游限流也计 1 次；未配置密钥只记结果、不计调用。一句话 ASR 按秒、TTS 按字符分列；缺时长按 0 秒计并标记 duration_missing；TTS 缓存命中单独计数、不计费。</div>
       </div>
 
       <div class="panel">
@@ -3318,7 +3323,7 @@ function renderCloudUsage() {
             <tbody>${rankingRows}</tbody>
           </table>
         </div>
-        <div class="panel__foot">免费额度按自然月 × 查询月数、按家庭分别抵扣；单价未配置时金额显示「—」，不会显示 0。</div>
+        <div class="panel__foot">免费额度按自然月 × 查询月数、按家庭分别抵扣；单价留空时金额显示「—」，不会显示 0。</div>
       </div>
 
       <div class="panel">
@@ -3327,7 +3332,7 @@ function renderCloudUsage() {
           <span class="badge no-dot info">服务端 settings</span>
         </div>
         <div class="panel__body">
-          <p class="page-sub">单价默认未配置；未配置时只显示用量、不显示金额。保存后立即生效，改价会写入审计流水。</p>
+          <p class="page-sub">单价留空时只显示用量、金额显示「—」；保存后立即生效，改价会写入审计流水。</p>
           <form id="usage-price-form" novalidate>
             <div class="usage-price-grid">${priceFields}</div>
             <div class="error" id="usage-price-error" role="alert"></div>
@@ -3352,7 +3357,7 @@ function renderCloudUsage() {
   document.getElementById('usage-apply')?.addEventListener('click', applyFilters)
   document.getElementById('usage-resource')?.addEventListener('change', applyFilters)
   document.getElementById('usage-family-clear')?.addEventListener('click', () => {
-    u.familyId = ''
+    u.familyKey = ''
     u.familyLabel = ''
     void refreshUsage()
   })
@@ -3392,34 +3397,30 @@ function renderCloudUsage() {
   })
 }
 
-/** 家庭筛选：远程搜索，真实 familyId 只留在 JS 内存，不写进 DOM */
+/** 家庭筛选：服务端只回 hash key + 家庭名，原始 familyId 不进 URL / DOM */
 function bindUsageFamilySearch() {
   const u = state.cloudUsage
   const input = document.getElementById('usage-family-search')
   const list = document.getElementById('usage-family-list')
   if (!input || !list) return
   let timer = null
-  const familyIds = new Map()
 
   const render = (items) => {
-    familyIds.clear()
     if (!items.length) {
       list.innerHTML = '<div class="usage-family__empty">没有匹配的家庭</div>'
       list.hidden = false
       return
     }
-    list.innerHTML = items.map((family, index) => {
-      familyIds.set(String(index), family.id)
-      return `<button type="button" class="usage-family__item" data-family-key="${index}">
-        <strong>${escapeHtml(family.name)}</strong>
-        <span>${escapeHtml(family.ownerEmail || '—')}</span>
-      </button>`
-    }).join('')
+    list.innerHTML = items.map((family) => `
+      <button type="button" class="usage-family__item" data-family-key="${escapeHtml(family.familyKey)}">
+        <strong>${escapeHtml(family.familyName)}</strong>
+        <span>选择</span>
+      </button>`).join('')
     list.hidden = false
     list.querySelectorAll('[data-family-key]').forEach((button) => {
       button.addEventListener('mousedown', (event) => {
         event.preventDefault()
-        u.familyId = familyIds.get(button.dataset.familyKey) || ''
+        u.familyKey = button.dataset.familyKey || ''
         u.familyLabel = button.querySelector('strong')?.textContent || ''
         list.hidden = true
         void refreshUsage()
@@ -3430,9 +3431,8 @@ function bindUsageFamilySearch() {
   const search = async () => {
     const q = input.value.trim()
     try {
-      const params = new URLSearchParams({ page: '1', pageSize: '10' })
-      if (q) params.set('q', q)
-      const data = await api(`/admin/api/families?${params}`)
+      const params = new URLSearchParams({ q })
+      const data = await api(`/admin/api/usage/families?${params}`)
       render(data.items || [])
     } catch {
       list.hidden = true

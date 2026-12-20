@@ -195,6 +195,24 @@ function todayRange(): string {
   return new URLSearchParams({ from: today, to: today }).toString()
 }
 
+/** 页面同款家庭筛选：服务端只返回 hash key，测试也用它过滤 */
+async function usageFamilyKeyOf(
+  app: AppHandle['app'],
+  auth: Record<string, string>,
+  familyName: string
+): Promise<string> {
+  const response = await app.inject({
+    method: 'GET',
+    url: `/admin/api/usage/families?q=${encodeURIComponent(familyName)}`,
+    headers: auth
+  })
+  expect(response.statusCode).toBe(200)
+  const body = response.json() as { items: { familyKey: string; familyName: string }[] }
+  const item = body.items.find((entry) => entry.familyName === familyName)
+  expect(item).toBeTruthy()
+  return item!.familyKey
+}
+
 interface UsageBody {
   range: { from: string; to: string; days: number; months: number }
   resources: Array<{
@@ -236,7 +254,7 @@ interface UsageBody {
     amountComplete: boolean
   }
   families: Array<{
-    familyId: string
+    familyKey: string
     familyName: string
     calls: number
     seconds: number
@@ -256,6 +274,7 @@ interface UsageBody {
       characters: number
       cache_hits: number
       duration_missing: number
+      billableQuantity: number
       success: number
       failure: number
       timeout: number
@@ -393,7 +412,7 @@ describe('计量基座', () => {
     rmSync(config.dataDir, { recursive: true, force: true })
   })
 
-  it('成功 / 失败 / 超时按上游请求累加，限流与未配置不计调用', async () => {
+  it('成功 / 失败 / 超时 / 限流按上游请求累加，未配置不计调用', async () => {
     const { app, config } = await createApp()
     const db = openDatabase(config.dbPath)
     const repo = new Repository(db)
@@ -401,7 +420,7 @@ describe('计量基座', () => {
     meter.record({ resource: 'soe', familyId: 'fam_demo', outcome: 'success', calls: 1 })
     meter.record({ resource: 'soe', familyId: 'fam_demo', outcome: 'failure', calls: 1 })
     meter.record({ resource: 'soe', familyId: 'fam_demo', outcome: 'timeout', calls: 1 })
-    meter.record({ resource: 'soe', familyId: 'fam_demo', outcome: 'rate_limited' })
+    meter.record({ resource: 'soe', familyId: 'fam_demo', outcome: 'rate_limited', calls: 1 })
     meter.record({ resource: 'soe', familyId: 'fam_demo', outcome: 'not_configured' })
 
     const today = new Date().toISOString().slice(0, 10)
@@ -415,22 +434,22 @@ describe('计量基座', () => {
       }),
       { calls: 0, seconds: 0, characters: 0, events: 0 }
     )
-    expect(total).toEqual({ calls: 3, seconds: 0, characters: 0, events: 5 })
-    expect(rows.find((row) => row.outcome === 'rate_limited')?.calls).toBe(0)
+    expect(total).toEqual({ calls: 4, seconds: 0, characters: 0, events: 5 })
+    expect(rows.find((row) => row.outcome === 'rate_limited')?.calls).toBe(1)
     db.close()
   })
 
-  it('缺时长按 1 秒兜底并标记 duration_missing', () => {
+  it('缺时长 seconds=0、calls=1 并标记 duration_missing', () => {
     const config = makeConfig()
     const db = openDatabase(config.dbPath)
     const repo = new Repository(db)
     const meter = new UsageMeter(repo)
     const measured = measureAsrAudio(Buffer.alloc(44))
-    expect(measured).toEqual({ seconds: 1, durationMissing: true })
+    expect(measured).toEqual({ seconds: 0, durationMissing: true })
     meter.record({
       resource: 'asr',
       familyId: 'fam_demo',
-      outcome: 'success',
+      outcome: 'failure',
       calls: 1,
       seconds: measured.seconds,
       durationMissing: measured.durationMissing
@@ -438,7 +457,8 @@ describe('计量基座', () => {
 
     const today = new Date().toISOString().slice(0, 10)
     const rows = repo.aggregateUsage({ from: today, to: today, resource: 'asr' })
-    expect(rows[0].seconds).toBe(1)
+    expect(rows[0].calls).toBe(1)
+    expect(rows[0].seconds).toBe(0)
     expect(rows[0].duration_missing).toBe(1)
     db.close()
     rmSync(config.dataDir, { recursive: true, force: true })
@@ -477,6 +497,45 @@ describe('计量基座', () => {
     expect(rows.reduce((sum, row) => sum + Number(row.calls), 0)).toBe(1)
     expect(rows.reduce((sum, row) => sum + Number(row.event_count), 0)).toBe(1)
     db.close()
+  })
+
+  it('usage_events 与 usage_daily 都按 180 天清理', () => {
+    const config = makeConfig()
+    const db = openDatabase(config.dbPath)
+    const repo = new Repository(db)
+    const old = new Date(Date.now() - 200 * 24 * 60 * 60 * 1000).toISOString()
+    const fresh = new Date().toISOString()
+    repo.addUsageEvent({
+      id: 'use_old',
+      resource: 'soe',
+      familyId: 'fam_demo',
+      outcome: 'success',
+      calls: 1,
+      at: old
+    })
+    repo.addUsageEvent({
+      id: 'use_fresh',
+      resource: 'soe',
+      familyId: 'fam_demo',
+      outcome: 'success',
+      calls: 1,
+      at: fresh
+    })
+
+    const count = (table: string): number =>
+      (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n
+    expect(count('usage_events')).toBe(2)
+    expect(count('usage_daily')).toBe(2)
+
+    repo.cleanupUsageEvents(180)
+    // 原始表与聚合表同步裁剪，不能只清一张
+    expect(count('usage_events')).toBe(1)
+    expect(count('usage_daily')).toBe(1)
+    expect(
+      (db.prepare('SELECT id FROM usage_events').get() as { id: string }).id
+    ).toBe('use_fresh')
+    db.close()
+    rmSync(config.dataDir, { recursive: true, force: true })
   })
 })
 
@@ -600,6 +659,44 @@ describe('SOE 评测计量', () => {
     expect(soe.timeout).toBe(1)
     expect(soe.calls).toBe(1)
   })
+
+  it('上游 RequestLimitExceeded 归类为 rate_limited，仍按 1 次调用计', async () => {
+    const { app } = await createApp(
+      {
+        speech: {
+          enabled: true,
+          secretId: 'AKID',
+          secretKey: 'secret',
+          appId: '1300000001',
+          scoreCoeff: 1.4,
+          passScore: 90,
+          maxSeconds: 55
+        }
+      },
+      {
+        speech: {
+          evaluate: async () => {
+            throw new SoeError('RequestLimitExceeded', '请求过于频繁')
+          }
+        }
+      }
+    )
+    const family = await registerFamily(app, 'soe-limit@example.com', '评测限流家庭')
+    const auth = await login(app)
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/speech/poem-eval',
+      headers: { authorization: `Bearer ${family.token}`, 'content-type': 'application/json' },
+      payload: { refText: '静夜思', audio: makeWav().toString('base64') }
+    })
+    expect(response.statusCode).toBe(502)
+
+    const body = await usageOf(app, auth)
+    const soe = resourceOf(body, 'soe')!
+    expect(soe.rate_limited).toBe(1)
+    expect(soe.failure).toBe(0)
+    expect(soe.calls).toBe(1)
+  })
 })
 
 describe('一句话 ASR 计量', () => {
@@ -653,7 +750,32 @@ describe('一句话 ASR 计量', () => {
     expect(asr.timeout).toBe(1)
   })
 
-  it('限流单独记录，不累加调用次数', async () => {
+  it('取不到时长不返回 400：按 1 次调用记，seconds=0 并标记 duration_missing', async () => {
+    const { app } = await createApp({ voice: voiceOn() })
+    const family = await registerFamily(app, 'asr-noduration@example.com', '缺时长家庭')
+    const auth = await login(app)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/voice/asr',
+      headers: { authorization: `Bearer ${family.token}` },
+      // 44 字节空 WAV：没有采样数据，算不出时长
+      payload: { audio: makeWav(0).toString('base64') }
+    })
+    expect(response.statusCode).not.toBe(400)
+    expect(response.statusCode).toBe(502)
+
+    const body = await usageOf(app, auth)
+    const asr = resourceOf(body, 'asr')!
+    expect(asr.events).toBe(1)
+    expect(asr.calls).toBe(1)
+    expect(asr.seconds).toBe(0)
+    expect(asr.duration_missing).toBe(1)
+    // 缺时长金额按 0 秒计：没有单价时也是「—」，不会被伪造成 1 秒
+    expect(body.totals.duration_missing).toBe(1)
+  })
+
+  it('本地频控也计 1 次调用并单独记 rate_limited，不重复计秒', async () => {
     const { impl } = fakeFetch(() => ({ Response: { Result: '好', AudioDuration: 1000 } }))
     const { app } = await createApp(
       {
@@ -701,8 +823,10 @@ describe('一句话 ASR 计量', () => {
 
     const body = await usageOf(app, auth)
     const asr = resourceOf(body, 'asr')!
-    expect(asr.calls).toBe(1)
+    // 成功 1 次 + 本地频控拦下 1 次：两次都算上游调用尝试，限流单独归类
+    expect(asr.calls).toBe(2)
     expect(asr.rate_limited).toBe(1)
+    expect(asr.seconds).toBe(1)
   })
 
   it('未配置密钥时落 not_configured', async () => {
@@ -1119,13 +1243,16 @@ describe('后台云资源接口', () => {
     expect(text).not.toContain('family-a@example.com')
     expect(text).not.toContain('token')
 
+    const familyKey = await usageFamilyKeyOf(app, auth, '小明的家')
     const filtered = await usageOf(
       app,
       auth,
-      new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(todayRange())), familyId: familyA.familyId }).toString()
+      new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(todayRange())), familyKey }).toString()
     )
     expect(filtered.families).toHaveLength(1)
     expect(filtered.families[0].familyName).toBe('小明的家')
+    expect(filtered.families[0].familyKey).toBe(familyKey)
+    expect(filtered.families[0]).not.toHaveProperty('familyId')
 
     // 计费字段必须分列，不能只给合并后的用量
     for (const key of [
@@ -1170,7 +1297,7 @@ describe('后台云资源接口', () => {
     }
   })
 
-  it('CSV 导出包含汇总与家庭明细，不含业务文本', async () => {
+  it('CSV 固定 9 列、带 BOM、不含 ID 与业务文本', async () => {
     const { impl } = fakeFetch(() => ({ Response: { Result: '秘密内容', AudioDuration: 1000 } }))
     const { app } = await createApp({ voice: voiceOn() }, { voice: { fetchImpl: impl } })
     const family = await registerFamily(app, 'csv@example.com', '导出家庭')
@@ -1190,16 +1317,27 @@ describe('后台云资源接口', () => {
     expect(response.statusCode).toBe(200)
     expect(response.headers['content-type']).toContain('text/csv')
     expect(response.body.startsWith('\uFEFF')).toBe(true)
-    expect(response.body).toContain('section,resource,resource_label,family')
-    expect(response.body).toContain('calls,seconds,characters,success,failure,timeout,rate_limited')
-    expect(response.body).toContain('cache_hits,duration_missing')
-    expect(response.body).not.toContain(',quantity,')
-    expect(response.body).toContain('summary,asr')
-    expect(response.body).toContain('family,asr')
-    expect(response.body).toContain('导出家庭')
+    expect(response.body).toContain(
+      'date,resource,family_name,calls,seconds,duration_missing,characters,billable,amount_cny'
+    )
+    const today = new Date().toISOString().slice(0, 10)
+    expect(response.body).toContain(`${today},asr,导出家庭,1,1,0,0,1,—`)
+    expect(response.body).not.toContain(',quantity')
     expect(response.body).not.toContain('秘密内容')
-    // 隐私：CSV 不出现 familyId
+    // 隐私红线：CSV 不出现任何原始家庭 ID
     expect(response.body).not.toContain(family.familyId)
+    expect(response.body).not.toMatch(/fam_[a-z0-9]/i)
+
+    // 与 API / 家庭筛选一致：按 hash key 过滤后仍然只有这一行
+    const familyKey = await usageFamilyKeyOf(app, auth, '导出家庭')
+    const filtered = await app.inject({
+      method: 'GET',
+      url: `/admin/api/usage/export?${todayRange()}&familyKey=${familyKey}`,
+      headers: auth
+    })
+    expect(filtered.statusCode).toBe(200)
+    expect(filtered.body).toContain('导出家庭')
+    expect(filtered.body).not.toContain('另一个家庭')
   })
 
   it('改价与免费额度写审计，金额按整数分返回', async () => {

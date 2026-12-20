@@ -115,7 +115,7 @@ export interface UsageEventRow {
   characters: number
   /** TTS 缓存命中单独计数，不计费 */
   cache_hit: number
-  /** 一句话 ASR 拿不到音频时长时按 1 秒兜底，并置 1 */
+  /** 一句话 ASR 拿不到音频时长：seconds 记 0，这里置 1 并累加次数 */
   duration_missing: number
   error_code: string | null
   created_at: string

@@ -189,7 +189,8 @@ export function registerSpeech(
           resource: 'soe',
           familyId: auth.familyId,
           deviceId: auth.device.id,
-          outcome: 'rate_limited'
+          outcome: 'rate_limited',
+          calls: 1
         })
         return reply.code(429).send({ ok: false, code: 'too_many', error: '背得太快啦，等一分钟再测一次' })
       }
