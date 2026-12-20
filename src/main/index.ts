@@ -64,6 +64,8 @@ import {
   stopAppUpdateSchedule
 } from './updater'
 import { closeDatabase, closeDatabaseAndWait, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage, backupDatabaseTo, saveRescueSnapshot } from './db'
+import { initTxLog, recoverUnfinishedIntents } from './txlog/service'
+import { registerTxLogIpc } from './txlog/ipc'
 import { applyGpuFallbackFromDisk, clearGpuFallbackFlag, readGpuFallbackFlag, registerGpuCrashGuard, writeGpuFallbackFlag } from './gpuFallback'
 import {
   enterDisplayWindow,
@@ -378,9 +380,20 @@ if (!gotLock) {
         getCloudSync()?.reconnect('system-resume')
       })
 
+      try {
+        await initTxLog({
+          userDataDir: app.getPath('userData'),
+          getParentPin: () => latestData?.settings.parentPin ?? '',
+          onError: (message, error) => logger.warn(message, error)
+        })
+      } catch (error) {
+        // 日志目录不可用不能挡住应用启动；后续写入自动跳过日志
+        logger.warn('[txlog] 初始化失败，本次运行不记录事务日志', error)
+      }
       await initDatabase()
       mark('database-opened')
       latestData = await readData()
+      await recoverUnfinishedIntents()
       mark('data-read')
       registerMediaProtocol()
       // 主题封面 / 古诗词素材也走自定义协议：必须赶在 createWindow 之前注册，
@@ -394,6 +407,7 @@ if (!gotLock) {
       applyData(latestData)
       mark('data-applied')
       registerIpc()
+      registerTxLogIpc()
       registerBackupIpc()
       mark('ipc-registered')
       // 数据与核心 IPC 就绪后立刻创建窗口：备份、米家、云端、AI、语音桥这些服务

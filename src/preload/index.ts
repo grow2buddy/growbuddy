@@ -55,6 +55,17 @@ import type {
 } from '../shared/types'
 import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from '../shared/sync/types'
 import type { StoredClientLog } from '../shared/clientLogs'
+import type {
+  TxLogClearResult,
+  TxLogExportFormat,
+  TxLogExportResult,
+  TxLogPinStatus,
+  TxLogQueryFilter,
+  TxLogQueryResult,
+  TxLogRetentionDays,
+  TxLogStats,
+  TxLogVerifyResult
+} from '../shared/txlog/types'
 import type { HardwareBridgeState, HardwareEvent, VoiceTurnClearResult, VoiceTurnsResult, VoiceprintState } from '../shared/hardware'
 
 const api: BabyAPI = {
@@ -64,6 +75,21 @@ const api: BabyAPI = {
   perfMark: (name: string, at: number) => ipcRenderer.send('app:perf-mark', name, at),
   loadData: () => ipcRenderer.invoke('data:load'),
   saveData: (data: AppData) => ipcRenderer.invoke('data:save', data),
+  txlogStats: () => ipcRenderer.invoke('txlog:stats') as Promise<TxLogStats | null>,
+  txlogQuery: (filter: TxLogQueryFilter) =>
+    ipcRenderer.invoke('txlog:query', filter) as Promise<TxLogQueryResult>,
+  txlogCount: (filter: TxLogQueryFilter) =>
+    ipcRenderer.invoke('txlog:count', filter) as Promise<number>,
+  txlogGetByDate: (date: string) => ipcRenderer.invoke('txlog:get-by-date', date),
+  txlogVerify: () => ipcRenderer.invoke('txlog:verify') as Promise<TxLogVerifyResult | null>,
+  txlogExport: (input: { format: TxLogExportFormat; filter: TxLogQueryFilter; pin: string }) =>
+    ipcRenderer.invoke('txlog:export', input) as Promise<TxLogExportResult>,
+  txlogClear: (input: { pin: string }) =>
+    ipcRenderer.invoke('txlog:clear', input) as Promise<TxLogClearResult>,
+  txlogSetRetention: (days: TxLogRetentionDays) =>
+    ipcRenderer.invoke('txlog:set-retention', days) as Promise<TxLogRetentionDays | null>,
+  txlogPinStatus: (action: 'export' | 'clear') =>
+    ipcRenderer.invoke('txlog:pin-status', action) as Promise<TxLogPinStatus>,
   setAutoLaunch: (enabled: boolean) => ipcRenderer.invoke('app:set-auto-launch', enabled),
   getAutoLaunch: () => ipcRenderer.invoke('app:get-auto-launch'),
   getGpuPreference: () => ipcRenderer.invoke('app:get-gpu-preference'),
