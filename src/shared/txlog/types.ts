@@ -10,6 +10,8 @@ export type TxLogOp =
   | 'create'
   | 'update'
   | 'delete'
+  /** v1.23：转账作废（transfer.void），与 update 区分，字符串向后兼容 */
+  | 'void'
   | 'batch'
   | 'restore'
   | 'import'

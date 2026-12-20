@@ -19,13 +19,35 @@ export const MAX_ACTIVE_WALLETS = 10
 
 export const LEDGER_CATEGORY_LABELS: Record<LedgerCategory, string> = {
   allowance: '零花钱',
-  reward: '奖励',
   gift: '礼物',
-  food: '零食',
+  chore: '家务',
   study: '学习',
-  play: '玩乐',
-  save: '储蓄',
+  snack: '零食',
+  toy: '玩具',
+  book: '书',
+  game: '游戏',
+  donation: '捐赠',
   other: '其他'
+}
+
+const INCOME_CATEGORIES = new Set<LedgerCategory>(['allowance', 'gift', 'chore', 'study', 'other'])
+const EXPENSE_CATEGORIES = new Set<LedgerCategory>([
+  'snack',
+  'toy',
+  'book',
+  'game',
+  'donation',
+  'other'
+])
+
+/** 分类必须与收支方向匹配，老数据/非法值统一回填 other */
+export function normalizeLedgerCategory(
+  direction: 'income' | 'expense',
+  value: unknown
+): LedgerCategory {
+  const category = value as LedgerCategory
+  if (direction === 'income') return INCOME_CATEGORIES.has(category) ? category : 'other'
+  return EXPENSE_CATEGORIES.has(category) ? category : 'other'
 }
 
 const LEDGER_CATEGORIES = new Set<LedgerCategory>(
@@ -252,9 +274,7 @@ export function walletFlowSeries(
     }))
     const index = new Map(buckets.map((bucket) => [bucket.key, bucket]))
     for (const entry of entries) {
-      const key = LEDGER_CATEGORIES.has(entry.category as LedgerCategory)
-        ? (entry.category as LedgerCategory)
-        : 'other'
+      const key = normalizeLedgerCategory(entry.direction, entry.category)
       const bucket = index.get(key)
       if (!bucket) continue
       const amount = Math.max(0, entry.amount)
@@ -373,9 +393,6 @@ export function validateWalletData(data: AppData): string[] {
     if (!defaultWallet) issues.push(`${child.id} 缺少默认钱包 ${expected}`)
     else if (!defaultWallet.isDefault) issues.push(`${expected} 未标记为默认钱包`)
     else if (defaultWallet.archived) issues.push(`${expected} 默认钱包被归档`)
-    if (own.filter((wallet) => !wallet.archived).length > MAX_ACTIVE_WALLETS) {
-      issues.push(`${child.id} 活跃钱包超过 ${MAX_ACTIVE_WALLETS} 个`)
-    }
   }
 
   for (const entry of data.ledger ?? []) {
@@ -487,22 +504,15 @@ export function normalizeWalletData(
     }
   }
 
-  // 上限：默认钱包必须保留，其余按 sort/createdAt 保留前 9 个，超出的归档
+  // 上限只做提示，不自动归档：归档要求余额为 0，迁移不能替用户转账
   for (const child of children) {
-    const own = wallets
-      .filter((wallet) => wallet.childId === child.id && !wallet.archived)
-      .sort((left, right) => {
-        if (left.isDefault !== right.isDefault) return left.isDefault ? -1 : 1
-        const sortDiff = Number(left.sort ?? 0) - Number(right.sort ?? 0)
-        if (sortDiff !== 0) return sortDiff
-        return String(left.createdAt ?? '').localeCompare(String(right.createdAt ?? ''))
-      })
-    for (const extra of own.slice(MAX_ACTIVE_WALLETS)) {
-      if (extra.isDefault) continue
-      extra.archived = true
-      extra.archivedAt = extra.archivedAt ?? now
-      extra.updatedAt = now
-      warnings.push(`活跃钱包超过 ${MAX_ACTIVE_WALLETS} 个，已归档 ${extra.name}`)
+    const activeCount = wallets.filter(
+      (wallet) => wallet.childId === child.id && !wallet.archived
+    ).length
+    if (activeCount > MAX_ACTIVE_WALLETS) {
+      warnings.push(
+        `${child.name || child.id} 有 ${activeCount} 个活跃钱包，超过 ${MAX_ACTIVE_WALLETS} 个上限，请家长先归并不满额钱包`
+      )
     }
   }
 
@@ -514,9 +524,7 @@ export function normalizeWalletData(
       walletId = fallback
       if (fallback) warnings.push(`账目 ${entry.id} 的钱包已回填为默认钱包`)
     }
-    const category = LEDGER_CATEGORIES.has(entry.category as LedgerCategory)
-      ? (entry.category as LedgerCategory)
-      : 'other'
+    const category = normalizeLedgerCategory(entry.direction, entry.category)
     return { ...entry, walletId, category }
   })
 

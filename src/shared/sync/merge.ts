@@ -30,7 +30,7 @@ function defaultParts(): SyncParts {
       activeChildId: null
     },
     checkins: [],
-    ledger: { entries: [], allowances: [], wallets: [] },
+    ledger: { entries: [], allowances: [], wallets: [], walletSummary: [] },
     awards: [],
     redemptions: [],
     medalAdjustments: [],

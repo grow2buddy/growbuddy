@@ -6,9 +6,9 @@ import {
   walletBalancesOf,
   MAX_ACTIVE_WALLETS
 } from '@shared/wallets'
-import { useApp } from '../store'
-import { formatMoneyCN, parseMoney } from '../lib/ledger'
-import { uid } from '../lib/date'
+import { useApp } from '../../store'
+import { formatMoneyCN, parseMoney } from '../../lib/ledger'
+import { uid } from '../../lib/date'
 
 /** 家长中心钱包管理：创建/改名/归档/恢复 + 同家庭跨孩子转账 */
 export default function ParentWalletPanel({ data }: { data: AppData }) {
@@ -34,6 +34,9 @@ export default function ParentWalletPanel({ data }: { data: AppData }) {
     () => new Map(allChildren.map((child) => [child.id, child])),
     [allChildren]
   )
+  const negatives = wallets.filter((row) => row.balance < 0)
+  const signed = (value: number) =>
+    value < 0 ? `-${formatMoneyCN(Math.abs(value))}` : formatMoneyCN(value)
 
   const refresh = async (): Promise<boolean> => {
     const loaded = await window.babyAPI?.loadData?.()
@@ -124,6 +127,13 @@ export default function ParentWalletPanel({ data }: { data: AppData }) {
         </select>
       </div>
 
+      {negatives.length > 0 && (
+        <p className="wallet-negative-warning" role="alert">
+          ⚠️ 历史数据出现负余额：{negatives.map((row) => `${row.wallet.name} ${signed(row.balance)}`).join('、')}
+          。系统不会静默修正，请家长核对账目后再处理。
+        </p>
+      )}
+
       <ul className="parent-wallet-list">
         {wallets.map(({ wallet, balance }) => (
           <li key={wallet.id}>
@@ -133,16 +143,23 @@ export default function ParentWalletPanel({ data }: { data: AppData }) {
                 {wallet.name}
                 {wallet.isDefault && <em className="wallet-badge">默认</em>}
               </strong>
-              <small>余额 {formatMoneyCN(Math.max(0, balance))}</small>
+              <small className={balance < 0 ? 'negative' : ''}>余额 {signed(balance)}</small>
             </div>
             <button type="button" className="btn btn-ghost small" onClick={() => rename(wallet)}>
               改名
             </button>
             {!wallet.isDefault && (
-              <button type="button" className="btn btn-ghost small" onClick={() => void archive(wallet)}>
+              <button
+                type="button"
+                className="btn btn-ghost small"
+                disabled={balance !== 0}
+                title={balance !== 0 ? '请先把余额转到其他钱包（默认钱包）再归档' : '归档钱包'}
+                onClick={() => void archive(wallet)}
+              >
                 归档
               </button>
             )}
+            {balance < 0 && <em className="wallet-negative-warning">余额异常（负数），请家长核对</em>}
           </li>
         ))}
       </ul>

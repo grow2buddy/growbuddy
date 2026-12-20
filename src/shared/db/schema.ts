@@ -924,9 +924,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS "idx_checkins_activity" ON "checkins" ("activityId")`,
   `CREATE INDEX IF NOT EXISTS "idx_recordings_child_date" ON "recordings" ("childId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_ledger_child_date" ON "ledger" ("childId", "date")`,
-  `CREATE INDEX IF NOT EXISTS "idx_ledger_wallet_date" ON "ledger" ("walletId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_ledger_allowances_child" ON "ledger_allowances" ("childId")`,
-  `CREATE INDEX IF NOT EXISTS "idx_ledger_allowances_wallet" ON "ledger_allowances" ("walletId")`,
   `CREATE INDEX IF NOT EXISTS "idx_awards_child_rule" ON "awards" ("childId", "ruleId")`,
   `CREATE INDEX IF NOT EXISTS "idx_badge_rounds_child_rule" ON "badge_rounds" ("childId", "ruleId")`,
   `CREATE INDEX IF NOT EXISTS "idx_redemptions_child" ON "redemptions" ("childId")`,
@@ -1016,18 +1014,12 @@ function balanceSql(walletRef: string): string {
  */
 export async function ensureWalletSchema(driver: SqlDriver): Promise<void> {
   const now = new Date().toISOString()
-  // 迁移时若历史脏数据已经超过上限，先归档多余钱包，保证默认钱包能顺利补建
+  // 索引依赖 walletId 列，必须在 ensureColumn 之后创建（老库建表语句里没有这一列）
   await driver.run(
-    `UPDATE "wallets" SET "archived" = 1, "archivedAt" = COALESCE("archivedAt", ?)
-      WHERE "isDefault" = 0 AND "archived" = 0 AND "id" IN (
-        SELECT "id" FROM (
-          SELECT "id", ROW_NUMBER() OVER (
-            PARTITION BY "childId" ORDER BY "isDefault" DESC, COALESCE("sort", 0), "createdAt", "id"
-          ) AS "rn"
-            FROM "wallets" WHERE "archived" = 0
-        ) WHERE "rn" > 10
-      )`,
-    [now]
+    `CREATE INDEX IF NOT EXISTS "idx_ledger_wallet_date" ON "ledger" ("walletId", "date")`
+  )
+  await driver.run(
+    `CREATE INDEX IF NOT EXISTS "idx_ledger_allowances_wallet" ON "ledger_allowances" ("walletId")`
   )
   await driver.run(
     `INSERT OR IGNORE INTO "wallets"
@@ -1051,8 +1043,10 @@ export async function ensureWalletSchema(driver: SqlDriver): Promise<void> {
         AND EXISTS (SELECT 1 FROM "children" WHERE "id" = "ledger"."childId")`
   )
   await driver.run(
-    `UPDATE "ledger" SET "category" = CASE WHEN "allowanceId" IS NOT NULL THEN 'allowance' ELSE 'other' END
-      WHERE "category" IS NULL OR "category" = ''`
+    `UPDATE "ledger" SET "category" = 'other'
+      WHERE "category" IS NULL OR "category" = ''
+        OR ("direction" = 'income' AND "category" NOT IN ('allowance', 'gift', 'chore', 'study', 'other'))
+        OR ("direction" = 'expense' AND "category" NOT IN ('snack', 'toy', 'book', 'game', 'donation', 'other'))`
   )
   await driver.run(
     `UPDATE "ledger_allowances"
@@ -1123,6 +1117,12 @@ export async function ensureWalletSchema(driver: SqlDriver): Promise<void> {
       BEFORE DELETE ON "wallets"
       WHEN OLD."isDefault" = 1
       BEGIN SELECT RAISE(ABORT, 'wallet_default_protected'); END`,
+    `CREATE TRIGGER IF NOT EXISTS "trg_wallets_archive_nonzero"
+      BEFORE UPDATE OF "archived" ON "wallets"
+      WHEN COALESCE(OLD."archived", 0) = 0 AND COALESCE(NEW."archived", 0) = 1
+        AND COALESCE(NEW."isDefault", 0) = 0
+        AND ${balanceSql('NEW."id"')} <> 0
+      BEGIN SELECT RAISE(ABORT, 'wallet_not_empty'); END`,
     // ---- transfers ----
     `CREATE TRIGGER IF NOT EXISTS "trg_transfers_insert"
       BEFORE INSERT ON "transfers"

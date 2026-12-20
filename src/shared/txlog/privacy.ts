@@ -18,12 +18,15 @@ const NAME_FIELDS: Record<string, string[]> = {
   habitRules: ['title'],
   growthMetrics: ['label', 'unit'],
   redemptions: ['reward'],
-  ledgerAllowances: ['period']
+  ledgerAllowances: ['period'],
+  wallets: ['name', 'emoji', 'color'],
+  transfers: ['status', 'by']
 }
 
-/** 备注类字段：只对钱包账目放行，转账同样落 ledger */
+/** 备注类字段：钱包账目与转账备注放行（仅本地；导出需家长 PIN） */
 const NOTE_FIELDS: Record<string, string[]> = {
-  ledger: ['note']
+  ledger: ['note'],
+  transfers: ['note']
 }
 
 const SENSITIVE_FIELD =
@@ -188,7 +191,7 @@ export const TXLOG_PRIVACY_TABLE = {
     '数值/布尔/枚举/日期/金额/计数/状态',
     '名称白名单：children.name、activities.name/category、goals.name/category/unit、rewards.name/category、rules.name、habitRules.title、growthMetrics.label/unit、redemptions.reward、ledgerAllowances.period'
   ],
-  notePlaintext: ['ledger.note（钱包收支与转账备注）'],
+  notePlaintext: ['ledger.note（钱包收支备注）', 'transfers.note（转账备注，仅本地日志；导出需家长 PIN）'],
   neverPlaintext: [
     '音频与录音内容、ASR/TTS 文本',
     '录音/图片/文件路径与 dataURL',

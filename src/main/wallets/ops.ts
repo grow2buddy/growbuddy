@@ -13,6 +13,7 @@ import {
   canRestoreWallet,
   checkTransfer,
   nextWalletSort,
+  walletBalance,
   walletById
 } from '../../shared/wallets'
 
@@ -99,6 +100,14 @@ export function archiveWallet(data: AppData, walletId: string, now = nowISO()): 
   if (!wallet) throw new WalletOpError('wallet_not_found', '钱包不存在')
   if (wallet.isDefault) throw new WalletOpError('default_protected', '默认钱包不能归档')
   if (wallet.archived) return wallet
+  // 归档必须余额为 0：不做自动转账，家长先把钱转到默认钱包再归档
+  const balance = walletBalance(data, wallet.id)
+  if (balance !== 0) {
+    throw new WalletOpError(
+      'wallet_not_empty',
+      `钱包余额为 ${(balance / 100).toFixed(2)} 元，请先转到其他钱包（默认钱包）再归档`
+    )
+  }
   wallet.archived = true
   wallet.archivedAt = now
   wallet.updatedAt = now
