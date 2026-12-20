@@ -77,11 +77,13 @@ describe('真假档与依据强度的冲突提示', () => {
   })
 })
 
-describe('外部数据缺省时不影响运行', () => {
-  it('还没跑采集时 links 为空，refs 为空数组', () => {
-    expect(externalGeneratedAt()).toBeNull()
-    expect(externalLink('P-001')).toBeNull()
-    expect(externalRefs('TR-001')).toEqual([])
+describe('外部数据的边界行为', () => {
+  it('采集与否都不影响调用方：时间戳可空、未知条目给空结果', () => {
+    // 采集跑过是 ISO 串，没跑过是 null —— 两种都允许，界面不应崩
+    const generated = externalGeneratedAt()
+    expect(generated === null || typeof generated === 'string').toBe(true)
+    expect(externalLink('P-999')).toBeNull()
+    expect(externalRefs('TR-999')).toEqual([])
   })
 })
 

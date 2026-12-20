@@ -85,7 +85,8 @@ const CHIPS: Record<TabId, string[]> = {
 function evidenceField(person: MoonPerson): string {
   const evidence = evidenceOfPerson(person)
   const flag = evidence.flags.length ? `｜${evidence.flags.join('；')}` : ''
-  return `${evidenceBadge(evidence)}｜${evidence.reason}${flag}`
+  const refs = evidence.refs.length ? `｜外部引用 ${evidence.refs.length} 条` : ''
+  return `${evidenceBadge(evidence)}｜${evidence.reason}${flag}${refs}`
 }
 
 function personRow(person: MoonPerson, unlocked: Set<string>): AtlasRow {
