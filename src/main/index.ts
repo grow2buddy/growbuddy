@@ -66,6 +66,7 @@ import {
 import { closeDatabase, closeDatabaseAndWait, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage, backupDatabaseTo, saveRescueSnapshot } from './db'
 import { initTxLog, recoverUnfinishedIntents } from './txlog/service'
 import { registerTxLogIpc } from './txlog/ipc'
+import { registerWalletIpc } from './wallets/ipc'
 import { applyGpuFallbackFromDisk, clearGpuFallbackFlag, readGpuFallbackFlag, registerGpuCrashGuard, writeGpuFallbackFlag } from './gpuFallback'
 import {
   enterDisplayWindow,
@@ -413,6 +414,7 @@ if (!gotLock) {
       mark('data-applied')
       registerIpc()
       registerTxLogIpc()
+      registerWalletIpc(mainDataStore)
       registerBackupIpc()
       mark('ipc-registered')
       // 数据与核心 IPC 就绪后立刻创建窗口：备份、米家、云端、AI、语音桥这些服务

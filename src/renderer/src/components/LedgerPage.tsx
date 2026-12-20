@@ -19,6 +19,7 @@ import {
   weekCount
 } from '../lib/ledger'
 import LedgerEntryModal from './LedgerEntryModal'
+import WalletOverview from './WalletOverview'
 import { confirm } from '../lib/confirm'
 
 type Filter = 'all' | LedgerDirection
@@ -115,6 +116,8 @@ export default function LedgerPage() {
           记一笔
         </button>
       </section>
+
+      <WalletOverview data={data} childId={activeChild.id} />
 
       <div className="ledger-body">
         <aside className="ledger-side">

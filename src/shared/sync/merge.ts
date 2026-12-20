@@ -30,7 +30,7 @@ function defaultParts(): SyncParts {
       activeChildId: null
     },
     checkins: [],
-    ledger: { entries: [], allowances: [] },
+    ledger: { entries: [], allowances: [], wallets: [] },
     awards: [],
     redemptions: [],
     medalAdjustments: [],
@@ -60,9 +60,11 @@ function replayOp(parts: SyncParts, op: MobileOp): SyncParts {
   if (op.kind === 'ledger.create') {
     const record = op.payload as LedgerEntry
     if (!record?.id || parts.ledger.entries.some((item) => item.id === record.id)) return parts
+    // 手机端只读钱包：即使 payload 伪造 walletId 也不接受，桌面落库时归入默认钱包
+    const { walletId: _ignoredWalletId, ...rest } = record
     return {
       ...parts,
-      ledger: { ...parts.ledger, entries: [...parts.ledger.entries, record] }
+      ledger: { ...parts.ledger, entries: [...parts.ledger.entries, rest as LedgerEntry] }
     }
   }
   if (op.kind === 'ledger.delete') {

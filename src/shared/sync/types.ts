@@ -24,7 +24,8 @@ import type {
   Reward,
   SproutSettings,
   Timer,
-  VoiceHeardRow
+  VoiceHeardRow,
+  Wallet
 } from '../types'
 import type { EpicSettings } from '../epic'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '../study'
@@ -86,6 +87,8 @@ export interface SyncMeta {
 export interface SyncLedgerPart {
   entries: LedgerEntry[]
   allowances: LedgerAllowance[]
+  /** 一期只下发钱包定义与余额推导所需字段；转账二期再同步 */
+  wallets: Wallet[]
 }
 
 /** 学习数据分区：作业、成绩、知识点，按孩子维度过滤后整体下发 */

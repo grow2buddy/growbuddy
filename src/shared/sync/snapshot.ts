@@ -81,7 +81,9 @@ export function buildPart(data: AppData, name: SyncPartName): SyncPartPayload {
     const visible = phoneVisible(data)
     return {
       entries: (data.ledger ?? []).filter((item) => item.date >= since && visible(item.childId)),
-      allowances: (data.ledgerAllowances ?? []).filter((item) => visible(item.childId))
+      allowances: (data.ledgerAllowances ?? []).filter((item) => visible(item.childId)),
+      // 手机端只读钱包/余额/图表；归档钱包不下发，避免占比被 0 值撑开
+      wallets: (data.wallets ?? []).filter((item) => !item.archived && visible(item.childId))
     }
   }
   if (name === 'awards') {

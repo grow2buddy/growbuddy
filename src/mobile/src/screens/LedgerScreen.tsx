@@ -1,17 +1,21 @@
 import { useMemo, useState } from 'react'
 import type { LedgerDirection } from '@shared/types'
-import Sheet from '../components/Sheet'
+import {
+  walletBalanceSeries,
+  walletBalancesOf,
+  walletFlowSeries,
+  walletShareSeries
+} from '@shared/wallets'
+import {
+  WalletBalanceTrendChart,
+  WalletFlowChart,
+  WalletShareChart
+} from '@shared/ui/WalletCharts'
 import EmptyState from '../components/EmptyState'
 import ConnectionBadge from '../components/ConnectionBadge'
 import ChildSwitch from '../components/ChildSwitch'
-import { syncEngine, useMobileStore } from '../lib/store'
-import { dayLabel, formatMoney, formatMoneyShort, monthLabel, todayKey } from '../lib/format'
-
-const QUICK_AMOUNTS = [1, 5, 10, 20, 50]
-const NOTES: Record<LedgerDirection, string[]> = {
-  expense: ['买文具', '买零食', '买书', '坐公交'],
-  income: ['零花钱', '压岁钱', '奖励', '帮做家务']
-}
+import { useMobileStore } from '../lib/store'
+import { dayLabel, formatMoney, monthLabel, todayKey } from '../lib/format'
 
 function pad2(value: number): string {
   return String(value).padStart(2, '0')

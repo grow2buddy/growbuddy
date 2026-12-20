@@ -340,6 +340,37 @@ export async function appendImportRecord(input: {
   }
 }
 
+/** 数据迁移（如 v1.23 钱包回填）：只记一条 migrate 批量计数，不逐行复制 */
+export async function appendMigrateRecord(input: {
+  fromVersion: number
+  toVersion: number
+  counts: Record<string, number>
+}): Promise<boolean> {
+  if (!store) return false
+  const total = Object.values(input.counts).reduce((sum, value) => sum + Number(value || 0), 0)
+  try {
+    await store.appendBatch([
+      {
+        op: 'migrate',
+        entity: '*',
+        entityId: null,
+        before: null,
+        after: {
+          fromVersion: input.fromVersion,
+          toVersion: input.toVersion,
+          count: total,
+          counts: input.counts
+        },
+        changed: null
+      }
+    ])
+    return true
+  } catch (failure) {
+    await store.appendGap('migrate', `迁移日志写入失败：${String(failure)}`, 1)
+    return false
+  }
+}
+
 /** 恢复整库的高危 intent：写失败必须中止恢复 */
 export async function appendRestoreIntent(source: string): Promise<IntentHandle> {
   if (!store) throw new Error('事务日志未初始化')

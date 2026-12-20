@@ -96,6 +96,12 @@ const api: BabyAPI = {
       error?: string
       lockedUntil?: number | null
     }>,
+  walletCreate: (input) => ipcRenderer.invoke('wallet:create', input),
+  walletUpdate: (input) => ipcRenderer.invoke('wallet:update', input),
+  walletArchive: (input) => ipcRenderer.invoke('wallet:archive', input),
+  walletRestore: (input) => ipcRenderer.invoke('wallet:restore', input),
+  walletTransfer: (input) => ipcRenderer.invoke('wallet:transfer', input),
+  walletVoidTransfer: (input) => ipcRenderer.invoke('wallet:void-transfer', input),
   setAutoLaunch: (enabled: boolean) => ipcRenderer.invoke('app:set-auto-launch', enabled),
   getAutoLaunch: () => ipcRenderer.invoke('app:get-auto-launch'),
   getGpuPreference: () => ipcRenderer.invoke('app:get-gpu-preference'),
