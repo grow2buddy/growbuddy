@@ -12,6 +12,7 @@ import {
   HABIT_LIMITS,
   civilCount,
   habitDailyUsed,
+  habitNoBalanceLabel,
   habitWeekReport,
   isClosedHabitStatus
 } from '@shared/habits'
@@ -351,7 +352,8 @@ export default function HabitsScreen() {
             )}
           </strong>
           <span className={`habits-state state-${observation.status}`}>
-            {STATUS_LABEL[observation.status]}
+            {habitNoBalanceLabel(observation.status, observation.actualDeducted) ??
+              STATUS_LABEL[observation.status]}
           </span>
         </span>
         <span className="habits-item-sub">

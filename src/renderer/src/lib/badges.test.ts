@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AppData, BadgeAward, BadgeRule, Checkin, LedgerEntry } from '@shared/types'
-import { balanceOf, badgeRoundBaseline, calibrateBadges, getBadgeProgress, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './badges'
+import { balanceOf, badgeRoundBaseline, calibrateBadges, getBadgeProgress, olderMedalLogGroups, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './badges'
 import { addDays, dateKey, endOfMonth, monthKey, startOfWeek, todayKey, weekDates } from './date'
 import { DEFAULT_SETTINGS, DEFAULT_TIMER_PRESETS } from './seed'
 
@@ -643,6 +643,90 @@ describe('多级勋章满级后重新开始', () => {
 })
 
 describe('勋章启动校准', () => {
+  it('收回失效勋章时只写待核对审计，不收回勋章、不改余额', () => {
+    const today = todayKey()
+    const rule = makeRule({ id: 'rule_gone', threshold: 99 })
+    const award = makeAward('a_gone', rule.id, today, { medals: 10 })
+    const data = makeData({ rules: [rule], awards: [award] })
+    expect(balanceOf(data, CHILD).balance).toBe(10)
+
+    const result = calibrateBadges(data)
+    expect(result.pending.map((item) => item.id)).toEqual(['a_gone'])
+    expect(result.revoked).toEqual([])
+    expect(result.data.awards).toHaveLength(1)
+    const audit = result.data.medalAdjustments.find((item) => item.kind === 'calibration')
+    expect(audit).toMatchObject({
+      childId: CHILD,
+      amount: -10,
+      sourceId: 'a_gone',
+      ruleId: rule.id,
+      occurredAt: award.at
+    })
+    expect(audit?.at).toBeTruthy()
+    expect(audit?.reason).toContain('待核对「测试勋章」')
+    expect(balanceOf(result.data, CHILD).balance).toBe(10)
+  })
+
+  it('同一 awardKey 重复启动不重复写审计', () => {
+    const rule = makeRule({ id: 'rule_gone', threshold: 99 })
+    const data = makeData({
+      rules: [rule],
+      awards: [makeAward('a_gone', rule.id, todayKey(), { medals: 10 })]
+    })
+    const once = calibrateBadges(data)
+    const twice = calibrateBadges(once.data)
+    expect(twice.data.medalAdjustments.filter((item) => item.kind === 'calibration')).toHaveLength(1)
+    expect(balanceOf(twice.data, CHILD).balance).toBe(10)
+  })
+
+  it('明细展示上限不截断账本：55 枚失效勋章 ×10，余额保持 550', () => {
+    const rules = Array.from({ length: 55 }, (_, index) =>
+      makeRule({ id: `rule_gone_${index}`, threshold: 99 })
+    )
+    const awards = rules.map((rule, index) =>
+      makeAward(`a_${index}`, rule.id, todayKey(), { medals: 10 })
+    )
+    const data = makeData({ rules, awards })
+    expect(balanceOf(data, CHILD).balance).toBe(550)
+
+    const result = calibrateBadges(data)
+    const audit = result.data.medalAdjustments.filter((item) => item.kind === 'calibration')
+    expect(audit).toHaveLength(55)
+    expect(balanceOf(result.data, CHILD).balance).toBe(550)
+
+    // 展示层只取最近 50 条，其余按规则汇总，余额不变
+    const groups = olderMedalLogGroups(result.data.medalAdjustments, 50)
+    expect(groups).toHaveLength(5)
+    expect(groups.reduce((sum, group) => sum + group.amount, 0)).toBe(-50)
+    expect(balanceOf(result.data, CHILD).balance).toBe(550)
+  })
+
+  it('删除记账收回写 deduction 审计，重复处理不重复写', () => {
+    const rule = makeRule({ id: 'rule_ledger', type: 'ledgerCount', threshold: 1 })
+    const award = makeAward('a_ledger', rule.id, todayKey(), { medals: 3 })
+    const data = makeData({ rules: [rule], awards: [award] })
+    const source = {
+      kind: 'ledger' as const,
+      id: 'ledger_1',
+      occurredAt: '2026-12-18T08:00:00.000Z'
+    }
+
+    const once = revokeUnsupportedAwards(data, { source })
+    expect(once.revoked.map((item) => item.id)).toEqual(['a_ledger'])
+    expect(balanceOf(once.data, CHILD).balance).toBe(0)
+    const audit = once.data.medalAdjustments.find((item) => item.kind === 'deduction')
+    expect(audit).toMatchObject({
+      amount: -3,
+      sourceId: 'ledger_1',
+      ruleId: rule.id,
+      occurredAt: source.occurredAt
+    })
+
+    const twice = revokeUnsupportedAwards(once.data, { source })
+    expect(twice.data.medalAdjustments.filter((item) => item.kind === 'deduction')).toHaveLength(1)
+    expect(balanceOf(twice.data, CHILD).balance).toBe(0)
+  })
+
   it('补发历史周勋章，重复执行不重复发', () => {
     const today = todayKey()
     const lastWeek = addDays(startOfWeek(today), -7)
@@ -726,7 +810,7 @@ describe('勋章启动校准', () => {
     expect(result.added[0].date).toBe(addDays(start, 2))
   })
 
-  it('收回不再满足条件的旧勋章，保留仍满足的', () => {
+  it('不再满足条件的旧勋章只标记待核对，不自动收回', () => {
     const rule = makeRule({ id: 'rule_total', type: 'total', threshold: 5 })
     const stale: BadgeAward = {
       id: 'stale',
@@ -744,8 +828,10 @@ describe('勋章启动校准', () => {
     })
 
     const result = calibrateBadges(data)
-    expect(result.revoked.map((award) => award.id)).toEqual(['stale'])
-    expect(result.data.awards).toHaveLength(0)
+    expect(result.pending.map((award) => award.id)).toEqual(['stale'])
+    expect(result.revoked).toEqual([])
+    expect(result.data.awards.map((award) => award.id)).toEqual(['stale'])
+    expect(balanceOf(result.data, CHILD).balance).toBe(1)
   })
 
   it('等级勋章尊重重新开始基线，不会把清空的等级补回来', () => {

@@ -56,6 +56,7 @@ import { buildBeaconBody, currentTicket, startLanBeacon, stopLanBeacon } from '.
 import { initCloudSync, getCloudSync, shutdownCloudSync } from './cloudsync'
 import { initTvSetup, shutdownTvSetup } from './tvsetup'
 import { registerMobileAdbIpc } from './android'
+import { trayIcon as buildTrayIcon, createTraySafely } from './tray'
 import { registerArtifactProtocols, registerArtifactsIpc } from './artifacts'
 import {
   registerAppUpdateIpc,
@@ -64,6 +65,11 @@ import {
 } from './updater'
 import { closeDatabase, closeDatabaseAndWait, initDatabase, readData, writeData, appendTokenUsage, listTokenUsage, backupDatabaseTo, saveRescueSnapshot } from './db'
 import { applyGpuFallbackFromDisk, clearGpuFallbackFlag, readGpuFallbackFlag, registerGpuCrashGuard, writeGpuFallbackFlag } from './gpuFallback'
+import {
+  enterDisplayWindow,
+  exitDisplayWindow,
+  normalizeDisplayEntrySource
+} from './displayWindow'
 import { shouldTripSlowFirstFrame } from './gpuGuard'
 import {
   isSnapshotPath,
@@ -965,18 +971,11 @@ function windowIcon(): string {
 }
 
 function trayIcon(alert: boolean): NativeImage | string {
-  if (process.platform === 'darwin') {
-    // macOS 的 nativeImage 不支持 PNG 压缩条目的 ICO，且菜单栏只留 18pt 高度
-    const image = nativeImage.createFromPath(assetPath('icon.png'))
-    if (!image.isEmpty()) {
-      const resized = image.resize({ width: 18, height: 18 })
-      // 提醒态用彩色图标，普通态保持原样，都与浅色/深色菜单栏兼容
-      if (alert) resized.setTemplateImage(false)
-      return resized
-    }
-    return assetPath('icon.png')
-  }
-  return assetPath(alert ? 'icon-alert.ico' : 'icon.ico')
+  return buildTrayIcon(alert, {
+    platform: process.platform,
+    assetPath,
+    createImage: (path) => nativeImage.createFromPath(path)
+  })
 }
 
 function localToday(): string {
@@ -1087,13 +1086,23 @@ function keepWindowOnScreen(): void {
 }
 
 function createTray(): void {
-  tray = new Tray(trayIcon(false))
-  tray.setToolTip('宝贝快长大')
+  // 托盘只是锦上添花：图标解不出来 / 桌面没有托盘宿主（Linux 无 StatusNotifier 等）时
+  // new Tray() 会抛错，绝不能让它中断初始化把主窗口一起带走，这里降级为无托盘运行
+  const created = createTraySafely(
+    () => new Tray(trayIcon(false)),
+    (error) => logger.warn('托盘创建失败，已降级为无托盘运行（主窗口不受影响）', error)
+  )
+  if (!created) {
+    tray = null
+    return
+  }
+  tray = created
+  created.setToolTip('宝贝快长大')
   // macOS 上点击托盘图标即弹出菜单（菜单里有「显示主界面」），不再额外绑定点击切换，避免菜单与窗口同时响应
   if (process.platform !== 'darwin') {
     // Windows 双击托盘时 click 会连发两次，直接 toggle 等于"开了又收"。
     // 这里把单击延后 240ms：第二下到达就取消，交给 double-click 处理。
-    tray.on('click', () => {
+    created.on('click', () => {
       if (trayClickTimer) {
         clearTimeout(trayClickTimer)
         trayClickTimer = null
@@ -1104,7 +1113,7 @@ function createTray(): void {
         toggleMainWindow()
       }, TRAY_CLICK_DELAY_MS)
     })
-    tray.on('double-click', () => {
+    created.on('double-click', () => {
       if (trayClickTimer) {
         clearTimeout(trayClickTimer)
         trayClickTimer = null
@@ -1492,6 +1501,12 @@ function attachRendererRecovery(win: BrowserWindow): void {
     unresponsiveTimer = setTimeout(() => {
       unresponsiveTimer = null
       if (win.isDestroyed() || quitting) return
+      // 窗口已收起到托盘时不要弹出来：用户可能正在别的软件里工作，
+      // 后台渲染卡顿只记日志，等用户主动唤醒窗口后再处理
+      if (!win.isVisible()) {
+        logger.warn('界面暂无响应，但窗口在后台，保持静默不抢焦点')
+        return
+      }
       showMainWindow()
       void dialog
         .showMessageBox(win, {
@@ -1523,6 +1538,14 @@ function attachRendererRecovery(win: BrowserWindow): void {
     if (now - lastRendererRecoveryAt > RENDERER_RECOVERY_WINDOW_MS) {
       lastRendererRecoveryAt = now
       logger.warn('界面崩溃，2 分钟内首次自动恢复')
+      setTimeout(() => {
+        if (!win.isDestroyed()) win.webContents.reload()
+      }, 500)
+      return
+    }
+    // 连续崩溃且窗口在后台：静默再 reload 一次，不把窗口弹出来打断别的软件
+    if (!win.isVisible()) {
+      logger.warn('界面连续崩溃，但窗口在后台，保持静默并再次尝试自动恢复')
       setTimeout(() => {
         if (!win.isDestroyed()) win.webContents.reload()
       }, 500)
@@ -1973,20 +1996,23 @@ function registerIpc(): void {
   ipcMain.on('coach:log', (_event, event, data) => logCoachEvent(event, data))
   ipcMain.handle('coach:export-logs', () => exportCoachLogs())
 
-  ipcMain.on('display:enter', () => {
+  ipcMain.on('display:enter', (_event, source: unknown) => {
     if (!mainWindow) return
+    const origin = normalizeDisplayEntrySource(source)
+    const decision = enterDisplayWindow(mainWindow, origin, {
+      platform: process.platform,
+      demoCapture: isDemoCapture
+    })
+    if (decision.startsWith('skipped')) {
+      // 用户正在其他软件里操作时，到点/空闲的看板请求只记日志，不动窗口：
+      // 这是「看板自己弹出来打断工作」的根因修复点之一
+      logger.info('已忽略看板进入请求，避免抢焦点', { source: origin, decision })
+      return
+    }
     if (displayBlockerId === null) {
       displayBlockerId = powerSaveBlocker.start('prevent-display-sleep')
     }
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    if (!mainWindow.isVisible()) mainWindow.show()
-    if (!isDemoCapture) {
-      // macOS 的原生全屏会切到独立 Space，配合置顶会失效；用 simpleFullScreen 才能稳稳盖住桌面
-      if (process.platform === 'darwin') mainWindow.setSimpleFullScreen(true)
-      else mainWindow.setFullScreen(true)
-      mainWindow.setAlwaysOnTop(true, 'screen-saver')
-    }
-    mainWindow.focus()
+    logger.info('成长看板已进入展示', { source: origin, decision })
   })
 
   ipcMain.on('display:exit', () => {
@@ -1995,9 +2021,7 @@ function registerIpc(): void {
       displayBlockerId = null
     }
     if (!mainWindow) return
-    mainWindow.setAlwaysOnTop(false)
-    if (process.platform === 'darwin') mainWindow.setSimpleFullScreen(false)
-    else mainWindow.setFullScreen(false)
+    exitDisplayWindow(mainWindow, { platform: process.platform, demoCapture: isDemoCapture })
   })
 
   ipcMain.handle('camera:list', () => listDevices(app.getPath('userData')))

@@ -1,7 +1,23 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppData, Insight } from '@shared/types'
+import { addDays, dateKey } from '@shared/ai/time'
 import { consumeCoachFocus, openCoachCardFromNotification, selectCoachInsight } from './coach'
 import type { CoachCardData } from '@shared/ai/coach/types'
+
+const HOUR = 60 * 60 * 1000
+
+/**
+ * 假时钟锚点：同日、跨本地零点、逼近 24h 边界、跨年、远期各跑一遍。
+ * 卡片时间一律按锚点相对推算，因此断言结果与真实时钟无关（旧用例写死
+ * 2026-12-17T09:00Z 且不传 now，本地 17:00 之后必然转红）。
+ */
+const CLOCKS = [
+  '2026-12-17T09:00:00.000Z',
+  '2026-12-17T23:30:00.000Z',
+  '2026-12-18T08:59:59.000Z',
+  '2027-03-01T02:15:00.000Z',
+  '2030-06-30T18:45:00.000Z'
+]
 
 function card(overrides: Partial<CoachCardData> = {}): CoachCardData {
   return {
@@ -25,7 +41,7 @@ function card(overrides: Partial<CoachCardData> = {}): CoachCardData {
   }
 }
 
-function insight(id: string, date: string, coach: CoachCardData | null): Insight {
+function insight(id: string, date: string, at: string, coach: CoachCardData | null): Insight {
   return {
     id,
     childId: 'c1',
@@ -35,7 +51,7 @@ function insight(id: string, date: string, coach: CoachCardData | null): Insight
     content: coach?.message ?? '',
     data: coach ? { coach } : undefined,
     date,
-    at: `${date}T09:00:00.000Z`,
+    at,
     read: false,
     dismissed: false
   }
@@ -80,54 +96,60 @@ function data(insights: Insight[] = []): AppData {
   } as unknown as AppData
 }
 
-describe('今日动态教练卡片选择', () => {
-  // 固定时钟：卡片的 24 小时窗口按真实时间判定，测试不能跟着运行日期漂
-  const NOW = Date.parse('2026-12-17T10:00:00.000Z')
+describe.each(CLOCKS)('今日动态教练卡片选择（假时钟 %s）', (clock) => {
+  const clockMs = Date.parse(clock)
+  const today = dateKey(new Date(clockMs))
+  /** 相对假时钟的 ISO 时间，卡片时间不再写死 */
+  const at = (hoursAgo: number): string => new Date(clockMs - hoursAgo * HOUR).toISOString()
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(clockMs)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
 
   it('教练、助手或 AI 关闭时都不出卡', () => {
-    const base = data([insight('i1', '2026-12-17', card())])
-    expect(selectCoachInsight(base, 'c1', '2026-12-17', NOW)?.id).toBe('i1')
-    const coachOff = data([insight('i1', '2026-12-17', card())])
+    const base = data([insight('i1', today, at(2), card())])
+    expect(selectCoachInsight(base, 'c1', today)?.id).toBe('i1')
+    const coachOff = data([insight('i1', today, at(2), card())])
     coachOff.settings.assistant.coach.enabled = false
-    expect(selectCoachInsight(coachOff, 'c1', '2026-12-17', NOW)).toBeNull()
-    const aiOff = data([insight('i1', '2026-12-17', card())])
+    expect(selectCoachInsight(coachOff, 'c1', today)).toBeNull()
+    const aiOff = data([insight('i1', today, at(2), card())])
     aiOff.settings.ai.enabled = false
-    expect(selectCoachInsight(aiOff, 'c1', '2026-12-17', NOW)).toBeNull()
-    const assistantOff = data([insight('i1', '2026-12-17', card())])
+    expect(selectCoachInsight(aiOff, 'c1', today)).toBeNull()
+    const assistantOff = data([insight('i1', today, at(2), card())])
     assistantOff.settings.assistant.enabled = false
-    expect(selectCoachInsight(assistantOff, 'c1', '2026-12-17', NOW)).toBeNull()
+    expect(selectCoachInsight(assistantOff, 'c1', today)).toBeNull()
   })
 
   it('状态以 data.coach.state 为准：关闭与稍后都隐藏', () => {
-    const dismissed = data([insight('i1', '2026-12-17', card({ state: 'dismissed' }))])
-    expect(selectCoachInsight(dismissed, 'c1', '2026-12-17', NOW)).toBeNull()
+    const dismissed = data([insight('i1', today, at(2), card({ state: 'dismissed' }))])
+    expect(selectCoachInsight(dismissed, 'c1', today)).toBeNull()
     const snoozed = data([
-      insight('i1', '2026-12-17', card({ state: 'snoozed', snoozedUntil: '2026-12-20' }))
+      insight('i1', today, at(2), card({ state: 'snoozed', snoozedUntil: addDays(today, 3) }))
     ])
-    expect(selectCoachInsight(snoozed, 'c1', '2026-12-17', NOW)).toBeNull()
+    expect(selectCoachInsight(snoozed, 'c1', today)).toBeNull()
   })
 
   it('只展示 24 小时内的最新一张', () => {
-    const old = data([insight('old', '2026-12-15', card())])
-    expect(selectCoachInsight(old, 'c1', '2026-12-17', NOW)).toBeNull()
+    const old = data([insight('old', addDays(today, -2), at(48), card())])
+    expect(selectCoachInsight(old, 'c1', today)).toBeNull()
     const latest = data([
-      insight('a', '2026-12-16', card()),
-      insight('b', '2026-12-17', card({ state: 'opened' }))
+      insight('a', addDays(today, -1), at(20), card()),
+      insight('b', today, at(2), card({ state: 'opened' }))
     ])
-    expect(selectCoachInsight(latest, 'c1', '2026-12-17', NOW)?.id).toBe('b')
-    // 超过 24 小时即使还是「昨天」也不展示
+    expect(selectCoachInsight(latest, 'c1', today)?.id).toBe('b')
+    // 超过 24 小时即使还在「昨天」范围内也不展示
     expect(
-      selectCoachInsight(
-        data([insight('a', '2026-12-16', card())]),
-        'c1',
-        '2026-12-17',
-        Date.parse('2026-12-17T10:00:00.000Z')
-      )
+      selectCoachInsight(data([insight('a', addDays(today, -1), at(25), card())]), 'c1', today)
     ).toBeNull()
   })
 
   it('通知点击卡片会先补 opened 并设置一次焦点 (B1)', () => {
-    const source = data([insight('i1', '2026-12-17', card())])
+    const source = data([insight('i1', today, at(2), card())])
     const calls: string[] = []
     const ok = openCoachCardFromNotification('i1', source, {
       coachCardEvent: (insightId, event, via) => calls.push(`${insightId}:${event}:${via}`)
@@ -145,3 +167,61 @@ describe('今日动态教练卡片选择', () => {
   })
 })
 
+describe('今日动态教练卡片选择（显式传入 now）', () => {
+  const NOW = Date.parse('2026-12-17T10:00:00.000Z')
+  const today = dateKey(new Date(NOW))
+  const at = (msAgo: number): string => new Date(NOW - msAgo).toISOString()
+  const item = (id: string, msAgo: number, coach = card()): Insight =>
+    insight(id, dateKey(new Date(NOW - msAgo)), at(msAgo), coach)
+
+  it('同日：显式 now 命中当天卡片', () => {
+    const base = data([item('i1', 2 * HOUR)])
+    expect(selectCoachInsight(base, 'c1', today, NOW)?.id).toBe('i1')
+    const coachOff = data([item('i1', 2 * HOUR)])
+    coachOff.settings.assistant.coach.enabled = false
+    expect(selectCoachInsight(coachOff, 'c1', today, NOW)).toBeNull()
+    const aiOff = data([item('i1', 2 * HOUR)])
+    aiOff.settings.ai.enabled = false
+    expect(selectCoachInsight(aiOff, 'c1', today, NOW)).toBeNull()
+    const assistantOff = data([item('i1', 2 * HOUR)])
+    assistantOff.settings.assistant.enabled = false
+    expect(selectCoachInsight(assistantOff, 'c1', today, NOW)).toBeNull()
+  })
+
+  it('状态以 data.coach.state 为准：关闭与稍后都隐藏', () => {
+    const dismissed = data([item('i1', 2 * HOUR, card({ state: 'dismissed' }))])
+    expect(selectCoachInsight(dismissed, 'c1', today, NOW)).toBeNull()
+    const snoozed = data([
+      item('i1', 2 * HOUR, card({ state: 'snoozed', snoozedUntil: addDays(today, 3) }))
+    ])
+    expect(selectCoachInsight(snoozed, 'c1', today, NOW)).toBeNull()
+  })
+
+  it('只展示 24 小时内的最新一张', () => {
+    const old = data([item('old', 48 * HOUR)])
+    expect(selectCoachInsight(old, 'c1', today, NOW)).toBeNull()
+    const latest = data([
+      item('a', 20 * HOUR),
+      item('b', 2 * HOUR, card({ state: 'opened' }))
+    ])
+    expect(selectCoachInsight(latest, 'c1', today, NOW)?.id).toBe('b')
+    expect(selectCoachInsight(data([item('a', 25 * HOUR)]), 'c1', today, NOW)).toBeNull()
+  })
+
+  it('24 小时边界：恰好 24 小时仍展示，超过 1ms 不展示', () => {
+    expect(selectCoachInsight(data([item('edge', 24 * HOUR)]), 'c1', today, NOW)?.id).toBe('edge')
+    expect(selectCoachInsight(data([item('edge', 24 * HOUR + 1)]), 'c1', today, NOW)).toBeNull()
+  })
+
+  it('跨年：now 与卡片日期跨年时仍按 24 小时窗口判断', () => {
+    const newYearNow = Date.parse('2027-01-01T12:00:00.000Z')
+    const newYearToday = dateKey(new Date(newYearNow))
+    const previousYear = insight(
+      'ny',
+      '2026-12-31',
+      new Date(newYearNow - 13 * HOUR).toISOString(),
+      card()
+    )
+    expect(selectCoachInsight(data([previousYear]), 'c1', newYearToday, newYearNow)?.id).toBe('ny')
+  })
+})

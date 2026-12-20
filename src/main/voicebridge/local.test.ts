@@ -33,7 +33,7 @@ describe('系统指令', () => {
 })
 
 describe('时间问答', () => {
-  const now = new Date('2026-12-17T11:42:00+08:00')
+  const now = new Date(2026, 11, 17, 11, 42)
 
   it('几点 / 今天几号 / 今天星期几分别是三种问法', () => {
     expect(matchTimeAsk('几点？')).toBe('clock')
@@ -82,7 +82,7 @@ describe('本地查询', () => {
 })
 
 describe('能力介绍与念诗', () => {
-  const now = new Date('2026-12-17T11:42:00+08:00')
+  const now = new Date(2026, 11, 17, 11, 42)
 
   it('「你能做些什么」用固定话术，不再卡在声纹确认里', () => {
     expect(isCapabilityAsk('你能做些什么？')).toBe(true)
@@ -102,7 +102,7 @@ describe('能力介绍与念诗', () => {
   it('点了诗名念那首，没点名按日期换一首', () => {
     expect(pickPoemForReading('你念一首《静夜思》', now).title).toBe('静夜思')
     const first = pickPoemForReading('你念一首古诗', now)
-    const nextDay = pickPoemForReading('你念一首古诗', new Date('2026-12-18T11:42:00+08:00'))
+    const nextDay = pickPoemForReading('你念一首古诗', new Date(2026, 11, 18, 11, 42))
     expect(first.title).toBeTruthy()
     expect(first.title).not.toBe(nextDay.title)
   })
@@ -136,10 +136,10 @@ describe('更多真机说法与边界', () => {
   })
 
   it('时段与整点边界', () => {
-    expect(answerTime('clock', new Date('2026-12-17T00:05:00+08:00'))).toBe('现在是凌晨 12 点 5 分。')
-    expect(answerTime('clock', new Date('2026-12-17T06:30:00+08:00'))).toBe('现在是早上 6 点 30 分。')
-    expect(answerTime('clock', new Date('2026-12-17T12:00:00+08:00'))).toBe('现在是中午 12 点整。')
-    expect(answerTime('clock', new Date('2026-12-17T23:59:00+08:00'))).toBe('现在是深夜 11 点 59 分。')
+    expect(answerTime('clock', new Date(2026, 11, 17, 0, 5))).toBe('现在是凌晨 12 点 5 分。')
+    expect(answerTime('clock', new Date(2026, 11, 17, 6, 30))).toBe('现在是早上 6 点 30 分。')
+    expect(answerTime('clock', new Date(2026, 11, 17, 12, 0))).toBe('现在是中午 12 点整。')
+    expect(answerTime('clock', new Date(2026, 11, 17, 23, 59))).toBe('现在是深夜 11 点 59 分。')
   })
 
   it('查询的其他说法能命中，聊知识和成绩不会被抢', () => {

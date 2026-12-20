@@ -26,13 +26,11 @@ export interface TokenUsageSummary {
   models: TokenUsageModel[]
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000
-
 /** 统计区间的起点（本地时间），今日从当天 0 点开始，近 N 天包含今天 */
 export function usageRangeStart(range: UsageRange, now: Date = new Date()): number {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   const days = USAGE_RANGES.find((item) => item.key === range)?.days ?? 1
-  return today - (days - 1) * DAY_MS
+  // 按本地日历日回退，避免用固定 24h 毫秒数跨夏令时导致起点偏移 1 小时
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1)).getTime()
 }
 
 export function summarizeTokenUsage(

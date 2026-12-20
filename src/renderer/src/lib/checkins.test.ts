@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AppData, BadgeAward, BadgeRule, Checkin, Goal } from '@shared/types'
 import { undoCheckinInData } from './checkins'
+import { balanceOf, calibrateBadges, syncAwards } from './badges'
 import { DEFAULT_SETTINGS } from './seed'
 
 const CHILD_ID = 'child_1'
@@ -137,6 +138,92 @@ describe('undoCheckinInData', () => {
     const result = undoCheckinInData(makeData({ goals: [goal] }), 'chk_1')
     expect(result?.data.goals[0]).toEqual(goal)
     expect(result?.rollbackGoals).toEqual([])
+  })
+
+  it('删除打卡写扣除审计，余额只扣一次且重复删除不重复扣', () => {
+    const rule: BadgeRule = {
+      id: 'rule_read',
+      name: '阅读达人',
+      emoji: '🏅',
+      description: '读一次',
+      type: 'total',
+      threshold: 1,
+      tier: 'bronze',
+      enabled: true
+    }
+    const award: BadgeAward = {
+      id: 'award_read',
+      childId: CHILD_ID,
+      ruleId: rule.id,
+      date: DATE,
+      at: NOW,
+      level: 1,
+      medals: 10
+    }
+    const data = makeData({
+      activities: [
+        { id: ACTIVITY_ID, name: '阅读', emoji: '📖', category: 'reading', type: 'behavior', weeklyGoal: 1 }
+      ],
+      rules: [rule],
+      awards: [award]
+    })
+    expect(balanceOf(data, CHILD_ID).balance).toBe(10)
+
+    const result = undoCheckinInData(data, 'chk_1')!
+    expect(result.revoked.map((item) => item.id)).toEqual(['award_read'])
+    expect(balanceOf(result.data, CHILD_ID).balance).toBe(0)
+    const audit = result.data.medalAdjustments.find((item) => item.kind === 'deduction')
+    expect(audit).toMatchObject({
+      amount: -10,
+      sourceId: 'chk_1',
+      ruleId: 'rule_read',
+      occurredAt: NOW
+    })
+
+    expect(undoCheckinInData(result.data, 'chk_1')).toBeNull()
+    expect(
+      result.data.medalAdjustments.filter((item) => item.kind === 'deduction')
+    ).toHaveLength(1)
+    expect(balanceOf(result.data, CHILD_ID).balance).toBe(0)
+  })
+
+  it('删除后重新添加同一条打卡，不按同一规则再次发奖', () => {
+    const rule: BadgeRule = {
+      id: 'rule_read',
+      name: '阅读达人',
+      emoji: '🏅',
+      description: '读一次',
+      type: 'total',
+      threshold: 1,
+      tier: 'bronze',
+      enabled: true
+    }
+    const data = makeData({
+      activities: [
+        { id: ACTIVITY_ID, name: '阅读', emoji: '📖', category: 'reading', type: 'behavior', weeklyGoal: 1 }
+      ],
+      rules: [rule],
+      awards: [
+        {
+          id: 'award_read',
+          childId: CHILD_ID,
+          ruleId: rule.id,
+          date: DATE,
+          at: NOW,
+          level: 1,
+          medals: 10
+        }
+      ]
+    })
+    const removed = undoCheckinInData(data, 'chk_1')!
+    const readded: AppData = { ...removed.data, checkins: [makeCheckin()] }
+
+    const guarded = syncAwards(readded, ['chk_1'])
+    expect(guarded.newAwards).toHaveLength(0)
+    // 启动校准也要认这条墓碑，不能绕过删除审计重新发奖
+    expect(calibrateBadges(readded).added).toHaveLength(0)
+    // 不带来源 id 时会重新发奖，证明防刷依赖删除时写入的 sourceId
+    expect(syncAwards(readded).newAwards).toHaveLength(1)
   })
 
   it('只回退同一孩子且绑定该项目的目标', () => {

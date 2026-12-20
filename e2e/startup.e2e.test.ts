@@ -87,7 +87,7 @@ describe('启动与首启数据', () => {
       await page.getByTestId('onboarding-submit').click()
 
       await waitForHome(page)
-      expect(await page.locator('.task-card').count()).toBe(4)
+      expect(await page.locator('.task-card').count()).toBe(5)
       await settle(page)
       await closeApp(app)
 

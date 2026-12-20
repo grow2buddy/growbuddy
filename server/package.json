@@ -14,7 +14,9 @@
     "start": "node dist/server/src/index.js",
     "test": "vitest run",
     "loadtest": "tsx test/loadtest.ts",
-    "admin:create": "tsx scripts/admin-create.ts"
+    "admin:create": "tsx scripts/admin-create.ts",
+    "backup": "tsx scripts/backup.ts",
+    "bench:admin-search": "tsx scripts/bench-admin-search.ts"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.1",

@@ -54,7 +54,9 @@ export function undoCheckinInData(data: AppData, checkinId: string): UndoCheckin
     checkins: data.checkins.filter((item) => item.id !== checkinId),
     goals
   }
-  const checked = revokeUnsupportedAwards(withoutCheckin)
+  const checked = revokeUnsupportedAwards(withoutCheckin, {
+    source: { kind: 'checkin', id: removed.id, occurredAt: removed.at }
+  })
 
   return {
     data: checked.data,

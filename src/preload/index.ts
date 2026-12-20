@@ -24,6 +24,7 @@ import type {
   CaptureSource,
   CoachNotifyRequest,
   CoachNotifyResult,
+  DisplayEntrySource,
   MiCameraListResult,
   MiHome,
   MiState,
@@ -507,8 +508,8 @@ const api: BabyAPI = {
     ipcRenderer.on('backup:state', listener)
     return () => ipcRenderer.removeListener('backup:state', listener)
   },
-  enterDisplayMode: () => {
-    ipcRenderer.send('display:enter')
+  enterDisplayMode: (source?: DisplayEntrySource) => {
+    ipcRenderer.send('display:enter', source)
     return Promise.resolve()
   },
   exitDisplayMode: () => {
