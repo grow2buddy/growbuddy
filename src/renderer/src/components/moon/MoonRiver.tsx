@@ -147,6 +147,36 @@ function RiverWater() {
           strokeLinecap="butt"
         />
       </svg>
+      {/* 深浅：两道柔化的水色，模糊掉边界，只在河里透出明暗 */}
+      <svg className="moon-river-tone is-deep" viewBox="0 0 1000 1000" preserveAspectRatio="none" focusable="false">
+        <defs>
+          <linearGradient id="moonRiverDeep" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#4f7a6f" stopOpacity="0.34" />
+            <stop offset="0.5" stopColor="#5d867a" stopOpacity="0.22" />
+            <stop offset="1" stopColor="#6d7f63" stopOpacity="0.3" />
+          </linearGradient>
+        </defs>
+        <g transform="translate(34 0)">
+          <path d={RIVER_PATH} fill="none" stroke="url(#moonRiverDeep)" strokeWidth="84" strokeLinecap="butt" />
+        </g>
+      </svg>
+      <svg className="moon-river-tone is-shallow" viewBox="0 0 1000 1000" preserveAspectRatio="none" focusable="false">
+        <g transform="translate(-36 0)">
+          <path d={RIVER_PATH} fill="none" stroke="#f6faef" strokeWidth="58" strokeOpacity="0.5" strokeLinecap="butt" />
+        </g>
+      </svg>
+      <svg className="moon-river-tone is-mid" viewBox="0 0 1000 1000" preserveAspectRatio="none" focusable="false">
+        <path d={RIVER_PATH} fill="none" stroke="#ffffff" strokeWidth="14" strokeOpacity="0.16" strokeLinecap="butt" />
+      </svg>
+      {/* 岸线：用纸色把水带的硬边揉进纸里 */}
+      <svg className="moon-river-tone is-bank" viewBox="0 0 1000 1000" preserveAspectRatio="none" focusable="false">
+        <g transform="translate(-104 0)">
+          <path d={RIVER_PATH} fill="none" stroke="#f4e8cd" strokeWidth="46" strokeOpacity="0.72" strokeLinecap="butt" />
+        </g>
+        <g transform="translate(104 0)">
+          <path d={RIVER_PATH} fill="none" stroke="#f4e8cd" strokeWidth="46" strokeOpacity="0.72" strokeLinecap="butt" />
+        </g>
+      </svg>
       <span className="moon-river-clip" />
       </span>
       <span className="moon-river-mist is-a" />
@@ -189,8 +219,8 @@ function PeakArt({ carve }: { carve: string }) {
         />
         <path
           d="M50 110 L80 66 C89 54 98 54 107 68 L136 110 Z"
-          fill="#8d9d88"
-          opacity="0.78"
+          fill="#87977d"
+          opacity="0.88"
         />
         <path d="M106 40 C111 36 115 36 119 39" fill="none" stroke="#5f7159" strokeWidth="1.8" opacity="0.4" strokeLinecap="round" />
         <path d="M64 56 C69 52 74 52 78 55" fill="none" stroke="#5f7159" strokeWidth="1.6" opacity="0.32" strokeLinecap="round" />
@@ -201,23 +231,94 @@ function PeakArt({ carve }: { carve: string }) {
   )
 }
 
-/** 渡口：一截伸到水面的小木桥，桥柱上刻着 A／B */
+/** 渡口：一截伸到水面的小木桥，桥面收窄、桥柱渐短，用一点透视 */
 function DockArt({ code }: { code: string }) {
   return (
     <span className="moon-river-dock" aria-hidden="true">
-      <svg viewBox="0 0 152 70" focusable="false">
-        <ellipse cx="82" cy="52" rx="54" ry="7" fill="#7f9d95" opacity="0.22" />
-        <rect x="30" y="26" width="6" height="26" rx="2.4" fill="#a57f4e" />
-        <rect x="118" y="26" width="6" height="26" rx="2.4" fill="#a57f4e" />
-        <rect x="8" y="30" width="128" height="7" rx="3" fill="#cba878" />
-        <rect x="12" y="38" width="120" height="6" rx="3" fill="#bf9a68" />
-        <rect x="16" y="45" width="112" height="6" rx="3" fill="#b28d5d" />
-        <rect x="8" y="30" width="128" height="1.4" rx="0.7" fill="#e6cba1" opacity="0.9" />
-        <path d="M20 31v20M132 31v20" stroke="#8f6a3d" strokeWidth="1.2" opacity="0.45" strokeLinecap="round" />
-        <path d="M30 26h94" stroke="#b8905c" strokeWidth="2.2" strokeLinecap="round" opacity="0.55" />
+      <svg viewBox="0 0 152 72" focusable="false">
+        {/* 倒影 */}
+        <path d="M18 60 L138 43 L138 50 L18 70 Z" fill="#7f9d95" opacity="0.14" />
+        {/* 桥柱：靠岸高、离岸矮 */}
+        <path d="M22 58v13" stroke="#a57f4e" strokeWidth="6.4" strokeLinecap="round" />
+        <path d="M74 50v10" stroke="#a57f4e" strokeWidth="5.2" strokeLinecap="round" />
+        <path d="M126 44v7" stroke="#a57f4e" strokeWidth="4.4" strokeLinecap="round" />
+        {/* 桥面：近端宽、远端窄，带侧板厚 */}
+        <path d="M10 22 L144 33 L144 46 L10 66 Z" fill="#cba878" />
+        <path d="M10 22 L144 33 L144 36.4 L10 27.6 Z" fill="#ead2a8" opacity="0.95" />
+        <path d="M10 60 L144 41.5 L144 46 L10 66 Z" fill="#a37c4d" opacity="0.8" />
+        {/* 木板缝：往水面方向收 */}
+        <path
+          d="M32 24.6 L32 63.6M54 26.4 L54 60.8M76 28.2 L76 58.2M97 29.9 L97 55.4M118 31.5 L118 52.8"
+          stroke="#a9834f"
+          strokeWidth="1.2"
+          opacity="0.42"
+        />
+        <path d="M10 22 L144 33" stroke="#f4e0bb" strokeWidth="1.1" opacity="0.85" />
       </svg>
       <em className="moon-river-dock-code">{code}</em>
     </span>
+  )
+}
+
+/** 岸边小景：松、芦苇、卧石，给两岸添几笔 */
+function BankScenery() {
+  const items: { x: number; y: number; kind: 'pine' | 'reed' | 'rock'; scale: number }[] = [
+    { x: 30, y: 18, kind: 'pine', scale: 1 },
+    { x: 69, y: 20, kind: 'reed', scale: 1.05 },
+    { x: 30, y: 34, kind: 'rock', scale: 0.95 },
+    { x: 70, y: 33, kind: 'pine', scale: 0.78 },
+    { x: 69, y: 47, kind: 'pine', scale: 0.9 },
+    { x: 30, y: 50, kind: 'reed', scale: 0.92 },
+    { x: 30, y: 61, kind: 'reed', scale: 1.1 },
+    { x: 70, y: 66, kind: 'rock', scale: 0.88 },
+    { x: 69, y: 73, kind: 'rock', scale: 1.05 },
+    { x: 31, y: 80, kind: 'pine', scale: 0.86 },
+    { x: 31, y: 86, kind: 'pine', scale: 0.95 },
+    { x: 69, y: 94, kind: 'reed', scale: 0.9 }
+  ]
+
+  return (
+    <div className="moon-river-scenery" aria-hidden="true">
+      {items.map((item, index) => (
+        <span
+          key={index}
+          className={`moon-river-scenery-item is-${item.kind}`}
+          style={{ left: `${item.x}%`, top: `${item.y}%`, '--s': item.scale } as CSSProperties}
+        >
+          {item.kind === 'pine' ? (
+            <svg viewBox="0 0 64 60" focusable="false">
+              <path d="M32 58V30" stroke="#8a6a41" strokeWidth="2.4" strokeLinecap="round" />
+              <path d="M32 12c9 6 13 14 15 20H17c2-6 6-14 15-20Z" fill="#7d9077" opacity="0.72" />
+              <path d="M32 26c8 5 11 11 13 16H19c2-5 5-11 13-16Z" fill="#6d8069" opacity="0.78" />
+              <path d="M32 38c7 4 9 8 11 12H21c2-4 4-8 11-12Z" fill="#5f7159" opacity="0.8" />
+              <path d="M22 58c4-2 16-2 20 0" stroke="#b3854a" strokeWidth="1" opacity="0.3" />
+            </svg>
+          ) : item.kind === 'reed' ? (
+            <svg viewBox="0 0 64 60" focusable="false">
+              <g fill="none" stroke="#7d9077" strokeWidth="1.6" strokeLinecap="round" opacity="0.8">
+                <path d="M20 58c-2-14 0-24 4-32" />
+                <path d="M30 58c1-16 3-26 6-34" />
+                <path d="M40 58c2-12 5-20 9-26" />
+                <path d="M48 58c2-9 4-15 6-19" />
+              </g>
+              <g fill="#8a6a41" opacity="0.85">
+                <ellipse cx="24" cy="24" rx="2.4" ry="5" transform="rotate(-8 24 24)" />
+                <ellipse cx="37" cy="21" rx="2.4" ry="5" transform="rotate(2 37 21)" />
+                <ellipse cx="50" cy="30" rx="2.2" ry="4.4" transform="rotate(10 50 30)" />
+              </g>
+            </svg>
+          ) : (
+            <svg viewBox="0 0 64 60" focusable="false">
+              <path d="M8 54c2-10 10-16 20-16 8 0 14 4 18 10 4 2 8 4 10 6Z" fill="#98a495" opacity="0.82" />
+              <path d="M8 54c2-10 10-16 20-16 8 0 14 4 18 10 4 2 8 4 10 6Z" fill="none" stroke="#5f7159" strokeWidth="1.4" opacity="0.42" />
+              <path d="M22 46c6-3 12-3 17 1M34 40c5-1 10 1 13 4" fill="none" stroke="#5f7159" strokeWidth="1.1" opacity="0.34" strokeLinecap="round" />
+              <path d="M26 38c4-6 12-8 18-5 5 2 8 7 9 12" fill="none" stroke="#5f7159" strokeWidth="1.2" opacity="0.26" strokeLinecap="round" />
+              <path d="M10 56h46" stroke="#b3854a" strokeWidth="1" opacity="0.28" />
+            </svg>
+          )}
+        </span>
+      ))}
+    </div>
   )
 }
 
@@ -300,6 +401,7 @@ export function MoonRiver({
 
         <div className="moon-river-canvas">
           <RiverWater />
+          <BankScenery />
 
           <div className="moon-river-chart">
             <StarChart starCount={ATLAS_STARS.length} />

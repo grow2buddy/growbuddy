@@ -228,6 +228,31 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  filter: blur(1.1px);
+}
+
+/* 深浅水色：大幅柔化，边界化进水里，不出硬边 */
+.moon-river-tone {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.moon-river-tone.is-deep {
+  filter: blur(14px);
+}
+
+.moon-river-tone.is-shallow {
+  filter: blur(12px);
+}
+
+.moon-river-tone.is-mid {
+  filter: blur(16px);
+}
+
+.moon-river-tone.is-bank {
+  filter: blur(9px);
 }
 
 /* 水纹：一层白浪瓦片，用同一条曲线裁进河面里，跟水带严丝合缝 */
@@ -563,10 +588,13 @@
   margin-left: -10px;
   font-family: var(--moon-serif);
   font-size: 17px;
+  font-weight: 600;
   font-style: normal;
   letter-spacing: 0;
-  color: #6f5a3c;
-  text-shadow: 0 1px 0 rgba(255, 250, 238, 0.7);
+  color: #4d3d26;
+  text-shadow:
+    0 1px 0 rgba(255, 250, 238, 0.9),
+    0 0 6px rgba(255, 250, 238, 0.75);
 }
 
 .moon-river-peak:hover .moon-river-peak-art {
@@ -722,7 +750,7 @@
   position: relative;
   display: block;
   width: 152px;
-  height: 68px;
+  height: 72px;
 }
 
 .moon-river-pier.is-right .moon-river-dock {
@@ -737,8 +765,8 @@
 
 .moon-river-dock-code {
   position: absolute;
-  top: 40px;
-  left: 26px;
+  top: 37px;
+  left: 18px;
   font-family: var(--moon-serif);
   font-size: 11px;
   font-style: normal;
@@ -748,8 +776,36 @@
 
 .moon-river-pier.is-right .moon-river-dock-code {
   left: auto;
-  right: 20px;
+  right: 18px;
   transform: scaleX(-1);
+}
+
+/* 岸边小景：松、芦苇、卧石 */
+.moon-river-scenery {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.moon-river-scenery-item {
+  position: absolute;
+  display: block;
+  width: 62px;
+  height: 58px;
+  opacity: 0.72;
+  transform: translate(-50%, -100%) scale(var(--s, 1));
+  filter: blur(0.2px);
+}
+
+.moon-river-scenery-item svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.moon-river-scenery-item.is-rock {
+  opacity: 0.62;
 }
 
 /* 格的小卷：默认收着，悬停/聚焦才从桥头展开 */
@@ -1046,6 +1102,10 @@
   .moon-river-dock {
     width: 108px;
     height: 50px;
+  }
+
+  .moon-river-scenery {
+    display: none;
   }
 
   .moon-river-dock-code {
