@@ -94,6 +94,8 @@ async function shot(page, name, selector) {
     await page.locator(selector).first().scrollIntoViewIfNeeded().catch(() => undefined)
     await page.waitForTimeout(300)
   }
+  // 应用自己的提示条（如「已生成本地统计总结」）会压在卡面上，等它自己走
+  await page.locator('.toast').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined)
   await page.screenshot({ path: join(OUT_DIR, `${name}.png`) })
   console.log(`[moon] 截图 ${name}.png`)
 }
@@ -131,6 +133,10 @@ async function main() {
     // 等「勋章校准」之类的提示条自己消失，截图保持干净
     await page.locator('.toast').first().waitFor({ state: 'detached', timeout: 8000 }).catch(() => undefined)
     await shot(page, '01-关卡地图')
+
+    // 1b. 关卡卡：每格一张封面 + 格名（滚到第五册一带，四册八格一屏可见）
+    await page.locator('.epic-chapter').nth(4).scrollIntoViewIfNeeded()
+    await shot(page, '15-关卡封面')
 
     // 2. 认人关：谜面两行 + 四个候选（卷四·A 是下一格可玩的关卡）
     const target = stageId(GRID[6].code)

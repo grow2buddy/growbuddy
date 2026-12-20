@@ -3099,3 +3099,125 @@
 .moon-moment-panel:nth-child(4) .moon-moment-ground {
   clip-path: polygon(0 20%, 16% 30%, 34% 22%, 56% 32%, 78% 24%, 100% 34%, 100% 100%, 0 100%);
 }
+
+/* ── 关卡卡：封面 + 格名（第 8 轮） ───────────────────────────────
+   原先卡面上写的是「卷一·A」，只有编号；现在一格一张封面、一个名字。
+   封面是 3:2 的宣纸淡彩小画，卡面正文是格名，编号退到小字里。 */
+.epics-page.skin-moon .epic-stage-nodes {
+  grid-template-columns: repeat(auto-fill, minmax(166px, 1fr));
+  gap: 12px;
+}
+
+.epic-node.has-cover {
+  padding: 9px 9px 11px;
+  gap: 5px;
+  border-radius: 15px;
+  border: 1px solid rgba(140, 59, 46, 0.18);
+  background: #fffdf7;
+  box-shadow: 0 2px 7px rgba(84, 62, 40, 0.07);
+}
+
+.epic-node-cover {
+  position: relative;
+  display: block;
+  width: calc(100% + 18px);
+  margin: -9px -9px 3px;
+  aspect-ratio: 3 / 2;
+  border-radius: 14px 14px 0 0;
+  overflow: hidden;
+  background: #f3ebdc;
+}
+
+.epic-node-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.96);
+}
+
+.epic-node-cover::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 24px;
+  background: linear-gradient(180deg, rgba(255, 253, 247, 0), rgba(255, 253, 247, 0.92));
+  pointer-events: none;
+}
+
+.epic-node-cover-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  padding: 3px 5px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1;
+  background: rgba(255, 253, 247, 0.88);
+  box-shadow: 0 1px 3px rgba(84, 62, 40, 0.18);
+}
+
+.epic-node.has-cover .epic-node-title {
+  font-family: var(--moon-serif);
+  font-size: 14px;
+  line-height: 1.32;
+  letter-spacing: 0.01em;
+  color: #3c3326;
+}
+
+.epic-node.has-cover .epic-node-meta {
+  font-size: 11px;
+  color: #9a8a76;
+}
+
+.epic-node.is-locked .epic-node-cover img {
+  filter: grayscale(0.4) opacity(0.88);
+}
+
+/* 锁着的卡整块压低透明度会让封面与格名都糊掉，有封面的卡改压画不压字 */
+.epics-page.skin-moon .epic-node.is-locked.has-cover {
+  opacity: 1;
+  background: #f8f3e9;
+}
+
+.epic-node.is-locked.has-cover .epic-node-title {
+  color: #6f6252;
+}
+
+.epic-node.is-locked.has-cover .epic-node-meta {
+  color: #a2957f;
+}
+
+.epic-node.is-done.has-cover {
+  border-color: rgba(63, 111, 99, 0.45);
+  background: #f8fbf7;
+}
+
+.epic-node.is-pending.has-cover {
+  border-color: rgba(214, 158, 46, 0.62);
+}
+
+.epic-chapter-emoji.has-cover {
+  flex: 0 0 auto;
+  width: 60px;
+  height: 40px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid rgba(140, 59, 46, 0.18);
+  box-shadow: 0 1px 4px rgba(84, 62, 40, 0.14);
+}
+
+.epic-chapter-emoji.has-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 760px) {
+  .epics-page.skin-moon .epic-stage-nodes {
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 10px;
+  }
+}

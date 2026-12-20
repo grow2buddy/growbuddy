@@ -463,7 +463,13 @@ export function EpicsPage() {
         {views.map((view) => (
           <section key={view.chapter.id} className={`epic-chapter${view.unlocked ? '' : ' is-locked'}`}>
             <header className="epic-chapter-head">
-              <span className="epic-chapter-emoji">{view.chapter.emoji}</span>
+              <span className={`epic-chapter-emoji${view.chapter.cover ? ' has-cover' : ''}`}>
+                {view.chapter.cover ? (
+                  <img src={view.chapter.cover} alt="" loading="lazy" />
+                ) : (
+                  view.chapter.emoji
+                )}
+              </span>
               <div>
                 <strong>{view.chapter.title}</strong>
                 <span className="epic-chapter-summary">{view.chapter.summary}</span>
@@ -477,13 +483,24 @@ export function EpicsPage() {
                 const unlocked = open.get(stage.id) ?? false
                 const isDone = completed.has(stage.id)
                 const isPending = !isDone && pending.has(stage.id)
+                // 有封面的关卡（月亮史诗）把「做完/在等/锁着」压成封面角上的小标记
+                const statusEmoji = isDone ? '✅' : isPending ? '⏳' : unlocked ? stage.emoji : '🔒'
+                const metaLabel = isPending
+                  ? '待家人确认'
+                  : stage.optional
+                    ? '支线'
+                    : stage.kind === 'fusion'
+                      ? '融合章'
+                      : stage.game.data.starMap
+                        ? '星座连线'
+                        : TEMPLATE_LABELS[stage.game.template] ?? '小关卡'
                 return (
                   <button
                     key={stage.id}
                     type="button"
                     className={`epic-node${unlocked ? '' : ' is-locked'}${isDone ? ' is-done' : ''}${
                       isPending ? ' is-pending' : ''
-                    }${stage.kind === 'fusion' ? ' is-fusion' : ''}`}
+                    }${stage.kind === 'fusion' ? ' is-fusion' : ''}${stage.cover ? ' has-cover' : ''}`}
                     disabled={!unlocked}
                     onClick={() => {
                       // 测试模式（dev）下诗词不受工作日时段限制
@@ -497,20 +514,19 @@ export function EpicsPage() {
                     data-testid={`stage-${stage.id}`}
                     title={stage.summary}
                   >
-                    <span className="epic-node-emoji">
-                      {isDone ? '✅' : isPending ? '⏳' : unlocked ? stage.emoji : '🔒'}
-                    </span>
+                    {stage.cover ? (
+                      <span className="epic-node-cover">
+                        <img src={stage.cover} alt="" loading="lazy" />
+                        <span className="epic-node-cover-badge" aria-hidden="true">
+                          {statusEmoji}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="epic-node-emoji">{statusEmoji}</span>
+                    )}
                     <span className="epic-node-title">{stage.title}</span>
                     <span className="epic-node-meta">
-                      {isPending
-                        ? '待家人确认'
-                        : stage.optional
-                          ? '支线'
-                          : stage.kind === 'fusion'
-                            ? '融合章'
-                            : stage.game.data.starMap
-                              ? '星座连线'
-                              : TEMPLATE_LABELS[stage.game.template] ?? '小关卡'}
+                      {stage.code ? `${stage.code} · ${metaLabel}` : metaLabel}
                     </span>
                   </button>
                 )

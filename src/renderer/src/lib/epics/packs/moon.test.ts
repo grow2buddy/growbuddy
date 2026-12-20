@@ -60,7 +60,10 @@ describe('同一轮月亮下 · 内容包', () => {
     for (const stage of moonPack.stages) {
       expect(stage.game.template).toBe('guessWho')
       expect(stage.game.win.type).toBe('allGuessed')
-      expect(stage.game.data.guess?.slot).toBe(stage.title)
+      // 卡面上写的是格名，编号留在 stage.code 与游戏数据的 slot 里
+      expect(stage.game.data.guess?.slot).toBe(stage.code)
+      expect(stage.title).not.toBe(stage.code)
+      expect(stage.cover, stage.id).toContain('moon/moments/')
     }
   })
 
