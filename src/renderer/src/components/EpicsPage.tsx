@@ -23,6 +23,7 @@ import { EpicStageModal } from './epic/EpicStageModal'
 import { PoetryPath } from './epic/PoetryPath'
 import { HardwareWorkshop } from './hardware/HardwareWorkshop'
 import { MoonAtlas } from './moon/MoonAtlas'
+import { MoonPortal, MoonPortalShelf } from './moon/MoonPortal'
 import { MoonReader } from './moon/MoonReader'
 import { MoonScroll } from './moon/MoonScroll'
 import { MOON_PACK_ID, revealedCount, revealedPersonIds, xiaonianId } from '../lib/epics/moon'
@@ -176,6 +177,24 @@ export function EpicsPage() {
   }
 
   if (!enrollment) {
+    // 月亮这套不走通用模板：开始页是一张通栏长卷 + 十二条书脊，进去像走进一本世界史
+    if (PACK.skin === 'moon') {
+      const previewChapters = previewViews.map((view) => view.chapter)
+      return (
+        <div className={`page epics-page skin-${PACK.skin}`}>
+          {packSwitch}
+          <MoonPortal
+            childName={child.name}
+            bands={supportedBands.map((item) => ({ id: item, label: STAGE_LABELS[item] }))}
+            band={pickedBand}
+            onBand={setPickedBand}
+            onEnter={() => startEpic(PACK.id, pickedBand)}
+            chapters={previewChapters}
+          />
+          <MoonPortalShelf chapters={previewChapters} />
+        </div>
+      )
+    }
     return (
       <div className={`page epics-page skin-${PACK.skin}`}>
         {packSwitch}

@@ -3,6 +3,16 @@
    夜蓝底 + 月白卡片：认人关、图鉴馆、十二册读本
    ========================================================================== */
 
+/* 自带一份宋体：只留月亮这套内容用到的字（scripts/moon_font_subset.py 烤），
+   免得换台没装思源宋体的 Windows 就跌回宋体小字、安卓上又换一副脸。 */
+@font-face {
+  font-family: 'Moon Serif SC';
+  src: url('../assets/fonts/moon-serif.woff2') format('woff2');
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --moon-night: #1f2547;
   --moon-night-soft: #2b3260;
@@ -13,7 +23,7 @@
   --moon-gold: #c39a58;
   --moon-gold-line: #b3854a;
   --moon-ink: #3c3326;
-  --moon-serif: 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif;
+  --moon-serif: 'Moon Serif SC', 'Source Han Serif SC', 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
   /* 宣纸纤维：一层极淡的噪点，压在纸色渐变下面 */
   --moon-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.16'/%3E%3C/svg%3E");
   /* 卷云金角：一条外形、一条内形、一朵卷云、一段回纹 */
@@ -3221,3 +3231,32 @@
     gap: 10px;
   }
 }
+
+/* ---------------------------- 字体口径 ----------------------------
+   这一套的正文默认走自带宋体（Moon Serif SC），像一本纸书；
+   按钮、输入框、学段这类控件仍用无衬线，点起来清楚。 */
+.epics-page.skin-moon,
+.epic-stage-panel.skin-moon,
+.game.moon-game,
+.moon-reader,
+.moon-atlas {
+  font-family: var(--moon-serif);
+}
+
+.epics-page.skin-moon button,
+.epics-page.skin-moon input,
+.epics-page.skin-moon select,
+.game.moon-game button,
+.moon-reader button,
+.moon-atlas button,
+.moon-atlas input {
+  font-family: var(--font-body);
+}
+
+/* 11px 以下的小注在宋体里发虚，抬半档 */
+.epics-page.skin-moon .epic-node-meta,
+.epics-page.skin-moon .epic-node-note,
+.epics-page.skin-moon .epic-chapter-summary {
+  font-size: 11.5px;
+}
+

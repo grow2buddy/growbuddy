@@ -1,10 +1,12 @@
+import { readdirSync, readFileSync } from 'node:fs'
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import people from '../../../../shared/moon/data/people.json'
 import grid from '../../../../shared/moon/data/grid.json'
 import xiaonian from '../../../../shared/moon/data/xiaonian.json'
-import { moonMomentArt, moonPersonArt, moonXiaonianArt, xiaonianOfStage } from './moonArt'
+import { moonHeroArt, moonMomentArt, moonPersonArt, moonXiaonianArt, xiaonianOfStage } from './moonArt'
+import moonFont from './moonFont.json'
 import { MOON_MOMENTS, momentOfCode } from './moonMoments'
 import { moonPack } from './packs/moon'
 
@@ -68,5 +70,41 @@ describe('二十四个时刻的名字与封面', () => {
     const chapter = moonPack.chapters.find((item) => item.id === 'moon_book_4')
     expect(chapter?.summary).toContain('把字写好，把数算准')
     expect(chapter?.cover).toContain('moon/moments/4a.webp')
+  })
+
+  it('开始页的通栏长卷在，且够宽', () => {
+    const url = moonHeroArt()
+    expect(url).toContain('moon/hero.webp')
+    expect(hasArt(url)).toBe(true)
+  })
+})
+
+describe('月亮这套自带的宋体子集', () => {
+  it('子集在，且不是空壳', () => {
+    const file = join(process.cwd(), 'src/renderer/src/assets/fonts/moon-serif.woff2')
+    expect(existsSync(file)).toBe(true)
+    expect(statSync(file).size).toBeGreaterThan(300 * 1024)
+    expect(moonFont.bytes).toBe(statSync(file).size)
+  })
+
+  it('汉字与标点一个都不缺（emoji 交给系统彩字）', () => {
+    expect(moonFont.missing).toEqual([])
+    const covered = new Set(moonFont.chars)
+    const dir = join(process.cwd(), 'src/shared/moon/data')
+    const chars = new Set<string>()
+    for (const name of readdirSync(dir)) {
+      if (!name.endsWith('.json')) continue
+      for (const ch of readFileSync(join(dir, name), 'utf8')) chars.add(ch)
+    }
+    const uncovered = [...chars].filter((ch) => {
+      const code = ch.codePointAt(0) ?? 0
+      const needFont =
+        (code >= 0x20 && code <= 0x7e) ||
+        (code >= 0x3000 && code <= 0x303f) ||
+        (code >= 0xff00 && code <= 0xff65) ||
+        (code >= 0x4e00 && code <= 0x9fff)
+      return needFont && !covered.has(ch)
+    })
+    expect(uncovered).toEqual([])
   })
 })
