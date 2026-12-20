@@ -207,7 +207,7 @@
 - `calls` 只数**实际发出的上游请求**：成功、失败、超时、重试都累加；本地频控与上游 `RequestLimitExceeded` 也按 1 次调用计并单独归到 `rate_limited`；未配置密钥只记结果、`calls` 为 0；客户端参数校验失败（缺诗文、坏 WAV、超长、空文本）**不落记录**。
 - 流式 ASR 在会话开始建立上游连接，无论中间多少分片、成功还是失败，都只记 1 次会话。
 - TTS 固定话术缓存命中单独记 `cache_hits`，`calls` / `characters` 都是 0，不计费；多句合成中途失败时，按已经发出的句数与字符累加。
-- 一句话 ASR 拿不到音频时长时 `seconds=0`（不按 1 秒估算），`calls` 仍 +1，同时把 `duration_missing` 置 1；后台页面显示「缺时长 N 次」。
+- 一句话 ASR 拿不到音频时长时 `seconds=0`（不按 1 秒估算），`calls` 仍 +1，同时把 `duration_missing` 置 1；接口返回 **422**（非 5xx）并带 `retryable:false`、`duration_missing:true`，客户端不会按失败重试；后台页面显示「缺时长 N 次」。
 - `usage_events` 与 `usage_daily` 都保留 180 天（每小时清理），两张表口径一致。
 
 金额与免费额度：

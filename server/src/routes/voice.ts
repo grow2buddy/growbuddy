@@ -365,11 +365,14 @@ export function registerVoice(
         const info = friendly(error)
         request.log.warn({ device: auth.device.id, code: info.code }, 'voice asr failed')
         const clientError = info.code === 'TooLong' || info.code === 'BadAudio'
-        return reply.code(audioMeter.durationMissing ? 502 : clientError ? 400 : 502).send({
+        // 缺时长用 422 而不是 5xx：已经记录 1 次调用、0 秒与 duration_missing，
+        // 明确 retryable=false，避免客户端把这段没有时长的录音再重试一遍。
+        return reply.code(audioMeter.durationMissing ? 422 : clientError ? 400 : 502).send({
           ok: false,
           code: info.code,
-          error: info.message,
-          retryable: info.retryable
+          error: audioMeter.durationMissing ? '这段录音没有可用时长，已按 0 秒记录' : info.message,
+          retryable: audioMeter.durationMissing ? false : info.retryable,
+          duration_missing: audioMeter.durationMissing || undefined
         })
       }
     }
