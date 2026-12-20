@@ -338,7 +338,7 @@
 
 ## 10. 数据模型
 
-新增 2 张表（31 → 33）。
+新增 2 张表（当时 31 → 33；当前共 41 张，见 [数据与架构](data-and-architecture.md)）。
 
 ```ts
 // habit_rules —— 公约条目
@@ -391,12 +391,12 @@
 
 ## 11. 同步协议扩展
 
-现有 6 分区（`meta` / `checkins` / `ledger` / `awards` / `redemptions` / `medalAdjustments`）新增第 7 个分区：
+现有 6 分区（`meta` / `checkins` / `ledger` / `awards` / `redemptions` / `medalAdjustments`）新增第 7 个分区（这是习惯上线时的历史口径；当前共 11 个分区，另含 `timers` / `study` / `pets` / `voice`，见 [数据与架构](data-and-architecture.md)）：
 
 - **`habits`**：`rules` + `observations` 合并传输，带 ETag，未变化返回 304。
 - 手机端修改先进 `ops-queue`，按记录 `id` + `clientOpId` 幂等写入。
 - **多选记录整批原子提交**：N 条以同一 `clientOpId` 提交，服务端要么全落要么全不落；重放时按 `batchId` 去重，避免半批。
-- 上行操作类型（`MOBILE_OP_KINDS`）：`habit.create`、`habit.room`、`habit.repair`、`habit.help`、`habit.dispute`、`habit.revoke`（单条带 `id`，整批带 `batchId`）、`habit.excuse`、`habit.rule.toggle`。全部幂等：重复推送返回 duplicate，手机端不再重试。
+- 上行操作类型（`MOBILE_OP_KINDS`）：`habit.create`、`habit.room`、`habit.repair`、`habit.help`、`habit.retry`（整改后重提）、`habit.confirm`（家长 / 孩子确认整改完成）、`habit.dispute`、`habit.revoke`（单条带 `id`，整批带 `batchId`）、`habit.excuse`、`habit.rule.toggle`。全部幂等：重复推送返回 duplicate，手机端不再重试。
 - 结算产生的 `medal_adjustments` 走既有分区，手机端自动可见。
 
 同步契约需同步更新 `docs/mobile.md` 与 `docs/server.md` 的分区说明。

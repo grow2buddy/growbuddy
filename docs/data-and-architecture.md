@@ -70,7 +70,7 @@ AppData（打卡 / 周目标 / 学习 / 公约修复）
 
 - 数据按 11 个分区传输：`meta`（孩子/项目/目标/勋章规则/奖励/设置，含小芽语音偏好）、`checkins`、`ledger`、`awards`、`redemptions`、`medalAdjustments`、`timers`、`study`、`habits`（公约 / 记录 / 习惯设置）、`pets`（宠物 / 图鉴 / 最近 50 条纪念 / 探险里程）、`voice`（每个孩子已听台词）。每区带 ETag，未变化返回 304。
 - 手机本地修改先立即生效，同时进入 `ops-queue`；桌面按记录 id 幂等写入，删除也会同步到其他设备。
-- 云端服务器只保存账号、家庭、设备令牌哈希与配对码，转发请求与图片二进制，不落盘任何业务数据；唯一例外是孩子的背诵录音——家长要回听，所以按 `DATA_DIR/recordings/<familyId>/` 存成 WAV，每户 200 条 / 400MB 上限，可在后台关掉存档（见 [云端同步服务器](server.md) 的「背诵录音存档」）。
+- 云端服务器只保存账号、家庭、设备令牌哈希、配对码与管理员，转发请求与图片二进制，不落盘业务数据；功能所需的三类例外是孩子的背诵录音（`DATA_DIR/recordings/<familyId>/` 存 WAV，每户 200 条 / 400MB 上限，可在后台关掉存档）、小芽对话文本（`voice_turns`，不含音频，家长可关上报、后台可按家庭清空）与手机 / 平板诊断日志（`diagnostic_logs`，按保留期滚动删除），详见 [云端同步服务器](server.md) 的「背诵录音存档」。
 - 作品照片先压缩上传，成功后再提交带远程文件名的打卡记录；上传成功后删除手机本地原图。
 - 电脑离线时手机保留缓存与队列，恢复后自动补传。详见 [手机与平板端](mobile.md) 与 [云端同步服务器](server.md)。
 
@@ -104,7 +104,7 @@ AppData（打卡 / 周目标 / 学习 / 公约修复）
 
 `epic_stage_records.recite` 存古诗脱稿背诵的最近一次成绩：JSON 文本列（v19 迁移建列），结构为 `EpicReciteRecord`（见 `src/shared/speech.ts`）——`at`、总分 `score`、`accuracy`、`fluency`、`completion`、是否过关 `pass`、当时的过关线 `passScore`、评测方 `provider`、第几次录音 `attempts`，以及错字 `misses` 与明细 `missDetails[]`（`word` / 原文下标 `index` / 类型 `kind`: `missing`（漏了）｜`wrong`（读错）｜`unclear`（没听清，引擎没给音准分，不算错）｜`weak`（音准偏，只提醒） / 该字得分 `accuracy` / 上下文 `context`）。列是 TEXT + JSON，加字段不需要再迁移。
 
-养成数据见 [养成小屋](pets.md)：`pets` 保存每只养成物的 `id`、`childId`、`speciesId`、`name`、`stageIndex`、`exp`、`mood`、`lastCareDate`、`careToday`、`createdAt`、`redemptionId`；领养记为 `redemptions` 中 `type = 'companion'` 的兑换（`redemptions` 增加 `speciesId`），撤销该兑换时级联删除对应养成物。物种定义是代码常量（`src/renderer/src/lib/pets/catalog.ts`），不入库。
+养成数据见 [养成小屋](pets.md)：`pets` 保存每只养成物的 `id`、`childId`、`speciesId`、`name`、`stageIndex`、`exp`、`mood`、`lastCareDate`、`careToday`、`createdAt`、`redemptionId`；领养记为 `redemptions` 中 `type = 'companion'` 的兑换（`redemptions` 增加 `speciesId`），撤销该兑换时级联删除对应养成物。物种定义是代码常量（`src/shared/pets/catalog.ts`，渲染层的 `lib/pets/catalog.ts` 只是转出口），不入库。
 
 声音图鉴的收集进度在 `voice_heard`：每个孩子一行（`childId` 主键），`keys` 是 `role|textHash` 的 JSON 数组，只存弱标识、不存台词原文；台词表变化时旧 key 自然失效，不影响读取。写入由 `AppData.voiceHeard` 走同一套全量同步（`saveAppData` 按 `childId` upsert），详见 [角色语音包](voice-pack.md)。
 

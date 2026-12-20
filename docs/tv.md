@@ -6,6 +6,8 @@
 
 > 界面长什么样（颜色、字号、卡片、插画、文案与验收口径）单独收在 [电视端设计语言](tv-design.md)；本文只讲怎么连、怎么用。
 
+> 实现形态：电视端目前是**原生 Android 界面**（`android/tvapp/`，全部用系统 View 搭建，不用 WebView），共五个页面。改界面必须重新构建并安装 APK；`npm run build:tvweb` 只用于浏览器里的 Web 预览与演示，不再等同于电视上的界面。
+
 > v1.18「主动式成长教练」只面向桌面端家长中心，电视端不改，不展示教练卡片与教练通知。
 
 ---
@@ -19,8 +21,9 @@
   - [授权与安装](#授权与安装)
   - [完成与自检](#完成与自检)
   - [常见失败与诊断](#常见失败与诊断)
-- [电视端四个页面](#电视端四个页面)
+- [电视端五个页面](#电视端五个页面)
   - [今日打卡看板](#今日打卡看板)
+  - [学习](#学习)
   - [成长看板](#成长看板)
   - [亲子点亮](#亲子点亮)
   - [作品展厅](#作品展厅)
@@ -64,7 +67,7 @@
 1. **首次连接**时，电视屏幕会弹出「是否允许 USB 调试」弹窗，用遥控器选「允许」，建议勾上「始终允许」。
 2. 如果弹出"RSA 密钥指纹"确认框，同样点「允许」。
 3. 授权通过后向导自动开始安装 `GrowBuddyTV.apk`（几秒钟）。
-4. 安装完成向导自动启动电视端，电视会显示一个 WebView 页面，加载电脑上的打卡看板。
+4. 安装完成向导自动启动电视端，电视会显示原生看板界面，数据来自电脑上的打卡服务。
 
 ### 完成与自检
 
@@ -102,9 +105,10 @@
 
 ---
 
-## 电视端四个页面
+## 电视端五个页面
 
-电视端是一个 WebView 壳，界面由 React + Vite 构建，电脑端同源提供静态资源和数据。升级电视端 UI **不需要重装 APK**，重新构建 `npm run build:tvweb` 即可。
+电视端是原生 Android 应用，界面由系统 View 搭建（`android/tvapp/src/main/java/com/growbuddy/tv/`），电脑端只提供数据接口与媒体流。左侧频道栏可在五个页面间切换：
+`今日打卡` / `学习` / `成长看板` / `亲子点亮` / `作品展厅`（`android/tvapp/.../MainActivity.java` 与 `src/tv/routes.ts` 的 `ROUTES` 一一对应）。升级电视端 UI 需要重新构建并安装 APK（`npm run android:tv`）。
 
 ### 今日打卡看板
 
@@ -118,6 +122,13 @@
 - **多孩子家庭**：2 个孩子并排；3 个孩子自动收紧为三列，仍在同一屏；更多孩子时只展示前 3 位并提示「另有 N 位宝贝」。
 - **计时器**：电脑端有进行中计时器时，底部会显示深色「正在计时」直播条和倒计时。
 - **页脚今日一句**：底部左侧是当天的一句名人名句或格言，带出处；同一天固定不换，且避开孩子当天在学习页、首页看到的两句，右侧保留「数据已同步」提示。
+
+### 学习
+
+- **顶部六张统计卡**：今日作业（完成/总数）、本周作业（周一算起）、待完成条数（含已过截止日数量）、待复习知识点、近 30 天完成率、最近成绩（学科 + 日期）。
+- **左栏「作业清单」**：最近 8 条电脑端记录的作业，显示学科、标题、截止日与状态（待完成 / 已完成 / 已批阅）；没有记录时提示去电脑或手机记一条。
+- **右栏「学科完成情况」**：近 30 天各科作业完成情况；下方「最近成绩」列出已录入的考试分数与日期。
+- 顶部保留孩子切换 tab，遥控器 ←→ 切换孩子。
 
 ### 成长看板
 
@@ -250,19 +261,19 @@
 在家长中心点「断开」，然后在新电视上走完整连接向导。旧电视可以在应用列表里手动卸载「宝贝快长大 TV」。
 
 **升级电视端界面？**
-直接构建：在电脑上运行 `npm run build:tvweb`，刷新电视端页面就看到新界面，**不需要重装 APK**。打包版升级后自动生效。
+界面是原生的，改完需要重新构建 APK 并通过连接向导推送安装：`npm run android:tv` 生成 `resources/tv/GrowBuddyTV.apk`，再在家长中心「家庭电视大屏」里点「重新推送」。`npm run build:tvweb` 只更新浏览器演示用的 Web 版，不会改变电视上的界面。
 
 **升级桌面端应用？**
 用 `npm run update:local` 一键更新，或下载新的安装包覆盖安装。用户数据（打卡记录、勋章、成长档案）不会丢。
 
 **电视端 app 被清理了怎么办？**
-部分电视的存储清理工具会把 WebView 壳 APK 删掉。重新走连接向导即可——只需要安装这一个很小的壳，不需要复杂配置。如果只是进程被清掉、APK 还在，看板守护会在 25 秒内把画面拉回来（见「开机自启与看板守护」）。
+部分电视的存储清理工具会把电视端 APK 删掉。重新走连接向导即可——只需要安装这一个很小的应用，不需要复杂配置。如果只是进程被清掉、APK 还在，看板守护会在 25 秒内把画面拉回来（见「开机自启与看板守护」）。
 
 ---
 
 ## 本地演示 Demo
 
-不想打开桌面端、也不想连电视？一条命令起完整演示，浏览器里直接看四个页面。
+不想打开桌面端、也不想连电视？一条命令起完整演示，浏览器里直接看五个页面。
 
 ```bash
 npm run demo:tvweb
@@ -272,8 +283,8 @@ npm run demo:tvweb
 
 | 进程 | 端口 | 说明 |
 |------|------|------|
-| demo 数据服务器 | 18880 | 返回真实的四个页面数据（2 个孩子、打卡任务、成长指标、勋章、作品、待点亮列表） |
-| vite dev:tvweb | 5181 | 电视端 Web UI（和最终打包进 APK 的界面完全一样） |
+| demo 数据服务器 | 18880 | 返回真实的五个页面数据（2 个孩子、打卡任务、成长指标、勋章、作业与成绩、作品、待点亮列表） |
+| vite dev:tvweb | 5181 | 电视端 Web 预览 UI（用于浏览器演示；电视上的原生界面以 APK 为准） |
 
 启动后会显示：
 
@@ -283,11 +294,12 @@ npm run demo:tvweb
   -> Open in browser: http://localhost:5181/?token=demo#/today
 ```
 
-在浏览器打开四个路由：
+在浏览器打开五个路由：
 
 | 页面 | URL |
 |------|-----|
 | 今日打卡看板 | http://localhost:5181/?token=demo#/today |
+| 学习 | http://localhost:5181/?token=demo#/study |
 | 成长看板 | http://localhost:5181/?token=demo#/growth |
 | 亲子点亮 | http://localhost:5181/?token=demo#/epic |
 | 作品展厅 | http://localhost:5181/?token=demo#/gallery |
@@ -325,7 +337,7 @@ npm run demo:tvweb
 TV_DEMO_PORT=19999 npm run demo:tvweb   # 换 demo 数据端口
 ```
 
-### 让真实电视壳连 demo
+### 让真实电视端应用连 demo
 
 如果想在电视端 APK 里验证 demo 数据（比如远程调试 UI）：
 
@@ -333,7 +345,7 @@ TV_DEMO_PORT=19999 npm run demo:tvweb   # 换 demo 数据端口
 # 1. 电脑上起 demo 数据服务（单独）
 node scripts/tv-demo.mjs
 
-# 2. adb 启动电视壳，server 指向电脑 IP
+# 2. adb 启动电视端应用，server 指向电脑 IP
 adb shell am start -n com.growbuddy.tv/.MainActivity \
   --es server http://<电脑IP>:18880 \
   --es token demo
@@ -347,10 +359,10 @@ adb shell am start -n com.growbuddy.tv/.MainActivity \
 
 | 命令 | 作用 |
 |------|------|
-| `npm run build:tvweb` | 构建电视端 Web 界面 → `resources/tv-web/` |
+| `npm run build:tvweb` | 构建电视端 Web 预览界面 → `resources/tv-web/`（浏览器演示用，不是电视上的原生界面） |
 | `npm run dev:tvweb` | 单独调试电视端 Web → http://localhost:5181（代理到 18760） |
 | `npm run fetch:adb` | 下载 adb 到 `resources/adb/`（打包版不内置，首次连接时自动下载到用户数据目录） |
-| `npm run android:tv` | 构建电视端 WebView 壳 APK → `resources/tv/GrowBuddyTV.apk` |
+| `npm run android:tv` | 构建电视端原生 APK → `resources/tv/GrowBuddyTV.apk` |
 | `npm run dist` | 构建打包版（含电视端全部资源）并生成 NSIS 安装包 |
 
 核心模块（`src/main/tvlink/`、`src/main/tvsetup/`、`src/tv/`、`android/tvapp/`）见 [development.md](development.md) 的目录说明。
