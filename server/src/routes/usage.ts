@@ -16,6 +16,7 @@ import {
   parsePriceToMicroYuan,
   resolveUsagePricing,
   usageSettingKey,
+  usageSettingSourceKey,
   type UsagePriceRule
 } from '../usage/pricing.js'
 
@@ -511,7 +512,7 @@ export function registerUsage(
           label: meta.label,
           unit: meta.unit,
           unitLabel: meta.unitLabel,
-          priceCnyPerUnit: formatMicroYuan(rule.unitPriceMicroYuan),
+          priceCnyPerUnit: rule.unitPriceMicroYuan === null ? null : formatMicroYuan(rule.unitPriceMicroYuan),
           priceSource: rule.priceSource,
           quotaPerMonth: rule.quotaPerMonth,
           quotaSource: rule.quotaSource
@@ -569,8 +570,7 @@ export function registerUsage(
     const changed: string[] = []
     const before: Record<string, unknown> = {}
     const after: Record<string, unknown> = {}
-    // 审计里的「改前值」取生效值：settings 没有时也包含 env / 内置产品默认价，
-    // 这样默认价改价也能看到 before=0.001 → after=0.002。
+    // 审计里的「改前值」取实际生效值；空值表示未配置，不会再回落到默认价
     const pricingBefore = resolveUsagePricing(repo, config)
 
     for (const key of Object.keys(prices)) {
@@ -593,6 +593,7 @@ export function registerUsage(
       }
       if ((previous ?? '') === nextValue) continue
       repo.setSetting(settingKey, nextValue)
+      repo.setSetting(usageSettingSourceKey('price', resource), 'settings')
       const previousMicro = pricingBefore[resource].unitPriceMicroYuan
       before[`price.${resource}`] = previousMicro === null ? null : formatMicroYuan(previousMicro)
       after[`price.${resource}`] = display
@@ -619,6 +620,7 @@ export function registerUsage(
       }
       if ((previous ?? '') === nextValue) continue
       repo.setSetting(settingKey, nextValue)
+      repo.setSetting(usageSettingSourceKey('quota', resource), 'settings')
       before[`quota.${resource}`] = pricingBefore[resource].quotaPerMonth
       after[`quota.${resource}`] = display
       changed.push(`quota.${resource}`)

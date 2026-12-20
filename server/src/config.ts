@@ -183,19 +183,20 @@ export const DEFAULT_USAGE_QUOTAS = {
 } as const
 
 function loadUsageConfig(): UsageEnvConfig {
-  // 未设置环境变量时用产品默认价；显式设为空串表示「未配置」，保留页面显示「—」的能力
+  // 环境变量只作为首次种子的初始值，不再注入内置产品价；
+  // 未设置时由 seedUsageSettings() 写入出厂种子，用户清空后不会回落到这里。
   return {
     prices: {
-      soe: (process.env.USAGE_PRICE_SOE ?? DEFAULT_USAGE_PRICES.soe).trim(),
-      asr: (process.env.USAGE_PRICE_ASR ?? DEFAULT_USAGE_PRICES.asr).trim(),
-      asr_stream: (process.env.USAGE_PRICE_ASR_STREAM ?? DEFAULT_USAGE_PRICES.asr_stream).trim(),
-      tts: (process.env.USAGE_PRICE_TTS ?? DEFAULT_USAGE_PRICES.tts).trim()
+      soe: (process.env.USAGE_PRICE_SOE ?? '').trim(),
+      asr: (process.env.USAGE_PRICE_ASR ?? '').trim(),
+      asr_stream: (process.env.USAGE_PRICE_ASR_STREAM ?? '').trim(),
+      tts: (process.env.USAGE_PRICE_TTS ?? '').trim()
     },
     quotas: {
-      soe: (process.env.USAGE_QUOTA_SOE ?? DEFAULT_USAGE_QUOTAS.soe).trim(),
-      asr: (process.env.USAGE_QUOTA_ASR ?? DEFAULT_USAGE_QUOTAS.asr).trim(),
-      asr_stream: (process.env.USAGE_QUOTA_ASR_STREAM ?? DEFAULT_USAGE_QUOTAS.asr_stream).trim(),
-      tts: (process.env.USAGE_QUOTA_TTS ?? DEFAULT_USAGE_QUOTAS.tts).trim()
+      soe: (process.env.USAGE_QUOTA_SOE ?? '').trim(),
+      asr: (process.env.USAGE_QUOTA_ASR ?? '').trim(),
+      asr_stream: (process.env.USAGE_QUOTA_ASR_STREAM ?? '').trim(),
+      tts: (process.env.USAGE_QUOTA_TTS ?? '').trim()
     }
   }
 }

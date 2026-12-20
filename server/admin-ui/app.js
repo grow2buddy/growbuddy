@@ -3228,13 +3228,13 @@ function renderCloudUsage() {
           <div class="field">
             <label for="usage-price-${item.resource}">${escapeHtml(item.label)} · 元 / ${escapeHtml(item.unitLabel)}</label>
             <input id="usage-price-${item.resource}" name="price_${item.resource}"
-              value="${escapeHtml(item.priceCnyPerUnit || '')}" placeholder="留空" autocomplete="off" />
+              value="${escapeHtml(item.priceCnyPerUnit || '')}" placeholder="—" autocomplete="off" />
           </div>
           <div class="field">
             <label for="usage-quota-${item.resource}">免费额度 / 月（${escapeHtml(item.unitLabel)}）</label>
             <input id="usage-quota-${item.resource}" name="quota_${item.resource}" type="number" min="0" step="1"
               value="${item.quotaPerMonth === null || item.quotaPerMonth === undefined ? '' : item.quotaPerMonth}"
-              placeholder="留空" />
+              placeholder="—" />
           </div>
           <div class="field-hint">单价来源：${escapeHtml(usageSourceLabel(item.priceSource))} · 额度来源：${escapeHtml(usageSourceLabel(item.quotaSource))}</div>
         </div>`).join('')
@@ -3484,6 +3484,7 @@ async function exportUsageCsv() {
 /* ---------- 注册设置 ---------- */
 
 function sourceLabel(source) {
+  if (source === 'default') return '出厂默认'
   if (source === 'settings') return '后台配置'
   if (source === 'env') return '环境变量'
   return '未配置'

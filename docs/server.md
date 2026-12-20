@@ -46,8 +46,8 @@
 | `ALERT_DISK_PERCENT` | 否 | 数据目录磁盘使用率阈值，默认 `85` |
 | `ALERT_ONLINE_ZERO` | 否 | 在线设备为 0 是否告警，默认 `true`；需连续 10 分钟成立 |
 | `ALERT_WINDOW_SECONDS` / `ALERT_SUSTAIN_SECONDS` | 否 | 指标窗口与持续时长，默认均为 600 秒 |
-| `USAGE_PRICE_SOE` / `USAGE_PRICE_ASR` / `USAGE_PRICE_ASR_STREAM` / `USAGE_PRICE_TTS` | 否 | 云资源单价（元 / 次、秒、会话、字符），最多 6 位小数；不填使用产品默认价 `0.01 / 0.001 / 0.02 / 0.0001`，后台 settings 优先，显式留空表示未配置 |
-| `USAGE_QUOTA_SOE` / `USAGE_QUOTA_ASR` / `USAGE_QUOTA_ASR_STREAM` / `USAGE_QUOTA_TTS` | 否 | 每月免费额度（单位同上）；只是初始值，留空表示不显示免费额度 |
+| `USAGE_PRICE_SOE` / `USAGE_PRICE_ASR` / `USAGE_PRICE_ASR_STREAM` / `USAGE_PRICE_TTS` | 否 | 云资源单价（元 / 次、秒、会话、字符），最多 6 位小数；只作为首次种子，不填时首次启动写入产品默认价 `0.01 / 0.001 / 0.02 / 0.0001`，之后以 settings 为准，用户清空后保持未配置 |
+| `USAGE_QUOTA_SOE` / `USAGE_QUOTA_ASR` / `USAGE_QUOTA_ASR_STREAM` / `USAGE_QUOTA_TTS` | 否 | 每月免费额度（单位同上）；只作为首次种子，不填时首次启动写入 0，用户清空后保持未配置 |
 
 ## Docker 部署
 
@@ -213,7 +213,7 @@
 金额与免费额度：
 
 - 金额一律以**整数分**计算与返回（`amountCents`），展示时格式化为两位小数（`amountCny`）；单价在 settings 里存整数微元（1 元 = 1,000,000 微元），避免按秒 / 按字符的浮点累加误差。
-- 单价与每月免费额度放服务端 `settings`（`usage.price.*` / `usage.quota.*`），环境变量 `USAGE_PRICE_*` / `USAGE_QUOTA_*` 只作为初始值；未设置环境变量时使用内置产品默认价（SOE 0.01 元/次、一句话 ASR 0.001 元/秒、流式 ASR 0.02 元/会话、TTS 0.0001 元/字符，免费额度 0）。后台「云资源」页可改，改价写现有 `admin_actions` 审计（`update_usage_pricing`，记录前后值，不含任何密钥）。
+- 单价与每月免费额度放服务端 `settings`（`usage.price.*` / `usage.quota.*`，来源记在 `usage.price.*.source` / `usage.quota.*.source`）。启动时 `seedUsageSettings()` 只补齐**完全缺失**的键：有 env 初值写 env 值并标 `env`，否则写出厂产品价并标 `default`；老库升级同样只补缺失项，不覆盖后台改过的值或用户清空后的空值。来源分 `default` / `settings` / `env`，清空后为 `none`。后台「云资源」页可改，改价写现有 `admin_actions` 审计（`update_usage_pricing`，记录前后值，清空记 `null`，不含任何密钥）。
 - 单价未配置时只显示用量，金额返回 `null`、页面与 CSV 显示「—」（不是 0）；免费额度未配置时不显示，也不抵扣。免费额度按自然月，查询区间跨几个月就乘几个月，并**按家庭分别抵扣**。
 - 对账样本（产品单价）：SOE 0.01 元/次、一句话 ASR 0.001 元/秒、流式 ASR 0.02 元/会话、TTS 0.0001 元/字符；家庭 A 单日 SOE 10 次 + ASR 120 秒 + 流式 3 会话 + TTS 80 字符（另 1 次缓存命中不计费）= `10×0.01 + 120×0.001 + 3×0.02 + 80×0.0001 = 0.10 + 0.12 + 0.06 + 0.008`；TTS 0.008 元四舍五入到分是 0.01，合计 0.29 元。
 
