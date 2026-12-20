@@ -17,6 +17,11 @@ export function moonMomentArt(code?: string): string {
   return `${BASE}/moon/moments/${momentCoverId(code)}.webp`
 }
 
+/** 开始页那张长卷：四座城连成一片，小年坐在右下角看地图 */
+export function moonHeroArt(): string {
+  return `${BASE}/moon/hero.webp`
+}
+
 /** 格号 → 封面文件名（1a…12b） */
 export function momentCoverId(code?: string): string {
   const matched = /^卷[一二三四五六七八九十]+·([AB])$/.exec(code ?? '')

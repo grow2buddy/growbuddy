@@ -1,0 +1,337 @@
+/* ── 开始页：一张通栏长卷，进去像走进一个世界（第 9 轮） ───────────────
+   月亮这套的开始页不再用通用模板，改成一张四城相连的长卷：
+   标题压在左侧留白上，下面是四个数字、学段选择与「推门进去」，
+   再往下是一条十二册的书脊。 */
+
+.moon-portal {
+  position: relative;
+  overflow: hidden;
+  margin-top: 4px;
+  min-height: 352px;
+  border-radius: 22px;
+  border: 1px solid rgba(140, 59, 46, 0.18);
+  background: #f6eeda;
+  box-shadow: 0 12px 30px rgba(84, 62, 40, 0.12);
+}
+
+.moon-portal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(179, 133, 74, 0.24), inset 0 0 60px rgba(179, 133, 74, 0.14);
+  pointer-events: none;
+}
+
+.moon-portal-scene {
+  position: absolute;
+  inset: 0;
+}
+
+.moon-portal-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% 58%;
+  transform: scale(1.02);
+  animation: moon-portal-drift 36s ease-in-out infinite alternate;
+}
+
+@keyframes moon-portal-drift {
+  from {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.08) translate3d(-1.4%, -0.8%, 0);
+  }
+}
+
+.moon-portal-glow {
+  position: absolute;
+  left: 26%;
+  top: 8%;
+  width: 30%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 240, 196, 0.55), rgba(255, 240, 196, 0) 68%);
+  animation: moon-portal-breathe 9s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes moon-portal-breathe {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 0.95;
+  }
+}
+
+.moon-portal-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(250, 244, 231, 0.96) 0%, rgba(250, 244, 231, 0.9) 30%, rgba(250, 244, 231, 0.45) 52%, rgba(250, 244, 231, 0) 72%),
+    linear-gradient(0deg, rgba(250, 244, 231, 0.9) 0%, rgba(250, 244, 231, 0) 26%);
+}
+
+.moon-portal-copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 520px;
+  padding: 34px 30px 30px 38px;
+}
+
+.moon-portal-kicker {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  color: #8d7452;
+}
+
+.moon-portal-title {
+  margin: 0;
+  font-family: var(--moon-serif);
+  font-size: 40px;
+  line-height: 1.12;
+  letter-spacing: 0.08em;
+  color: #32291c;
+  text-shadow: 0 1px 0 rgba(255, 253, 247, 0.7);
+}
+
+.moon-portal-sub {
+  margin: 0;
+  max-width: 420px;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: #5b4e3c;
+}
+
+.moon-portal-stats {
+  display: flex;
+  gap: 22px;
+  margin: 6px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.moon-portal-stats li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.moon-portal-stats strong {
+  font-family: var(--moon-serif);
+  font-size: 24px;
+  line-height: 1;
+  color: #4a3d2a;
+}
+
+.moon-portal-stats span {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: #8d7c64;
+}
+
+.moon-portal-choose {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #7b6a54;
+}
+
+.moon-portal-choose .epic-band-options {
+  display: flex;
+  gap: 6px;
+}
+
+.moon-portal-enter {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 12px 30px;
+  font-family: var(--moon-serif);
+  font-size: 16px;
+  letter-spacing: 0.14em;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+/* 底色压成墨色 + 金线，别用默认靛蓝按钮 */
+.moon-portal .moon-portal-enter.btn.primary.large {
+  background: linear-gradient(180deg, #43392b 0%, #2d251b 100%);
+  border: 1px solid var(--moon-gold-line);
+  color: #f8eeda;
+  box-shadow: 0 8px 20px rgba(45, 37, 27, 0.28);
+}
+
+.moon-portal .moon-portal-enter.btn.primary.large:hover {
+  transform: translateY(-1px) translateX(2px);
+  box-shadow: 0 12px 26px rgba(45, 37, 27, 0.34);
+}
+
+/* 十二册书脊 */
+
+.moon-portal-shelf {
+  /* 底部导航是固定定位，留出高度避免最后一排字被压住 */
+  padding-bottom: 124px;
+}
+
+.moon-portal-shelf header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.moon-portal-shelf header strong {
+  font-family: var(--moon-serif);
+  font-size: 16px;
+  color: #3c3326;
+}
+
+.moon-portal-shelf header span {
+  font-size: 12px;
+  color: #907f68;
+}
+
+.moon-portal-books {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 2px 2px 8px;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.moon-portal-book {
+  flex: 0 0 176px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 8px 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(140, 59, 46, 0.16);
+  background: #fffdf7;
+  box-shadow: 0 2px 6px rgba(84, 62, 40, 0.06);
+}
+
+.moon-portal-book-cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f3ebdc;
+}
+
+.moon-portal-book-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.moon-portal-book strong {
+  font-family: var(--moon-serif);
+  font-size: 13px;
+  color: #4a3d2a;
+}
+
+.moon-portal-book-theme {
+  font-size: 12px;
+  color: #6b5c48;
+}
+
+.moon-portal-book-summary {
+  font-size: 11px;
+  line-height: 1.6;
+  color: #94836e;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .moon-portal-copy {
+    max-width: none;
+    padding: 24px 20px 22px;
+  }
+
+  .moon-portal-title {
+    font-size: 30px;
+  }
+
+  .moon-portal-veil {
+    background:
+      linear-gradient(180deg, rgba(250, 244, 231, 0.94) 0%, rgba(250, 244, 231, 0.78) 52%, rgba(250, 244, 231, 0.4) 100%);
+  }
+
+  .moon-portal-stats {
+    gap: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moon-portal-art,
+  .moon-portal-glow {
+    animation: none;
+  }
+}
+
+/* 字体：标题、说明、数字与书脊文字都走自带宋体；
+   按钮、学段这类要点的留给无衬线，读起来不费劲。 */
+.moon-portal-kicker,
+.moon-portal-title,
+.moon-portal-sub,
+.moon-portal-stats strong,
+.moon-portal-stats span,
+.moon-portal-shelf header strong,
+.moon-portal-shelf header span,
+.moon-portal-book strong,
+.moon-portal-book-theme {
+  font-family: var(--moon-serif);
+}
+
+.moon-portal-kicker {
+  font-size: 12.5px;
+  letter-spacing: 0.22em;
+}
+
+.moon-portal-sub {
+  font-size: 14px;
+  line-height: 1.9;
+  letter-spacing: 0.02em;
+  color: #57493a;
+}
+
+.moon-portal-stats strong {
+  font-weight: 600;
+  font-feature-settings: 'lnum' 1;
+}
+
+.moon-portal-stats span {
+  letter-spacing: 0.1em;
+}
+
+.moon-portal-shelf header strong {
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.moon-portal-book strong {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.moon-portal-book-theme {
+  letter-spacing: 0.02em;
+}
