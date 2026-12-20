@@ -1,6 +1,6 @@
 # 服务端部署指南（GrowBuddy 云端中继 + 管理后台）
 
-本文档说明如何把 `server/` 部署到生产 Linux VPS。服务端为纯 Fastify + WebSocket 中继，Docker Compose 编排，Caddy 自动 HTTPS。
+本文档说明如何把 `server/` 部署到生产 Linux VPS。服务端为 Fastify + WebSocket 中继（只保存账号 / 家庭 / 设备令牌哈希 / 配对码 / 管理员，另落背诵录音、小芽对话文本与诊断日志等少量功能数据），Docker Compose 编排，Caddy 自动 HTTPS，管理后台同源挂在 `/admin/`。
 
 ## 1. 前置条件
 
@@ -115,9 +115,10 @@ curl https://<DOMAIN>/health
 curl -i https://<DOMAIN>/admin/
 curl -i https://<DOMAIN>/admin/api/overview
 
-# 登录后检查观测与备份只读接口（TOKEN 换成 /admin/api/login 返回的 JWT）
+# 登录后检查观测、备份与设备搜索只读接口（TOKEN 换成 /admin/api/login 返回的 JWT）
 curl -s https://<DOMAIN>/admin/api/observability -H "Authorization: Bearer $TOKEN"
 curl -s https://<DOMAIN>/admin/api/backups -H "Authorization: Bearer $TOKEN"
+curl -s "https://<DOMAIN>/admin/api/devices?page=1&pageSize=20&q=" -H "Authorization: Bearer $TOKEN"
 ```
 
 客户端验证：电脑端「家长中心 → 设置 → 手机与平板」填写 `https://<DOMAIN>`，注册/登录后状态显示「云端已连接」；手机用配对码接入。

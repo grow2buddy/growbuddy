@@ -61,7 +61,7 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 统一 Resource / 标签：
 
 - `service.name`：服务或应用名，使用小写字母、数字和 `-`。
-- `service.version`：应用版本，例如 `1.20.1`。
+- `service.version`：应用版本，例如 `1.20.2`。
 - `client.platform`：`windows`、`macos`、`android`、`tv-web`、`web-preview`。
 - `client.channel`：`desktop`、`mobile`、`tv`、`relay`。
 - `env`：`dev`、`staging`、`prod`。
@@ -69,7 +69,7 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 
 ## 4. 分批接入路线
 
-### 当前落地状态（2026-12-07）
+### 当前落地状态（2026-12-19）
 
 | 批次 | 范围 | 状态 | 本地落点 |
 | --- | --- | --- | --- |
@@ -116,7 +116,7 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 **已落地动作：**
 
 1. RUM Web SDK 在 React 渲染前初始化，避免漏掉首帧前错误。
-2. 固定标签：`ext1=desktop`、`ext2=navigator.platform`、`ext3=env`，版本取 `APP_VERSION`（由 `package.json` 注入，当前 `1.20.1`；电视端 RUM 仍硬编码 `1.15.7`，待统一）。
+2. 固定标签：`ext1=desktop`、`ext2=navigator.platform`、`ext3=env`，版本取 `APP_VERSION`（由 `package.json` 注入，当前 `1.20.2`；电视端 Web 预览仍硬编码 `1.15.7`，待统一）。
 3. 开启接口测速、静态资源测速、SPA PV；关闭接口请求参数、返回体、请求头/响应头采集。
 4. URL 中的敏感 query 参数会在 `beforeRequest` 与 `beforeReportSpeed` 中剥离。
 5. 设置 `VITE_RUM_ENABLED=false` 可完全关闭本地上报；SDK 初始化失败只输出警告，不阻塞应用启动。

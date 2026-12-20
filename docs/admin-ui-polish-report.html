@@ -84,10 +84,9 @@
     <h1>admin-ui 全面优化与美化 · 验收报告</h1>
     <p>纯表现层重做：浅色为主、跟随系统深色、与客户端一致的品牌色；数据密集页统一为紧凑表格 + 固定表头；表单、按钮、状态标签、提示、空态、骨架屏、确认弹窗与 Toast 收敛为一套组件。API 路径、请求参数与后端代码零改动。</p>
     <div class="chips">
-      <span>分支 <b>feat/admin-ui-polish</b></span>
-      <span>代码修复提交 <b>0b21f72</b></span>
-      <span>基线 main <b>ab39f61</b></span>
-      <span>bundle <b>admin-ui-polish-0b21f72.tar.gz</b></span>
+      <span>分支 <b>feat/admin-ui-polish</b>（已合入 main）</span>
+      <span>最终提交 <b>704ab46</b></span>
+      <span>合入 main <b>553863b</b></span>
       <span>截图 <b>48 + 10 张对照</b></span>
     </div>
   </header>
@@ -125,8 +124,8 @@
       <tr><td>反馈</td><td><code>alert</code> / <code>confirm</code> / <code>prompt</code> 原生弹窗；无加载态</td><td>统一 Toast、内联错误、骨架屏；确认 / 输入确认改为自定义弹窗（<code>aria-modal</code>、Tab 循环、Esc 关闭、焦点回收）</td></tr>
       <tr><td>状态标签</td><td>小号纯色文字块，深色下不可用</td><td>带圆点与语义色调的胶囊标签，深浅色分别定义前景 / 背景，对比度 ≥ 4.5:1</td></tr>
       <tr><td>指标页</td><td>9 列数字表，无图形</td><td>在线数 / 5xx 率 / 请求总览卡 + 原生 SVG 分组柱状图（平均 vs P95）+ 5xx 水位条 + P95 行内条形；窄屏切换为 CSS 条形图</td></tr>
-      <tr><td>设备检索</td><td>只能按家庭名 / 邮箱搜索，无法按设备检索</td><td>「设备搜索」页：跨家庭按设备名、平台、版本、IP 过滤，使用现有家庭与详情接口只读聚合</td></tr>
-      <tr><td>备份</td><td>无入口，只有文档</td><td>「备份与恢复」页：备份对象、每日命令、恢复步骤、校验方式；纯静态运维须知，不新增接口</td></tr>
+      <tr><td>设备检索</td><td>只能按家庭名 / 邮箱搜索，无法按设备检索</td><td>「设备搜索」页：跨家庭按设备 ID / 名称 / 令牌前缀 / IP / 家庭 ID 搜索；合并前用家庭与详情接口只读聚合，合并后改走服务端搜索分页接口 <code>/admin/api/devices?page&amp;pageSize&amp;q=</code>（见第十节）</td></tr>
+      <tr><td>备份</td><td>无入口，只有文档</td><td>「备份与恢复」页：备份对象、每日命令、恢复步骤、校验方式；合并前为静态运维须知，合并后读 <code>/admin/api/backups</code> 真实清单（见第十节）</td></tr>
       <tr><td>可访问性</td><td>无可跳过链接、表格无 caption、弹窗无 aria-modal</td><td>跳转主内容链接、表格 caption + 全部 <code>th[scope=col]</code>、弹窗语义与焦点管理、按钮 aria-label、键盘可完成登录与改名</td></tr>
     </tbody>
   </table>
@@ -455,8 +454,8 @@
   <ul>
     <li><b>真机与真浏览器</b>：截图来自 Linux headless Chrome 157；Windows / macOS 的 native 控件（<code>select</code>、日期选择器）外观、Safari（含 iOS）滚动条与 100vh 行为需真机目检。</li>
     <li><b>Windows 高对比度 / 强制色</b>：已适配 <code>prefers-contrast: more</code> 与 <code>prefers-reduced-motion</code>，但未在 Windows 强制色模式下实机验证。</li>
-    <li><b>设备搜索的规模</b>：无「设备列表」后端接口，页面以现有接口只读扫描最近最多 200 个家庭、并发 5、家庭详情缓存 5 分钟；服务端限流 300 次/分钟触发时会停止扫描并提示，结果可能不完整。家庭量很大时需要后续补专用接口（本次按约束未改后端）。</li>
-    <li><b>备份页</b>：按文档「不提供一键备份 / 恢复」的定位，只放备份对象、命令与恢复步骤，没有真实备份状态或操作；需运维按实际部署路径核对示例命令。</li>
+    <li><b>设备搜索的规模</b>（合并前历史口径）：无专用设备接口时，页面曾以现有接口只读扫描最近最多 200 个家庭、并发 5、家庭详情缓存 5 分钟；服务端限流 300 次/分钟触发时会停止扫描并提示，结果可能不完整。<b>合并后已改走 <code>/admin/api/devices</code> 服务端搜索分页，此项不再适用</b>，见第十节。</li>
+    <li><b>备份页</b>（合并前历史口径）：当时按「不提供一键备份 / 恢复」的定位，只放备份对象、命令与恢复步骤，没有真实备份状态。合并后读 <code>/admin/api/backups</code> 的真实清单与状态，仍不提供下载 / 一键恢复；命令中的路径需按实际部署替换。</li>
     <li><b>路由</b>：仍是内存路由（无 URL 变化），浏览器前进 / 后退与直接深链到某个家庭不可用，属于既有行为，本次未改。</li>
     <li><b>图表范围</b>：指标页只有原生 SVG / CSS 图形（无趋势历史，因接口只返回当前窗口快照），未引入图表库。</li>
     <li><b>真实数据量</b>：截图数据为 6 个家庭 / 13 台设备 / 20 条日志 / 12 条审计；上千家庭时的表格渲染与滚动性能需在真实库上复测。</li>
@@ -465,7 +464,7 @@
 
 
   <h2 id="fixes">九、验收后修复记录（P2 / P3）</h2>
-  <p>「有条件通过」后按分支 <code>feat/admin-ui-polish</code> 追加一个提交 <code>0b21f72</code>（未合并、未 rebase、未推送，<code>main</code> 未改动）。只涉及 <code>styles.css</code> 与 <code>app.js</code> 两个表现层文件。</p>
+  <p>「有条件通过」后按分支 <code>feat/admin-ui-polish</code> 先追加一个提交 <code>0b21f72</code>（当时未合并、未 rebase、未推送）。该提交随后以 <code>ff881ac</code> 落到 <code>feat/admin-ui-polish</code>，与 <code>704ab46</code>（备份页 / 设备搜索接回真实接口）一起由 <code>553863b</code> 合入 <code>main</code>。P2 / P3 只涉及 <code>styles.css</code> 与 <code>app.js</code> 两个表现层文件。</p>
 
   <h3>P2 · 恢复流程步骤里行内 <code>code</code> 与文字重叠</h3>
   <table>
@@ -499,10 +498,24 @@
     </tbody>
   </table>
 
+  <h2 id="merged">十、合入 main 后的最终口径（2026-12-20）</h2>
+  <p>本报告前九节记录的是 <code>feat/admin-ui-polish</code> 分支评审时的状态。分支随后合入 <code>main</code>，最终以 <code>704ab467</code> 的 tree 为准，链路为：<code>fc7fb3b</code>（表现层重做）→ <code>ff881ac</code>（P2 / P3 修复）→ <code>4b37bf4</code>（报告补验收记录）→ <code>704ab46</code>（备份页与设备搜索接回真实接口，并吸收 main 阶段二界面能力）→ <code>553863b</code>（合入 main）。</p>
+  <table>
+    <thead><tr><th style="width:130px">项目</th><th>最终口径</th></tr></thead>
+    <tbody>
+      <tr><td>备份页</td><td>读 <code>GET /admin/api/backups</code> 的真实数据：最近一次执行状态（成功 / 失败、失败原因、耗时）、最近成功备份的时间与总大小（账号库 / 录音）、相对路径 <code>backups/&lt;目录名&gt;</code>，以及最近 5 次备份；无备份时显示空态。<b>不提供下载与一键恢复</b>，恢复仍走 CLI 且需先停服。</td></tr>
+      <tr><td>设备搜索</td><td>读 <code>GET /admin/api/devices?page=&amp;pageSize=&amp;q=</code>：服务端搜索（设备 ID / 名称 / 令牌前缀 / IP / 家庭 ID）+ 分页，<code>pageSize</code> 上限 50、关键词上限 64 字符；触发服务端限流（429）时保留上一次结果并提示稍后重试，不清空表格。</td></tr>
+      <tr><td>P2 / P3</td><td>随 <code>ff881ac</code> 合入：步骤列表行内 <code>code</code> 跟随文本流换行；指标页 resize 防抖在 <code>navigate()</code> 时清定时器、回调前二次校验当前页与 <code>#metrics-rows</code>。</td></tr>
+      <tr><td>后端改动</td><td>仍为 0 行：<code>704ab46</code> 只改 <code>server/admin-ui/app.js</code>，调用的是阶段二已上线的 <code>/admin/api/devices</code> 与 <code>/admin/api/backups</code>。</td></tr>
+      <tr><td>不再适用</td><td>第二节「设备检索 / 备份」两行与第七节对应条目已标注合并前后的差异，最终以本节为准；页签「最终提交 704ab46 / 合入 main 553863b」为当前口径。</td></tr>
+    </tbody>
+  </table>
+
   <h2>交付位置</h2>
   <table>
     <tbody>
-      <tr><td style="width:150px">分支 / HEAD</td><td class="mono">feat/admin-ui-polish / 代码修复提交 0b21f72（分支 workspace 基线 20cdbe5）</td></tr>
+      <tr><td style="width:150px">分支 / HEAD（评审时）</td><td class="mono">feat/admin-ui-polish / 代码修复提交 0b21f72（分支 workspace 基线 20cdbe5）</td></tr>
+      <tr><td>合入 main</td><td class="mono">最终提交 704ab46（tree 以此为准）· merge 553863bf849fa0e78528bb6ac69576120aa938ac</td></tr>
       <tr><td>bundle</td><td class="mono">/trae/shared/agv2_880dc6d3ceb376dee3e5fc7287d0efa0e4b0fbb0/admin-ui-polish/admin-ui-polish-0b21f72.tar.gz</td></tr>
       <tr><td>bundle SHA256</td><td class="mono">0e494fd361db6d3ce63c9ec7a3317ade983da24cf379a0ade794786661d9f758</td></tr>
       <tr><td>单文件 SHA256</td><td class="mono">
