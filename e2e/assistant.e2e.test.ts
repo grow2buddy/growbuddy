@@ -587,11 +587,10 @@ describe('小芽助手端到端', () => {
 
       const card = page.locator('.settings-card').filter({ hasText: 'AI 工具' })
       await card.waitFor({ state: 'visible', timeout: 15_000 })
-      await card.getByText('作业检查').waitFor({ state: 'visible', timeout: 5_000 })
       await card.getByText('书桌检查').waitFor({ state: 'visible', timeout: 5_000 })
       await card.getByText('上学提醒').waitFor({ state: 'visible', timeout: 5_000 })
 
-      await card.getByRole('button', { name: '开始检查' }).click()
+      await card.getByRole('button', { name: '生成今日提醒' }).click()
       await card
         .getByText('AI 未启用，请先在家长中心开启')
         .waitFor({ state: 'visible', timeout: 10_000 })

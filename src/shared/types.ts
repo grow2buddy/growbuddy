@@ -676,8 +676,14 @@ export interface MedalAdjustment {
   activityId?: string
   /** 自动记录归属的漏打日期 YYYY-MM-DD */
   date?: string
-  /** penalty=漏打扣减；refund=补卡退回；habit=习惯提醒超时扣减；habit_refund=补修/撤销退回；chapter_reward=章节旅程奖励 */
-  kind?: 'penalty' | 'refund' | 'habit' | 'habit_refund' | 'chapter_reward'
+  /** penalty=漏打扣减；refund=补卡退回；habit=习惯提醒超时扣减；habit_refund=补修/撤销退回；chapter_reward=章节旅程奖励；calibration=启动校准待核对；deduction=删除打卡/记账收回审计 */
+  kind?: 'penalty' | 'refund' | 'habit' | 'habit_refund' | 'chapter_reward' | 'calibration' | 'deduction'
+  /** 审计事件实际发生时间（如原文记录的时间）；普通调整可省略，取 at */
+  occurredAt?: string
+  /** 审计来源记录 id（打卡 / 记账 / 勋章 id），用于删除与重新添加的幂等 */
+  sourceId?: string
+  /** 审计关联的勋章规则 id，用于按来源记录 + 规则做幂等 */
+  ruleId?: string
   /** refund 记录对应的 penalty 记录 id，用于幂等与撤销 */
   refundOf?: string
   /** 习惯提醒：扣减/退回关联的observation id */
@@ -851,6 +857,14 @@ export interface DisplaySettings {
   /** 退出展示模式需要长按的秒数 */
   exitHoldSeconds: number
 }
+
+/**
+ * 进入成长看板的来源，主进程据此决定能不能动窗口：
+ * - user：用户主动打开（托盘、家长中心预览），允许显示/置顶/抢焦点
+ * - schedule：到点自动展示，仅在窗口已在前台时生效，绝不把后台窗口放出来
+ * - idle：应用内空闲自动展示，仅在窗口已在前台时生效，不 show / 不 focus
+ */
+export type DisplayEntrySource = 'user' | 'schedule' | 'idle'
 
 /** 到点把今日打卡情况推送到电视（DLNA） */
 /** 电视电源处理方式：auto 米家电视直连，scene 米家手动场景，none 不处理 */
@@ -1917,7 +1931,7 @@ export interface BabyAPI {
   }>
   onAutoLaunchChanged: (callback: (enabled: boolean) => void) => () => void
   onOpenBoard: (callback: () => void) => () => void
-  enterDisplayMode: () => Promise<void>
+  enterDisplayMode: (source?: DisplayEntrySource) => Promise<void>
   exitDisplayMode: () => Promise<void>
   quit: () => void
   miGetState: () => Promise<MiState>

@@ -170,20 +170,31 @@ export function registerAuth(
       const body = (request.body ?? {}) as Record<string, unknown>
       const code = typeof body.code === 'string' ? body.code.trim() : ''
       const deviceName = normalizeName(body.deviceName, '宝贝的手机')
-      if (!/^\d{6}$/.test(code)) return reply.code(400).send({ ok: false, error: '配对码是 6 位数字' })
+      if (!/^\d{6}$/.test(code)) {
+        hub.stats.notePairing(false)
+        return reply.code(400).send({ ok: false, error: '配对码是 6 位数字' })
+      }
 
       const row = repo.findPairingCode(code)
-      if (!row) return reply.code(401).send({ ok: false, error: '配对码不正确或已过期' })
+      if (!row) {
+        hub.stats.notePairing(false)
+        return reply.code(401).send({ ok: false, error: '配对码不正确或已过期' })
+      }
       if (row.used || row.expires_at <= Date.now() || row.attempts >= 5) {
+        hub.stats.notePairing(false)
         repo.incrementPairingAttempts(code)
         return reply.code(401).send({ ok: false, error: '配对码不正确或已过期' })
       }
       if (!repo.consumePairingCode(code)) {
+        hub.stats.notePairing(false)
         return reply.code(401).send({ ok: false, error: '配对码已失效，请在电脑上刷新' })
       }
 
       const family = repo.getFamily(row.family_id)
-      if (!family) return reply.code(409).send({ ok: false, error: '家庭数据不存在' })
+      if (!family) {
+        hub.stats.notePairing(false)
+        return reply.code(409).send({ ok: false, error: '家庭数据不存在' })
+      }
       const deviceId = uniqueDeviceId(repo, body.deviceId, family.id)
       const token = createDeviceToken()
       const device = repo.upsertDevice({
@@ -196,6 +207,7 @@ export function registerAuth(
       })
       hub.get(family.id)?.sendDevices(deviceList(repo, family.id))
       repo.updateDeviceInfo(device.id, readClientMeta(request))
+      hub.stats.notePairing(true)
       return {
         ok: true,
         token,

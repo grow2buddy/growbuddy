@@ -27,7 +27,8 @@ import { MainDataStore } from './homebridge/store.js'
 const HTTP_PORT = 18890
 const DISCOVERY_PORT = 18898
 const VOICE_PORT = 18891
-const NOW = '2026-12-17T19:30:00+08:00'
+// 本地时间锚点：各时区下本地时刻都固定为 19:30，避免期望文案随进程时区漂移
+const NOW = new Date(2026, 11, 17, 19, 30).getTime()
 const CHILD_ID = 'child_1'
 const OTHER_ID = 'child_2'
 

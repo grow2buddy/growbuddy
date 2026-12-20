@@ -33,6 +33,10 @@ export interface ServerConfig {
   voice?: VoiceEnvConfig
   /** 可选 APM 接入；默认关闭，只保留本地 /admin/api/metrics */
   apm?: ApmConfig
+  /** 最小告警：结构化日志 + 可选 webhook；缺省时告警关闭，便于测试与本地开发 */
+  alert?: AlertConfig
+  /** 是否输出 Fastify 请求日志；基准脚本可关掉，默认开启 */
+  logger?: boolean
 }
 
 /**
@@ -51,6 +55,32 @@ export interface ApmConfig {
   headers?: Record<string, string>
   /** 附加 resource 属性，例如 env=prod */
   resourceAttributes?: Record<string, string>
+}
+
+/**
+ * 最小告警配置：5xx 率、在线数为 0、磁盘使用率超过阈值。
+ * 只写结构化日志，可选 POST 到 webhook；不接通知平台、不做短信 / 邮件。
+ */
+export interface AlertConfig {
+  enabled: boolean
+  /** 留空则只写日志 */
+  webhookUrl: string
+  /** 检查间隔，默认 60 秒 */
+  intervalMs: number
+  /** 指标告警滑动窗口，默认 10 分钟 */
+  windowMs: number
+  /** 条件需连续成立的时长，默认 10 分钟 */
+  sustainMs: number
+  /** 5xx 率阈值，0.05 表示 5%；比较为严格大于 */
+  errorRateThreshold: number
+  /** 请求样本下限，低于此数不判断 5xx 率（硬下限 50） */
+  minRequests: number
+  /** 磁盘使用率阈值（百分比） */
+  diskPercentThreshold: number
+  /** 在线设备为 0 时是否告警 */
+  onlineZero: boolean
+  /** 同一类告警的最短间隔，避免刷屏 */
+  cooldownMs: number
 }
 
 /**
@@ -155,6 +185,22 @@ function loadApmConfig(): ApmConfig {
   }
 }
 
+function loadAlertConfig(): AlertConfig {
+  return {
+    // 默认开启：只写结构化日志，不配置 webhook 就不会产生网络请求
+    enabled: parseBoolean(process.env.ALERT_ENABLED, true),
+    webhookUrl: (process.env.ALERT_WEBHOOK_URL || '').trim(),
+    intervalMs: parseNumber(process.env.ALERT_INTERVAL_SECONDS, 60, 10, 3600) * 1000,
+    windowMs: parseNumber(process.env.ALERT_WINDOW_SECONDS, 600, 60, 3600) * 1000,
+    sustainMs: parseNumber(process.env.ALERT_SUSTAIN_SECONDS, 600, 60, 3600) * 1000,
+    errorRateThreshold: parseNumber(process.env.ALERT_5XX_RATE, 0.05, 0.001, 1),
+    minRequests: parseNumber(process.env.ALERT_MIN_REQUESTS, 50, 50, 100000),
+    diskPercentThreshold: parseNumber(process.env.ALERT_DISK_PERCENT, 85, 1, 100),
+    onlineZero: parseBoolean(process.env.ALERT_ONLINE_ZERO, true),
+    cooldownMs: parseNumber(process.env.ALERT_COOLDOWN_SECONDS, 600, 30, 86400) * 1000
+  }
+}
+
 export function loadConfig(): ServerConfig {
   const dataDir = resolve(process.env.DATA_DIR || './data')
   const secret = process.env.SESSION_SECRET || ''
@@ -176,6 +222,7 @@ export function loadConfig(): ServerConfig {
     adminUiDir: resolve(process.env.ADMIN_UI_DIR || process.cwd(), 'admin-ui'),
     speech: loadSpeechConfig(),
     voice: loadVoiceConfig(),
-    apm: loadApmConfig()
+    apm: loadApmConfig(),
+    alert: loadAlertConfig()
   }
 }

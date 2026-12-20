@@ -55,6 +55,19 @@ export interface HttpMetricsOptions {
   now?: () => number
 }
 
+/** 最近一段时间内的聚合值；5xx 率与告警都用同一口径 */
+export interface HttpWindowTotals {
+  windowMs: number
+  requests: number
+  errors: number
+  clientErrors: number
+  errorRate: number
+  p95Ms: number
+  p99Ms: number
+  /** 窗口内最近一次请求时间；用于区分「持续有流量」与「早期一次性尖峰」 */
+  lastSampleAt: number | null
+}
+
 interface RouteState {
   method: string
   route: string
@@ -205,6 +218,37 @@ export class HttpMetrics {
       },
       totals: { requests, errors, clientErrors },
       routes
+    }
+  }
+
+  /** 最近 windowMs 的请求数、5xx 率与整体 P95 / P99；样本不足时按实际样本计算 */
+  windowTotals(windowMs = 5 * 60 * 1000): HttpWindowTotals {
+    const safeWindow = Math.max(1, Math.floor(windowMs))
+    const cutoff = this.now() - safeWindow
+    const durations: number[] = []
+    let requests = 0
+    let errors = 0
+    let clientErrors = 0
+    let lastSampleAt: number | null = null
+    for (const state of this.routes.values()) {
+      for (const sample of state.samples) {
+        if (sample.at < cutoff) continue
+        requests += 1
+        if (sample.statusCode >= 500) errors += 1
+        else if (sample.statusCode >= 400) clientErrors += 1
+        durations.push(sample.durationMs)
+        lastSampleAt = lastSampleAt === null ? sample.at : Math.max(lastSampleAt, sample.at)
+      }
+    }
+    return {
+      windowMs: safeWindow,
+      requests,
+      errors,
+      clientErrors,
+      errorRate: requests ? Math.round((errors / requests) * 10000) / 10000 : 0,
+      p95Ms: percentile(durations, 95),
+      p99Ms: percentile(durations, 99),
+      lastSampleAt
     }
   }
 

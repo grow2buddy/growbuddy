@@ -37,7 +37,7 @@ npm install
 | `npm run demo:assets` | 驱动真实界面截图并生成 `docs/assets/demo/` 演示 GIF / MP4（需先 build、有图形会话） |
 | `npm run demo:epic` | 生成史诗关卡演示（古诗词/星空/Python/智能硬件共 24 段），写入 `docs/assets/demo/epic-*`；可用 `-- --only=epic-star-moon` 单独重录（需先 build、有图形会话） |
 | `npm run demo:hardware` | 只生成智能硬件工坊的 6 段演示，写入 `docs/assets/demo/epic-hardware-*`；可用 `-- --only=epic-hardware-ai` 单独重录（需先 build、有图形会话） |
-| `npm run demo:pets` | 只生成养成小屋的 4 段演示，写入 `docs/assets/demo/pets-*`；可用 `-- --only=pets-care` 单独重录（需先 build、有图形会话） |
+| `npm run demo:pets` | 只生成养成小屋的 5 段演示，写入 `docs/assets/demo/pets-*`；可用 `-- --only=pets-care` 单独重录（需先 build、有图形会话） |
 | `npm run demo:study` | 只生成作业与学习的 5 段演示，写入 `docs/assets/demo/study-*`；可用 `-- --only=study-review` 单独重录（需先 build、有图形会话） |
 | `npm run demo:sync` | 本地起一台真实中继服务器并生成云端同步的 2 段演示，写入 `docs/assets/demo/sync-*`（需先 build 与 server:build、有图形会话） |
 | `npm run demo:habits` | 只生成习惯提醒的 3 段演示（孩子端修复、家长端记一条、公约/周报/设置），写入 `docs/assets/demo/habits-*`；可用 `-- --only=habits-record` 单独重录（需先 build、有图形会话） |
@@ -45,10 +45,15 @@ npm install
 | `npm run demo:poem` | 生成古诗背诵的 3 段演示（过关打分、背错逐条明细、进度与学段筛选），写入 `docs/assets/demo/mobile-poem-*`。演示服务器读 `server/.env` 的腾讯云 SOE 密钥，朗读用 Chromium 的 `--use-file-for-fake-audio-capture` 送进麦克风；样例音频先跑 `pwsh -NoProfile -File scripts/make-poem-demo-audio.ps1` 生成到 `scripts/demo-audio/`（需先 build、server:build 与 build:mobile、有图形会话） |
 | `npm run demo:theme` | 生成方块大陆主题演示（默认世界 → 挖碎片 → 家长试看 → 切主题 → 回退），写入 `docs/assets/demo/theme-block-world.{mp4,gif}`（需先 `npm run dev:web`，用 Chromium 录屏后由内置 ffmpeg 编码） |
 | `npm run fetch:ffmpeg` | 下载内置 ffmpeg 到 `resources/ffmpeg`（已存在则跳过） |
+| `npm run voice:bake` | 增量烘焙角色语音包，只补新增 / 改文案的句子（`-- --force` 全量） |
+| `npm run voice:check` | 校验台词表 ↔ `index.json` ↔ 磁盘文件与 sha256，不调用合成 |
+| `npm run moon:art` / `moon:audio` | 同一轮月亮下：下载并转换人物 / 小年立绘与十二册开卷朗读音轨 |
+| `npm run moon:link` / `moon:queries` / `moon:snapshot` / `moon:refs` | 同一轮月亮下：Wikidata 依据的链接、查询、快照与引用核对 |
+| `npm run release:check` / `release:github` / `release:all` | 发版前检查、上传 GitHub 资产、按「先 GitHub 后 Gitee」发布 |
 | `npm run build:tvweb` | 构建电视端 Web 界面到 `resources/tv-web` |
 | `npm run dev:tvweb` | 单独调试电视端 Web：<http://localhost:5181>（数据代理到 18760） |
 | `npm run fetch:adb` | 下载 adb 到 `resources/adb`（开发用；打包版首次连接时自动下载） |
-| `npm run android:tv` | 构建电视端 WebView 壳 APK 到 `resources/tv` |
+| `npm run android:tv` | 构建电视端原生 APK 到 `resources/tv` |
 | `npm run pack` | 免安装目录版，输出到 `release/win-unpacked` |
 | `npm run dist` | NSIS 安装包，输出到 `release/` |
 | `npm run release:gitee` | 创建 Gitee 发行版并上传安装包、手机 APK、adb 与校验清单 |
@@ -57,8 +62,9 @@ npm install
 | `npm run build:mobile` | 构建手机 / 平板端到 `dist-mobile/` |
 | `npm run android:sync` | 构建并同步到 Capacitor Android 工程 |
 | `npm run android:open` | 用 Android Studio 打开工程 |
-| `npm run android:apk` | 同步并执行 `gradlew assembleDebug` 生成调试 APK |
+| `npm run android:apk` | 同步后由 `scripts/android-apk.mjs` 构建：Linux/macOS 用 `gradlew`，Windows 用 `gradlew.bat` |
 | `npm run android:install` | 构建调试 APK 并通过内置 adb 覆盖安装到已连接的手机 / 平板 |
+| `npm run android:install:wireless` | 通过无线 adb 安装调试 APK（手机 / 平板无需插线） |
 | `npm run android:assets` | 生成 Android 图标等资源 |
 | `npm run server:dev` | 启动云端同步服务器（开发模式） |
 | `npm run server:test` | 运行服务器集成测试 |
@@ -102,8 +108,8 @@ src/
   main/discovery/        通用局域网发现 v2：18771 广播与查询应答、服务清单、一次性票据（见 lan-discovery.md）
   main/recorder/         屏幕/窗口采集源、录屏落盘、转码与封面写入
   main/media/            内置 ffmpeg 路径解析与转码命令封装
-  tv/                    电视端 Web（React，哈希路由四页，vite.tv.config.ts 构建）
-  android/tvapp/         电视端 WebView 壳 APK 工程（`npm run android:tv`）
+  tv/                    电视端 Web 预览（React，哈希路由五页，vite.tv.config.ts 构建到 resources/tv-web）
+  android/tvapp/         电视端原生 APK 工程（系统 View 五页；`npm run android:tv`；电视上实际运行的是它，不是 Web）
   android/app/           手机 / 平板 Capacitor 壳（含 MobileDiscovery、ScreenTimeOverlay、AppUpdate 原生插件）
   mobile/                手机 / 平板独立轻量应用（React，vite.mobile.config.ts 构建）
   preload/index.ts       contextBridge 暴露 babyAPI
@@ -115,7 +121,7 @@ src/
       lib/               日期、勋章、打卡、目标、记账、计时器、示例数据、存储、音效、展示规则
       lib/recorder.ts    屏幕录制状态机、封面生成与录屏地址
       lib/assistant/     智能助手引擎、作品点评、作业 / 上学 / 书桌检查
-      lib/epics/         史诗进度、称号、诗人卡与内容包（packs/poetry.ts、packs/star.ts、packs/python.ts）
+      lib/epics/         史诗进度、称号、诗人卡与内容包（packs/poetry.ts、packs/star.ts、packs/python.ts、packs/hardware/、packs/moon.ts）
       lib/games/         内置游戏目录、纯逻辑（2048 / 贪吃蛇 / 五子棋 / 俄罗斯方块 / 数字华容道 / 扫雷 / 记忆翻牌）、Phaser 场景与加载器
       lib/pets/          养成物种目录（catalog.ts）与成长 / 照顾纯函数（growth.ts）
       lib/db/            Android Capacitor SQLite 驱动与数据库初始化
@@ -140,7 +146,8 @@ scripts/                 图标生成、ffmpeg 下载、打包后处理、本地
 
 - **单元测试**：与源码同目录的 `*.test.ts`，覆盖勋章、打卡、目标、记账、计时器、史诗进度、游戏逻辑（2048 / 贪吃蛇 / 五子棋）、AI 解析、数据库映射等；部分用例会真实读写 SQLite。应用更新另有 `src/main/updater/policy.test.ts` 与 `src/main/artifacts/manifest.test.ts`，覆盖数字版本比较、平台/架构选择、版本一致性和清单元数据。
 - **Android 原生测试**：在 `android/` 执行 `./gradlew :app:testDebugUnitTest`；`AppUpdatePluginTest` 只验证版本、SHA-256 与文件校验，不访问真实 Gitee。中文路径若导致测试运行器 `ClassNotFoundException`，可临时用 `subst` 映射为 ASCII 盘符后执行，不影响 APK 构建。
-- **端到端测试**：`e2e/` 下使用 Playwright 驱动 Electron，覆盖启动、核心功能、古诗词史诗、星空史诗逐关 UI、Python 史诗、智能助手、电视投屏、数据迁移、必打卡等场景；E2E 独立数据目录会禁用真实应用更新请求。
+- **端到端测试**：`e2e/` 下使用 `playwright-core` 驱动 Electron，覆盖启动、核心功能、古诗词史诗、星空史诗逐关 UI、Python 史诗、智能助手、电视投屏、数据迁移、必打卡等场景；E2E 独立数据目录会禁用真实应用更新请求。
+- **CI**：`.github/workflows/ci.yml` 对 push 与 PR 跑 `npm run typecheck` + 单测（只校验，不产出安装包）；macOS 打包与 Gitee 镜像另有独立工作流。
 - 提交改动前至少运行：
 
 ```bash
@@ -155,7 +162,7 @@ npm test
 - **新增史诗**：在 `src/renderer/src/lib/epics/packs/` 新建内容包，按 `EpicPack` 类型填写章节、关卡、称号、收集品与勋章，然后在 `src/renderer/src/lib/epics/index.ts` 的 `EPIC_PACKS` 中注册；同时新增独立文档 `docs/epic-<id>.md`，并更新 `docs/epics.md`、`docs/README.md` 与根 `README.md`。
 - **新增数据表**：在 `src/shared/db/schema.ts` 增加建表语句，并同步 `mappers.ts`、`repository.ts` 与 `src/shared/types.ts`。
 - **新增主进程能力**：在 `src/main/` 实现，通过 `src/preload/index.ts` 暴露方法，并在 `src/shared/types.ts` 声明 `babyAPI`。
-- **新增页面**：孩子端页签在 `App.tsx` 的 `TABS` 注册；家长端页签在 `ParentPanel.tsx` 的 `PANEL_TABS` 注册。
+- **新增页面**：孩子端页签在 `App.tsx` 的 `TABS` 注册；家长端页签在 `src/renderer/src/components/parent/tabs.ts` 的 `TABS` 注册，并在 `parent/types.ts` 的 `PanelTab` 补类型。
 - **可观测接入**：服务端 APM、客户端 RUM、日志主题、埋点标签、隐私脱敏与分批验收见 [可观测接入方案](observability.md)。
 
 ## 文档同步清单
@@ -176,6 +183,14 @@ npm test
 | 开发模式开机自启无效 | 开发模式不写入真实启动项，仅安装版生效 |
 | 日志在哪里看 | `%APPDATA%\GrowBuddy\logs\main-YYYY-MM-DD.log`，按天分文件、保留 30 天；Windows 辅助安装另写 `update.log`；崩溃转储在 `crashDumps\` |
 | 修改图标后 exe 未更新 | 运行 `npm run icons`，再重新打包；`after-pack.cjs` 会写入图标与版本信息 |
+
+## 待办（阶段 A/B 后续，不阻塞合 main）
+
+- **E2E 进 CI**：把 `npm run build && npm run test:ui` 纳入流水线前，先补 Linux 图形会话与 Electron 依赖，并单独评估耗时与稳定性。
+- **lint 全量**：仓库当前没有 ESLint 配置与脚本，先统一规则集再一次性接入，避免本轮混入大规模格式化改动。
+- **epic 跨平台阈值**：史诗布局的像素阈值需要 Windows/macOS 双平台基线；`e2e/epic.e2e.test.ts` 的 131 行布局溢出为已知豁免，本期不修断言，发布说明中注明。
+- **真机 24 条**：仍需 Windows/macOS 真机与硬件终端复核，本轮不判通过。
+- **勋章校准口径**：启动校准只写 `calibration` 审计并在勋章页提示“发现 X 枚待核对”，不自动扣余额；删除打卡/记账照常扣减并写 `deduction` 审计。
 
 ## 相关文档
 

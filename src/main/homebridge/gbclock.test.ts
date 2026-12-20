@@ -6,7 +6,8 @@ import { createHardwareEventHandler } from './actions'
 import { HomeBridgeServer } from './server'
 import { MainDataStore } from './store'
 
-const NOW = Date.parse('2026-12-02T04:00:00.000Z') // 北京时间 12:00
+// 用本地时间构造锚点：无论进程时区如何，本地日期都固定为 2026-12-02
+const NOW = new Date(2026, 11, 2, 12, 0).getTime()
 
 function makeData(): AppData {
   return {

@@ -1182,7 +1182,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const withCheckin: AppData = { ...current, checkins: [...current.checkins, record] }
       const advanced = advanceBoundGoals(withCheckin, childId, activityId, date)
-      const synced = syncAwards({ ...withCheckin, goals: advanced.goals })
+      const synced = syncAwards({ ...withCheckin, goals: advanced.goals }, [record.id])
       // 打卡驱动养成物成长（失败不阻断打卡主流程）
       let grownData = synced.data
       try {
@@ -1310,7 +1310,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const withCheckin: AppData = { ...current, checkins: [...current.checkins, record] }
       const advanced = advanceBoundGoals(withCheckin, childId, input.activityId, date)
-      const synced = syncAwards({ ...withCheckin, goals: advanced.goals })
+      const synced = syncAwards({ ...withCheckin, goals: advanced.goals }, [record.id])
       // 打卡驱动养成物成长（失败不阻断打卡主流程）
       let grownData = synced.data
       try {
@@ -1514,7 +1514,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         next = { ...next, goals: advanced.goals }
       }
 
-      const synced = syncAwards(next)
+      const synced = syncAwards(next, [record.id, newCheckin?.id].filter((id): id is string => Boolean(id)))
       commit(synced.data)
 
       const badgeRules = uniqueAwardRules(
@@ -1582,8 +1582,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const record = (current.ledger ?? []).find((entry) => entry.id === id)
       if (!record) return
 
-      let base = current
-      let revoked: BadgeAward[] = []
+      const withoutLedger: AppData = {
+        ...current,
+        ledger: (current.ledger ?? []).filter((entry) => entry.id !== id)
+      }
+      const checked = revokeUnsupportedAwards(withoutLedger, {
+        source: { kind: 'ledger', id, occurredAt: record.at }
+      })
+      let base = checked.data
+      let revoked: BadgeAward[] = checked.revoked
       let checkinUndone = false
       const rollbackGoals: string[] = []
 
@@ -1591,21 +1598,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const result = undoCheckinInData(base, record.checkinId)
         if (result) {
           base = result.data
-          revoked = result.revoked
+          revoked = [...revoked, ...result.revoked]
           checkinUndone = true
           rollbackGoals.push(...result.rollbackGoals)
         }
       }
-
-      const withoutLedger: AppData = {
-        ...base,
-        ledger: (base.ledger ?? []).filter((entry) => entry.id !== id)
-      }
-      const checked = revokeUnsupportedAwards(withoutLedger)
-      commit(checked.data)
+      commit(base)
 
       const seen = new Set<string>()
-      const allRevoked = [...revoked, ...checked.revoked].filter((award) => {
+      const allRevoked = [...revoked].filter((award) => {
         const key = `${award.ruleId}|${award.period ?? ''}|${award.level ?? 1}`
         if (seen.has(key)) return false
         seen.add(key)
@@ -3100,7 +3101,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const makeupHabit = useCallback(
     (id: string) => {
-      runHabitAction((data) => repairExpiredHabit(data, id, nowISO()), '补修完成')
+      const current = dataRef.current
+      const observation = current?.habitObservations?.find((item) => item.id === id)
+      const noRefund =
+        observation?.status === 'expired_deducted' && (observation.actualDeducted ?? 0) <= 0
+      runHabitAction(
+        (data) => repairExpiredHabit(data, id, nowISO()),
+        noRefund ? '补修完成，未扣章无需退回' : '补修完成'
+      )
     },
     [runHabitAction]
   )

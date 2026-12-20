@@ -8,6 +8,7 @@ import {
   civilCount,
   habitDailyUsed,
   habitLocationOptions,
+  habitNoBalanceLabel,
   habitSettings,
   habitWeekReport,
   isClosedHabitStatus,
@@ -351,7 +352,9 @@ export default function HabitsPage() {
       return (
         <div className="habit-actions">
           <button className="btn btn-ghost btn-sm" onClick={() => actions.makeupHabit(observation.id)}>
-            补修退回
+            {habitNoBalanceLabel(observation.status, observation.actualDeducted)
+              ? '未扣章无需退回'
+              : '补修退回'}
           </button>
           <button className="btn btn-ghost btn-sm" onClick={() => actions.excuseHabit(observation.id)}>
             这次不算
@@ -460,7 +463,8 @@ export default function HabitsPage() {
                             </span>
                           </div>
                           <span className={`habit-chip ${STATUS_TONE[observation.status]}`}>
-                            {STATUS_LABEL[observation.status]}
+                            {habitNoBalanceLabel(observation.status, observation.actualDeducted) ??
+                              STATUS_LABEL[observation.status]}
                           </span>
                         </div>
                         {(observation.kind === 'civil' || !isClosedHabitStatus(observation.status)) && (

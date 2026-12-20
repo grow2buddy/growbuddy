@@ -130,7 +130,7 @@
 
 ## 扩展新物种
 
-物种是代码常量，在 `src/renderer/src/lib/pets/catalog.ts` 的 `COMPANION_SPECIES` 中追加即可：填写 `id`、`name`、`kind`（`pet` / `plant`）、`cost` 与各阶段名称、经验阈值、兜底 emoji。
+物种是代码常量，在 `src/shared/pets/catalog.ts` 的 `COMPANION_SPECIES` 中追加即可（`src/renderer/src/lib/pets/catalog.ts` 只是转出口）：填写 `id`、`name`、`kind`（`pet` / `plant`）、`cost` 与各阶段名称、经验阈值、兜底 emoji。
 
 - 每个阶段提供一张 `{species}-{stage}.webp` 立绘；
 - 图片缺失时使用阶段 `emoji` 降级；

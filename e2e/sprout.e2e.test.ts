@@ -7,6 +7,7 @@ import {
   enterPin,
   launchOrSkip,
   makeUserDataDir,
+  pinDaytimeClock,
   settle,
   waitForHome
 } from './helpers'
@@ -29,6 +30,10 @@ describe('孩子端 · 小芽全局伙伴', () => {
     const dir = await makeUserDataDir()
     const { app, page } = await launchOrSkip(dir, '小芽')
     try {
+      // 小芽默认 21:30–07:00 静默，夜间跑 E2E 时点击气泡会被静默策略丢弃，
+      // 固定到白天时钟后再验证，产品逻辑与默认静默策略不变。
+      await pinDaytimeClock(page)
+
       await waitForHome(page)
 
       const dock = page.locator('.sprout-dock')

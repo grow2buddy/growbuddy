@@ -2,7 +2,7 @@
 
 [返回文档索引](README.md)
 
-用于 v1.17.0 稳态交付：代码里的数据表、孩子端页签、家长中心页签、勋章规则类型，以及硬件 / 固件进度发生变化时，按本清单同步文档，避免数量、索引与实现再次漂移。本清单只管文档；`schema.ts`、`mappers.ts`、`repository.ts`、`types.ts` 等代码同步仍按开发规范执行。
+用于日常交付（当前基线 1.20.2）：代码里的数据表、孩子端页签、家长中心页签、勋章规则类型，以及硬件 / 固件进度发生变化时，按本清单同步文档，避免数量、索引与实现再次漂移。本清单只管文档；`schema.ts`、`mappers.ts`、`repository.ts`、`types.ts` 等代码同步仍按开发规范执行。
 
 ## 变更与必改文件
 
@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 改表（新增 / 删除表、迁移新增列） | `docs/data-and-architecture.md`（表总数 + 分类表 + 字段说明）、`docs/features.md`（对应功能章节）、`README.md`（对外可见能力）、`docs/<功能>.md`（有独立文档时）、`docs/README.md`（新增文档时） | `src/shared/db/schema.ts`、`src/shared/db/mappers.ts`、`src/shared/db/repository.ts`、`src/shared/types.ts` |
 | 加孩子端页签 | `docs/features.md`（「功能全景」与「孩子端页签」清单）、`README.md`（新能力亮点）、`docs/usage.md`（操作路径）、`docs/<功能>.md`（有独立文档时）、`docs/README.md`（新增文档或演示时） | `src/renderer/src/App.tsx` 的 `type Tab` 与 `TABS` |
-| 加家长中心页签 | `docs/features.md`（「家长中心功能矩阵」）、`README.md`（管理页签数量）、`docs/usage.md`（家长模式与设置路径）、`docs/<功能>.md`（有独立文档时）、`docs/README.md`（新增文档时） | `src/renderer/src/components/ParentPanel.tsx` 的 `type PanelTab` 与 `TABS` |
+| 加家长中心页签 | `docs/features.md`（「家长中心功能矩阵」）、`README.md`（管理页签数量）、`docs/usage.md`（家长模式与设置路径）、`docs/<功能>.md`（有独立文档时）、`docs/README.md`（新增文档时） | `src/renderer/src/components/parent/types.ts` 的 `PanelTab` 与 `parent/tabs.ts` 的 `TABS` |
 | 加勋章规则类型 | `docs/features.md`（「勋章系统 · 规则类型」数量与表格）、`README.md`（规则类数）、`docs/habits.md`（涉及文明瞬间时）、`docs/<功能>.md`（有独立文档时） | `src/shared/types.ts` 的 `export type RuleType`、`src/renderer/src/lib/constants.ts` 的类型名称 |
 | 硬件 / 固件进度变化（编译、烧录、上板、语音链路） | `hardware/README.md`（当前进度主口径）、`hardware/docs/phase1-display-reminder.md`（顶部交付状态 + §14 实机验收记录；§13 为历史快照）、`hardware/docs/hardware-terminal.md`（涉及状态时）、`hardware/archive/README.md`（历史归档说明） | `hardware/README.md` 的「当前在做什么」、真机串口 / 帧缓冲 / 上板验收记录；冲突时以真机证据为准 |
 | 新增 / 改名 / 删除文档 | `docs/README.md`（文档列表与阅读路径）、`README.md`（相关入口链接）、被移动文档内的「返回文档索引」 | `docs/` 目录 |
@@ -50,7 +50,7 @@ rg -o 'CREATE TABLE IF NOT EXISTS "[a-z_]+"' src/shared/db/schema.ts | sort -u |
 3. 新页签若属于「设置」下的分组，补「设置分组」表；若为独立页签，补矩阵行。
 4. `docs/usage.md` 的家长模式章节补入口与操作说明。
 
-核对位置：`src/renderer/src/components/ParentPanel.tsx` 的 `type PanelTab` 与 `TABS`。
+核对位置：`src/renderer/src/components/parent/types.ts` 的 `PanelTab` 与 `parent/tabs.ts` 的 `TABS`。
 
 ### 4. 加勋章规则类型
 

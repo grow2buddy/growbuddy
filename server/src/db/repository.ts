@@ -18,6 +18,20 @@ export interface FamilyDetail {
   activePairingCodes: { code: string; deviceKind: string; expiresAt: number; attempts: number }[]
 }
 
+/** 设备搜索结果：带上家庭名与主电脑标记，页面可直接跳转家庭详情 */
+export interface DeviceSearchRow extends DeviceRow {
+  family_name: string | null
+  owner_email: string | null
+  primary_desktop_id: string | null
+}
+
+export interface FamilyUsage {
+  lastSyncedAt: string | null
+  activeDevices: number
+  recordings: { count: number; bytes: number }
+  voiceTurns: { count: number }
+}
+
 /** 审计流水：带上管理员邮箱，页面不必再查一次 admins 表 */
 export interface AdminActionView extends AdminActionRow {
   admin_email: string | null
@@ -378,6 +392,77 @@ export class Repository {
     }
   }
 
+  /**
+   * 设备搜索：设备 ID / 名称 / 令牌前缀 / 来源 IP / 家庭 ID。
+   * 关键词最长 64 字符，强制分页且每页不超过 50 条。
+   */
+  searchDevices(query: { page: number; pageSize: number; q: string }): {
+    total: number
+    items: DeviceSearchRow[]
+  } {
+    const page = Math.max(1, Math.floor(query.page) || 1)
+    const pageSize = Math.min(50, Math.max(1, Math.floor(query.pageSize) || 20))
+    const keyword = query.q.trim().slice(0, 64)
+    const escaped = keyword.replace(/[\\%_]/g, '\\$&')
+    const like = `%${escaped}%`
+    const prefix = `${escaped}%`
+    const hasQuery = keyword.length > 0
+
+    const where = hasQuery
+      ? `WHERE d.id LIKE ? ESCAPE '\\'
+           OR LOWER(d.name) LIKE LOWER(?) ESCAPE '\\'
+           OR d.token_hash LIKE ? ESCAPE '\\'
+           OR COALESCE(d.last_ip, '') LIKE ? ESCAPE '\\'
+           OR d.family_id LIKE ? ESCAPE '\\'`
+      : ''
+    const params = hasQuery ? [like, like, prefix, like, like] : []
+
+    const total = (
+      this.db.prepare(`SELECT COUNT(*) AS n FROM devices d ${where}`).get(...params) as { n: number }
+    ).n
+
+    const items = this.db
+      .prepare(
+        `SELECT d.*, f.name AS family_name, f.primary_desktop_id AS primary_desktop_id,
+                (SELECT u.email FROM users u WHERE u.family_id = d.family_id ORDER BY u.created_at ASC LIMIT 1) AS owner_email
+         FROM devices d LEFT JOIN families f ON f.id = d.family_id
+         ${where}
+         ORDER BY d.created_at DESC, d.id DESC
+         LIMIT ? OFFSET ?`
+      )
+      .all(...params, pageSize, (page - 1) * pageSize) as DeviceSearchRow[]
+
+    return { total, items }
+  }
+
+  /** 家庭用量只给计数：最近同步、活跃设备、录音条数 / 字节、小芽对话轮数 */
+  getFamilyUsage(familyId: string): FamilyUsage {
+    const last = this.db
+      .prepare('SELECT MAX(last_seen_at) AS at FROM devices WHERE family_id = ?')
+      .get(familyId) as { at: string | null }
+    const activeDevices = (
+      this.db
+        .prepare('SELECT COUNT(*) AS n FROM devices WHERE family_id = ? AND revoked = 0')
+        .get(familyId) as { n: number }
+    ).n
+    const recordings = this.db
+      .prepare(
+        'SELECT COUNT(*) AS count, COALESCE(SUM(size), 0) AS bytes FROM speech_recordings WHERE family_id = ?'
+      )
+      .get(familyId) as { count: number; bytes: number }
+    const voiceTurns = (
+      this.db.prepare('SELECT COUNT(*) AS n FROM voice_turns WHERE family_id = ?').get(familyId) as {
+        n: number
+      }
+    ).n
+    return {
+      lastSyncedAt: last.at ?? null,
+      activeDevices,
+      recordings: { count: Number(recordings.count), bytes: Number(recordings.bytes) },
+      voiceTurns: { count: Number(voiceTurns) }
+    }
+  }
+
   getFamilyDetail(familyId: string): FamilyDetail | null {
     const family = this.getFamily(familyId)
     if (!family) return null
@@ -531,19 +616,57 @@ export class Repository {
 
   listDiagnosticLogs(query: {
     familyId?: string
+    level?: string
+    topic?: string
+    deviceId?: string
+    q?: string
     page: number
     pageSize: number
   }): { total: number; items: DiagnosticLogRow[] } {
     const page = Math.max(1, Math.floor(query.page) || 1)
     const pageSize = Math.min(100, Math.max(1, Math.floor(query.pageSize) || 20))
-    const where = query.familyId ? 'WHERE family_id = ?' : ''
-    const params = query.familyId ? [query.familyId] : []
+    const where: string[] = []
+    const params: unknown[] = []
+    if (query.familyId) {
+      where.push('l.family_id = ?')
+      params.push(query.familyId)
+    }
+    if (query.level) {
+      where.push('l.level = ?')
+      params.push(query.level)
+    }
+    if (query.topic) {
+      where.push('l.topic = ?')
+      params.push(query.topic)
+    }
+    if (query.deviceId) {
+      where.push('l.device_id = ?')
+      params.push(query.deviceId)
+    }
+    const keyword = (query.q ?? '').trim().slice(0, 60)
+    if (keyword) {
+      const escaped = keyword.replace(/[\\%_]/g, '\\$&')
+      const like = `%${escaped}%`
+      where.push(
+        `(LOWER(l.message) LIKE LOWER(?) ESCAPE '\\'
+          OR LOWER(COALESCE(l.device_name, '')) LIKE LOWER(?) ESCAPE '\\'
+          OR LOWER(COALESCE(l.topic, '')) LIKE LOWER(?) ESCAPE '\\')`
+      )
+      params.push(like, like, like)
+    }
+    const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
     const total = (
-      this.db.prepare(`SELECT COUNT(*) AS n FROM diagnostic_logs ${where}`).get(...params) as { n: number }
+      this.db
+        .prepare(`SELECT COUNT(*) AS n FROM diagnostic_logs l ${clause}`)
+        .get(...params) as { n: number }
     ).n
     const items = this.db
       .prepare(
-        `SELECT * FROM diagnostic_logs ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`
+        `SELECT l.*, f.name AS family_name
+         FROM diagnostic_logs l LEFT JOIN families f ON f.id = l.family_id
+         ${clause}
+         ORDER BY l.created_at DESC
+         LIMIT ? OFFSET ?`
       )
       .all(...params, pageSize, (page - 1) * pageSize) as DiagnosticLogRow[]
     return { total, items }
