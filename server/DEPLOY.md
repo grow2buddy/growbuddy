@@ -119,7 +119,7 @@ curl -i https://<DOMAIN>/admin/api/overview
 curl -s https://<DOMAIN>/admin/api/observability -H "Authorization: Bearer $TOKEN"
 curl -s https://<DOMAIN>/admin/api/backups -H "Authorization: Bearer $TOKEN"
 
-# 云资源用量：未登录应 401，登录后返回四个语音入口的调用量与估算费用
+# 云资源用量：未登录应 401，登录后返回四个语音入口的 calls / seconds / characters 与估算费用
 curl -i https://<DOMAIN>/admin/api/usage
 curl -s "https://<DOMAIN>/admin/api/usage?from=2026-12-01&to=2026-12-20" -H "Authorization: Bearer $TOKEN"
 curl -s https://<DOMAIN>/admin/api/usage/settings -H "Authorization: Bearer $TOKEN"

@@ -12,8 +12,7 @@ import {
   parseHotwordsQuery,
   type AsrStreamRelayOptions
 } from '../voice/asrStream.js'
-import { wavDurationSeconds } from '../soe/client.js'
-import { UsageMeter, classifyVoiceError, createStreamSessionMeter } from '../usage/metering.js'
+import { UsageMeter, classifyVoiceError, createStreamSessionMeter, measureAsrAudio } from '../usage/metering.js'
 import {
   MAX_TTS_CHARS,
   VoiceError,
@@ -314,8 +313,8 @@ export function registerVoice(
       const hotwords = Array.isArray(body.hotwords)
         ? body.hotwords.filter((item): item is string => typeof item === 'string').slice(0, 128)
         : []
-      /** 按秒计费：失败 / 超时也按这段音频的实际秒数记，向上取整至少 1 秒 */
-      const audioSeconds = Math.max(1, Math.ceil(wavDurationSeconds(audio)))
+      /** 按秒计费：失败 / 超时也按这段音频的实际秒数记；缺时长按 1 秒兜底并标记 */
+      const audioMeter = measureAsrAudio(audio)
 
       const startedAt = Date.now()
       try {
@@ -333,7 +332,8 @@ export function registerVoice(
           deviceId: auth.device.id,
           outcome: 'success',
           calls: 1,
-          quantity: audioSeconds
+          seconds: audioMeter.seconds,
+          durationMissing: audioMeter.durationMissing
         })
         request.log.info(
           { device: auth.device.id, ms: Date.now() - startedAt, requestId: result.requestId, chars: result.text.length },
@@ -355,7 +355,8 @@ export function registerVoice(
             deviceId: auth.device.id,
             outcome: classification.outcome,
             calls: classification.upstream ? 1 : 0,
-            quantity: classification.upstream ? audioSeconds : 0,
+            seconds: classification.upstream ? audioMeter.seconds : 0,
+            durationMissing: classification.upstream ? audioMeter.durationMissing : false,
             errorCode: error instanceof Error ? (error as { code?: string }).code ?? 'Unknown' : 'Unknown'
           })
         }
@@ -582,7 +583,7 @@ export function registerVoice(
           deviceId: auth.device.id,
           outcome: 'success',
           calls: sentCalls,
-          quantity: sentChars
+          characters: sentChars
         })
         if (runtime.cache) {
           cache.write(cacheKey, wav)
@@ -612,7 +613,7 @@ export function registerVoice(
             deviceId: auth.device.id,
             outcome: classification.outcome,
             calls: classification.upstream ? sentCalls : 0,
-            quantity: classification.upstream ? sentChars : 0,
+            characters: classification.upstream ? sentChars : 0,
             errorCode: error instanceof Error ? (error as { code?: string }).code ?? 'Unknown' : 'Unknown'
           })
         }

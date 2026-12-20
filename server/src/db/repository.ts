@@ -606,23 +606,27 @@ export class Repository {
     deviceId?: string | null
     outcome: UsageOutcome
     calls: number
-    quantity: number
+    seconds?: number
+    characters?: number
     cacheHit?: boolean
+    durationMissing?: boolean
     errorCode?: string | null
     at?: string
   }): UsageEventRow {
     const createdAt = input.at ?? this.now()
     const day = createdAt.slice(0, 10)
     const calls = Math.max(0, Math.floor(input.calls))
-    const quantity = Math.max(0, Math.floor(input.quantity))
+    const seconds = Math.max(0, Math.floor(input.seconds ?? 0))
+    const characters = Math.max(0, Math.floor(input.characters ?? 0))
     const cacheHit = input.cacheHit ? 1 : 0
+    const durationMissing = input.durationMissing ? 1 : 0
 
     const tx = this.db.transaction(() => {
       this.db
         .prepare(
           `INSERT INTO usage_events
-             (id, day, resource, family_id, device_id, outcome, calls, quantity, cache_hit, error_code, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+             (id, day, resource, family_id, device_id, outcome, calls, seconds, characters, cache_hit, duration_missing, error_code, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           input.id,
@@ -632,23 +636,37 @@ export class Repository {
           input.deviceId ?? null,
           input.outcome,
           calls,
-          quantity,
+          seconds,
+          characters,
           cacheHit,
+          durationMissing,
           input.errorCode ?? null,
           createdAt
         )
       this.db
         .prepare(
           `INSERT INTO usage_daily
-             (day, resource, family_id, outcome, event_count, calls, quantity, cache_hits)
-           VALUES (?, ?, ?, ?, 1, ?, ?, ?)
+             (day, resource, family_id, outcome, event_count, calls, seconds, characters, cache_hits, duration_missing)
+           VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
            ON CONFLICT(day, resource, family_id, outcome) DO UPDATE SET
              event_count = event_count + 1,
              calls = calls + excluded.calls,
-             quantity = quantity + excluded.quantity,
-             cache_hits = cache_hits + excluded.cache_hits`
+             seconds = seconds + excluded.seconds,
+             characters = characters + excluded.characters,
+             cache_hits = cache_hits + excluded.cache_hits,
+             duration_missing = duration_missing + excluded.duration_missing`
         )
-        .run(day, input.resource, input.familyId, input.outcome, calls, quantity, cacheHit)
+        .run(
+          day,
+          input.resource,
+          input.familyId,
+          input.outcome,
+          calls,
+          seconds,
+          characters,
+          cacheHit,
+          durationMissing
+        )
     })
     tx()
 
@@ -660,8 +678,10 @@ export class Repository {
       device_id: input.deviceId ?? null,
       outcome: input.outcome,
       calls,
-      quantity,
+      seconds,
+      characters,
       cache_hit: cacheHit,
+      duration_missing: durationMissing,
       error_code: input.errorCode ?? null,
       created_at: createdAt
     }
@@ -692,8 +712,10 @@ export class Repository {
                 d.outcome AS outcome,
                 SUM(d.event_count) AS event_count,
                 SUM(d.calls) AS calls,
-                SUM(d.quantity) AS quantity,
-                SUM(d.cache_hits) AS cache_hits
+                SUM(d.seconds) AS seconds,
+                SUM(d.characters) AS characters,
+                SUM(d.cache_hits) AS cache_hits,
+                SUM(d.duration_missing) AS duration_missing
          FROM usage_daily d
          LEFT JOIN families f ON f.id = d.family_id
          WHERE ${where.join(' AND ')}

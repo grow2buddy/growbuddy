@@ -125,7 +125,8 @@ function parseStoredMicroYuan(value: string): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null
 }
 
-function parseQuota(value: unknown): number | null {  if (typeof value === 'number') {
+function parseQuota(value: unknown): number | null {
+  if (typeof value === 'number') {
     return Number.isInteger(value) && value >= 0 ? value : null
   }
   if (typeof value !== 'string') return null

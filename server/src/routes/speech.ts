@@ -241,8 +241,7 @@ export function registerSpeech(
           familyId: auth.familyId,
           deviceId: auth.device.id,
           outcome: 'success',
-          calls: 1,
-          quantity: 1
+          calls: 1
         })
 
         // 打分收口：展示分不高于字级均分；引擎没评出的字单独计数（不计入均分、
@@ -343,7 +342,6 @@ export function registerSpeech(
             deviceId: auth.device.id,
             outcome: classification.outcome,
             calls: classification.upstream ? 1 : 0,
-            quantity: classification.upstream ? 1 : 0,
             errorCode: error instanceof SoeError ? error.code : 'Unknown'
           })
         }

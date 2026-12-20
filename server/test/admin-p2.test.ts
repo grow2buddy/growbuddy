@@ -711,8 +711,7 @@ describe('备份', () => {
       resource: 'soe',
       familyId: family.familyId,
       outcome: 'success',
-      calls: 1,
-      quantity: 1
+      calls: 1
     })
     db.close()
 
