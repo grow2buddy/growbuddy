@@ -2,7 +2,7 @@
 
 > 现状结论：`server/` 是纯 Fastify + WebSocket 中继，业务数据仍留在家庭电脑本地；管理后台通过独立的管理员表与鉴权中间件，只管理账号、家庭、设备、配对码、注册开关与服务运行指标。`server/admin-ui/` 是零构建静态单页，由 `@fastify/static` 同源挂载在 `/admin/`。
 
-> **实现状态（v1.20：P1 + P2 已完成，阶段二已落地，P3 部分完成）**：管理员表与鉴权、登录 / me / 登出、改密、概览、家庭分页搜索、家庭详情、家庭与设备信息编辑、**设备吊销、家庭踢线、注册开关与邀请码配置、审计流水查询、指标只读页**均已落地并通过测试；阶段二补齐**跨家庭设备搜索、家庭用量计数、诊断日志多维筛选、Hub 观测计数与指标页、备份脚本与后台只读展示、最小告警**，以及注册 403 文案与审计对象类型 `user` 两个 P1 收尾。引导脚本 `npm run admin:create` 可用。P3 中的管理员新建 / 停用、导出与多实例预留仍未做。下文标注「P1 / P2 / P3」对应分期。
+> **实现状态（v1.20：P1 + P2 已完成，阶段二已落地，P3 部分完成）**：管理员表与鉴权、登录 / me / 登出、改密、概览、家庭分页搜索、家庭详情、家庭与设备信息编辑、**设备吊销、家庭踢线、注册开关与邀请码配置、审计流水查询、指标只读页**均已落地并通过测试；阶段二补齐**跨家庭设备搜索、家庭用量计数、诊断日志多维筛选、Hub 观测计数与指标页、备份脚本与后台只读展示、最小告警**，以及注册 403 文案与审计对象类型 `user` 两个 P1 收尾。v1.21 新增**「云资源」页**：SOE 评测 / 一句话 ASR / 流式 ASR / TTS 四个入口的调用计量、估算费用、免费额度、家庭明细 / 排行与 CSV 导出，单价与额度可在后台修改并写审计；LLM / 存储 / 带宽明确未接入。引导脚本 `npm run admin:create` 可用。P3 中的管理员新建 / 停用、导出与多实例预留仍未做。下文标注「P1 / P2 / P3」对应分期。
 
 ## 1. 设计原则
 
@@ -83,6 +83,39 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- v1.21 云资源用量：原始调用记录（只存计数 / 结果 / 错误码）
+CREATE TABLE IF NOT EXISTS usage_events (
+  id TEXT PRIMARY KEY,
+  day TEXT NOT NULL,              -- UTC 日期 YYYY-MM-DD，便于按天查询
+  resource TEXT NOT NULL,         -- soe / asr / asr_stream / tts
+  family_id TEXT NOT NULL,
+  device_id TEXT,
+  outcome TEXT NOT NULL,          -- success / failure / timeout / rate_limited / not_configured
+  calls INTEGER NOT NULL DEFAULT 0,     -- 实际发出的上游请求数
+  quantity INTEGER NOT NULL DEFAULT 0,  -- 计费用量：次 / 秒 / 会话 / 字符
+  cache_hit INTEGER NOT NULL DEFAULT 0, -- TTS 缓存命中
+  error_code TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_usage_events_day ON usage_events(day);
+CREATE INDEX IF NOT EXISTS idx_usage_events_family_day ON usage_events(family_id, day);
+CREATE INDEX IF NOT EXISTS idx_usage_events_resource_day ON usage_events(resource, day);
+
+-- 按天 / 资源 / 家庭 / 结果聚合；后台查询只读这张表
+CREATE TABLE IF NOT EXISTS usage_daily (
+  day TEXT NOT NULL,
+  resource TEXT NOT NULL,
+  family_id TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  event_count INTEGER NOT NULL DEFAULT 0,
+  calls INTEGER NOT NULL DEFAULT 0,
+  quantity INTEGER NOT NULL DEFAULT 0,
+  cache_hits INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, resource, family_id, outcome)
+);
+CREATE INDEX IF NOT EXISTS idx_usage_daily_family_day ON usage_daily(family_id, day);
+CREATE INDEX IF NOT EXISTS idx_usage_daily_resource_day ON usage_daily(resource, day);
 ```
 
 > 老库升级：`openDatabase()` 用 `PRAGMA table_info` 幂等补列，`admins.token_version` 缺失时自动 `ALTER TABLE ... DEFAULT 0`；已有索引统一 `CREATE INDEX IF NOT EXISTS`。
@@ -90,6 +123,8 @@ CREATE TABLE IF NOT EXISTS settings (
 > 阶段二新增索引（均幂等）：`families(created_at)`、`users(family_id, created_at)`、`devices(created_at)`、`devices(last_ip)`、`diagnostic_logs(level, created_at)`、`diagnostic_logs(device_id, created_at)`。设备 ID / 令牌前缀本身已有主键与唯一索引，模糊名称与 IP 仍走 LIKE 扫描，因此后台限制关键词长度（设备 64 / 诊断 60 字符）并强制分页。
 >
 > `ALLOW_REGISTRATION / REGISTRATION_INVITE_CODE` 支持「**库值优先，缺省回退环境变量**」：`Repository.getSettingOrNull(key)` 区分「没配过」与「配置为空」，重启后库值仍生效，避免改完被环境变量覆盖。
+>
+> v1.21 新表同样在 `openDatabase()` 里幂等创建，老库启动自动升级；原始事件保留 180 天（每小时清理），按天聚合永久保留。备份脚本的 `VACUUM INTO` 快照包含这两张表，清单额外写 `usageEvents` / `usageDaily` 行数。
 
 ### 3.1 Repository 需补充的方法
 
@@ -110,6 +145,9 @@ CREATE TABLE IF NOT EXISTS settings (
 | `recordAdminAction(...)` | 写审计日志 |
 | `listAdminActions({ page, pageSize, action, admin, from, to })` | 审计分页查询（联表管理员邮箱） |
 | `listAdminActionNames()` | 审计页动作筛选项 |
+| `addUsageEvent({ resource, familyId, outcome, calls, quantity, ... })` | 写一条云资源调用记录，并在同一事务累加到 `usage_daily` |
+| `aggregateUsage({ from, to, resource, familyId })` | 按资源 / 家庭 / 结果聚合用量，联表带出家庭名 |
+| `cleanupUsageEvents(olderThanDays)` | 裁剪 180 天前的原始事件，按天聚合不动 |
 
 ## 4. 后端 API 契约
 
@@ -395,6 +433,22 @@ PATCH 请求 / 响应：
 - 同类告警有冷却时间（默认 10 分钟），避免刷屏；配置 `ALERT_WEBHOOK_URL` 时额外 POST 同一份 JSON，失败只记日志。
 - 不接短信 / 邮件 / 通知平台，不做告警确认或静默管理；规则、窗口、阈值与最近告警可在 `/admin/api/observability` 的 `alerts` 字段查看。
 
+### 4.4.7 云资源用量（v1.21 一期）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/admin/api/usage?from=&to=&resource=&familyId=` | 四类云资源的调用量、计费用量、免费额度、估算费用、家庭明细与排行；默认最近 30 天，最多 366 天 |
+| GET | `/admin/api/usage/settings` | 当前单价、每月免费额度与来源（settings / env / 未配置） |
+| PATCH | `/admin/api/usage/settings` | 修改 `prices` / `quotas`；留空或 `null` 表示清除，写审计 `update_usage_pricing` |
+| GET | `/admin/api/usage/export?from=&to=&resource=&familyId=` | CSV（汇总 + 家庭明细，UTF-8 BOM） |
+
+- 资源类型固定 `soe` / `asr` / `asr_stream` / `tts`；非法值、日期倒置、超过 366 天都返回 400。
+- 响应含 `range`、`resources[]`、`totals`、`families[]`、`ranking[]`、`unavailable: ['LLM','存储','带宽']` 与说明文案；家庭明细只返回 `familyId` 与 `familyName`，不返回主账号邮箱、设备、音频、识别文本或令牌。
+- `resources[].calls` 只数实际发出的上游请求；`outcomes` 另列成功 / 失败 / 超时 / 限流 / 未配置次数；`quantity` 是计费用量，`cacheHits` 为 TTS 缓存命中，单独显示且不计费。
+- 金额：`amountCents` 为整数分，`amountCny` 为两位小数；单价未配置时两者为 `null`，页面只显示用量。免费额度按自然月 × 查询月数、按家庭分别抵扣；未配置时不抵扣。
+- settings 键：`usage.price.soe` / `usage.price.asr` / `usage.price.asr_stream` / `usage.price.tts`（整数微元 / 计费单位），`usage.quota.*`（每月额度）；环境变量 `USAGE_PRICE_*` / `USAGE_QUOTA_*` 只作初始值。
+- 审计动作 `update_usage_pricing`（`target_type=setting`、`target_id=usage`）只记变更字段与前后值，不含密钥或令牌。
+
 ### 4.5 审计
 
 | 方法 | 路径 | 说明 |
@@ -460,6 +514,7 @@ server/
 | 指标 | **当前 / 峰值在线、每分钟消息量、5xx 率（近 10 分钟）、P95**、消息累计、媒体流量、配对成功 / 失败、active 告警；分路由 P50 / P95 / P99 | 刷新 |
 | 语音评测 | 密钥状态、来源、自动测评开关、录音存档；SecretId / SecretKey / AppID / 苛刻指数 / 过关分 / 录音上限 | 保存配置、清除后台密钥 |
 | 语音对话 | 密钥状态、来源、识别引擎、音色、采样率、限流 | 保存配置、清除后台密钥 |
+| 云资源 | 4 类资源卡片与汇总：调用次数、计费用量、估算费用、免费额度、缓存命中、结果分布；日期范围 / 资源类型 / 家庭筛选；家庭明细与排行；**LLM / 存储 / 带宽 未接入**说明位 | 筛选、导出 CSV、修改单价与每月免费额度（写审计） |
 | 诊断日志 | 手机 / 平板上报的同步、兑换与报错日志（保留 14 天）；家庭远程搜索，级别 / 主题 / 设备 ID / 关键词过滤 | 组合筛选、翻页 |
 | 备份 | 最近备份时间、总大小、账号库 / 录音大小、路径与最近 5 次备份；命令行提示 | 刷新（只读，不提供下载 / 恢复） |
 

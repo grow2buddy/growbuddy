@@ -46,6 +46,8 @@
 | `ALERT_DISK_PERCENT` | 否 | 数据目录磁盘使用率阈值，默认 `85` |
 | `ALERT_ONLINE_ZERO` | 否 | 在线设备为 0 是否告警，默认 `true`；需连续 10 分钟成立 |
 | `ALERT_WINDOW_SECONDS` / `ALERT_SUSTAIN_SECONDS` | 否 | 指标窗口与持续时长，默认均为 600 秒 |
+| `USAGE_PRICE_SOE` / `USAGE_PRICE_ASR` / `USAGE_PRICE_ASR_STREAM` / `USAGE_PRICE_TTS` | 否 | 云资源单价（元 / 次、秒、会话、字符），最多 6 位小数；只是初始值，后台 settings 优先，留空表示未配置 |
+| `USAGE_QUOTA_SOE` / `USAGE_QUOTA_ASR` / `USAGE_QUOTA_ASR_STREAM` / `USAGE_QUOTA_TTS` | 否 | 每月免费额度（单位同上）；只是初始值，留空表示不显示免费额度 |
 
 ## Docker 部署
 
@@ -120,6 +122,10 @@
 | DELETE | `/v1/speech/recordings/:id` | 删掉某一条录音（需设备令牌，只限本家庭） |
 | GET | `/admin/api/speech` | 读取语音评测配置（密钥脱敏，需管理员令牌） |
 | PATCH | `/admin/api/speech` | 修改密钥 / 苛刻指数 / 过关分 / 启停（需管理员令牌，写审计） |
+| GET | `/admin/api/usage` | 云资源用量聚合：`from` / `to` / `resource` / `familyId` 过滤，返回总量、估算费用、免费额度、家庭明细与排行（需管理员令牌） |
+| GET | `/admin/api/usage/settings` | 读取云资源单价与每月免费额度（需管理员令牌） |
+| PATCH | `/admin/api/usage/settings` | 修改单价 / 免费额度，写审计 `update_usage_pricing`（需管理员令牌） |
+| GET | `/admin/api/usage/export` | 云资源用量 CSV（汇总 + 家庭明细，UTF-8 BOM，需管理员令牌） |
 | GET | `/admin/` | 后台静态页面（同源挂载） |
 
 设备版本上报：
@@ -181,6 +187,42 @@
 - **开关**：后台「语音评测」页的「存档孩子的背诵录音」，对应 settings 键 `speech.archive`（默认开启）。关掉后评分照常，只是不留录音；`/v1/speech/status` 与后台配置接口都会回 `archive` 字段。
 - **回放**：`GET /v1/speech/recordings/:id/audio` 支持 `bytes=` 区间请求，拿 206 和 `Content-Range`，`<audio>` 能拖动进度；越界返回 416，文件已被清理返回 410。跨域头手工补齐（`reply.hijack()` 后不受 CORS 插件管辖）。
 - **隔离**：列表、回放、删除都按 `family_id` 过滤，别的家庭拿到的只有 404。
+
+## 云资源用量（v1.21 一期）
+
+只统计服务端 4 个会调用腾讯云的语音入口，**LLM、录音存储、媒体带宽不做**，后台页面保留「LLM / 存储 / 带宽 未接入」说明位。
+
+| 入口 | 路由 | 计费基座 |
+| --- | --- | --- |
+| SOE 评测 | `POST /v1/speech/poem-eval` | 按次 |
+| 一句话 ASR | `POST /v1/voice/asr` | 按音频秒数（向上取整，至少 1 秒） |
+| 流式 ASR | `GET /v1/voice/asr/stream` | 按会话，一次会话只计 1 次 |
+| TTS | `POST /v1/voice/tts` | 按发送到上游的字符数；缓存命中不计费 |
+
+计量口径：
+
+- 每次调用落一条 `usage_events`，同时累加到 `usage_daily`（按天 / 资源 / 家庭 / 结果）。两张表都在 server 本地库，**不改客户端 schema 与同步分区**。
+- `calls` 只数**实际发出的上游请求**：成功、失败、超时、重试都累加；限流与未配置密钥只记结果、`calls` 为 0；客户端参数校验失败（缺诗文、坏 WAV、超长、空文本）**不落记录**。
+- 流式 ASR 在会话开始建立上游连接，无论中间多少分片、成功还是失败，都只记 1 次会话。
+- TTS 固定话术缓存命中单独记 `cache_hits`，`calls` / `quantity` 都是 0，不计费；多句合成中途失败时，按已经发出的句数与字符累加。
+- 原始事件保留 180 天（每小时清理），按天聚合永久保留，费用报表不受影响。
+
+金额与免费额度：
+
+- 金额一律以**整数分**计算与返回（`amountCents`），展示时格式化为两位小数（`amountCny`）；单价在 settings 里存整数微元（1 元 = 1,000,000 微元），避免按秒 / 按字符的浮点累加误差。
+- 单价与每月免费额度放服务端 `settings`（`usage.price.*` / `usage.quota.*`），环境变量 `USAGE_PRICE_*` / `USAGE_QUOTA_*` 只作为初始值；后台「云资源」页可改，改价写现有 `admin_actions` 审计（`update_usage_pricing`，记录前后值，不含任何密钥）。
+- 单价未配置时只显示用量、金额返回 `null`；免费额度未配置时不显示，也不抵扣。免费额度按自然月，查询区间跨几个月就乘几个月，并**按家庭分别抵扣**。
+
+接口与隐私：
+
+- `GET /admin/api/usage` 支持日期范围（默认最近 30 天，最多 366 天）、`resource`（`soe` / `asr` / `asr_stream` / `tts`）与 `familyId` 过滤；未登录 401。
+- 只返回计数、费用、免费额度、家庭名与排行；**不返回音频、识别文本、提示词、令牌或家庭主账号邮箱**。
+- `GET /admin/api/usage/export` 导出同一份汇总 + 家庭明细 CSV（UTF-8 BOM，Excel 可直接打开中文家庭名）。
+
+运维：
+
+- 新表与索引在 `openDatabase()` 里 `CREATE TABLE / INDEX IF NOT EXISTS`，老库启动自动升级。
+- `npm run backup` 的 `VACUUM INTO` 快照天然包含 `usage_events` 与 `usage_daily`；备份清单额外写入 `usageEvents` / `usageDaily` 行数，便于确认新表已进备份。
 
 ## 安全设计
 

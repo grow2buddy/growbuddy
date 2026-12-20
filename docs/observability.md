@@ -37,6 +37,24 @@ GrowBuddy 的可观测接入先解决三类问题：**服务端是否在线、�
 
 告警边界：指标类使用 10 分钟滑动窗口，条件需连续成立 10 分钟且窗口内请求数 ≥50（硬下限）才触发；阈值比较为严格大于，5% 边界不触发。触发后保持 active，连续 3 次健康检查才 resolved，期间不重复通知。事件类（备份失败）立即触发。默认只写结构化日志；`ALERT_WEBHOOK_URL` 配置后才额外 POST 同一份 JSON，失败只记日志。同类告警默认冷却 10 分钟；不接短信 / 邮件 / 通知平台，不做告警确认、静默与升级策略。窗口、持续时长、阈值与冷却时间可用 `ALERT_WINDOW_SECONDS` / `ALERT_SUSTAIN_SECONDS` / `ALERT_5XX_RATE` / `ALERT_MIN_REQUESTS` / `ALERT_DISK_PERCENT` / `ALERT_ONLINE_ZERO` / `ALERT_COOLDOWN_SECONDS` 调整。
 
+### 2.2 云资源用量计量（v1.21 一期，已落地）
+
+除技术指标外，服务端对**会产生腾讯云费用**的四个语音入口做旁路计量，用于成本核对；不影响中继协议，也不改客户端 schema。
+
+| 入口 | 计量单位 | 口径 |
+| --- | --- | --- |
+| SOE 评测 | 次 | 成功 / 失败 / 超时 / 重试都按实际发出的上游请求累加 |
+| 一句话 ASR | 秒 | 按上传音频秒数向上取整；失败与超时同样计入 |
+| 流式 ASR | 会话 | 一次 WebSocket 会话只计 1 次，不按分片累加 |
+| TTS | 字符 | 按实际发到上游的字符数；固定话术缓存命中单独计数、不计费 |
+
+- 每次调用写 `usage_events`，同时按天 / 资源 / 家庭 / 结果累加到 `usage_daily`；后台 `GET /admin/api/usage` 只读聚合表。
+- 计量结果按 `success / failure / timeout / rate_limited / not_configured` 分类；限流与未配置密钥 `calls=0`，客户端参数校验失败不入库。
+- **隐私边界**：只记计数、结果、错误码、家庭 / 设备 ID 与时间；不记音频、识别文本、提示词、令牌。家庭明细只返回家庭名，不返回主账号邮箱。
+- 费用是**估算值**：单价与每月免费额度由管理员在后台「云资源」页配置（settings 优先，`USAGE_PRICE_*` / `USAGE_QUOTA_*` 只作初始值），金额内部以整数分计算，未配置单价时只显示用量。
+- 原始事件保留 180 天，按天聚合永久保留；备份脚本的数据库快照包含这两张表，清单写 `usageEvents` / `usageDaily` 行数。
+- 结构化日志：后台改价写 `relay.admin.action`（`action=update_usage_pricing`），只带管理员 ID 哈希与动作，不写价格之外的业务内容。
+
 ## 3. 控制台资源规划
 
 已在广州地域创建业务系统 `growbuddy`，业务系统 ID 为 `rum-WYsq4WhGOj1Z7b`。RUM 应用清单如下：

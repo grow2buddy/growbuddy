@@ -19,6 +19,7 @@ import { registerAdminConsole } from './routes/admin-console.js'
 import { registerDiagnostics } from './routes/diagnostics.js'
 import { registerSpeech } from './routes/speech.js'
 import { registerVoice } from './routes/voice.js'
+import { registerUsage } from './routes/usage.js'
 import { registerSprout } from './routes/sprout.js'
 import { registerMetrics } from './routes/metrics.js'
 import { registerObservability } from './routes/observability.js'
@@ -26,8 +27,16 @@ import { HttpMetrics } from './observability/metrics.js'
 import { createApmReporter } from './observability/apm.js'
 import { RelayStats } from './observability/relay-stats.js'
 import { createAlertMonitor } from './observability/alerts.js'
+import type { SpeechRouteOptions } from './routes/speech.js'
+import type { VoiceRouteOptions } from './routes/voice.js'
 
-export async function buildApp(config?: ServerConfig) {
+/** 单测注入点：语音上游调用可以换成假实现，生产环境不传 */
+export interface BuildAppOptions {
+  speech?: SpeechRouteOptions
+  voice?: VoiceRouteOptions
+}
+
+export async function buildApp(config?: ServerConfig, options: BuildAppOptions = {}) {
   const cfg = config ?? loadConfig()
   const app = Fastify({
     logger: cfg.logger !== false,
@@ -101,9 +110,11 @@ export async function buildApp(config?: ServerConfig) {
   registerDiagnostics(app, repo, cfg)
   registerMetrics(app, repo, cfg, metrics, hub)
   registerObservability(app, repo, cfg, metrics, hub, alerts)
-  registerSpeech(app, repo, cfg)
+  registerSpeech(app, repo, cfg, options.speech)
   // 语音对话（小芽）：腾讯云 ASR / TTS 代理，密钥留在服务端
-  registerVoice(app, repo, cfg)
+  registerVoice(app, repo, cfg, options.voice)
+  // 云资源用量：只统计上面四个语音入口，聚合表在服务端本地库
+  registerUsage(app, repo, cfg)
   // 手机端小芽：把小芽的一轮对话转发到家里的电脑（密钥与数据都在那边）
   registerSprout(app, repo, hub)
 
@@ -120,6 +131,8 @@ export async function buildApp(config?: ServerConfig) {
   const cleanup = setInterval(() => {
     try {
       repo.cleanup()
+      // 原始调用记录留 180 天；按天聚合永久保留，费用报表不受影响
+      repo.cleanupUsageEvents(180)
     } catch (error) {
       app.log.warn(error)
     }

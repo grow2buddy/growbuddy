@@ -1,0 +1,1038 @@
+import { EventEmitter } from 'node:events'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import WebSocket from 'ws'
+import { buildApp, type BuildAppOptions } from '../src/app.js'
+import type { ServerConfig } from '../src/config.js'
+import { openDatabase } from '../src/db/index.js'
+import { Repository } from '../src/db/repository.js'
+import { hashPassword } from '../src/auth/password.js'
+import { SoeError, type SoeEvaluateResult } from '../src/soe/client.js'
+import type { FetchLike } from '../src/voice/tencent.js'
+import {
+  computeUsageCost,
+  countMonths,
+  formatCents,
+  formatMicroYuan,
+  parsePriceToMicroYuan
+} from '../src/usage/pricing.js'
+import { UsageMeter } from '../src/usage/metering.js'
+
+/**
+ * 云资源用量一期：计量口径、金额换算、后台接口、CSV 与改价审计。
+ * 全部不联网：SOE 评测与腾讯云 ASR / TTS 都走注入的假实现。
+ */
+
+const ADMIN_EMAIL = 'usage-admin@example.com'
+const ADMIN_PASSWORD = 'usage-admin-password-123'
+const cleanups: (() => Promise<void>)[] = []
+
+function makeConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
+  const dataDir = mkdtempSync(join(tmpdir(), 'growbuddy-usage-'))
+  return {
+    port: 0,
+    host: '127.0.0.1',
+    dataDir,
+    dbPath: join(dataDir, 'test.db'),
+    sessionSecret: 'usage-secret-usage-secret-usage',
+    allowRegistration: true,
+    registrationInviteCode: '',
+    allowedOrigins: [],
+    adminUiDir: join(dataDir, 'admin-ui'),
+    speech: {
+      enabled: false,
+      secretId: '',
+      secretKey: '',
+      appId: '',
+      scoreCoeff: 1.4,
+      passScore: 90,
+      maxSeconds: 55
+    },
+    voice: {
+      enabled: false,
+      secretId: '',
+      secretKey: '',
+      appId: '',
+      asrEngine: '16k_zh',
+      asrMaxSeconds: 55,
+      ttsVoiceType: 502007,
+      ttsSampleRate: 16000,
+      ttsSpeed: -0.2,
+      ttsVolume: 0,
+      ratePerMinute: 20,
+      moderation: false
+    },
+    ...overrides
+  }
+}
+
+interface AppHandle {
+  app: Awaited<ReturnType<typeof buildApp>>
+  config: ServerConfig
+}
+
+/** 配好密钥的语音对话配置：用于计量路由的成功 / 失败 / 超时用例 */
+function voiceOn(): NonNullable<ServerConfig['voice']> {
+  return {
+    enabled: true,
+    secretId: 'AKIDvoice',
+    secretKey: 'voiceSecret',
+    appId: '1300000001',
+    asrEngine: '16k_zh',
+    asrMaxSeconds: 55,
+    ttsVoiceType: 502007,
+    ttsSampleRate: 16000,
+    ttsSpeed: -0.2,
+    ttsVolume: 0,
+    ratePerMinute: 20,
+    moderation: false
+  }
+}
+
+async function createApp(
+  overrides: Partial<ServerConfig> = {},
+  options: BuildAppOptions = {}
+): Promise<AppHandle> {
+  const config = makeConfig(overrides)
+  const db = openDatabase(config.dbPath)
+  const repo = new Repository(db)
+  const { hash, salt } = await hashPassword(ADMIN_PASSWORD)
+  repo.createAdmin({ email: ADMIN_EMAIL, passwordHash: hash, passwordSalt: salt })
+  db.close()
+  const app = await buildApp(config, options)
+  cleanups.push(async () => {
+    await app.close()
+    rmSync(config.dataDir, { recursive: true, force: true })
+  })
+  return { app, config }
+}
+
+afterEach(async () => {
+  while (cleanups.length) {
+    const cleanup = cleanups.pop()
+    if (cleanup) await cleanup()
+  }
+})
+
+async function login(app: AppHandle['app']): Promise<Record<string, string>> {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/admin/api/login',
+    payload: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }
+  })
+  expect(response.statusCode).toBe(200)
+  return { authorization: `Bearer ${(response.json() as { token: string }).token}` }
+}
+
+async function registerFamily(
+  app: AppHandle['app'],
+  email: string,
+  familyName: string
+): Promise<{ token: string; familyId: string; deviceId: string }> {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/v1/auth/register',
+    payload: {
+      email,
+      password: 'password123',
+      familyName,
+      deviceName: `${familyName}的电脑`,
+      deviceId: `dev_${Math.random().toString(36).slice(2, 10)}`
+    }
+  })
+  expect(response.statusCode).toBe(200)
+  return response.json() as { token: string; familyId: string; deviceId: string }
+}
+
+function makeWav(dataBytes = 32_000): Buffer {
+  const buffer = Buffer.alloc(44 + dataBytes)
+  buffer.write('RIFF', 0, 'ascii')
+  buffer.writeUInt32LE(36 + dataBytes, 4)
+  buffer.write('WAVE', 8, 'ascii')
+  buffer.write('fmt ', 12, 'ascii')
+  buffer.writeUInt32LE(16, 16)
+  buffer.writeUInt16LE(1, 20)
+  buffer.writeUInt16LE(1, 22)
+  buffer.writeUInt32LE(16_000, 24)
+  buffer.writeUInt32LE(32_000, 28)
+  buffer.writeUInt16LE(2, 32)
+  buffer.writeUInt16LE(16, 34)
+  buffer.write('data', 36, 'ascii')
+  buffer.writeUInt32LE(dataBytes, 40)
+  return buffer
+}
+
+function fakeFetch(handler: (payload: Record<string, unknown>, action: string) => unknown): {
+  impl: FetchLike
+  calls: { action: string; payload: Record<string, unknown> }[]
+} {
+  const calls: { action: string; payload: Record<string, unknown> }[] = []
+  const impl: FetchLike = async (_url, init) => {
+    const action = init.headers['X-TC-Action'] ?? ''
+    const payload = JSON.parse(init.body) as Record<string, unknown>
+    calls.push({ action, payload })
+    const body = handler(payload, action)
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) }
+  }
+  return { impl, calls }
+}
+
+const SOE_RESULT: SoeEvaluateResult = {
+  sessionId: 'session-usage',
+  requestId: 'req-usage',
+  score: 95,
+  accuracy: 96,
+  fluency: 0.9,
+  completion: 1,
+  status: 'Finished',
+  words: [{ word: '床', accuracy: 95, matchTag: 0 }]
+}
+
+function todayRange(): string {
+  const today = new Date().toISOString().slice(0, 10)
+  return new URLSearchParams({ from: today, to: today }).toString()
+}
+
+interface UsageBody {
+  range: { from: string; to: string; days: number; months: number }
+  resources: Array<{
+    resource: string
+    label: string
+    unit: string
+    unitLabel: string
+    events: number
+    calls: number
+    quantity: number
+    cacheHits: number
+    outcomes: Record<string, number>
+    price: { configured: boolean; cnyPerUnit: string | null; source: string }
+    quota: { configured: boolean; perMonth: number | null; months: number; freeQuota: number | null }
+    billableQuantity: number
+    amountCents: number | null
+    amountCny: string | null
+  }>
+  totals: {
+    events: number
+    calls: number
+    cacheHits: number
+    amountCents: number | null
+    amountCny: string | null
+    amountComplete: boolean
+  }
+  families: Array<{
+    familyId: string
+    familyName: string
+    calls: number
+    amountCents: number | null
+    amountCny: string | null
+    resources: Array<{ resource: string; calls: number; quantity: number; amountCents: number | null }>
+  }>
+  ranking: Array<{ familyName: string; calls: number }>
+  unavailable: string[]
+  note: string
+}
+
+async function usageOf(
+  app: AppHandle['app'],
+  auth: Record<string, string>,
+  query = todayRange()
+): Promise<UsageBody> {
+  const response = await app.inject({ method: 'GET', url: `/admin/api/usage?${query}`, headers: auth })
+  expect(response.statusCode).toBe(200)
+  return response.json() as UsageBody
+}
+
+function resourceOf(body: UsageBody, resource: string) {
+  return body.resources.find((item) => item.resource === resource)
+}
+
+describe('金额换算与免费额度', () => {
+  it('单价按元解析成整数微元，非法值返回 null', () => {
+    expect(parsePriceToMicroYuan('0.6')).toBe(600_000)
+    expect(parsePriceToMicroYuan('0.0005')).toBe(500)
+    expect(parsePriceToMicroYuan('12')).toBe(12_000_000)
+    expect(parsePriceToMicroYuan('1.2345678')).toBeNull()
+    expect(parsePriceToMicroYuan('-1')).toBeNull()
+    expect(parsePriceToMicroYuan('abc')).toBeNull()
+    expect(parsePriceToMicroYuan('')).toBeNull()
+  })
+
+  it('金额对外是两位小数的元，内部是整数分', () => {
+    expect(formatCents(60)).toBe('0.60')
+    expect(formatCents(5)).toBe('0.05')
+    expect(formatCents(1234)).toBe('12.34')
+    expect(formatMicroYuan(600_000)).toBe('0.6')
+    expect(formatMicroYuan(500)).toBe('0.0005')
+    expect(formatMicroYuan(null)).toBe('')
+  })
+
+  it('免费额度按自然月覆盖数放大，并按家庭抵扣', () => {
+    expect(countMonths('2026-12-01', '2026-12-31')).toBe(1)
+    expect(countMonths('2026-11-20', '2026-12-02')).toBe(2)
+    expect(countMonths('2026-10-31', '2026-12-01')).toBe(3)
+
+    const rule = {
+      resource: 'asr' as const,
+      unitPriceMicroYuan: 500_000,
+      quotaPerMonth: 10,
+      priceSource: 'settings' as const,
+      quotaSource: 'settings' as const
+    }
+    const cost = computeUsageCost(25, rule, 2)
+    expect(cost.freeQuota).toBe(20)
+    expect(cost.billableQuantity).toBe(5)
+    expect(cost.amountCents).toBe(250)
+    expect(cost.amountCny).toBe('2.50')
+  })
+
+  it('单价或额度未配置时只返回用量', () => {
+    const noPrice = computeUsageCost(10, {
+      resource: 'tts',
+      unitPriceMicroYuan: null,
+      quotaPerMonth: null,
+      priceSource: 'none',
+      quotaSource: 'none'
+    }, 1)
+    expect(noPrice.amountCents).toBeNull()
+    expect(noPrice.freeQuota).toBeNull()
+    expect(noPrice.billableQuantity).toBe(10)
+  })
+})
+
+describe('计量基座', () => {
+  it('老库启动时幂等补建 usage 表，已有数据保留', () => {
+    const config = makeConfig()
+    const legacy = openDatabase(config.dbPath)
+    legacy
+      .prepare('INSERT INTO families (id, name, created_at) VALUES (?, ?, ?)')
+      .run('fam_legacy', '老家庭', '2026-01-01T00:00:00.000Z')
+    legacy.exec('DROP TABLE usage_daily; DROP TABLE usage_events;')
+    legacy.close()
+
+    const upgraded = openDatabase(config.dbPath)
+    const tables = (
+      upgraded
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'usage_%' ORDER BY name")
+        .all() as { name: string }[]
+    ).map((row) => row.name)
+    expect(tables).toEqual(['usage_daily', 'usage_events'])
+    expect(upgraded.prepare('SELECT name FROM families WHERE id = ?').get('fam_legacy')).toMatchObject({
+      name: '老家庭'
+    })
+    upgraded.close()
+    rmSync(config.dataDir, { recursive: true, force: true })
+  })
+
+  it('成功 / 失败 / 超时按上游请求累加，限流与未配置不计调用', async () => {
+    const { app, config } = await createApp()
+    const db = openDatabase(config.dbPath)
+    const repo = new Repository(db)
+    const meter = new UsageMeter(repo)
+    meter.record({ resource: 'soe', familyId: 'fam_demo', outcome: 'success', calls: 1, quantity: 1 })
+    meter.record({ resource: 'soe', familyId: 'fam_demo', outcome: 'failure', calls: 1, quantity: 1 })
+    meter.record({ resource: 'soe', familyId: 'fam_demo', outcome: 'timeout', calls: 1, quantity: 1 })
+    meter.record({ resource: 'soe', familyId: 'fam_demo', outcome: 'rate_limited' })
+    meter.record({ resource: 'soe', familyId: 'fam_demo', outcome: 'not_configured' })
+
+    const today = new Date().toISOString().slice(0, 10)
+    const rows = repo.aggregateUsage({ from: today, to: today, resource: 'soe' })
+    const total = rows.reduce(
+      (sum, row) => ({
+        calls: sum.calls + Number(row.calls),
+        quantity: sum.quantity + Number(row.quantity),
+        events: sum.events + Number(row.event_count)
+      }),
+      { calls: 0, quantity: 0, events: 0 }
+    )
+    expect(total).toEqual({ calls: 3, quantity: 3, events: 5 })
+    expect(rows.find((row) => row.outcome === 'rate_limited')?.calls).toBe(0)
+    db.close()
+  })
+
+  it('流式 ASR 一次会话只记 1 次，重复 settle 不重复计数', async () => {
+    const { app, config } = await createApp()
+    const db = openDatabase(config.dbPath)
+    const repo = new Repository(db)
+    const meter = new UsageMeter(repo)
+    const { createStreamSessionMeter } = await import('../src/usage/metering.js')
+    const session = createStreamSessionMeter(meter, { familyId: 'fam_demo' })
+    session.success()
+    session.success()
+    session.fail('AsrStreamFailed')
+
+    const today = new Date().toISOString().slice(0, 10)
+    const rows = repo.aggregateUsage({ from: today, to: today, resource: 'asr_stream' })
+    expect(rows.reduce((sum, row) => sum + Number(row.calls), 0)).toBe(1)
+    expect(rows.reduce((sum, row) => sum + Number(row.event_count), 0)).toBe(1)
+    db.close()
+  })
+})
+
+describe('SOE 评测计量', () => {
+  it('未配置密钥落 not_configured，但不算调用', async () => {
+    const { app } = await createApp()
+    const family = await registerFamily(app, 'soe-off@example.com', '未配置家庭')
+    const auth = await login(app)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/speech/poem-eval',
+      headers: { authorization: `Bearer ${family.token}`, 'content-type': 'application/json' },
+      payload: { refText: '床前明月光', audio: makeWav().toString('base64') }
+    })
+    expect(response.statusCode).toBe(503)
+
+    const body = await usageOf(app, auth)
+    const soe = resourceOf(body, 'soe')!
+    expect(soe.calls).toBe(0)
+    expect(soe.quantity).toBe(0)
+    expect(soe.outcomes.not_configured).toBe(1)
+    expect(soe.price.configured).toBe(false)
+    expect(soe.amountCents).toBeNull()
+  })
+
+  it('成功、失败、超时都按 1 次上游请求计，参数校验失败不入库', async () => {
+    let mode: 'ok' | 'fail' | 'timeout' = 'ok'
+    const { app } = await createApp(
+      {
+        speech: {
+          enabled: true,
+          secretId: 'AKID',
+          secretKey: 'secret',
+          appId: '1300000001',
+          scoreCoeff: 1.4,
+          passScore: 90,
+          maxSeconds: 55
+        }
+      },
+      {
+        speech: {
+          evaluate: async () => {
+            if (mode === 'fail') throw new SoeError(5002, '引擎忙')
+            if (mode === 'timeout') throw new SoeError('Timeout', '超时')
+            return SOE_RESULT
+          }
+        }
+      }
+    )
+    const family = await registerFamily(app, 'soe-modes@example.com', '评测家庭')
+    const auth = await login(app)
+    const post = () =>
+      app.inject({
+        method: 'POST',
+        url: '/v1/speech/poem-eval',
+        headers: { authorization: `Bearer ${family.token}`, 'content-type': 'application/json' },
+        payload: { refText: '床前明月光', audio: makeWav().toString('base64') }
+      })
+
+    expect((await post()).statusCode).toBe(200)
+    mode = 'fail'
+    expect((await post()).statusCode).toBe(502)
+    mode = 'timeout'
+    expect((await post()).statusCode).toBe(502)
+
+    const before = await usageOf(app, auth)
+    const soeBefore = resourceOf(before, 'soe')!
+    expect(soeBefore.calls).toBe(3)
+    expect(soeBefore.quantity).toBe(3)
+    expect(soeBefore.outcomes).toMatchObject({ success: 1, failure: 1, timeout: 1 })
+
+    // 少一本诗文：客户端参数校验失败，不能混入用量
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/v1/speech/poem-eval',
+      headers: { authorization: `Bearer ${family.token}`, 'content-type': 'application/json' },
+      payload: { refText: '', audio: makeWav().toString('base64') }
+    })
+    expect(invalid.statusCode).toBe(400)
+
+    const after = await usageOf(app, auth)
+    expect(resourceOf(after, 'soe')!.events).toBe(soeBefore.events)
+  })
+
+  it('超时单独归类，不被当作普通失败', async () => {
+    const { app } = await createApp(
+      {
+        speech: {
+          enabled: true,
+          secretId: 'AKID',
+          secretKey: 'secret',
+          appId: '1300000001',
+          scoreCoeff: 1.4,
+          passScore: 90,
+          maxSeconds: 55
+        }
+      },
+      {
+        speech: {
+          evaluate: async () => {
+            throw new SoeError('Timeout', '等太久了')
+          }
+        }
+      }
+    )
+    const family = await registerFamily(app, 'soe-timeout@example.com', '超时家庭')
+    const auth = await login(app)
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/speech/poem-eval',
+      headers: { authorization: `Bearer ${family.token}`, 'content-type': 'application/json' },
+      payload: { refText: '静夜思', audio: makeWav().toString('base64') }
+    })
+    expect(response.statusCode).toBe(502)
+
+    const body = await usageOf(app, auth)
+    const soe = resourceOf(body, 'soe')!
+    expect(soe.outcomes.timeout).toBe(1)
+    expect(soe.calls).toBe(1)
+  })
+})
+
+describe('一句话 ASR 计量', () => {
+  it('成功按音频秒数计费', async () => {
+    const { impl } = fakeFetch(() => ({
+      Response: { Result: '我读完书了', AudioDuration: 2000, RequestId: 'req-asr' }
+    }))
+    const { app } = await createApp({ voice: voiceOn() }, { voice: { fetchImpl: impl } })
+    const family = await registerFamily(app, 'asr-ok@example.com', '识别家庭')
+    const auth = await login(app)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/voice/asr',
+      headers: { authorization: `Bearer ${family.token}` },
+      payload: { audio: makeWav(64_000).toString('base64') }
+    })
+    expect(response.statusCode).toBe(200)
+
+    const body = await usageOf(app, auth)
+    const asr = resourceOf(body, 'asr')!
+    expect(asr.calls).toBe(1)
+    expect(asr.quantity).toBe(2)
+    expect(asr.unit).toBe('second')
+    expect(asr.outcomes.success).toBe(1)
+  })
+
+  it('上游超时按实际请求和秒数计，结果记为 timeout', async () => {
+    const timeoutFetch: FetchLike = async () => {
+      const error = new Error('aborted')
+      error.name = 'AbortError'
+      throw error
+    }
+    const { app } = await createApp({ voice: voiceOn() }, { voice: { fetchImpl: timeoutFetch } })
+    const family = await registerFamily(app, 'asr-timeout@example.com', '识别超时家庭')
+    const auth = await login(app)
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/voice/asr',
+      headers: { authorization: `Bearer ${family.token}` },
+      payload: { audio: makeWav(96_000).toString('base64') }
+    })
+    expect(response.statusCode).toBe(502)
+
+    const body = await usageOf(app, auth)
+    const asr = resourceOf(body, 'asr')!
+    expect(asr.calls).toBe(1)
+    expect(asr.quantity).toBe(3)
+    expect(asr.outcomes.timeout).toBe(1)
+  })
+
+  it('限流单独记录，不累加调用次数', async () => {
+    const { impl } = fakeFetch(() => ({ Response: { Result: '好', AudioDuration: 1000 } }))
+    const { app } = await createApp(
+      {
+        voice: {
+          enabled: true,
+          secretId: 'AKID',
+          secretKey: 'secret',
+          appId: '1300000001',
+          asrEngine: '16k_zh',
+          asrMaxSeconds: 55,
+          ttsVoiceType: 502007,
+          ttsSampleRate: 16000,
+          ttsSpeed: -0.2,
+          ttsVolume: 0,
+          ratePerMinute: 1,
+          moderation: false
+        }
+      },
+      { voice: { fetchImpl: impl } }
+    )
+    const family = await registerFamily(app, 'asr-limit@example.com', '识别限流家庭')
+    const auth = await login(app)
+    const payload = { audio: makeWav().toString('base64') }
+
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/v1/voice/asr',
+          headers: { authorization: `Bearer ${family.token}` },
+          payload
+        })
+      ).statusCode
+    ).toBe(200)
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/v1/voice/asr',
+          headers: { authorization: `Bearer ${family.token}` },
+          payload
+        })
+      ).statusCode
+    ).toBe(429)
+
+    const body = await usageOf(app, auth)
+    const asr = resourceOf(body, 'asr')!
+    expect(asr.calls).toBe(1)
+    expect(asr.outcomes.rate_limited).toBe(1)
+  })
+
+  it('未配置密钥时落 not_configured', async () => {
+    const { app } = await createApp()
+    const family = await registerFamily(app, 'asr-off@example.com', '识别未配置家庭')
+    const auth = await login(app)
+
+    const notConfigured = await app.inject({
+      method: 'POST',
+      url: '/v1/voice/asr',
+      headers: { authorization: `Bearer ${family.token}` },
+      payload: { audio: makeWav().toString('base64') }
+    })
+    expect(notConfigured.statusCode).toBe(503)
+
+    const body = await usageOf(app, auth)
+    const asr = resourceOf(body, 'asr')!
+    expect(asr.events).toBe(1)
+    expect(asr.calls).toBe(0)
+    expect(asr.outcomes.not_configured).toBe(1)
+  })
+
+  it('没带录音属于参数校验，不落用量记录', async () => {
+    const { app } = await createApp({ voice: voiceOn() })
+    const family = await registerFamily(app, 'asr-blank@example.com', '识别空音频家庭')
+    const auth = await login(app)
+
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/v1/voice/asr',
+      headers: { authorization: `Bearer ${family.token}` },
+      payload: {}
+    })
+    expect(invalid.statusCode).toBe(400)
+
+    const body = await usageOf(app, auth)
+    expect(resourceOf(body, 'asr')!.events).toBe(0)
+  })
+})
+
+describe('TTS 计量', () => {
+  it('成功按字符计费，缓存命中单独计数且不计费', async () => {
+    const wav = makeWav(3200)
+    const { impl, calls } = fakeFetch(() => ({
+      Response: { Audio: wav.toString('base64'), RequestId: 'req-tts' }
+    }))
+    const { app } = await createApp({ voice: voiceOn() }, { voice: { fetchImpl: impl } })
+    const family = await registerFamily(app, 'tts-cache@example.com', '合成家庭')
+    const auth = await login(app)
+
+    const first = await app.inject({
+      method: 'POST',
+      url: '/v1/voice/tts',
+      headers: { authorization: `Bearer ${family.token}` },
+      payload: { text: '打卡成功' }
+    })
+    expect(first.statusCode).toBe(200)
+    expect((first.json() as { cached: boolean }).cached).toBe(false)
+
+    const second = await app.inject({
+      method: 'POST',
+      url: '/v1/voice/tts',
+      headers: { authorization: `Bearer ${family.token}` },
+      payload: { text: '打卡成功' }
+    })
+    expect((second.json() as { cached: boolean }).cached).toBe(true)
+    expect(calls).toHaveLength(1)
+
+    const body = await usageOf(app, auth)
+    const tts = resourceOf(body, 'tts')!
+    expect(tts.calls).toBe(1)
+    expect(tts.quantity).toBe(4)
+    expect(tts.cacheHits).toBe(1)
+    expect(tts.outcomes.success).toBe(2)
+  })
+
+  it('多句合成失败时按已经发出的请求与字符累加', async () => {
+    let count = 0
+    const wav = makeWav(3200)
+    const { impl } = fakeFetch(() => {
+      count += 1
+      if (count === 2) {
+        return { Response: { Error: { Code: 'FailedOperation.InsufficientBalance', Message: 'balance' } } }
+      }
+      return { Response: { Audio: wav.toString('base64'), RequestId: 'req-tts' } }
+    })
+    const { app } = await createApp({ voice: voiceOn() }, { voice: { fetchImpl: impl } })
+    const family = await registerFamily(app, 'tts-fail@example.com', '合成失败家庭')
+    const auth = await login(app)
+
+    const longText = `第一句。${'啊'.repeat(118)}。第二句。`
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/voice/tts',
+      headers: { authorization: `Bearer ${family.token}` },
+      payload: { text: longText }
+    })
+    expect(response.statusCode).toBe(502)
+
+    const body = await usageOf(app, auth)
+    const tts = resourceOf(body, 'tts')!
+    // 按 120 字切句：第一句 4 字成功、第二句 119 字失败，按实际发出的请求计 2 次 / 123 字符
+    expect(tts.calls).toBe(2)
+    expect(tts.quantity).toBe(123)
+    expect(tts.outcomes.failure).toBe(1)
+  })
+
+  it('未配置密钥时记录 not_configured，空文本不记录', async () => {
+    const { app } = await createApp()
+    const family = await registerFamily(app, 'tts-off@example.com', '合成未配置家庭')
+    const auth = await login(app)
+
+    const notConfigured = await app.inject({
+      method: 'POST',
+      url: '/v1/voice/tts',
+      headers: { authorization: `Bearer ${family.token}` },
+      payload: { text: '你好' }
+    })
+    expect(notConfigured.statusCode).toBe(503)
+
+    const body = await usageOf(app, auth)
+    const tts = resourceOf(body, 'tts')!
+    expect(tts.events).toBe(1)
+    expect(tts.calls).toBe(0)
+    expect(tts.outcomes.not_configured).toBe(1)
+  })
+
+  it('空文本属于参数校验，不落用量记录', async () => {
+    const { app } = await createApp({ voice: voiceOn() })
+    const family = await registerFamily(app, 'tts-blank@example.com', '合成空文本家庭')
+    const auth = await login(app)
+
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/v1/voice/tts',
+      headers: { authorization: `Bearer ${family.token}` },
+      payload: { text: '   ' }
+    })
+    expect(invalid.statusCode).toBe(400)
+
+    const body = await usageOf(app, auth)
+    expect(resourceOf(body, 'tts')!.events).toBe(0)
+  })
+})
+
+describe('流式 ASR 计量', () => {
+  class FakeUpstream extends EventEmitter {
+    readyState = 1
+    readonly sent: (Buffer | string)[] = []
+    send(data: Buffer | string): void {
+      this.sent.push(data)
+    }
+    close(): void {
+      this.readyState = 3
+      this.emit('close')
+    }
+    reply(payload: unknown): void {
+      this.emit('message', Buffer.from(JSON.stringify(payload), 'utf8'))
+    }
+  }
+
+  async function connectStream(app: AppHandle['app'], token: string): Promise<WebSocket> {
+    const address = await app.listen({ port: 0, host: '127.0.0.1' })
+    const url = `${address.replace('http://', 'ws://')}/v1/voice/asr/stream`
+    const client = new WebSocket(url, { headers: { authorization: `Bearer ${token}` } })
+    // ready 可能在 open 回调之前就到，先挂监听再等 open
+    const ready = new Promise<void>((resolve, reject) => {
+      client.once('message', () => resolve())
+      client.once('error', reject)
+    })
+    await new Promise<void>((resolve, reject) => {
+      client.once('open', () => resolve())
+      client.once('error', reject)
+    })
+    await ready
+    return client
+  }
+
+  it('一次会话只计 1 次，成功与失败都不按分片累加', async () => {
+    const upstream = new FakeUpstream()
+    const { app } = await createApp(
+      {
+        voice: {
+          enabled: true,
+          secretId: 'AKID',
+          secretKey: 'secret',
+          appId: '1300000001',
+          asrEngine: '16k_zh',
+          asrMaxSeconds: 55,
+          ttsVoiceType: 502007,
+          ttsSampleRate: 16000,
+          ttsSpeed: -0.2,
+          ttsVolume: 0,
+          ratePerMinute: 20,
+          moderation: false
+        }
+      },
+      { voice: { asrStreamSocketFactory: () => upstream as never } }
+    )
+    const family = await registerFamily(app, 'stream-ok@example.com', '流式家庭')
+    const auth = await login(app)
+    const client = await connectStream(app, family.token)
+
+    await new Promise<void>((resolve) => {
+      client.once('message', () => resolve())
+      upstream.reply({ code: 0, final: 0, result: { voice_text_str: '我', index: 0 } })
+      upstream.reply({ code: 0, final: 1, result: { voice_text_str: '我读完了。', index: 1 } })
+    })
+    client.close()
+
+    const body = await usageOf(app, auth)
+    const stream = resourceOf(body, 'asr_stream')!
+    expect(stream.calls).toBe(1)
+    expect(stream.quantity).toBe(1)
+    expect(stream.outcomes.success).toBe(1)
+  })
+
+  it('上游错误也只记 1 次会话', async () => {
+    const upstream = new FakeUpstream()
+    const { app } = await createApp(
+      {
+        voice: {
+          enabled: true,
+          secretId: 'AKID',
+          secretKey: 'secret',
+          appId: '1300000001',
+          asrEngine: '16k_zh',
+          asrMaxSeconds: 55,
+          ttsVoiceType: 502007,
+          ttsSampleRate: 16000,
+          ttsSpeed: -0.2,
+          ttsVolume: 0,
+          ratePerMinute: 20,
+          moderation: false
+        }
+      },
+      { voice: { asrStreamSocketFactory: () => upstream as never } }
+    )
+    const family = await registerFamily(app, 'stream-fail@example.com', '流式失败家庭')
+    const auth = await login(app)
+    const client = await connectStream(app, family.token)
+
+    await new Promise<void>((resolve) => {
+      client.once('message', () => resolve())
+      upstream.reply({ code: 4002, message: '鉴权失败' })
+    })
+    client.close()
+
+    const body = await usageOf(app, auth)
+    const stream = resourceOf(body, 'asr_stream')!
+    expect(stream.calls).toBe(1)
+    expect(stream.outcomes.failure).toBe(1)
+  })
+})
+
+describe('后台云资源接口', () => {
+  it('未登录一律 401', async () => {
+    const { app } = await createApp()
+    for (const [method, url] of [
+      ['GET', '/admin/api/usage'],
+      ['GET', '/admin/api/usage/settings'],
+      ['PATCH', '/admin/api/usage/settings'],
+      ['GET', '/admin/api/usage/export']
+    ] as const) {
+      const response = await app.inject({ method, url })
+      expect(response.statusCode).toBe(401)
+    }
+  })
+
+  it('返回总量、家庭明细与排行，且不泄露业务内容', async () => {
+    const { impl } = fakeFetch(() => ({
+      Response: { Result: '我读完书了', AudioDuration: 1000 }
+    }))
+    const { app } = await createApp({ voice: voiceOn() }, { voice: { fetchImpl: impl } })
+    const familyA = await registerFamily(app, 'family-a@example.com', '小明的家')
+    const familyB = await registerFamily(app, 'family-b@example.com', '小红的家')
+    const auth = await login(app)
+
+    for (const family of [familyA, familyB]) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/voice/asr',
+        headers: { authorization: `Bearer ${family.token}` },
+        payload: { audio: makeWav().toString('base64') }
+      })
+      expect(response.statusCode).toBe(200)
+    }
+
+    const body = await usageOf(app, auth)
+    expect(body.totals.calls).toBe(2)
+    expect(body.families).toHaveLength(2)
+    expect(body.families.map((item) => item.familyName).sort()).toEqual(['小明的家', '小红的家'])
+    expect(body.ranking).toHaveLength(2)
+    expect(body.unavailable).toContain('LLM')
+    expect(body.unavailable).toContain('存储')
+    expect(body.unavailable).toContain('带宽')
+
+    const text = JSON.stringify(body)
+    expect(text).not.toContain('我读完书了')
+    expect(text).not.toContain('family-a@example.com')
+    expect(text).not.toContain('token')
+
+    const filtered = await usageOf(
+      app,
+      auth,
+      new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(todayRange())), familyId: familyA.familyId }).toString()
+    )
+    expect(filtered.families).toHaveLength(1)
+    expect(filtered.families[0].familyName).toBe('小明的家')
+
+    const ttsOnly = await usageOf(
+      app,
+      auth,
+      new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(todayRange())), resource: 'tts' }).toString()
+    )
+    expect(ttsOnly.resources.map((item) => item.resource)).toEqual(['tts'])
+    expect(ttsOnly.totals.calls).toBe(0)
+  })
+
+  it('日期与资源参数非法时返回 400', async () => {
+    const { app } = await createApp()
+    const auth = await login(app)
+    const cases = [
+      'from=2026-12-31&to=2026-12-01',
+      'from=not-a-date',
+      'resource=llm',
+      'from=2020-01-01&to=2026-12-31'
+    ]
+    for (const query of cases) {
+      const response = await app.inject({ method: 'GET', url: `/admin/api/usage?${query}`, headers: auth })
+      expect(response.statusCode).toBe(400)
+    }
+  })
+
+  it('CSV 导出包含汇总与家庭明细，不含业务文本', async () => {
+    const { impl } = fakeFetch(() => ({ Response: { Result: '秘密内容', AudioDuration: 1000 } }))
+    const { app } = await createApp({ voice: voiceOn() }, { voice: { fetchImpl: impl } })
+    const family = await registerFamily(app, 'csv@example.com', '导出家庭')
+    const auth = await login(app)
+    await app.inject({
+      method: 'POST',
+      url: '/v1/voice/asr',
+      headers: { authorization: `Bearer ${family.token}` },
+      payload: { audio: makeWav().toString('base64') }
+    })
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/admin/api/usage/export?${todayRange()}`,
+      headers: auth
+    })
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['content-type']).toContain('text/csv')
+    expect(response.body.startsWith('\uFEFF')).toBe(true)
+    expect(response.body).toContain('section,resource,resource_label,family')
+    expect(response.body).toContain('summary,asr')
+    expect(response.body).toContain('family,asr')
+    expect(response.body).toContain('导出家庭')
+    expect(response.body).not.toContain('秘密内容')
+  })
+
+  it('改价与免费额度写审计，金额按整数分返回', async () => {
+    const { impl } = fakeFetch(() => ({ Response: { Result: '好', AudioDuration: 2000 } }))
+    const { app } = await createApp({ voice: voiceOn() }, { voice: { fetchImpl: impl } })
+    const family = await registerFamily(app, 'price@example.com', '计费家庭')
+    const auth = await login(app)
+    await app.inject({
+      method: 'POST',
+      url: '/v1/voice/asr',
+      headers: { authorization: `Bearer ${family.token}` },
+      payload: { audio: makeWav(64_000).toString('base64') }
+    })
+
+    const patch = await app.inject({
+      method: 'PATCH',
+      url: '/admin/api/usage/settings',
+      headers: auth,
+      payload: { prices: { asr: '0.5' }, quotas: { asr: 1 } }
+    })
+    expect(patch.statusCode).toBe(200)
+    const patched = patch.json() as {
+      changed: string[]
+      resources: Array<{ resource: string; priceCnyPerUnit: string; quotaPerMonth: number }>
+    }
+    expect(patched.changed).toContain('price.asr')
+    expect(patched.changed).toContain('quota.asr')
+    expect(patched.resources.find((item) => item.resource === 'asr')?.priceCnyPerUnit).toBe('0.5')
+
+    const body = await usageOf(app, auth)
+    const asr = resourceOf(body, 'asr')!
+    expect(asr.price.configured).toBe(true)
+    expect(asr.quota.freeQuota).toBe(1)
+    expect(asr.billableQuantity).toBe(1)
+    // 2 秒 - 1 秒免费 = 1 秒 × 0.5 元 = 0.50 元 = 50 分
+    expect(asr.amountCents).toBe(50)
+    expect(asr.amountCny).toBe('0.50')
+
+    const actions = await app.inject({
+      method: 'GET',
+      url: '/admin/api/actions?action=update_usage_pricing',
+      headers: auth
+    })
+    expect(actions.statusCode).toBe(200)
+    const items = (actions.json() as { items: Array<{ action: string; detail: string }> }).items
+    expect(items).toHaveLength(1)
+    expect(items[0].action).toBe('update_usage_pricing')
+    const detail = JSON.parse(items[0].detail) as {
+      changed: string[]
+      before: Record<string, unknown>
+      after: Record<string, unknown>
+    }
+    expect(detail.changed).toContain('price.asr')
+    expect(detail.after['price.asr']).toBe('0.5')
+    expect(detail.after['quota.asr']).toBe(1)
+
+    // 非法单价格式直接 400，不写审计
+    const invalid = await app.inject({
+      method: 'PATCH',
+      url: '/admin/api/usage/settings',
+      headers: auth,
+      payload: { prices: { asr: '1.2345678' } }
+    })
+    expect(invalid.statusCode).toBe(400)
+  })
+
+  it('未配置单价时只显示用量，不显示金额', async () => {
+    const { impl } = fakeFetch(() => ({ Response: { Result: '好', AudioDuration: 1000 } }))
+    const { app } = await createApp({ voice: voiceOn() }, { voice: { fetchImpl: impl } })
+    const family = await registerFamily(app, 'noprice@example.com', '无单价家庭')
+    const auth = await login(app)
+    await app.inject({
+      method: 'POST',
+      url: '/v1/voice/asr',
+      headers: { authorization: `Bearer ${family.token}` },
+      payload: { audio: makeWav().toString('base64') }
+    })
+
+    const body = await usageOf(app, auth)
+    const asr = resourceOf(body, 'asr')!
+    expect(asr.calls).toBe(1)
+    expect(asr.price.configured).toBe(false)
+    expect(asr.amountCents).toBeNull()
+    expect(body.totals.amountComplete).toBe(false)
+    expect(body.totals.amountCny).toBeNull()
+  })
+})

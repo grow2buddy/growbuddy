@@ -53,7 +53,19 @@ const state = {
   },
   /* 备份与恢复：只读取 /admin/api/backups 的展示数据 */
   backup: null,
-  backupLoading: false
+  backupLoading: false,
+  /* 云资源用量：服务端 4 个语音入口的计量与计价配置 */
+  cloudUsage: {
+    data: null,
+    settings: null,
+    loading: false,
+    error: '',
+    from: '',
+    to: '',
+    resource: '',
+    familyId: '',
+    familyLabel: ''
+  }
 }
 
 function setToken(value) {
@@ -92,6 +104,9 @@ async function api(path, options = {}) {
     state.devices.page = 1
     state.devices.searched = false
     state.backup = null
+    state.cloudUsage.data = null
+    state.cloudUsage.settings = null
+    state.cloudUsage.error = ''
     state.view = 'list'
     state.error = data.error || '未登录或会话已过期'
     setTimeout(() => {
@@ -438,6 +453,7 @@ const NAV_GROUPS = [
     title: '运营',
     items: [
       ['metrics', '运行指标', 'chart'],
+      ['usage', '云资源', 'server'],
       ['backup', '备份与恢复', 'archive'],
       ['actions', '审计流水', 'shield']
     ]
@@ -457,6 +473,7 @@ const PAGE_META = {
   devices: { title: '设备搜索', group: '总览' },
   diagnostics: { title: '诊断日志', group: '总览' },
   metrics: { title: '运行指标', group: '运营' },
+  usage: { title: '云资源', group: '运营' },
   backup: { title: '备份与恢复', group: '运营' },
   actions: { title: '审计流水', group: '运营' },
   config: { title: '注册设置', group: '配置' },
@@ -628,6 +645,7 @@ function navigate(view) {
   if (view === 'config') return openConfig()
   if (view === 'actions') return openActions()
   if (view === 'metrics') return openMetrics()
+  if (view === 'usage') return openUsage()
   if (view === 'speech') return openSpeech()
   if (view === 'voice') return openVoice()
   if (view === 'devices') return openDeviceSearch()
@@ -3014,6 +3032,453 @@ function renderVoice() {
       error.textContent = err.message
     }
   })
+}
+
+/* ---------- 云资源用量（SOE / 一句话 ASR / 流式 ASR / TTS） ---------- */
+
+const USAGE_RESOURCE_LABELS = {
+  soe: 'SOE 评测',
+  asr: '一句话 ASR',
+  asr_stream: '流式 ASR',
+  tts: 'TTS 语音合成'
+}
+const USAGE_OUTCOME_LABELS = {
+  success: '成功',
+  failure: '失败',
+  timeout: '超时',
+  rate_limited: '限流',
+  not_configured: '未配置'
+}
+
+function usageParams() {
+  const u = state.cloudUsage
+  const params = new URLSearchParams()
+  if (u.from) params.set('from', u.from)
+  if (u.to) params.set('to', u.to)
+  if (u.resource) params.set('resource', u.resource)
+  if (u.familyId) params.set('familyId', u.familyId)
+  return params
+}
+
+async function loadCloudUsage() {
+  const [data, settings] = await Promise.all([
+    api(`/admin/api/usage?${usageParams()}`),
+    api('/admin/api/usage/settings')
+  ])
+  const u = state.cloudUsage
+  u.data = data
+  u.settings = settings
+  if (!u.from) u.from = data.range?.from || ''
+  if (!u.to) u.to = data.range?.to || ''
+}
+
+async function openUsage() {
+  state.view = 'usage'
+  const u = state.cloudUsage
+  u.error = ''
+  u.loading = !u.data
+  renderCloudUsage()
+  try {
+    await loadCloudUsage()
+  } catch (err) {
+    u.error = err.message
+  }
+  u.loading = false
+  renderCloudUsage()
+}
+
+async function refreshUsage() {
+  const u = state.cloudUsage
+  u.error = ''
+  u.loading = true
+  renderCloudUsage()
+  try {
+    await loadCloudUsage()
+  } catch (err) {
+    u.error = err.message
+  }
+  u.loading = false
+  renderCloudUsage()
+}
+
+function usageMoney(cents, cny, configured) {
+  if (!configured || cents === null || cents === undefined) {
+    return '<span class="cell-muted">—</span>'
+  }
+  return `¥${escapeHtml(cny || '0.00')}`
+}
+
+function usageMetric(item) {
+  if (item.unit === 'second') return `${item.seconds} 秒`
+  if (item.unit === 'char') return `${item.characters} 字符`
+  if (item.unit === 'session') return `${item.calls} 会话`
+  return `${item.calls} 次`
+}
+
+function usageOutcomeText(item) {
+  return Object.keys(USAGE_OUTCOME_LABELS)
+    .map((key) => `${USAGE_OUTCOME_LABELS[key]} ${item[key] ?? 0}`)
+    .join(' · ')
+}
+
+function usageQuotaText(item) {
+  if (!item?.quota?.configured) return '<span class="cell-muted">—</span>'
+  return `${item.quota.perMonth} ${escapeHtml(item.unitLabel)}/月 × ${item.quota.months}`
+}
+
+function usageStatCard({ label, value, hint, iconName, text = false }) {
+  return `
+    <div class="stat">
+      <div class="stat__top">
+        <span class="stat__label">${escapeHtml(label)}</span>
+        <span class="stat__icon">${icon(iconName)}</span>
+      </div>
+      <div class="stat__value${text ? ' stat__value--text' : ''}">${value}</div>
+      <div class="stat__hint">${hint}</div>
+    </div>`
+}
+
+function renderCloudUsage() {
+  if (!token) return renderLogin()
+  const u = state.cloudUsage
+  const data = u.data || {}
+  const resources = data.resources || []
+  const totals = data.totals || {}
+  const settings = u.settings || data.settings || {}
+  const settingRows = settings.resources || []
+  const families = data.families || []
+  const ranking = data.ranking || []
+  const loading = Boolean(u.loading) && !u.data
+  const busy = Boolean(u.loading)
+
+  const stats = loading
+    ? skeletonStats(5)
+    : `<div class="stat-grid">
+        ${usageStatCard({
+          label: '合计调用',
+          value: formatCount(totals.calls ?? 0),
+          iconName: 'chart',
+          hint: totals.amountComplete
+            ? `估算 ¥${escapeHtml(totals.amountCny || '0.00')}`
+            : '估算 —（部分资源未配置单价）'
+        })}
+        ${resources.map((item) => usageStatCard({
+          label: item.label,
+          value: formatCount(item.calls),
+          iconName: item.resource === 'soe' ? 'mic' : item.resource === 'asr_stream' ? 'activity' : 'wave',
+          hint: `${usageMetric(item)}${item.price?.configured ? ` · ¥${escapeHtml(item.amountCny || '0.00')}` : ' · 金额 —'}`
+        })).join('')}
+      </div>`
+
+  const summaryRows = loading
+    ? skeletonRows(8, 4)
+    : resources.length
+      ? resources.map((item) => `
+        <tr>
+          <td><div class="cell-stack"><span>${escapeHtml(item.label)}</span><small class="cell-muted">${escapeHtml(item.description || '')}</small></div></td>
+          <td class="cell-num">${formatCount(item.calls)}</td>
+          <td class="cell-num">${formatCount(item.seconds)}${item.duration_missing ? `<small class="cell-muted"> · 缺时长 ${item.duration_missing}</small>` : ''}</td>
+          <td class="cell-num">${formatCount(item.characters)}</td>
+          <td class="cell-num">${formatCount(item.billableQuantity)} ${escapeHtml(item.unitLabel)}
+            <small class="cell-muted">${usageQuotaText(item)}</small>
+          </td>
+          <td class="cell-num">${usageMoney(item.amountCents, item.amountCny, item.price?.configured)}</td>
+          <td class="cell-num">${formatCount(item.cache_hits)}</td>
+          <td class="cell-muted small">${usageOutcomeText(item)}</td>
+        </tr>`).join('')
+      : `<tr><td colspan="8">${emptyState('这个区间还没有调用记录', '孩子使用语音评测、小芽对话后，这里会按资源类型出现计量结果。', 'activity')}</td></tr>`
+
+  const familyRows = loading
+    ? skeletonRows(6, 4)
+    : families.length
+      ? families.map((family) => {
+        const breakdown = (family.resources || [])
+          .map((item) => `${USAGE_RESOURCE_LABELS[item.resource] || item.resource} ${usageMetric(item)}`)
+          .join(' · ')
+        return `<tr>
+          <td>${escapeHtml(family.familyName)}</td>
+          <td class="cell-num">${formatCount(family.calls)}</td>
+          <td class="cell-muted small">${escapeHtml(breakdown || '—')}</td>
+          <td class="cell-num">${family.amountComplete ? `¥${escapeHtml(family.amountCny || '0.00')}` : '<span class="cell-muted">—</span>'}</td>
+          <td class="cell-num">${formatCount(family.cache_hits)}</td>
+          <td class="cell-num">${formatCount(family.events)}</td>
+        </tr>`
+      }).join('')
+      : `<tr><td colspan="6">${emptyState('这个区间还没有家庭用量', '调整日期范围或选择其他资源后再看。', 'family')}</td></tr>`
+
+  const rankingRows = loading
+    ? skeletonRows(4, 3)
+    : ranking.length
+      ? ranking.map((item, index) => `<tr>
+          <td class="cell-num">${index + 1}</td>
+          <td>${escapeHtml(item.familyName)}</td>
+          <td class="cell-num">${formatCount(item.calls)}</td>
+          <td class="cell-num">${item.amountCents === null ? '<span class="cell-muted">—</span>' : `¥${escapeHtml(item.amountCny || '0.00')}`}</td>
+        </tr>`).join('')
+      : `<tr><td colspan="4">${emptyState('暂无排行', '有家庭调用后按调用次数倒序展示前 10 名。', 'chart')}</td></tr>`
+
+  const priceFields = settingRows.length
+    ? settingRows.map((item) => `
+        <div class="usage-price-item">
+          <div class="field">
+            <label for="usage-price-${item.resource}">${escapeHtml(item.label)} · 元 / ${escapeHtml(item.unitLabel)}</label>
+            <input id="usage-price-${item.resource}" name="price_${item.resource}"
+              value="${escapeHtml(item.priceCnyPerUnit || '')}" placeholder="未配置" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="usage-quota-${item.resource}">免费额度 / 月（${escapeHtml(item.unitLabel)}）</label>
+            <input id="usage-quota-${item.resource}" name="quota_${item.resource}" type="number" min="0" step="1"
+              value="${item.quotaPerMonth === null || item.quotaPerMonth === undefined ? '' : item.quotaPerMonth}"
+              placeholder="未配置" />
+          </div>
+          <div class="field-hint">单价来源：${escapeHtml(sourceLabel(item.priceSource))} · 额度来源：${escapeHtml(sourceLabel(item.quotaSource))}</div>
+        </div>`).join('')
+    : emptyState('暂无计费配置', '服务端 settings 里还没有可编辑的云资源价格。', 'settings')
+
+  paint({
+    active: 'usage',
+    crumbs: [{ label: '管理后台', nav: 'list' }, { label: '云资源' }],
+    title: '云资源用量',
+    badges: '<span class="badge no-dot muted">4 个语音入口</span>',
+    subtitle: 'SOE 评测按次、一句话 ASR 按秒、流式 ASR 按会话、TTS 按字符；金额为估算值，单价与免费额度可在本页修改。',
+    actions: `
+      <button type="button" class="btn ghost btn--sm" id="usage-reload" ${busy ? 'disabled' : ''}>${icon('refresh')}刷新</button>
+      <button type="button" class="btn btn--sm" id="usage-export" ${busy ? 'disabled' : ''}>${icon('copy')}导出 CSV</button>`,
+    body: `
+      ${alertBox(u.error)}
+      ${stats}
+      <div class="alert alert--info usage-note" role="status">
+        <span class="alert__icon">${icon('info')}</span>
+        <span><strong>LLM / 存储 / 带宽 未接入</strong><br />本期只统计服务端 4 个语音入口。页面不展示音频、识别文本、提示词与令牌，家庭明细只显示家庭名。</span>
+      </div>
+      <div class="panel">
+        <div class="panel__head">
+          <div class="panel__title">资源汇总 <span class="count">${loading ? '' : `${formatCount(totals.events ?? 0)} 条记录`}</span></div>
+          <span class="badge no-dot info">失败 / 超时按实际请求累加</span>
+        </div>
+        <div class="toolbar">
+          <label class="inline-label">从 <input id="usage-from" type="date" value="${escapeHtml(u.from)}" ${busy ? 'disabled' : ''} /></label>
+          <label class="inline-label">到 <input id="usage-to" type="date" value="${escapeHtml(u.to)}" ${busy ? 'disabled' : ''} /></label>
+          <label class="sr-only" for="usage-resource">资源类型</label>
+          <select id="usage-resource" ${busy ? 'disabled' : ''}>
+            <option value="">全部资源</option>
+            ${Object.keys(USAGE_RESOURCE_LABELS).map((key) => `<option value="${key}" ${key === u.resource ? 'selected' : ''}>${USAGE_RESOURCE_LABELS[key]}</option>`).join('')}
+          </select>
+          <div class="usage-family">
+            <label class="sr-only" for="usage-family-search">按家庭筛选</label>
+            <input id="usage-family-search" autocomplete="off" placeholder="家庭名称（全部家庭）"
+              value="${escapeHtml(u.familyLabel)}" ${busy ? 'disabled' : ''} />
+            <div class="usage-family__list" id="usage-family-list" hidden></div>
+          </div>
+          <button type="button" class="btn ghost btn--sm" id="usage-family-clear" ${busy ? 'disabled' : ''}>全部家庭</button>
+          <button type="button" class="btn btn--sm" id="usage-apply" ${busy ? 'disabled' : ''}>${icon('filter')}应用筛选</button>
+          <span class="spacer"></span>
+          <span class="hint">${u.familyLabel ? `当前：${escapeHtml(u.familyLabel)}` : '全部家庭'} · 默认最近 30 天</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table data-table--usage">
+            <caption class="sr-only">云资源汇总：调用次数、秒数、字符数、计费用量、免费额度、估算费用、缓存命中与结果分布</caption>
+            <thead>
+              <tr>
+                <th scope="col">资源</th>
+                <th scope="col" class="cell-num">调用次数</th>
+                <th scope="col" class="cell-num">秒数</th>
+                <th scope="col" class="cell-num">字符数</th>
+                <th scope="col" class="cell-num">计费用量 / 免费额度</th>
+                <th scope="col" class="cell-num">估算费用</th>
+                <th scope="col" class="cell-num">缓存命中</th>
+                <th scope="col">结果分布</th>
+              </tr>
+            </thead>
+            <tbody>${summaryRows}</tbody>
+          </table>
+        </div>
+        <div class="panel__foot">调用次数按实际发出的上游请求计：失败 / 超时 / 重试都会累加；限流与未配置密钥只记结果、不计调用。一句话 ASR 按秒、TTS 按字符分列；缺时长按 1 秒兜底并标记 duration_missing；TTS 缓存命中单独计数、不计费。</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__head">
+          <div class="panel__title">家庭明细 <span class="count">只显示家庭名</span></div>
+          <span class="badge no-dot muted">不展示 familyId</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table data-table--usage-family">
+            <caption class="sr-only">家庭云资源用量：调用次数、分资源用量、估算费用、缓存命中与记录数</caption>
+            <thead>
+              <tr><th scope="col">家庭</th><th scope="col" class="cell-num">调用次数</th><th scope="col">用量</th><th scope="col" class="cell-num">估算费用</th><th scope="col" class="cell-num">缓存命中</th><th scope="col" class="cell-num">记录数</th></tr>
+            </thead>
+            <tbody>${familyRows}</tbody>
+          </table>
+        </div>
+        <div class="panel__head panel__head--sub"><div class="panel__title">家庭排行 <span class="count">按调用次数</span></div></div>
+        <div class="table-wrap">
+          <table class="data-table data-table--usage-family">
+            <caption class="sr-only">家庭排行：按调用次数倒序前 10 名</caption>
+            <thead><tr><th scope="col" class="cell-num">#</th><th scope="col">家庭</th><th scope="col" class="cell-num">调用次数</th><th scope="col" class="cell-num">估算费用</th></tr></thead>
+            <tbody>${rankingRows}</tbody>
+          </table>
+        </div>
+        <div class="panel__foot">免费额度按自然月 × 查询月数、按家庭分别抵扣；单价未配置时金额显示「—」，不会显示 0。</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel__head">
+          <div class="panel__title">单价与免费额度</div>
+          <span class="badge no-dot info">服务端 settings</span>
+        </div>
+        <div class="panel__body">
+          <p class="page-sub">单价默认未配置；未配置时只显示用量、不显示金额。保存后立即生效，改价会写入审计流水。</p>
+          <form id="usage-price-form" novalidate>
+            <div class="usage-price-grid">${priceFields}</div>
+            <div class="error" id="usage-price-error" role="alert"></div>
+            <div class="speech-actions">
+              <button type="submit" class="btn" id="usage-price-save">保存计费配置</button>
+            </div>
+          </form>
+        </div>
+        <div class="panel__foot">金额内部按整数分计算、展示两位小数；单价在 settings 中以整数微元保存，避免按秒 / 按字符的小额单价出现浮点误差。</div>
+      </div>`
+  })
+
+  if (loading) return
+
+  const applyFilters = () => {
+    u.from = document.getElementById('usage-from').value
+    u.to = document.getElementById('usage-to').value
+    u.resource = document.getElementById('usage-resource').value
+    void refreshUsage()
+  }
+  document.getElementById('usage-reload')?.addEventListener('click', () => void openUsage())
+  document.getElementById('usage-apply')?.addEventListener('click', applyFilters)
+  document.getElementById('usage-resource')?.addEventListener('change', applyFilters)
+  document.getElementById('usage-family-clear')?.addEventListener('click', () => {
+    u.familyId = ''
+    u.familyLabel = ''
+    void refreshUsage()
+  })
+  document.getElementById('usage-export')?.addEventListener('click', () => void exportUsageCsv())
+  bindUsageFamilySearch()
+
+  const form = document.getElementById('usage-price-form')
+  if (!form) return
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const error = document.getElementById('usage-price-error')
+    error.textContent = ''
+    const prices = {}
+    const quotas = {}
+    for (const item of settingRows) {
+      const priceInput = form.querySelector(`[name="price_${item.resource}"]`)
+      const quotaInput = form.querySelector(`[name="quota_${item.resource}"]`)
+      prices[item.resource] = (priceInput?.value || '').trim()
+      const quotaText = (quotaInput?.value || '').trim()
+      quotas[item.resource] = quotaText === '' ? null : Number(quotaText)
+    }
+    const save = document.getElementById('usage-price-save')
+    save.disabled = true
+    save.innerHTML = '<span class="btn__spinner" aria-hidden="true"></span>保存中'
+    try {
+      await api('/admin/api/usage/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({ prices, quotas })
+      })
+      toast('计费配置已保存', 'success')
+      await refreshUsage()
+    } catch (err) {
+      error.textContent = err.message
+      save.disabled = false
+      save.textContent = '保存计费配置'
+    }
+  })
+}
+
+/** 家庭筛选：远程搜索，真实 familyId 只留在 JS 内存，不写进 DOM */
+function bindUsageFamilySearch() {
+  const u = state.cloudUsage
+  const input = document.getElementById('usage-family-search')
+  const list = document.getElementById('usage-family-list')
+  if (!input || !list) return
+  let timer = null
+  const familyIds = new Map()
+
+  const render = (items) => {
+    familyIds.clear()
+    if (!items.length) {
+      list.innerHTML = '<div class="usage-family__empty">没有匹配的家庭</div>'
+      list.hidden = false
+      return
+    }
+    list.innerHTML = items.map((family, index) => {
+      familyIds.set(String(index), family.id)
+      return `<button type="button" class="usage-family__item" data-family-key="${index}">
+        <strong>${escapeHtml(family.name)}</strong>
+        <span>${escapeHtml(family.ownerEmail || '—')}</span>
+      </button>`
+    }).join('')
+    list.hidden = false
+    list.querySelectorAll('[data-family-key]').forEach((button) => {
+      button.addEventListener('mousedown', (event) => {
+        event.preventDefault()
+        u.familyId = familyIds.get(button.dataset.familyKey) || ''
+        u.familyLabel = button.querySelector('strong')?.textContent || ''
+        list.hidden = true
+        void refreshUsage()
+      })
+    })
+  }
+
+  const search = async () => {
+    const q = input.value.trim()
+    try {
+      const params = new URLSearchParams({ page: '1', pageSize: '10' })
+      if (q) params.set('q', q)
+      const data = await api(`/admin/api/families?${params}`)
+      render(data.items || [])
+    } catch {
+      list.hidden = true
+    }
+  }
+
+  input.addEventListener('input', () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => void search(), 250)
+  })
+  input.addEventListener('focus', () => void search())
+  input.addEventListener('blur', () => {
+    setTimeout(() => {
+      list.hidden = true
+    }, 180)
+  })
+}
+
+async function exportUsageCsv() {
+  const u = state.cloudUsage
+  try {
+    const res = await fetch(`/admin/api/usage/export?${usageParams()}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'same-origin'
+    })
+    if (!res.ok) {
+      let message = `导出失败 ${res.status}`
+      try {
+        const data = await res.json()
+        if (data.error) message = data.error
+      } catch { /* 非 JSON 响应 */ }
+      toast(message, 'error')
+      return
+    }
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `growbuddy-usage-${u.from || 'from'}-${u.to || 'to'}.csv`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  } catch (err) {
+    toast(err.message, 'error')
+  }
 }
 
 /* ---------- 注册设置 ---------- */

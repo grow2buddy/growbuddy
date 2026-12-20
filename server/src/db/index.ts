@@ -94,6 +94,53 @@ export interface AdminActionRow {
   created_at: string
 }
 
+/** 云资源用量：四个上游入口（SOE 评测 / 一句话 ASR / 流式 ASR / TTS） */
+export type UsageResource = 'soe' | 'asr' | 'asr_stream' | 'tts'
+/** 一次调用的结果分类；参数校验失败不入库 */
+export type UsageOutcome = 'success' | 'failure' | 'timeout' | 'rate_limited' | 'not_configured'
+
+/** 原始调用记录：只存计数与错误码，不存音频、文本、提示词或令牌 */
+export interface UsageEventRow {
+  id: string
+  day: string
+  resource: UsageResource
+  family_id: string
+  device_id: string | null
+  outcome: UsageOutcome
+  /** 实际发出的上游请求数：校验失败 / 限流 / 未配置为 0 */
+  calls: number
+  /** 计费用量：SOE 次、一句话 ASR 秒、流式 ASR 会话、TTS 字符 */
+  quantity: number
+  /** TTS 缓存命中单独计数，不计费 */
+  cache_hit: number
+  error_code: string | null
+  created_at: string
+}
+
+/** 按天 / 资源 / 家庭 / 结果聚合的用量表，后台查询只读这张表 */
+export interface UsageDailyRow {
+  day: string
+  resource: UsageResource
+  family_id: string
+  outcome: UsageOutcome
+  event_count: number
+  calls: number
+  quantity: number
+  cache_hits: number
+}
+
+/** 聚合查询行：联表带出家庭名，页面只展示家庭名 */
+export interface UsageAggregateRow {
+  resource: UsageResource
+  family_id: string
+  family_name: string | null
+  outcome: UsageOutcome
+  event_count: number
+  calls: number
+  quantity: number
+  cache_hits: number
+}
+
 export interface DiagnosticLogRow {
   id: string
   family_id: string
@@ -230,6 +277,36 @@ CREATE INDEX IF NOT EXISTS idx_users_family ON users(family_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_devices_created ON devices(created_at);
 CREATE INDEX IF NOT EXISTS idx_diag_level_time ON diagnostic_logs(level, created_at);
 CREATE INDEX IF NOT EXISTS idx_diag_device_time ON diagnostic_logs(device_id, created_at);
+-- v1.21 云资源用量：原始记录 + 按天聚合；老库启动时自动建表
+CREATE TABLE IF NOT EXISTS usage_events (
+  id TEXT PRIMARY KEY,
+  day TEXT NOT NULL,
+  resource TEXT NOT NULL,
+  family_id TEXT NOT NULL,
+  device_id TEXT,
+  outcome TEXT NOT NULL,
+  calls INTEGER NOT NULL DEFAULT 0,
+  quantity INTEGER NOT NULL DEFAULT 0,
+  cache_hit INTEGER NOT NULL DEFAULT 0,
+  error_code TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_usage_events_day ON usage_events(day);
+CREATE INDEX IF NOT EXISTS idx_usage_events_family_day ON usage_events(family_id, day);
+CREATE INDEX IF NOT EXISTS idx_usage_events_resource_day ON usage_events(resource, day);
+CREATE TABLE IF NOT EXISTS usage_daily (
+  day TEXT NOT NULL,
+  resource TEXT NOT NULL,
+  family_id TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  event_count INTEGER NOT NULL DEFAULT 0,
+  calls INTEGER NOT NULL DEFAULT 0,
+  quantity INTEGER NOT NULL DEFAULT 0,
+  cache_hits INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, resource, family_id, outcome)
+);
+CREATE INDEX IF NOT EXISTS idx_usage_daily_family_day ON usage_daily(family_id, day);
+CREATE INDEX IF NOT EXISTS idx_usage_daily_resource_day ON usage_daily(resource, day);
 `
 
 /** 老库补列：CREATE TABLE IF NOT EXISTS 不会给已存在的表加字段，这里按 PRAGMA 幂等补齐 */
