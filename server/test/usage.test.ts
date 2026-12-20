@@ -750,7 +750,7 @@ describe('一句话 ASR 计量', () => {
     expect(asr.timeout).toBe(1)
   })
 
-  it('取不到时长不返回 400：按 1 次调用记，seconds=0 并标记 duration_missing', async () => {
+  it('取不到时长返回 422 且不可重试：按 1 次调用记，seconds=0 并标记 duration_missing', async () => {
     const { app } = await createApp({ voice: voiceOn() })
     const family = await registerFamily(app, 'asr-noduration@example.com', '缺时长家庭')
     const auth = await login(app)
@@ -762,8 +762,15 @@ describe('一句话 ASR 计量', () => {
       // 44 字节空 WAV：没有采样数据，算不出时长
       payload: { audio: makeWav(0).toString('base64') }
     })
-    expect(response.statusCode).not.toBe(400)
-    expect(response.statusCode).toBe(502)
+    expect(response.statusCode).toBe(422)
+    const payload = response.json() as {
+      retryable: boolean
+      duration_missing: boolean
+      error: string
+    }
+    expect(payload.retryable).toBe(false)
+    expect(payload.duration_missing).toBe(true)
+    expect(payload.error).toContain('没有可用时长')
 
     const body = await usageOf(app, auth)
     const asr = resourceOf(body, 'asr')!
