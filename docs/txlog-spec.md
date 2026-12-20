@@ -28,12 +28,12 @@ userData/txlog/
 | 字段 | 说明 |
 | --- | --- |
 | `seq` | 全局单调递增，跨段、跨清空都不重置 |
-| `ts` | 写入时刻，UTC epoch **毫秒整数**；页面按本地时区显示 |
+| `ts` | 写入时刻，UTC epoch **毫秒整数**；页面固定按 Asia/Shanghai 显示 |
 | `chainId` | 当前链；应用内清空后换新，外部删除 userData 后重新 genesis |
 | `op` | create/update/delete/batch/restore/import/migrate/sync/intent/result |
 | `entity` | 集合名；批量/恢复/导入为 `*`；设置项为 `settings` |
 | `entityId` | 本地原始业务 ID（UUID 原样）；无单条主键为 null |
-| `before` | 删除时全量白名单化 before；其余为 null |
+| `before` | 删除时全量 before；更新时为旧值（白名单化，至少含 changed 字段）；新增为 null |
 | `after` | 新增/更新时白名单化 after；删除为 null |
 | `changed` | 变更字段名数组；敏感字段写作 `field:[redacted]` |
 | `prevHash` | 同 chain 上一条 hash；首条为 null，或等于 manifest trim checkpoints |
@@ -44,15 +44,24 @@ userData/txlog/
 - 键按字典序、UTF-8、无空白、显式 null、整数不加小数点；
 - 字符串不做 Unicode 归一化（`é` 与 `e` + 组合重音不合并）；
 - 嵌套 before/after/changed 使用字典序规范化；
-- 顶层哈希输入按固定字段顺序：
-  `seq, ts, chainId, op, entity, entityId, before, after, changed, prevHash`；
+- 顶层哈希输入为除 `hash` 外 10 字段，键按**字典序**：
+  `after, before, chainId, changed, entity, entityId, op, prevHash, seq, ts`；
 - 缺失字段显式 `null`；SHA-256 输出小写 hex。
 
 **已知向量**（测试 `src/main/txlog/hash.test.ts`）：
 
 ```
 输入：{"seq":1,"ts":1700000000000,"chainId":"chain-a","op":"create","entity":"children","entityId":"c1","before":null,"after":{"id":"c1","name":"小明"},"changed":null,"prevHash":null}
-SHA-256：b285f184e5d17f47f6b46014abe0983c629c4f74cdfd25a771ec7b4952275074
+规范化：{"after":{"id":"c1","name":"小明"},"before":null,"chainId":"chain-a","changed":null,"entity":"children","entityId":"c1","op":"create","prevHash":null,"seq":1,"ts":1700000000000}
+SHA-256：99f557d154481a610fe08940e1cb6a364e96df7d978e9e4cc5b32f4030ccf521
+```
+
+**验收向量**（TC-02-05，测试 `src/main/txlog/hash.test.ts`）：
+
+```
+输入：{"seq":1,"ts":1766188800000,"chainId":"chain-20251220-0001","op":"create","entity":"children","entityId":"c1","before":null,"after":{"id":"c1","name":"小明","createdAt":"2025-12-20T00:00:00.000Z"},"changed":["createdAt","id","name"],"prevHash":null}
+规范化：{"after":{"createdAt":"2025-12-20T00:00:00.000Z","id":"c1","name":"小明"},"before":null,"chainId":"chain-20251220-0001","changed":["createdAt","id","name"],"entity":"children","entityId":"c1","op":"create","prevHash":null,"seq":1,"ts":1766188800000}
+SHA-256：7341a2d3cbca703f7cfd7d0c3062f948f440f19037654f82a80ea54b4281c283
 ```
 
 ### 2.3 changed 结构
@@ -61,7 +70,7 @@ SHA-256：b285f184e5d17f47f6b46014abe0983c629c4f74cdfd25a771ec7b4952275074
 - 普通字段：`"minutes"`；
 - 永久敏感字段：`"photo:[redacted]"`、`"parentPin:[redacted]"`；
 - 自由文本（非白名单）：**不出现**在 changed，也不出现在 before/after；
-- 更新条目 `before=null`，`after` 为完整白名单化记录；删除条目 `before` 为全量白名单化记录、`after=null`。
+- 更新条目 `before` 为旧值（白名单化，至少含 changed 字段），`after` 为新值全量；删除条目 `before` 为全量白名单化记录、`after=null`。
 
 ## 3. batch 头与分片
 
@@ -110,11 +119,11 @@ SHA-256：b285f184e5d17f47f6b46014abe0983c629c4f74cdfd25a771ec7b4952275074
 
 ## 6. 轮转、压缩与保留
 
-- 日界：系统本地时区（Asia/Shanghai）；`ts` 存 UTC epoch ms，页面/查询按本地日期过滤；
+- 日界：**固定 Asia/Shanghai（UTC+8，无夏令时）**；`ts` 存 UTC epoch ms，页面/查询按 Asia/Shanghai 日期过滤；
 - 段按天 + 单段 20MB 切分；**20MB 按写入 UTF-8 字节（含换行）计算**；
 - 跨天把旧日期段压成 `.jsonl.gz`（gzip），当前段保持明文便于追加；
 - 查询/导出流式读：`.jsonl` 直接流式读，`.jsonl.gz` 经 `createGunzip` 流式解压，不整段载入内存；
-- 保留：默认 90 天，可配 180 天；90 天与 256MB **谁先到谁触发**；
+- 保留：默认 90 天，可配 180 天；90 天与 256MB **谁先到谁触发**；截止日按同一 UTC+8 日界回推，不受宿主时区/夏令时影响；
 - **256MB 按业务段在磁盘上的实际字节统计**（压缩段按压缩后大小）；
 - manifest / gaps 不计入 256MB，各自 10MB 仅告警、不删除；
 - 删段前先写 `manifest.jsonl` 的 `trim`：
@@ -167,17 +176,22 @@ SHA-256：b285f184e5d17f47f6b46014abe0983c629c4f74cdfd25a771ec7b4952275074
   `seq,ts,chainId,op,entity,entityId,before,after,changed,prevHash,hash`
 - ZIP 内容：
   - `entries.jsonl`：筛选后的日志；
-  - `manifest.json`：`{version, exportedAt, count, filters, segments:[{name, hash, count}]}`
-    （段名、原段文件 SHA-256、该段导出条数）。
+  - `manifest.json`：`{version, exportedAt, count, filters, segments:[{name, hash, plaintextSha256, count}]}`
+    - `hash`：段**文件字节**的 SHA-256（压缩段即 `.jsonl.gz` 字节）；
+    - `plaintextSha256`：解压后明文字节的 SHA-256（未压缩段与 `hash` 相同）；
+    - `count`：该段导出条数。
 
 ## 11. PIN 与审计
 
 - 复用家长中心 PIN；
-- 旧默认 `1234` 视为**未设**：普通家长中心仍可用 1234 进入；导出/清空禁用；
+- `settings.pinConfigured` 显式区分「默认 1234」与「用户自设 1234」：
+  - 默认 `parentPin='1234'` 且 `pinConfigured=false` 视为未设，普通家长中心仍可用 1234 进入，导出/清空禁用；
+  - 用户自设 1234 时写 `pinConfigured=true`，允许导出/清空；
 - 自定义 4–6 位数字 PIN 即算已设（4 位可以，不强制 6 位）；
-- 未设 PIN 时导出/清空禁用，不默认放行；
-- PIN 失败写 manifest `pin_failed`（时间、操作、失败次数、lockedUntil），不进业务 txlog；
-- 5 次失败锁 5 分钟；成功不写失败记录；
+- 未设 PIN 时导出/清空按钮 disabled，不默认放行；
+- 家长中心入口（`action=enter`）、导出（`export`）、清空（`clear`）共用同一失败计数与锁定；
+- PIN 失败写 manifest `pin_failed`（时间、action、失败次数、lockedUntil），不进业务 txlog；
+- 5 次失败锁 5 分钟；锁定期间即使输对 PIN 也拒绝；成功不写失败记录；
 - 导出/清空审计均进 manifest：操作者、时间、筛选/范围、条数、文件名/hash。
 
 ## 12. 隐私白名单
@@ -205,7 +219,7 @@ SHA-256：b285f184e5d17f47f6b46014abe0983c629c4f74cdfd25a771ec7b4952275074
 ### 12.3 永不明文
 
 - 音频、录音内容、ASR/TTS 文本；
-- 录音/图片/文件路径、dataURL；
+- 录音/图片/文件路径、dataURL（含 `children.avatar` 路径形态）；
 - 令牌、密码、PIN、密钥；
 - 手机号、邮箱。
 

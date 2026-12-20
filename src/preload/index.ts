@@ -88,8 +88,14 @@ const api: BabyAPI = {
     ipcRenderer.invoke('txlog:clear', input) as Promise<TxLogClearResult>,
   txlogSetRetention: (days: TxLogRetentionDays) =>
     ipcRenderer.invoke('txlog:set-retention', days) as Promise<TxLogRetentionDays | null>,
-  txlogPinStatus: (action: 'export' | 'clear') =>
+  txlogPinStatus: (action: 'enter' | 'export' | 'clear') =>
     ipcRenderer.invoke('txlog:pin-status', action) as Promise<TxLogPinStatus>,
+  txlogVerifyParentPin: (pin: string) =>
+    ipcRenderer.invoke('txlog:pin-verify', pin) as Promise<{
+      ok: boolean
+      error?: string
+      lockedUntil?: number | null
+    }>,
   setAutoLaunch: (enabled: boolean) => ipcRenderer.invoke('app:set-auto-launch', enabled),
   getAutoLaunch: () => ipcRenderer.invoke('app:get-auto-launch'),
   getGpuPreference: () => ipcRenderer.invoke('app:get-gpu-preference'),

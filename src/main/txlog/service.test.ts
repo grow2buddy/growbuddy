@@ -120,13 +120,29 @@ describe('txlog 提交语义与 batch 头', () => {
     const ok = await appendWritePlan(planWith(2))
     expect(ok).toBe(false)
     expect((await failing.query({})).total).toBe(0)
-    expect((await failing.gapRecords()).length).toBe(1)
+    const gaps = await failing.gapRecords()
+    expect(gaps.length).toBe(1)
+    expect(gaps[0].count).toBe(2)
+  })
+
+  it('11-05：100 条失败 gap.count=100，不含 batch 头', async () => {
+    const failing = new TxLogStore({
+      dir: join(dir, 'fail100'),
+      now: () => new Date(),
+      failAppend: () => true
+    })
+    await failing.init()
+    setTxLogForTest(failing, () => pin)
+    await appendWritePlan(planWith(100))
+    const gaps = await failing.gapRecords()
+    expect(gaps[0].count).toBe(100)
   })
 })
 
 describe('txlog PIN 与锁', () => {
-  it('默认 1234 视为未设，自定义 4 位算已设', () => {
+  it('默认 1234 视为未设；pinConfigured 可让自设 1234 生效', () => {
     expect(isPinSet('1234')).toBe(false)
+    expect(isPinSet('1234', true)).toBe(true)
     expect(isPinSet('2468')).toBe(true)
     expect(isPinSet('123456')).toBe(true)
     expect(isPinSet('123')).toBe(false)
@@ -152,6 +168,31 @@ describe('txlog PIN 与锁', () => {
     expect((await store.query({})).total).toBe(0)
     const locked = await validatePin('export', '2468')
     expect(locked.ok).toBe(false)
+  })
+
+  it('export 锁定后 clear 用正确 PIN 仍被拒（B3 共用计数）', async () => {
+    for (let index = 0; index < 5; index += 1) await validatePin('export', '0000')
+    const clearStatus = await pinStatus('clear')
+    expect(clearStatus.attempts).toBe(5)
+    expect(clearStatus.lockedUntil).toBeTruthy()
+    const cross = await validatePin('clear', '2468')
+    expect(cross.ok).toBe(false)
+  })
+
+  it('家长中心 enter 连错 5 次后，export/clear 正确 PIN 也被拒', async () => {
+    for (let index = 0; index < 5; index += 1) await validatePin('enter', '0000')
+    expect((await validatePin('enter', '2468')).ok).toBe(false)
+    expect((await validatePin('export', '2468')).ok).toBe(false)
+    expect((await validatePin('clear', '2468')).ok).toBe(false)
+    const manifest = await store.manifestRecords()
+    expect(manifest.filter((record) => record.type === 'pin_failed').every((record) => record.data.action === 'enter')).toBe(true)
+  })
+
+  it('自设 1234（pinConfigured=true）可用于导出/清空', async () => {
+    pin = '1234'
+    setTxLogForTest(store, () => pin, () => true)
+    expect(await validatePin('export', '1234')).toEqual({ ok: true })
+    expect(await validatePin('clear', '1234')).toEqual({ ok: true })
   })
 })
 
@@ -181,7 +222,7 @@ describe('txlog 导出', () => {
     )
   })
 
-  it('ZIP 带 manifest.json（段名/原段 hash/条数）', async () => {
+  it('ZIP 带 manifest.json（段名/文件字节 hash/明文 hash/条数）', async () => {
     await appendWritePlan(planWith(2))
     const result = await exportLogs({ format: 'zip', filter: {}, targetDir: dir, pin })
     const buffer = await readFile(result.path as string)
@@ -189,6 +230,7 @@ describe('txlog 导出', () => {
     expect(text).toContain('manifest.json')
     expect(text).toContain('entries.jsonl')
     expect(text).toContain('segments')
+    expect(text).toContain('plaintextSha256')
   })
 
   it('导出失败写 export_failed，不产生文件', async () => {

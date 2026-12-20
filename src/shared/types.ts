@@ -1602,6 +1602,8 @@ export interface ParentSettings {
 
 export interface Settings {
   parentPin: string
+  /** 是否由用户显式设置过 PIN；区分默认 1234 与用户自设 1234 */
+  pinConfigured?: boolean
   autoLaunch: boolean
   /** 家长模式空闲自动退出 */
   parent: ParentSettings
@@ -1922,7 +1924,12 @@ export interface BabyAPI {
   }) => Promise<TxLogExportResult>
   txlogClear?: (input: { pin: string }) => Promise<TxLogClearResult>
   txlogSetRetention?: (days: TxLogRetentionDays) => Promise<TxLogRetentionDays | null>
-  txlogPinStatus?: (action: 'export' | 'clear') => Promise<TxLogPinStatus>
+  txlogPinStatus?: (action: 'enter' | 'export' | 'clear') => Promise<TxLogPinStatus>
+  txlogVerifyParentPin?: (pin: string) => Promise<{
+    ok: boolean
+    error?: string
+    lockedUntil?: number | null
+  }>
   setAutoLaunch: (enabled: boolean) => Promise<boolean>
   getAutoLaunch: () => Promise<boolean>
   /** 图形加速偏好：下次启动生效 */

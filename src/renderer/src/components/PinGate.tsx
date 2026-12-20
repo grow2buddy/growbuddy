@@ -16,17 +16,41 @@ export default function PinGate({ onSuccess, onClose, title = '家长验证' }: 
   const expectedLength = expected.length >= 4 && expected.length <= 6 ? expected.length : 4
   const [value, setValue] = useState('')
   const [error, setError] = useState(false)
+  const [notice, setNotice] = useState('')
 
-  const submit = (pin: string) => {
+  const submit = async (pin: string) => {
+    const api = window.babyAPI
+    if (api?.txlogVerifyParentPin) {
+      const result = await api.txlogVerifyParentPin(pin).catch(() => null)
+      if (result?.ok) {
+        onSuccess()
+        return
+      }
+      playErrorSound()
+      setError(true)
+      setNotice(result?.error ?? 'PIN 不对，再试一次吧')
+      if (result?.lockedUntil) {
+        setValue('')
+        return
+      }
+      window.setTimeout(() => {
+        setValue('')
+        setError(false)
+        setNotice('')
+      }, 620)
+      return
+    }
     if (pin === expected) {
       onSuccess()
       return
     }
     playErrorSound()
     setError(true)
+    setNotice('PIN 不对，再试一次吧')
     window.setTimeout(() => {
       setValue('')
       setError(false)
+      setNotice('')
     }, 620)
   }
 
@@ -35,7 +59,7 @@ export default function PinGate({ onSuccess, onClose, title = '家长验证' }: 
     const next = value + digit
     setValue(next)
     if (next.length === expectedLength) {
-      window.setTimeout(() => submit(next), 120)
+      window.setTimeout(() => void submit(next), 120)
     }
   }
 
@@ -73,7 +97,7 @@ export default function PinGate({ onSuccess, onClose, title = '家长验证' }: 
             </span>
           ))}
         </div>
-        <p className={`pin-error ${error ? 'visible' : ''}`}>PIN 不对，再试一次吧</p>
+        <p className={`pin-error ${error ? 'visible' : ''}`}>{notice || 'PIN 不对，再试一次吧'}</p>
 
         <div className="pin-keypad">
           {KEYS.map((key) => {

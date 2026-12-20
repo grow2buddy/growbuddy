@@ -437,11 +437,11 @@ export default function ParentSettingsTab(props: ParentSettingsTabProps) {
 
                 <div className="settings-overview">
                   <div
-                    className={`settings-overview-tile ${/^\d{4,6}$/.test(String(data.settings.parentPin ?? '')) ? 'on' : 'off'}`}
+                    className={`settings-overview-tile ${data.settings.pinConfigured ? 'on' : 'off'}`}
                   >
                     <span className="settings-overview-label">家长 PIN</span>
-                    <strong>{/^\d{4,6}$/.test(String(data.settings.parentPin ?? '')) ? '已设置' : '未设置'}</strong>
-                    <small>4–6 位数字；默认 1234 视为未设置事务日志 PIN</small>
+                    <strong>{data.settings.pinConfigured ? '已设置' : '未设置'}</strong>
+                    <small>4–6 位数字；默认 1234 视为未设置，自设 1234 可用</small>
                   </div>
                   <div
                     className={`settings-overview-tile ${(data.settings.parent?.idleMinutes ?? 0) > 0 ? 'on' : 'off'}`}

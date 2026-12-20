@@ -1,7 +1,7 @@
 /**
  * 规范化 JSON：键按字典序、UTF-8、无空白、显式 null、整数不加小数点、
- * 字符串不做 Unicode 归一化。顶层哈希输入额外按固定字段顺序拼接，
- * 避免“字典序”与“固定字段顺序”互相冲突。
+ * 字符串不做 Unicode 归一化。业务条目哈希输入同样使用字典序（除 hash 外 10 字段），
+ * 缺失字段显式补 null。
  */
 
 export type JsonValue =
@@ -38,30 +38,23 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(normalize(value))
 }
 
-/** 顶层哈希输入：严格按约定字段顺序，缺失字段显式 null */
+/** 顶层哈希输入：除 hash 外 10 字段，键字典序，缺失字段显式 null */
 export function canonicalHashPayload(fields: Record<string, unknown>): string {
   const order = [
-    'seq',
-    'ts',
+    'after',
+    'before',
     'chainId',
-    'op',
+    'changed',
     'entity',
     'entityId',
-    'before',
-    'after',
-    'changed',
-    'prevHash'
+    'op',
+    'prevHash',
+    'seq',
+    'ts'
   ] as const
-  const parts: string[] = []
-  for (const key of order) {
-    const raw = fields[key]
-    const value =
-      key === 'before' || key === 'after' || key === 'changed'
-        ? canonicalJson(raw)
-        : canonicalJson(raw)
-    parts.push(`"${key}":${value}`)
-  }
-  return `{${parts.join(',')}}`
+  const out: Record<string, unknown> = {}
+  for (const key of order) out[key] = fields[key] ?? null
+  return canonicalJson(out)
 }
 
 /** manifest / gaps 使用字典序规范化，字段较少，便于单独验链 */

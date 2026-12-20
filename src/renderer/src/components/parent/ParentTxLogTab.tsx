@@ -45,22 +45,27 @@ function pad2(value: number): string {
   return String(value).padStart(2, '0')
 }
 
+const TXLOG_TZ_OFFSET_MS = 8 * 60 * 60 * 1000
+
 function dateKey(date: Date): string {
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+  const shanghai = new Date(date.getTime() + TXLOG_TZ_OFFSET_MS)
+  return `${shanghai.getUTCFullYear()}-${pad2(shanghai.getUTCMonth() + 1)}-${pad2(
+    shanghai.getUTCDate()
+  )}`
 }
 
 function defaultRange(): { from: string; to: string } {
   const today = new Date()
-  const start = new Date(today)
-  start.setDate(start.getDate() - 6)
+  const start = new Date(today.getTime() - 6 * 24 * 60 * 60 * 1000)
   return { from: dateKey(start), to: dateKey(today) }
 }
 
 function formatTime(ts: number): string {
-  const date = new Date(ts)
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(
-    date.getHours()
-  )}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`
+  // 段日界与页面时间统一固定 Asia/Shanghai（UTC+8）
+  const date = new Date(ts + TXLOG_TZ_OFFSET_MS)
+  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(
+    date.getUTCDate()
+  )} ${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}:${pad2(date.getUTCSeconds())}`
 }
 
 function formatBytes(bytes: number): string {
@@ -201,13 +206,22 @@ export default function ParentTxLogTab() {
     return [...groups.entries()].slice(0, 6)
   }, [pageEntries])
 
+  const entityOptions = useMemo(() => {
+    const keys = data
+      ? Object.keys(data).filter((key) =>
+          Array.isArray((data as unknown as Record<string, unknown>)[key])
+        )
+      : []
+    return [...new Set([...ENTITIES, ...keys])]
+  }, [data])
+
   const savePin = () => {
-    if (!/^\d{4,6}$/.test(setupPin) || setupPin === '1234') {
-      setSetupError('请设置 4–6 位数字 PIN，且不能使用默认 1234')
+    if (!/^\d{4,6}$/.test(setupPin)) {
+      setSetupError('请设置 4–6 位数字 PIN')
       return
     }
     setSetupError(null)
-    actions.updateSettings({ parentPin: setupPin })
+    actions.updateSettings({ parentPin: setupPin, pinConfigured: true })
     setSetupPin('')
     actions.showToast('家长 PIN 已设置，可用于导出与清空')
     window.setTimeout(() => void refreshStats(), 600)
@@ -307,7 +321,7 @@ export default function ParentTxLogTab() {
         <div>
           <h2>事务日志</h2>
           <p className="panel-sub">
-            仅保存在本机 userData/txlog，不写业务库、不进同步分区；导出与清空需要家长 PIN。
+            仅保存在本机 userData/txlog，不写业务库、不进同步分区；日期与时间固定按 Asia/Shanghai（UTC+8）显示，导出与清空需要家长 PIN。
           </p>
         </div>
         <div className="panel-head-actions">
@@ -333,6 +347,12 @@ export default function ParentTxLogTab() {
       {stats?.manifestWarning && (
         <div className="txlog-gap-banner" role="status">
           manifest.jsonl 已超过 10MB（只告警，不删除；审计记录永久保留）。
+        </div>
+      )}
+
+      {stats?.gapsWarning && (
+        <div className="txlog-gap-banner" role="status">
+          gaps.jsonl 已超过 10MB（只告警，不删除；缺口记录永久保留）。
         </div>
       )}
 
@@ -389,7 +409,7 @@ export default function ParentTxLogTab() {
           实体
           <select value={entity} onChange={(event) => { setEntity(event.target.value); setPage(1) }}>
             <option value="">全部</option>
-            {ENTITIES.map((item) => (
+            {entityOptions.map((item) => (
               <option key={item} value={item}>{item}</option>
             ))}
           </select>
@@ -405,16 +425,37 @@ export default function ParentTxLogTab() {
       </div>
 
       <div className="txlog-actions">
-        <button type="button" className="btn small" onClick={() => openPin('export', 'jsonl')}>
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => openPin('export', 'jsonl')}
+          disabled={!hasPin || Boolean(lockedUntil && lockedUntil > Date.now())}
+        >
           导出 JSONL
         </button>
-        <button type="button" className="btn small" onClick={() => openPin('export', 'csv')}>
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => openPin('export', 'csv')}
+          disabled={!hasPin || Boolean(lockedUntil && lockedUntil > Date.now())}
+        >
           导出 CSV
         </button>
-        <button type="button" className="btn small" onClick={() => openPin('export', 'zip')}>
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => openPin('export', 'zip')}
+          disabled={!hasPin || Boolean(lockedUntil && lockedUntil > Date.now())}
+        >
           导出 ZIP
         </button>
-        <button type="button" className="btn small danger" onClick={() => openPin('clear')} data-testid="txlog-clear">
+        <button
+          type="button"
+          className="btn small danger"
+          onClick={() => openPin('clear')}
+          disabled={!hasPin || Boolean(lockedUntil && lockedUntil > Date.now())}
+          data-testid="txlog-clear"
+        >
           清空日志
         </button>
         <label className="txlog-retention">

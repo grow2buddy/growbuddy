@@ -384,6 +384,11 @@ if (!gotLock) {
         await initTxLog({
           userDataDir: app.getPath('userData'),
           getParentPin: () => latestData?.settings.parentPin ?? '',
+          getPinConfigured: () => {
+            const settings = latestData?.settings
+            if (typeof settings?.pinConfigured === 'boolean') return settings.pinConfigured
+            return Boolean(settings?.parentPin && settings.parentPin !== '1234')
+          },
           onError: (message, error) => logger.warn(message, error)
         })
       } catch (error) {

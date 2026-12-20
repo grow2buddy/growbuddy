@@ -145,7 +145,12 @@ export async function exportTxLogFile(input: ExportFileInput): Promise<ExportFil
     } else if (input.format === 'zip') {
       const segments = []
       for (const [name, count] of segmentCounts) {
-        segments.push({ name, hash: await input.store.segmentHash(name), count })
+        segments.push({
+          name,
+          hash: await input.store.segmentHash(name),
+          plaintextSha256: await input.store.segmentPlaintextHash(name),
+          count
+        })
       }
       const manifest = {
         version: 1,

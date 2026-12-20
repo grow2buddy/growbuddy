@@ -233,3 +233,25 @@
   font-size: 11px;
   color: var(--text-muted, #6b7280);
 }
+
+@media (max-width: 520px) {
+  .txlog-page {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .txlog-filters label,
+  .txlog-retention {
+    flex: 1 1 100%;
+  }
+
+  .txlog-actions .btn {
+    flex: 1 1 100%;
+  }
+
+  .txlog-table-wrap,
+  .txlog-detail {
+    max-width: 100%;
+  }
+}

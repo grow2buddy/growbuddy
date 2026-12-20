@@ -60,6 +60,8 @@ export interface ExportRequest {
 interface TxLogRuntimeOptions {
   userDataDir: string
   getParentPin: () => string
+  /** 显式标志：区分默认 1234 与用户自设 1234；缺省时按旧规则推断 */
+  getPinConfigured?: () => boolean
   now?: () => Date
   failAppend?: () => boolean
   onError?: (message: string, error?: unknown) => void
@@ -67,12 +69,19 @@ interface TxLogRuntimeOptions {
 
 let store: TxLogStore | null = null
 let getParentPin: () => string = () => ''
+let getPinConfigured: (() => boolean) | null = null
 let lastVerify: TxLogVerifyResult | null = null
 let initializing: Promise<TxLogStore> | null = null
 
-/** 旧默认 PIN 1234 视为未设；自定义 4–6 位算已设 */
-export function isPinSet(pin: string): boolean {
-  return /^\d{4,6}$/.test(pin) && pin !== '1234'
+/** 4–6 位数字；configured 显式区分默认 1234 与用户自设 1234 */
+export function isPinSet(pin: string, configured?: boolean): boolean {
+  if (!/^\d{4,6}$/.test(pin)) return false
+  return configured ?? pin !== '1234'
+}
+
+function hasConfiguredPin(): boolean {
+  if (getPinConfigured) return getPinConfigured()
+  return isPinSet(getParentPin())
 }
 
 export function txLogDir(userDataDir: string): string {
@@ -90,6 +99,7 @@ export async function initTxLog(options: TxLogRuntimeOptions): Promise<TxLogStor
     onError: options.onError
   })
   getParentPin = options.getParentPin
+  getPinConfigured = options.getPinConfigured ?? null
   initializing = (async () => {
     await instance.init()
     store = instance
@@ -107,9 +117,14 @@ export function getTxLog(): TxLogStore | null {
 }
 
 /** 仅测试使用：换掉单例 */
-export function setTxLogForTest(instance: TxLogStore | null, pinGetter?: () => string): void {
+export function setTxLogForTest(
+  instance: TxLogStore | null,
+  pinGetter?: () => string,
+  configuredGetter?: () => boolean
+): void {
   store = instance
   if (pinGetter) getParentPin = pinGetter
+  getPinConfigured = configuredGetter ?? null
 }
 
 export function planWrite(
@@ -255,7 +270,8 @@ export async function appendWritePlan(
     await store.appendGap(
       intent?.intentId ?? randomUUID(),
       `业务日志追加失败：${failure instanceof Error ? failure.message : String(failure)}`,
-      entries.length
+      // 11-05：只计实际未落的业务条目，不含 batch 头/result
+      plan.changes.length
     )
     return false
   }
@@ -370,14 +386,13 @@ export async function appendRestoreRecord(input: {
 }
 
 export async function pinStatus(action = 'export'): Promise<TxLogPinStatus> {
-  const pin = getParentPin()
-  if (!store) return { hasPin: isPinSet(pin), lockedUntil: null, attempts: 0 }
+  if (!store) return { hasPin: hasConfiguredPin(), lockedUntil: null, attempts: 0 }
   const records = await store.manifestRecords()
   const now = Date.now()
+  // B3：家长中心入口/导出/清空共用同一计数，action 只用于审计，不参与过滤
   const failures = records.filter(
     (record) =>
       record.type === 'pin_failed' &&
-      record.data.action === action &&
       now - Number(record.data.ts ?? record.ts) < PIN_LOCK_MS
   )
   const attempts = failures.length
@@ -386,8 +401,9 @@ export async function pinStatus(action = 'export'): Promise<TxLogPinStatus> {
     attempts >= PIN_MAX_FAILURES && last
       ? Number(last.data.lockedUntil ?? last.ts + PIN_LOCK_MS)
       : null
+  void action
   return {
-    hasPin: isPinSet(pin),
+    hasPin: hasConfiguredPin(),
     lockedUntil: lockedUntil && lockedUntil > now ? lockedUntil : null,
     attempts
   }
@@ -399,10 +415,17 @@ export interface PinCheck {
   lockedUntil?: number | null
 }
 
-/** PIN 校验：失败写 manifest pin_failed，5 次锁 5 分钟；不进业务 txlog */
+/**
+ * PIN 校验：失败写 manifest pin_failed(action=enter/export/clear)，
+ * 家长中心入口与导出/清空共用 5 次/5 分钟锁定。
+ */
 export async function validatePin(action: string, pin: unknown): Promise<PinCheck> {
   const actual = getParentPin()
-  if (!isPinSet(actual)) {
+  const isEnter = action === 'enter'
+  if (!isEnter && !hasConfiguredPin()) {
+    return { ok: false, error: '未设置家长 PIN，导出/清空已禁用' }
+  }
+  if (!isEnter && !/^\d{4,6}$/.test(actual)) {
     return { ok: false, error: '未设置家长 PIN，导出/清空已禁用' }
   }
   const status = await pinStatus(action)
@@ -428,6 +451,11 @@ export async function validatePin(action: string, pin: unknown): Promise<PinChec
     error: lockedUntil ? 'PIN 失败次数过多，已锁定 5 分钟' : 'PIN 不正确',
     lockedUntil
   }
+}
+
+/** 家长中心入口校验：未设 PIN 时仍允许默认 1234，但同样计入全局锁定 */
+export async function validateParentPin(pin: unknown): Promise<PinCheck> {
+  return validatePin('enter', pin)
 }
 
 export async function countLogs(filter: TxLogQueryFilter): Promise<number> {
@@ -488,8 +516,7 @@ export async function txLogStats(): Promise<TxLogStats | null> {
   const manifestBytes = await store.manifestBytes()
   const gapsBytes = await store.gapsBytes()
   const pin = await pinStatus('export')
-  const clearPin = await pinStatus('clear')
-  const lockedUntil = Math.max(pin.lockedUntil ?? 0, clearPin.lockedUntil ?? 0) || null
+  const lockedUntil = pin.lockedUntil
   return {
     dir: store.rootDir,
     chainId: store.chainId,
@@ -503,10 +530,12 @@ export async function txLogStats(): Promise<TxLogStats | null> {
     manifestBytes,
     manifestWarning: manifestBytes > 10 * 1024 * 1024,
     gapsBytes,
+    gapsWarning: gapsBytes > 10 * 1024 * 1024,
     gapCount: gaps.length,
     lastGapAt: lastGap?.ts ?? null,
     lastGapError: lastGap?.error ?? null,
-    hasPin: isPinSet(getParentPin()),
+    hasPin: hasConfiguredPin(),
+    pinConfigured: hasConfiguredPin(),
     pinLockedUntil: lockedUntil,
     lastClearAt: lastClear ? lastClear.ts : null,
     lastClearOperator:

@@ -1,4 +1,4 @@
-/** 事务日志哈希：SHA-256 小写 hex，输入使用固定字段顺序的规范化 JSON */
+/** 事务日志哈希：SHA-256 小写 hex，输入使用字典序规范化 JSON */
 
 import { createHash } from 'node:crypto'
 import { canonicalHashPayload, canonicalRecordPayload } from '../../shared/txlog/canonical'

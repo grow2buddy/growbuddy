@@ -1,6 +1,8 @@
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { gunzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TxLogStore, localDateKey, type AppendableEntry } from './store'
 
@@ -36,6 +38,13 @@ afterEach(async () => {
 })
 
 describe('txlog store 轮转与查询', () => {
+  it('段日界固定 Asia/Shanghai，ts 仍为 UTC epoch ms', () => {
+    const shanghaiMidnight = Date.parse('2025-12-20T16:00:00.000Z')
+    expect(localDateKey(shanghaiMidnight)).toBe('2025-12-21')
+    expect(localDateKey(shanghaiMidnight - 1)).toBe('2025-12-20')
+    expect(Number.isInteger(shanghaiMidnight)).toBe(true)
+  })
+
   it('按本地日期分天，更新追加新条目且不重写旧 ts', async () => {
     store = await newStore()
     const first = await store.appendBatch([entry()])
@@ -66,6 +75,19 @@ describe('txlog store 轮转与查询', () => {
     expect(names.some((name) => name.endsWith('.jsonl.gz'))).toBe(true)
     const all = await store.query({ from: '2026-12-20', to: '2026-12-21' })
     expect(all.total).toBe(2)
+  })
+
+  it('ZIP 段 hash 取压缩文件字节，另附 plaintextSha256', async () => {
+    store = await newStore()
+    await store.appendBatch([entry()])
+    clock = new Date('2026-12-21T09:00:00+08:00')
+    await store.appendBatch([entry({ entityId: 'k2', after: { id: 'k2' } })])
+    const gz = (await readdir(join(dir, 'segments'))).find((name) => name.endsWith('.gz')) as string
+    const raw = await readFile(join(dir, 'segments', gz))
+    const plain = gunzipSync(raw)
+    expect(await store.segmentHash(gz)).toBe(createHash('sha256').update(raw).digest('hex'))
+    expect(await store.segmentPlaintextHash(gz)).toBe(createHash('sha256').update(plain).digest('hex'))
+    expect(await store.segmentHash(gz)).not.toBe(await store.segmentPlaintextHash(gz))
   })
 
   it('20MB 切段：超过阈值换新段且序号递增', async () => {
@@ -172,6 +194,42 @@ describe('txlog store 清空与缺口', () => {
     expect(removed.removed).toBeGreaterThan(0)
     const manifest = await store.manifestRecords()
     expect(manifest.filter((record) => record.type === 'trim').length).toBeGreaterThan(0)
+  })
+
+  it('清空后重启仍执行 90 天保留并清旧段', async () => {
+    store = await newStore({ retentionDays: 90 })
+    await store.clearLogs('parent')
+    await store.appendBatch([entry()])
+    clock = new Date('2027-12-01T10:00:00+08:00')
+    await store.appendBatch([entry({ entityId: 'k2', after: { id: 'k2' } })])
+
+    const restarted = new TxLogStore({ dir, now: () => clock, retentionDays: 90 })
+    await restarted.init()
+    const dates = (await restarted.segmentInfos()).map((segment) => segment.date)
+    expect(dates).toContain('2027-12-01')
+    expect(dates).not.toContain('2026-12-20')
+    const trim = (await restarted.manifestRecords()).filter(
+      (record) => record.type === 'trim' && record.data.reason === 'retention'
+    )
+    expect(trim.length).toBeGreaterThan(0)
+  })
+
+  it('保留截止日按固定 UTC+8 计算，不受宿主时区影响', async () => {
+    const originalTz = process.env.TZ
+    process.env.TZ = 'America/New_York'
+    try {
+      clock = new Date('2026-11-30T10:00:00+08:00')
+      store = await newStore({ retentionDays: 90 })
+      await store.appendBatch([entry()])
+      clock = new Date('2027-03-01T10:00:00+08:00')
+      const restarted = new TxLogStore({ dir, now: () => clock, retentionDays: 90 })
+      await restarted.init()
+      // 固定 UTC+8：90 天前为 2026-12-01，2026-11-30 的段应被清
+      const dates = (await restarted.segmentInfos()).map((segment) => segment.date)
+      expect(dates).not.toContain('2026-11-30')
+    } finally {
+      process.env.TZ = originalTz
+    }
   })
 
   it('batch-purge 单批有界', async () => {
