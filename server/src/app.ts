@@ -20,6 +20,7 @@ import { registerDiagnostics } from './routes/diagnostics.js'
 import { registerSpeech } from './routes/speech.js'
 import { registerVoice } from './routes/voice.js'
 import { registerUsage } from './routes/usage.js'
+import { seedUsageSettings } from './usage/pricing.js'
 import { registerSprout } from './routes/sprout.js'
 import { registerMetrics } from './routes/metrics.js'
 import { registerObservability } from './routes/observability.js'
@@ -46,6 +47,8 @@ export async function buildApp(config?: ServerConfig, options: BuildAppOptions =
 
   const db = openDatabase(cfg.dbPath)
   const repo = new Repository(db)
+  // 每次启动只补齐缺失项；用户清空后行仍在，不会被种子重新写回
+  seedUsageSettings(repo, cfg)
   // 运行计数只留在进程内；事件走 Fastify 结构化日志（relay.ws.connection）
   const relayStats = new RelayStats({
     hashSalt: cfg.sessionSecret,

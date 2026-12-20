@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { buildApp, type BuildAppOptions } from '../src/app.js'
-import { DEFAULT_USAGE_PRICES, loadConfig, type ServerConfig } from '../src/config.js'
+import { DEFAULT_USAGE_PRICES, type ServerConfig } from '../src/config.js'
 import { openDatabase } from '../src/db/index.js'
 import { Repository } from '../src/db/repository.js'
 import { hashPassword } from '../src/auth/password.js'
@@ -17,7 +17,8 @@ import {
   formatCents,
   formatMicroYuan,
   parsePriceToMicroYuan,
-  resolveUsagePricing
+  resolveUsagePricing,
+  seedUsageSettings
 } from '../src/usage/pricing.js'
 import { UsageMeter, measureAsrAudio } from '../src/usage/metering.js'
 
@@ -125,6 +126,21 @@ async function login(app: AppHandle['app']): Promise<Record<string, string>> {
   })
   expect(response.statusCode).toBe(200)
   return { authorization: `Bearer ${(response.json() as { token: string }).token}` }
+}
+
+/** 清空指定资源单价：空值表示未配置，不允许回落到出厂价 */
+async function clearPrices(
+  app: AppHandle['app'],
+  auth: Record<string, string>,
+  resources: string[]
+): Promise<void> {
+  const response = await app.inject({
+    method: 'PATCH',
+    url: '/admin/api/usage/settings',
+    headers: auth,
+    payload: { prices: Object.fromEntries(resources.map((resource) => [resource, ''])) }
+  })
+  expect(response.statusCode).toBe(200)
 }
 
 async function registerFamily(
@@ -354,42 +370,31 @@ describe('金额换算与免费额度', () => {
     expect(noPrice.billableQuantity).toBe(10)
   })
 
-  it('未设置环境变量时默认单价是产品口径，且走同一条 resolveUsagePricing 读取路径', () => {
-    const keys = [
-      'USAGE_PRICE_SOE',
-      'USAGE_PRICE_ASR',
-      'USAGE_PRICE_ASR_STREAM',
-      'USAGE_PRICE_TTS',
-      'USAGE_QUOTA_SOE',
-      'USAGE_QUOTA_ASR',
-      'USAGE_QUOTA_ASR_STREAM',
-      'USAGE_QUOTA_TTS'
-    ]
-    const previous: Record<string, string | undefined> = { SESSION_SECRET: process.env.SESSION_SECRET }
-    for (const key of keys) previous[key] = process.env[key]
-    for (const key of keys) delete process.env[key]
-    process.env.SESSION_SECRET = 'usage-secret-usage-secret-usage'
-    try {
-      const config = loadConfig()
-      expect(config.usage?.prices).toEqual(DEFAULT_USAGE_PRICES)
-      const repo = { getSettingOrNull: () => null } as unknown as Repository
-      const pricing = resolveUsagePricing(repo, config)
-      // 产品价：SOE 0.01 / ASR 0.001 / 流式 0.02 / TTS 0.0001
-      expect(formatMicroYuan(pricing.soe.unitPriceMicroYuan)).toBe('0.01')
-      expect(formatMicroYuan(pricing.asr.unitPriceMicroYuan)).toBe('0.001')
-      expect(formatMicroYuan(pricing.asr_stream.unitPriceMicroYuan)).toBe('0.02')
-      expect(formatMicroYuan(pricing.tts.unitPriceMicroYuan)).toBe('0.0001')
-      // 产品口径免费额度为 0
-      expect(pricing.soe.quotaPerMonth).toBe(0)
-      expect(pricing.asr.quotaPerMonth).toBe(0)
-      expect(pricing.asr_stream.quotaPerMonth).toBe(0)
-      expect(pricing.tts.quotaPerMonth).toBe(0)
-    } finally {
-      for (const [key, value] of Object.entries(previous)) {
-        if (value === undefined) delete process.env[key]
-        else process.env[key] = value
-      }
-    }
+  it('无 env 时首次启动写入产品种子，来源 default，且只补齐缺失项', () => {
+    const config = makeConfig({ usage: { prices: {}, quotas: {} } })
+    const db = openDatabase(config.dbPath)
+    const repo = new Repository(db)
+    // 模拟老库里已有用户改过的 ASR 单价：种子只能补缺失项，不能覆盖
+    repo.setSetting('usage.price.asr', '2000')
+
+    seedUsageSettings(repo, config)
+
+    const pricing = resolveUsagePricing(repo)
+    // 产品价：SOE 0.01 / ASR 0.001 / 流式 0.02 / TTS 0.0001
+    expect(formatMicroYuan(pricing.soe.unitPriceMicroYuan)).toBe('0.01')
+    expect(formatMicroYuan(pricing.asr_stream.unitPriceMicroYuan)).toBe('0.02')
+    expect(formatMicroYuan(pricing.tts.unitPriceMicroYuan)).toBe('0.0001')
+    // 已有值保留，来源按后台配置
+    expect(formatMicroYuan(pricing.asr.unitPriceMicroYuan)).toBe('0.002')
+    expect(pricing.asr.priceSource).toBe('settings')
+    // 出厂种子来源是 default，额度 0 也为 default
+    expect(pricing.soe.priceSource).toBe('default')
+    expect(pricing.tts.priceSource).toBe('default')
+    expect(pricing.soe.quotaPerMonth).toBe(0)
+    expect(pricing.soe.quotaSource).toBe('default')
+    expect(repo.getSettingOrNull('usage.price.soe.source')).toBe('default')
+    db.close()
+    rmSync(config.dataDir, { recursive: true, force: true })
   })
 })
 
@@ -583,6 +588,7 @@ describe('SOE 评测计量', () => {
     const { app } = await createApp()
     const family = await registerFamily(app, 'soe-off@example.com', '未配置家庭')
     const auth = await login(app)
+    await clearPrices(app, auth, ['soe'])
 
     const response = await app.inject({
       method: 'POST',
@@ -1370,7 +1376,7 @@ describe('后台云资源接口', () => {
       'date,resource,family_name,calls,seconds,duration_missing,characters,billable,amount_cny'
     )
     const today = new Date().toISOString().slice(0, 10)
-    expect(response.body).toContain(`${today},asr,导出家庭,1,1,0,0,1,—`)
+    expect(response.body).toContain(`${today},asr,导出家庭,1,1,0,0,1,0.00`)
     expect(response.body).not.toContain(',quantity')
     expect(response.body).not.toContain('秘密内容')
     // 隐私红线：CSV 不出现任何原始家庭 ID
@@ -1410,7 +1416,7 @@ describe('后台云资源接口', () => {
     expect(patch.statusCode).toBe(200)
     const patched = patch.json() as {
       changed: string[]
-      resources: Array<{ resource: string; priceCnyPerUnit: string; quotaPerMonth: number }>
+      resources: Array<{ resource: string; priceCnyPerUnit: string | null; quotaPerMonth: number }>
     }
     expect(patched.changed).toContain('price.asr')
     expect(patched.changed).toContain('quota.asr')
@@ -1453,7 +1459,7 @@ describe('后台云资源接口', () => {
     expect(invalid.statusCode).toBe(400)
   })
 
-  it('从内置默认价改价时审计 before 记录生效默认价', async () => {
+  it('从 env 初值改价时审计 before 记录生效值', async () => {
     const { app } = await createApp({
       usage: {
         prices: { ...DEFAULT_USAGE_PRICES },
@@ -1468,9 +1474,10 @@ describe('后台云资源接口', () => {
       headers: auth
     })
     const asrInitial = (
-      initial.json() as { resources: Array<{ resource: string; priceCnyPerUnit: string; priceSource: string }> }
+      initial.json() as { resources: Array<{ resource: string; priceCnyPerUnit: string | null; priceSource: string }> }
     ).resources.find((item) => item.resource === 'asr')!
     expect(asrInitial.priceCnyPerUnit).toBe('0.001')
+    // env 只作为首次种子，来源标记为 env
     expect(asrInitial.priceSource).toBe('env')
 
     const patch = await app.inject({
@@ -1491,9 +1498,168 @@ describe('后台云资源接口', () => {
       before: Record<string, unknown>
       after: Record<string, unknown>
     }
-    // 默认值也走同一条 resolveUsagePricing 读取路径，审计能看出默认 0.001 → 0.002
     expect(detail.before['price.asr']).toBe('0.001')
     expect(detail.after['price.asr']).toBe('0.002')
+  })
+
+  it('无 env 首次启动的初始状态：产品价来源 default，免费额度 0 也是 default', async () => {
+    const { app } = await createApp()
+    const auth = await login(app)
+    const response = await app.inject({
+      method: 'GET',
+      url: '/admin/api/usage/settings',
+      headers: auth
+    })
+    const rows = (
+      response.json() as {
+        resources: Array<{
+          resource: string
+          priceCnyPerUnit: string | null
+          priceSource: string
+          quotaPerMonth: number
+          quotaSource: string
+        }>
+      }
+    ).resources
+    const expected: Record<string, string> = {
+      soe: '0.01',
+      asr: '0.001',
+      asr_stream: '0.02',
+      tts: '0.0001'
+    }
+    for (const row of rows) {
+      expect(row.priceCnyPerUnit).toBe(expected[row.resource])
+      expect(row.priceSource).toBe('default')
+      expect(row.quotaPerMonth).toBe(0)
+      expect(row.quotaSource).toBe('default')
+    }
+  })
+
+  it('清空后为 null 且页面显示「—」，重启不会被种子重新写回', async () => {
+    const config = makeConfig()
+    const seedDb = openDatabase(config.dbPath)
+    const seedRepo = new Repository(seedDb)
+    const { hash, salt } = await hashPassword(ADMIN_PASSWORD)
+    seedRepo.createAdmin({ email: ADMIN_EMAIL, passwordHash: hash, passwordSalt: salt })
+    seedDb.close()
+
+    const first = await buildApp(config)
+    const auth1 = await login(first)
+    await clearPrices(first, auth1, ['soe', 'asr', 'asr_stream', 'tts'])
+    const cleared = await first.inject({
+      method: 'GET',
+      url: '/admin/api/usage/settings',
+      headers: auth1
+    })
+    const clearedRows = (
+      cleared.json() as {
+        resources: Array<{ priceCnyPerUnit: string | null; priceSource: string; quotaPerMonth: number }>
+      }
+    ).resources
+    for (const row of clearedRows) {
+      expect(row.priceCnyPerUnit).toBeNull()
+      expect(row.priceSource).toBe('none')
+    }
+    const clearedUsage = await usageOf(first, auth1)
+    expect(clearedUsage.resources.every((item) => !item.price.configured)).toBe(true)
+    expect(clearedUsage.totals.amountCny).toBeNull()
+    await first.close()
+
+    // 同一 DB 重新启动：种子只能补缺失项，不能把清空值重新写回
+    const second = await buildApp(config)
+    cleanups.push(async () => {
+      await second.close()
+      rmSync(config.dataDir, { recursive: true, force: true })
+    })
+    const auth2 = await login(second)
+    const restarted = await second.inject({
+      method: 'GET',
+      url: '/admin/api/usage/settings',
+      headers: auth2
+    })
+    const restartedRows = (
+      restarted.json() as {
+        resources: Array<{ priceCnyPerUnit: string | null; priceSource: string; quotaPerMonth: number }>
+      }
+    ).resources
+    for (const row of restartedRows) {
+      expect(row.priceCnyPerUnit).toBeNull()
+      expect(row.priceSource).toBe('none')
+    }
+    const restartedUsage = await usageOf(second, auth2)
+    expect(restartedUsage.resources.every((item) => !item.price.configured)).toBe(true)
+    expect(restartedUsage.totals.amountCny).toBeNull()
+  })
+
+  it('清空后恢复配置，来源变回 settings', async () => {
+    const { app } = await createApp()
+    const auth = await login(app)
+    await clearPrices(app, auth, ['asr'])
+    await app.inject({
+      method: 'PATCH',
+      url: '/admin/api/usage/settings',
+      headers: auth,
+      payload: { prices: { asr: '0.001' }, quotas: { asr: 10 } }
+    })
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/admin/api/usage/settings',
+      headers: auth
+    })
+    const asr = (
+      response.json() as {
+        resources: Array<{
+          resource: string
+          priceCnyPerUnit: string | null
+          priceSource: string
+          quotaPerMonth: number
+          quotaSource: string
+        }>
+      }
+    ).resources.find((item) => item.resource === 'asr')!
+    expect(asr.priceCnyPerUnit).toBe('0.001')
+    expect(asr.priceSource).toBe('settings')
+    expect(asr.quotaPerMonth).toBe(10)
+    expect(asr.quotaSource).toBe('settings')
+  })
+
+  it('清空与恢复的审计原文：after 等于实际生效值，清空记 null', async () => {
+    const { app } = await createApp()
+    const auth = await login(app)
+    await clearPrices(app, auth, ['asr'])
+    await app.inject({
+      method: 'PATCH',
+      url: '/admin/api/usage/settings',
+      headers: auth,
+      payload: { prices: { asr: '0.001' } }
+    })
+
+    const actions = await app.inject({
+      method: 'GET',
+      url: '/admin/api/actions?action=update_usage_pricing',
+      headers: auth
+    })
+    const details = (
+      actions.json() as { items: Array<{ detail: string }> }
+    ).items.map(
+      (item) =>
+        JSON.parse(item.detail) as {
+          changed: string[]
+          before: Record<string, unknown>
+          after: Record<string, unknown>
+        }
+    )
+    const clearDetail = details.find((detail) => detail.after['price.asr'] === null)
+    const restoreDetail = details.find((detail) => detail.after['price.asr'] === '0.001')
+    expect(clearDetail).toBeTruthy()
+    expect(clearDetail!.before['price.asr']).toBe('0.001')
+    expect(clearDetail!.after['price.asr']).toBeNull()
+    expect(restoreDetail).toBeTruthy()
+    expect(restoreDetail!.before['price.asr']).toBeNull()
+    expect(restoreDetail!.after['price.asr']).toBe('0.001')
+    expect(clearDetail!.changed).toContain('price.asr')
+    expect(restoreDetail!.changed).toContain('price.asr')
   })
 
   it('未配置单价时只显示用量，不显示金额', async () => {
@@ -1501,6 +1667,7 @@ describe('后台云资源接口', () => {
     const { app } = await createApp({ voice: voiceOn() }, { voice: { fetchImpl: impl } })
     const family = await registerFamily(app, 'noprice@example.com', '无单价家庭')
     const auth = await login(app)
+    await clearPrices(app, auth, ['asr'])
     await app.inject({
       method: 'POST',
       url: '/v1/voice/asr',

@@ -1,5 +1,6 @@
 import type { UsageResource } from '../db/index.js'
 import type { Repository } from '../db/repository.js'
+import { DEFAULT_USAGE_PRICES, DEFAULT_USAGE_QUOTAS } from '../config.js'
 import type { ServerConfig } from '../config.js'
 
 /**
@@ -60,7 +61,7 @@ export const USAGE_UNAVAILABLE = ['LLM', '存储', '带宽'] as const
 const MICRO_YUAN_PER_CNY = 1_000_000
 const MICRO_YUAN_PER_CENT = 10_000
 
-export type UsagePriceSource = 'settings' | 'env' | 'none'
+export type UsagePriceSource = 'default' | 'settings' | 'env' | 'none'
 
 export interface UsagePriceRule {
   resource: UsageResource
@@ -74,6 +75,11 @@ export interface UsagePriceRule {
 
 export function usageSettingKey(kind: 'price' | 'quota', resource: UsageResource): string {
   return `usage.${kind}.${resource}`
+}
+
+/** 记录该配置的来源：出厂种子 / 后台修改 / 环境变量初值 */
+export function usageSettingSourceKey(kind: 'price' | 'quota', resource: UsageResource): string {
+  return `${usageSettingKey(kind, resource)}.source`
 }
 
 /** 十进制「元」→ 整数微元；最多 6 位小数，非法或负数返回 null */
@@ -136,37 +142,80 @@ function parseQuota(value: unknown): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null
 }
 
-function settingOf(repo: Repository, key: string): string | null {
-  const value = repo.getSettingOrNull(key)
-  if (value === null || value.trim() === '') return null
-  return value.trim()
+function readSource(
+  repo: Repository,
+  kind: 'price' | 'quota',
+  resource: UsageResource
+): UsagePriceSource {
+  const value = repo.getSettingOrNull(usageSettingSourceKey(kind, resource))
+  if (value === 'default' || value === 'env' || value === 'settings') return value
+  // 老库升级：已有值但没有来源标记，按后台配置处理
+  return 'settings'
 }
 
-/** settings 优先；settings 没配过（或值非法）时回退环境变量初始值 */
-export function resolveUsagePricing(
-  repo: Repository,
-  config: ServerConfig
-): Record<UsageResource, UsagePriceRule> {
+/**
+ * 首次启动 / 老库升级时补齐缺失的计费配置。
+ *
+ * - 只在 settings 行完全不存在时写入；用户清空后行仍在（值为空串），不会被重新种子覆盖。
+ * - 有 env 初始值时写 env 值并标记 env；没有 env 时写出厂产品价并标记 default。
+ * - env 值非法时不写种子，保持未配置（与既有非法值处理一致）。
+ */
+export function seedUsageSettings(repo: Repository, config: ServerConfig): void {
   const envPrices = config.usage?.prices ?? {}
   const envQuotas = config.usage?.quotas ?? {}
+
+  const seed = (
+    kind: 'price' | 'quota',
+    resource: UsageResource,
+    envText: string | undefined,
+    defaultText: string
+  ): void => {
+    const key = usageSettingKey(kind, resource)
+    // 关键：区分「没有这一行」与「用户清空后的空值」
+    if (repo.getSettingOrNull(key) !== null) return
+    const envValue = (envText ?? '').trim()
+    let value: number | null
+    let source: UsagePriceSource
+    if (envValue) {
+      value = kind === 'price' ? parsePriceToMicroYuan(envValue) : parseQuota(envValue)
+      if (value === null) return
+      source = 'env'
+    } else {
+      value = kind === 'price' ? parsePriceToMicroYuan(defaultText) : parseQuota(defaultText)
+      source = 'default'
+    }
+    if (value === null) return
+    repo.setSetting(key, String(value))
+    repo.setSetting(usageSettingSourceKey(kind, resource), source)
+  }
+
+  for (const meta of USAGE_RESOURCES) {
+    seed('price', meta.key, envPrices[meta.key], DEFAULT_USAGE_PRICES[meta.key])
+    seed('quota', meta.key, envQuotas[meta.key], DEFAULT_USAGE_QUOTAS[meta.key])
+  }
+}
+
+/** 只读 settings（含出厂种子），不再回退 env / 内置默认价；空值表示未配置 */
+export function resolveUsagePricing(
+  repo: Repository,
+  _config?: ServerConfig
+): Record<UsageResource, UsagePriceRule> {
   const result = {} as Record<UsageResource, UsagePriceRule>
 
   for (const meta of USAGE_RESOURCES) {
-    const storedPrice = settingOf(repo, usageSettingKey('price', meta.key))
-    const envPrice = envPrices[meta.key]
-    const priceFromSettings = storedPrice === null ? null : parseStoredMicroYuan(storedPrice)
-    const priceFromEnv = typeof envPrice === 'string' ? parsePriceToMicroYuan(envPrice) : null
-    const unitPriceMicroYuan = priceFromSettings ?? priceFromEnv
+    const storedPrice = repo.getSettingOrNull(usageSettingKey('price', meta.key))
+    const priceText = storedPrice === null ? '' : storedPrice.trim()
+    const priceFromSettings = priceText ? parseStoredMicroYuan(priceText) : null
+    const unitPriceMicroYuan = priceFromSettings
     const priceSource: UsagePriceSource =
-      priceFromSettings !== null ? 'settings' : priceFromEnv !== null ? 'env' : 'none'
+      priceFromSettings === null ? 'none' : readSource(repo, 'price', meta.key)
 
-    const storedQuota = settingOf(repo, usageSettingKey('quota', meta.key))
-    const envQuotaText = envQuotas[meta.key]
-    const quotaFromSettings = storedQuota === null ? null : parseQuota(storedQuota)
-    const quotaFromEnv = typeof envQuotaText === 'string' ? parseQuota(envQuotaText) : null
-    const quotaPerMonth = quotaFromSettings ?? quotaFromEnv
+    const storedQuota = repo.getSettingOrNull(usageSettingKey('quota', meta.key))
+    const quotaText = storedQuota === null ? '' : storedQuota.trim()
+    const quotaFromSettings = quotaText ? parseQuota(quotaText) : null
+    const quotaPerMonth = quotaFromSettings
     const quotaSource: UsagePriceSource =
-      quotaFromSettings !== null ? 'settings' : quotaFromEnv !== null ? 'env' : 'none'
+      quotaFromSettings === null ? 'none' : readSource(repo, 'quota', meta.key)
 
     result[meta.key] = {
       resource: meta.key,
