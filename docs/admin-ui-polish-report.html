@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GrowBuddy 管理后台界面优化 · 验收报告</title>
+<style>
+  :root {
+    --bg: #faf7f2; --surface: #fff; --surface-2: #fdfaf5; --line: #ece2d4;
+    --ink: #3b3355; --soft: #5f5677; --faint: #6f6685;
+    --brand: #c2410c; --coral: #ff7a59; --mint: #3fc9ae; --sky: #5aa9ff; --sun: #ffc94a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 40px 28px 90px; }
+  header.hero {
+    position: relative; overflow: hidden; border-radius: 22px; padding: 36px 38px;
+    background: linear-gradient(145deg, #3b3355, #2b2442 60%, #241e39); color: #fdf8f2;
+  }
+  header.hero::after {
+    content: ""; position: absolute; right: -60px; bottom: -90px; width: 280px; height: 280px;
+    border-radius: 46% 54% 58% 42%; background: linear-gradient(135deg, rgba(255,122,89,.55), rgba(255,201,74,.35));
+    filter: blur(8px); opacity: .55;
+  }
+  header.hero .kicker { font-size: 12px; letter-spacing: .18em; text-transform: uppercase; opacity: .75; }
+  header.hero h1 { font-size: 30px; margin: 10px 0 8px; letter-spacing: -.01em; }
+  header.hero p { margin: 0; max-width: 70ch; color: rgba(253,248,242,.82); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; position: relative; z-index: 1; }
+  .chips span {
+    padding: 5px 11px; border-radius: 999px; font-size: 12px; letter-spacing: .02em;
+    background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.18);
+  }
+  .chips b { font-weight: 600; }
+  h2 { font-size: 20px; margin: 44px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 24px 0 8px; }
+  p { color: var(--soft); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 18px 0; }
+  .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .stat .k { font-size: 12px; color: var(--faint); }
+  .stat .v { font-size: 22px; font-weight: 700; margin-top: 4px; letter-spacing: -.01em; }
+  .stat .v small { font-size: 12px; font-weight: 500; color: var(--faint); }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 13px; }
+  th { background: var(--surface-2); font-size: 12px; color: var(--faint); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; background: #f5efe6; padding: 1px 5px; border-radius: 5px; font-size: 12px; color: var(--soft); }
+  .ok { color: #166534; font-weight: 600; }
+  .warn { color: #8a5a00; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .shot { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .shot img { width: 100%; display: block; border-bottom: 1px solid var(--line); }
+  .shot figcaption { padding: 8px 10px; font-size: 12px; color: var(--soft); }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 16px 0 6px; }
+  .compare figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .compare img { width: 100%; display: block; }
+  .compare figcaption { padding: 7px 10px; font-size: 12px; color: var(--faint); }
+  .note {
+    background: #fff7ee; border: 1px solid #f0dcc4; border-left: 3px solid var(--coral);
+    border-radius: 10px; padding: 12px 14px; color: var(--soft); font-size: 13px;
+  }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  ul { color: var(--soft); padding-left: 20px; }
+  li { margin: 4px 0; }
+  .toc { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; font-size: 13px; }
+  .toc a { color: var(--brand); text-decoration: none; border-bottom: 1px solid rgba(194,65,12,.3); }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all; }
+  .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(0,0,0,.12); vertical-align: -2px; margin-right: 6px; }
+  @media (max-width: 760px) {
+    .wrap { padding: 20px 14px 60px; }
+    header.hero { padding: 24px 20px; }
+    header.hero h1 { font-size: 23px; }
+    .compare, .two-col { grid-template-columns: 1fr; }
+    th, td { padding: 8px 9px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="kicker">GrowBuddy · 云端中继管理后台</div>
+    <h1>admin-ui 全面优化与美化 · 验收报告</h1>
+    <p>纯表现层重做：浅色为主、跟随系统深色、与客户端一致的品牌色；数据密集页统一为紧凑表格 + 固定表头；表单、按钮、状态标签、提示、空态、骨架屏、确认弹窗与 Toast 收敛为一套组件。API 路径、请求参数与后端代码零改动。</p>
+    <div class="chips">
+      <span>分支 <b>feat/admin-ui-polish</b></span>
+      <span>代码修复提交 <b>0b21f72</b></span>
+      <span>基线 main <b>ab39f61</b></span>
+      <span>bundle <b>admin-ui-polish-0b21f72.tar.gz</b></span>
+      <span>截图 <b>48 + 10 张对照</b></span>
+    </div>
+  </header>
+
+  <div class="toc">
+    <a href="#result">结论</a>
+    <a href="#diff">改动前后对照</a>
+    <a href="#tokens">设计 token</a>
+    <a href="#shots">页面截图索引</a>
+    <a href="#verify">验收证据</a>
+    <a href="#constraints">约束核对</a>
+    <a href="#gaps">未覆盖 / 需真机目检</a>
+    <a href="#fixes">验收后修复</a>
+  </div>
+
+  <h2 id="result">一、结论</h2>
+  <div class="cards">
+    <div class="stat"><div class="k">改动文件</div><div class="v">3 <small>个（均在 server/admin-ui）</small></div></div>
+    <div class="stat"><div class="k">后端 / API 改动</div><div class="v">0 <small>行</small></div></div>
+    <div class="stat"><div class="k">布局审计</div><div class="v">80 / 80 <small>无横向溢出</small></div></div>
+    <div class="stat"><div class="k">对比度抽样</div><div class="v">40 / 40 <small>最低 4.6:1</small></div></div>
+    <div class="stat"><div class="k">键盘流程</div><div class="v">通过 <small>登录 + 改名</small></div></div>
+    <div class="stat"><div class="k">测试 / 构建</div><div class="v">138 / 138 <small>tsc 通过</small></div></div>
+  </div>
+  <p>11 个页面在 1440×900 与 390×844 下逐页截图（浅色 + 深色各一套），另有 10 张 origin/main 对照图。所有页面的标题、表格、卡片、工具栏、空态、弹窗在同一套 token 下统一；窄屏表格横向滚动且首列固定，未出现横向溢出白屏。</p>
+
+  <h2 id="diff">二、改动前 / 后对照（一页说明）</h2>
+  <table>
+    <thead><tr><th style="width:110px">维度</th><th>改动前</th><th>改动后</th></tr></thead>
+    <tbody>
+      <tr><td>信息架构</td><td>顶部一排 9 个文字按钮，无分组、无当前页高亮；家庭详情没有面包屑</td><td>左侧分组侧栏（总览 / 运营 / 配置）+ 顶栏面包屑，当前页高亮并带 <code>aria-current</code>；1024px 以下转为抽屉</td></tr>
+      <tr><td>配色与主题</td><td>单一浅色，蓝紫主色 <code>#4f6ef7</code>，与客户端品牌无关</td><td>珊瑚 / 阳光 / 薄荷 / 天空 / 墨紫一组客户端品牌色；浅色为主，<code>prefers-color-scheme: dark</code> 自动切换为深色</td></tr>
+      <tr><td>数据密集页</td><td>普通表格，长表滚动后表头消失；窄屏仅设备表可横向滚动</td><td>紧凑表格 + <code>thead</code> 固定 + 首列吸附；7 张宽表统一 <code>min-width</code> 与横向滚动，数字列右对齐等宽</td></tr>
+      <tr><td>表单</td><td>label 无 <code>for</code>，焦点只有 1px 边框变色</td><td>全部 label 与输入绑定；2px 焦点环 + 3px 半透明外扩；表单分「密钥 / 参数 / 开关」小节，复选框带说明</td></tr>
+      <tr><td>反馈</td><td><code>alert</code> / <code>confirm</code> / <code>prompt</code> 原生弹窗；无加载态</td><td>统一 Toast、内联错误、骨架屏；确认 / 输入确认改为自定义弹窗（<code>aria-modal</code>、Tab 循环、Esc 关闭、焦点回收）</td></tr>
+      <tr><td>状态标签</td><td>小号纯色文字块，深色下不可用</td><td>带圆点与语义色调的胶囊标签，深浅色分别定义前景 / 背景，对比度 ≥ 4.5:1</td></tr>
+      <tr><td>指标页</td><td>9 列数字表，无图形</td><td>在线数 / 5xx 率 / 请求总览卡 + 原生 SVG 分组柱状图（平均 vs P95）+ 5xx 水位条 + P95 行内条形；窄屏切换为 CSS 条形图</td></tr>
+      <tr><td>设备检索</td><td>只能按家庭名 / 邮箱搜索，无法按设备检索</td><td>「设备搜索」页：跨家庭按设备名、平台、版本、IP 过滤，使用现有家庭与详情接口只读聚合</td></tr>
+      <tr><td>备份</td><td>无入口，只有文档</td><td>「备份与恢复」页：备份对象、每日命令、恢复步骤、校验方式；纯静态运维须知，不新增接口</td></tr>
+      <tr><td>可访问性</td><td>无可跳过链接、表格无 caption、弹窗无 aria-modal</td><td>跳转主内容链接、表格 caption + 全部 <code>th[scope=col]</code>、弹窗语义与焦点管理、按钮 aria-label、键盘可完成登录与改名</td></tr>
+    </tbody>
+  </table>
+
+  <h3>家庭列表（1440×900，浅色）</h3>
+  <div class="compare">
+    <figure><a href="admin-ui-screenshots/before/1440x900/02-families.png" target="_blank"><img src="admin-ui-screenshots/before/1440x900/02-families.png" loading="lazy" alt="改动前 家庭列表"></a><figcaption>改动前</figcaption></figure>
+    <figure><a href="admin-ui-screenshots/light/1440x900/02-families.png" target="_blank"><img src="admin-ui-screenshots/light/1440x900/02-families.png" loading="lazy" alt="改动后 家庭列表"></a><figcaption>改动后</figcaption></figure>
+  </div>
+  <h3>家庭详情（1440×900，浅色）</h3>
+  <div class="compare">
+    <figure><a href="admin-ui-screenshots/before/1440x900/03-family-detail.png" target="_blank"><img src="admin-ui-screenshots/before/1440x900/03-family-detail.png" loading="lazy" alt="改动前 家庭详情"></a><figcaption>改动前</figcaption></figure>
+    <figure><a href="admin-ui-screenshots/light/1440x900/03-family-detail.png" target="_blank"><img src="admin-ui-screenshots/light/1440x900/03-family-detail.png" loading="lazy" alt="改动后 家庭详情"></a><figcaption>改动后</figcaption></figure>
+  </div>
+  <h3>运行指标（1440×900，浅色）</h3>
+  <div class="compare">
+    <figure><a href="admin-ui-screenshots/before/1440x900/06-metrics.png" target="_blank"><img src="admin-ui-screenshots/before/1440x900/06-metrics.png" loading="lazy" alt="改动前 运行指标"></a><figcaption>改动前</figcaption></figure>
+    <figure><a href="admin-ui-screenshots/light/1440x900/06-metrics.png" target="_blank"><img src="admin-ui-screenshots/light/1440x900/06-metrics.png" loading="lazy" alt="改动后 运行指标"></a><figcaption>改动后</figcaption></figure>
+  </div>
+
+  <h2 id="tokens">三、设计 token 清单</h2>
+  <p>全部 token 定义在 <code>server/admin-ui/styles.css</code> 顶部 <code>:root</code> 与深色媒体查询中；页面与组件只引用变量，没有散落的硬编码颜色。品牌色取自客户端 <code>src/renderer/src/styles/00-foundation.css</code>（coral / sun / mint / sky / ink）。</p>
+  <table>
+    <thead><tr><th style="width:150px">Token</th><th>浅色</th><th>深色</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>--bg</code></td>
+        <td><span class="swatch" style="background:#faf7f2"></span><span class="mono">#faf7f2</span></td>
+        <td><span class="swatch" style="background:#14101d"></span><span class="mono">#14101d</span></td>
+        <td>页面底色</td>
+      </tr><tr>
+        <td><code>--surface</code></td>
+        <td><span class="swatch" style="background:#ffffff"></span><span class="mono">#ffffff</span></td>
+        <td><span class="swatch" style="background:#1d1829"></span><span class="mono">#1d1829</span></td>
+        <td>卡片 / 面板</td>
+      </tr><tr>
+        <td><code>--surface-2</code></td>
+        <td><span class="swatch" style="background:#fdfaf5"></span><span class="mono">#fdfaf5</span></td>
+        <td><span class="swatch" style="background:#221d30"></span><span class="mono">#221d30</span></td>
+        <td>表头、工具栏、斑马行</td>
+      </tr><tr>
+        <td><code>--surface-3</code></td>
+        <td><span class="swatch" style="background:#f5efe6"></span><span class="mono">#f5efe6</span></td>
+        <td><span class="swatch" style="background:#292338"></span><span class="mono">#292338</span></td>
+        <td>内嵌块、骨架屏底色</td>
+      </tr><tr>
+        <td><code>--ink</code></td>
+        <td><span class="swatch" style="background:#3b3355"></span><span class="mono">#3b3355</span></td>
+        <td><span class="swatch" style="background:#f4effa"></span><span class="mono">#f4effa</span></td>
+        <td>正文（白底 11.73:1 / 深底 14.95:1）</td>
+      </tr><tr>
+        <td><code>--ink-soft</code></td>
+        <td><span class="swatch" style="background:#5f5677"></span><span class="mono">#5f5677</span></td>
+        <td><span class="swatch" style="background:#c9c0dc"></span><span class="mono">#c9c0dc</span></td>
+        <td>次要文字（6.81:1 / 9.70:1）</td>
+      </tr><tr>
+        <td><code>--ink-faint</code></td>
+        <td><span class="swatch" style="background:#6f6685"></span><span class="mono">#6f6685</span></td>
+        <td><span class="swatch" style="background:#b3a9c7"></span><span class="mono">#b3a9c7</span></td>
+        <td>辅助文字（5.36:1 / 7.58:1）</td>
+      </tr><tr>
+        <td><code>--line</code></td>
+        <td><span class="swatch" style="background:#ece2d4"></span><span class="mono">#ece2d4</span></td>
+        <td><span class="swatch" style="background:#322b45"></span><span class="mono">#322b45</span></td>
+        <td>分隔线</td>
+      </tr><tr>
+        <td><code>--line-strong</code></td>
+        <td><span class="swatch" style="background:#dccdb6"></span><span class="mono">#dccdb6</span></td>
+        <td><span class="swatch" style="background:#453b5c"></span><span class="mono">#453b5c</span></td>
+        <td>输入框描边</td>
+      </tr><tr>
+        <td><code>--brand</code></td>
+        <td><span class="swatch" style="background:#c2410c"></span><span class="mono">#c2410c</span></td>
+        <td><span class="swatch" style="background:#ffb59c"></span><span class="mono">#ffb59c</span></td>
+        <td>链接 / 强调文字</td>
+      </tr><tr>
+        <td><code>--brand-solid</code></td>
+        <td><span class="swatch" style="background:#c2410c"></span><span class="mono">#c2410c</span></td>
+        <td><span class="swatch" style="background:#ff7a59"></span><span class="mono">#ff7a59</span></td>
+        <td>主按钮底色</td>
+      </tr><tr>
+        <td><code>--brand-on-solid</code></td>
+        <td><span class="swatch" style="background:#ffffff"></span><span class="mono">#ffffff</span></td>
+        <td><span class="swatch" style="background:#2b1a13"></span><span class="mono">#2b1a13</span></td>
+        <td>主按钮文字（5.18:1 / 6.49:1）</td>
+      </tr><tr>
+        <td><code>--brand-soft</code></td>
+        <td><span class="swatch" style="background:#fff1ea"></span><span class="mono">#fff1ea</span></td>
+        <td><span class="swatch" style="background:#ff7a59"></span><span class="mono">rgba(255,122,89,.16)</span></td>
+        <td>选中态 / 浅色强调底</td>
+      </tr><tr>
+        <td><code>--ok / --ok-bg</code></td>
+        <td><span class="swatch" style="background:#166534"></span><span class="mono">#166534 / #e7f6ec</span></td>
+        <td><span class="swatch" style="background:#8ed4a8"></span><span class="mono">#8ed4a8 / 16% 薄荷</span></td>
+        <td>在线、成功</td>
+      </tr><tr>
+        <td><code>--warn / --warn-bg</code></td>
+        <td><span class="swatch" style="background:#8a5a00"></span><span class="mono">#8a5a00 / #fdf3dc</span></td>
+        <td><span class="swatch" style="background:#ffd28a"></span><span class="mono">#ffd28a / 16% 阳光</span></td>
+        <td>警告、未上报</td>
+      </tr><tr>
+        <td><code>--danger / --danger-bg</code></td>
+        <td><span class="swatch" style="background:#b91c1c"></span><span class="mono">#b91c1c / #fdeaea</span></td>
+        <td><span class="swatch" style="background:#ff9a9a"></span><span class="mono">#ff9a9a / 16% 红</span></td>
+        <td>错误、吊销</td>
+      </tr><tr>
+        <td><code>--info / --info-bg</code></td>
+        <td><span class="swatch" style="background:#1d4ed8"></span><span class="mono">#1d4ed8 / #e8efff</span></td>
+        <td><span class="swatch" style="background:#a9c2ff"></span><span class="mono">#a9c2ff / 18% 天空</span></td>
+        <td>信息、电脑类型</td>
+      </tr><tr>
+        <td><code>--focus</code></td>
+        <td><span class="swatch" style="background:#1d4ed8"></span><span class="mono">#1d4ed8</span></td>
+        <td><span class="swatch" style="background:#9db8ff"></span><span class="mono">#9db8ff</span></td>
+        <td>键盘焦点环（3px 半透明外扩）</td>
+      </tr>
+    </tbody>
+  </table>
+  <h3>尺度与排版</h3>
+  <table>
+    <thead><tr><th style="width:130px">类别</th><th>取值</th></tr></thead>
+    <tbody><tr><td>圆角</td><td class="mono">--r-xs 6px / --r-sm 8px / --r-md 12px / --r-lg 16px / --r-xl 22px / --r-pill 999px</td></tr><tr><td>间距</td><td class="mono">--sp-1 4 / --sp-2 8 / --sp-3 12 / --sp-4 16 / --sp-5 20 / --sp-6 24 / --sp-7 32 / --sp-8 40（px）</td></tr><tr><td>字号</td><td class="mono">--fs-xs 11.5 / --fs-sm 12.5 / --fs-base 13.5 / --fs-md 15 / --fs-lg 17 / --fs-xl 22 / --fs-2xl 30（px）</td></tr><tr><td>表格</td><td class="mono">行高 38px、表头 9px 12px、正文 13.5px、数字等宽（font-variant-numeric: tabular-nums）</td></tr><tr><td>外壳</td><td class="mono">--sidebar-w 248px、--topbar-h 60px；1024px 以下侧栏转为抽屉</td></tr><tr><td>阴影</td><td class="mono">--shadow-sm 1px 2px / --shadow-md 6px 18px / --shadow-lg 24px 60px（低透明度墨紫）</td></tr><tr><td>字体</td><td class="mono">系统栈：-apple-system / Segoe UI / PingFang SC / 微软雅黑；等宽用 ui-monospace；不加载任何网络字体</td></tr></tbody>
+  </table>
+  <div class="note">状态色在深色主题下改用浅色前景 + 16% 左右透明底色，避免纯色块在深底上过亮；主按钮在深色下为珊瑚底 + 深墨色文字（6.49:1），浅色下为深珊瑚底 + 白字（5.18:1）。</div>
+
+  <h2 id="shots">四、页面截图索引</h2>
+  <p>根目录 <code>docs/admin-ui-screenshots/</code>，按 <code>{light|dark}/{1440x900|390x844}/{序号}-{页面}.png</code> 存放；<code>manifest.json</code> 记录生成时间、Chrome 版本与全部文件路径。点击缩略图可看原始 PNG。</p>
+  <div class="grid"><figure class="shot">
+    <a href="admin-ui-screenshots/light/1440x900/01-login.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/1440x900/01-login.png" loading="lazy" alt="light 1440x900 登录" /></a>
+    <figcaption>登录</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/1440x900/02-families.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/1440x900/02-families.png" loading="lazy" alt="light 1440x900 概览 + 家庭列表" /></a>
+    <figcaption>概览 + 家庭列表</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/1440x900/03-family-detail.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/1440x900/03-family-detail.png" loading="lazy" alt="light 1440x900 家庭详情（设备 + 用量）" /></a>
+    <figcaption>家庭详情（设备 + 用量）</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/1440x900/04-device-search.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/1440x900/04-device-search.png" loading="lazy" alt="light 1440x900 设备搜索" /></a>
+    <figcaption>设备搜索</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/1440x900/05-diagnostics.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/1440x900/05-diagnostics.png" loading="lazy" alt="light 1440x900 诊断日志" /></a>
+    <figcaption>诊断日志</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/1440x900/06-metrics.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/1440x900/06-metrics.png" loading="lazy" alt="light 1440x900 运行指标" /></a>
+    <figcaption>运行指标</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/1440x900/07-backup.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/1440x900/07-backup.png" loading="lazy" alt="light 1440x900 备份与恢复" /></a>
+    <figcaption>备份与恢复</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/1440x900/08-speech.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/1440x900/08-speech.png" loading="lazy" alt="light 1440x900 语音评测" /></a>
+    <figcaption>语音评测</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/1440x900/09-voice.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/1440x900/09-voice.png" loading="lazy" alt="light 1440x900 语音对话" /></a>
+    <figcaption>语音对话</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/1440x900/10-config.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/1440x900/10-config.png" loading="lazy" alt="light 1440x900 注册设置" /></a>
+    <figcaption>注册设置</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/1440x900/11-actions.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/1440x900/11-actions.png" loading="lazy" alt="light 1440x900 审计流水" /></a>
+    <figcaption>审计流水</figcaption>
+  </figure></div>
+  <h3>深色 · 1440×900</h3>
+  <div class="grid"><figure class="shot">
+    <a href="admin-ui-screenshots/dark/1440x900/01-login.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/1440x900/01-login.png" loading="lazy" alt="dark 1440x900 登录" /></a>
+    <figcaption>登录</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/1440x900/02-families.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/1440x900/02-families.png" loading="lazy" alt="dark 1440x900 概览 + 家庭列表" /></a>
+    <figcaption>概览 + 家庭列表</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/1440x900/03-family-detail.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/1440x900/03-family-detail.png" loading="lazy" alt="dark 1440x900 家庭详情（设备 + 用量）" /></a>
+    <figcaption>家庭详情（设备 + 用量）</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/1440x900/04-device-search.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/1440x900/04-device-search.png" loading="lazy" alt="dark 1440x900 设备搜索" /></a>
+    <figcaption>设备搜索</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/1440x900/05-diagnostics.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/1440x900/05-diagnostics.png" loading="lazy" alt="dark 1440x900 诊断日志" /></a>
+    <figcaption>诊断日志</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/1440x900/06-metrics.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/1440x900/06-metrics.png" loading="lazy" alt="dark 1440x900 运行指标" /></a>
+    <figcaption>运行指标</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/1440x900/07-backup.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/1440x900/07-backup.png" loading="lazy" alt="dark 1440x900 备份与恢复" /></a>
+    <figcaption>备份与恢复</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/1440x900/08-speech.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/1440x900/08-speech.png" loading="lazy" alt="dark 1440x900 语音评测" /></a>
+    <figcaption>语音评测</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/1440x900/09-voice.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/1440x900/09-voice.png" loading="lazy" alt="dark 1440x900 语音对话" /></a>
+    <figcaption>语音对话</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/1440x900/10-config.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/1440x900/10-config.png" loading="lazy" alt="dark 1440x900 注册设置" /></a>
+    <figcaption>注册设置</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/1440x900/11-actions.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/1440x900/11-actions.png" loading="lazy" alt="dark 1440x900 审计流水" /></a>
+    <figcaption>审计流水</figcaption>
+  </figure></div>
+  <h3>浅色 · 390×844</h3>
+  <div class="grid"><figure class="shot">
+    <a href="admin-ui-screenshots/light/390x844/01-login.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/390x844/01-login.png" loading="lazy" alt="light 390x844 登录" /></a>
+    <figcaption>登录</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/390x844/02-families.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/390x844/02-families.png" loading="lazy" alt="light 390x844 概览 + 家庭列表" /></a>
+    <figcaption>概览 + 家庭列表</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/390x844/03-family-detail.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/390x844/03-family-detail.png" loading="lazy" alt="light 390x844 家庭详情（设备 + 用量）" /></a>
+    <figcaption>家庭详情（设备 + 用量）</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/390x844/04-device-search.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/390x844/04-device-search.png" loading="lazy" alt="light 390x844 设备搜索" /></a>
+    <figcaption>设备搜索</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/390x844/05-diagnostics.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/390x844/05-diagnostics.png" loading="lazy" alt="light 390x844 诊断日志" /></a>
+    <figcaption>诊断日志</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/390x844/06-metrics.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/390x844/06-metrics.png" loading="lazy" alt="light 390x844 运行指标" /></a>
+    <figcaption>运行指标</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/390x844/07-backup.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/390x844/07-backup.png" loading="lazy" alt="light 390x844 备份与恢复" /></a>
+    <figcaption>备份与恢复</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/390x844/08-speech.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/390x844/08-speech.png" loading="lazy" alt="light 390x844 语音评测" /></a>
+    <figcaption>语音评测</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/390x844/09-voice.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/390x844/09-voice.png" loading="lazy" alt="light 390x844 语音对话" /></a>
+    <figcaption>语音对话</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/390x844/10-config.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/390x844/10-config.png" loading="lazy" alt="light 390x844 注册设置" /></a>
+    <figcaption>注册设置</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/light/390x844/11-actions.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/light/390x844/11-actions.png" loading="lazy" alt="light 390x844 审计流水" /></a>
+    <figcaption>审计流水</figcaption>
+  </figure></div>
+  <h3>深色 · 390×844</h3>
+  <div class="grid"><figure class="shot">
+    <a href="admin-ui-screenshots/dark/390x844/01-login.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/390x844/01-login.png" loading="lazy" alt="dark 390x844 登录" /></a>
+    <figcaption>登录</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/390x844/02-families.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/390x844/02-families.png" loading="lazy" alt="dark 390x844 概览 + 家庭列表" /></a>
+    <figcaption>概览 + 家庭列表</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/390x844/03-family-detail.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/390x844/03-family-detail.png" loading="lazy" alt="dark 390x844 家庭详情（设备 + 用量）" /></a>
+    <figcaption>家庭详情（设备 + 用量）</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/390x844/04-device-search.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/390x844/04-device-search.png" loading="lazy" alt="dark 390x844 设备搜索" /></a>
+    <figcaption>设备搜索</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/390x844/05-diagnostics.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/390x844/05-diagnostics.png" loading="lazy" alt="dark 390x844 诊断日志" /></a>
+    <figcaption>诊断日志</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/390x844/06-metrics.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/390x844/06-metrics.png" loading="lazy" alt="dark 390x844 运行指标" /></a>
+    <figcaption>运行指标</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/390x844/07-backup.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/390x844/07-backup.png" loading="lazy" alt="dark 390x844 备份与恢复" /></a>
+    <figcaption>备份与恢复</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/390x844/08-speech.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/390x844/08-speech.png" loading="lazy" alt="dark 390x844 语音评测" /></a>
+    <figcaption>语音评测</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/390x844/09-voice.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/390x844/09-voice.png" loading="lazy" alt="dark 390x844 语音对话" /></a>
+    <figcaption>语音对话</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/390x844/10-config.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/390x844/10-config.png" loading="lazy" alt="dark 390x844 注册设置" /></a>
+    <figcaption>注册设置</figcaption>
+  </figure><figure class="shot">
+    <a href="admin-ui-screenshots/dark/390x844/11-actions.png" target="_blank" rel="noopener"><img src="admin-ui-screenshots/dark/390x844/11-actions.png" loading="lazy" alt="dark 390x844 审计流水" /></a>
+    <figcaption>审计流水</figcaption>
+  </figure></div>
+  <h3>整页长图</h3>
+  <div class="grid">
+    <figure class="shot"><a href="admin-ui-screenshots/light/family-detail-full.png" target="_blank"><img src="admin-ui-screenshots/light/family-detail-full.png" loading="lazy" alt="家庭详情整页长图（浅色）"></a><figcaption>家庭详情整页（浅色）</figcaption></figure>
+    <figure class="shot"><a href="admin-ui-screenshots/dark/family-detail-full.png" target="_blank"><img src="admin-ui-screenshots/dark/family-detail-full.png" loading="lazy" alt="家庭详情整页长图（深色）"></a><figcaption>家庭详情整页（深色）</figcaption></figure>
+  </div>
+  <h3>改动前对照（origin/main）</h3>
+  <p><code>docs/admin-ui-screenshots/before/{1440x900|390x844}/</code>：登录、家庭列表、家庭详情、诊断日志、运行指标，共 10 张。修复后的 P2 专项截图在 <code>docs/admin-ui-screenshots/fix-p2/</code>，含 <code>fix-verify.json</code> 复现数据。</p>
+
+  <h2 id="verify">五、验收证据</h2>
+  <div class="two-col">
+    <div>
+      <h3>命令</h3>
+      <table>
+        <tbody>
+          <tr><td><code>node --check server/admin-ui/app.js</code></td><td class="ok">通过</td></tr>
+          <tr><td><code>npm run server:test</code></td><td class="ok">11 文件 / 138 用例通过</td></tr>
+          <tr><td><code>npm run server:build</code></td><td class="ok">tsc 无错误</td></tr>
+        </tbody>
+      </table>
+      <h3>布局审计（headless Chromium）</h3>
+      <ul>
+        <li>视口：360×800、768×1024、1024×768、1440×900</li>
+        <li>页面：10 个后台页 × 浅 / 深 = <b>80 组</b></li>
+        <li>页面横向溢出：<b>0</b>；滚动容器之外越界元素：<b>0</b></li>
+        <li>无标签输入 / 下拉：<b>0</b>；缺 <code>scope</code> 的表头：<b>0</b></li>
+      </ul>
+    </div>
+    <div>
+      <h3>对比度抽样</h3>
+      <ul>
+        <li>浅 / 深 × 1440 / 360 × 10 页 = 40 组抽样，覆盖正文、表头、辅助文字、标签、按钮、面包屑、提示</li>
+        <li>低于 4.5:1：<b>0 项</b>；最低为 <code>.badge</code> 的 4.6:1</li>
+        <li>正文：11.73:1（浅）/ 14.95:1（深）</li>
+      </ul>
+      <h3>纯键盘流程（CDP 真实按键）</h3>
+      <ul>
+        <li>Tab 1 次到邮箱 → 输入 → Tab 1 次到密码 → 输入 → 回车登录成功</li>
+        <li>Tab 到搜索框输入家庭名 → 回车过滤为 1 行</li>
+        <li>Tab 到「查看」→ 回车进入详情</li>
+        <li>Tab 到「修改名称」→ 回车打开弹窗（焦点落在输入框，<code>aria-modal="true"</code>）→ 输入 → Tab 到保存 → 回车成功</li>
+        <li>Esc 关闭弹窗后焦点回到「修改名称」按钮</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 id="constraints">六、约束核对</h2>
+  <table>
+    <thead><tr><th style="width:170px">约束</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td>只改表现层</td><td class="ok">git diff 仅 3 个文件：<code>server/admin-ui/{app.js,styles.css,index.html}</code>；<code>server/src</code>、路由、schema、tests 无改动</td></tr>
+      <tr><td>API 契约不变</td><td class="ok">没有新增 / 修改任何请求路径或参数；仍只调用 <code>/admin/api/*</code> 既有接口（overview、families、families/:id、devices、config、actions、speech、voice、metrics、diagnostics/logs、me、password、logout）</td></tr>
+      <tr><td>零构建 / 零依赖</td><td class="ok">无 import、无 npm 包、无 CDN；只用系统字体与内联 SVG；<code>node --check</code> 通过</td></tr>
+      <tr><td>DOM 契约保留</td><td class="ok">保留 <code>#login-form/#email/#password/#login-error</code>、<code>#rows/#count/#search/#search-btn/#prev/#next</code>、<code>#back/#refresh/#kick-family/#edit-family/#edit-owner</code>、<code>#diag-family/#diag-id…/#diag-rows/#diag-count</code>、<code>audit-action/audit-admin/audit-target-type/audit-target-id/audit-from/audit-to/audit-rows/#audit-count</code>、<code>#editor-mask/#editor-form/#editor-error/#editor-save</code>、<code>#password-*</code>、<code>#speech-*</code>、<code>#voice-*</code>、<code>#config-*</code>、<code>#metrics-rows/#metrics-refresh</code>、<code>tr.clickable/data-id</code>、<code>data-edit-device/data-revoke-device</code> 与既有 <code>badge</code> 类名；新增内容一律用新 id / 属性</td></tr>
+      <tr><td>不新增业务功能</td><td class="ok">未新增写接口或写操作；「设备搜索」为只读聚合，复用家庭列表与详情接口；「备份与恢复」为静态运维须知，不读写数据</td></tr>
+      <tr><td>不升版本 / 不发版 / 不推送</td><td class="ok">package.json 未改，仅本地提交 <code>0b21f72</code>；<code>origin/main</code> 未推送</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="gaps">七、仍未覆盖 / 需真机目检</h2>
+  <ul>
+    <li><b>真机与真浏览器</b>：截图来自 Linux headless Chrome 157；Windows / macOS 的 native 控件（<code>select</code>、日期选择器）外观、Safari（含 iOS）滚动条与 100vh 行为需真机目检。</li>
+    <li><b>Windows 高对比度 / 强制色</b>：已适配 <code>prefers-contrast: more</code> 与 <code>prefers-reduced-motion</code>，但未在 Windows 强制色模式下实机验证。</li>
+    <li><b>设备搜索的规模</b>：无「设备列表」后端接口，页面以现有接口只读扫描最近最多 200 个家庭、并发 5、家庭详情缓存 5 分钟；服务端限流 300 次/分钟触发时会停止扫描并提示，结果可能不完整。家庭量很大时需要后续补专用接口（本次按约束未改后端）。</li>
+    <li><b>备份页</b>：按文档「不提供一键备份 / 恢复」的定位，只放备份对象、命令与恢复步骤，没有真实备份状态或操作；需运维按实际部署路径核对示例命令。</li>
+    <li><b>路由</b>：仍是内存路由（无 URL 变化），浏览器前进 / 后退与直接深链到某个家庭不可用，属于既有行为，本次未改。</li>
+    <li><b>图表范围</b>：指标页只有原生 SVG / CSS 图形（无趋势历史，因接口只返回当前窗口快照），未引入图表库。</li>
+    <li><b>真实数据量</b>：截图数据为 6 个家庭 / 13 台设备 / 20 条日志 / 12 条审计；上千家庭时的表格渲染与滚动性能需在真实库上复测。</li>
+    <li><b>焦点顺序细节</b>：侧栏抽屉的焦点在关闭后回到汉堡按钮，但打开抽屉时不会自动 trap 焦点（侧栏是页面一部分，不是模态框）；如需模态级 trap 可后续补充。</li>
+  </ul>
+
+
+  <h2 id="fixes">九、验收后修复记录（P2 / P3）</h2>
+  <p>「有条件通过」后按分支 <code>feat/admin-ui-polish</code> 追加一个提交 <code>0b21f72</code>（未合并、未 rebase、未推送，<code>main</code> 未改动）。只涉及 <code>styles.css</code> 与 <code>app.js</code> 两个表现层文件。</p>
+
+  <h3>P2 · 恢复流程步骤里行内 <code>code</code> 与文字重叠</h3>
+  <table>
+    <thead><tr><th style="width:130px">项目</th><th>内容</th></tr></thead>
+    <tbody>
+      <tr><td>原因</td><td><code>.step-list li</code> 是 <code>display:grid; grid-template-columns:22px 1fr</code>，行内 <code>&lt;code&gt;</code> 会被当成独立 grid item，落进 22px 的第一列并另起一行，与序号圆点重叠。注册设置「配置优先级」第 2 条同理（较轻）。</td></tr>
+      <tr><td>修复</td><td>改为「绝对定位序号 + 正常文本流」（<code>padding-left:31px</code>），文本与行内 <code>code</code> 一起参与换行；补 <code>.step-list code { overflow-wrap:anywhere; word-break:break-word }</code>。顺带修掉 <code>.code-block</code> 继承 <code>white-space:pre</code> 把模板缩进渲染成可见空白的问题（code 内部才保留 <code>pre</code>，复制按钮改为流内右对齐）。</td></tr>
+      <tr><td>截图证据</td><td><a href="admin-ui-screenshots/fix-p2/backup-390.png" target="_blank">backup-390.png</a> · <a href="admin-ui-screenshots/fix-p2/backup-768.png" target="_blank">backup-768.png</a> · <a href="admin-ui-screenshots/fix-p2/config-390.png" target="_blank">config-390.png</a> · <a href="admin-ui-screenshots/fix-p2/config-768.png" target="_blank">config-768.png</a>（均为浅色；同目录另有 <code>fix-verify.json</code> 记录生成时间）</td></tr>
+      <tr><td>复核</td><td>360 / 768 / 1024 / 1440 × 浅/深 × 备份页与注册设置页：横向溢出 0，行内文字与 <code>code</code> 抽样对比度最低 5.96:1。主图集中的 07-backup、10-config 已按修复后重拍（8 张）。</td></tr>
+    </tbody>
+  </table>
+
+  <div class="compare">
+    <figure><a href="admin-ui-screenshots/fix-p2/backup-390.png" target="_blank"><img src="admin-ui-screenshots/fix-p2/backup-390.png" loading="lazy" alt="390 宽度备份页恢复流程"></a><figcaption>备份页 390×844：步骤 2–4 与 code 正常换行</figcaption></figure>
+    <figure><a href="admin-ui-screenshots/fix-p2/backup-768.png" target="_blank"><img src="admin-ui-screenshots/fix-p2/backup-768.png" loading="lazy" alt="768 宽度备份页恢复流程"></a><figcaption>备份页 768×1024</figcaption></figure>
+  </div>
+  <div class="compare">
+    <figure><a href="admin-ui-screenshots/fix-p2/config-390.png" target="_blank"><img src="admin-ui-screenshots/fix-p2/config-390.png" loading="lazy" alt="390 宽度注册设置配置优先级"></a><figcaption>注册设置 390×844：优先级第 2 条不再错位</figcaption></figure>
+    <figure><a href="admin-ui-screenshots/fix-p2/config-768.png" target="_blank"><img src="admin-ui-screenshots/fix-p2/config-768.png" loading="lazy" alt="768 宽度注册设置配置优先级"></a><figcaption>注册设置 768×1024</figcaption></figure>
+  </div>
+
+  <h3>P3 · 指标页 180ms resize 防抖内切导航被覆盖</h3>
+  <table>
+    <thead><tr><th style="width:130px">项目</th><th>内容</th></tr></thead>
+    <tbody>
+      <tr><td>原因</td><td>窗口 resize 会排一个 180ms 定时器，到点直接调 <code>renderMetrics()</code>；若这 180ms 内点了侧栏，新页面已渲染完成，随后定时器把整页重绘回指标页。</td></tr>
+      <tr><td>修复</td><td>① <code>renderMetrics()</code> 开头增加 <code>if (state.view !== 'metrics') return</code>；② <code>navigate()</code> 进入任何页面时 <code>clearTimeout(metricsResizeTimer)</code> 并置空；③ 定时器回调执行前再查一次当前页与 <code>#metrics-rows</code> 是否存在。</td></tr>
+      <tr><td>复现方法</td><td>打开「运行指标」→ 拖动窗口改变宽度（触发防抖）→ 180ms 内点击「注册设置」。旧包会停在「运行指标」，新包保持「注册设置」；等 300ms 后再点则两者都正常。</td></tr>
+      <tr><td>自动化结果</td><td>CDP 实际按键/点击复现（<code>fix-p2/fix-verify.json</code>）：旧包 resize 后 <b>15ms</b> 切页 → <code>configForm:false, metricsTable:true</code>，标题「运行指标」，<b>失败</b>；新包 <b>8ms</b> 切页 → <code>configForm:true, metricsTable:false</code>，标题「注册设置」，<b>通过</b>；300ms 对照组旧包 312ms / 新包 310ms 均通过。</td></tr>
+      <tr><td>代码位置</td><td><code>server/admin-ui/app.js</code>：<code>renderMetrics()</code> 入口守卫、<code>navigate()</code> 清理定时器、resize 监听回调二次校验。</td></tr>
+    </tbody>
+  </table>
+
+  <h2>交付位置</h2>
+  <table>
+    <tbody>
+      <tr><td style="width:150px">分支 / HEAD</td><td class="mono">feat/admin-ui-polish / 代码修复提交 0b21f72（分支 workspace 基线 20cdbe5）</td></tr>
+      <tr><td>bundle</td><td class="mono">/trae/shared/agv2_880dc6d3ceb376dee3e5fc7287d0efa0e4b0fbb0/admin-ui-polish/admin-ui-polish-0b21f72.tar.gz</td></tr>
+      <tr><td>bundle SHA256</td><td class="mono">0e494fd361db6d3ce63c9ec7a3317ade983da24cf379a0ade794786661d9f758</td></tr>
+      <tr><td>单文件 SHA256</td><td class="mono">
+        index.html 2cd26edd45be47c452cabda5ad3f9a16989ec9c1d85282e420bf3d2d16a46ae4<br>
+        styles.css c3d126f939ebbf85c52bea7b603cb8c06d36321712b77911990fe363e3ab47ae<br>
+        app.js c730e0bf1516500d1913165100cd2658dd585bf28c0253acbe01a5de87598deb
+      </td></tr>
+      <tr><td>截图目录</td><td class="mono">/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/</td></tr>
+      <tr><td>审计原始数据</td><td class="mono">/workspace/growbuddy-a30qfl39/docs/admin-ui-screenshots/verify.json</td></tr>
+      <tr><td>本报告</td><td class="mono">/workspace/growbuddy-a30qfl39/docs/admin-ui-polish-report.html</td></tr>
+    </tbody>
+  </table>
+
+  <p style="margin-top:26px;font-size:12px;color:var(--faint)">
+    报告由 headless Chromium 截图与 CDP 审计脚本生成；所有数字均来自本次实际运行，可在同一数据集（/tmp/gb-admin/seed.mjs 造的演示数据）上复现。
+  </p>
+</div>
+</body>
+</html>

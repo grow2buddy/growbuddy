@@ -1,0 +1,129 @@
+{
+  "chrome": "Chrome/157.0.8103.38",
+  "generatedAt": "2026-12-19T14:56:51.726Z",
+  "runtimeErrors": [],
+  "layout": {
+    "combinations": 80,
+    "overflowFailures": [],
+    "unlabeled": [],
+    "thWithoutScope": 0
+  },
+  "contrast": {
+    "checks": 40,
+    "failures": [],
+    "lowest": [
+      {
+        "selector": ".badge",
+        "text": "只读优先",
+        "ratio": 4.6,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "selector": ".badge",
+        "text": "电脑离线",
+        "ratio": 4.6,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "selector": ".badge",
+        "text": "离线",
+        "ratio": 4.6,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "selector": ".badge",
+        "text": "只读优先",
+        "ratio": 4.6,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "selector": ".badge",
+        "text": "离线",
+        "ratio": 4.6,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "selector": ".badge",
+        "text": "离线",
+        "ratio": 4.6,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "selector": ".badge",
+        "text": "离线",
+        "ratio": 4.6,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "selector": ".badge",
+        "text": "离线",
+        "ratio": 4.6,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "selector": ".badge",
+        "text": "离线",
+        "ratio": 4.6,
+        "min": 4.5,
+        "pass": true
+      },
+      {
+        "selector": ".badge",
+        "text": "只读优先",
+        "ratio": 4.6,
+        "min": 4.5,
+        "pass": true
+      }
+    ]
+  },
+  "keyboard": {
+    "steps": [
+      {
+        "step": "Tab 到邮箱并输入",
+        "tabs": 1
+      },
+      {
+        "step": "Tab 到密码并输入",
+        "tabs": 1
+      },
+      {
+        "step": "回车提交登录",
+        "ok": true
+      },
+      {
+        "step": "搜索框输入家庭名并回车",
+        "tabs": 15,
+        "rows": 1
+      },
+      {
+        "step": "Tab 到「查看」并回车进入详情",
+        "tabs": 19,
+        "view": "/admin/"
+      },
+      {
+        "step": "Tab 到「修改名称」并回车打开弹窗",
+        "tabs": 18,
+        "ariaModal": "true",
+        "focused": "name"
+      },
+      {
+        "step": "输入新名称后 Tab 到保存并回车",
+        "tabs": 2,
+        "title": "小明一家（键盘改）\n    电脑离线\n    2 台在用设备"
+      },
+      {
+        "step": "Esc 关闭弹窗",
+        "closed": true,
+        "focusReturned": "edit-family"
+      }
+    ]
+  }
+}
