@@ -10,7 +10,7 @@ describe('txlog canonical json', () => {
     )
   })
 
-  it('哈希输入固定 10 字段顺序，缺失显式 null', () => {
+  it('哈希输入除 hash 外 10 字段按字典序，缺失显式 null', () => {
     const input = canonicalHashPayload({
       seq: 1,
       ts: 1700000000000,
@@ -24,11 +24,11 @@ describe('txlog canonical json', () => {
       prevHash: null
     })
     expect(input).toBe(
-      '{"seq":1,"ts":1700000000000,"chainId":"chain-a","op":"create","entity":"children","entityId":"c1","before":null,"after":{"id":"c1","name":"小明"},"changed":null,"prevHash":null}'
+      '{"after":{"id":"c1","name":"小明"},"before":null,"chainId":"chain-a","changed":null,"entity":"children","entityId":"c1","op":"create","prevHash":null,"seq":1,"ts":1700000000000}'
     )
-    // 已知向量：SHA-256 小写 hex（见 docs/txlog-spec.md）
-    expect(input).toBe(
-      '{"seq":1,"ts":1700000000000,"chainId":"chain-a","op":"create","entity":"children","entityId":"c1","before":null,"after":{"id":"c1","name":"小明"},"changed":null,"prevHash":null}'
+    // 缺字段补 null；hash 字段被忽略
+    expect(canonicalHashPayload({ seq: 1, hash: 'should-not-appear' })).toBe(
+      '{"after":null,"before":null,"chainId":null,"changed":null,"entity":null,"entityId":null,"op":null,"prevHash":null,"seq":1,"ts":null}'
     )
   })
 
@@ -86,10 +86,13 @@ describe('txlog privacy whitelist', () => {
         { name: '小月', photo: 'b.jpg', note: '新' }
       )
     ).toEqual(['name', 'photo:[redacted]'])
+    expect(
+      sanitizeRecord('children', { id: 'c1', avatar: 'C:/Users/mom/Pictures/a.png' })
+    ).toEqual({ avatar: '[redacted]', id: 'c1' })
   })
 
   it('录音/语音/令牌字段识别', () => {
-    for (const key of ['audioPath', 'transcript', 'ttsText', 'apiToken', 'parentPin', 'phone', 'email']) {
+    for (const key of ['avatar', 'audioPath', 'transcript', 'ttsText', 'apiToken', 'parentPin', 'phone', 'email']) {
       expect(isSensitiveField(key)).toBe(true)
     }
     expect(isSensitiveField('name')).toBe(false)
@@ -110,7 +113,7 @@ describe('txlog diff', () => {
     settings: { parentPin: '1234', autoLaunch: false }
   }
 
-  it('新增/更新/删除各生成一条，更新带 after+changed', () => {
+  it('新增/更新/删除各生成一条，更新带 before 旧值 + after+changed', () => {
     const changes = diffAppData(base, {
       ...base,
       children: [{ id: 'c1', name: '小月' }],
@@ -119,7 +122,7 @@ describe('txlog diff', () => {
     })
     const child = changes.find((item) => item.entity === 'children')
     expect(child?.op).toBe('update')
-    expect(child?.before).toBeNull()
+    expect(child?.before?.name).toBe('小明')
     expect(child?.after?.name).toBe('小月')
     expect(child?.changed).toContain('name')
     const activity = changes.find((item) => item.entity === 'activities')

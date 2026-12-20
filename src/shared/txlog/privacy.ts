@@ -27,7 +27,7 @@ const NOTE_FIELDS: Record<string, string[]> = {
 }
 
 const SENSITIVE_FIELD =
-  /(^|_)(token|password|passwd|secret|key|apikey|api_key|authorization|cookie|signature|credential|pin|pincode|phone|mobile|email|mail|audio|wav|mp3|m4a|voice|voiceprint|transcript|asr|tts|text|path|file|filepath|image|images|photo|thumb|thumbnail|dataurl|url)$/i
+  /(^|_)(token|password|passwd|secret|key|apikey|api_key|authorization|cookie|signature|credential|pin|pincode|phone|mobile|email|mail|avatar|audio|wav|mp3|m4a|voice|voiceprint|transcript|asr|tts|text|path|file|filepath|image|images|photo|thumb|thumbnail|dataurl|url)$/i
 
 /** 形如 UUID、ISO 日期、枚举、数字字符串的安全标量；中文/空白等自由文本不在此列 */
 const SAFE_SCALAR = /^[A-Za-z0-9_\-:.+/]{0,80}$/

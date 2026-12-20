@@ -1534,7 +1534,7 @@ export default function ParentPanel({
       actions.showToast('PIN 需要是 4–6 位数字')
       return
     }
-    actions.updateSettings({ parentPin: pinDraft })
+    actions.updateSettings({ parentPin: pinDraft, pinConfigured: true })
     setPinDraft('')
     actions.showToast('家长 PIN 已更新')
   }

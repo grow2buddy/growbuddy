@@ -18,18 +18,18 @@ export type TxLogOp =
   | 'intent'
   | 'result'
 
-/** 日志条目固定哈希字段顺序（见 canonicalHashPayload） */
+/** 日志条目哈希字段（除 hash 外 10 字段；哈希输入按字典序规范化） */
 export const TXLOG_HASH_FIELDS = [
-  'seq',
-  'ts',
+  'after',
+  'before',
   'chainId',
-  'op',
+  'changed',
   'entity',
   'entityId',
-  'before',
-  'after',
-  'changed',
-  'prevHash'
+  'op',
+  'prevHash',
+  'seq',
+  'ts'
 ] as const
 
 export interface TxLogEntry {
@@ -153,10 +153,13 @@ export interface TxLogStats {
   manifestBytes: number
   manifestWarning: boolean
   gapsBytes: number
+  gapsWarning: boolean
   gapCount: number
   lastGapAt: number | null
   lastGapError: string | null
   hasPin: boolean
+  /** 用户是否显式设置过 PIN（默认 1234 为 false；自设 1234 为 true） */
+  pinConfigured: boolean
   pinLockedUntil: number | null
   /** 最近一次清空元记录（时间/操作者/范围），来自 manifest clear */
   lastClearAt: number | null

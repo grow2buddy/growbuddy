@@ -120,4 +120,61 @@ describe('v1.22 事务日志端到端', () => {
       await cleanup(dir)
     }
   }, 120_000)
+
+  it('B2：未设 PIN 时导出/清空 disabled；自设 1234 后启用', async () => {
+    const dir = await makeUserDataDir()
+    const data = await loadFixture()
+    data.settings.parentPin = '1234'
+    delete (data.settings as { pinConfigured?: boolean }).pinConfigured
+    await seedJson(dir, data)
+    const launched = await launchOrSkip(dir, '事务日志 B2')
+    const { app, page } = launched
+    try {
+      await waitForHome(page)
+      await openParentPanel(page, '1234')
+      await gotoTxLog(page)
+
+      const clearButton = page.getByTestId('txlog-clear')
+      const exportButton = page.getByRole('button', { name: '导出 JSONL' })
+      await expect.poll(async () => clearButton.isDisabled(), { timeout: 10_000 }).toBe(true)
+      expect(await exportButton.isDisabled()).toBe(true)
+
+      // 用户自设 1234：pinConfigured=true 后按钮启用
+      await page.getByLabel('设置家长 PIN').fill('1234')
+      await page.getByRole('button', { name: '设置 PIN' }).click()
+      await expect.poll(async () => clearButton.isDisabled(), { timeout: 10_000 }).toBe(false)
+      expect(await exportButton.isDisabled()).toBe(false)
+    } finally {
+      await closeApp(app)
+      await cleanup(dir)
+    }
+  }, 120_000)
+
+  it('B3：家长入口连错 5 次锁定，正确 PIN 仍被拒', async () => {
+    const dir = await makeUserDataDir()
+    const data = await loadFixture()
+    data.settings.parentPin = '2468'
+    data.settings.pinConfigured = true
+    await seedJson(dir, data)
+    const { app, page } = await launchOrSkip(dir, '事务日志 B3')
+    try {
+      await waitForHome(page)
+      await page.keyboard.press('Control+Shift+P')
+      await page.locator('.pin-panel').waitFor({ state: 'visible', timeout: 15_000 })
+      for (let index = 0; index < 5; index += 1) {
+        for (const digit of '0000') {
+          await page.getByTestId(`pin-key-${digit}`).click()
+          await page.waitForTimeout(60)
+        }
+        await page.waitForTimeout(850)
+      }
+      expect(await page.locator('.pin-error').textContent()).toContain('锁定')
+      await enterPin(page, '2468')
+      await page.waitForTimeout(900)
+      expect(await page.getByTestId('parent-panel').count()).toBe(0)
+    } finally {
+      await closeApp(app)
+      await cleanup(dir)
+    }
+  }, 120_000)
 })

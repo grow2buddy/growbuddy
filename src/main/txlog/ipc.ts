@@ -12,6 +12,7 @@ import {
   queryLogs,
   setRetention,
   txLogStats,
+  validateParentPin,
   verifyTxLog
 } from './service'
 
@@ -78,8 +79,9 @@ export function registerTxLogIpc(): void {
   })
 
   ipcMain.handle('txlog:set-retention', (_event, days: unknown) => setRetention(days))
+  ipcMain.handle('txlog:pin-verify', (_event, pin: unknown) => validateParentPin(pin))
   ipcMain.handle('txlog:pin-status', (_event, action: unknown) =>
-    pinStatus(action === 'clear' ? 'clear' : 'export')
+    pinStatus(action === 'clear' ? 'clear' : action === 'enter' ? 'enter' : 'export')
   )
   ipcMain.handle('txlog:purge', (_event, limit: unknown) => purgeBatch(Number(limit) || 10))
 }

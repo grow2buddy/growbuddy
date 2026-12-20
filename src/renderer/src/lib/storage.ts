@@ -1595,6 +1595,12 @@ export function normalizeData(input: AppData): AppData {  const version = input.
     chapterClaims,
     settings: {
       parentPin: input.settings?.parentPin ?? DEFAULT_SETTINGS.parentPin,
+      pinConfigured:
+        input.settings?.pinConfigured ??
+        Boolean(
+          input.settings?.parentPin &&
+            input.settings.parentPin !== DEFAULT_SETTINGS.parentPin
+        ),
       autoLaunch: input.settings?.autoLaunch ?? DEFAULT_SETTINGS.autoLaunch,
       parent: {
         ...DEFAULT_SETTINGS.parent,

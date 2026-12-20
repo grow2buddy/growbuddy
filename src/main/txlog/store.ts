@@ -105,22 +105,26 @@ function pad2(value: number): string {
   return String(value).padStart(2, '0')
 }
 
-/** 本地时区日期键（Asia/Shanghai 等系统本地时区） */
+/** 段日界固定 Asia/Shanghai（UTC+8，无夏令时）；ts 仍是 UTC epoch ms */
+export const TXLOG_TIMEZONE = 'Asia/Shanghai'
+const TXLOG_UTC_OFFSET_MS = 8 * 60 * 60 * 1000
+
 export function localDateKey(ts: number): string {
-  const date = new Date(ts)
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+  const date = new Date(ts + TXLOG_UTC_OFFSET_MS)
+  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`
 }
 
+/** Asia/Shanghai 某日 00:00 对应的 UTC epoch ms */
 export function localDayStart(dateKey: string): number {
   const [year, month, day] = dateKey.split('-').map(Number)
-  return new Date(year, (month ?? 1) - 1, day ?? 1, 0, 0, 0, 0).getTime()
+  return Date.UTC(year, (month ?? 1) - 1, day ?? 1, 0, 0, 0, 0) - TXLOG_UTC_OFFSET_MS
 }
 
 function validDateKey(value: unknown): string | null {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
   const [year, month, day] = value.split('-').map(Number)
-  const date = new Date(year, month - 1, day)
-  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
     return null
   }
   return value
@@ -132,6 +136,11 @@ function safeJsonParse<T>(line: string): T | null {
   } catch {
     return null
   }
+}
+
+/** gap 错误中的绝对路径占位化，避免把用户目录写进日志 */
+function scrubPath(text: string): string {
+  return text.replace(/(?:[A-Za-z]:[\\/]|\/)[^\s"'():]+/g, '<path>')
 }
 
 function emptyState(): TxLogState {
@@ -528,9 +537,10 @@ export class TxLogStore {
     const segments = await this.listSegments()
     if (segments.length === 0) return { removed: 0, entries: 0 }
     const today = localDateKey(this.now().getTime())
-    const cutoff = new Date(localDayStart(today))
-    cutoff.setDate(cutoff.getDate() - this.config.retentionDays)
-    const cutoffKey = localDateKey(cutoff.getTime())
+    // 保留天数按固定 UTC+8 日界回推，避免宿主时区/夏令时改变截止日
+    const cutoffKey = localDateKey(
+      localDayStart(today) - this.config.retentionDays * 24 * 60 * 60 * 1000
+    )
 
     const retention: typeof segments = []
     const size: typeof segments = []
@@ -642,7 +652,7 @@ export class TxLogStore {
       gseq: this.state.gapsSeq + 1,
       ts: this.now().getTime(),
       txnId,
-      error: error.slice(0, 500),
+      error: scrubPath(error).slice(0, 500),
       count: Math.max(0, Math.floor(count)),
       prevHash: this.state.gapsHead
     }
@@ -987,10 +997,22 @@ export class TxLogStore {
     return { removedSegments, removedEntries, newChainId }
   }
 
-  /** 读取某个段的原始文件哈希，供 ZIP 导出 manifest.json 使用 */
+  /** 读取某个段的原始文件哈希（压缩段即 .gz 字节），供 ZIP 导出 manifest.json 使用 */
   async segmentHash(name: string): Promise<string> {
     const hash = createHash('sha256')
     await pipeline(createReadStream(join(this.segmentsDir, name)), hash)
+    return hash.digest('hex')
+  }
+
+  /** 压缩段的明文字节哈希；未压缩段与 segmentHash 相同 */
+  async segmentPlaintextHash(name: string): Promise<string> {
+    const hash = createHash('sha256')
+    const source = createReadStream(join(this.segmentsDir, name))
+    if (name.endsWith('.gz')) {
+      await pipeline(source, createGunzip(), hash)
+    } else {
+      await pipeline(source, hash)
+    }
     return hash.digest('hex')
   }
 

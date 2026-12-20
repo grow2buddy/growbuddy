@@ -62,7 +62,7 @@ function settingsChanged(before: Record<string, unknown>, after: Record<string, 
  *
  * 规则：
  * - 新增：after = 白名单裁剪后的整条记录；
- * - 更新：after = 裁剪后的整条记录 + changed 字段名；
+ * - 更新：before = 旧值（白名单化，至少含 changed 字段），after = 新值全量 + changed 字段名；
  * - 删除：before = 白名单裁剪后的全量记录；
  * - settings：只记变更字段名，不落任何配置值；
  * - meta/派生计数不参与 diff（activeChildId 属于 UI 导航，不入日志）。
@@ -97,7 +97,8 @@ export function diffAppData(
         op: 'update',
         entity,
         entityId: entityIdOf(entity, record),
-        before: null,
+        // C2：更新必须保留变更字段旧值；after 仍是新值全量
+        before: sanitizeRecord(entity, old),
         after: sanitizeRecord(entity, record),
         changed: changedFields(entity, old, record)
       })
