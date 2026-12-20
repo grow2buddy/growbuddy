@@ -122,10 +122,11 @@
 | DELETE | `/v1/speech/recordings/:id` | 删掉某一条录音（需设备令牌，只限本家庭） |
 | GET | `/admin/api/speech` | 读取语音评测配置（密钥脱敏，需管理员令牌） |
 | PATCH | `/admin/api/speech` | 修改密钥 / 苛刻指数 / 过关分 / 启停（需管理员令牌，写审计） |
-| GET | `/admin/api/usage` | 云资源用量聚合：`from` / `to` / `resource` / `familyId` 过滤，返回总量、估算费用、免费额度、家庭明细与排行（需管理员令牌） |
+| GET | `/admin/api/usage` | 云资源用量聚合：`from` / `to` / `resource` / `familyKey` 过滤，返回总量、估算费用、免费额度、家庭明细与排行（需管理员令牌） |
+| GET | `/admin/api/usage/families` | 家庭筛选下拉：`q` 模糊搜索，只返回 `familyKey` 与家庭名（需管理员令牌） |
 | GET | `/admin/api/usage/settings` | 读取云资源单价与每月免费额度（需管理员令牌） |
 | PATCH | `/admin/api/usage/settings` | 修改单价 / 免费额度，写审计 `update_usage_pricing`（需管理员令牌） |
-| GET | `/admin/api/usage/export` | 云资源用量 CSV（汇总 + 家庭明细，UTF-8 BOM，需管理员令牌） |
+| GET | `/admin/api/usage/export` | 云资源用量 9 列 CSV（UTF-8 BOM，无 ID，随当前筛选，需管理员令牌） |
 | GET | `/admin/` | 后台静态页面（同源挂载） |
 
 设备版本上报：
@@ -195,7 +196,7 @@
 | 入口 | 路由 | 计费基座 |
 | --- | --- | --- |
 | SOE 评测 | `POST /v1/speech/poem-eval` | 按次 |
-| 一句话 ASR | `POST /v1/voice/asr` | 按音频秒数（向上取整，至少 1 秒）；缺时长按 1 秒兜底并标记 `duration_missing` |
+| 一句话 ASR | `POST /v1/voice/asr` | 按音频秒数（向上取整，至少 1 秒）；缺时长 `seconds=0` 并标记 `duration_missing` |
 | 流式 ASR | `GET /v1/voice/asr/stream` | 按会话，一次会话只计 1 次 |
 | TTS | `POST /v1/voice/tts` | 按发送到上游的字符数；缓存命中不计费 |
 
@@ -203,11 +204,11 @@
 
 - 每次调用落一条 `usage_events`，同时累加到 `usage_daily`（按天 / 资源 / 家庭 / 结果）。两张表都在 server 本地库，**不改客户端 schema 与同步分区**。
 - `calls` / `seconds` / `characters` / `success` / `failure` / `timeout` / `rate_limited` / `cache_hits` / `duration_missing` **全部独立成列**：SOE 与流式 ASR 只累加 `calls`，一句话 ASR 只累加 `seconds`，TTS 只累加 `characters`，不复用同一个「用量」字段。
-- `calls` 只数**实际发出的上游请求**：成功、失败、超时、重试都累加；限流与未配置密钥只记结果、`calls` 为 0；客户端参数校验失败（缺诗文、坏 WAV、超长、空文本）**不落记录**。
+- `calls` 只数**实际发出的上游请求**：成功、失败、超时、重试都累加；本地频控与上游 `RequestLimitExceeded` 也按 1 次调用计并单独归到 `rate_limited`；未配置密钥只记结果、`calls` 为 0；客户端参数校验失败（缺诗文、坏 WAV、超长、空文本）**不落记录**。
 - 流式 ASR 在会话开始建立上游连接，无论中间多少分片、成功还是失败，都只记 1 次会话。
 - TTS 固定话术缓存命中单独记 `cache_hits`，`calls` / `characters` 都是 0，不计费；多句合成中途失败时，按已经发出的句数与字符累加。
-- 一句话 ASR 拿不到音频时长时按 1 秒兜底，同时把 `duration_missing` 置 1，后台可单独看到兜底次数。
-- 原始事件保留 180 天（每小时清理），按天聚合永久保留，费用报表不受影响。
+- 一句话 ASR 拿不到音频时长时 `seconds=0`（不按 1 秒估算），`calls` 仍 +1，同时把 `duration_missing` 置 1；后台页面显示「缺时长 N 次」。
+- `usage_events` 与 `usage_daily` 都保留 180 天（每小时清理），两张表口径一致。
 
 金额与免费额度：
 
@@ -218,10 +219,10 @@
 
 接口与隐私：
 
-- `GET /admin/api/usage` 支持日期范围（默认最近 30 天，最多 366 天）、`resource`（`soe` / `asr` / `asr_stream` / `tts`）与 `familyId` 过滤；未登录 401。
+- `GET /admin/api/usage` 支持日期范围（默认最近 30 天，最多 366 天）、`resource`（`soe` / `asr` / `asr_stream` / `tts`）与 `familyKey`（HMAC 截断的家庭筛选键）过滤；未登录 401。
 - 只返回计数、费用、免费额度、家庭名与排行；**不返回音频、识别文本、提示词、令牌或家庭主账号邮箱**。
-- `familyId` 只作为 admin JSON 的内部稳定键与过滤参数，**页面、CSV、结构化日志都不出现**；页面家庭明细只显示家庭名。
-- `GET /admin/api/usage/export` 导出同一份汇总 + 家庭明细 CSV（UTF-8 BOM，Excel 可直接打开中文家庭名），列包含 `calls` / `seconds` / `characters` / 各结果次数 / `cache_hits` / `duration_missing`，不含 `family_id`。
+- 原始 `familyId` 只在服务端内部使用：页面、URL、CSV、结构化日志都不出现；筛选走 `GET /admin/api/usage/families?q=` 返回的 `familyKey`，服务端解析后再查库；页面家庭明细只显示家庭名。
+- `GET /admin/api/usage/export` 导出 9 列 CSV（UTF-8 BOM，Excel 可直接打开中文家庭名）：日期、资源、家庭名、`calls`、`seconds`、`duration_missing`、`characters`、`billable`、金额；不含任何 ID，内容与当前筛选和 API 家庭明细一致。
 
 运维：
 

@@ -66,12 +66,13 @@ export class UsageMeter {
 /**
  * 一句话 ASR 的计费秒数：
  * - 能从 WAV 算出时长时向上取整，最少 1 秒；
- * - 缺时长（拿不到 / 为 0）时按 1 次兜底，并返回 durationMissing 供后台标记。
+ * - 缺时长（拿不到 / 为 0）时 `seconds=0` 并把 durationMissing 置 1，调用次数仍按 1 次计；
+ *   不按 1 秒估算，避免把未知时长伪造成真实用量。
  */
 export function measureAsrAudio(audio: Buffer): { seconds: number; durationMissing: boolean } {
   const raw = wavDurationSeconds(audio)
   if (!Number.isFinite(raw) || raw <= 0) {
-    return { seconds: 1, durationMissing: true }
+    return { seconds: 0, durationMissing: true }
   }
   return { seconds: Math.max(1, Math.ceil(raw)), durationMissing: false }
 }
@@ -96,6 +97,7 @@ export function classifySoeError(error: unknown): ErrorClassification | null {
     return null
   }
   if (error.code === 'Timeout') return { outcome: 'timeout', upstream: true }
+  if (error.code === 'RequestLimitExceeded') return { outcome: 'rate_limited', upstream: true }
   return { outcome: 'failure', upstream: true }
 }
 

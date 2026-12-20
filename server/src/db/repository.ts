@@ -725,12 +725,23 @@ export class Repository {
       .all(...params) as UsageAggregateRow[]
   }
 
-  /** 原始事件按调用时间裁剪；按天聚合永久保留，费用报表不受影响 */
+  /** 云资源筛选用的家庭引用：只取 id / name，不返回主账号信息 */
+  listFamilyRefs(): { id: string; name: string }[] {
+    return this.db
+      .prepare('SELECT id, name FROM families ORDER BY created_at DESC')
+      .all() as { id: string; name: string }[]
+  }
+
+  /** 原始事件与按天聚合都按 180 天裁剪，口径一致 */
   cleanupUsageEvents(olderThanDays = 180): void {
     const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000)
       .toISOString()
       .slice(0, 10)
-    this.db.prepare('DELETE FROM usage_events WHERE day < ?').run(cutoff)
+    const tx = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM usage_events WHERE day < ?').run(cutoff)
+      this.db.prepare('DELETE FROM usage_daily WHERE day < ?').run(cutoff)
+    })
+    tx()
   }
 
   // ---- 诊断日志 ----

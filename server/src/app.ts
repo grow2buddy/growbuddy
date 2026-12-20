@@ -131,7 +131,7 @@ export async function buildApp(config?: ServerConfig, options: BuildAppOptions =
   const cleanup = setInterval(() => {
     try {
       repo.cleanup()
-      // 原始调用记录留 180 天；按天聚合永久保留，费用报表不受影响
+      // 原始事件与按天聚合都留 180 天，清理口径一致
       repo.cleanupUsageEvents(180)
     } catch (error) {
       app.log.warn(error)

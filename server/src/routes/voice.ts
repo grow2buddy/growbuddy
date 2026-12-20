@@ -302,7 +302,8 @@ export function registerVoice(
           resource: 'asr',
           familyId: auth.familyId,
           deviceId: auth.device.id,
-          outcome: 'rate_limited'
+          outcome: 'rate_limited',
+          calls: 1
         })
         return tooFast(reply)
       }
@@ -313,7 +314,7 @@ export function registerVoice(
       const hotwords = Array.isArray(body.hotwords)
         ? body.hotwords.filter((item): item is string => typeof item === 'string').slice(0, 128)
         : []
-      /** 按秒计费：失败 / 超时也按这段音频的实际秒数记；缺时长按 1 秒兜底并标记 */
+      /** 按秒计费：失败 / 超时也按这段音频的实际秒数记；缺时长记 0 秒并标记 duration_missing，不伪造秒数 */
       const audioMeter = measureAsrAudio(audio)
 
       const startedAt = Date.now()
@@ -348,21 +349,23 @@ export function registerVoice(
         }
       } catch (error) {
         const classification = classifyVoiceError(error)
-        if (classification) {
+        // 缺时长不再当参数错误丢弃：按实际尝试的 1 次调用记录，秒数记 0 并标 duration_missing
+        if (classification || audioMeter.durationMissing) {
           meter.record({
             resource: 'asr',
             familyId: auth.familyId,
             deviceId: auth.device.id,
-            outcome: classification.outcome,
-            calls: classification.upstream ? 1 : 0,
-            seconds: classification.upstream ? audioMeter.seconds : 0,
-            durationMissing: classification.upstream ? audioMeter.durationMissing : false,
+            outcome: classification?.outcome ?? 'failure',
+            calls: classification ? (classification.upstream ? 1 : 0) : 1,
+            seconds: classification?.upstream ? audioMeter.seconds : 0,
+            durationMissing: audioMeter.durationMissing,
             errorCode: error instanceof Error ? (error as { code?: string }).code ?? 'Unknown' : 'Unknown'
           })
         }
         const info = friendly(error)
         request.log.warn({ device: auth.device.id, code: info.code }, 'voice asr failed')
-        return reply.code(info.code === 'TooLong' || info.code === 'BadAudio' ? 400 : 502).send({
+        const clientError = info.code === 'TooLong' || info.code === 'BadAudio'
+        return reply.code(audioMeter.durationMissing ? 502 : clientError ? 400 : 502).send({
           ok: false,
           code: info.code,
           error: info.message,
@@ -417,7 +420,8 @@ export function registerVoice(
           resource: 'asr_stream',
           familyId: auth.familyId,
           deviceId: auth.device.id,
-          outcome: 'rate_limited'
+          outcome: 'rate_limited',
+          calls: 1
         })
         send({ type: 'error', code: 'RateLimited', message: '说得太快啦，歇一会儿再试' })
         socket.close()
@@ -504,7 +508,8 @@ export function registerVoice(
           resource: 'tts',
           familyId: auth.familyId,
           deviceId: auth.device.id,
-          outcome: 'rate_limited'
+          outcome: 'rate_limited',
+          calls: 1
         })
         return tooFast(reply)
       }

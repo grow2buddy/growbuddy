@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS usage_events (
   seconds INTEGER NOT NULL DEFAULT 0,     -- 一句话 ASR 音频秒数
   characters INTEGER NOT NULL DEFAULT 0,  -- TTS 实际发到上游的字符数
   cache_hit INTEGER NOT NULL DEFAULT 0,   -- TTS 缓存命中
-  duration_missing INTEGER NOT NULL DEFAULT 0, -- ASR 缺时长按 1 秒兜底
+  duration_missing INTEGER NOT NULL DEFAULT 0, -- ASR 缺时长：seconds 记 0，仅标记次数
   error_code TEXT,
   created_at TEXT NOT NULL
 );
@@ -128,7 +128,7 @@ CREATE INDEX IF NOT EXISTS idx_usage_daily_resource_day ON usage_daily(resource,
 >
 > `ALLOW_REGISTRATION / REGISTRATION_INVITE_CODE` 支持「**库值优先，缺省回退环境变量**」：`Repository.getSettingOrNull(key)` 区分「没配过」与「配置为空」，重启后库值仍生效，避免改完被环境变量覆盖。
 >
-> v1.21 新表同样在 `openDatabase()` 里幂等创建，老库启动自动升级；原始事件保留 180 天（每小时清理），按天聚合永久保留。备份脚本的 `VACUUM INTO` 快照包含这两张表，清单额外写 `usageEvents` / `usageDaily` 行数。
+> v1.21 新表同样在 `openDatabase()` 里幂等创建，老库启动自动升级；`usage_events` 与 `usage_daily` **都保留 180 天**（每小时同一事务清理），两边口径一致。备份脚本的 `VACUUM INTO` 快照包含这两张表，清单额外写 `usageEvents` / `usageDaily` 行数。
 
 ### 3.1 Repository 需补充的方法
 
@@ -151,7 +151,7 @@ CREATE INDEX IF NOT EXISTS idx_usage_daily_resource_day ON usage_daily(resource,
 | `listAdminActionNames()` | 审计页动作筛选项 |
 | `addUsageEvent({ resource, familyId, outcome, calls, seconds, characters, ... })` | 写一条云资源调用记录，并在同一事务累加到 `usage_daily` |
 | `aggregateUsage({ from, to, resource, familyId })` | 按资源 / 家庭 / 结果聚合用量，联表带出家庭名 |
-| `cleanupUsageEvents(olderThanDays)` | 裁剪 180 天前的原始事件，按天聚合不动 |
+| `cleanupUsageEvents(olderThanDays)` | 在同一事务里裁剪 180 天前的 `usage_events` 与 `usage_daily` |
 
 ## 4. 后端 API 契约
 
@@ -441,14 +441,15 @@ PATCH 请求 / 响应：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/admin/api/usage?from=&to=&resource=&familyId=` | 四类云资源的调用次数 / 秒数 / 字符数、免费额度、估算费用、家庭明细与排行；默认最近 30 天，最多 366 天 |
+| GET | `/admin/api/usage?from=&to=&resource=&familyKey=` | 四类云资源的调用次数 / 秒数 / 字符数、免费额度、估算费用、家庭明细与排行；默认最近 30 天，最多 366 天 |
 | GET | `/admin/api/usage/settings` | 当前单价、每月免费额度与来源（settings / env / 未配置） |
 | PATCH | `/admin/api/usage/settings` | 修改 `prices` / `quotas`；留空或 `null` 表示清除，写审计 `update_usage_pricing` |
-| GET | `/admin/api/usage/export?from=&to=&resource=&familyId=` | CSV（汇总 + 家庭明细，UTF-8 BOM） |
+| GET | `/admin/api/usage/families?q=` | 家庭筛选下拉：只返回 `familyKey`（HMAC 截断）与 `familyName`，不返回原始 `familyId` |
+| GET | `/admin/api/usage/export?from=&to=&resource=&familyKey=` | 9 列 CSV（日期、资源、家庭名、calls、seconds、duration_missing、characters、billable、金额），UTF-8 BOM |
 
 - 资源类型固定 `soe` / `asr` / `asr_stream` / `tts`；非法值、日期倒置、超过 366 天都返回 400。
-- 响应含 `range`、`resources[]`、`totals`、`families[]`、`ranking[]`、`unavailable: ['LLM','存储','带宽']` 与说明文案；家庭明细只返回 `familyId` 与 `familyName`，不返回主账号邮箱、设备、音频、识别文本或令牌。
-- `familyId` 只允许出现在 admin JSON 作内部稳定键与过滤参数；后台页面 DOM、CSV、结构化日志都不出现 `familyId`。
+- 响应含 `range`、`resources[]`、`totals`、`families[]`、`ranking[]`、`unavailable: ['LLM','存储','带宽']` 与说明文案；家庭明细只返回 `familyKey` 与 `familyName`，不返回主账号邮箱、设备、音频、识别文本或令牌。
+- `familyId` 只在服务端内部使用：`/admin/api/usage` 的筛选参数是 HMAC 截断的 `familyKey`，服务端解析后再查库；后台页面 DOM、URL、CSV、结构化日志都不出现原始 `familyId`。
 - `resources[]` / `totals` / `families[]` 把 `calls`、`seconds`、`characters`、`success`、`failure`、`timeout`、`rate_limited`、`cache_hits`、`duration_missing` **分列返回**，不再合并成 `quantity`；流式 ASR 的 `calls` 即会话数，TTS 的 `characters` 只含实际发到上游的字符。
 - 金额：`amountCents` 为整数分，`amountCny` 为两位小数；单价未配置时两者为 `null`，页面与 CSV 显示「—」而不是 0。免费额度按自然月 × 查询月数、按家庭分别抵扣；未配置时不抵扣。
 - settings 键：`usage.price.soe` / `usage.price.asr` / `usage.price.asr_stream` / `usage.price.tts`（整数微元 / 计费单位），`usage.quota.*`（每月额度）；环境变量 `USAGE_PRICE_*` / `USAGE_QUOTA_*` 只作初始值。
