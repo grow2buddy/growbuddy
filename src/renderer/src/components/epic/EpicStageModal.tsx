@@ -9,6 +9,7 @@ import { requestRecording } from '../../lib/recorder'
 import { requestEpicStageHint } from '../../lib/assistant/phase2'
 import { playPoemWinSound } from '../../lib/sound'
 import { poemAsset, POETRY_MASCOT } from '../../lib/epics/poetryAssets'
+import { moonOpeningOf } from '../../lib/epics/moonOpening'
 import CameraCapture from '../CameraCapture'
 import { EpicGame } from './games'
 import { GlossaryText } from './GlossaryText'
@@ -82,6 +83,10 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
   const rate = data?.settings.epic?.speakRate ?? 0.9
   const poem = stage.game.data.poem
   const isInk = stage.game.skin === 'ink'
+  /** 认人关：引言写成一幅小卷，故事在前，规则在后 */
+  const isGuess = stage.game.template === 'guessWho'
+  const guess = isGuess ? stage.game.data.guess : undefined
+  const hasTruth = Boolean(guess?.people.some((item) => item.truth))
   const asset = poemAsset(stage.id)
   const fxKind = successFxKind(stage.game.fx?.success)
   const fxName = stage.game.fx?.success ?? 'ink-glow'
@@ -265,37 +270,94 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
 
         {phase === 'intro' ? (
           <div className="epic-intro" data-testid="epic-intro">
-            <div className="guide-bubble">
-              {isInk ? (
-                <img className="guide-avatar-img" src={POETRY_MASCOT.peek} alt="" aria-hidden="true" />
-              ) : (
-                <span className="guide-avatar" aria-hidden="true">
-                  {stage.game.skin === 'star' ? '⭐' : '🪶'}
-                </span>
-              )}
-              <p>{isInk ? stage.game.taskCard : <GlossaryText text={stage.game.taskCard} />}</p>
-            </div>
-            {poem ? (
-              <PoemPanel
-                poem={poem}
-                showPinyin={showPinyin}
-                rate={rate}
-                iconUrl={asset.icon}
-                audioUrl={asset.audio}
-                lineAudioUrls={asset.lineAudio}
-              />
-            ) : null}
-            <button
-              type="button"
-              className="btn primary large"
-              onClick={() => setPhase(poem && hasScenes ? 'story' : 'play')}
-              data-testid="start-stage"
-            >
-              {poem && hasScenes ? '读完了，看诗句故事 ▸' : '开始'}
-            </button>
-            {stage.coPlay ? (
-              <p className="co-play">👨‍👩‍👧 {isInk ? stage.coPlay : <GlossaryText text={stage.coPlay} />}</p>
-            ) : null}
+            {isGuess && guess ? (
+              <div className="moon-intro">
+                <div className="moon-intro-roll">
+                  <header className="moon-intro-head">
+                    <span className="moon-intro-era">
+                      <b>{stage.code}</b>
+                      <i>{guess.year || '同一时刻'}</i>
+                    </span>
+                    <div className="moon-intro-title">
+                      <strong>{stage.title}</strong>
+                      <em>{stage.summary}</em>
+                    </div>
+                  </header>
+                  <p className="moon-intro-story" data-testid="moon-intro-story">
+                    {moonOpeningOf(stage.code)}
+                  </p>
+                  <ol className="moon-intro-steps">
+                    <li>
+                      <b>一</b>
+                      小年念线索
+                    </li>
+                    <li>
+                      <b>二</b>
+                      你挑一张脸
+                    </li>
+                    <li>
+                      <b>三</b>
+                      {hasTruth ? '再猜一句真假' : '翻开卡看看'}
+                    </li>
+                  </ol>
+                  <div className="moon-intro-guide">
+                    <span className="moon-intro-guide-paw" aria-hidden="true">
+                      🐾
+                    </span>
+                    <p>这一格四个人，我也只认得一半。你先挑一张脸，挑错了不罚，我陪你重来。</p>
+                  </div>
+                  <p className="moon-intro-prize">
+                    <span>🌾 猜对就有时间粮</span>
+                    <span>一次都没猜错，才有金粮</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn primary large moon-intro-go"
+                  onClick={() => setPhase('play')}
+                  data-testid="start-stage"
+                >
+                  开始猜！
+                </button>
+                <p className="co-play">
+                  👨‍👩‍👧 和孩子一起猜，猜错的那个人，往往是聊得最久的。
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="guide-bubble">
+                  {isInk ? (
+                    <img className="guide-avatar-img" src={POETRY_MASCOT.peek} alt="" aria-hidden="true" />
+                  ) : (
+                    <span className="guide-avatar" aria-hidden="true">
+                      {stage.game.skin === 'star' ? '⭐' : '🪶'}
+                    </span>
+                  )}
+                  <p>{isInk ? stage.game.taskCard : <GlossaryText text={stage.game.taskCard} />}</p>
+                </div>
+                {poem ? (
+                  <PoemPanel
+                    poem={poem}
+                    showPinyin={showPinyin}
+                    rate={rate}
+                    iconUrl={asset.icon}
+                    audioUrl={asset.audio}
+                    lineAudioUrls={asset.lineAudio}
+                  />
+                ) : null}
+                <button
+                  type="button"
+                  className="btn primary large"
+                  onClick={() => setPhase(poem && hasScenes ? 'story' : 'play')}
+                  data-testid="start-stage"
+                >
+                  {poem && hasScenes ? '读完了，看诗句故事 ▸' : '开始'}
+                </button>
+                {stage.coPlay ? (
+                  <p className="co-play">👨‍👩‍👧 {isInk ? stage.coPlay : <GlossaryText text={stage.coPlay} />}</p>
+                ) : null}
+              </>
+            )}
           </div>
         ) : null}
 
@@ -318,9 +380,11 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
               <p className="epic-task-card">
                 {linkMode
                   ? `按住并滑过相邻汉字，把《${poem?.title ?? stage.title}》的诗句连起来。`
-                  : isInk
-                    ? stage.game.taskCard
-                    : <GlossaryText text={stage.game.taskCard} />}
+                  : isGuess
+                    ? '小年念线索，你来点一张脸。点错了不扣粮，小年还会帮你闻一闻。'
+                    : isInk
+                      ? stage.game.taskCard
+                      : <GlossaryText text={stage.game.taskCard} />}
               </p>
               {isInk && poem && poem.lines.length >= 2 && stage.game.template !== 'linkChars' ? (
                 <button

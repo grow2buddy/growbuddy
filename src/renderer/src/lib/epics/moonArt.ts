@@ -22,6 +22,49 @@ export function moonHeroArt(): string {
   return `${BASE}/moon/hero.webp`
 }
 
+/** 山河社稷图的手绘素材（水面、浪花、山、木桥、木牌、云、夜空、绢纸、绫边） */
+export function moonSceneArt(
+  name:
+    | 'water'
+    | 'foam'
+    | 'peak-a'
+    | 'peak-c'
+    | 'ridge-b'
+    | 'jetty'
+    | 'sign'
+    | 'cloud'
+    | 'sky'
+    | 'paper'
+    | 'silk'
+    | 'sandbar'
+    | 'mark-gate'
+    | 'mark-tower'
+    | 'mark-obs'
+    | 'mark-palace'
+    | 'mark-light'
+    | 'mark-stele'
+    | 'mark-pine'
+    | 'mark-fall'
+    | 'range-a'
+    | 'range-b'
+    | 'item-boat'
+    | 'item-fish'
+    | 'item-leaf'
+    | 'item-butterfly'
+    | 'item-butterfly-blue'
+    | 'pet-xiaonian'
+): string {
+  return `${BASE}/moon/scene/${name}.webp`
+}
+
+/** 素材的 CSS `url()` 写法，供内联样式使用。写成绝对地址：CSS 变量里的相对地址会被解析到 assets/ 下 */
+export function moonSceneUrl(name: Parameters<typeof moonSceneArt>[0]): string {
+  const raw = moonSceneArt(name)
+  const href =
+    typeof document === 'undefined' ? raw : new URL(raw, document.baseURI).href
+  return `url("${href}")`
+}
+
 /** 格号 → 封面文件名（1a…12b） */
 export function momentCoverId(code?: string): string {
   const matched = /^卷[一二三四五六七八九十]+·([AB])$/.exec(code ?? '')

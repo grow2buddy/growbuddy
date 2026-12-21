@@ -106,3 +106,8 @@ hardware/firmware/gb-terminal/
 # 月亮史诗素材原图与原音（325MB PNG / 114MB WAV，只留转好的 webp/mp3）
 /assets-src/moon/*/raw/
 
+
+# 山河社稷图的设计源图：上百 MB，留在本地做再生成用；
+# 运行时只用 src/renderer/public/moon/scene 里的成品 webp
+docs/assets/moon/ref/
+docs/assets/moon/ref2/

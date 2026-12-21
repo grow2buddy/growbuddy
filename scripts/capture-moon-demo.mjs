@@ -152,12 +152,68 @@ async function main() {
     await star.scrollIntoViewIfNeeded()
     await star.hover()
     await page.waitForTimeout(320)
+    // 截图会触发滚动/重绘，悬停态可能半路掉线：这一张拍照时把提示钉住
+    await page.evaluate(() => {
+      const tip = document.querySelector('[data-testid="moon-star-people"] .moon-river-star-tip')
+      if (tip) {
+        tip.style.opacity = '1'
+        tip.style.transform = 'translate(-50%, 0)'
+      }
+    })
     await shot(page, '16-长河-星提示')
 
     // 1d. 卷尾：第十二册与入海口
     await page.locator('.moon-river-book[data-book="12"]').scrollIntoViewIfNeeded()
-    await page.waitForTimeout(260)
+    await page.waitForTimeout(320)
     await shot(page, '17-长河-卷尾')
+
+    // 1e. 册卡：悬停在山峰上看那一幅小画卷
+    const peak = page.locator('.moon-river-book[data-book="12"] .moon-river-peak').first()
+    await peak.scrollIntoViewIfNeeded()
+    await peak.hover()
+    await page.waitForTimeout(320)
+    await shot(page, '19-长河-册悬停')
+
+    // 1f. 岸边蝴蝶：纯装饰，滚到第四只（贴右岸草洲）拍一张，确认有翅有水色
+    // 蝴蝶一直在飘，scrollIntoView 会永远等"元素稳定"，这里直接算位置滚
+    await page.evaluate(() => {
+      const el = document.querySelectorAll('.moon-river-butterfly')[3]
+      if (!el) return
+      const box = el.getBoundingClientRect()
+      window.scrollBy(0, box.top - window.innerHeight / 2)
+    })
+    await page.waitForTimeout(520)
+    // 拍照时把飘动与扇翅定住，落在翅全开那一帧，图里才看得出是蝴蝶
+    await page.evaluate(() => {
+      for (const node of document.querySelectorAll('.moon-river-butterfly, .moon-river-butterfly img')) {
+        node.style.animation = 'none'
+      }
+    })
+    await shot(page, '20-长河-蝴蝶')
+
+    // 1g. 岸上的小年：滚到他那一格，用真鼠标移上去让他开口说话
+    const petBox = await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="moon-river-pet"]')
+      if (!el) return null
+      const box = el.getBoundingClientRect()
+      window.scrollBy(0, box.top - window.innerHeight / 2)
+      return true
+    })
+    if (petBox) {
+      await page.waitForTimeout(420)
+      const spot = await page.evaluate(() => {
+        const el = document.querySelector('[data-testid="moon-river-pet"]')
+        if (!el) return null
+        const box = el.getBoundingClientRect()
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+      })
+      if (spot) {
+        await page.mouse.move(spot.x, spot.y)
+        await page.waitForTimeout(360)
+      }
+      await shot(page, '21-长河-小年')
+      await page.mouse.move(8, 8)
+    }
 
     // 2. 认人关：谜面两行 + 四个候选（卷四·A 是下一格可玩的关卡）
     const target = stageId(GRID[6].code)
@@ -178,6 +234,8 @@ async function main() {
     const four = GRID[6].four
     const wrong = four[1]
     await page.getByTestId(`moon-choice-${wrong}`).click()
+    await page.waitForTimeout(320)
+    await shot(page, '04b-认人关-猜错')
     const right = four.find((name) => name !== wrong)
     await page.getByTestId(`moon-choice-${right}`).click()
     await page.getByTestId('moon-card').waitFor({ state: 'visible', timeout: 10_000 })

@@ -3260,3 +3260,620 @@
   font-size: 11.5px;
 }
 
+
+
+/* ══════════════════════════════════════════════════════════════════
+   第 20 轮：引子写成小卷、候选改成带脸的认人牌、进度改成印章条
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── 引子：一幅摊开的小卷 ─────────────────────────────────── */
+.moon-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 660px;
+  margin: 0 auto;
+}
+
+.moon-intro-roll {
+  position: relative;
+  padding: 22px 26px 20px;
+  border-radius: 3px;
+  background-color: var(--moon-paper);
+  background-image:
+    var(--moon-noise),
+    radial-gradient(120% 60% at 50% 0%, rgba(255, 253, 244, 0.8) 0%, rgba(255, 253, 244, 0) 62%),
+    linear-gradient(180deg, #fbf3e0 0%, #f3e4c6 100%);
+  background-blend-mode: multiply, normal, normal;
+  box-shadow:
+    0 14px 30px rgba(58, 44, 24, 0.16),
+    inset 0 0 0 1px rgba(198, 160, 100, 0.55),
+    inset 0 0 0 6px rgba(255, 252, 243, 0.55),
+    inset 0 0 26px rgba(179, 133, 74, 0.16);
+}
+
+/* 上下两道木轴 */
+.moon-intro-roll::before,
+.moon-intro-roll::after {
+  content: '';
+  position: absolute;
+  left: -10px;
+  right: -10px;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #b0844c 0%, #8d6136 38%, #a8794a 62%, #7c5330 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 235, 200, 0.5),
+    0 3px 8px rgba(58, 40, 18, 0.28);
+}
+
+.moon-intro-roll::before {
+  top: -6px;
+}
+
+.moon-intro-roll::after {
+  bottom: -6px;
+}
+
+.moon-intro-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(179, 133, 74, 0.28);
+}
+
+/* 年代：一小方碑，和长卷上河边那块同一套石头 */
+.moon-intro-era {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 12px 8px;
+  border-radius: 4px 4px 2px;
+  background:
+    radial-gradient(70% 22% at 34% 8%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 72%),
+    radial-gradient(44% 30% at 76% 62%, rgba(92, 86, 72, 0.13), rgba(92, 86, 72, 0) 72%),
+    linear-gradient(180deg, #c8c1b0 0%, #b3ac9a 46%, #9b9483 100%);
+  box-shadow:
+    0 5px 12px rgba(58, 44, 24, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -2px 4px rgba(40, 34, 22, 0.22);
+}
+
+.moon-intro-era b {
+  font-family: var(--moon-serif);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #4b4436;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.moon-intro-era i {
+  font-style: normal;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: #5d5646;
+  white-space: nowrap;
+}
+
+.moon-intro-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.moon-intro-title strong {
+  font-family: var(--moon-serif);
+  font-size: 21px;
+  letter-spacing: 0.1em;
+  color: #33291a;
+}
+
+.moon-intro-title em {
+  font-style: normal;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #7d6a4c;
+}
+
+/* 引子正文：卷上写的故事，行距放宽，首行缩进两字 */
+.moon-intro-story {
+  margin: 16px 0 0;
+  font-family: var(--moon-serif);
+  font-size: 16px;
+  line-height: 2;
+  color: #3f3420;
+  text-indent: 2em;
+  text-align: justify;
+}
+
+.moon-intro-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.moon-intro-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 7px;
+  border: 1px solid rgba(179, 133, 74, 0.4);
+  border-radius: 999px;
+  background: rgba(255, 250, 238, 0.72);
+  font-size: 12.5px;
+  color: #5b4a30;
+}
+
+.moon-intro-steps b {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #b23b2c;
+  color: #fff4e2;
+  font-family: var(--moon-serif);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.moon-intro-prize {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: #8a7150;
+}
+
+.moon-intro-prize span:first-child {
+  color: #8a5c1e;
+}
+
+/* ── 认人牌：四张脸，一牌一人 ─────────────────────────────── */
+.moon-choices {
+  gap: 12px;
+}
+
+.moon-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 10px;
+  border-radius: 12px;
+  text-align: left;
+  overflow: hidden;
+  background-color: #fdf8ea;
+  background-image: var(--moon-noise), linear-gradient(180deg, #fdf8ea, #f8eecf 100%);
+  background-blend-mode: multiply, normal;
+  border: 1px solid rgba(179, 133, 74, 0.45);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.moon-choice:hover:not(:disabled) {
+  transform: translateY(-3px);
+  border-color: var(--moon-gold-line);
+  box-shadow: 0 8px 0 rgba(179, 133, 74, 0.16);
+}
+
+.moon-choice-face {
+  position: relative;
+  flex: 0 0 auto;
+  width: 58px;
+  height: 58px;
+  border-radius: 8px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 10%, #fdf6e4 0%, #eee0c2 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(198, 160, 100, 0.6),
+    0 2px 6px rgba(58, 44, 24, 0.14);
+}
+
+.moon-choice-face .moon-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+  display: block;
+}
+
+/* 缺图时那枚 emoji 也居中，不至于挤在角上 */
+.moon-choice-face .moon-art.is-fallback {
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+}
+
+.moon-choice-no {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--moon-serif);
+  font-size: 10px;
+  font-weight: 700;
+  color: #fdf6e4;
+  background: rgba(58, 44, 24, 0.62);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.moon-choice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.moon-choice-body strong {
+  font-family: var(--moon-serif);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #342a1b;
+}
+
+.moon-choice-body em {
+  font-style: normal;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: #8a7350;
+}
+
+/* 点错：朱印盖上「不是他」，牌面退成灰纸 */
+.moon-choice-stamp {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  translate: 0 -50%;
+  padding: 2px 6px;
+  border: 1px solid rgba(178, 59, 44, 0.75);
+  border-radius: 2px;
+  background: rgba(255, 246, 238, 0.9);
+  color: #b23b2c;
+  font-family: var(--moon-serif);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  opacity: 0;
+  transform: rotate(-9deg) scale(0.7);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.moon-choice.is-wrong {
+  text-decoration: none;
+  background: #f2ecdf;
+  border-color: rgba(179, 133, 74, 0.24);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.moon-choice.is-wrong .moon-choice-face {
+  filter: grayscale(0.85) contrast(0.92);
+  opacity: 0.62;
+}
+
+.moon-choice.is-wrong .moon-choice-body strong {
+  color: #a99c85;
+}
+
+.moon-choice.is-wrong .moon-choice-stamp {
+  opacity: 1;
+  transform: rotate(-9deg) scale(1);
+}
+
+.moon-choices-hint {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  color: #94815f;
+  text-align: center;
+}
+
+/* ── 进度：四枚印位，认对盖一枚 ───────────────────────────── */
+.moon-dots i {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  border: 1px dashed rgba(179, 133, 74, 0.5);
+  background: rgba(255, 250, 238, 0.6);
+  display: grid;
+  place-items: center;
+}
+
+.moon-dots i::before {
+  content: attr(data-n);
+  font-family: var(--moon-serif);
+  font-size: 10px;
+  color: #a08a63;
+}
+
+.moon-dots i.is-current {
+  border-style: solid;
+  border-color: var(--moon-gold-line);
+  background: rgba(255, 246, 226, 0.95);
+  box-shadow: 0 0 0 3px rgba(179, 133, 74, 0.14);
+}
+
+.moon-dots i.is-done {
+  border: 1px solid #b23b2c;
+  background: #b23b2c;
+  box-shadow: 0 1px 3px rgba(120, 40, 28, 0.3);
+}
+
+.moon-dots i.is-done::before {
+  content: '✓';
+  color: #fff2df;
+  font-size: 11px;
+}
+
+/* ── 时间粮：数字与飘出来的 +N ────────────────────────────── */
+.moon-grains {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.moon-grains-gain {
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  translate: -50% 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #b8860b;
+  pointer-events: none;
+  animation: moon-grain-gain 1.4s ease-out both;
+}
+
+@keyframes moon-grain-gain {
+  0% {
+    opacity: 0;
+    transform: translateY(2px) scale(0.9);
+  }
+
+  25% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.05);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-26px) scale(0.95);
+  }
+}
+
+/* 连中：小年帮你数 */
+.moon-streak {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fdf3e0;
+  background: linear-gradient(180deg, #c86a2a, #a5441c);
+  box-shadow: 0 2px 6px rgba(150, 60, 24, 0.3);
+  animation: moon-streak-pop 0.4s ease-out both;
+}
+
+@keyframes moon-streak-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ── 判真假 / 揭晓：先把这张脸摆出来 ─────────────────────── */
+.moon-truth-who,
+.moon-verdict-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.moon-truth-portrait,
+.moon-verdict-portrait {
+  width: 54px;
+  height: 54px;
+  border-radius: 8px;
+  object-fit: cover;
+  object-position: 50% 18%;
+  box-shadow:
+    inset 0 0 0 1px rgba(198, 160, 100, 0.6),
+    0 2px 8px rgba(58, 44, 24, 0.16);
+}
+
+.moon-truth-portrait.is-fallback,
+.moon-verdict-portrait.is-fallback {
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  background: #f4e8cf;
+}
+
+.moon-truth-who span,
+.moon-verdict-who span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.moon-truth-who strong,
+.moon-verdict-who strong {
+  font-family: var(--moon-serif);
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  color: #342a1b;
+}
+
+.moon-truth-who em,
+.moon-verdict-who em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: #8a7350;
+}
+
+@media (max-width: 560px) {
+  .moon-choice-face {
+    width: 48px;
+    height: 48px;
+  }
+
+  .moon-choice-body strong {
+    font-size: 15.5px;
+  }
+
+  .moon-intro-roll {
+    padding: 18px 16px 16px;
+  }
+
+  .moon-intro-title strong {
+    font-size: 18px;
+  }
+
+  .moon-intro-story {
+    font-size: 14.5px;
+  }
+}
+
+/* 判真假 / 揭晓这两块：脸和名字之间留出气口，别贴着框 */
+.moon-truth-who,
+.moon-verdict-who {
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed rgba(179, 133, 74, 0.3);
+}
+
+/* 印位放大一点，四枚排开才看得清哪一枚是当前的 */
+.moon-dots {
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.moon-dots i {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+}
+
+.moon-dots i::before {
+  font-size: 11px;
+}
+
+/* 引子底部的小年：让他先把话说在前头，孩子才敢点 */
+.moon-intro-guide {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 12px;
+  background: rgba(179, 133, 74, 0.1);
+  border: 1px solid rgba(179, 133, 74, 0.24);
+}
+
+.moon-intro-guide-art {
+  flex: 0 0 auto;
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #f4e8cf;
+  box-shadow: inset 0 0 0 1px rgba(198, 160, 100, 0.55);
+}
+
+.moon-intro-guide-art.is-fallback {
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+}
+
+.moon-intro-guide p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: #5b4a30;
+}
+
+/* 开始那颗按钮：大一点、圆一点，手指够得着 */
+.moon-intro-go {
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  padding: 14px 18px;
+  border-radius: 999px;
+  box-shadow: 0 8px 0 rgba(46, 38, 92, 0.18);
+}
+
+.moon-intro-go:hover {
+  transform: translateY(-2px);
+}
+
+/* 小年是一整只的插画，不要裁成一块石头：整只装进去，底子给纸色 */
+.moon-companion .moon-companion-art {
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  background: rgba(255, 250, 238, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(198, 160, 100, 0.45);
+}
+
+.moon-companion .moon-companion-art.is-grown {
+  width: 82px;
+  height: 82px;
+}
+
+.moon-intro-guide-art {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  background: rgba(255, 250, 238, 0.9);
+}
+
+/* 引子里小年先说话：用爪印做落款，比塞一张小插图更像"他刚走过去" */
+.moon-intro-guide-paw {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  font-size: 22px;
+  background: radial-gradient(120% 100% at 50% 10%, #fdf4e0 0%, #f0dfbc 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(198, 160, 100, 0.6),
+    0 2px 6px rgba(58, 44, 24, 0.14);
+}
+
+/* 四枚印位在没盖上之前也要看得清，孩子才知道"还剩三次" */
+.moon-dots i {
+  border-color: rgba(179, 133, 74, 0.8);
+  background: rgba(255, 251, 240, 0.9);
+}
+
+.moon-dots i::before {
+  color: #8a734b;
+  font-weight: 700;
+}
