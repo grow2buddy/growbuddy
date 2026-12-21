@@ -25,9 +25,11 @@ SOURCE_FILES = [
     os.path.join(ROOT, "src", "renderer", "src", "components", "moon", "*.ts"),
     os.path.join(ROOT, "src", "renderer", "src", "components", "EpicsPage.tsx"),
     os.path.join(ROOT, "src", "renderer", "src", "components", "epic", "GuessWhoGame.tsx"),
+    os.path.join(ROOT, "src", "renderer", "src", "components", "epic", "EpicStageModal.tsx"),
+    os.path.join(ROOT, "src", "renderer", "src", "lib", "epics", "moonOpening.ts"),
     os.path.join(ROOT, "src", "renderer", "src", "lib", "epics", "moonMoments.ts"),
     os.path.join(ROOT, "src", "renderer", "src", "lib", "epics", "moonMap.ts"),
-    os.path.join(ROOT, "src", "renderer", "src", "lib", "epics", "packs", "moon.ts"),
+    os.path.join(ROOT, "src", "renderer", "src", "lib", "epics", "packs", "*.ts"),
 ]
 
 OUT_FONT = os.path.join(ROOT, "src", "renderer", "src", "assets", "fonts", "moon-serif.woff2")
