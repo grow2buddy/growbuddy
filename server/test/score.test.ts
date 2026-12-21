@@ -3,6 +3,7 @@ import {
   classifyWord,
   countHanChars,
   finalizeRecite,
+  formatReciteScore,
   isHanWord,
   summarizeRecite
 } from '../src/soe/score.js'
@@ -53,6 +54,11 @@ describe('单字归类', () => {
     expect(classifyWord(han('寒', -1, 2))).toBe('wrong')
   })
 
+  it('已经标记为错读时，发音分再高也不能抵消文本错误', () => {
+    expect(classifyWord(han('床', 96, 3))).toBe('wrong')
+    expect(classifyWord(han('床', 96, 4))).toBe('wrong')
+  })
+
   it('分数低于 60 才算读错，60–84 只提示音准', () => {
     expect(classifyWord(han('落', 39))).toBe('wrong')
     expect(classifyWord(han('落', 81.4))).toBe('weak')
@@ -95,6 +101,20 @@ describe('字级分数收敛', () => {
     const summary = summarizeRecite([han('落', 81.4), han('雪', 99)])
     expect(summary?.mistakes).toBe(0)
     expect(summary?.weak).toBe(1)
+  })
+
+  it('多字词按实际汉字数加权，不与单个字等权', () => {
+    const summary = summarizeRecite([han('床前明月光', 100), han('疑', 60)])
+    expect(summary).toMatchObject({ count: 6, scored: 6, mistakes: 0, unclear: 0, weak: 1 })
+    expect(summary?.average).toBeCloseTo(93.33, 2)
+  })
+
+  it('多字词没评出时按实际汉字数计算比例', () => {
+    const summary = summarizeRecite([
+      han('千山鸟飞绝万径人踪灭', -1, 3),
+      ...Array.from('孤舟蓑笠翁独钓寒江雪').map((word) => han(word, 96))
+    ])
+    expect(summary).toMatchObject({ count: 20, scored: 10, mistakes: 0, unclear: 10 })
   })
 
   it('「*」这类增读占位项不参与统计', () => {
@@ -155,7 +175,7 @@ describe('收口后的分数与过关', () => {
     expect(verdict.pass).toBe(true)
   })
 
-  it('真的念错一个字就不过关，分数压到 89（分数过线必须等于每个字都对）', () => {
+  it('真的念错一个字就不过关，同时保留真实分数供趋势统计', () => {
     const words = Array.from('千山鸟飞绝万径人踪灭孤舟蓑笠翁独钓寒江雪').map((word) => han(word, 96))
     words[17] = han('寒', 31, 3)
     const verdict = finalize(words, { suggestedScore: 95 })
@@ -163,7 +183,7 @@ describe('收口后的分数与过关', () => {
     expect(verdict.weak).toBe(0)
     expect(verdict.pass).toBe(false)
     expect(verdict.reason).toBe('mistakes')
-    expect(verdict.score).toBe(89)
+    expect(verdict.score).toBe(91.2)
   })
 
   it('没评出来的字不到两成，仍按均分判过关', () => {
@@ -182,7 +202,34 @@ describe('收口后的分数与过关', () => {
     expect(verdict.unclear).toBe(3)
     expect(verdict.pass).toBe(false)
     expect(verdict.reason).toBe('unclear')
-    expect(verdict.score).toBe(89)
+    expect(verdict.score).toBe(96)
+  })
+
+  it('多字词未评出一半时不能按一个数组项放行', () => {
+    const verdict = finalize(
+      [
+        han('千山鸟飞绝万径人踪灭', -1, 3),
+        ...Array.from('孤舟蓑笠翁独钓寒江雪').map((word) => han(word, 96))
+      ],
+      { suggestedScore: 95 }
+    )
+    expect(verdict).toMatchObject({ score: 95, pass: false, reason: 'unclear', unclear: 10 })
+  })
+
+  it('多字词按字数加权后不会被单个字等权拉低', () => {
+    const verdict = finalize([han('床前明月光', 100), han('疑', 60)], { suggestedScore: 100 })
+    expect(verdict).toMatchObject({ score: 93.3, pass: true, reason: 'pass' })
+  })
+
+  it('分数向下保留一位，不显示成 90 却仍不过关', () => {
+    const verdict = finalize([han('床', 89.96)], { suggestedScore: 89.96 })
+    expect(verdict).toMatchObject({ score: 89.9, pass: false, reason: 'score' })
+    expect(formatReciteScore(verdict.score)).toBe('89.9')
+  })
+
+  it('引擎明确给 0 分时不能用字级均分替代', () => {
+    const verdict = finalize([han('床', 96)], { suggestedScore: 0 })
+    expect(verdict).toMatchObject({ score: 0, pass: false, reason: 'score' })
   })
 
   it('完整度不够时分数过线也不算过', () => {

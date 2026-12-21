@@ -60,6 +60,14 @@ describe('mergeSegmentResults', () => {
     expect(merged.completion).toBeCloseTo(0.9)
   })
 
+  it('按每段原文汉字数加权，而不是按段数平均', () => {
+    const merged = mergeSegmentResults(
+      [result({ score: 90 }), result({ score: 60 })],
+      ['床前明月光疑是地上霜', '举头望明月']
+    )
+    expect(merged.score).toBe(80)
+  })
+
   it('fails the whole poem when one segment fails', () => {
     const merged = mergeSegmentResults([result(), result({ pass: false, score: 40 })])
     expect(merged.pass).toBe(false)
@@ -182,6 +190,32 @@ describe('reciteMissDetails', () => {
     expect(details[0]).toMatchObject({ word: '觉', index: 3, kind: 'unclear', accuracy: 0 })
   })
 
+  it('漏读的 -1 仍显示漏读，高分错读也不会降级成音准提示', () => {
+    const details = reciteMissDetails(
+      result({
+        words: [
+          { word: '眠', matchTag: 2, accuracy: -1 },
+          { word: '觉', matchTag: 3, accuracy: 96 }
+        ]
+      }),
+      refText
+    )
+    expect(details.map((item) => item.kind)).toEqual(['missing', 'wrong'])
+  })
+
+  it('多字错词之后从词尾继续定位，不重复命中词内部', () => {
+    const details = reciteMissDetails(
+      result({
+        words: [
+          { word: '明明', matchTag: 3, accuracy: 20 },
+          { word: '明', matchTag: 3, accuracy: 20 }
+        ]
+      }),
+      '明明明'
+    )
+    expect(details.map((item) => item.index)).toEqual([0, 2])
+  })
+
   it('keeps a real mispronunciation (below 60) separate from an unclear one', () => {
     const details = reciteMissDetails(
       result({
@@ -260,6 +294,12 @@ describe('reciteFailText', () => {
   it('分数不够时直接说差多少', () => {
     expect(
       reciteFailText(result({ missCount: 0, unclearCount: 0, reason: 'score', score: 88.4 }))
-    ).toBe('分数还差一点（这次 88 分）')
+    ).toBe('分数还差一点（这次 88.4 分）')
+  })
+
+  it('提示语也使用不会向上跨线的分数', () => {
+    expect(
+      reciteFailText(result({ missCount: 0, unclearCount: 0, reason: 'score', score: 89.96 }))
+    ).toBe('分数还差一点（这次 89.9 分）')
   })
 })

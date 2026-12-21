@@ -7,14 +7,19 @@ import type {
   SpeechStatus
 } from '@shared/speech'
 import {
+  formatReciteScore,
   RECITE_PASS_SCORE,
   mergeSegmentResults,
   reciteFailText,
   reciteMissDetails,
   reciteMissLabel,
+  resolveRecitePassScore,
   splitPoemSegments
 } from '@shared/speech'
 import { WavRecorder, type WavRecording } from '@shared/voice/wavRecorder'
+import { ReciteCountdown } from '@shared/ui/ReciteCountdown'
+import { ReciteMeter } from '@shared/ui/ReciteMeter'
+import { useReciteCountdown } from '@shared/ui/useReciteCountdown'
 import { playPoetryAudio, speak, stopPoetryAudio } from '../../lib/sound'
 import { PoetryText } from './PoetryText'
 
@@ -184,11 +189,18 @@ interface RecallBoardProps {
   childName?: string
   /** 评测成功后把分数交给关卡，收星时一并落库 */
   onScored?: (result: EpicReciteRecord) => void
+  /** 每一次评测（不管过没过）都回调一次，用于逐次留痕与复背排期 */
+  onAttempt?: (result: EpicReciteRecord, detail: SpeechEvaluateResult) => void
+  /**
+   * 家长设置的过关线（60–100）。传了就以此为准，没传才用服务端默认，
+   * 保证家长调低到 80 分时孩子端文案与判定同时改口径。
+   */
+  passScore?: number
   /** 背出来后进入收星 */
   onDone: () => void
 }
 
-type RecitePhase = 'idle' | 'recording' | 'scoring' | 'result'
+type RecitePhase = 'idle' | 'countdown' | 'recording' | 'scoring' | 'result'
 
 const DEFAULT_STATUS: SpeechStatus = {
   ok: false,
@@ -221,6 +233,8 @@ export function RecallBoard({
   childId,
   childName,
   onScored,
+  onAttempt,
+  passScore,
   onDone
 }: RecallBoardProps) {
   const [showAll, setShowAll] = useState(false)
@@ -240,6 +254,12 @@ export function RecallBoard({
   const recorderRef = useRef<WavRecorder | null>(null)
   const attemptsRef = useRef(0)
   const mountedRef = useRef(true)
+  /** 3、2、1 的准备时间：麦克风先开着，音量条这段就是活的 */
+  const countdown = useReciteCountdown()
+  /** 实时音量 0~1 与峰值，驱动音量条 */
+  const [meter, setMeter] = useState({ level: 0, peak: 0 })
+  /** 这一关的过关线：家长设置优先，其次服务端默认，最后 90 */
+  const passLine = resolveRecitePassScore(passScore ?? status?.passScore)
 
   useEffect(() => {
     return () => {
@@ -310,10 +330,14 @@ export function RecallBoard({
     setError('')
     setResult(null)
     setElapsed(0)
+    setMeter({ level: 0, peak: 0 })
     const recorder = new WavRecorder({
       maxSeconds: status?.maxSeconds ?? 55,
       onTick: (ms) => {
         if (mountedRef.current) setElapsed(ms)
+      },
+      onLevel: (level, peak) => {
+        if (mountedRef.current) setMeter({ level, peak })
       },
       onLimit: () => {
         void finishRecite()
@@ -331,18 +355,28 @@ export function RecallBoard({
       return
     }
     recorderRef.current = recorder
-    setPhase('recording')
+    // 麦克风先开着：倒计时这几秒音量条是活的，孩子一眼知道有没有收音
+    setPhase('countdown')
+    countdown.begin(() => {
+      // 丢掉准备阶段的音频，正式计时从 0 开始
+      recorderRef.current?.restart()
+      setElapsed(0)
+      setPhase('recording')
+    })
   }
 
   async function cancelRecite() {
+    countdown.stop()
     recorderRef.current?.cancel()
     recorderRef.current = null
     setPhase('idle')
     setElapsed(0)
+    setMeter({ level: 0, peak: 0 })
   }
 
   async function finishRecite() {
     const recording = await stopRecorder()
+    setMeter({ level: 0, peak: 0 })
     if (!recording) {
       setPhase('idle')
       return
@@ -364,7 +398,7 @@ export function RecallBoard({
     const response = await api.speechEvaluate({
       refText: current,
       audio: recording.base64,
-      passScore: status?.passScore,
+      passScore: passLine,
       // 存档用：家长在面板里按诗名找得到这一段录音，按孩子找得到谁背的
       title: segments.length > 1 ? `${poem.title}（第 ${segmentIndex + 1} 段）` : poem.title,
       poemId: poem.title,
@@ -379,9 +413,27 @@ export function RecallBoard({
       setError(response.error ?? '这次没有评测成功，请再背一次')
       return
     }
+    // 每一次真实评测都留痕（过没过都记）：没过的尝试也要进家长端趋势和复背队列
+    const attemptMisses = reciteMissDetails(response, current)
+    onAttempt?.(
+      {
+        at: new Date().toISOString(),
+        score: response.score ?? 0,
+        accuracy: response.accuracy ?? 0,
+        fluency: response.fluency ?? 0,
+        completion: response.completion ?? 0,
+        pass: Boolean(response.pass),
+        passScore: response.passScore ?? passLine,
+        provider: response.provider ?? 'tencent-soe',
+        attempts: attemptsRef.current + 1,
+        misses: attemptMisses.map((item) => item.word),
+        missDetails: attemptMisses
+      },
+      response
+    )
     if (!response.pass) {
       // 这一段没过：把没背准的字逐个列出来，可以只重背这一段
-      setMissDetails(reciteMissDetails(response, current))
+      setMissDetails(attemptMisses)
       return
     }
     const nextResults = [...segmentResults, response]
@@ -401,7 +453,7 @@ export function RecallBoard({
       fluency: merged.fluency,
       completion: merged.completion,
       pass: merged.pass,
-      passScore: response.passScore ?? status?.passScore ?? RECITE_PASS_SCORE,
+      passScore: response.passScore ?? passLine,
       provider: response.provider ?? 'tencent-soe',
       attempts: attemptsRef.current,
       misses: merged.misses,
@@ -513,9 +565,19 @@ export function RecallBoard({
                   🎤 {segments.length > 1 ? `开始背第 ${segmentIndex + 1} 段` : '开始背（自动评分）'}
                 </button>
                 <p className="poem-recite-note">
-                  点一下开始，背完再点一下停止；{status.passScore} 分以上、没有背错的字才算过关。
+                  点一下开始，背完再点一下停止；{passLine}{' '}
+                  分以上、没有背错的字就算过关，自动计入完成，不用家人再点。
                 </p>
               </>
+            ) : null}
+
+            {phase === 'countdown' ? (
+              <ReciteCountdown count={countdown.count}>
+                <ReciteMeter level={meter.level} peak={meter.peak} />
+                <button type="button" className="btn ghost small" onClick={() => void cancelRecite()}>
+                  取消
+                </button>
+              </ReciteCountdown>
             ) : null}
 
             {phase === 'recording' ? (
@@ -524,6 +586,7 @@ export function RecallBoard({
                   <span className="poem-recite-dot" aria-hidden="true" />
                   正在听你背 · {formatSeconds(elapsed)}
                 </div>
+                <ReciteMeter level={meter.level} peak={meter.peak} />
                 <div className="poem-recite-actions">
                   <button
                     type="button"
@@ -551,7 +614,7 @@ export function RecallBoard({
               result.ok ? (
                 <div className={`poem-recite-result${result.pass ? ' is-pass' : ''}`} data-testid="recite-result">
                   <div className="poem-recite-score">
-                    <strong>{Math.round(result.score ?? 0)}</strong>
+                    <strong>{formatReciteScore(result.score)}</strong>
                     <span>分</span>
                   </div>
                   <div className="poem-recite-metrics">
@@ -562,7 +625,7 @@ export function RecallBoard({
                   <p className={`poem-recite-verdict${result.pass ? ' is-pass' : ''}`}>
                     {result.pass
                       ? isLastSegment
-                        ? '🎉 背得真好，过关！'
+                        ? '🎉 背得真好，过关！自动计入完成，不用家人再点'
                         : `✅ 第 ${segmentIndex + 1} 段背对了，接着背下一段`
                       : `${segments.length > 1 ? '这一段' : '这遍'}没过：${reciteFailText(result)}`}
                   </p>
@@ -698,3 +761,4 @@ export function RecallBoard({
     </div>
   )
 }
+

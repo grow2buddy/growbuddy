@@ -56,6 +56,7 @@ import type {
   EpicWork
 } from '@shared/epic'
 import type { HardwareDraft } from '@shared/hardware'
+import type { EpicReciteRecord, ReciteRecording } from '@shared/speech'
 import type { DigestOutcome } from '@shared/ai/digest'
 import type { CoachGeneration } from '@shared/ai/coach/engine'
 import type { CoachCardEvent, CoachCardVia } from '@shared/ai/coach/types'
@@ -250,6 +251,19 @@ export interface Actions {
     patch: Partial<Omit<HardwareDraft, 'id' | 'childId' | 'epicId' | 'stageId' | 'updatedAt'>>
   }) => void
   confirmEpicTelling: (recordId: string) => TvEpicConfirmResult
+  /** 记一次脱稿背诵评测（过没过都记），家长端据此看趋势、排复背 */
+  logReciteAttempt: (input: {
+    epicId: string
+    stageId: string
+    stageTitle: string
+    poemTitle: string
+    record: EpicReciteRecord
+    missCount?: number
+    recordingId?: string | null
+    source?: 'desktop' | 'archive'
+  }) => void
+  /** 把服务端录音归档里带分数的背诵同步进本地，返回新写入条数 */
+  syncReciteAttempts: (items: ReciteRecording[]) => number
   resetEpic: (epicId: string, childId?: string) => void
   resetDemo: () => void
   clearAll: () => void

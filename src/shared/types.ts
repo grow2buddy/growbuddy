@@ -4,6 +4,7 @@ import type { TtsStatus, VoiceTtsSettings } from './speech/provider'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from './study'
 import type { CloudAuthResult, CloudSyncDevice, CloudSyncState } from './sync/types'
 import type {
+  ReciteAttempt,
   ReciteRecording,
   SpeechEvaluateInput,
   SpeechEvaluateResult,
@@ -831,6 +832,8 @@ export interface Goal {
   milestones?: GoalMilestone[]
   /** 绑定打卡项目：该项目每次打卡自动推进 */
   boundActivityId?: string
+  /** 绑定史诗：该史诗每确认完成一关自动推进（如 poetry = 古诗背诵） */
+  boundEpicId?: string
   /** 每次打卡增加多少进度，缺省 1 */
   stepPerCheckin?: number
   /** 完成后颁发的专属勋章规则 id */
@@ -1649,6 +1652,8 @@ export interface AppData {
   epicEnrollments?: EpicEnrollment[]
   /** 史诗关卡通关记录，同时承载作品证据 */
   epicStageRecords?: EpicStageRecord[]
+  /** 每一次脱稿背诵的评测留痕（含没过的尝试，手机端成绩回流也写这里） */
+  reciteAttempts?: ReciteAttempt[]
   /** 智能硬件事件，只保留最近 200 条 */
   hardwareEvents?: HardwareEvent[]
   /** 教程步骤、协助与提示次数草稿 */

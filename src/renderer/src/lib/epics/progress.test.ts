@@ -473,3 +473,164 @@ describe('史诗重置', () => {
     expect(balanceOf(result!.data, CHILD_ID).balance).toBe(0)
   })
 })
+
+/** 构造一次脱稿背诵评测结果 */
+function reciteRecord(
+  score: number,
+  pass: boolean,
+  passScore = 90
+): NonNullable<import('@shared/epic').EpicStageRecord['recite']> {
+  return {
+    at: new Date().toISOString(),
+    score,
+    accuracy: score,
+    fluency: 0.9,
+    completion: 1,
+    pass,
+    passScore,
+    provider: 'tencent-soe',
+    attempts: 1,
+    misses: [],
+    missDetails: []
+  }
+}
+
+function reciteStage(data: AppData, stageId: string, score: number, pass: boolean, passScore = 90) {
+  return completeStageInData(data, {
+    childId: CHILD_ID,
+    epicId: poetryPack.id,
+    stage: stage(stageId),
+    band: 'lower',
+    play: { template: stage(stageId).game.template, attempts: 1, durationMs: 1000 },
+    recite: reciteRecord(score, pass, passScore),
+    pack: poetryPack
+  })
+}
+
+describe('背诵过关自动点亮', () => {
+  it('90 分以上且无错字：当场计入完成、发勋章，不再等家长确认', () => {
+    const started = startEpicInData(makeData(), CHILD_ID, poetryPack.id, 'lower')
+    const result = reciteStage(started, 'poem_open_1', 93, true)
+    const record = result.data.epicStageRecords?.[0]
+    expect(result.pendingTell).toBe(false)
+    expect(record?.tell?.confirmedAt).toBeTruthy()
+    expect(record?.tell?.auto).toBe('recite')
+    expect(result.medals).toBe(1)
+    expect(completedStageIds(result.data, CHILD_ID, poetryPack.id).has('poem_open_1')).toBe(true)
+  })
+
+  it('刚好 90 分也算过关', () => {
+    const started = startEpicInData(makeData(), CHILD_ID, poetryPack.id, 'lower')
+    const result = reciteStage(started, 'poem_open_1', 90, true)
+    expect(result.pendingTell).toBe(false)
+  })
+
+  it('自定义 80 分过关线时，85 分直接完成，不再被客户端 90 分拦截', () => {
+    const started = startEpicInData(makeData(), CHILD_ID, poetryPack.id, 'lower')
+    const result = reciteStage(started, 'poem_open_1', 85, true, 80)
+    expect(result.pendingTell).toBe(false)
+    expect(result.medals).toBe(1)
+  })
+
+  it('服务端明确未过关时，高分也不能自动完成', () => {
+    const started = startEpicInData(makeData(), CHILD_ID, poetryPack.id, 'lower')
+    const result = reciteStage(started, 'poem_open_1', 96, false)
+    expect(result.pendingTell).toBe(true)
+    expect(result.medals).toBe(0)
+  })
+
+  it('没过关仍然等家人点亮，且不计完成', () => {
+    const started = startEpicInData(makeData(), CHILD_ID, poetryPack.id, 'lower')
+    const result = reciteStage(started, 'poem_open_1', 86, false)
+    expect(result.pendingTell).toBe(true)
+    expect(result.medals).toBe(0)
+    expect(completedStageIds(result.data, CHILD_ID, poetryPack.id).has('poem_open_1')).toBe(false)
+  })
+
+  it('先没背好，重玩时背到 90 分，补点亮并补发勋章', () => {
+    let data = startEpicInData(makeData(), CHILD_ID, poetryPack.id, 'lower')
+    data = completeStage(data, 'poem_open_1').data
+    expect(completedStageIds(data, CHILD_ID, poetryPack.id).has('poem_open_1')).toBe(false)
+
+    const retry = reciteStage(data, 'poem_open_1', 95, true)
+    expect(retry.pendingTell).toBe(false)
+    expect(retry.medals).toBe(1)
+    expect(retry.data.epicStageRecords?.[0].tell?.auto).toBe('recite')
+    expect(completedStageIds(retry.data, CHILD_ID, poetryPack.id).has('poem_open_1')).toBe(true)
+  })
+
+  it('已点亮的关卡重玩不会再发一次勋章', () => {
+    let data = startEpicInData(makeData(), CHILD_ID, poetryPack.id, 'lower')
+    data = reciteStage(data, 'poem_open_1', 93, true).data
+    const again = reciteStage(data, 'poem_open_1', 96, true)
+    expect(again.medals).toBe(0)
+    expect(again.data.epicStageRecords?.[0].tell?.confirmedAt).toBeTruthy()
+  })
+})
+
+describe('背诵类目标随通关推进', () => {
+  function poetryGoal(overrides: Partial<import('@shared/types').Goal> = {}) {
+    return {
+      id: 'goal_poem',
+      childId: CHILD_ID,
+      name: '背诵 30 首古诗',
+      category: 'reading' as const,
+      startDate: '2020-01-01',
+      endDate: '2030-12-31',
+      target: 30,
+      unit: '首',
+      progress: 0,
+      status: 'active' as const,
+      boundEpicId: 'poetry',
+      milestones: [],
+      history: [],
+      createdAt: '2020-01-01T00:00:00.000Z',
+      updatedAt: '2020-01-01T00:00:00.000Z',
+      ...overrides
+    }
+  }
+
+  it('背诵过关时目标 +1，并记录推进来源', () => {
+    const started = startEpicInData(
+      makeData({ goals: [poetryGoal()] }),
+      CHILD_ID,
+      poetryPack.id,
+      'lower'
+    )
+    const result = reciteStage(started, 'poem_open_1', 94, true)
+    const goal = result.data.goals[0]
+    expect(goal.progress).toBe(1)
+    expect(goal.history.at(-1)?.note).toBe('背诵通关')
+    expect(goal.status).toBe('active')
+  })
+
+  it('封顶到目标总量，不自动判定完成', () => {
+    const started = startEpicInData(
+      makeData({ goals: [poetryGoal({ target: 1, progress: 0 })] }),
+      CHILD_ID,
+      poetryPack.id,
+      'lower'
+    )
+    const first = reciteStage(started, 'poem_open_1', 94, true)
+    expect(first.data.goals[0].progress).toBe(1)
+    expect(first.data.goals[0].status).toBe('active')
+
+    const second = reciteStage(first.data, 'poem_open_2', 94, true)
+    expect(second.data.goals[0].progress).toBe(1)
+  })
+
+  it('家长确认也能推进；未绑定 poetry 的目标不受影响', () => {
+    const other = poetryGoal({ id: 'goal_read', name: '读完 6 本书', boundEpicId: undefined })
+    const started = startEpicInData(
+      makeData({ goals: [poetryGoal(), other] }),
+      CHILD_ID,
+      poetryPack.id,
+      'lower'
+    )
+    const done = completeStage(started, 'poem_open_1').data
+    expect(done.goals[0].progress).toBe(0)
+    const confirmed = confirmStage(done, 'poem_open_1')
+    expect(confirmed.data.goals[0].progress).toBe(1)
+    expect(confirmed.data.goals[1].progress).toBe(0)
+  })
+})

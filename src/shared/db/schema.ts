@@ -70,6 +70,7 @@ export const COLLECTIONS: CollectionSpec[] = [
         'status',
         'milestones',
         'boundActivityId',
+        'boundEpicId',
         'stepPerCheckin',
         'badgeRuleId',
         'createdAt',
@@ -406,6 +407,38 @@ export const COLLECTIONS: CollectionSpec[] = [
     }
   },
   {
+    key: 'reciteAttempts',
+    spec: {
+      name: 'recite_attempts',
+      columns: [
+        'id',
+        'childId',
+        'epicId',
+        'stageId',
+        'stageTitle',
+        'poemTitle',
+        'date',
+        'at',
+        'score',
+        'accuracy',
+        'fluency',
+        'completion',
+        'pass',
+        'passScore',
+        'attempts',
+        'missCount',
+        'misses',
+        'missDetails',
+        'recordingId',
+        'provider',
+        'source',
+        'createdAt'
+      ],
+      jsonColumns: ['misses', 'missDetails'],
+      boolColumns: ['pass']
+    }
+  },
+  {
     key: 'hardwareEvents',
     spec: {
       name: 'hw_events',
@@ -716,7 +749,8 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS "goals" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "name" TEXT, "description" TEXT,
     "category" TEXT, "startDate" TEXT, "endDate" TEXT, "target" INTEGER, "unit" TEXT,
-    "progress" INTEGER, "status" TEXT, "milestones" TEXT, "boundActivityId" TEXT, "stepPerCheckin" INTEGER,
+    "progress" INTEGER, "status" TEXT, "milestones" TEXT, "boundActivityId" TEXT, "boundEpicId" TEXT,
+    "stepPerCheckin" INTEGER,
     "badgeRuleId" TEXT, "createdAt" TEXT, "updatedAt" TEXT, "completedAt" TEXT,
     "abandonedAt" TEXT, "history" TEXT
   )`,
@@ -881,6 +915,16 @@ export const SCHEMA_STATEMENTS: string[] = [
     "id" TEXT PRIMARY KEY, "at" TEXT, "providerId" TEXT, "model" TEXT,
     "inputTokens" INTEGER, "outputTokens" INTEGER, "totalTokens" INTEGER
   )`,
+  `CREATE TABLE IF NOT EXISTS "recite_attempts" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "epicId" TEXT, "stageId" TEXT, "stageTitle" TEXT,
+    "poemTitle" TEXT, "date" TEXT, "at" TEXT, "score" REAL, "accuracy" REAL, "fluency" REAL,
+    "completion" REAL, "pass" INTEGER, "passScore" INTEGER, "attempts" INTEGER, "missCount" INTEGER,
+    "misses" TEXT, "missDetails" TEXT, "recordingId" TEXT, "provider" TEXT, "source" TEXT,
+    "createdAt" TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS "idx_recite_attempts_child_date" ON "recite_attempts" ("childId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_recite_attempts_child_stage" ON "recite_attempts" ("childId", "stageId")`,
+  `CREATE INDEX IF NOT EXISTS "idx_recite_attempts_recording" ON "recite_attempts" ("recordingId")`,
   `CREATE INDEX IF NOT EXISTS "idx_checkins_child_date" ON "checkins" ("childId", "date")`,
   `CREATE INDEX IF NOT EXISTS "idx_checkins_activity" ON "checkins" ("activityId")`,
   `CREATE INDEX IF NOT EXISTS "idx_recordings_child_date" ON "recordings" ("childId", "date")`,
@@ -1098,6 +1142,8 @@ export async function ensureSchema(
   await ensureColumn(driver, 'checkins', 'minutes', 'INTEGER')
   // v30：零花钱达标口径从「整周每天记账」改为「本周期记满 N 次」，N 默认 2
   await ensureColumn(driver, 'ledger_allowances', 'minRecords', 'INTEGER')
+  // v31：目标可绑定史诗（诗词通关自动推进）；背诵评测逐次留痕（recite_attempts 为新表）
+  await ensureColumn(driver, 'goals', 'boundEpicId', 'TEXT')
 
   // 老库可能存在没有主键的表（建表语句变更前的遗留），重建后才能继续用 upsert 写入
   const repaired = await ensurePrimaryKeys(driver)

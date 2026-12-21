@@ -431,6 +431,10 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  padding: 6px 14px 6px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--poem-card-bg, #fffdf7) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--poem-stop-b, #d9534f) 18%, transparent);
   font-size: 16px;
   font-weight: 700;
   color: var(--poem-stop-b);
@@ -443,6 +447,7 @@
   background: var(--poem-stop-a);
   animation: poem-breath 1.4s infinite;
 }
+
 
 .poem-recite-note {
   margin: 0;

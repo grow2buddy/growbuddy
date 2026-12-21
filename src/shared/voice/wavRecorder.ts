@@ -30,6 +30,8 @@ export interface RecorderOptions {
   onTick?: (elapsedMs: number) => void
   /** 到达上限时回调，调用方应停止录音 */
   onLimit?: () => void
+  /** 实时音量（0~1，约 10 次/秒），用来驱动音量条 */
+  onLevel?: (level: number, peak: number) => void
 }
 
 type AnyAudioContext = {
@@ -144,6 +146,32 @@ function peakLevel(samples: Float32Array): number {
   return peak
 }
 
+/**
+ * 把一段音频的 RMS 换成 0~1 的音量条刻度。
+ * 用 dBFS 而不是原始振幅：-55dB 以下算静音、-5dB 接近满格，
+ * 这样正常说话的起伏在条上看得出来，不会一直贴着 0 或一直顶格。
+ */
+export function levelFromRms(rms: number): number {
+  if (!Number.isFinite(rms) || rms <= 0.0006) return 0
+  const db = 20 * Math.log10(rms)
+  return Math.max(0, Math.min(1, (db + 55) / 50))
+}
+
+/** 一块 PCM 的 RMS（隔点采样，够实时用且省 CPU） */
+function rmsOfBlock(samples: Float32Array): { rms: number; peak: number } {
+  let sum = 0
+  let peak = 0
+  let count = 0
+  for (let index = 0; index < samples.length; index += 2) {
+    const value = samples[index]
+    sum += value * value
+    const abs = Math.abs(value)
+    if (abs > peak) peak = abs
+    count += 1
+  }
+  return { rms: count > 0 ? Math.sqrt(sum / count) : 0, peak }
+}
+
 export class WavRecorder {
   private context: AnyAudioContext | null = null
   private stream: { getTracks: () => { stop: () => void }[] } | null = null
@@ -161,6 +189,10 @@ export class WavRecorder {
   private ticker: ReturnType<typeof setInterval> | null = null
   private readonly maxSeconds: number
   private closed = false
+  /** 平滑后的音量（0~1），供界面逐帧读取 */
+  private level = 0
+  private peak = 0
+  private lastLevelAt = 0
 
   constructor(private readonly options: RecorderOptions = {}) {
     // 新版 SOE 录音模式一次最多 60 秒，留 5 秒余量
@@ -173,6 +205,16 @@ export class WavRecorder {
 
   get maxMs(): number {
     return this.maxSeconds * 1000
+  }
+
+  /** 当前音量 0~1（上升快、回落慢，看起来不抖） */
+  get currentLevel(): number {
+    return this.level
+  }
+
+  /** 当前峰值 0~1，接近 1 说明贴太近、爆音了 */
+  get currentPeak(): number {
+    return this.peak
   }
 
   async start(): Promise<void> {
@@ -209,6 +251,7 @@ export class WavRecorder {
       const data = event.inputBuffer.getChannelData(0)
       this.chunks.push(new Float32Array(data))
       this.total += data.length
+      this.sampleLevel(data)
     }
     // 必须接到 destination 才回调；用 0 增益避免把自己的声音外放出来
     this.gain = context.createGain()
@@ -225,6 +268,32 @@ export class WavRecorder {
       this.options.onTick?.(elapsed)
       if (elapsed >= this.maxMs) this.options.onLimit?.()
     }, 200)
+  }
+
+  /**
+   * 倒计时结束、孩子真的开口时才调用：把准备阶段的音频和计时都丢掉重来，
+   * 免得 3、2、1 那段静音占掉时长、拉低评分。
+   */
+  restart(): void {
+    if (!this.context || this.closed) return
+    this.chunks = []
+    this.total = 0
+    this.startedAt = Date.now()
+    this.level = 0
+    this.peak = 0
+  }
+
+  /** 每块 PCM 更新一次音量；节流到约 10 次/秒回调，界面逐帧读 getter 即可 */
+  private sampleLevel(data: Float32Array): void {
+    const { rms, peak } = rmsOfBlock(data)
+    const next = levelFromRms(rms)
+    // 上升立刻跟、回落慢慢收，音量条才不闪
+    this.level = next > this.level ? next : this.level * 0.72 + next * 0.28
+    this.peak = Math.max(next, this.peak * 0.9)
+    const now = Date.now()
+    if (now - this.lastLevelAt < 100) return
+    this.lastLevelAt = now
+    this.options.onLevel?.(this.level, this.peak)
   }
 
   private stopTracks(): void {

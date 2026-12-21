@@ -1,0 +1,240 @@
+/* ============================================================
+ * 背诵倒计时 & 实时音量条（桌面端 / 手机端共用）
+ * 只依赖自身变量，两端在各自主题里覆盖 --recite-* 即可换肤。
+ * ============================================================ */
+
+.recite-countdown,
+.recite-meter {
+  --recite-gold: #d9a441;
+  --recite-gold-deep: #c1852c;
+  --recite-red: #a63a2b;
+  --recite-quiet: #7f97ad;
+  --recite-loud: #cf4a35;
+  --recite-muted: #7a8797;
+}
+
+/* ---------- 3 · 2 · 1 ---------- */
+
+.recite-countdown {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 4px 0 2px;
+}
+
+.recite-countdown-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 34%, #fffef9 0%, #fdf2d8 58%, #f7e3b8 100%);
+  box-shadow:
+    0 12px 26px rgba(166, 58, 43, 0.16),
+    inset 0 2px 6px rgba(255, 255, 255, 0.95),
+    inset 0 -8px 16px rgba(217, 164, 65, 0.24);
+}
+
+/* 扫过的光圈：每一格转一圈，给孩子「正在准备」的节奏感 */
+.recite-countdown-ring::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from -90deg,
+    rgba(217, 164, 65, 0) 0deg,
+    rgba(217, 164, 65, 0.95) 90deg,
+    rgba(217, 164, 65, 0) 190deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+  animation: recite-countdown-sweep 0.75s linear infinite;
+}
+
+/* 底下那圈暖光呼吸 */
+.recite-countdown-ring::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 rgba(217, 164, 65, 0.45);
+  animation: recite-countdown-glow 0.75s ease-out infinite;
+  pointer-events: none;
+}
+
+.recite-countdown-num {
+  position: relative;
+  z-index: 1;
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 58px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--recite-red);
+  background: linear-gradient(180deg, #e0674a, #a63a2b);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: recite-countdown-pop 0.75s cubic-bezier(0.2, 1.45, 0.4, 1);
+}
+
+.recite-countdown-tip {
+  margin: 0;
+  font-size: 14px;
+  color: var(--recite-muted);
+  text-align: center;
+}
+
+@keyframes recite-countdown-pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  45% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes recite-countdown-sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes recite-countdown-glow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(217, 164, 65, 0.45);
+  }
+  80% {
+    box-shadow: 0 0 0 20px rgba(217, 164, 65, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(217, 164, 65, 0);
+  }
+}
+
+/* ---------- 音量条 ---------- */
+
+.recite-meter {
+  display: grid;
+  gap: 6px;
+  width: min(420px, 100%);
+  padding: 10px 14px 9px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.8), rgba(255, 248, 235, 0.62));
+  border: 1px solid rgba(166, 58, 43, 0.1);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 6px 16px rgba(122, 95, 63, 0.06);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.recite-meter-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 30px;
+}
+
+.recite-meter-bar {
+  flex: 1 1 0;
+  min-width: 2px;
+  border-radius: 99px;
+  background: rgba(122, 95, 63, 0.14);
+  transition:
+    background-color 0.1s linear,
+    box-shadow 0.12s linear;
+}
+
+.recite-meter-bar.is-on {
+  background: linear-gradient(180deg, #f0c464, var(--recite-gold));
+  box-shadow: 0 0 6px rgba(217, 164, 65, 0.32);
+}
+
+.recite-meter-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.recite-meter-value {
+  min-width: 38px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+  color: var(--recite-gold-deep);
+}
+
+.recite-meter-label {
+  color: var(--recite-muted);
+}
+
+/* 声音太小：整条偏冷，提示「再大声一点」 */
+.recite-meter.is-quiet .recite-meter-bar.is-on {
+  background: linear-gradient(180deg, #a9bfd2, var(--recite-quiet));
+  box-shadow: 0 0 5px rgba(127, 151, 173, 0.3);
+}
+
+.recite-meter.is-quiet .recite-meter-value,
+.recite-meter.is-quiet .recite-meter-label {
+  color: var(--recite-quiet);
+}
+
+/* 快爆音：整条转红并轻微发光，提醒离远一点 */
+.recite-meter.is-loud {
+  border-color: rgba(207, 74, 53, 0.35);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 6px 18px rgba(207, 74, 53, 0.16);
+}
+
+.recite-meter.is-loud .recite-meter-bar.is-on {
+  background: linear-gradient(180deg, #f2917a, var(--recite-loud));
+  box-shadow: 0 0 8px rgba(207, 74, 53, 0.4);
+}
+
+.recite-meter.is-loud .recite-meter-value,
+.recite-meter.is-loud .recite-meter-label {
+  color: var(--recite-loud);
+}
+
+/* 紧凑版：小芽对话这种小气泡里用 */
+.recite-meter.is-compact {
+  width: 176px;
+  padding: 6px 10px 5px;
+  gap: 4px;
+  border-radius: 12px;
+}
+
+.recite-meter.is-compact .recite-meter-bars {
+  height: 16px;
+  gap: 2px;
+}
+
+.recite-meter.is-compact .recite-meter-meta {
+  font-size: 11px;
+}
+
+.recite-meter.is-compact .recite-meter-value {
+  min-width: 30px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recite-countdown-ring::before,
+  .recite-countdown-ring::after,
+  .recite-countdown-num {
+    animation: none;
+  }
+}

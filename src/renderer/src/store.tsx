@@ -68,6 +68,13 @@ import type {
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '@shared/study'
 import type { StudyRating } from '@shared/study'
 import type {
+  EpicReciteRecord,
+  ReciteAttempt,
+  ReciteRecording
+} from '@shared/speech'
+import { recordingToAttempt } from '@shared/recite-review'
+import { floorReciteScore } from '@shared/recite-score'
+import type {
   ChildStage,
   EpicPack,
   EpicPlayResult,
@@ -1382,6 +1389,91 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const current = dataRef.current
       if (!current) return
       commit({ ...current, recordings: [...(current.recordings ?? []), recording] })
+    },
+    [commit]
+  )
+
+  /**
+   * 每一次脱稿背诵评测都留一条（过没过都记）。
+   * 以前只有整关收星时才把最后一次结果写进 epic_stage_records.recite，
+   * 没过的尝试、手机的分数都不落库，家长端只剩录音可听。
+   */
+  const logReciteAttempt = useCallback(
+    (input: {
+      epicId: string
+      stageId: string
+      stageTitle: string
+      poemTitle: string
+      record: EpicReciteRecord
+      missCount?: number
+      recordingId?: string | null
+      source?: 'desktop' | 'archive'
+    }) => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return
+      const at = input.record.at || nowISO()
+      const attempt: ReciteAttempt = {
+        id: uid('recite'),
+        childId,
+        epicId: input.epicId,
+        stageId: input.stageId,
+        stageTitle: input.stageTitle,
+        poemTitle: input.poemTitle,
+        date: at.slice(0, 10),
+        at,
+        score: floorReciteScore(input.record.score),
+        accuracy: input.record.accuracy,
+        fluency: input.record.fluency,
+        completion: input.record.completion,
+        pass: input.record.pass,
+        passScore: input.record.passScore,
+        attempts: input.record.attempts,
+        missCount:
+          input.missCount ?? input.record.missDetails?.length ?? input.record.misses?.length ?? 0,
+        misses: input.record.misses ?? [],
+        missDetails: input.record.missDetails ?? [],
+        recordingId: input.recordingId ?? null,
+        provider: input.record.provider,
+        source: input.source ?? 'desktop',
+        createdAt: nowISO()
+      }
+      commit({
+        ...current,
+        reciteAttempts: [...(current.reciteAttempts ?? []), attempt].slice(-1000)
+      })
+    },
+    [commit]
+  )
+
+  /**
+   * 把服务端录音归档里带分数的背诵同步进本地（手机 / 平板背的）。
+   * 手机端成绩只写浏览器 localStorage，换设备就丢；归档里本来就有分数与孩子，
+   * 家长打开面板时顺手回流，桌面端的成绩与复背队列才完整。
+   */
+  const syncReciteAttempts = useCallback(
+    (items: ReciteRecording[]) => {
+      const current = dataRef.current
+      if (!current) return 0
+      const seen = new Set(
+        (current.reciteAttempts ?? [])
+          .map((item) => item.recordingId)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0)
+      )
+      const fresh: ReciteAttempt[] = []
+      for (const item of items) {
+        if (!item?.id || seen.has(item.id)) continue
+        const attempt = recordingToAttempt(item, current.activeChildId, nowISO())
+        if (!attempt) continue
+        seen.add(item.id)
+        fresh.push(attempt)
+      }
+      if (fresh.length === 0) return 0
+      commit({
+        ...current,
+        reciteAttempts: [...(current.reciteAttempts ?? []), ...fresh].slice(-1000)
+      })
+      return fresh.length
     },
     [commit]
   )
@@ -4085,6 +4177,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       deleteWorkCheckin,
       addRecording,
       deleteRecording,
+      logReciteAttempt,
+      syncReciteAttempts,
       shareRecording,
       undoCheckin,
       addLedgerEntry,
@@ -4216,6 +4310,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       deleteWorkCheckin,
       addRecording,
       deleteRecording,
+      logReciteAttempt,
+      syncReciteAttempts,
       shareRecording,
       undoCheckin,
       addLedgerEntry,

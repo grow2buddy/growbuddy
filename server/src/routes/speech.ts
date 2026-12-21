@@ -212,8 +212,7 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
           { timeoutMs: 25_000 }
         )
 
-        // 打分收口：展示分不高于字级均分；引擎没评出的字单独计数（不计入均分、
-        // 不算读错），读错超量或没评出的字太多才压到过关线下。
+        // 打分收口：多字词按汉字数加权；分数照实保留，pass 独立表达是否过关。
         const summary = summarizeRecite(result.words)
         const verdict = finalizeRecite({
           suggestedScore: result.score,
@@ -267,6 +266,7 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
               childName: childName || null,
               score: verdict.score,
               pass: verdict.pass,
+              passScore,
               durationMs: Math.round(wavDurationSeconds(audio) * 1000),
               size: file.size
             })
@@ -411,6 +411,7 @@ function toRecordingView(row: SpeechRecordingRow) {
     refText: row.ref_text,
     score: row.score,
     pass: Boolean(row.pass),
+    passScore: row.pass_score,
     durationMs: row.duration_ms,
     size: row.size,
     createdAt: row.created_at

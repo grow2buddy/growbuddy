@@ -240,7 +240,7 @@ describe('评测结果解析', () => {
     ])
   })
 
-  it('没开口导致负分时用准确度兜底，不出现负分', () => {
+  it('没开口导致负分时收敛为 0，不出现负分', () => {
     const result = parseSoeResult(
       { SuggestedScore: -0.36, PronAccuracy: -1, PronFluency: -1, PronCompletion: 0.2, Words: [] },
       's'
@@ -248,6 +248,22 @@ describe('评测结果解析', () => {
     expect(result.score).toBe(0)
     expect(result.accuracy).toBe(0)
     expect(result.completion).toBe(0.2)
+  })
+
+  it('引擎明确给 0 或负分时保持 0，只有缺字段才退回准确度', () => {
+    expect(
+      parseSoeResult(
+        { SuggestedScore: 0, PronAccuracy: 95, PronFluency: 1, PronCompletion: 1, Words: [] },
+        'zero'
+      ).score
+    ).toBe(0)
+    expect(
+      parseSoeResult(
+        { SuggestedScore: -1, PronAccuracy: 95, PronFluency: 1, PronCompletion: 1, Words: [] },
+        'negative'
+      ).score
+    ).toBe(0)
+    expect(parseSoeResult({ PronAccuracy: 95, Words: [] }, 'missing').score).toBe(95)
   })
 
   it('缺字段时不抛错', () => {

@@ -10,6 +10,8 @@ import { initRum, reportRumEvent, RUM_REPORT_IDS } from '@shared/rum'
 import { APP_VERSION } from '@shared/version'
 import { setSproutTelemetrySink } from '@shared/sprout'
 import { installResourceFailureMonitor } from './lib/monitor/resourceFailure'
+// 背诵倒计时 / 音量条：手机端共用同一份样式，保证两端观感一致
+import '@shared/ui/recite-ui.css'
 import './styles.css'
 import './styles/theme.css'
 

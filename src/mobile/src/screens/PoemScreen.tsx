@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReciteMiss, SpeechEvaluateResult, SpeechStatus } from '@shared/speech'
 import {
+  formatReciteScore,
   RECITE_PASS_SCORE,
   reciteFailText,
   reciteMissDetails,
   reciteMissLabel,
+  resolveRecitePassScore,
   sanitizeMissDetails
 } from '@shared/speech'
 import { WavRecorder } from '@shared/voice/wavRecorder'
+import { ReciteCountdown } from '@shared/ui/ReciteCountdown'
+import { ReciteMeter } from '@shared/ui/ReciteMeter'
+import { useReciteCountdown } from '@shared/ui/useReciteCountdown'
 import { useMobileStore } from '../lib/store'
 import {
   MOBILE_POEMS,
@@ -25,7 +30,7 @@ import {
   type PoemReciteLog
 } from '../lib/poemRecite'
 
-type Phase = 'idle' | 'recording' | 'scoring' | 'result'
+type Phase = 'idle' | 'countdown' | 'recording' | 'scoring' | 'result'
 
 type PoemFilter = 'all' | 'todo' | 'done'
 
@@ -81,6 +86,16 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const audioUrlRef = useRef<string | null>(null)
   const mountedRef = useRef(true)
+  /** 3、2、1 的准备时间：麦克风先开着，音量条这段就是活的 */
+  const countdown = useReciteCountdown()
+  /** 实时音量 0~1 与峰值，驱动音量条 */
+  const [meter, setMeter] = useState({ level: 0, peak: 0 })
+  /**
+   * 过关线：家长在电脑端「设置 → 史诗探险」调好后随同步下发，
+   * 手机端优先用它；没同步到（旧版电脑端）再退回服务端默认。
+   */
+  const parentPassScore = state.parts?.meta.settings.epic?.recitePassScore
+  const passLine = resolveRecitePassScore(parentPassScore ?? status?.passScore ?? RECITE_PASS_SCORE)
 
   useEffect(() => {
     mountedRef.current = true
@@ -133,10 +148,12 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
   const lastMisses = sanitizeMissDetails(active ? logs[active.id]?.missDetails : null)
 
   function resetRecite() {
+    countdown.stop()
     recorderRef.current?.cancel()
     recorderRef.current = null
     setPhase('idle')
     setElapsed(0)
+    setMeter({ level: 0, peak: 0 })
     setError('')
     setResult(null)
     setShowHint(false)
@@ -205,10 +222,14 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
     setResult(null)
     setElapsed(0)
     setShowHint(false)
+    setMeter({ level: 0, peak: 0 })
     const recorder = new WavRecorder({
       maxSeconds: status?.maxSeconds ?? 55,
       onTick: (ms) => {
         if (mountedRef.current) setElapsed(ms)
+      },
+      onLevel: (level, peak) => {
+        if (mountedRef.current) setMeter({ level, peak })
       },
       onLimit: () => {
         void finishRecite()
@@ -226,7 +247,23 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
       return
     }
     recorderRef.current = recorder
-    setPhase('recording')
+    // 麦克风先开着：倒计时这几秒音量条是活的，孩子一眼知道有没有收音
+    setPhase('countdown')
+    countdown.begin(() => {
+      // 丢掉准备阶段的音频，正式计时从 0 开始
+      recorderRef.current?.restart()
+      setElapsed(0)
+      setPhase('recording')
+    })
+  }
+
+  function cancelRecite() {
+    countdown.stop()
+    recorderRef.current?.cancel()
+    recorderRef.current = null
+    setPhase('idle')
+    setElapsed(0)
+    setMeter({ level: 0, peak: 0 })
   }
 
   async function finishRecite() {
@@ -234,6 +271,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
     const recorder = recorderRef.current
     if (!recorder) return
     recorderRef.current = null
+    setMeter({ level: 0, peak: 0 })
     let recording
     try {
       recording = await recorder.stop()
@@ -253,7 +291,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
       {
         refText: poemRefText(active),
         audio: recording.base64,
-        passScore: status?.passScore,
+        passScore: passLine,
         title: active.title,
         poemId: active.id,
         childId: childId ?? undefined,
@@ -325,7 +363,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
             {status === null
               ? '正在准备自动测评…'
               : autoReady
-                ? `自动测评已就绪 · ${status.passScore} 分以上、没有背错的字才算过`
+                ? `自动测评已就绪 · ${passLine} 分以上、没有背错的字才算过`
                 : status.error || '自动测评还没准备好，可以让家人听着你背'}
           </div>
 
@@ -387,7 +425,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
                     </span>
                     {log ? (
                       <span className={`poem-card-score${log.pass ? ' is-pass' : ''}`}>
-                        {Math.round(log.score)}
+                        {formatReciteScore(log.score)}
                         <small>分</small>
                       </span>
                     ) : (
@@ -422,7 +460,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
 
           {phase !== 'result' && lastMisses.length ? (
             <p className="poem-last-score">
-              上次 <b>{Math.round(logs[active.id]?.score ?? 0)} 分</b>，这 {lastMisses.length} 处要练：
+              上次 <b>{formatReciteScore(logs[active.id]?.score)} 分</b>，这 {lastMisses.length} 处要练：
               {lastMisses.map((miss) => miss.word).join('、')}
             </p>
           ) : null}
@@ -456,10 +494,19 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
                 </button>
                 <p className="poem-recite-note">
                   {autoReady
-                    ? `点一下开始，背完再点一下结束；${status?.passScore ?? RECITE_PASS_SCORE} 分以上才算过`
+                    ? `点一下开始，背完再点一下结束；${passLine} 分以上才算过`
                     : '现在还不能自动打分，先背给家人听也可以'}
                 </p>
               </>
+            ) : null}
+
+            {phase === 'countdown' ? (
+              <ReciteCountdown count={countdown.count} hint="深呼吸，大声背">
+                <ReciteMeter level={meter.level} peak={meter.peak} />
+                <button type="button" className="poem-ghost" onClick={cancelRecite}>
+                  取消
+                </button>
+              </ReciteCountdown>
             ) : null}
 
             {phase === 'recording' ? (
@@ -468,20 +515,12 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
                   <span className="poem-rec-dot" aria-hidden="true" />
                   正在听你背 · {formatSeconds(elapsed)}
                 </div>
+                <ReciteMeter level={meter.level} peak={meter.peak} />
                 <button type="button" className="poem-mic is-stop" onClick={() => void finishRecite()}>
                   <span aria-hidden="true">⏹</span>
                   我背完了
                 </button>
-                <button
-                  type="button"
-                  className="poem-ghost"
-                  onClick={() => {
-                    recorderRef.current?.cancel()
-                    recorderRef.current = null
-                    setPhase('idle')
-                    setElapsed(0)
-                  }}
-                >
+                <button type="button" className="poem-ghost" onClick={cancelRecite}>
                   取消这次录音
                 </button>
               </>
@@ -493,7 +532,7 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
               result.ok ? (
                 <div className={`poem-result${result.pass ? ' is-pass' : ''}`}>
                   <div className="poem-result-score">
-                    <strong>{Math.round(result.score ?? 0)}</strong>
+                    <strong>{formatReciteScore(result.score)}</strong>
                     <span>分</span>
                   </div>
                   <div className="poem-result-metrics">
@@ -580,3 +619,4 @@ export default function PoemScreen({ onClose }: { onClose: () => void }) {
     </div>
   )
 }
+

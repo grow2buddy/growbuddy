@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChildStage, EpicPack, EpicStage, EpicStageRecord, EpicWork } from '@shared/epic'
-import { reciteMissLabel } from '@shared/speech'
+import { formatReciteScore, reciteMissLabel } from '@shared/speech'
 import type { WorkImage } from '@shared/types'
 import { useApp } from '../../store'
 import { prepareImage, persistWorkImage, workImageSrc, type PreparedImage } from '../../lib/image'
@@ -56,7 +56,7 @@ function particleStyle(index: number): Record<string, string> {
 
 export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalProps) {
   const { data, actions } = useApp()
-  const { completeEpicStage } = actions
+  const { completeEpicStage, logReciteAttempt } = actions
   const [phase, setPhase] = useState<Phase>('intro')
   const [linkMode, setLinkMode] = useState(false)
   const [attempts, setAttempts] = useState(0)
@@ -472,11 +472,23 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
               scenes={scenes}
               lineAudio={asset.lineAudio}
               rate={rate}
+              passScore={data?.settings.epic.recitePassScore}
               childId={data?.activeChildId ?? null}
               childName={
                 data?.children.find((child) => child.id === data.activeChildId)?.name ?? ''
               }
               onScored={setRecite}
+              onAttempt={(record, detail) =>
+                logReciteAttempt({
+                  epicId: pack.id,
+                  stageId: stage.id,
+                  stageTitle: stage.title,
+                  poemTitle: poem.title,
+                  record,
+                  missCount: detail.missCount,
+                  recordingId: detail.recordingId ?? null
+                })
+              }
               onDone={finishRecall}
             />
           </div>
@@ -590,7 +602,7 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
             ) : null}
             {recite ? (
               <div className="epic-done-recite" data-testid="epic-done-recite">
-                <strong>{Math.round(recite.score)} 分</strong>
+                <strong>{formatReciteScore(recite.score)} 分</strong>
                 <span>
                   脱稿背诵 · 完整度 {Math.round(recite.completion * 100)}% · 流利度{' '}
                   {Math.round(recite.fluency * 100)}%
@@ -618,7 +630,9 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
             >
               {tellConfirmed
                 ? '❤️ 家人已经为这一关点亮了，勋章已计入余额'
-                : '🎤 把这关讲给家人听，家人点亮后才算完成并 +1 枚勋章'}
+                : recite?.pass
+                  ? '✅ 背诵已经过关，收下星星就自动计入完成，不用再等家人点亮'
+                  : '🎤 把这关讲给家人听，家人点亮后才算完成并 +1 枚勋章'}
             </p>
             <div className="epic-done-actions">
               <button
