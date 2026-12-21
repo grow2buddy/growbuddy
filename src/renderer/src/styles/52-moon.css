@@ -3877,3 +3877,69 @@
   color: #8a734b;
   font-weight: 700;
 }
+
+/* ── 第 24 轮：一支字走到底 ─────────────────────────────────
+   以前这套皮肤是"长卷里宋体、页面外壳用系统黑体"：同一屏能看到
+   黑体标题、宋体小字、黑体按钮三种腔调。现在整页（页签、大标题、
+   进度、关卡小签、按钮、悬停卡、以及认人关/图鉴/读本三个弹层）
+   全部收到自带的那一宋体上，靠字号与字重分层；数字走等宽数字，
+   进度数字不会一格格跳。 */
+:is(.epics-page.skin-moon, .moon-portal, .moon-atlas, .moon-reader, .epic-stage-modal)
+  :where(
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    p,
+    span,
+    em,
+    strong,
+    b,
+    i,
+    small,
+    li,
+    dt,
+    dd,
+    a,
+    button,
+    label,
+    div,
+    time,
+    figure,
+    figcaption,
+    td,
+    th,
+    input,
+    textarea,
+    select
+  ) {
+  font-family: var(--moon-serif);
+}
+
+:is(.epics-page.skin-moon, .moon-atlas, .moon-reader, .epic-stage-modal)
+  :where(
+    .moon-river-sub,
+    .moon-river-kicker,
+    .moon-river-peak-count,
+    .epic-chapter-count,
+    .moon-dots,
+    .moon-grains
+  ) {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+/* 页签是这套皮肤的第一眼，宋体小字要给一点字重才不虚 */
+.epics-page.skin-moon .epic-pack-chip {
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+/* 大标题走宋体后，原黑体的紧字距会显挤，放开一点 */
+.epics-page.skin-moon .epic-hero-title h2,
+.epics-page.skin-moon .epic-head h2 {
+  letter-spacing: 0.01em;
+  font-weight: 700;
+}
