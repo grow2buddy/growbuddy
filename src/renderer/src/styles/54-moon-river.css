@@ -1,363 +1,504 @@
-/* --------------------------- 史诗首页：山河社稷图 ---------------------------
-   已开营的月亮史诗首页不是一排卡片，而是一张摊开的长卷：
-   上下木轴、两侧绫边、卷首题签、卷尾题跋；中间一条河从山间发源、蜿蜒到入海。
-   十二册 = 河两岸的十二处山石地标（石面只刻册号，册名悬停才展开）；
-   每一格 = 岸边一座小渡口（桥柱刻 A／B，格名与封面悬停才展开）；
-   河岸摩崖石刻标年代，画到哪一段就是哪一段的时间；
-   图鉴馆 = 画上的一小片金线星图，悬停给提示，点一下进馆。
-   ------------------------------------------------------------------------- */
+/* 山河社稷图 —— 史诗首页：一张摊开的绢本长卷
+ *
+ * 结构：
+ *   .moon-river            整段（含抬头的进度条）
+ *   .moon-river-scroll     木轴 + 绫边 + 绢纸
+ *   .moon-river-canvas     画心：夜空星座 / 长河 / 十二处山石 / 二十四座渡口 / 卷尾
+ *
+ * 全部视觉走"手绘素材 + 遮罩"：水纹、白浪、山、木桥、木牌、云、夜空、绢纸、绫边
+ * 都是 public/moon/scene 里的图，河道用一条过十二册河心的平滑曲线做遮罩。
+ */
 
 .moon-river {
-  --river-gutter: 78px;
-  --river-paper: #fbf3df;
-  margin: 10px 0 26px;
+  --river-gold: #b3854a;
+  --river-ink: #3c3326;
+  position: relative;
+  padding: 2px 6px 30px;
+  font-family: var(--moon-serif);
+  color: var(--river-ink);
+}
+
+/* 画里的控件一律回到宋体，别被外层控件规则拉成无衬线 */
+.moon-river button,
+.moon-river em,
+.moon-river strong {
   font-family: var(--moon-serif);
 }
 
-/* 引首：一条细栏，不抢画卷的戏 */
+/* ── 抬头：一条窄绢，压着进度 ─────────────────────────────── */
 .moon-river-head {
-  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 10px 20px;
-  padding: 12px 104px 12px 18px;
-  border: 1px solid var(--moon-paper-line);
-  border-bottom: none;
-  border-radius: 16px 16px 0 0;
+  gap: 18px;
+  margin: 0 30px 12px;
+  padding: 10px 16px 11px;
+  border: 1px solid rgba(179, 133, 74, 0.28);
+  border-radius: 12px;
   background:
-    var(--moon-noise),
-    linear-gradient(180deg, #fffaf0 0%, #f8eed8 100%);
+    linear-gradient(180deg, rgba(255, 252, 244, 0.9), rgba(247, 236, 213, 0.86)),
+    var(--moon-paper, #f4e8cd);
+  box-shadow: 0 6px 16px rgba(96, 74, 42, 0.1);
 }
 
 .moon-river-head-main {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1;
-  min-width: 260px;
-  max-width: 560px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .moon-river-kicker {
-  font-size: 11.5px;
-  letter-spacing: 0.18em;
-  color: #96805a;
+  display: block;
+  font-family: var(--moon-serif);
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  color: #4a3d2a;
 }
 
 .moon-river-sub {
-  margin: 0;
+  margin: 3px 0 6px;
+  font-family: var(--moon-serif);
   font-size: 12.5px;
-  color: #5f533c;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
+  color: #7b6746;
 }
 
-.moon-river-head .moon-shelf-bar {
-  height: 5px;
+.moon-shelf-bar {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
   background: rgba(179, 133, 74, 0.18);
+  overflow: hidden;
 }
 
-.moon-river-head .moon-shelf-bar i {
-  background: linear-gradient(90deg, #e8c37a, #c39a58);
+.moon-shelf-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #d8b478, #b3854a);
 }
 
 .moon-river-head-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 10px;
+  flex: 0 0 auto;
 }
 
 .moon-river-hint {
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: #a08a5f;
+  font-family: var(--moon-serif);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #8a7657;
 }
 
 .moon-river-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   padding: 7px 14px;
-  border-radius: 999px;
   border: 1px solid rgba(179, 133, 74, 0.55);
-  background: linear-gradient(180deg, #fffdf4, #f6e7c6);
-  color: var(--moon-ink);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fffaf0, #f2e2bf);
+  color: #5a4726;
   font-family: var(--moon-serif);
-  font-size: 12.5px;
-  letter-spacing: 0.06em;
+  font-size: 13px;
+  letter-spacing: 0.04em;
   cursor: pointer;
-  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  box-shadow: 0 2px 6px rgba(120, 92, 52, 0.12);
 }
 
 .moon-river-btn:hover {
-  transform: translateY(-1px);
-  border-color: var(--moon-gold-line);
-  box-shadow: 0 6px 14px rgba(140, 106, 54, 0.18);
+  background: linear-gradient(180deg, #fffdf6, #f7e9c9);
 }
 
 .moon-river-btn.ghost {
-  background: rgba(255, 251, 240, 0.7);
-  border-style: dashed;
-  color: #6b5b3f;
+  background: rgba(255, 252, 243, 0.7);
 }
 
-/* 卷：上下两根木轴，两侧绫边 */
+/* ── 卷：木轴 + 绫边 + 绢纸 ───────────────────────────────── */
 .moon-river-scroll {
   position: relative;
-  padding: 24px 0 26px;
-  border: 1px solid var(--moon-paper-line);
-  border-radius: 0 0 18px 18px;
-  background:
-    var(--moon-noise),
-    radial-gradient(120% 30% at 50% 0%, rgba(255, 247, 226, 0.92), rgba(255, 247, 226, 0) 70%),
-    radial-gradient(100% 26% at 50% 100%, rgba(226, 215, 186, 0.5), rgba(226, 215, 186, 0) 72%),
-    linear-gradient(180deg, var(--river-paper) 0%, #f6ecd6 46%, #f0e3c6 100%);
-  box-shadow: inset 0 0 78px rgba(197, 164, 105, 0.16), 0 12px 30px rgba(92, 72, 38, 0.08);
+  margin: 0 10px;
+  padding: 26px 30px;
 }
 
 .moon-river-roller {
   position: absolute;
-  left: 14px;
-  right: 14px;
-  z-index: 5;
-  height: 11px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #e0c496 0%, #bd8f52 48%, #8d6534 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 3px 9px rgba(90, 64, 30, 0.22);
+  left: 4px;
+  right: 4px;
+  height: 26px;
+  border-radius: 14px;
+  background:
+    linear-gradient(
+      180deg,
+      #3a2410 0%,
+      #5e3d1b 10%,
+      #8a5f2c 26%,
+      #b98b4c 40%,
+      #d9b273 48%,
+      #a97c40 60%,
+      #6f4a1f 80%,
+      #2f1d0b 100%
+    );
+  box-shadow:
+    0 14px 26px rgba(58, 38, 16, 0.34),
+    inset 0 1px 0 rgba(255, 236, 200, 0.5);
+  z-index: 8;
 }
 
+/* 轴头：黄铜包头，带一道高光 */
 .moon-river-roller::before,
 .moon-river-roller::after {
   content: '';
   position: absolute;
   top: 50%;
-  width: 16px;
-  height: 16px;
-  margin-top: -8px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #f4e3bd, #b3854a 70%, #7d5a2e);
-  box-shadow: 0 1px 3px rgba(74, 52, 24, 0.4);
+  width: 24px;
+  height: 36px;
+  border-radius: 12px;
+  transform: translateY(-50%);
+  background:
+    linear-gradient(
+      180deg,
+      #7d5a26 0%,
+      #c39a52 18%,
+      #f0d79b 42%,
+      #ffeec4 50%,
+      #cfa256 58%,
+      #9a7333 78%,
+      #5d4118 100%
+    ),
+    linear-gradient(90deg, #6b4a1e, #c39a52 40%, #8a6628);
+  box-shadow:
+    0 6px 12px rgba(48, 30, 12, 0.42),
+    inset 0 0 0 1px rgba(255, 240, 200, 0.35);
 }
 
 .moon-river-roller::before {
-  left: -7px;
+  left: -12px;
 }
 
 .moon-river-roller::after {
-  right: -7px;
+  right: -12px;
 }
 
 .moon-river-roller.is-top {
-  top: 7px;
+  top: 8px;
 }
 
 .moon-river-roller.is-bottom {
-  bottom: 7px;
+  bottom: 8px;
 }
 
-/* 绫边：画心左右两道织纹细边，把画卷「装裱」住 */
-.moon-river-silk {
-  position: absolute;
-  top: 26px;
-  bottom: 28px;
-  z-index: 4;
-  width: 22px;
-  pointer-events: none;
-  opacity: 0.7;
-  background:
-    linear-gradient(90deg, rgba(179, 133, 74, 0.06), rgba(179, 133, 74, 0.16) 55%, rgba(179, 133, 74, 0.04)),
-    repeating-linear-gradient(180deg, rgba(195, 154, 88, 0.16) 0 1px, rgba(195, 154, 88, 0) 1px 5px);
-}
-
-.moon-river-silk.is-left {
-  left: 8px;
-  border-right: 1px solid rgba(179, 133, 74, 0.2);
-}
-
-.moon-river-silk.is-right {
-  right: 8px;
-  border-left: 1px solid rgba(179, 133, 74, 0.2);
-}
-
-/* 画心 */
-.moon-river-canvas {
+/* 绫边：浅米织纹 + 一路回纹 + 一圈细金线 + 四角卷云 */
+.moon-river-frame {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  padding: 36px var(--river-gutter) 84px;
+  padding: 30px;
+  border-radius: 4px;
+  background-color: #e6d3ad;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Cpath d='M5 25V9h16v8h-8v-4h4' fill='none' stroke='%23b3854a' stroke-width='1' opacity='0.26'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, rgba(255, 248, 232, 0.5), rgba(198, 170, 122, 0.28)),
+    var(--river-silk, none);
+  background-size: 30px 30px, 100% 100%, 260px auto;
+  background-blend-mode: normal, multiply, multiply;
+  box-shadow:
+    0 26px 50px rgba(70, 48, 22, 0.26),
+    0 2px 0 rgba(255, 246, 226, 0.7) inset;
 }
 
-/* 卷尾远山：淡淡一座，向下渐隐 */
-.moon-river-canvas::before {
+.moon-river-frame::after {
   content: '';
   position: absolute;
-  z-index: 0;
-  left: 50%;
-  bottom: 54px;
-  width: 420px;
-  height: 130px;
-  margin-left: -210px;
+  inset: 18px;
+  border: 1px solid rgba(150, 112, 60, 0.45);
+  border-radius: 2px;
+  box-shadow:
+    inset 0 0 0 3px rgba(246, 236, 214, 0.55),
+    inset 0 0 0 4px rgba(150, 112, 60, 0.24);
   pointer-events: none;
-  filter: blur(1.1px);
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='120'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%237e8f7c' stop-opacity='.42'/%3E%3Cstop offset='.72' stop-color='%237e8f7c' stop-opacity='.14'/%3E%3Cstop offset='1' stop-color='%237e8f7c' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 120V78c26-12 40-38 58-42 18-4 26 18 46 16 20-2 28-34 52-36 24-2 32 32 52 38 18 5 32 18 52 16v50z' fill='url(%23g)'/%3E%3C/svg%3E") no-repeat center / contain;
 }
 
-/* 河：一条连续的水带，中线是一条曲线，两岸用稍宽的一层压出岸线 */
+/* 四角卷云金饰 */
+.moon-river-corner {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 54'%3E%3Cpath d='M3 51V15C3 8 8 3 15 3h36' fill='none' stroke='%23b3854a' stroke-width='1.4' opacity='0.62'/%3E%3Cpath d='M9 51V19c0-5 3-9 8-9h34' fill='none' stroke='%23dcb97c' stroke-width='0.9' opacity='0.6'/%3E%3Cpath d='M15 27c0-6 5-11 11-11' fill='none' stroke='%23b3854a' stroke-width='1' opacity='0.45'/%3E%3Ccircle cx='15' cy='15' r='1.8' fill='%23b3854a' opacity='0.55'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  mix-blend-mode: multiply;
+  opacity: 0.9;
+  z-index: 2;
+}
+
+.moon-river-corner.is-tl {
+  left: 8px;
+  top: 8px;
+}
+
+.moon-river-corner.is-tr {
+  right: 8px;
+  top: 8px;
+  transform: scaleX(-1);
+}
+
+.moon-river-corner.is-bl {
+  left: 8px;
+  bottom: 8px;
+  transform: scaleY(-1);
+}
+
+.moon-river-corner.is-br {
+  right: 8px;
+  bottom: 8px;
+  transform: scale(-1, -1);
+}
+
+/* 绢纸：画心 */
+.moon-river-paper {
+  position: relative;
+  border-radius: 2px;
+  background-color: #ecdcb8;
+  background-image: var(--river-paper, none);
+  /* 600 = 两向镜像拼出来的四方连续，平铺没有接缝 */
+  background-size: 600px auto;
+  box-shadow:
+    inset 0 0 44px rgba(150, 116, 64, 0.14),
+    inset 0 0 6px rgba(120, 88, 44, 0.18);
+  overflow: hidden;
+}
+
+.moon-river-paper::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(120, 90, 50, 0.1), transparent 60%),
+    radial-gradient(100% 70% at 50% 100%, rgba(110, 82, 44, 0.12), transparent 62%);
+}
+
+.moon-river-canvas {
+  position: relative;
+  /* 卷首先让出一片夜空，第一册从云山底下开始 */
+  padding-top: 214px;
+  padding-bottom: 40px;
+}
+
+/* ── 长河 ───────────────────────────────────────────────── */
 .moon-river-water {
   position: absolute;
-  top: 296px;
-  bottom: 88px;
-  left: 0;
-  right: 0;
-  z-index: 0;
+  inset: 0;
+  z-index: 3;
   pointer-events: none;
+  /* 河从夜空底下渗出来，卷尾淡出到海 */
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0,
+    transparent 520px,
+    #000 800px,
+    #000 calc(100% - 210px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0,
+    transparent 520px,
+    #000 800px,
+    #000 calc(100% - 210px),
+    transparent 100%
+  );
 }
 
-/* 墨层：水与浪纹都包在这一层里，两头淡出，河就从纸里渗出来 */
-.moon-river-ink {
+.moon-river-water > span {
   position: absolute;
   inset: 0;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 5%, #000 95.5%, transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0, #000 5%, #000 95.5%, transparent 100%);
+  display: block;
 }
 
-.moon-river-ribbon {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  filter: blur(1.1px);
-}
-
-/* 深浅水色：大幅柔化，边界化进水里，不出硬边 */
-.moon-river-tone {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.moon-river-tone.is-deep {
-  filter: blur(14px);
-}
-
-.moon-river-tone.is-shallow {
-  filter: blur(12px);
-}
-
-.moon-river-tone.is-mid {
-  filter: blur(16px);
-}
-
-.moon-river-tone.is-bank {
-  filter: blur(9px);
-}
-
-/* 水纹：一层白浪瓦片，用同一条曲线裁进河面里，跟水带严丝合缝 */
-.moon-river-clip {
-  position: absolute;
-  inset: 0;
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='124'%3E%3Cg fill='none' stroke='%23ffffff' stroke-linecap='round'%3E%3Cpath d='M14 30c13-9 30-9 44 0' stroke-width='2' stroke-opacity='0.5'/%3E%3Cpath d='M104 74c13-9 30-9 44 0' stroke-width='2' stroke-opacity='0.42'/%3E%3Cpath d='M22 96c10-7 24-7 35 0' stroke-width='1.4' stroke-opacity='0.28'/%3E%3Cpath d='M118 22c10-7 24-7 35 0' stroke-width='1.4' stroke-opacity='0.26'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 180px 124px repeat,
-    linear-gradient(90deg, rgba(255, 253, 243, 0.34) 0%, rgba(255, 253, 243, 0) 18%, rgba(255, 253, 243, 0) 82%, rgba(255, 253, 243, 0.3) 100%),
-    linear-gradient(180deg, rgba(120, 160, 152, 0.16) 0%, rgba(255, 253, 240, 0.1) 42%, rgba(160, 148, 116, 0.16) 100%);
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 1000' preserveAspectRatio='none'%3E%3Cpath d='M500 -6 C562 64 572 140 520 200 C468 260 428 300 440 370 C452 440 546 462 560 530 C574 598 460 630 445 700 C430 770 520 820 532 890 C540 940 514 976 504 1006' fill='none' stroke='%23ffffff' stroke-width='222' stroke-linecap='butt'/%3E%3C/svg%3E");
+/* 水底那一层青灰，先给河一个身体的颜色 */
+.moon-river-water-tint {
+  background: linear-gradient(
+    100deg,
+    #cfd7cd 0%,
+    #c3cec5 30%,
+    #b7c4ba 58%,
+    #bdc7bb 80%,
+    #ccd2be 100%
+  );
+  opacity: 0.58;
   -webkit-mask-size: 100% 100%;
-  -webkit-mask-repeat: no-repeat;
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 1000' preserveAspectRatio='none'%3E%3Cpath d='M500 -6 C562 64 572 140 520 200 C468 260 428 300 440 370 C452 440 546 462 560 530 C574 598 460 630 445 700 C430 770 520 820 532 890 C540 940 514 976 504 1006' fill='none' stroke='%23ffffff' stroke-width='222' stroke-linecap='butt'/%3E%3C/svg%3E");
   mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
+}
+
+/* 水纹那一层手绘矢量线 */
+.moon-river-water-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 
-.moon-river-foam {
-  position: absolute;
-  width: 62px;
-  height: 20px;
-  opacity: 0.55;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='62' height='20'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1.7' stroke-linecap='round' opacity='0.9'%3E%3Cpath d='M4 14c9-8 22-8 31 0'/%3E%3Cpath d='M30 9c9-8 22-8 31 0'/%3E%3C/g%3E%3C/svg%3E") no-repeat center / contain;
+/* 水纹：铺满河道的一道绢面青灰 */
+.moon-river-water-tex {
+  background-image: var(--river-water, none);
+  background-size: 520px auto;
+  background-repeat: repeat;
+  opacity: 0.46;
+  filter: saturate(0.34) hue-rotate(-10deg) brightness(1.05);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
 }
 
-/* 云气：横着几缕白，把河与岸拉开层次 */
+/* 深水：贴着河的右半边，柔化 */
+.moon-river-water-deep {
+  background: linear-gradient(180deg, #8aa093 0%, #7d9385 46%, #94a288 100%);
+  opacity: 0.24;
+  filter: blur(18px);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* 浅滩：贴着左半边，提亮 */
+.moon-river-water-lit {
+  background: #f6faf0;
+  opacity: 0.4;
+  filter: blur(16px);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* 两岸的湿边：一道亮白，让水有边 */
+.moon-river-water-edge {
+  background: #ffffff;
+  opacity: 0.6;
+  filter: blur(2.4px);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* 岸线：用纸色把水带的硬边揉回纸里 */
+.moon-river-water-feather {
+  background: #ddd0ae;
+  opacity: 0.34;
+  filter: blur(7px);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* 贴岸的碎浪 */
+.moon-river-crash {
+  position: absolute;
+  width: 210px;
+  height: 66px;
+  background-image: var(--river-foam, none);
+  background-size: 210px auto;
+  background-repeat: no-repeat;
+  opacity: 0.92;
+  z-index: 4;
+}
+
+.moon-river-crash.is-left {
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.4));
+}
+
+/* 沙洲 */
+.moon-river-sandbar {
+  position: absolute;
+  width: 168px;
+  height: 74px;
+  background-image: var(--river-sandbar, none);
+  background-size: contain;
+  background-repeat: no-repeat;
+  opacity: 0.3;
+  filter: saturate(0.45) brightness(1.06);
+  z-index: 4;
+}
+
+/* 云气 */
 .moon-river-mist {
   position: absolute;
-  z-index: 2;
-  height: 96px;
-  border-radius: 50%;
+  width: 420px;
+  height: 150px;
+  background-image: var(--river-cloud, none);
+  background-size: contain;
+  background-repeat: no-repeat;
+  opacity: 0.58;
+  z-index: 5;
   pointer-events: none;
-  background: radial-gradient(60% 60% at 50% 50%, rgba(255, 252, 242, 0.72), rgba(255, 252, 242, 0) 72%);
-  filter: blur(6px);
-}
-
-.moon-river-mist.is-a {
-  top: 6%;
-  left: 4%;
-  width: 46%;
-}
-
-.moon-river-mist.is-b {
-  top: 46%;
-  right: 6%;
-  width: 52%;
-  opacity: 0.8;
-}
-
-.moon-river-mist.is-c {
-  top: 80%;
-  left: 10%;
-  width: 40%;
-  opacity: 0.7;
+  /* 云图是白底：必须用径向遮罩把方框吃掉，否则会露出一块白板 */
+  -webkit-mask-image: radial-gradient(62% 56% at 50% 50%, #000 22%, rgba(0, 0, 0, 0.5) 58%, transparent 86%);
+  mask-image: radial-gradient(62% 56% at 50% 50%, #000 22%, rgba(0, 0, 0, 0.5) 58%, transparent 86%);
 }
 
 .moon-river-caption {
   position: absolute;
-  left: 50%;
-  z-index: 1;
-  transform: translateX(-50%);
-  font-size: 11px;
-  letter-spacing: 0.34em;
-  color: #9d8659;
-  white-space: nowrap;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: var(--moon-serif);
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  color: rgba(96, 108, 96, 0.66);
+  z-index: 6;
 }
 
 .moon-river-caption.is-source {
-  top: -26px;
+  top: 700px;
 }
 
-.moon-river-caption.is-mouth {
-  bottom: -30px;
-}
-
-/* 画上的星图：图鉴馆的十个页签化成一小片星座 */
-.moon-river-chart {
-  position: relative;
-  z-index: 3;
-  height: 246px;
-  margin: 0 0 34px;
-}
-
-.moon-river-chart::before {
-  content: '';
+/* ── 卷首：夜空 + 星座 + 竖排卷名 ─────────────────────────── */
+.moon-river-sky {
   position: absolute;
-  inset: -10% -6%;
-  pointer-events: none;
-  background: radial-gradient(56% 62% at 52% 48%, rgba(255, 233, 176, 0.22), rgba(255, 233, 176, 0) 72%);
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 236px;
+  z-index: 2;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 52%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 52%, transparent 100%);
 }
 
-/* 星图底下一抹远山，别让上半幅空着 */
-.moon-river-chart::after {
-  content: '';
+/* 夜空下沿的纸色收口做在 .moon-river-sky-veil 上：
+   改到 ::after 会把同层的图鉴星按在下面（星是 z-index 9 也会被伪元素压住） */
+
+.moon-river-sky > img {
   position: absolute;
-  left: 2%;
-  right: 2%;
-  bottom: -6px;
-  height: 92px;
-  pointer-events: none;
-  opacity: 0.42;
-  filter: blur(0.6px);
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='92' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='h' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%237e8f7c' stop-opacity='.5'/%3E%3Cstop offset='1' stop-color='%237e8f7c' stop-opacity='.04'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 92V64c46-8 70-32 104-34 34-2 46 22 78 20 32-2 44-34 82-36 38-2 52 30 88 32 36 2 54-24 90-22 36 2 56 28 96 30 40 2 62-18 104-20 42-2 62 22 104 26 30 3 40 12 54 20v34z' fill='url(%23h)'/%3E%3C/svg%3E") no-repeat center bottom / 100% 100%;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 82%;
+  filter: saturate(0.92) brightness(0.98);
+}
+
+.moon-river-sky-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(20, 26, 42, 0.95) 0, rgba(20, 26, 42, 0) 32%),
+    radial-gradient(80% 50% at 50% 0%, rgba(30, 44, 62, 0.28), transparent 72%),
+    linear-gradient(
+      180deg,
+      rgba(236, 220, 184, 0) 46%,
+      rgba(236, 220, 184, 0.42) 72%,
+      rgba(236, 220, 184, 0.88) 90%,
+      #ecdcb8 100%
+    );
 }
 
 .moon-river-chart-lines {
@@ -365,279 +506,438 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  pointer-events: none;
+  z-index: 1;
 }
 
-.moon-river-chart-title {
+/* 图鉴星：脱离夜空那一层，压在山水的上面 */
+.moon-river-stars {
   position: absolute;
-  left: 2px;
-  bottom: 2px;
-  font-size: 11px;
-  letter-spacing: 0.28em;
-  color: #ab966d;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 236px;
+  z-index: 9;
+  pointer-events: none;
 }
 
 .moon-river-star {
   position: absolute;
-  z-index: 6;
-  width: 38px;
-  height: 38px;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
   padding: 0;
   border: none;
   background: none;
-  transform: translate(-50%, -50%);
-  display: grid;
-  place-items: center;
   cursor: pointer;
-}
-
-.moon-river-star::after {
-  content: '';
-  position: absolute;
-  inset: -14px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 226, 158, 0.5) 0%, rgba(255, 226, 158, 0) 68%);
-  opacity: 0.3;
-  transition: opacity 0.2s ease;
-}
-
-.moon-river-star.is-bright::after {
-  opacity: 0.72;
-  animation: moon-river-twinkle 5s ease-in-out infinite;
-}
-
-.moon-river-star:hover::after,
-.moon-river-star:focus-visible::after {
-  opacity: 1;
+  z-index: 9;
+  pointer-events: auto;
 }
 
 .moon-river-star-icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-}
-
-.moon-river-star-icon::after {
-  content: '';
-  position: absolute;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #fffaf0;
-  box-shadow: 0 0 8px 3px rgba(255, 232, 170, 0.85);
-  opacity: 0;
-}
-
-.moon-river-star.is-bright .moon-river-star-icon::after {
-  opacity: 1;
+  display: block;
+  width: 22px;
+  height: 22px;
+  opacity: 0.66;
+  filter: drop-shadow(0 0 8px rgba(255, 220, 150, 0.5));
 }
 
 .moon-river-star-icon svg {
-  display: block;
-  width: 28px;
-  height: 28px;
-  fill: #cfb585;
-  transition: transform 0.2s ease, fill 0.2s ease, filter 0.2s ease;
+  width: 100%;
+  height: 100%;
+  fill: #f6dfa8;
+}
+
+.moon-river-star.is-bright {
+  animation: moon-river-twinkle 4.6s ease-in-out infinite;
+}
+
+.moon-river-star.is-bright .moon-river-star-icon {
+  opacity: 1;
 }
 
 .moon-river-star.is-bright .moon-river-star-icon svg {
-  fill: #e7ad3f;
-  filter: drop-shadow(0 0 10px rgba(255, 200, 98, 1)) drop-shadow(0 0 22px rgba(255, 216, 132, 0.6));
-}
-
-.moon-river-star:hover .moon-river-star-icon svg,
-.moon-river-star:focus-visible .moon-river-star-icon svg {
-  transform: scale(1.16) rotate(8deg);
-  fill: #f0c56a;
-  filter: drop-shadow(0 0 10px rgba(255, 206, 112, 0.95));
-}
-
-.moon-river-star:focus-visible {
-  outline: none;
+  fill: #ffe9b8;
 }
 
 @keyframes moon-river-twinkle {
   0%,
   100% {
-    opacity: 0.5;
-    transform: scale(0.94);
+    filter: drop-shadow(0 0 6px rgba(255, 226, 160, 0.5));
   }
   50% {
-    opacity: 0.95;
-    transform: scale(1.06);
+    filter: drop-shadow(0 0 16px rgba(255, 236, 190, 0.85));
   }
 }
 
-/* 星提示 */
 .moon-river-star-tip {
   position: absolute;
-  top: calc(100% + 10px);
   left: 50%;
-  z-index: 24;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  width: 200px;
-  margin-left: -100px;
+  top: 38px;
+  width: 210px;
   padding: 10px 12px 11px;
-  border-radius: 12px;
-  background: rgba(46, 38, 26, 0.95);
-  color: #f6e8c7;
+  border: 1px solid rgba(198, 164, 96, 0.42);
+  border-radius: 8px;
+  transform: translate(-50%, 6px);
+  background: #2a2118;
+  color: #fdf3dd;
   font-family: var(--moon-serif);
-  font-size: 12px;
-  line-height: 1.45;
   text-align: left;
-  box-shadow: 0 14px 28px rgba(40, 30, 16, 0.32);
   opacity: 0;
-  transform: translateY(-4px) scale(0.98);
-  transform-origin: top center;
   pointer-events: none;
-  transition: opacity 0.16s ease, transform 0.16s ease;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  z-index: 30;
+  box-shadow: 0 12px 26px rgba(20, 14, 6, 0.46), 0 0 0 1px rgba(255, 246, 224, 0.06);
 }
 
-.moon-river-star-tip::before {
-  content: '';
-  position: absolute;
-  top: -5px;
-  left: 50%;
-  width: 9px;
-  height: 9px;
-  margin-left: -4.5px;
-  background: rgba(46, 38, 26, 0.95);
-  transform: rotate(45deg);
+.moon-river-star-tip strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.moon-river-star-hint {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: rgba(247, 236, 214, 0.76);
+}
+
+.moon-river-star-tip em {
+  display: block;
+  margin-top: 5px;
+  font-size: 11.5px;
+  font-style: normal;
+  color: #f0d29a;
+}
+
+.moon-river-star-go {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: rgba(246, 223, 168, 0.8);
 }
 
 .moon-river-star:hover .moon-river-star-tip,
 .moon-river-star:focus-visible .moon-river-star-tip {
   opacity: 1;
-  transform: translateY(0) scale(1);
+  transform: translate(-50%, 0);
 }
 
-.moon-river-star-tip strong {
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: #f2c877;
-}
-
-.moon-river-star-hint {
-  color: rgba(246, 232, 199, 0.82);
-}
-
-.moon-river-star-tip em {
-  font-style: normal;
-  color: #e8c37a;
-  letter-spacing: 0.04em;
-}
-
-.moon-river-star-go {
-  color: rgba(246, 232, 199, 0.55);
-  letter-spacing: 0.06em;
-}
-
-/* 一册 = 一座山石地标 + 两座渡口 */
-.moon-river-book {
-  position: relative;
-  z-index: 1;
+/* 竖排卷名 + 朱印 */
+.moon-river-title {
+  position: absolute;
+  top: 34px;
+  right: 54px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  margin: 0 0 20px;
+  gap: 8px;
+  padding: 12px 7px 14px;
+  border: 1px solid rgba(150, 112, 60, 0.42);
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(252, 246, 232, 0.94), rgba(242, 230, 206, 0.96));
+  box-shadow: 0 10px 22px rgba(60, 44, 22, 0.22), inset 0 0 0 2px rgba(255, 252, 244, 0.6);
+  z-index: 8;
 }
 
-.moon-river-book:last-of-type {
-  margin-bottom: 12px;
+.moon-river-title strong {
+  writing-mode: vertical-rl;
+  font-family: var(--moon-serif);
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: #43331f;
+  text-shadow: 0 1px 0 rgba(255, 250, 238, 0.7);
 }
 
-/* 山石：淡墨小山，石面刻册号 */
-.moon-river-peak {
+.moon-river-title-seal {
+  padding: 5px 4px;
+  border: 1.5px solid rgba(198, 74, 52, 0.9);
+  border-radius: 3px;
+  background: rgba(178, 56, 40, 0.86);
+  font-family: var(--moon-serif);
+  font-size: 11px;
+  line-height: 1.15;
+  letter-spacing: 0.06em;
+  color: #ffeede;
+  text-align: center;
+}
+
+/* ── 一册：山石地标 + 两座渡口 ───────────────────────────── */
+.moon-river-book {
   position: relative;
-  z-index: 3;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  width: 202px;
+  min-height: 380px;
+  margin-bottom: 6px;
+}
+
+/* 对岸的山：一列淡青绿丘陵，靠边裁掉 */
+.moon-river-bank {
+  position: absolute;
+  bottom: 0;
+  width: 580px;
+  height: 320px;
+  opacity: 0.52;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+  -webkit-mask-image:
+    radial-gradient(120% 100% at 50% 60%, #000 46%, transparent 86%),
+    linear-gradient(90deg, transparent 0, #000 34%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(120% 100% at 50% 60%, #000 46%, transparent 86%),
+    linear-gradient(90deg, transparent 0, #000 34%);
+  mask-composite: intersect;
+}
+
+.moon-river-book.is-left .moon-river-bank {
+  right: -120px;
+}
+
+.moon-river-book.is-right .moon-river-bank {
+  left: -120px;
+  transform: scaleX(-1);
+}
+
+.moon-river-bank img {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 300px;
+  object-fit: cover;
+  object-position: bottom center;
+  filter: saturate(0.66) brightness(1.04) contrast(0.96);
+}
+
+/* 近岸的一道矮山：把河与山之间那片空纸填上 */
+.moon-river-far {
+  position: absolute;
+  bottom: 26px;
+  width: 540px;
+  height: 230px;
+  overflow: hidden;
+  opacity: 0.62;
+  pointer-events: none;
+  z-index: 1;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 26%, #000 74%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 26%, #000 74%, transparent 100%);
+}
+
+.moon-river-book.is-left .moon-river-far {
+  left: -150px;
+}
+
+.moon-river-book.is-right .moon-river-far {
+  right: -150px;
+  transform: scaleX(-1);
+}
+
+.moon-river-far img {  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: bottom center;
+  filter: saturate(0.44) brightness(1.06) contrast(0.94) blur(0.3px);
+}
+
+/* 更远的一道山：错在河的另一侧、更高更淡，长卷才有一层层退远的意思 */
+.moon-river-far.is-deep {
+  bottom: 168px;
+  width: 620px;
+  height: 264px;
+  opacity: 0.4;
+  z-index: 0;
+}
+
+.moon-river-book.is-left .moon-river-far.is-deep {
+  left: auto;
+  right: -180px;
+  transform: none;
+}
+
+.moon-river-book.is-right .moon-river-far.is-deep {
+  right: auto;
+  left: -180px;
+  transform: none;
+}
+
+.moon-river-far.is-deep img {
+  filter: saturate(0.3) brightness(1.09) contrast(0.88) blur(0.6px);
+}
+
+/* 山石地标：一张青绿山，立在河的一侧 */
+.moon-river-peak {
+  position: absolute;
+  top: -74px;
+  width: 400px;
+  z-index: 6;
   cursor: default;
+}
+
+.moon-river-book.is-left .moon-river-peak {
+  left: calc(50% + var(--flow, 0%) - 13.4% - 400px);
+}
+
+.moon-river-book.is-right .moon-river-peak {
+  right: calc(50% - var(--flow, 0%) - 13.4% - 400px);
 }
 
 .moon-river-peak-shift {
   display: block;
   transform: rotate(var(--tilt, 0deg)) scale(var(--scale, 1));
-  transition: transform 0.24s ease;
+  transform-origin: 50% 90%;
+  transition: transform 0.24s ease, filter 0.24s ease;
 }
 
 .moon-river-peak-art {
   position: relative;
   display: block;
-  width: 202px;
-  height: 116px;
-  transition: transform 0.24s ease, filter 0.24s ease;
 }
 
-.moon-river-peak-art svg {
+.moon-river-peak-art img {
   display: block;
   width: 100%;
-  height: 100%;
+  height: auto;
+  /* 山位图带纸底：用椭圆遮罩把方框边缘揉掉，只留山形 */
+  -webkit-mask-image: radial-gradient(118% 112% at 50% 62%, #000 56%, rgba(0, 0, 0, 0) 100%);
+  mask-image: radial-gradient(118% 112% at 50% 62%, #000 56%, rgba(0, 0, 0, 0) 100%);
+  filter: saturate(0.66) sepia(0.2) hue-rotate(-9deg) contrast(0.96)
+    brightness(1.05) drop-shadow(0 12px 18px rgba(66, 78, 58, 0.14));
 }
 
+/* 山脚的雾：把山的底边揉进纸里 */
+.moon-river-peak-mist {
+  position: absolute;
+  left: -8%;
+  bottom: -2%;
+  width: 116%;
+  height: 34%;
+  background-image: var(--river-cloud, none);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  opacity: 0.5;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(64% 56% at 50% 62%, #000 42%, transparent 84%);
+  mask-image: radial-gradient(64% 56% at 50% 62%, #000 42%, transparent 84%);
+}
+
+/* 山腰的册号：凿进石里，不贴牌子。
+   原来那方米色小签像一张便利贴浮在山前，第一眼会被当成贴纸；
+   改成摩崖：无底色无边框，墨青色的字正片叠底压进山体，
+   再给一道上暗下亮的阴刻阴影，读起来是"刻上去的"，指过去才转朱砂。 */
 .moon-river-peak-carve {
   position: absolute;
-  left: 50%;
-  top: 74px;
-  margin-left: -10px;
+  top: 38%;
+  left: 63%;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
   font-family: var(--moon-serif);
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 600;
   font-style: normal;
-  letter-spacing: 0;
-  color: #4d3d26;
+  line-height: 1.06;
+  letter-spacing: 0.14em;
+  color: rgba(52, 68, 56, 0.72);
+  writing-mode: vertical-rl;
+  mix-blend-mode: multiply;
+  -webkit-text-stroke: 0.4px rgba(42, 56, 44, 0.24);
   text-shadow:
-    0 1px 0 rgba(255, 250, 238, 0.9),
-    0 0 6px rgba(255, 250, 238, 0.75);
+    0 1px 0 rgba(255, 252, 240, 0.42),
+    0 -1px 1px rgba(28, 40, 30, 0.3);
+  filter: blur(0.15px);
+  opacity: 0.9;
+  transition: color 0.24s ease, opacity 0.24s ease, text-shadow 0.24s ease;
+  pointer-events: none;
 }
 
-.moon-river-peak:hover .moon-river-peak-art {
-  transform: translateY(-3px);
-  filter: drop-shadow(0 8px 12px rgba(96, 108, 90, 0.24));
+/* 三字的（卷十一、卷十二）再收小一点，别顶到山尖上 */
+.moon-river-peak-carve[data-long='true'] {
+  font-size: 15px;
+  letter-spacing: 0.1em;
 }
 
-/* 册名只在悬停时展开成一小卷，浮在山石上方 */
+.moon-river-peak:hover .moon-river-peak-carve {
+  color: rgba(138, 58, 40, 0.86);
+  opacity: 1;
+  -webkit-text-stroke-color: rgba(120, 48, 32, 0.3);
+  text-shadow:
+    0 1px 0 rgba(255, 248, 232, 0.5),
+    0 -1px 1px rgba(90, 34, 22, 0.34);
+}
+
+.moon-river-book.is-right .moon-river-peak-carve {
+  left: auto;
+  right: 66%;
+}
+
+.moon-river-peak:hover .moon-river-peak-shift {
+  transform: rotate(var(--tilt, 0deg)) scale(calc(var(--scale, 1) + 0.02)) translateY(-4px);
+  filter: drop-shadow(0 14px 20px rgba(60, 74, 56, 0.28));
+}
+
+/* 册的小卷：停在石上才展开 */
 .moon-river-peak-tag {
   position: absolute;
+  top: 46%;
   left: 50%;
-  bottom: 100%;
-  z-index: 12;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 268px;
-  margin-left: -134px;
-  margin-bottom: 2px;
-  padding: 9px 14px 10px;
-  border: 1px solid rgba(179, 133, 74, 0.5);
-  border-radius: 10px;
-  background: linear-gradient(180deg, #fefaf0 0%, #f4e6c8 100%);
-  box-shadow: 0 12px 24px rgba(96, 72, 38, 0.18);
-  text-align: center;
+  width: 300px;
+  margin-left: -150px;
+  padding: 15px 22px 16px;
+  border-radius: 2px;
+  /* 和渡口的悬停卡同一套：两端木轴 + 绢面 + 金线内框 */
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 250, 232, 0.92), rgba(255, 250, 232, 0) 60%),
+    linear-gradient(180deg, #fbf3dd 0%, #f4e6c8 58%, #ebd9b4 100%);
+  box-shadow:
+    0 18px 36px rgba(58, 42, 24, 0.26),
+    inset 0 0 0 1px rgba(198, 160, 100, 0.5),
+    inset 0 0 26px rgba(208, 178, 126, 0.3);
   opacity: 0;
-  transform: translateY(4px);
   pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transform: translateY(6px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  z-index: 24;
+  text-align: center;
 }
 
+.moon-river-peak-tag::before,
 .moon-river-peak-tag::after {
   content: '';
   position: absolute;
-  bottom: -6px;
-  left: 50%;
-  width: 10px;
-  height: 10px;
-  margin-left: -5px;
-  border-right: 1px solid rgba(179, 133, 74, 0.5);
-  border-bottom: 1px solid rgba(179, 133, 74, 0.5);
-  background: #f4e6c8;
-  transform: rotate(45deg);
+  top: -7px;
+  bottom: -7px;
+  width: 11px;
+  border-radius: 5px;
+  background: linear-gradient(
+    90deg,
+    #6f5227 0%,
+    #b3884c 26%,
+    #e0bd7c 46%,
+    #a57b41 68%,
+    #5f451f 100%
+  );
+  box-shadow:
+    0 3px 8px rgba(38, 24, 10, 0.38),
+    inset 0 0 0 1px rgba(255, 236, 194, 0.35);
+}
+
+.moon-river-peak-tag::before {
+  left: -6px;
+}
+
+.moon-river-peak-tag::after {
+  right: -6px;
+}
+
+.moon-river-peak-tag > * {
+  position: relative;
+  z-index: 1;
 }
 
 .moon-river-peak:hover .moon-river-peak-tag,
@@ -647,83 +947,70 @@
 }
 
 .moon-river-peak-tag strong {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--moon-ink);
+  display: block;
+  font-family: var(--moon-serif);
+  font-size: 17px;
+  letter-spacing: 0.08em;
+  color: #3b2c18;
+  text-shadow: 0 1px 0 rgba(255, 250, 232, 0.7);
 }
 
 .moon-river-peak-tag em {
-  font-style: normal;
+  display: block;
+  margin-top: 6px;
+  font-family: var(--moon-serif);
   font-size: 11.5px;
+  font-style: normal;
+  line-height: 1.8;
   letter-spacing: 0.02em;
-  color: #7d6c4e;
+  color: #7a6444;
 }
 
 .moon-river-peak-count {
+  display: inline-block;
+  margin-top: 9px;
+  padding: 2px 9px;
+  border: 1px solid rgba(176, 138, 78, 0.4);
+  border-radius: 10px;
+  font-family: var(--moon-serif);
   font-size: 10.5px;
-  letter-spacing: 0.14em;
-  color: #ab966d;
+  letter-spacing: 0.12em;
+  color: #96773f;
+  background: rgba(255, 248, 230, 0.6);
 }
 
-/* 年代石刻：刻在岸上，虚线指到河 */
-.moon-river-era {
-  position: absolute;
-  top: 6px;
-  z-index: 4;
-  display: flex;
-  flex-direction: row-reverse;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  color: #96794a;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.moon-river-era.is-left {
-  left: calc(50% - 452px);
-}
-
-.moon-river-era.is-right {
-  right: calc(50% - 452px);
-  flex-direction: row;
-}
-
-.moon-river-era em {
-  font-style: normal;
-  padding: 2px 8px 3px;
-  border: 1px solid rgba(150, 121, 74, 0.34);
-  border-radius: 4px;
-  background: rgba(255, 250, 238, 0.6);
-}
-
-.moon-river-era-line {
-  width: 86px;
-  border-top: 1px dashed rgba(179, 133, 74, 0.5);
-}
-
-/* 渡口：两座小木桥夹着河面，桥柱刻 A／B */
+/* ── 渡口 ───────────────────────────────────────────────── */
 .moon-river-piers {
+  position: absolute;
+  top: 150px;
+  left: calc(50% + var(--flow, 0%));
   display: grid;
   grid-template-columns: 1fr 1fr;
-  align-items: center;
-  gap: 14px 92px;
-  width: 100%;
+  gap: 12px 44px;
+  width: var(--piers-w, 372px);
+  /* 不用 transform 居中：物件要 mix-blend-mode: multiply，祖先带 transform 会把混合隔离掉 */
+  margin-left: calc(var(--piers-w, 372px) / -2);
+  z-index: 8;
 }
 
+/* 每个落点按自己的画幅决定离河心多远 */
 .moon-river-pier {
   position: relative;
-  display: inline-flex;
-  align-items: center;
   padding: 0;
   border: none;
   background: none;
-  box-shadow: none;
-  font-family: var(--moon-serif);
   cursor: pointer;
-  transition: transform 0.18s ease, filter 0.18s ease;
+  font-family: var(--moon-serif);
+  color: var(--river-ink);
+}
+
+/* 码头要有一头搭在岸上：推到水线外，半个桥身压在岸上 */
+.moon-river-pier.is-left.is-kind-pier .moon-river-item {
+  margin-left: -150px;
+}
+
+.moon-river-pier.is-right.is-kind-pier .moon-river-item {
+  margin-left: 150px;
 }
 
 .moon-river-pier.is-left {
@@ -734,422 +1021,1232 @@
   justify-self: start;
 }
 
-.moon-river-pier:hover:not(:disabled),
-.moon-river-pier:focus-visible {
-  transform: translateY(-2px);
-  filter: drop-shadow(0 6px 10px rgba(120, 92, 52, 0.28));
-}
-
-.moon-river-pier:focus-visible {
-  outline: 2px solid var(--moon-gold);
-  outline-offset: 4px;
-  border-radius: 8px;
+.moon-river-pier:disabled {
+  opacity: 1;
+  cursor: default;
 }
 
 .moon-river-dock {
   position: relative;
   display: block;
   width: 152px;
-  height: 72px;
+  height: 122px;
 }
 
 .moon-river-pier.is-right .moon-river-dock {
   transform: scaleX(-1);
 }
 
-.moon-river-dock svg {
+.moon-river-dock img {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: contain;
+  filter: saturate(0.78) brightness(1.03) drop-shadow(0 10px 12px rgba(70, 60, 40, 0.2));
+  transition: transform 0.2s ease, filter 0.2s ease;
 }
 
+.moon-river-pier:hover .moon-river-dock img {
+  transform: translateY(-3px);
+  filter: saturate(0.92) brightness(1.06) drop-shadow(0 14px 16px rgba(70, 60, 40, 0.26));
+}
+
+/* 桥头刻的 A／B */
 .moon-river-dock-code {
   position: absolute;
-  top: 37px;
-  left: 18px;
+  left: 54px;
+  bottom: 34px;
   font-family: var(--moon-serif);
-  font-size: 11px;
+  font-size: 13px;
   font-style: normal;
-  letter-spacing: 0.04em;
-  color: #6f5636;
+  letter-spacing: 0.06em;
+  color: #4a3620;
+  text-shadow: 0 1px 0 rgba(255, 246, 224, 0.85);
 }
 
 .moon-river-pier.is-right .moon-river-dock-code {
   left: auto;
-  right: 18px;
+  right: 54px;
   transform: scaleX(-1);
 }
 
-/* 岸边小景：松、芦苇、卧石 */
-.moon-river-scenery {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-}
-
-.moon-river-scenery-item {
-  position: absolute;
-  display: block;
-  width: 62px;
-  height: 58px;
+.moon-river-pier.is-locked .moon-river-dock img {
+  filter: saturate(0.3) brightness(1.05) drop-shadow(0 8px 10px rgba(70, 60, 40, 0.14));
   opacity: 0.72;
-  transform: translate(-50%, -100%) scale(var(--s, 1));
-  filter: blur(0.2px);
 }
 
-.moon-river-scenery-item svg {
+.moon-river-pier.is-done .moon-river-dock img {
+  filter: saturate(0.95) brightness(1.08) drop-shadow(0 0 10px rgba(232, 195, 122, 0.55));
+}
+
+/* ── 河上的小物件：纸船／跃鱼／落叶 ─────────────────────── */
+.moon-river-item {
+  position: relative;
+  display: block;
+}
+
+.moon-river-item img {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: contain;
+  filter: saturate(1.08) contrast(1.04) brightness(1.02) drop-shadow(0 9px 12px rgba(64, 56, 38, 0.22));
+  transition: transform 0.22s ease, filter 0.22s ease;
 }
 
-.moon-river-scenery-item.is-rock {
-  opacity: 0.62;
+.moon-river-item.is-boat {
+  width: 146px;
+  height: 124px;
 }
 
-/* 格的小卷：默认收着，悬停/聚焦才从桥头展开 */
+.moon-river-item.is-fish {
+  width: 186px;
+  height: 164px;
+  margin-top: 2px;
+}
+
+.moon-river-item.is-leaf {
+  width: 138px;
+  height: 126px;
+  margin-top: 4px;
+}
+
+.moon-river-item.is-boat img {
+  animation: moon-item-bob 6.4s ease-in-out infinite;
+}
+
+.moon-river-item.is-leaf img {
+  animation: moon-item-drift 7.6s ease-in-out infinite;
+}
+
+.moon-river-item.is-fish img {
+  animation: moon-item-leap 6.8s ease-in-out infinite;
+}
+
+@keyframes moon-item-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.6deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(1.4deg);
+  }
+}
+
+@keyframes moon-item-drift {
+  0%,
+  100% {
+    transform: translate(-3px, 0) rotate(-4deg);
+  }
+  50% {
+    transform: translate(5px, -3px) rotate(3deg);
+  }
+}
+
+@keyframes moon-item-leap {
+  0%,
+  66%,
+  100% {
+    transform: translateY(6px) rotate(-5deg);
+  }
+  76% {
+    transform: translateY(-16px) rotate(3deg);
+  }
+  86% {
+    transform: translateY(-2px) rotate(-2deg);
+  }
+}
+
+.moon-river-pier:hover .moon-river-item img,
+.moon-river-pier:focus-visible .moon-river-item img {
+  animation-play-state: paused;
+  filter: saturate(1.04) brightness(1.04) drop-shadow(0 12px 14px rgba(70, 60, 40, 0.26));
+}
+
+.moon-river-pier:hover .moon-river-item.is-fish img {
+  transform: translateY(-18px) rotate(2deg);
+}
+
+.moon-river-pier:hover .moon-river-item.is-boat img {
+  transform: translateY(-4px) rotate(0deg);
+}
+
+.moon-river-pier:hover .moon-river-item.is-leaf img {
+  transform: translate(4px, 6px) rotate(3deg);
+}
+
+/* 物件上写的格号（画进 SVG，跟着物件一起转） */
+.moon-river-item-code-svg {
+  font-family: var(--moon-serif);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  fill: #4a3620;
+}
+
+.moon-river-item.is-leaf .moon-river-item-code-svg {
+  font-size: 12.5px;
+}
+
+.moon-river-item.is-fish .moon-river-item-code-svg {
+  font-size: 12px;
+}
+
+/* 物件上写的格号（HTML 版，渡口在用） */
+.moon-river-item-code {
+  position: absolute;
+  font-family: var(--moon-serif);
+  font-size: 12.5px;
+  font-style: normal;
+  letter-spacing: 0.04em;
+  color: #4a3620;
+  text-shadow: 0 1px 0 rgba(255, 246, 224, 0.9);
+}
+
+.moon-river-item.is-boat .moon-river-item-code {
+  left: 50%;
+  top: 58%;
+  transform: translate(-50%, -50%);
+}
+
+.moon-river-item.is-leaf .moon-river-item-code {
+  left: 50%;
+  top: 60%;
+  transform: translate(-50%, -50%) rotate(-6deg);
+  font-size: 11.5px;
+}
+
+.moon-river-item.is-fish .moon-river-item-code {
+  left: 4%;
+  top: 44%;
+  transform: translate(0, -50%) rotate(-16deg);
+  font-size: 11px;
+}
+
+.moon-river-pier.is-locked .moon-river-item img {
+  filter: saturate(0.56) brightness(1.02) drop-shadow(0 8px 10px rgba(70, 60, 40, 0.14));
+  opacity: 0.82;
+}
+
+.moon-river-pier.is-done .moon-river-item img {
+  filter: saturate(0.98) brightness(1.06) drop-shadow(0 0 10px rgba(232, 195, 122, 0.5));
+}
+
+/* ── 统一的"可以点"提示：一圈会呼吸的金晕 + 三点游光 ───────── */
+.moon-river-item-halo,
+.moon-river-dock .moon-river-item-halo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 132%;
+  height: 132%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(250, 216, 138, 0.34) 0%,
+    rgba(244, 202, 118, 0.16) 42%,
+    rgba(240, 196, 110, 0) 70%
+  );
+  animation: moon-halo-breathe 3.6s ease-in-out infinite;
+}
+
+.moon-river-item-halo::after {
+  content: '';
+  position: absolute;
+  inset: 30%;
+  border-radius: 50%;
+  border: 1px dashed rgba(196, 146, 68, 0.42);
+  animation: moon-halo-turn 26s linear infinite;
+}
+
+.moon-river-item-spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: rgba(255, 240, 202, 0.95);
+  box-shadow:
+    26px -20px 0 -1px rgba(255, 236, 190, 0.9),
+    -30px -8px 0 -1px rgba(255, 236, 190, 0.75),
+    12px 26px 0 -1px rgba(255, 236, 190, 0.8);
+  animation: moon-spark-drift 4.8s ease-in-out infinite;
+}
+
+.moon-river-pier.is-locked .moon-river-item-halo,
+.moon-river-pier.is-locked .moon-river-item-spark {
+  display: none;
+}
+
+.moon-river-pier.is-done .moon-river-item-halo {
+  background: radial-gradient(circle, rgba(214, 172, 104, 0.2) 0%, rgba(214, 172, 104, 0) 66%);
+  animation: none;
+}
+
+.moon-river-pier.is-done .moon-river-item-halo::after,
+.moon-river-pier.is-done .moon-river-item-spark {
+  display: none;
+}
+
+.moon-river-pier:hover .moon-river-item-halo {
+  background: radial-gradient(
+    circle,
+    rgba(252, 224, 156, 0.5) 0%,
+    rgba(246, 208, 128, 0.24) 44%,
+    rgba(240, 196, 110, 0) 72%
+  );
+}
+
+@keyframes moon-halo-breathe {
+  0%,
+  100% {
+    opacity: 0.62;
+    transform: translate(-50%, -50%) scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.05);
+  }
+}
+
+@keyframes moon-halo-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes moon-spark-drift {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: translateY(3px);
+  }
+  45% {
+    opacity: 0.95;
+    transform: translateY(-5px);
+  }
+}
+
+/* ── 河面飘着的纸船与落叶（纯装饰） ─────────────────────── */
+.moon-river-ambient {
+  position: absolute;
+  width: 78px;
+  height: 66px;
+  transform: translate(-50%, -50%) scale(var(--amb-scale, 0.5));
+  transform-origin: center;
+  pointer-events: none;
+  opacity: 0.66;
+  z-index: 1;
+}
+
+.moon-river-ambient-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: saturate(1.04) contrast(1.06) drop-shadow(0 3px 4px rgba(70, 60, 40, 0.16));
+}
+
+.moon-river-ambient-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation-name: moon-ambient-sway;
+  animation-duration: var(--amb-dur, 8s);
+  animation-delay: var(--amb-delay, 0s);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.moon-river-ambient svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 3px 4px rgba(70, 60, 40, 0.18));
+}
+
+.moon-river-ambient.is-boat {
+  opacity: 0.6;
+}
+
+@keyframes moon-ambient-sway {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(-3deg);
+  }
+  50% {
+    transform: translate(7px, -4px) rotate(4deg);
+  }
+}
+
+/* 格的小卷：停在桥上才从桥头往外展开 */
+/* 悬停卡 = 一幅小画卷：两端木轴、绢面、金线内框、印在右下 */
 .moon-river-pier-scroll {
   position: absolute;
-  top: 50%;
-  z-index: 16;
+  top: 26px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 274px;
-  padding: 8px 10px;
-  border: 1px solid rgba(179, 133, 74, 0.55);
-  border-radius: 12px;
-  background: linear-gradient(180deg, #fefbf2 0%, #f5e8cd 100%);
-  box-shadow: 0 14px 28px rgba(92, 68, 34, 0.2), inset 0 1px 0 #fff;
-  text-align: left;
+  gap: 12px;
+  width: 300px;
+  padding: 13px 16px;
+  border-radius: 2px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 250, 232, 0.9), rgba(255, 250, 232, 0) 62%),
+    linear-gradient(180deg, #fbf3dd 0%, #f4e6c8 58%, #ebd9b4 100%);
+  box-shadow:
+    0 16px 34px rgba(58, 42, 24, 0.26),
+    inset 0 0 0 1px rgba(198, 160, 100, 0.55),
+    inset 0 0 24px rgba(208, 178, 126, 0.32);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 26;
 }
 
+/* 画卷两端的木轴头 */
+.moon-river-pier-scroll::before,
 .moon-river-pier-scroll::after {
   content: '';
   position: absolute;
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  margin-top: -5px;
-  border: 1px solid rgba(179, 133, 74, 0.55);
-  background: #f7ecd4;
-  transform: rotate(45deg);
+  top: -7px;
+  bottom: -7px;
+  width: 11px;
+  border-radius: 5px;
+  background: linear-gradient(
+    90deg,
+    #6f5227 0%,
+    #b3884c 26%,
+    #e0bd7c 46%,
+    #a57b41 68%,
+    #5f451f 100%
+  );
+  box-shadow:
+    0 3px 8px rgba(38, 24, 10, 0.38),
+    inset 0 0 0 1px rgba(255, 236, 194, 0.35);
+}
+
+.moon-river-pier-scroll::before {
+  left: -6px;
+}
+
+.moon-river-pier-scroll::after {
+  right: -6px;
+}
+
+/* 绢面上的一道金线内框 */
+.moon-river-pier-scroll > * {
+  position: relative;
+  z-index: 1;
 }
 
 .moon-river-pier.is-left .moon-river-pier-scroll {
-  right: calc(100% + 10px);
-  margin-top: -31px;
-  transform: translateX(6px);
-}
-
-.moon-river-pier.is-left .moon-river-pier-scroll::after {
-  right: -6px;
-  border-left: none;
-  border-bottom: none;
+  right: calc(100% - 26px);
+  transform: translateX(8px) scale(0.97);
+  transform-origin: right center;
 }
 
 .moon-river-pier.is-right .moon-river-pier-scroll {
-  left: calc(100% + 10px);
-  margin-top: -31px;
-  transform: translateX(-6px);
+  left: calc(100% - 26px);
+  transform: translateX(-8px) scale(0.97);
+  transform-origin: left center;
 }
 
-.moon-river-pier.is-right .moon-river-pier-scroll::after {
-  left: -6px;
-  border-right: none;
-  border-top: none;
-}
-
-.moon-river-pier:hover:not(:disabled) .moon-river-pier-scroll,
+.moon-river-pier:hover .moon-river-pier-scroll,
 .moon-river-pier:focus-visible .moon-river-pier-scroll {
   opacity: 1;
-  transform: translateX(0);
+  transform: translateX(0) scale(1);
+  pointer-events: auto;
+}
+
+/* 卡片本身是按钮的子节点：指到画卷上，父级仍算 hover，画卷不会跑掉 */
+.moon-river-pier-scroll:hover {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  pointer-events: auto;
 }
 
 .moon-river-pier-cover {
-  position: relative;
-  flex: none;
-  width: 82px;
-  height: 55px;
-  border-radius: 8px;
+  flex: 0 0 auto;
+  width: 92px;
+  height: 62px;
+  padding: 3px;
+  border: 1px solid rgba(176, 138, 78, 0.45);
+  border-radius: 2px;
   overflow: hidden;
-  border: 1px solid rgba(179, 133, 74, 0.36);
-  background: #efe2c4;
-  box-shadow: inset 0 0 0 2px rgba(255, 251, 238, 0.7);
+  background: #efe0bd;
+  box-shadow: inset 0 0 0 1px rgba(255, 250, 232, 0.7);
 }
 
 .moon-river-pier-cover img {
-  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.moon-river-pier-cover em {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  font-size: 20px;
-  font-style: normal;
-}
-
 .moon-river-pier-text {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
   min-width: 0;
+  flex: 1 1 auto;
+  text-align: left;
 }
 
 .moon-river-pier-text strong {
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--moon-ink);
-  line-height: 1.35;
+  display: block;
+  font-family: var(--moon-serif);
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  color: #3b2c18;
+  text-shadow: 0 1px 0 rgba(255, 250, 232, 0.6);
 }
 
 .moon-river-pier-text em {
+  display: block;
+  margin-top: 3px;
+  font-family: var(--moon-serif);
   font-size: 11px;
+  letter-spacing: 0.08em;
   font-style: normal;
-  letter-spacing: 0.03em;
-  color: #977c4f;
+  color: #8a7452;
 }
 
+/* 右下角的朱印：代替原来那个 emoji 徽章 */
 .moon-river-pier-badge {
+  flex: 0 0 auto;
+  align-self: flex-end;
+  width: 16px;
+  height: 16px;
+  border-radius: 2px;
+  font-size: 0;
+  line-height: 0;
+  color: transparent;
+  background:
+    radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0) 62%),
+    #b0473a;
+  box-shadow: inset 0 0 0 1px rgba(255, 232, 214, 0.45);
+  opacity: 0.86;
+}
+
+/* ── 年代签：学画卷里那种竖条纸签，底下压一方小朱印 ───────── */
+/* ── 年代碑：河边立一块记事石，字是凿进石头里的 ───────────── */
+.moon-river-era {
   position: absolute;
-  right: 4px;
-  bottom: 4px;
-  font-size: 10.5px;
-  line-height: 1;
-  opacity: 0.85;
-}
-
-/* 锁定与状态：只灰化画里的东西，不压整体透明度（全局 button:disabled 会压淡） */
-.moon-river-pier:disabled,
-.moon-river-pier.is-locked {
-  opacity: 1;
-  cursor: not-allowed;
-}
-
-.moon-river-pier.is-locked .moon-river-dock svg {
-  filter: grayscale(0.6) opacity(0.62);
-}
-
-.moon-river-pier.is-locked .moon-river-dock-code {
-  color: #9d8d72;
-}
-
-.moon-river-pier.is-locked .moon-river-pier-cover img {
-  filter: grayscale(0.85) sepia(0.08) brightness(1.02);
-  opacity: 0.7;
-}
-
-.moon-river-pier.is-done .moon-river-dock svg {
-  filter: drop-shadow(0 0 6px rgba(232, 195, 122, 0.6));
-}
-
-.moon-river-pier.is-done .moon-river-dock-code::after {
-  content: '·';
-  margin-left: 1px;
-  color: #c39a58;
-}
-
-.moon-river-pier.is-pending .moon-river-pier-scroll {
-  border-style: dashed;
-}
-
-.moon-river-book.is-locked .moon-river-peak-art {
-  filter: grayscale(0.45) opacity(0.82);
-}
-
-/* 卷尾题跋 */
-.moon-river-colophon {
-  position: relative;
-  z-index: 2;
+  top: var(--era-top, 46%);
+  z-index: 7;
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  margin-top: 18px;
-  padding-bottom: 6px;
-  text-align: center;
+  padding: 20px 8px 13px;
+  border: 1px solid rgba(78, 72, 58, 0.46);
+  border-radius: 4px 4px 2px 2px;
+  background:
+    radial-gradient(70% 24% at 32% 9%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 72%),
+    radial-gradient(42% 30% at 76% 64%, rgba(92, 86, 72, 0.13), rgba(92, 86, 72, 0) 72%),
+    radial-gradient(34% 26% at 22% 42%, rgba(92, 86, 72, 0.1), rgba(92, 86, 72, 0) 70%),
+    radial-gradient(50% 22% at 52% 88%, rgba(70, 64, 52, 0.12), rgba(70, 64, 52, 0) 74%),
+    linear-gradient(180deg, #c8c1b0 0%, #b3ac9a 46%, #9b9483 100%);
+  box-shadow:
+    0 9px 18px rgba(48, 40, 28, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -4px 7px rgba(40, 34, 24, 0.16);
 }
 
-.moon-river-colophon-line {
-  width: 132px;
-  margin-bottom: 8px;
-  border-top: 1px solid rgba(179, 133, 74, 0.4);
+/* 碑额：顶上压一条窄出的石檐 */
+.moon-river-era::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  right: -5px;
+  top: -5px;
+  height: 8px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #cfc8b7, #a9a292 70%, #948d7d);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+/* 碑座 */
+.moon-river-era::after {
+  content: '';
+  position: absolute;
+  left: -9px;
+  right: -9px;
+  bottom: -7px;
+  height: 9px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #a49d8c, #787163 70%, #6b6558);
+  box-shadow: 0 4px 10px rgba(42, 34, 22, 0.3);
+}
+
+.moon-river-era.is-left {
+  left: calc(50% + var(--flow, 0%) - 214px);
+}
+
+.moon-river-era.is-right {
+  right: calc(50% - var(--flow, 0%) - 214px);
+}
+
+/* 凿刻感：字比石头暗一点，下沿一道亮线当凿口反光 */
+.moon-river-era em {
+  writing-mode: vertical-rl;
+  font-family: var(--moon-serif);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  line-height: 1.12;
+  color: #4b4436;
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.6),
+    0 -1px 1px rgba(26, 20, 12, 0.5);
+}
+
+/* 字下压一方朱砂小印，像碑上补的落款 */
+.moon-river-era-seal {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, #b3402f, #8e2c20);
+  opacity: 0.72;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* ── 远山：一册一带横披，把空着的坡岸填满 ────────────────── */
+.moon-river-range {
+  position: absolute;
+  left: -4%;
+  right: -4%;
+  top: var(--range-top, 30%);
+  height: 262px;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.62;
+}
+
+.moon-river-range img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(var(--range-flip, 1));
+  mix-blend-mode: multiply;
+  filter: saturate(0.8) brightness(1.03);
+  -webkit-mask-image:
+    linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 32%, #000 68%, rgba(0, 0, 0, 0) 100%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0) 0, #000 13%, #000 87%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(180deg, rgba(0, 0, 0, 0) 0, #000 32%, #000 68%, rgba(0, 0, 0, 0) 100%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0) 0, #000 13%, #000 87%, rgba(0, 0, 0, 0) 100%);
+  mask-composite: intersect;
+}
+
+/* ── 点景：一册一处，学画卷"一屏一景" ─────────────────────── */
+.moon-river-mark {
+  position: absolute;
+  top: 86px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.moon-river-mark.is-left {
+  left: 2.4%;
+}
+
+.moon-river-mark.is-right {
+  right: 2.4%;
+}
+
+.moon-river-mark img {
+  display: block;
+  width: 100%;
+  height: auto;
+  mix-blend-mode: multiply;
+  filter: saturate(0.9) brightness(1.02);
+  -webkit-mask-image: radial-gradient(ellipse 62% 60% at 50% 46%, #000 46%, rgba(0, 0, 0, 0) 96%);
+  mask-image: radial-gradient(ellipse 62% 60% at 50% 46%, #000 46%, rgba(0, 0, 0, 0) 96%);
+}
+
+.moon-river-mark.is-flip img {
+  transform: scaleX(-1);
+}
+
+.moon-river-mark.is-gate {
+  width: 262px;
+}
+
+.moon-river-mark.is-stele {
+  width: 224px;
+  top: 96px;
+}
+
+.moon-river-mark.is-tower {
+  width: 168px;
+  top: 54px;
+}
+
+.moon-river-mark.is-obs {
+  width: 210px;
+  top: 92px;
+}
+
+.moon-river-mark.is-palace {
+  width: 286px;
+  top: 76px;
+}
+
+.moon-river-mark.is-light {
+  width: 186px;
+  top: 62px;
+}
+
+.moon-river-mark.is-pine {
+  width: 178px;
+  top: 118px;
+}
+
+.moon-river-mark.is-fall {
+  width: 186px;
+  top: 34px;
+}
+
+/* 从点景牵向河边的一缕金线 */
+.moon-river-thread {
+  position: absolute;
+  top: 208px;
+  width: 21%;
+  height: 92px;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+.moon-river-thread.is-left {
+  left: 22%;
+}
+
+.moon-river-thread.is-right {
+  right: 22%;
+}
+
+.moon-river-thread svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ── 岸边蝴蝶：只飞、不点 ─────────────────────────────────── */
+.moon-river-butterflies {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+}
+
+.moon-river-butterfly {
+  position: absolute;
+  width: calc(38px * var(--s, 1));
+  translate: -50% -50%;
+  opacity: 0.95;
+  filter: drop-shadow(0 2px 3px rgba(84, 68, 36, 0.28)) saturate(1.18) contrast(1.06);
+  animation: moon-butterfly-drift var(--dur, 18s) ease-in-out var(--delay, 0s) infinite;
+}
+
+.moon-river-butterfly img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transform-origin: 50% 52%;
+  animation: moon-butterfly-flap var(--flap, 1.8s) ease-in-out infinite;
+}
+
+@keyframes moon-butterfly-drift {
+  0% {
+    transform: translate(0, 0) rotate(-7deg);
+  }
+
+  25% {
+    transform: translate(9px, -14px) rotate(5deg);
+  }
+
+  50% {
+    transform: translate(-5px, -23px) rotate(-2deg);
+  }
+
+  75% {
+    transform: translate(-13px, -9px) rotate(7deg);
+  }
+
+  100% {
+    transform: translate(0, 0) rotate(-7deg);
+  }
+}
+
+/* 双翅开合：只压到 0.76，压太小像纸片翻面 */
+@keyframes moon-butterfly-flap {
+  0%,
+  100% {
+    transform: scaleX(1) scaleY(1);
+  }
+
+  50% {
+    transform: scaleX(0.76) scaleY(1.04);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moon-river-butterfly,
+  .moon-river-butterfly img {
+    animation: none;
+  }
+}
+
+/* ── 卷尾：入海 + 题跋 + 朱印 ─────────────────────────────── */
+.moon-river-colophon {
+  position: relative;
+  margin: 10px auto 0;
+  padding: 90px 20px 30px;
+  width: min(560px, 82%);
+  text-align: center;
+  z-index: 7;
+}
+
+.moon-river-sea {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  width: 520px;
+  height: 130px;
+  transform: translateX(-50%);
+  background-image: var(--river-foam, none);
+  background-size: 360px auto;
+  background-repeat: repeat-x;
+  background-position: center bottom;
+  opacity: 0.8;
+  filter: saturate(0.7);
 }
 
 .moon-river-colophon strong {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  color: #5f533c;
+  position: relative;
+  display: block;
+  font-family: var(--moon-serif);
+  font-size: 17px;
+  letter-spacing: 0.22em;
+  color: #4a3a22;
 }
 
 .moon-river-colophon p {
-  margin: 0;
-  font-size: 11.5px;
-  letter-spacing: 0.08em;
-  color: #96805a;
+  position: relative;
+  margin: 6px 0 12px;
+  font-family: var(--moon-serif);
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  color: #7d6847;
 }
 
 .moon-river-seal {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  margin-top: 14px;
-  border: 1.5px solid rgba(174, 82, 62, 0.72);
+  position: relative;
+  display: inline-block;
+  padding: 6px 5px;
+  border: 1.5px solid rgba(178, 56, 40, 0.85);
   border-radius: 3px;
-  font-size: 11px;
-  line-height: 1.25;
-  letter-spacing: 0;
-  color: #a9543c;
-  writing-mode: vertical-rl;
-  background: rgba(214, 154, 132, 0.1);
-}
-
-/* 52-moon.css 把月亮皮的 button 统一退回无衬线（控件要清楚），
-   但画里的渡口、按钮是「画上的东西」，字得回到宋体 */
-.epics-page.skin-moon .moon-river-btn,
-.epics-page.skin-moon .moon-river-pier,
-.epics-page.skin-moon .moon-river-star {
+  color: #b23828;
   font-family: var(--moon-serif);
+  font-size: 12px;
+  line-height: 1.1;
+  letter-spacing: 0.1em;
+  writing-mode: vertical-rl;
 }
 
-/* 窄屏：星图压扁、山石缩小，渡口两列改成一列，格名常显（触屏没有悬停） */
+/* ── 窄屏 ───────────────────────────────────────────────── */
 @media (max-width: 900px) {
-  .moon-river {
-    --river-gutter: 30px;
+  /* 窄屏：点景与远山一并收起来，留给河与格 */
+  .moon-river-mark,
+  .moon-river-range,
+  .moon-river-thread {
+    display: none;
   }
 
-  .moon-river-canvas {
-    padding: 26px var(--river-gutter) 46px;
+  .moon-river-head {
+    flex-direction: column;
+    align-items: stretch;
+    margin: 0 10px 10px;
   }
 
-  .moon-river-silk {
-    width: 12px;
+  .moon-river-head-actions {
+    justify-content: space-between;
   }
 
   .moon-river-hint {
     display: none;
   }
 
-  .moon-river-chart {
-    height: 186px;
-    margin-bottom: 26px;
+  .moon-river-scroll {
+    padding: 18px 10px;
+    margin: 0;
   }
 
-  .moon-river-star {
-    width: 30px;
-    height: 30px;
+  .moon-river-frame {
+    padding: 12px;
   }
 
-  .moon-river-star-icon svg {
-    width: 19px;
-    height: 19px;
+  .moon-river-frame::after {
+    inset: 6px;
   }
 
-  .moon-river-star-tip {
-    width: 168px;
-    margin-left: -84px;
-    font-size: 11.5px;
+  .moon-river-sky {
+    height: 380px;
+  }
+
+  .moon-river-title {
+    top: 18px;
+    right: 14px;
+  }
+
+  .moon-river-title strong {
+    font-size: 24px;
+  }
+
+  .moon-river-book {
+    min-height: 300px;
   }
 
   .moon-river-peak {
-    width: 132px;
+    width: 168px;
   }
 
-  .moon-river-peak-art {
-    width: 132px;
-    height: 76px;
+  .moon-river-book.is-left .moon-river-peak {
+    left: 0;
+  }
+
+  .moon-river-book.is-right .moon-river-peak {
+    right: 0;
   }
 
   .moon-river-peak-carve {
-    top: 46px;
-    margin-left: -8px;
-    font-size: 13px;
+    font-size: 16px;
+  }
+
+  .moon-river-peak-carve[data-long='true'] {
+    font-size: 12px;
   }
 
   .moon-river-peak-tag {
-    width: 230px;
-    margin-left: -115px;
-    padding: 8px 11px 9px;
-  }
-
-  .moon-river-era {
-    top: 0;
-    font-size: 10px;
-    letter-spacing: 0.1em;
-  }
-
-  .moon-river-era-line {
-    width: 34px;
+    width: 220px;
+    margin-left: -110px;
   }
 
   .moon-river-piers {
-    grid-template-columns: 1fr 1fr;
-    gap: 10px 18px;
+    top: 96px;
+    width: 300px;
+    --piers-w: 300px;
+    gap: 8px 24px;
   }
 
   .moon-river-dock {
-    width: 108px;
-    height: 50px;
-  }
-
-  .moon-river-scenery {
-    display: none;
+    width: 106px;
+    height: 86px;
   }
 
   .moon-river-dock-code {
-    top: 10px;
-    left: 16px;
+    left: 38px;
+    bottom: 24px;
+    font-size: 11px;
   }
 
   .moon-river-pier.is-right .moon-river-dock-code {
-    right: 16px;
+    right: 38px;
   }
 
-  /* 触屏：小卷就地展开成一行字，只留格名 */
+  /* 触屏没有悬停：小卷就地收成一行格名，不把内容藏死 */
   .moon-river-pier-scroll {
     position: static;
     width: auto;
-    margin: 0 !important;
+    margin: 2px 0 0;
     padding: 0;
     border: none;
     background: none;
     box-shadow: none;
     opacity: 1;
-    transform: none !important;
-    pointer-events: none;
-  }
-
-  .moon-river-pier-scroll::after {
-    display: none;
+    transform: none;
+    gap: 6px;
   }
 
   .moon-river-pier-cover,
-  .moon-river-pier-text em,
   .moon-river-pier-badge {
     display: none;
   }
 
-  .moon-river-pier-text strong {
-    font-size: 11px;
-    letter-spacing: 0;
-    color: #7d6c4e;
+  .moon-river-pier-text {
+    text-align: center;
   }
 
-  .moon-river-pier {
-    flex-direction: column;
-    gap: 2px;
-    align-items: center;
+  .moon-river-pier-text em {
+    display: none;
   }
+
+  .moon-river-pier-text strong {
+    font-size: 11.5px;
+  }
+
+  .moon-river-bank {
+    width: 300px;
+    height: 200px;
+  }
+
+  .moon-river-era {
+    width: 86px;
+    top: 4px;
+  }
+
+  .moon-river-era.is-left {
+    left: calc(50% + var(--flow, 0%) - 170px);
+  }
+
+  .moon-river-era.is-right {
+    right: calc(50% - var(--flow, 0%) - 170px);
+  }
+
+  .moon-river-era em {
+    font-size: 9px;
+  }
+
+  .moon-river-mist {
+    width: 240px;
+    height: 90px;
+  }
+
+  .moon-river-crash {
+    width: 96px;
+    height: 32px;
+    background-size: 96px auto;
+  }
+
+  .moon-river-sandbar {
+    width: 96px;
+    height: 44px;
+  }
+
+  .moon-river-colophon {
+    width: 92%;
+    padding: 60px 12px 24px;
+  }
+
+  .moon-river-sea {
+    width: 300px;
+    height: 90px;
+    background-size: 240px auto;
+  }
+
+  .moon-river-star {
+    width: 26px;
+    height: 26px;
+    margin: -13px 0 0 -13px;
+  }
+
+  .moon-river-star-icon {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+
+
+
+
+
+
+
+
+/* ── 第 22 轮：小年站在岸上 ─────────────────────────────────
+   整卷唯一会动的东西除了蝴蝶就是他。他站在"下一格"那一侧的岸上，
+   会呼吸、隔一会儿蹦一下、被人指到会说话，点一下直接进那一格。 */
+.moon-river-pet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 8;
+  width: 84px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  translate: -50% -100%;
+  transform: translate3d(var(--pet-x, 0), var(--pet-y, 0), 0);
+  transition: transform 2.6s cubic-bezier(0.34, 0.02, 0.28, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.moon-river-pet-art {
+  display: block;
+  width: 84px;
+  height: 84px;
+  transform-origin: 50% 94%;
+  filter: drop-shadow(0 7px 9px rgba(68, 48, 24, 0.26));
+  animation:
+    moon-pet-breathe 3.4s ease-in-out infinite,
+    moon-pet-hop 11s ease-in-out infinite;
+  transition: filter 0.24s ease;
+}
+
+.moon-river-pet-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  /* 兽脚踩在纸面上，脚下留一小片压深，看着才不飘 */
+  -webkit-mask-image: radial-gradient(88% 96% at 50% 46%, #000 68%, transparent 100%);
+  mask-image: radial-gradient(88% 96% at 50% 46%, #000 68%, transparent 100%);
+}
+
+.moon-river-pet:hover .moon-river-pet-art,
+.moon-river-pet:focus-visible .moon-river-pet-art {
+  filter: drop-shadow(0 9px 12px rgba(68, 48, 24, 0.34)) saturate(1.06) brightness(1.03);
+}
+
+/* 他刚才走过的一串爪印：让静止的那一秒也有"来处" */
+.moon-river-pet-paws {
+  position: absolute;
+  right: calc(100% - 6px);
+  bottom: 4px;
+  display: flex;
+  gap: 7px;
+  opacity: 0.42;
+}
+
+.moon-river-pet.is-right .moon-river-pet-paws {
+  right: auto;
+  left: calc(100% - 6px);
+}
+
+.moon-river-pet-paws i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50% 50% 46% 46%;
+  background: rgba(122, 92, 52, 0.6);
+  transform: rotate(-8deg);
+}
+
+.moon-river-pet-paws i:nth-child(2) {
+  transform: translateY(7px) rotate(6deg);
+  opacity: 0.72;
+}
+
+.moon-river-pet-paws i:nth-child(3) {
+  transform: translateY(-3px) rotate(-4deg);
+  opacity: 0.5;
+}
+
+/* 说话的小纸条 */
+.moon-river-pet-say {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 4px);
+  width: max-content;
+  max-width: 200px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(150, 112, 60, 0.4);
+  background: rgba(255, 250, 236, 0.97);
+  color: #4a3a22;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  box-shadow: 0 6px 14px rgba(70, 50, 26, 0.18);
+  opacity: 0;
+  translate: -50% 0;
+  transform: translateY(5px) scale(0.96);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+
+.moon-river-pet-say::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  margin-top: -5px;
+  background: rgba(255, 250, 236, 0.97);
+  border-right: 1px solid rgba(150, 112, 60, 0.4);
+  border-bottom: 1px solid rgba(150, 112, 60, 0.4);
+  transform: rotate(45deg);
+}
+
+.moon-river-pet:hover .moon-river-pet-say,
+.moon-river-pet:focus-visible .moon-river-pet-say {
+  opacity: 1;
+  transform: none;
+}
+
+@keyframes moon-pet-breathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+
+  50% {
+    transform: scale(1.015, 0.985);
+  }
+}
+
+/* 隔十几秒蹦一下：不动像标本，动多了像弹窗 */
+@keyframes moon-pet-hop {
+  0%,
+  74%,
+  100% {
+    translate: 0 0;
+  }
+
+  77% {
+    translate: 0 -1px;
+    scale: 1.03 0.96;
+  }
+
+  80% {
+    translate: 0 -15px;
+    scale: 0.97 1.04;
+  }
+
+  84% {
+    translate: 0 0;
+    scale: 1.04 0.95;
+  }
+
+  87% {
+    translate: 0 -9px;
+    scale: 0.99 1.02;
+  }
+
+  91% {
+    translate: 0 0;
+    scale: 1.01 0.99;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moon-river-pet {
+    transition: none;
+  }
+
+  .moon-river-pet-art {
+    animation: none;
+  }
+}
+
+/* 走兽素材自带透明底，直接压在纸面上；右侧岸上的那只掉头朝河 */
+.moon-river-pet-art img {
+  filter: contrast(1.04) saturate(0.98);
+}
+
+.moon-river-pet.is-right .moon-river-pet-art img {
+  transform: scaleX(-1);
 }

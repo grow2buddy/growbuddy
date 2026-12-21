@@ -52,6 +52,7 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
   const [spent, setSpent] = useState(0)
   const [verdictPick, setVerdictPick] = useState('')
   const [lastGrains, setLastGrains] = useState(0)
+  const [gainTick, setGainTick] = useState(0)
   const won = useRef(false)
 
   const person: EpicGuessPerson | undefined = people[index]
@@ -59,12 +60,25 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
   const companions = COMPANION_STAGES[Math.min(solved.length, COMPANION_STAGES.length - 1)]
   const companionForm = xiaonianOfIndex(Number(xiaonianOfStage(stageId).slice(2)) + solved.length)
   const companionLine = COMPANION_LINES[Math.min(solved.length, COMPANION_LINES.length - 1)]
+  /** 连着几个人一次猜对、也没要提示 —— 小年会自己数给你听 */
+  const streak = useMemo(() => {
+    let count = 0
+    for (let i = solved.length - 1; i >= 0; i -= 1) {
+      if (solved[i].wrongs === 0 && solved[i].hints === 0) count += 1
+      else break
+    }
+    return count
+  }, [solved])
   const candidates = useMemo(() => {
     const seed = [...(stageId ?? 'moon')].reduce((sum, char) => sum + char.charCodeAt(0), 17)
-    return candidateOrder(
+    const order = candidateOrder(
       people.map((item) => item.name),
       seed
     )
+    // 候选就是这一格的四个人：按名字顺序取回整条数据，才带得出头像
+    return order
+      .map((name) => people.find((item) => item.name === name))
+      .filter((item): item is EpicGuessPerson => Boolean(item))
   }, [people, stageId])
 
   // 只在总数变化时上报一次初始进度，避免父组件内联回调导致重复渲染
@@ -87,6 +101,7 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
       }
       const earned = grainsFor({ revealed, hints, wrongs: wrongs.length })
       setLastGrains(earned)
+      setGainTick((current) => current + 1)
       setGrains((current) => current + earned)
       setSolved((current) => [
         ...current,
@@ -204,6 +219,7 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
           {people.map((item, itemIndex) => (
             <i
               key={item.id}
+              data-n={itemIndex + 1}
               className={itemIndex < solved.length ? 'is-done' : itemIndex === index ? 'is-current' : ''}
             />
           ))}
@@ -219,8 +235,18 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
           fallback={companions}
         />
         <p>{companionLine}</p>
+        {streak >= 2 ? (
+          <span className="moon-streak" data-testid="moon-streak">
+            连中 {streak}
+          </span>
+        ) : null}
         <span className="moon-grains" title="时间粮：猜对得粮，问提示要花粮">
-          🌾 {grains - spent}
+          <span className="moon-grains-num">🌾 {grains - spent}</span>
+          {gainTick > 0 && lastGrains > 0 ? (
+            <span key={gainTick} className="moon-grains-gain" aria-hidden="true">
+              +{lastGrains}
+            </span>
+          ) : null}
         </span>
       </div>
 
@@ -273,19 +299,38 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
           </div>
 
           <div className="moon-choices" data-testid="moon-choices">
-            {candidates.map((name) => (
+            {candidates.map((candidate, choiceIndex) => (
               <button
-                key={name}
+                key={candidate.id}
                 type="button"
-                className={`moon-choice${wrongs.includes(name) ? ' is-wrong' : ''}`}
-                onClick={() => answer(name)}
-                disabled={wrongs.includes(name)}
-                data-testid={`moon-choice-${name}`}
+                className={`moon-choice${wrongs.includes(candidate.name) ? ' is-wrong' : ''}`}
+                onClick={() => answer(candidate.name)}
+                disabled={wrongs.includes(candidate.name)}
+                data-testid={`moon-choice-${candidate.name}`}
+                aria-label={`第 ${choiceIndex + 1} 位：${candidate.name}${candidate.civ ? `，${candidate.civ}` : ''}`}
               >
-                {name}
+                <span className="moon-choice-face">
+                  <MoonArt
+                    kind="people"
+                    id={candidate.id}
+                    alt={`${candidate.name}的画像`}
+                    fallback={candidate.emoji ?? '🌙'}
+                  />
+                  <span className="moon-choice-no" aria-hidden="true">
+                    {choiceIndex + 1}
+                  </span>
+                </span>
+                <span className="moon-choice-body">
+                  <strong>{candidate.name}</strong>
+                  {candidate.civ ? <em>{candidate.civ}</em> : null}
+                </span>
+                <span className="moon-choice-stamp" aria-hidden="true">
+                  不是他
+                </span>
               </button>
             ))}
           </div>
+          <p className="moon-choices-hint">四张脸都是真的，只有一张是他。</p>
           {wrongs.length > 0 ? (
             <p className="moon-wrong-note" data-testid="moon-wrong-note">
               <span aria-hidden="true">🐾</span> 小年摇摇头：不是{name2(wrongs)}。再想想。
@@ -375,6 +420,19 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
 
       {phase === 'truth' && person?.truth ? (
         <section className="moon-truth" data-testid="moon-truth">
+          <div className="moon-truth-who">
+            <MoonArt
+              kind="people"
+              id={person.id}
+              alt={`${person.name}的画像`}
+              className="moon-truth-portrait"
+              fallback={person.emoji ?? '🌙'}
+            />
+            <span>
+              <strong>{person.name}</strong>
+              <em>{person.life}</em>
+            </span>
+          </div>
           <p className="moon-truth-claim">{person.twist || person.truth.claim}</p>
           <p className="moon-truth-ask">这句话，你觉得是？</p>
           <div className="moon-truth-options">
@@ -395,6 +453,19 @@ export function GuessWhoGame({ spec, stageId, onWin, onProgress }: EpicGameProps
 
       {phase === 'verdict' && person ? (
         <section className="moon-verdict" data-testid="moon-verdict">
+          <div className="moon-verdict-who">
+            <MoonArt
+              kind="people"
+              id={person.id}
+              alt={`${person.name}的画像`}
+              className="moon-verdict-portrait"
+              fallback={person.emoji ?? '🌙'}
+            />
+            <span>
+              <strong>{person.name}</strong>
+              <em>{person.blurb}</em>
+            </span>
+          </div>
           {person.truth ? (
             <>
               <p className={`moon-verdict-result${verdictPick === person.truth.verdict ? ' is-right' : ' is-wrong'}`}>
