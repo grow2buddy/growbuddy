@@ -9,6 +9,8 @@ import { installProblemHooks } from './lib/reportProblem'
 import './styles.css'
 import './styles/polish.css'
 import './styles/confirm.css'
+// 背诵倒计时 / 音量条：和电脑端共用同一份样式
+import '@shared/ui/recite-ui.css'
 import './styles/poem.css'
 import './habits.css'
 import './badges.css'

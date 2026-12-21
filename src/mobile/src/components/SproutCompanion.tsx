@@ -18,6 +18,7 @@ import { SproutArt } from '@shared/sprout/SproutArt'
 import type { SproutAction } from '@shared/types'
 import { voiceTextHash } from '@shared/voice'
 import { WavRecorder } from '@shared/voice/wavRecorder'
+import { ReciteMeter } from '@shared/ui/ReciteMeter'
 import { sproutVoiceGate, voicePlayer } from '@renderer/lib/voice'
 import { syncEngine, useMobileStore } from '../lib/store'
 
@@ -123,6 +124,8 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle')
   const [voiceHint, setVoiceHint] = useState('')
   const [elapsed, setElapsed] = useState(0)
+  /** 说话时的实时音量，孩子能看出小芽到底听没听见 */
+  const [meter, setMeter] = useState({ level: 0, peak: 0 })
   const recorderRef = useRef<WavRecorder | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
 
@@ -319,6 +322,7 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
     const recorder = new WavRecorder({
       maxSeconds: MAX_RECORD_SECONDS,
       onTick: (ms) => setElapsed(ms),
+      onLevel: (level, peak) => setMeter({ level, peak }),
       onLimit: () => void finishRef.current?.()
     })
     try {
@@ -326,6 +330,7 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
     } catch (error) {
       setVoiceHint(error instanceof Error ? error.message : '打不开麦克风')
       setVoicePhase('idle')
+      setMeter({ level: 0, peak: 0 })
       reportSproutVoiceError('MicBlocked', 'listen')
       return
     }
@@ -362,6 +367,7 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
     const recorder = recorderRef.current
     if (!recorder) return
     recorderRef.current = null
+    setMeter({ level: 0, peak: 0 })
     let recording
     try {
       recording = await recorder.stop()
@@ -512,6 +518,10 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
       >
         {voicePhase === 'listening' ? '✓' : '🎤'}
       </button>
+
+      {voicePhase === 'listening' ? (
+        <ReciteMeter level={meter.level} peak={meter.peak} compact className="sprout-meter" />
+      ) : null}
     </div>
   )
 }

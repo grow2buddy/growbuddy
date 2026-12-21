@@ -170,7 +170,10 @@ export function parseSoeResult(raw: unknown, sessionId: string): SoeEvaluateResu
       Words?: { Word?: string; PronAccuracy?: number; MatchTag?: number; Tag?: number }[]
     }
     const accuracy = num(data.PronAccuracy, 0)
-    const suggested = num(data.SuggestedScore, 0)
+    const suggested =
+      typeof data.SuggestedScore === 'number' && Number.isFinite(data.SuggestedScore)
+        ? data.SuggestedScore
+        : null
     const words: SoeWordScore[] = (data.Words ?? [])
       .map((item) => ({
         word: typeof item.Word === 'string' ? item.Word.trim() : '',
@@ -183,7 +186,8 @@ export function parseSoeResult(raw: unknown, sessionId: string): SoeEvaluateResu
     return {
       sessionId,
       requestId: null,
-      score: Math.min(100, Math.max(0, suggested > 0 ? suggested : accuracy)),
+      // 引擎明确返回 0 / 负数时就是 0 分；只有缺字段才退回准确度。
+      score: Math.min(100, Math.max(0, suggested ?? accuracy)),
       accuracy: Math.min(100, Math.max(0, accuracy)),
       fluency: Math.min(1, Math.max(0, num(data.PronFluency, 0))),
       completion: Math.min(1, Math.max(0, num(data.PronCompletion, 0))),
@@ -197,8 +201,8 @@ export function parseSoeResult(raw: unknown, sessionId: string): SoeEvaluateResu
   const accuracy = pickNumber(text, 'PronAccuracy') ?? 0
   const fluency = pickNumber(text, 'PronFluency') ?? 0
   const completion = pickNumber(text, 'PronCompletion') ?? 0
-  // 完全没开口时 SuggestedScore 会是负数，这时用准确度兜底，避免展示成负分
-  const score = suggested !== null && suggested > 0 ? suggested : Math.max(0, accuracy)
+  // 完全没开口时 SuggestedScore 会是负数，收敛到 0；只有缺字段才用准确度兜底。
+  const score = suggested !== null ? Math.max(0, suggested) : Math.max(0, accuracy)
 
   const words: SoeWordScore[] = []
   const arrayText = text.match(/Words:\s*\[([\s\S]*)\]/)?.[1] ?? ''

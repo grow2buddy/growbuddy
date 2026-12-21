@@ -692,14 +692,15 @@ export class Repository {
     childName?: string | null
     score?: number | null
     pass?: boolean
+    passScore?: number | null
     durationMs?: number | null
     size: number
   }): SpeechRecordingRow {
     this.db
       .prepare(
         `INSERT INTO speech_recordings
-           (id, family_id, device_id, device_name, ref_text, title, poem_id, child_id, child_name, score, pass, duration_ms, size, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, family_id, device_id, device_name, ref_text, title, poem_id, child_id, child_name, score, pass, pass_score, duration_ms, size, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         input.id,
@@ -713,6 +714,7 @@ export class Repository {
         input.childName ?? null,
         input.score ?? null,
         input.pass ? 1 : 0,
+        input.passScore ?? null,
         input.durationMs ?? null,
         input.size,
         this.now()

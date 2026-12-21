@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReciteRecording } from '@shared/speech'
+import { formatReciteScore } from '@shared/speech'
+import { dueReciteReviews, reciteSummary } from '@shared/recite-review'
+import { todayKey } from '../lib/date'
+import { useApp } from '../store'
 
 /**
  * 家长面板 ·「背诵录音」。
@@ -48,6 +52,7 @@ interface Props {
 }
 
 export default function ParentReciteRecordings({ childId, childName }: Props) {
+  const { data, actions } = useApp()
   const [items, setItems] = useState<ReciteRecording[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -57,6 +62,16 @@ export default function ParentReciteRecordings({ childId, childName }: Props) {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const cacheRef = useRef<Map<string, string>>(new Map())
   const mountedRef = useRef(true)
+  // actions 放 ref 里：回流成绩会触发整份数据更新，避免把 load 卷进循环
+  const actionsRef = useRef(actions)
+  actionsRef.current = actions
+
+  const attempts = (data?.reciteAttempts ?? []).filter(
+    (item) => !childId || item.childId === childId
+  )
+  const summary = reciteSummary(attempts)
+  const reviews = dueReciteReviews(attempts, todayKey())
+  const recent = [...attempts].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, 6)
 
   useEffect(() => {
     mountedRef.current = true
@@ -91,6 +106,9 @@ export default function ParentReciteRecordings({ childId, childName }: Props) {
     }
     setArchive(result.archive)
     setItems(result.items)
+    // 手机 / 平板背的成绩只存在那台设备上，归档里有分数就顺手回流到本地库，
+    // 否则换设备、清缓存后成绩就再也看不到了
+    actionsRef.current.syncReciteAttempts(result.items)
   }, [childId])
 
   useEffect(() => {
@@ -165,6 +183,63 @@ export default function ParentReciteRecordings({ childId, childName }: Props) {
 
       {error ? <p className="recite-recordings-error">{error}</p> : null}
 
+      <div className="recite-scores" data-testid="recite-scores">
+        <div className="recite-scores-head">
+          <strong>背诵成绩</strong>
+          {summary.total > 0 ? (
+            <span>
+              {summary.total} 次 · 通过 {summary.passed} 次 · 平均 {summary.average} 分
+            </span>
+          ) : (
+            <span>还没有自动打分记录</span>
+          )}
+        </div>
+
+        {reviews.length > 0 ? (
+          <div className="recite-review" data-testid="recite-review">
+            <b>今天该复背 {reviews.length} 首</b>
+            <ul>
+              {reviews.slice(0, 5).map((item) => (
+                <li key={`${item.childId}-${item.stageId}`}>
+                  <span>{item.poemTitle}</span>
+                  <em>{item.overdueDays > 0 ? `逾期 ${item.overdueDays} 天` : '今天到期'}</em>
+                </li>
+              ))}
+            </ul>
+            <p className="recite-recordings-note">
+              按 1 / 3 / 7 / 14 / 30 天的间隔复背，比一口气刷十首更容易记住。
+            </p>
+          </div>
+        ) : null}
+
+        {recent.length > 0 ? (
+          <ul className="recite-score-list" data-testid="recite-score-list">
+            {recent.map((item) => (
+              <li key={item.id} className={`recite-score${item.pass ? ' is-pass' : ''}`}>
+                <span className="recite-score-title">{item.poemTitle}</span>
+                <b className="recite-score-value">{formatReciteScore(item.score)} 分</b>
+                <span className="recite-score-meta">
+                  {formatWhen(item.at)}
+                  {item.source === 'archive' ? ' · 手机/平板' : ''}
+                  {item.pass ? '' : ' · 没过'}
+                </span>
+                {item.misses.length > 0 ? (
+                  <span className="recite-score-misses">
+                    没背准：{item.misses.slice(0, 4).join('、')}
+                    {item.misses.length > 4 ? '…' : ''}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="recite-recordings-empty">
+            {childName ? `${childName}还` : '还'}
+            没有自动打分记录。在古诗关卡里点「开始背（自动评分）」，背完就能看到分数、错字和下次复背时间。
+          </p>
+        )}
+      </div>
+
       {!loading && items.length === 0 && !error ? (
         <p className="recite-recordings-empty">
           {childName ? `${childName}还` : '还'}没有录音。在「古诗背诵」里背完一遍，这里就会出现那一段，可以回听。
@@ -191,7 +266,7 @@ export default function ParentReciteRecordings({ childId, childName }: Props) {
                   <strong>
                     {titleOf(item)}
                     <span className={`recite-recording-score${item.pass ? ' is-pass' : ''}`}>
-                      {typeof item.score === 'number' ? `${Math.round(item.score)} 分` : '未评分'}
+                      {typeof item.score === 'number' ? `${formatReciteScore(item.score)} 分` : '未评分'}
                     </span>
                   </strong>
                   <span>

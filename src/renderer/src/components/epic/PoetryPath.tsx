@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { ChildStage, EpicPack, EpicStage } from '@shared/epic'
+import type { ReciteReviewItem } from '@shared/recite-review'
 import { availability } from '../../lib/epics/progress'
 import { poemAsset } from '../../lib/epics/poetryAssets'
 
@@ -10,6 +11,8 @@ interface PoetryPathProps {
   /** 开营学段：高亮「我的年级」 */
   displayBand: ChildStage
   templateLabels: Record<string, string>
+  /** 今天该复背的诗（按遗忘曲线到期） */
+  reviews?: ReciteReviewItem[]
   onPlay: (stage: EpicStage) => void
 }
 
@@ -55,7 +58,15 @@ function matchesQuery(stage: EpicStage, query: string): boolean {
 }
 
 /** 按年级划分的「诗路」主界面：小学低年级 / 小学中年级 / 小学高年级 / 课外（初中、高中） */
-export function PoetryPath({ pack, completed, pending, displayBand, templateLabels, onPlay }: PoetryPathProps) {
+export function PoetryPath({
+  pack,
+  completed,
+  pending,
+  displayBand,
+  templateLabels,
+  reviews,
+  onPlay
+}: PoetryPathProps) {
   const [sectionTab, setSectionTab] = useState<SectionTab>('all')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [extraFilter, setExtraFilter] = useState<ExtraFilter>('all')
@@ -139,8 +150,55 @@ export function PoetryPath({ pack, completed, pending, displayBand, templateLabe
 
   const totalMatches = filteredSections.reduce((sum, item) => sum + item.visibleStages.length, 0)
 
+  // 复背队列里的诗都在本地诗库里，但手机归档记的是诗名，得按名字回查关卡
+  const reviewRows = (reviews ?? [])
+    .map((item) => {
+      const stage =
+        pack.stages.find((candidate) => candidate.id === item.stageId) ??
+        pack.stages.find(
+          (candidate) =>
+            candidate.title === item.poemTitle ||
+            candidate.game.data.poem?.title === item.poemTitle
+        )
+      return stage ? { item, stage } : null
+    })
+    .filter((row): row is { item: ReciteReviewItem; stage: EpicStage } => Boolean(row))
+
   return (
     <div className="poetry-path" data-testid="poetry-path">
+      {reviewRows.length > 0 ? (
+        <section className="poem-review-bar" data-testid="poem-review-bar">
+          <div className="poem-review-head">
+            <strong>今天该复背 {reviewRows.length} 首</strong>
+            <span>背过不等于记住，隔几天再背一遍才稳</span>
+          </div>
+          <div className="poem-review-list">
+            {reviewRows.slice(0, 4).map(({ item, stage }) => (
+              <button
+                key={`${item.childId}-${item.stageId}`}
+                type="button"
+                className={`poem-review-chip${item.lastFailAt ? ' is-forgotten' : ''}`}
+                disabled={!completed.has(stage.id)}
+                onClick={() => onPlay(stage)}
+                title={`第 ${item.passCount + 1} 次复背 · 上次 ${item.score} 分`}
+              >
+                <span className="poem-review-name">{item.poemTitle}</span>
+                <em>
+                  {completed.has(stage.id)
+                    ? `${item.overdueDays > 0 ? `逾期 ${item.overdueDays} 天` : '今天到期'}${
+                        item.lastFailAt ? ' · 刚忘过' : ''
+                      }`
+                    : '先在诗库里点亮这首诗'}
+                </em>
+              </button>
+            ))}
+            {reviewRows.length > 4 ? (
+              <span className="poem-review-more">还有 {reviewRows.length - 4} 首</span>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
       <div className="path-toolbar" role="region" aria-label="诗库筛选与搜索">
         <div className="path-tabs" role="tablist" aria-label="按年级切换">
           <button

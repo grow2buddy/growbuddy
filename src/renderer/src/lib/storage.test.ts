@@ -178,7 +178,7 @@ describe('normalizeData - 记账本', () => {
     expect(normalized.activities.some((item) => item.id === 'act_ledger_expense')).toBe(false)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerCount')).toBe(true)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerStreak')).toBe(true)
-    expect(normalized.schemaVersion).toBe(30)
+    expect(normalized.schemaVersion).toBe(31)
     expect(normalized.ledger).toEqual([])
   })
 
@@ -591,7 +591,7 @@ describe('normalizeData - v25 智能硬件', () => {
     const legacySettings = { ...DEFAULT_SETTINGS } as Partial<AppData['settings']>
     delete legacySettings.hardware
     const normalized = normalizeData(baseData({ settings: legacySettings as AppData['settings'] }))
-    expect(normalized.schemaVersion).toBe(30)
+    expect(normalized.schemaVersion).toBe(31)
     expect(normalized.settings.hardware?.bridgeEnabled).toBe(false)
     expect(normalized.settings.hardware?.port).toBe(8787)
     expect(normalized.settings.hardware?.ai.dailyLimit).toBe(20)
@@ -642,7 +642,7 @@ describe('normalizeData - v28 养成曲线拉长迁移', () => {
     const normalized = normalizeData(
       baseData({ schemaVersion: 27, pets: [legacyPet({})] })
     )
-    expect(normalized.schemaVersion).toBe(30)
+    expect(normalized.schemaVersion).toBe(31)
     expect(normalized.pets?.[0]?.exp).toBe(250)
     expect(normalized.pets?.[0]?.stageIndex).toBe(3)
   })
@@ -676,7 +676,7 @@ describe('normalizeData - v28 养成曲线拉长迁移', () => {
         pets: [legacyPet({ exp: 320, stageIndex: 3 })]
       })
     )
-    expect(normalized.schemaVersion).toBe(30)
+    expect(normalized.schemaVersion).toBe(31)
     expect(normalized.pets?.[0]?.celebratedStage).toBe(3)
     expect(normalized.petDex).toContainEqual({ childId: 'c1', speciesId: 'fox', maxStage: 3 })
     expect(normalized.petMemories).toEqual([])
@@ -732,5 +732,134 @@ describe('normalizeData - 章节奖励', () => {
       rewardVersion: 'v1',
       reward: { medals: 3, memoryId: 'm1', medalAdjustmentId: 'a1' }
     })
+  })
+})
+
+describe('normalizeData - v31 背诵目标绑定与成绩留痕', () => {
+  function stageRecord(
+    stageId: string,
+    date: string,
+    confirmed: boolean,
+    childId = 'c1'
+  ): Record<string, unknown> {
+    return {
+      id: `rec_${childId}_${stageId}`,
+      childId,
+      epicId: 'poetry',
+      stageId,
+      stageTitle: stageId,
+      stageEmoji: '📜',
+      date,
+      at: `${date}T10:00:00.000Z`,
+      by: 'child',
+      play: { template: 'assemble', attempts: 1, durationMs: 1000 },
+      tell: confirmed
+        ? { requestedAt: `${date}T10:00:00.000Z`, confirmedAt: `${date}T11:00:00.000Z` }
+        : { requestedAt: `${date}T10:00:00.000Z` }
+    }
+  }
+
+  function goal(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      id: 'goal_poem',
+      childId: 'c1',
+      name: '背诵 30 首古诗',
+      category: 'reading',
+      startDate: '2026-11-16',
+      endDate: '2027-02-14',
+      target: 30,
+      unit: '首',
+      progress: 0,
+      status: 'active',
+      milestones: [],
+      history: [],
+      createdAt: '2026-11-16T00:00:00.000Z',
+      updatedAt: '2026-11-16T00:00:00.000Z',
+      ...overrides
+    }
+  }
+
+  it('背诵类目标自动绑定 poetry，并按已确认的通关回填进度', () => {
+    const normalized = normalizeData(
+      baseData({
+        schemaVersion: 30,
+        goals: [goal()] as unknown as AppData['goals'],
+        epicStageRecords: [
+          stageRecord('poem_g1_001', '2026-11-17', true),
+          stageRecord('poem_g1_002', '2026-12-06', true),
+          stageRecord('poem_g1_003', '2026-12-07', false)
+        ] as unknown as AppData['epicStageRecords']
+      })
+    )
+    const target = normalized.goals[0]
+    expect(target.boundEpicId).toBe('poetry')
+    expect(target.progress).toBe(2)
+    expect(target.history.at(-1)?.note).toBe('按历史背诵记录补记')
+    expect(target.status).toBe('active')
+  })
+
+  it('回填封顶到目标总量，周期外与别的孩子的记录不算', () => {
+    const normalized = normalizeData(
+      baseData({
+        schemaVersion: 30,
+        goals: [goal({ target: 1 })] as unknown as AppData['goals'],
+        epicStageRecords: [
+          stageRecord('poem_g1_001', '2026-11-17', true),
+          stageRecord('poem_g1_002', '2026-11-18', true),
+          stageRecord('poem_g1_003', '2025-10-01', true),
+          stageRecord('poem_g1_004', '2026-11-19', true, 'c2')
+        ] as unknown as AppData['epicStageRecords']
+      })
+    )
+    expect(normalized.goals[0].progress).toBe(1)
+  })
+
+  it('阅读类目标不会被误绑，已显式绑定的保持原样', () => {
+    const normalized = normalizeData(
+      baseData({
+        schemaVersion: 30,
+        goals: [
+          goal({ id: 'g_read', name: '读完 6 本书' }),
+          goal({ id: 'g_other', name: '背完古诗', boundEpicId: 'english' })
+        ] as unknown as AppData['goals']
+      })
+    )
+    expect(normalized.goals[0].boundEpicId).toBeUndefined()
+    expect(normalized.goals[1].boundEpicId).toBe('english')
+  })
+
+  it('成绩留痕过滤非法项，按时间排序且只留最近 1000 条', () => {
+    const raw = Array.from({ length: 1005 }, (_, index) => ({
+      id: `a${index}`,
+      childId: 'c1',
+      epicId: 'poetry',
+      stageId: 'poem_g1_001',
+      stageTitle: '咏鹅',
+      poemTitle: '咏鹅',
+      date: '2026-12-01',
+      at: `2026-12-01T00:${String(index % 60).padStart(2, '0')}:00.000Z`,
+      score: 90,
+      accuracy: 92,
+      fluency: 0.9,
+      completion: 1,
+      pass: true,
+      passScore: 90,
+      attempts: 1,
+      missCount: 0,
+      misses: [],
+      missDetails: [],
+      provider: 'tencent-soe',
+      source: 'desktop',
+      createdAt: '2026-12-01T00:00:00.000Z'
+    }))
+    const normalized = normalizeData(
+      baseData({
+        schemaVersion: 30,
+        reciteAttempts: [...raw, { id: 'bad' }] as unknown as AppData['reciteAttempts']
+      })
+    )
+    expect(normalized.reciteAttempts).toHaveLength(1000)
+    expect(normalized.reciteAttempts?.some((item) => item.id === 'bad')).toBe(false)
+    expect(normalized.reciteAttempts?.every((item) => item.pass)).toBe(true)
   })
 })

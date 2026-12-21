@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
@@ -745,7 +745,7 @@ describe('备份', () => {
       backupsDir: string
       restore: string
     }
-    expect(body.latest?.relativePath).toBe(`backups/${manifest.path.split('/').pop()}`)
+    expect(body.latest?.relativePath).toBe(`backups/${basename(manifest.path)}`)
     expect(body.latest?.path).not.toContain('/tmp')
     expect(body.latest?.totalBytes).toBe(manifest.totalBytes)
     expect(body.latest?.recordingsFiles).toBe(1)

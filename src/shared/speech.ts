@@ -1,3 +1,24 @@
+import {
+  classifyReciteWord,
+  countHanChars,
+  floorReciteScore,
+  formatReciteScore,
+  isHanWord,
+  RECITE_PASS_SCORE,
+  RECITE_WEAK_ACCURACY
+} from './recite-score'
+
+export {
+  floorReciteScore,
+  formatReciteScore,
+  RECITE_PASS_MAX,
+  RECITE_PASS_MIN,
+  RECITE_PASS_SCORE,
+  RECITE_WEAK_ACCURACY,
+  RECITE_WRONG_ACCURACY,
+  resolveRecitePassScore
+} from './recite-score'
+
 /**
  * 史诗「脱稿背诵」语音评测（腾讯云智聆 SOE）的公共契约。
  *
@@ -65,6 +86,8 @@ export interface ReciteRecording {
   /** 原文（没有诗名时兜底显示） */
   refText: string
   score?: number | null
+  /** 本次评测实际使用的过关线；旧归档为空时按 90 兼容 */
+  passScore?: number | null
   pass: boolean
   /** 录音时长（毫秒） */
   durationMs?: number | null
@@ -75,11 +98,7 @@ export interface ReciteRecording {
 export interface SpeechEvaluateResult {
   ok: boolean
   provider?: string
-  /**
-   * 最终得分 0–100。
-   * 取「腾讯云建议分」和「字级平均分」里更低的那个，漏读 / 错读的字按 0 分算，
-   * 保证总分不会高于明细，孩子看到 90 分以上就一定是真背对了。
-   */
+  /** 最终得分 0–100；真实分与是否过关分开表达，不为判负人为压分 */
   score?: number
   /** 腾讯云原始建议分，仅用于排查，界面不展示 */
   suggestedScore?: number
@@ -110,12 +129,6 @@ export interface SpeechEvaluateResult {
   retryable?: boolean
 }
 
-/** 脱稿背诵的及格线：90 分（含）以上才算过 */
-export const RECITE_PASS_SCORE = 90
-/** 单字低于这个分才算「读错」；60–84 只提示音准 */
-export const RECITE_WRONG_ACCURACY = 60
-/** 单字低于这个分才列出来提醒；85 分以上在引擎口径里已经算读得不错 */
-export const RECITE_WEAK_ACCURACY = 85
 /** 单次最多列多少个错字，防止长诗把界面撑爆 */
 export const RECITE_MAX_MISSES = 20
 
@@ -158,11 +171,46 @@ export interface EpicReciteRecord {
   missDetails?: ReciteMiss[]
 }
 
-const HAN_CHAR = /[\u3400-\u4dbf\u4e00-\u9fff]/
+/**
+ * 一次脱稿背诵评测的独立留痕。
+ *
+ * 以前只有「整关收星」时把最后一次结果写进 epic_stage_records.recite，
+ * 没过的尝试、手机端背的成绩都不会落库，家长看不到趋势、复背也没有依据。
+ * 这里每次评测（无论过没过）都记一条，按 childId + stageId 汇总即可得到复习节奏。
+ */
+export interface ReciteAttempt {
+  id: string
+  childId: string
+  epicId: string
+  stageId: string
+  stageTitle: string
+  /** 诗名；长诗分段时带「第 N 段」 */
+  poemTitle: string
+  /** 本地日期 YYYY-MM-DD */
+  date: string
+  at: string
+  score: number
+  accuracy: number
+  fluency: number
+  completion: number
+  pass: boolean
+  passScore: number
+  /** 本关第几次录音 */
+  attempts: number
+  missCount: number
+  misses: string[]
+  missDetails: ReciteMiss[]
+  /** 服务端存档编号，家长端可凭它回放 */
+  recordingId?: string | null
+  provider: string
+  /** desktop = 电脑端实时评测；archive = 从服务端录音归档回溯（手机/平板背的） */
+  source: 'desktop' | 'archive'
+  createdAt: string
+}
 
 /**
  * 逐字挑出没背准的地方，带原文位置和上下文。
- * matchTag：2 漏读、3 错读；其余标记按错读处理；标 0 但准确度不够的算「不够准」。
+ * 分类直接复用服务端评分口径，避免总分判错、明细却只说音准。
  */
 export function reciteMissDetails(
   result: SpeechEvaluateResult,
@@ -170,7 +218,7 @@ export function reciteMissDetails(
   minAccuracy = RECITE_WEAK_ACCURACY
 ): ReciteMiss[] {
   const words = result.words ?? []
-  const chars = refText ? Array.from(refText).filter((char) => HAN_CHAR.test(char)) : []
+  const chars = refText ? Array.from(refText).filter(isHanWord) : []
   // 错误词可能一次包含多个字，拼成整串再按字符串位置查找才能命中
   const plainRef = chars.join('')
   const misses: ReciteMiss[] = []
@@ -180,27 +228,24 @@ export function reciteMissDetails(
   for (const item of words) {
     const word = (item.word ?? '').trim()
     // 「*」这类增读占位项在原文里没有对应字，留着只会显示成「* 读错 0 分」
-    if (!word || !HAN_CHAR.test(word)) continue
+    if (!word || !isHanWord(word)) continue
+    const plainWord = Array.from(word).filter(isHanWord).join('')
 
     // words 与原文顺序一致，用游标往后找，避免「明月」重复出现时都定位到第一个
     let index = -1
     if (plainRef) {
-      const found = plainRef.indexOf(word, cursor)
+      const found = plainRef.indexOf(plainWord, cursor)
       if (found >= 0) {
         index = found
-        cursor = found + 1
+        cursor = found + plainWord.length
       }
     }
 
     const accuracy = Number.isFinite(item.accuracy) ? item.accuracy : 0
     const tag = item.matchTag ?? 0
-    let kind: ReciteMissKind | null = null
-    // -1 是引擎没评出分，不是孩子读错了，必须排在 tag 判断前面
-    if (accuracy < 0) kind = 'unclear'
-    else if (tag === 2) kind = 'missing'
-    else if (tag !== 0) kind = accuracy < RECITE_WRONG_ACCURACY ? 'wrong' : 'weak'
-    else if (accuracy < RECITE_WRONG_ACCURACY) kind = 'wrong'
-    else if (accuracy < minAccuracy) kind = 'weak'
+    const classified = classifyReciteWord(item, minAccuracy)
+    const kind: ReciteMissKind | null =
+      tag === 2 ? 'missing' : classified === 'ok' ? null : classified
     if (!kind) continue
 
     const key = `${word}@${index}`
@@ -243,7 +288,7 @@ export function reciteMissLabel(kind: ReciteMissKind): string {
  * 展示前统一过一遍，只留真正的汉字。
  */
 export function sanitizeMissDetails(list: ReciteMiss[] | undefined | null): ReciteMiss[] {
-  return (list ?? []).filter((miss) => Boolean(miss?.word) && HAN_CHAR.test(miss.word))
+  return (list ?? []).filter((miss) => Boolean(miss?.word) && isHanWord(miss.word))
 }
 
 /**
@@ -268,7 +313,7 @@ export function reciteFailText(result: SpeechEvaluateResult): string {
   if (weak > 0) {
     return `${weak} 处音准偏低，差一点到 ${result.passScore ?? RECITE_PASS_SCORE} 分`
   }
-  return `分数还差一点（这次 ${Math.round(result.score ?? 0)} 分）`
+  return `分数还差一点（这次 ${formatReciteScore(result.score)} 分）`
 }
 
 /** 单次评测最多 120 字（SOE 段落模式），留一点余量给标点 */
@@ -302,7 +347,7 @@ export function splitPoemSegments(lines: string[], maxChars = RECITE_SEGMENT_CHA
   return segments.length ? segments : [cleaned.join('')]
 }
 
-/** 把多段评测结果合成一条背诵记录（分数取平均，任一段不过则整首不过） */
+/** 多段按原文汉字数加权合并；任一段不过或评测失败，整首不过。 */
 export function mergeSegmentResults(
   results: SpeechEvaluateResult[],
   refTexts: string[] = []
@@ -315,7 +360,17 @@ export function mergeSegmentResults(
   misses: string[]
   missDetails: ReciteMiss[]
 } {
-  const valid = results.filter((item) => item.ok)
+  const valid = results
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => item.ok)
+    .map((entry) => ({
+      ...entry,
+      weight: Math.max(
+        1,
+        countHanChars(refTexts[entry.index] ?? '') ||
+          countHanChars((entry.item.words ?? []).map((word) => word.word).join(''))
+      )
+    }))
   if (!valid.length) {
     return {
       score: 0,
@@ -328,8 +383,12 @@ export function mergeSegmentResults(
     }
   }
   const average = (pick: (item: SpeechEvaluateResult) => number | undefined): number => {
-    const sum = valid.reduce((total, item) => total + (pick(item) ?? 0), 0)
-    return sum / valid.length
+    const totalWeight = valid.reduce((total, entry) => total + entry.weight, 0)
+    const sum = valid.reduce(
+      (total, entry) => total + (pick(entry.item) ?? 0) * entry.weight,
+      0
+    )
+    return sum / totalWeight
   }
   const details: ReciteMiss[] = []
   const seen = new Set<string>()
@@ -345,11 +404,11 @@ export function mergeSegmentResults(
     }
   })
   return {
-    score: average((item) => item.score),
+    score: floorReciteScore(average((item) => item.score)),
     accuracy: average((item) => item.accuracy),
     fluency: average((item) => item.fluency),
     completion: average((item) => item.completion),
-    pass: valid.length === results.length && valid.every((item) => item.pass),
+    pass: valid.length === results.length && valid.every(({ item }) => item.pass),
     misses: details.map((item) => item.word),
     missDetails: details
   }

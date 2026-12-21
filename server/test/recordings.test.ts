@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import Database from 'better-sqlite3'
 import { buildApp } from '../src/app.js'
 import type { ServerConfig } from '../src/config.js'
 import { openDatabase } from '../src/db/index.js'
@@ -186,6 +187,7 @@ describe('背诵录音接口', () => {
         poemId,
         score,
         pass: score >= 90,
+        passScore: 85,
         durationMs: 1000,
         size: audio.length
       })
@@ -200,12 +202,18 @@ describe('背诵录音接口', () => {
     const body = list.json() as {
       ok: boolean
       archive: boolean
-      items: { id: string; title: string; score: number; pass: boolean; deviceName: string }[]
+      items: { id: string; title: string; score: number; pass: boolean; passScore: number; deviceName: string }[]
     }
     expect(body.ok).toBe(true)
     expect(body.archive).toBe(true)
     expect(body.items.map((item) => item.id)).toEqual(['rec_new', 'rec_old'])
-    expect(body.items[0]).toMatchObject({ title: '静夜思', score: 96.5, pass: true, deviceName: '宝贝的平板' })
+    expect(body.items[0]).toMatchObject({
+      title: '静夜思',
+      score: 96.5,
+      pass: true,
+      passScore: 85,
+      deviceName: '宝贝的平板'
+    })
 
     // 按诗筛选
     const filtered = await app.inject({
@@ -419,5 +427,41 @@ describe('录音表维护', () => {
     expect(repo.deleteSpeechRecording(family.id, 'rec_0')).toBe(true)
     expect(repo.deleteSpeechRecording(family.id, 'rec_0')).toBe(false)
     expect(repo.speechRecordingBytes(family.id)).toBe(4000)
+  })
+})
+
+describe('录音数据库升级', () => {
+  it('旧表没有过关线字段时自动补列，并保留原成绩与过关状态', () => {
+    const config = makeConfig()
+    const legacy = new Database(config.dbPath)
+    legacy.exec(`
+      CREATE TABLE speech_recordings (
+        id TEXT PRIMARY KEY,
+        family_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        device_name TEXT,
+        ref_text TEXT NOT NULL,
+        title TEXT,
+        poem_id TEXT,
+        score REAL,
+        pass INTEGER NOT NULL DEFAULT 0,
+        duration_ms INTEGER,
+        size INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+      INSERT INTO speech_recordings
+        (id, family_id, device_id, ref_text, title, score, pass, size, created_at)
+      VALUES
+        ('rec_legacy', 'fam_legacy', 'dev_legacy', '静夜思', '静夜思', 92, 0, 100, '2026-01-01T00:00:00.000Z');
+    `)
+    legacy.close()
+
+    const db = openDatabase(config.dbPath)
+    cleanups.push(async () => {
+      db.close()
+      rmSync(config.dataDir, { recursive: true, force: true })
+    })
+    const row = new Repository(db).getSpeechRecording('fam_legacy', 'rec_legacy')
+    expect(row).toMatchObject({ score: 92, pass: 0, pass_score: null })
   })
 })

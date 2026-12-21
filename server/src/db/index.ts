@@ -49,6 +49,7 @@ export interface SpeechRecordingRow {
   child_name: string | null
   score: number | null
   pass: number
+  pass_score: number | null
   duration_ms: number | null
   size: number
   created_at: string
@@ -203,6 +204,7 @@ CREATE TABLE IF NOT EXISTS speech_recordings (
   child_name TEXT,
   score REAL,
   pass INTEGER NOT NULL DEFAULT 0,
+  pass_score REAL,
   duration_ms INTEGER,
   size INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
@@ -261,7 +263,8 @@ export function openDatabase(path: string): Database.Database {
   // 老库里的录音没有孩子维度，补列后老记录保持 NULL（家长端显示成「家人」）
   ensureColumns(db, 'speech_recordings', {
     child_id: 'TEXT',
-    child_name: 'TEXT'
+    child_name: 'TEXT',
+    pass_score: 'REAL'
   })
   // v1.20：管理员令牌版本，老库补列后默认 0，旧令牌继续有效直到首次登出 / 改密
   ensureColumns(db, 'admins', {

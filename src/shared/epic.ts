@@ -415,6 +415,8 @@ export interface EpicWork {
 export interface EpicTellTask {
   requestedAt: string
   confirmedAt?: string
+  /** by-recite = 脱稿背诵达到过关分后系统自动点亮，无需家长再确认 */
+  auto?: 'recite'
 }
 
 export interface EpicStageRecord {
@@ -457,4 +459,9 @@ export interface EpicSettings {
   speakRate: number
   /** 开始闯关时自动打开电视并投屏（画面含当前关卡）；缺省视为开启 */
   autoCast?: boolean
+  /**
+   * 脱稿背诵过关分数线（60–100，缺省 90），家长在「设置 → 史诗探险」里调。
+   * 桌面端评测时随请求带上，手机端从同步下来的 meta.settings.epic 读同一份。
+   */
+  recitePassScore?: number
 }

@@ -298,6 +298,26 @@
   opacity: 0.45;
 }
 
+/* 说话时悬在麦克风上方的音量条：只看不动手，所以不吃点击 */
+.sprout-meter {
+  position: absolute;
+  right: 0;
+  bottom: 72px;
+  pointer-events: none;
+  background: rgba(255, 253, 247, 0.94);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 10px 22px rgba(76, 107, 60, 0.16);
+  border-color: rgba(148, 189, 106, 0.45);
+}
+
+/* 小芽这里跟着绿色主题走，不跟背诵板的暖金 */
+.sprout-meter {
+  --recite-gold: #94bd6a;
+  --recite-gold-deep: #4c6b3c;
+  --recite-red: #4c6b3c;
+}
+
 @keyframes sprout-m-mic {
   0%,
   100% {

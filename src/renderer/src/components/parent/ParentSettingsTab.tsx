@@ -30,6 +30,7 @@ import { isAndroid } from '../../lib/native'
 import { isDesktop } from '../../lib/storage'
 import { previewLine } from '../../lib/voice'
 import { SPECIES_VOICE_LINES } from '@shared/voice'
+import { RECITE_PASS_MAX, RECITE_PASS_MIN, resolveRecitePassScore } from '@shared/speech'
 import packageInfo from '../../../../../package.json'
 import BackupCard from '../BackupCard'
 import CloudSyncCard from '../CloudSyncCard'
@@ -2242,6 +2243,70 @@ export default function ParentSettingsTab(props: ParentSettingsTabProps) {
                     <MobileInstallCard />
                     <MobileDevicePreview />
                   </>
+                )}
+
+                {settingsGroup === 'epic' && (
+                  <div className="settings-card epic-pass-card" id="set-epic-recite">
+                    <div className="settings-row">
+                      <div>
+                        <strong>背诵过关分数</strong>
+                        <p>
+                          孩子脱稿背古诗时，自动评分到这条线、并且没有背错的字才算过关；过关当场点亮关卡，不用家长再确认
+                        </p>
+                      </div>
+                      <span className="settings-badge">
+                        {resolveRecitePassScore(epicSettings.recitePassScore)} 分
+                      </span>
+                    </div>
+                    <div className="settings-row sub">
+                      <div>
+                        <strong>过关线</strong>
+                        <p>
+                          {RECITE_PASS_MIN}–{RECITE_PASS_MAX} 分，默认 90。低年级想先攒信心可以 80，高年级建议 90；
+                          调低只放宽分数，读错字、大段漏背仍然直接不过
+                        </p>
+                      </div>
+                      <input
+                        type="number"
+                        className="num-input"
+                        min={RECITE_PASS_MIN}
+                        max={RECITE_PASS_MAX}
+                        step={1}
+                        value={resolveRecitePassScore(epicSettings.recitePassScore)}
+                        data-testid="recite-pass-score"
+                        onChange={(event) => {
+                          // 清空输入框时先别落值，等家长把数字打完
+                          const raw = event.target.value.trim()
+                          if (!raw) return
+                          actions.updateEpicSettings({
+                            recitePassScore: resolveRecitePassScore(Number(raw))
+                          })
+                        }}
+                      />
+                    </div>
+                    <div className="settings-row sub">
+                      <div>
+                        <strong>常用档位</strong>
+                        <p>点一下直接套用；电脑端和手机 / 平板按同一份设置判分</p>
+                      </div>
+                      <div className="epic-pass-chips">
+                        {[70, 80, 85, 90, 95].map((score) => {
+                          const active = resolveRecitePassScore(epicSettings.recitePassScore) === score
+                          return (
+                            <button
+                              key={score}
+                              type="button"
+                              className={`epic-pass-chip${active ? ' is-active' : ''}`}
+                              onClick={() => actions.updateEpicSettings({ recitePassScore: score })}
+                              data-testid={`recite-pass-${score}`}
+                            >
+                              {score}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  </div>
                 )}
 
                 {settingsGroup === 'epic' && (

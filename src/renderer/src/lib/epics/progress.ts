@@ -12,6 +12,7 @@ import type {
 } from '@shared/epic'
 import { balanceOf } from '../badges'
 import { nowISO, todayKey, uid } from '../date'
+import { advanceEpicGoals } from '../goals'
 import {
   hardwareAvailability,
   hardwareChapters,
@@ -458,6 +459,10 @@ export function completeStageInData(
   const records = recordsOf(data, childId, epicId)
   const previous = records.find((item) => item.stageId === stage.id)
   const at = nowISO()
+  // 服务端已经按当次 passScore、错字、完整度给出最终结论，客户端不再按 90 分重判。
+  const recitePassed = input.recite?.pass === true
+  const alreadyConfirmed = Boolean(previous?.tell?.confirmedAt)
+  const autoConfirm = recitePassed && !alreadyConfirmed
 
   const record: EpicStageRecord = {
     id: previous?.id ?? uid('epicrec'),
@@ -474,8 +479,21 @@ export function completeStageInData(
     assist: input.assist ?? previous?.assist,
     hw: input.hw ?? previous?.hw,
     recite: input.recite ?? previous?.recite,
-    // 重玩已确认的关卡时保留原确认状态，不把已点亮的关卡重新变成待确认
-    tell: previous ? previous.tell : input.by === 'parent' ? undefined : { requestedAt: at }
+    // 重玩已确认的关卡时保留原确认状态，不把已点亮的关卡重新变成待确认；
+    // 背诵过关则直接点亮，家长包办点亮的批次不会再拖到几周之后。
+    tell: previous
+      ? autoConfirm
+        ? {
+            requestedAt: previous.tell?.requestedAt ?? at,
+            confirmedAt: at,
+            auto: 'recite' as const
+          }
+        : previous.tell
+      : input.by === 'parent'
+        ? undefined
+        : autoConfirm
+          ? { requestedAt: at, confirmedAt: at, auto: 'recite' as const }
+          : { requestedAt: at }
   }
   const allRecords = data.epicStageRecords ?? []
   const nextEpicRecords = previous
@@ -485,8 +503,10 @@ export function completeStageInData(
     ? allRecords.map((item) => (item.id === previous.id ? record : item))
     : [...allRecords, record]
 
-  // 只有家长补记或已经点亮过的关卡才是「确认完成」，才计入进度与收集品
-  const newlyConfirmed = !previous && input.by === 'parent' ? stage : undefined
+  // 只有家长补记、背诵过关自动点亮、或已经点亮过的关卡才是「确认完成」，
+  // 才计入进度与收集品
+  const newlyConfirmed =
+    (!previous && input.by === 'parent') || autoConfirm ? stage : undefined
   const progress = syncEnrollment(
     data,
     childId,
@@ -499,10 +519,18 @@ export function completeStageInData(
   const medal = newlyConfirmed
     ? awardEpicStage(progress.data, childId, epicId, stage.id, at)
     : { awards: progress.data.awards ?? [], medals: 0 }
+  // 背诵类目标（boundEpicId='poetry'）靠通关推进，不再只认打卡
+  const confirmedData =
+    newlyConfirmed && epicId === 'poetry'
+      ? (() => {
+          const advanced = advanceEpicGoals(progress.data, childId, epicId, todayKey())
+          return { ...progress.data, goals: advanced.goals }
+        })()
+      : progress.data
 
   return {
     data: {
-      ...progress.data,
+      ...confirmedData,
       epicStageRecords: nextRecords,
       awards: medal.awards
     },
@@ -562,10 +590,18 @@ export function confirmTellInData(
   const medal = stage
     ? awardEpicStage(progress.data, target.childId, target.epicId, stage.id, at)
     : { awards: progress.data.awards ?? [], medals: 0 }
+  // 家长点亮同样是「确认完成」，绑定该史诗的目标也要推进
+  const confirmedData =
+    target.epicId === 'poetry'
+      ? (() => {
+          const advanced = advanceEpicGoals(progress.data, target.childId, target.epicId, todayKey())
+          return { ...progress.data, goals: advanced.goals }
+        })()
+      : progress.data
 
   return {
     data: {
-      ...progress.data,
+      ...confirmedData,
       epicStageRecords: confirmedRecords,
       awards: medal.awards
     },

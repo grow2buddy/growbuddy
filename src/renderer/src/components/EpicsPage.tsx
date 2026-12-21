@@ -19,6 +19,8 @@ import {
 } from '../lib/epics/progress'
 import { poetCards } from '../lib/epics/poets'
 import { childActivityRestriction } from '../lib/schedule'
+import { dueReciteReviews } from '@shared/recite-review'
+import { todayKey } from '../lib/date'
 import { EpicStageModal } from './epic/EpicStageModal'
 import { PoetryPath } from './epic/PoetryPath'
 import { HardwareWorkshop } from './hardware/HardwareWorkshop'
@@ -74,6 +76,11 @@ export function EpicsPage() {
     }
   }, [])
   const [previewTick, setPreviewTick] = useState(0)
+  // 今天该复背的诗：背过不等于记住，按 1/3/7/14/30 天的间隔排队重背
+  const reciteReviews = useMemo(
+    () => dueReciteReviews(data?.reciteAttempts, todayKey(), data?.activeChildId ?? undefined),
+    [data?.reciteAttempts, data?.activeChildId]
+  )
   const supportedBands = useMemo(
     () => STAGE_ORDER.filter((item) => stagesForBand(PACK, item).length > 0),
     [PACK]
@@ -472,6 +479,7 @@ export function EpicsPage() {
           pending={pending}
           displayBand={displayBand}
           templateLabels={TEMPLATE_LABELS}
+          reviews={reciteReviews}
           onPlay={(stage) => {
             // 测试模式（dev）下诗词不受工作日时段限制
             const restriction = import.meta.env.DEV ? null : childActivityRestriction(data?.settings)

@@ -389,3 +389,31 @@ export function advanceBoundGoals(
   })
   return { goals, reachedNames }
 }
+
+/**
+ * 史诗关卡确认完成后推进绑定了该史诗的进行中目标。
+ *
+ * 背诵类目标以前只能靠打卡推进，孩子背了几十首进度还是 0；
+ * 绑定 boundEpicId='poetry' 后，每确认完成一关就自动 +1，封顶不自动完成。
+ */
+export function advanceEpicGoals(
+  data: AppData,
+  childId: string,
+  epicId: string,
+  date: string
+): { goals: Goal[]; reachedNames: string[] } {
+  const reachedNames: string[] = []
+  const goals = (data.goals ?? []).map((goal) => {
+    if (goal.childId !== childId || goal.status !== 'active') return goal
+    if (goal.boundEpicId !== epicId || !goalCoversDate(goal, date)) return goal
+    const advanced = pushGoalProgress(goal, 1, {
+      by: 'checkin',
+      date,
+      note: epicId === 'poetry' ? '背诵通关' : '史诗通关'
+    })
+    if (!advanced) return goal
+    if (advanced.reached) reachedNames.push(advanced.goal.name)
+    return advanced.goal
+  })
+  return { goals, reachedNames }
+}

@@ -27,6 +27,8 @@ import type {
 } from '@shared/types'
 import type { ChildStage } from '@shared/epic'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '@shared/study'
+import type { ReciteAttempt } from '@shared/speech'
+import { floorReciteScore } from '@shared/recite-score'
 import { normalizeKnowledgePoints } from '@shared/study'
 import { normalizeRecording } from '@shared/recordings'
 import { normalizeFragmentState } from '@shared/fragments'
@@ -1250,8 +1252,105 @@ function normalizeStudyKnowledge(input: unknown): StudyKnowledgeCard[] {
   return items
 }
 
-export function normalizeData(input: AppData): AppData {  const version = input.schemaVersion ?? 0
-  // 旧数据（schemaVersion < 3）只有行为型项目，补上作品型默认模板，历史记录原样保留
+function normalizeReciteAttempts(input: unknown): ReciteAttempt[] {
+  if (!Array.isArray(input)) return []
+  const items: ReciteAttempt[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<ReciteAttempt>
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.childId !== 'string' ||
+      typeof raw.at !== 'string' ||
+      typeof raw.stageId !== 'string'
+    ) {
+      continue
+    }
+    const score = floorReciteScore(Number(raw.score) || 0)
+    items.push({
+      ...raw,
+      id: raw.id,
+      childId: raw.childId,
+      epicId: raw.epicId ?? 'poetry',
+      stageId: raw.stageId,
+      stageTitle: raw.stageTitle ?? '',
+      poemTitle: raw.poemTitle ?? raw.stageTitle ?? '',
+      date: raw.date ?? raw.at.slice(0, 10),
+      at: raw.at,
+      score,
+      accuracy: Math.max(0, Number(raw.accuracy) || 0),
+      fluency: Math.max(0, Number(raw.fluency) || 0),
+      completion: Math.max(0, Number(raw.completion) || 0),
+      pass: raw.pass === true,
+      passScore: Number(raw.passScore) || 90,
+      attempts: Math.max(1, Math.floor(Number(raw.attempts) || 1)),
+      missCount: Math.max(0, Math.floor(Number(raw.missCount) || 0)),
+      misses: Array.isArray(raw.misses) ? raw.misses.filter((word) => typeof word === 'string') : [],
+      missDetails: Array.isArray(raw.missDetails) ? raw.missDetails : [],
+      recordingId: typeof raw.recordingId === 'string' ? raw.recordingId : undefined,
+      provider: raw.provider ?? 'tencent-soe',
+      source: raw.source === 'archive' ? 'archive' : 'desktop',
+      createdAt: raw.createdAt ?? raw.at
+    })
+  }
+  // 只保留最近 1000 次，全量同步写库时不会无限膨胀
+  return items.sort((a, b) => (a.at < b.at ? -1 : 1)).slice(-1000)
+}
+
+/** 目标名里出现这些词，就认为是「背诵类」目标，可以绑定古诗史诗 */
+const POETRY_GOAL_NAME = /背|古诗|诗词|诗文|诵读|记忆诗/
+
+/**
+ * v31：古诗背诵类目标绑定 poetry 史诗，并按历史已确认的通关记录回填进度。
+ * 以前目标进度只由打卡推进，孩子背了几十首目标还是 0，家长自然会以为功能坏了。
+ */
+function bindPoetryGoals(goals: Goal[], input: AppData): Goal[] {
+  const records = input.epicStageRecords ?? []
+  const doneCount = (goal: Goal): number => {
+    const stages = new Set<string>()
+    for (const record of records) {
+      if (record.childId !== goal.childId || record.epicId !== 'poetry') continue
+      if (!record.stageId || !record.tell?.confirmedAt) continue
+      if (goal.startDate && record.date < goal.startDate) continue
+      if (goal.endDate && record.date > goal.endDate) continue
+      stages.add(record.stageId)
+    }
+    return stages.size
+  }
+  return goals.map((goal) => {
+    const boundEpicId =
+      goal.boundEpicId ??
+      (!goal.boundActivityId && goal.category === 'reading' && POETRY_GOAL_NAME.test(goal.name)
+        ? 'poetry'
+        : undefined)
+    if (boundEpicId !== 'poetry') return goal
+    const target = Math.max(1, goal.target ?? 1)
+    const done = doneCount(goal)
+    const progress = Math.max(goal.progress ?? 0, Math.min(target, done))
+    if (progress === (goal.progress ?? 0)) return { ...goal, boundEpicId }
+    const added = progress - (goal.progress ?? 0)
+    const at = new Date().toISOString()
+    return {
+      ...goal,
+      boundEpicId,
+      progress,
+      updatedAt: at,
+      history: [
+        ...(goal.history ?? []),
+        {
+          id: `gp_migrate_${goal.id}_${progress}`,
+          at: progress,
+          date: at.slice(0, 10),
+          amount: added,
+          note: '按历史背诵记录补记',
+          by: 'checkin'
+        }
+      ]
+    }
+  })
+}
+
+export function normalizeData(input: AppData): AppData {  const version = input.schemaVersion ?? 0  // 旧数据（schemaVersion < 3）只有行为型项目，补上作品型默认模板，历史记录原样保留
   const legacyWork = version < 3
   // schemaVersion < 4 还没有目标类条目，补空数组与目标勋章规则
   const legacyGoal = version < 4
@@ -1262,6 +1361,8 @@ export function normalizeData(input: AppData): AppData {  const version = input.
   // schemaVersion < 30 内置「记一笔收入 / 支出」打卡项目下线：归档保留历史记录，
   // 记账本照常使用，只是不再自动生成打卡
   const legacyLedgerCardRetired = version < 30
+  // schemaVersion < 31 古诗背诵类目标绑定 poetry 史诗，并按历史通关回填进度
+  const legacyPoetryGoal = version < 31
   // schemaVersion < 11 冰淇淋默认成本从 1 枚调整为 2 枚
   const legacyIceCream = version < 11
   // schemaVersion < 23 还没有作业与学习，补内置「写作业」打卡项目
@@ -1372,6 +1473,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
     milestones: goal.milestones ?? [],
     history: goal.history ?? []
   }))
+  const normalizedGoals = legacyPoetryGoal ? bindPoetryGoals(goals, input) : goals
 
   const legacySettings = input.settings as
     | (AppData['settings'] & { screenTimer?: AppData['settings']['timer'] })
@@ -1389,13 +1491,13 @@ export function normalizeData(input: AppData): AppData {  const version = input.
 
   const data: AppData = {
     ...input,
-    schemaVersion: 30,
+    schemaVersion: 31,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
     })),
     activities,
-    goals,
+    goals: normalizedGoals,
     ledger: normalizeLedger(input.ledger),
     ledgerAllowances: normalizeLedgerAllowances(input.ledgerAllowances),
     checkins: (input.checkins ?? []).map((checkin) => {
@@ -1522,10 +1624,12 @@ export function normalizeData(input: AppData): AppData {  const version = input.
           ? {
               requestedAt: item.tell.requestedAt,
               confirmedAt:
-                typeof item.tell.confirmedAt === 'string' ? item.tell.confirmedAt : undefined
+                typeof item.tell.confirmedAt === 'string' ? item.tell.confirmedAt : undefined,
+              ...(item.tell.auto === 'recite' ? { auto: 'recite' as const } : {})
             }
           : undefined
     })),
+    reciteAttempts: normalizeReciteAttempts(input.reciteAttempts),
     hardwareEvents: (input.hardwareEvents ?? [])
       .filter(
         (item) =>
