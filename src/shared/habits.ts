@@ -11,6 +11,7 @@ import type {
   HabitObservation,
   HabitObservationStatus,
   HabitRule,
+  HabitSettleReason,
   HabitSettings,
   HabitWeight,
   MedalAdjustment
@@ -800,7 +801,7 @@ export interface HabitSettleOutcome {
   /** 实际扣减勋章数，0 表示未扣 */
   deducted: number
   /** 未扣原因：次数未到阈值 / 单规则熔断 / 总量熔断 / 余额不足 */
-  reason?: 'below_threshold' | 'rule_capped' | 'total_capped' | 'no_balance'
+  reason?: HabitSettleReason
 }
 
 export interface HabitSettleResult {
@@ -845,6 +846,7 @@ export function settleHabitObservations(data: AppData, at = nowISO()): HabitSett
     if (count < threshold) {
       next = patchObservation(next, observation, {
         status: 'expired_no_deduct',
+        settleReason: 'below_threshold',
         updatedAt: at
       })
       outcomes.push({
@@ -869,6 +871,7 @@ export function settleHabitObservations(data: AppData, at = nowISO()): HabitSett
     if (ruleDeducted >= HABIT_LIMITS.singleRuleDeductCap) {
       next = patchObservation(next, observation, {
         status: 'expired_no_deduct',
+        settleReason: 'rule_capped',
         updatedAt: at
       })
       outcomes.push({
@@ -892,6 +895,7 @@ export function settleHabitObservations(data: AppData, at = nowISO()): HabitSett
     if (totalDeducted >= HABIT_LIMITS.totalDeductCap) {
       next = patchObservation(next, observation, {
         status: 'expired_no_deduct',
+        settleReason: 'total_capped',
         updatedAt: at
       })
       outcomes.push({
@@ -911,6 +915,7 @@ export function settleHabitObservations(data: AppData, at = nowISO()): HabitSett
       next = patchObservation(next, observation, {
         status: 'expired_deducted',
         actualDeducted: 0,
+        settleReason: 'no_balance',
         updatedAt: at
       })
       outcomes.push({
@@ -928,6 +933,7 @@ export function settleHabitObservations(data: AppData, at = nowISO()): HabitSett
     if (actual <= 0) {
       next = patchObservation(next, observation, {
         status: 'expired_no_deduct',
+        settleReason: 'total_capped',
         updatedAt: at
       })
       outcomes.push({
@@ -1002,9 +1008,14 @@ export interface HabitWeekReport {
   /** 修复率 = repaired / (repaired + expired_*) */
   repairRate: number
   topScenes: Array<{ sceneId: string; title: string; count: number }>
-  /** 熔断是否已触发过（周报标注"已触发保护"） */
+  /** 真熔断：单条规则 7 天扣满 2 次后停止扣章 */
   ruleCapped: boolean
+  /** 真熔断：该孩子 7 天习惯扣章累计满 5 枚后停止扣章 */
   totalCapped: boolean
+  /** 勋章余额不足，超时也扣不出章 */
+  noBalance: boolean
+  /** 超时但因 7 天内次数没到门槛而未扣章的条数（不算保护，仅作说明） */
+  belowThreshold: number
 }
 
 export function habitWeekReport(
@@ -1052,8 +1063,19 @@ export function habitWeekReport(
     civil: rows.filter((row) => row.kind === 'civil').length,
     repairRate: settled === 0 ? 0 : repaired / settled,
     topScenes,
-    ruleCapped: reminders.some((row) => row.status === 'expired_no_deduct'),
-    totalCapped: reminders.some((row) => row.status === 'expired_no_deduct')
+    // 只有真熔断/余额不足才算"已触发保护"；次数没到门槛的 below_threshold 不在此列
+    ruleCapped: reminders.some(
+      (row) => row.status === 'expired_no_deduct' && row.settleReason === 'rule_capped'
+    ),
+    totalCapped: reminders.some(
+      (row) => row.status === 'expired_no_deduct' && row.settleReason === 'total_capped'
+    ),
+    noBalance: reminders.some(
+      (row) => row.status === 'expired_deducted' && row.settleReason === 'no_balance'
+    ),
+    belowThreshold: reminders.filter(
+      (row) => row.status === 'expired_no_deduct' && row.settleReason === 'below_threshold'
+    ).length
   }
 }
 

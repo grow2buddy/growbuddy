@@ -510,7 +510,7 @@ export default function HabitsScreen() {
             </h2>
             <p className="habits-hero-tip">
               {family.pending > 0
-                ? `还有 ${family.pending} 件在等收拾，超时才结算；同一规则 7 天内第 ${HABIT_LIMITS.singleRuleDeductCap} 次超时才扣章。`
+                ? `还有 ${family.pending} 件在等收拾，超时才结算；同一件事 7 天内反复超时才扣章（按公约设置，默认第 3 次起）。`
                 : '没有待收拾的事，做到了就记一个文明瞬间。'}
             </p>
           </div>
@@ -691,9 +691,21 @@ export default function HabitsScreen() {
                     : '这周没有需要特别留意的事'}
                   {report.needsHelp > 0 ? ` · 找家长帮忙 ${report.needsHelp} 次` : ''}
                 </p>
-                {(report.ruleCapped || report.totalCapped) && (
-                  <p className="habits-week-guard">本周已触发保护，不再继续扣章</p>
-                )}
+                {report.totalCapped ? (
+                  <p className="habits-week-guard">
+                    本周扣章已满 5 枚，超时只记录、不再往下扣
+                  </p>
+                ) : report.ruleCapped ? (
+                  <p className="habits-week-guard">
+                    同一件事本周已扣满 2 次，超时只记录、不再往下扣
+                  </p>
+                ) : report.noBalance ? (
+                  <p className="habits-week-guard">勋章已经扣到 0，本周不再继续扣章</p>
+                ) : report.belowThreshold > 0 ? (
+                  <p className="habits-week-quiet">
+                    超时 {report.belowThreshold} 次都在容错范围内：同类问题 7 天内反复出现才扣章
+                  </p>
+                ) : null}
               </section>
             )
           })}

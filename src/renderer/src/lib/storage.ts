@@ -12,6 +12,7 @@ import type {
   HabitObservation,
   HabitObservationStatus,
   HabitRule,
+  HabitSettleReason,
   HabitWeight,
   LedgerAllowance,
   LedgerEntry,
@@ -988,6 +989,13 @@ const HABIT_STATUS = new Set<HabitObservationStatus>([
   'logged'
 ])
 
+const HABIT_SETTLE_REASONS = new Set<HabitSettleReason>([
+  'below_threshold',
+  'rule_capped',
+  'total_capped',
+  'no_balance'
+])
+
 /** 公约规则：旧数据没有时补 6 条预设，保证开箱即用 */
 function normalizeHabitRules(input: unknown): HabitRule[] {
   if (!Array.isArray(input) || input.length === 0) return createPresetRules()
@@ -1069,6 +1077,9 @@ function normalizeHabitObservations(input: unknown): HabitObservation[] {
       deductionId: typeof raw.deductionId === 'string' ? raw.deductionId : undefined,
       actualDeducted: Number.isFinite(Number(raw.actualDeducted))
         ? Math.max(0, Math.floor(Number(raw.actualDeducted)))
+        : undefined,
+      settleReason: HABIT_SETTLE_REASONS.has(raw.settleReason as HabitSettleReason)
+        ? (raw.settleReason as HabitSettleReason)
         : undefined,
       childVisible: raw.childVisible !== false,
       source:

@@ -199,6 +199,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'repairedBy',
     'deductionId',
     'actualDeducted',
+    'settleReason',
     'childVisible',
     'source',
     'clientOpId',

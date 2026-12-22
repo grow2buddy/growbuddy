@@ -619,6 +619,16 @@
   font-size: 11.5px;
 }
 
+/* 次数没到门槛、根本没扣章：只做中性说明，不能和熔断保护同一视觉 */
+.habits-week-quiet {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--chip);
+  color: var(--ink-soft);
+  font-size: 11.5px;
+}
+
 /* ------------------------------- 记录弹层 -------------------------------- */
 
 .sheet.habits-sheet {
