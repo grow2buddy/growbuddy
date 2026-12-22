@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ChildStage } from '@shared/epic'
 import { STUDY_STAGE_LABELS, type StudyScore } from '@shared/study'
 import { useApp } from '../store'
@@ -26,6 +27,7 @@ export default function ScoreCardImportModal({ onClose, onManual }: Props) {
   const { data, activeChild, actions } = useApp()
   const [preview, setPreview] = useState<PreparedImage | null>(null)
   const [cameraOpen, setCameraOpen] = useState(false)
+  const [lightbox, setLightbox] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -149,7 +151,15 @@ export default function ScoreCardImportModal({ onClose, onManual }: Props) {
         <div className="study-scan">
           {preview ? (
             <>
-              <img src={preview.dataUrl} alt="成绩单预览" />
+              <button
+                type="button"
+                className="study-scan-zoom"
+                title="点击查看大图"
+                aria-label="预览成绩单"
+                onClick={() => setLightbox(preview.dataUrl)}
+              >
+                <img src={preview.dataUrl} alt="成绩单预览" />
+              </button>
               <span className="study-scan-badge">已选择照片</span>
             </>
           ) : (
@@ -301,6 +311,25 @@ export default function ScoreCardImportModal({ onClose, onManual }: Props) {
           }}
         />
       )}
+      {lightbox &&
+        createPortal(
+          <div className="study-lightbox" onMouseDown={() => setLightbox(null)}>
+            <img
+              src={lightbox}
+              alt="成绩单"
+              onMouseDown={(event) => event.stopPropagation()}
+            />
+            <button
+              type="button"
+              className="study-lightbox-close"
+              onClick={() => setLightbox(null)}
+              aria-label="关闭图片"
+            >
+              ✕
+            </button>
+          </div>,
+          document.body
+        )}
     </Modal>
   )
 }
