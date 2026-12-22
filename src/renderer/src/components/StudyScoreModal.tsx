@@ -1,4 +1,5 @@
 import { useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import type { ChildStage } from '@shared/epic'
 import { STUDY_STAGE_LABELS, STUDY_SUBJECTS, type StudyScore } from '@shared/study'
 import type { WorkImage } from '@shared/types'
@@ -45,6 +46,7 @@ export default function StudyScoreModal({ score, by = 'parent', onClose }: Props
   const [existing, setExisting] = useState<WorkImage[]>(score?.images ?? [])
   const [fresh, setFresh] = useState<PreparedImage[]>([])
   const [cameraOpen, setCameraOpen] = useState(false)
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const fileRef = useRef<HTMLInputElement | null>(null)
@@ -430,7 +432,18 @@ export default function StudyScoreModal({ score, by = 'parent', onClose }: Props
           <div className="study-image-grid">
             {existing.map((image, index) => (
               <div className="study-image-item" key={`exist-${image.path}-${index}`}>
-                <img src={workImageSrc(image)} alt="成绩单" />
+                <button
+                  type="button"
+                  className="study-image-zoom"
+                  title="点击查看大图"
+                  aria-label="预览成绩单照片"
+                  onClick={() => {
+                    const src = workImageSrc(image)
+                    if (src) setLightbox({ src, alt: '成绩单' })
+                  }}
+                >
+                  <img src={workImageSrc(image)} alt="成绩单" />
+                </button>
                 <button
                   type="button"
                   className="study-image-remove"
@@ -444,7 +457,15 @@ export default function StudyScoreModal({ score, by = 'parent', onClose }: Props
             ))}
             {fresh.map((preview, index) => (
               <div className="study-image-item" key={`new-${index}`}>
-                <img src={preview.dataUrl} alt="待保存的成绩单" />
+                <button
+                  type="button"
+                  className="study-image-zoom"
+                  title="点击查看大图"
+                  aria-label="预览待保存的成绩单"
+                  onClick={() => setLightbox({ src: preview.dataUrl, alt: '待保存的成绩单' })}
+                >
+                  <img src={preview.dataUrl} alt="待保存的成绩单" />
+                </button>
                 <button
                   type="button"
                   className="study-image-remove"
@@ -512,6 +533,25 @@ export default function StudyScoreModal({ score, by = 'parent', onClose }: Props
           }}
         />
       )}
+    {lightbox &&
+        createPortal(
+          <div className="study-lightbox" onMouseDown={() => setLightbox(null)}>
+            <img
+              src={lightbox.src}
+              alt={lightbox.alt}
+              onMouseDown={(event) => event.stopPropagation()}
+            />
+            <button
+              type="button"
+              className="study-lightbox-close"
+              onClick={() => setLightbox(null)}
+              aria-label="关闭图片"
+            >
+              ✕
+            </button>
+          </div>,
+          document.body
+        )}
     </Modal>
   )
 }

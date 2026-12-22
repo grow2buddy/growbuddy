@@ -1717,6 +1717,21 @@
   object-fit: cover;
 }
 
+.study-image-zoom {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.study-image-zoom:focus-visible {
+  outline: 2px solid var(--bamboo, #3f8f6a);
+  outline-offset: -2px;
+}
+
 .study-image-remove {
   position: absolute;
   top: 5px;
@@ -2002,6 +2017,21 @@
   width: 100%;
   max-height: 320px;
   object-fit: contain;
+  border-radius: 12px;
+}
+
+.study-scan-zoom {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.study-scan-zoom:focus-visible {
+  outline: 2px solid var(--bamboo, #3f8f6a);
+  outline-offset: 4px;
   border-radius: 12px;
 }
 
