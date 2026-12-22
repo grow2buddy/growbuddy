@@ -732,6 +732,15 @@ export type HabitObservationStatus =
   | 'logged'
 
 /** 一条习惯记录，永远一人一行；多选孩子时同批共用 batchId，但互不联动 */
+/**
+ * 超时结算的判定原因：
+ * - below_threshold：7 天内同类次数没到门槛（不算保护，只是这次没扣）
+ * - rule_capped：单条规则 7 天已扣满 2 次
+ * - total_capped：该孩子 7 天习惯扣章已满 5 枚
+ * - no_balance：勋章余额不足，扣到 0
+ */
+export type HabitSettleReason = 'below_threshold' | 'rule_capped' | 'total_capped' | 'no_balance'
+
 export interface HabitObservation {
   id: string
   childId: string
@@ -761,6 +770,8 @@ export interface HabitObservation {
   deductionId?: string
   /** 余额不足时实际扣除数 */
   actualDeducted?: number
+  /** 超时结算的判定原因，仅 expired_* 记录有值；周报据此区分「次数没到」与「熔断保护」 */
+  settleReason?: HabitSettleReason
   /** 孩子端可见，默认 true */
   childVisible?: boolean
   source?: 'desktop' | 'mobile' | 'tablet'

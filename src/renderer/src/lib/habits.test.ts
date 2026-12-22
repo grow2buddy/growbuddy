@@ -374,6 +374,46 @@ describe('扣章结算', () => {
     const settled = settleHabitObservations(data, '2026-12-05T23:00:00.000Z')
     expect(settled.outcomes).toHaveLength(0)
   })
+
+  it('结算原因落库：次数没到门槛记 below_threshold，熔断记 rule_capped', () => {
+    // 只有 1 条：次数没到门槛
+    const single = settleHabitObservations(record(makeData()), '2026-12-05T23:00:00.000Z')
+    expect(single.data.habitObservations![0].settleReason).toBe('below_threshold')
+
+    // 同规则 3 条：前两条扣章（无 settleReason），第三条被熔断
+    let data = makeData()
+    for (const at of ['2026-12-05T02:00:00.000Z', '2026-12-05T03:00:00.000Z', '2026-12-05T04:00:00.000Z']) {
+      data = record(data, { ruleId: 'habit_rule_socks', at })
+    }
+    const capped = settleHabitObservations(data, '2026-12-05T20:00:00.000Z')
+    const rows = capped.data.habitObservations ?? []
+    expect(rows.filter((item) => item.status === 'expired_deducted').every((item) => !item.settleReason)).toBe(true)
+    expect(rows.find((item) => item.status === 'expired_no_deduct')?.settleReason).toBe('rule_capped')
+  })
+})
+
+describe('周报熔断口径', () => {
+  it('次数没到门槛不显示保护，只统计 belowThreshold', () => {
+    const data = record(makeData())
+    const settled = settleHabitObservations(data, '2026-12-05T23:00:00.000Z')
+    const report = habitWeekReport(settled.data, { childId: 'c1', at: '2026-12-05T23:30:00.000Z' })
+    expect(report.expiredNoDeduct).toBe(1)
+    expect(report.ruleCapped).toBe(false)
+    expect(report.totalCapped).toBe(false)
+    expect(report.noBalance).toBe(false)
+    expect(report.belowThreshold).toBe(1)
+  })
+
+  it('单规则扣满 2 次后 ruleCapped 为真，belowThreshold 不掺水', () => {
+    let data = makeData()
+    for (const at of ['2026-12-05T02:00:00.000Z', '2026-12-05T03:00:00.000Z', '2026-12-05T04:00:00.000Z']) {
+      data = record(data, { ruleId: 'habit_rule_socks', at })
+    }
+    const settled = settleHabitObservations(data, '2026-12-05T20:00:00.000Z')
+    const report = habitWeekReport(settled.data, { childId: 'c1', at: '2026-12-05T23:30:00.000Z' })
+    expect(report.ruleCapped).toBe(true)
+    expect(report.belowThreshold).toBe(0)
+  })
 })
 
 function patchStatusToPendingConfirm(data: AppData, observationId: string): AppData {

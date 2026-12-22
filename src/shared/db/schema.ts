@@ -721,6 +721,7 @@ export const COLLECTIONS: CollectionSpec[] = [
         'repairedBy',
         'deductionId',
         'actualDeducted',
+        'settleReason',
         'childVisible',
         'source',
         'clientOpId',
@@ -972,7 +973,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     "sceneId" TEXT, "title" TEXT, "expectedAction" TEXT, "weight" INTEGER, "at" TEXT,
     "date" TEXT, "location" TEXT, "note" TEXT, "photoName" TEXT, "status" TEXT,
     "repairDeadline" TEXT, "repairedAt" TEXT, "repairedBy" TEXT, "deductionId" TEXT,
-    "actualDeducted" INTEGER, "childVisible" INTEGER, "source" TEXT, "clientOpId" TEXT,
+    "actualDeducted" INTEGER, "settleReason" TEXT, "childVisible" INTEGER, "source" TEXT, "clientOpId" TEXT,
     "createdAt" TEXT, "updatedAt" TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS "idx_habit_obs_child_date" ON "habit_observations" ("childId", "date")`,
@@ -1144,6 +1145,8 @@ export async function ensureSchema(
   await ensureColumn(driver, 'ledger_allowances', 'minRecords', 'INTEGER')
   // v31：目标可绑定史诗（诗词通关自动推进）；背诵评测逐次留痕（recite_attempts 为新表）
   await ensureColumn(driver, 'goals', 'boundEpicId', 'TEXT')
+  // v32：习惯超时记录保存结算判定原因，周报据此区分「次数没到门槛」与「熔断保护」
+  await ensureColumn(driver, 'habit_observations', 'settleReason', 'TEXT')
 
   // 老库可能存在没有主键的表（建表语句变更前的遗留），重建后才能继续用 upsert 写入
   const repaired = await ensurePrimaryKeys(driver)
