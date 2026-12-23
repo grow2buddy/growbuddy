@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { AppData, Insight } from '../types'
+import type { AppData, Insight, StarEnergyLog, StarEnergyState } from '../types'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '../study'
 import { buildPart } from './snapshot'
-import type { SyncStudyPart } from './types'
+import type { SyncStarEnergyPart, SyncStudyPart } from './types'
 
 function dayKey(offsetDays: number): string {
   const d = new Date()
@@ -145,5 +145,40 @@ describe('buildPart study', () => {
     })
     const part = buildPart(data, 'study') as SyncStudyPart
     expect(part.insights?.map((item) => item.id)).toEqual(['review'])
+  })
+})
+
+describe('buildPart starEnergy', () => {
+  const state: StarEnergyState = {
+    childId: 'c1',
+    starEnergy: 9,
+    starEnergyDate: '2026-12-20',
+    starEnergyEarnedToday: 3,
+    starEnergyEarnedByKind: { studyHomework: 2, studyKnowledge: 1, studyScores: 0, reciteAttempts: 0 }
+  }
+  const log: StarEnergyLog = {
+    id: 'sl1',
+    childId: 'c1',
+    direction: 'earn',
+    sourceKind: 'studyHomework',
+    sourceId: 'hw1',
+    amount: 1,
+    date: '2026-12-20',
+    at: '2026-12-20T10:00:00.000Z'
+  }
+
+  it('透传星能状态与流水', () => {
+    const data = dataWithStudy({})
+    data.starEnergyStates = [state]
+    data.starEnergyLogs = [log]
+    const part = buildPart(data, 'starEnergy') as SyncStarEnergyPart
+    expect(part.states).toEqual([state])
+    expect(part.logs).toEqual([log])
+  })
+
+  it('缺省时下发空星能分区', () => {
+    const part = buildPart(dataWithStudy({}), 'starEnergy') as SyncStarEnergyPart
+    expect(part.states).toEqual([])
+    expect(part.logs).toEqual([])
   })
 })

@@ -160,6 +160,13 @@ export function buildPart(data: AppData, name: SyncPartName): SyncPartPayload {
       heard: (data.voiceHeard ?? []).filter((item) => visible(item.childId))
     }
   }
+  if (name === 'starEnergy') {
+    const visible = phoneVisible(data)
+    return {
+      states: (data.starEnergyStates ?? []).filter((item) => visible(item.childId)),
+      logs: (data.starEnergyLogs ?? []).filter((item) => visible(item.childId))
+    }
+  }
   const since = isoBefore(AWARD_DAYS)
   return (data.medalAdjustments ?? []).filter((item) => !item.at || item.at >= since)
 }
@@ -188,6 +195,7 @@ export function buildAllParts(data: AppData): SyncParts {
     study: buildPart(data, 'study') as SyncParts['study'],
     habits: buildPart(data, 'habits') as SyncParts['habits'],
     pets: buildPart(data, 'pets') as SyncParts['pets'],
-    voice: buildPart(data, 'voice') as SyncParts['voice']
+    voice: buildPart(data, 'voice') as SyncParts['voice'],
+    starEnergy: buildPart(data, 'starEnergy') as SyncParts['starEnergy']
   }
 }

@@ -1,5 +1,5 @@
 import { DEFAULT_TERMS } from './terms'
-import type { ResolvedTheme, ThemePack } from './types'
+import type { ResolvedTheme, ThemeAvailability, ThemePack } from './types'
 import { isVersionAtLeast, validateThemePack } from './validate'
 
 const DEFAULT_DROP_RATE = { rare: 0.3, pity: 8 }
@@ -71,6 +71,10 @@ export const BASE_THEME: ThemePack = {
   name: '默认',
   version: '1.0.0',
   builtin: true,
+  availability: 'free',
+  assets: {
+    cover: 'themes/default/cover.svg'
+  },
   vars: {}
 }
 
@@ -98,11 +102,14 @@ export function resolveTheme(pack: unknown, appVersion = '0.0.0'): ResolvedTheme
     return null
   }
 
+  const availability: ThemeAvailability = valid.availability === 'free' ? 'free' : 'collectible'
+
   return {
     id: valid.id,
     name: valid.name,
     version: valid.version,
     builtin: Boolean(valid.builtin),
+    availability,
     desc: valid.desc,
     vars: { ...valid.vars },
     terms: { ...(valid.terms ?? {}) },

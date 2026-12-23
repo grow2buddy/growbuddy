@@ -121,12 +121,21 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'parentPreviewUntil',
     'termMode'
   ],
-  rewards: ['id', 'name', 'emoji', 'type', 'cost', 'device', 'minutes', 'gameId', 'playMode', 'plays', 'category', 'stock', 'stockLimit', 'stockReset', 'stockPeriod', 'allowedMonths', 'allowedDays', 'archived'],
+  starEnergyStates: [
+    'childId',
+    'starEnergy',
+    'starEnergyDate',
+    'starEnergyEarnedToday',
+    'starEnergyEarnedByKind'
+  ],
+  starEnergyLogs: ['id', 'childId', 'direction', 'sourceKind', 'sourceId', 'amount', 'date', 'at', 'relatedLogId'],
+  rewards: ['id', 'name', 'emoji', 'type', 'cost', 'starCost', 'device', 'minutes', 'gameId', 'playMode', 'plays', 'category', 'stock', 'stockLimit', 'stockReset', 'stockPeriod', 'allowedMonths', 'allowedDays', 'archived'],
   redemptions: [
     'id',
     'childId',
     'reward',
     'cost',
+    'starCost',
     'note',
     'date',
     'at',
@@ -534,12 +543,30 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     parentPreviewUntil: 0,
     termMode: 'default'
   },
+  starEnergyStates: {
+    childId: 'c1',
+    starEnergy: 9,
+    starEnergyDate: '2026-12-20',
+    starEnergyEarnedToday: 3,
+    starEnergyEarnedByKind: { studyHomework: 2, studyKnowledge: 1, studyScores: 0, reciteAttempts: 0 }
+  },
+  starEnergyLogs: {
+    id: 'sl1',
+    childId: 'c1',
+    direction: 'earn',
+    sourceKind: 'studyHomework',
+    sourceId: 'hw1',
+    amount: 1,
+    date: '2026-12-20',
+    at: '2026-12-20T10:00:00.000Z'
+  },
   rewards: {
     id: 'v1',
     name: '看动画片',
     emoji: '📺',
     type: 'screen',
     cost: 5,
+    starCost: 2,
     device: '电视',
     minutes: 30,
     category: 'medium',
@@ -556,6 +583,7 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     childId: 'c1',
     reward: '看动画片',
     cost: 5,
+    starCost: 20,
     note: '周末兑换',
     date: '2026-01-05',
     at: '2026-01-05T12:00:00.000Z',

@@ -1,4 +1,7 @@
 import type { AppData, Checkin, LedgerEntry, MobileOp, WorkImage } from '@shared/types'
+import { starEnergyBalance } from '@shared/starEnergy'
+import { earnStudyStarEnergy } from '../starEnergyEarn'
+import { spendStarEnergy } from '../starEnergyWallet'
 import { applyMedalAdjustOp } from '@shared/sync/applyMedalAdjustOp'
 import { applyRedemptionOp } from '@shared/sync/applyRedemptionOp'
 import { applyPetAdoptOp, applyPetCareOp, resolvePetEvolveStage } from '@shared/sync/applyPetOp'
@@ -16,6 +19,9 @@ import { LEDGER_NOTE_LIMIT } from '../constants'
 import { nowISO, todayKey, uid } from '../date'
 import { buildRewardTimer } from './helpers'
 import { confirmEvolution } from '../pets/petDiary'
+
+/** 单次宠物照顾消耗星能（方案 §6.3），与桌面 carePet 一致 */
+const PET_CARE_STAR_COST = 1
 
 export function incomingCheckin(data: AppData, payload: unknown): Checkin {
   const record = payload as Partial<Checkin> | null
@@ -144,20 +150,29 @@ export function applyIncomingOp(
     if (!outcome.ok) throw new Error(outcome.error)
     if (outcome.duplicate) return { data, changed: false, duplicate: true }
     const { record, rewards, redemptions, startTimer } = outcome.applied
-    return {
-      data: {
-        ...data,
-        rewards,
-        redemptions,
-        // 屏幕时间兑换立即开始计时：和桌面端「立即开始」走同一条计时器链路，
-        // 计时会随 timers 分区同步回手机 / 平板
-        timers: startTimer
-          ? [...(data.timers ?? []), buildRewardTimer(record, data.settings)]
-          : data.timers
-      },
-      changed: true,
-      duplicate: false
+    let nextData: AppData = {
+      ...data,
+      rewards,
+      redemptions,
+      // 屏幕时间兑换立即开始计时：和桌面端「立即开始」走同一条计时器链路，
+      // 计时会随 timers 分区同步回手机 / 平板
+      timers: startTimer
+        ? [...(data.timers ?? []), buildRewardTimer(record, data.settings)]
+        : data.timers
     }
+    // 混合 / 纯星能奖励：按奖励库 starCost 在桌面裁决扣款，余额不足整体拒绝。
+    const starCost = Math.round(Number(record.starCost) || 0)
+    if (starCost > 0) {
+      const spent = spendStarEnergy(nextData, {
+        childId: record.childId,
+        sourceKind: 'reward',
+        sourceId: record.id,
+        amount: starCost
+      })
+      if (!spent.ok) throw new Error('星能不足，兑换未完成')
+      nextData = spent.data
+    }
+    return { data: nextData, changed: true, duplicate: false }
   }
   if (op.kind === 'medal.adjust') {
     const outcome = applyMedalAdjustOp(
@@ -179,19 +194,49 @@ export function applyIncomingOp(
     }
   }
   if (op.kind === 'study.homework.upsert') {
-    return applyStudyHomeworkOp(data, op.payload as StudyHomework)
+    const record = op.payload as StudyHomework
+    const outcome = applyStudyHomeworkOp(data, record)
+    if (outcome.duplicate) return outcome
+    // 完成留档（status=done）发星能；家长批阅 reviewed 不重复发奖。
+    // earn helper 内部按 (childId, kind, sourceId) 幂等，重试 / 乱序重放不重复发。
+    if (record.status === 'done') {
+      const earnedDay = (record.completedAt ?? '').slice(0, 10) || todayKey()
+      const earned = earnStudyStarEnergy(outcome.data, {
+        childId: record.childId,
+        kind: 'studyHomework',
+        sourceId: record.id,
+        today: earnedDay,
+        at: record.completedAt
+      })
+      return { ...outcome, data: earned.data }
+    }
+    return outcome
   }
   if (op.kind === 'study.knowledge.review') {
-    return applyStudyKnowledgeReviewOp(
-      data,
-      op.payload as {
-        childId?: string
-        subject?: string
-        name?: string
-        rating?: StudyRating
-        at?: string
-      }
-    )
+    const payload = op.payload as {
+      childId?: string
+      subject?: string
+      name?: string
+      rating?: StudyRating
+      at?: string
+    }
+    const outcome = applyStudyKnowledgeReviewOp(data, payload)
+    if (outcome.duplicate) return outcome
+    // 评级 good/easy 视为复习通过；again/hard 不计星能
+    if (payload.childId && (payload.rating === 'good' || payload.rating === 'easy')) {
+      const at = payload.at ?? nowISO()
+      const earnedDay = at.slice(0, 10) || todayKey()
+      const cardId = outcome.cardId ?? ''
+      const earned = earnStudyStarEnergy(outcome.data, {
+        childId: payload.childId,
+        kind: 'studyKnowledge',
+        sourceId: `${cardId}:${at}`,
+        today: earnedDay,
+        at
+      })
+      return { ...outcome, data: earned.data }
+    }
+    return outcome
   }
   if (op.kind === 'habit.create') {
     return applyHabitCreateOp(data, op.payload as HabitObservation)
@@ -249,14 +294,28 @@ export function applyIncomingOp(
     )
     if (!outcome.ok) throw new Error(outcome.error)
     if (outcome.duplicate) return { data, changed: false, duplicate: true }
-    return {
-      data: {
-        ...data,
-        pets: (data.pets ?? []).map((pet) => (pet.id === outcome.pet.id ? outcome.pet : pet))
-      },
-      changed: true,
-      duplicate: false
+    let nextData: AppData = {
+      ...data,
+      pets: (data.pets ?? []).map((pet) => (pet.id === outcome.pet.id ? outcome.pet : pet))
     }
+    // 实际照顾到（未到当日上限）才扣星能；到上限被接受但不计次数，不扣款。
+    if (outcome.cared) {
+      const pet = (nextData.pets ?? []).find((item) => item.id === outcome.pet.id)
+      const childId = pet?.childId
+      if (!childId) throw new Error('这只养成物已经不在啦')
+      if (starEnergyBalance(nextData.starEnergyStates ?? [], childId) < PET_CARE_STAR_COST) {
+        throw new Error(`星能不够啦，攒够 ${PET_CARE_STAR_COST} ⭐ 再来照顾它吧`)
+      }
+      const spent = spendStarEnergy(nextData, {
+        childId,
+        sourceKind: 'petCare',
+        sourceId: op.id,
+        amount: PET_CARE_STAR_COST
+      })
+      if (!spent.ok) throw new Error('星能不足，照顾未完成')
+      nextData = spent.data
+    }
+    return { data: nextData, changed: true, duplicate: false }
   }
   if (op.kind === 'pet.evolve') {
     const payload = op.payload as { petId?: string; stageIndex?: number }

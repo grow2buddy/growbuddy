@@ -189,7 +189,7 @@ export const COLLECTIONS: CollectionSpec[] = [
     spec: {
       name: 'rewards',
       columns: [
-        'id', 'name', 'emoji', 'type', 'cost', 'device', 'minutes', 'gameId', 'playMode',
+        'id', 'name', 'emoji', 'type', 'cost', 'starCost', 'device', 'minutes', 'gameId', 'playMode',
         'plays', 'category', 'stock', 'stockLimit', 'stockReset', 'stockPeriod',
         'allowedMonths', 'allowedDays', 'archived'
       ],
@@ -206,6 +206,7 @@ export const COLLECTIONS: CollectionSpec[] = [
         'childId',
         'reward',
         'cost',
+        'starCost',
         'note',
         'date',
         'at',
@@ -697,6 +698,26 @@ export const COLLECTIONS: CollectionSpec[] = [
     }
   },
   {
+    key: 'starEnergyStates',
+    // 星能余额：每个孩子一行，按分类的当日产出计数存成 JSON 对象。
+    // 没有 id 列，主键直接用 childId（与 fragment_states / voice_heard 同一套写法）。
+    spec: {
+      name: 'star_energy_states',
+      columns: ['childId', 'starEnergy', 'starEnergyDate', 'starEnergyEarnedToday', 'starEnergyEarnedByKind'],
+      jsonColumns: ['starEnergyEarnedByKind'],
+      boolColumns: []
+    }
+  },
+  {
+    key: 'starEnergyLogs',
+    spec: {
+      name: 'star_energy_logs',
+      columns: ['id', 'childId', 'direction', 'sourceKind', 'sourceId', 'amount', 'date', 'at', 'relatedLogId'],
+      jsonColumns: [],
+      boolColumns: []
+    }
+  },
+  {
     key: 'habitObservations',
     spec: {
       name: 'habit_observations',
@@ -789,12 +810,12 @@ export const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS "rewards" (
     "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "type" TEXT, "cost" INTEGER,
-    "device" TEXT, "minutes" INTEGER, "gameId" TEXT, "playMode" TEXT, "plays" INTEGER,
+    "starCost" INTEGER, "device" TEXT, "minutes" INTEGER, "gameId" TEXT, "playMode" TEXT, "plays" INTEGER,
     "category" TEXT, "stock" INTEGER, "stockLimit" INTEGER, "stockReset" TEXT,
     "stockPeriod" TEXT, "allowedMonths" TEXT, "allowedDays" TEXT, "archived" INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS "redemptions" (
-    "id" TEXT PRIMARY KEY, "childId" TEXT, "reward" TEXT, "cost" INTEGER, "note" TEXT,
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "reward" TEXT, "cost" INTEGER, "starCost" INTEGER, "note" TEXT,
     "date" TEXT, "at" TEXT, "rewardId" TEXT, "type" TEXT, "device" TEXT, "minutes" INTEGER,
     "gameId" TEXT, "playMode" TEXT, "plays" INTEGER, "playsUsed" INTEGER,
     "used" INTEGER, "usedAt" TEXT, "speciesId" TEXT
@@ -965,6 +986,15 @@ export const SCHEMA_STATEMENTS: string[] = [
     "trialThemeId" TEXT, "trialUntil" INTEGER, "trialCooldownUntil" INTEGER,
     "parentPreviewThemeId" TEXT, "parentPreviewUntil" INTEGER, "termMode" TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS "star_energy_states" (
+    "childId" TEXT PRIMARY KEY, "starEnergy" INTEGER, "starEnergyDate" TEXT,
+    "starEnergyEarnedToday" INTEGER, "starEnergyEarnedByKind" TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS "star_energy_logs" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "direction" TEXT, "sourceKind" TEXT,
+    "sourceId" TEXT, "amount" INTEGER, "date" TEXT, "at" TEXT, "relatedLogId" TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS "idx_star_energy_logs_child_date" ON "star_energy_logs" ("childId", "date")`,
   `CREATE TABLE IF NOT EXISTS "voice_heard" (
     "childId" TEXT PRIMARY KEY, "keys" TEXT
   )`,
@@ -1118,6 +1148,9 @@ export async function ensureSchema(
   await ensureColumn(driver, 'redemptions', 'playsUsed', 'INTEGER')
   // v22：养成物兑换记录关联种类 id；pets 为新表，由 CREATE TABLE IF NOT EXISTS 自动建立
   await ensureColumn(driver, 'redemptions', 'speciesId', 'TEXT')
+  // v32：奖励 / 兑换支持星能价格与成交快照（缺省按 0 处理）
+  await ensureColumn(driver, 'rewards', 'starCost', 'INTEGER')
+  await ensureColumn(driver, 'redemptions', 'starCost', 'INTEGER')
   // 萌宠第一期：记录已播放进化仪式的阶段；新表由 CREATE TABLE IF NOT EXISTS 建立
   await ensureColumn(driver, 'pets', 'celebratedStage', 'INTEGER')
   // 手机端照顾操作幂等键：同一 op 重放只结算一次

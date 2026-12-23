@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="默认主题封面">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff8ec" />
+      <stop offset="1" stop-color="#fdf1dd" />
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffe39a" />
+      <stop offset="1" stop-color="#ffeec2" />
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="48" fill="url(#bg)" />
+  <circle cx="368" cy="140" r="58" fill="url(#sun)" />
+  <path d="M0 372c74-42 138-42 212 0 68 39 128 39 300-22v162H0z" fill="#bfe6c6" opacity="0.75" />
+  <path d="M0 408c86-30 150-24 214 14 74 44 152 34 298-18v108H0z" fill="#9fd8a8" opacity="0.85" />
+  <g transform="translate(256 348)">
+    <rect x="-6" y="-6" width="12" height="52" rx="6" fill="#7fbb86" />
+    <path d="M0 0C0-30 26-44 46-46c2 22-12 46-46 46z" fill="#8fc98f" />
+    <path d="M0 0C0-26-24-40-44-42c-2 20 10 42 44 42z" fill="#a9d8a8" />
+  </g>
+  <circle cx="120" cy="112" r="7" fill="#f3c2cc" />
+  <circle cx="156" cy="86" r="5" fill="#ffd96a" />
+  <circle cx="424" cy="248" r="6" fill="#f7c9d2" />
+</svg>

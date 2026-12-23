@@ -33,6 +33,11 @@ import { floorReciteScore } from '@shared/recite-score'
 import { normalizeKnowledgePoints } from '@shared/study'
 import { normalizeRecording } from '@shared/recordings'
 import { normalizeFragmentState } from '@shared/fragments'
+import {
+  normalizeStarEnergyLogs,
+  normalizeStarEnergyRules,
+  normalizeStarEnergyStates
+} from '@shared/starEnergy'
 import { migrateLegacyPetsGrowth } from './pets/growth'
 import { resolveSproutSettings } from '@shared/sprout'
 import { normalizeVoiceTtsSettings } from '@shared/speech/provider'
@@ -514,10 +519,32 @@ function normalizeChatMessages(input: unknown): AssistantChatMessage[] {
       at: typeof raw.at === 'string' ? raw.at : new Date().toISOString(),
       ...(actions && actions.length > 0 ? { actions } : {}),
       ...(typeof raw.error === 'string' && raw.error ? { error: raw.error.slice(0, 300) } : {}),
-      ...(typeof raw.model === 'string' && raw.model ? { model: raw.model.slice(0, 80) } : {})
+      ...(typeof raw.model === 'string' && raw.model ? { model: raw.model.slice(0, 80) } : {}),
+      ...(raw.pendingRedeem && typeof raw.pendingRedeem.reward === 'string' && raw.pendingRedeem.reward.trim()
+        ? {
+            pendingRedeem: {
+              reward: raw.pendingRedeem.reward.trim().slice(0, 40),
+              ...(typeof raw.pendingRedeem.rewardId === 'string' && raw.pendingRedeem.rewardId
+                ? { rewardId: raw.pendingRedeem.rewardId }
+                : {})
+            }
+          }
+        : {})
     })
   }
   return messages.slice(-CHAT_MESSAGE_LIMIT)
+}
+
+/** 孩子端 AI 伙伴聊天历史：按孩子隔离，每组复用同一消息规范化与 60 条上限 */
+function normalizeBuddyChatMessages(input: unknown): Record<string, AssistantChatMessage[]> {
+  if (!input || typeof input !== 'object') return {}
+  const out: Record<string, AssistantChatMessage[]> = {}
+  for (const [childId, messages] of Object.entries(input as Record<string, unknown>)) {
+    if (typeof childId !== 'string' || !childId) continue
+    const normalized = normalizeChatMessages(messages)
+    if (normalized.length) out[childId] = normalized
+  }
+  return out
 }
 
 function normalizeMemories(input: unknown): AppData['memories'] {
@@ -1381,6 +1408,9 @@ export function normalizeData(input: AppData): AppData {  const version = input.
   // schemaVersion < 28 养成曲线从“一周满级”拉长为学期档并扩展宠物形态，
   // 需把旧宠物经验按阶段进度映射到新阈值，避免已领养/已成年宠物降级
   const legacyPetGrowth = version < 28
+  // schemaVersion < 32：旧阳光（energyEarned/energySpent）与通用碎片（generic）清零丢弃，
+  // 不折算、不补偿；owned 已解锁主题、当前装备主题等状态保留
+  const legacyFragmentReset = version < 32
   const stageOf = (childId: string): ChildStage => {
     const child = (input.children ?? []).find((item) => item.id === childId)
     return child?.stage && STUDY_STAGES.has(child.stage) ? child.stage : 'lower'
@@ -1502,7 +1532,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
 
   const data: AppData = {
     ...input,
-    schemaVersion: 31,
+    schemaVersion: 32,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -1536,6 +1566,10 @@ export function normalizeData(input: AppData): AppData {  const version = input.
       return {
         ...reward,
         cost,
+        starCost:
+          typeof reward.starCost === 'number' && reward.starCost > 0
+            ? Math.floor(reward.starCost)
+            : 0,
         category: reward.category ?? rewardCategoryOf(cost),
         gameId: reward.type === 'game' ? reward.gameId : undefined,
         playMode:
@@ -1580,6 +1614,10 @@ export function normalizeData(input: AppData): AppData {  const version = input.
     redemptions: (input.redemptions ?? []).map((record) => ({
       ...record,
       type: record.type ?? 'item',
+      starCost:
+        typeof record.starCost === 'number' && record.starCost > 0
+          ? Math.floor(record.starCost)
+          : 0,
       gameId: record.type === 'game' ? record.gameId : undefined,
       playMode:
         record.type === 'game'
@@ -1700,13 +1738,22 @@ export function normalizeData(input: AppData): AppData {  const version = input.
     habitRules: normalizeHabitRules(input.habitRules),
     habitObservations: normalizeHabitObservations(input.habitObservations),
     // 主题碎片：新字段，老数据补默认值，保证升级后不白屏
-    fragmentStates: (input.children ?? []).map((child) =>
-      normalizeFragmentState(
+    // v32 迁移：旧阳光 / 通用碎片清零丢弃，仅保留 owned 与装备 / 试穿状态
+    fragmentStates: (input.children ?? []).map((child) => {
+      const state = normalizeFragmentState(
         (input.fragmentStates ?? []).find((item) => item?.childId === child.id),
         child.id,
         todayKey()
       )
-    ),
+      return legacyFragmentReset
+        ? { ...state, energyEarned: 0, energySpent: 0, generic: 0 }
+        : state
+    }),
+    // 星能：孩子级余额 / 当日计数与流水，按孩子隔离
+    starEnergyStates: normalizeStarEnergyStates(input.starEnergyStates, todayKey()),
+    starEnergyLogs: normalizeStarEnergyLogs(input.starEnergyLogs),
+    // 孩子端 AI 伙伴聊天历史：本机分孩子存储，不上云、不与家长对话混写
+    buddyChatMessagesByChild: normalizeBuddyChatMessages(input.buddyChatMessagesByChild),
     petMemories,
     petDex,
     petAdventures,
@@ -1898,7 +1945,9 @@ export function normalizeData(input: AppData): AppData {  const version = input.
       voice: {
         ...(input.settings?.voice ?? {}),
         tts: normalizeVoiceTtsSettings(input.settings?.voice?.tts)
-      }
+      },
+      // 星能产出规则：缺失 / 非法回落默认值
+      starEnergy: normalizeStarEnergyRules(input.settings?.starEnergy)
     }
   }
 

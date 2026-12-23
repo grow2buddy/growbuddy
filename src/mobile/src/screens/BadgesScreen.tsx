@@ -14,6 +14,7 @@ import {
   type RedemptionContext
 } from '@shared/sync/applyRedemptionOp'
 import { medalBalanceOf } from '@shared/habits'
+import { starEnergyBalance } from '@shared/starEnergy'
 import {
   ADJUST_QUICK_AMOUNTS,
   summarizeManualAdjustments
@@ -132,6 +133,9 @@ export default function BadgesScreen() {  const state = useMobileStore()
         childId
       )
     : 0
+  const starBalance = childId
+    ? starEnergyBalance(parts?.starEnergy?.states ?? [], childId)
+    : 0
 
   const childAwards = (parts?.awards ?? []).filter((award) => award.childId === childId)
   const earned = childAwards.reduce((sum, award) => sum + (award.medals ?? 1), 0)
@@ -162,20 +166,34 @@ export default function BadgesScreen() {  const state = useMobileStore()
 
   const cards = useMemo(() => {
     if (!ctx || !childId) return []
-    const items = rewards.map((reward) => ({
-      reward,
-      category: reward.category ?? categoryOf(reward.cost),
-      reason: redemptionBlockReason(ctx, reward, childId, today, now),
-      stock: getRewardStock(reward, today),
-      seasonBlocked: isRewardSeasonBlocked(reward, today)
-    }))
+    const items = rewards.map((reward) => {
+      const baseReason = redemptionBlockReason(ctx, reward, childId, today, now)
+      const starCost = Math.round(Number(reward.starCost) || 0)
+      const starShort = starCost > 0 ? Math.max(0, starCost - starBalance) : 0
+      // 星能缺口在本地预检提示；余额最终以电脑端裁决为准
+      const reason =
+        starShort > 0
+          ? baseReason
+            ? `${baseReason}；还差 ${starShort} ⭐`
+            : `还差 ${starShort} ⭐`
+          : baseReason
+      return {
+        reward,
+        category: reward.category ?? categoryOf(reward.cost),
+        reason,
+        starCost,
+        starShort,
+        stock: getRewardStock(reward, today),
+        seasonBlocked: isRewardSeasonBlocked(reward, today)
+      }
+    })
     return items.sort((left, right) => {
       const leftReady = left.reason ? 1 : 0
       const rightReady = right.reason ? 1 : 0
       if (leftReady !== rightReady) return leftReady - rightReady
       return left.reward.cost - right.reward.cost
     })
-  }, [ctx, childId, rewards, today, now])
+  }, [ctx, childId, rewards, today, now, starBalance])
 
   const visibleCards = cards.filter((card) => filter === 'all' || card.category === filter)
 
@@ -480,7 +498,7 @@ export default function BadgesScreen() {  const state = useMobileStore()
             <EmptyState emoji="🧺" title="这个分类下还没有奖励" hint="换个分类看看吧" />
           ) : (
             <div className="redeem-grid">
-              {visibleCards.map(({ reward, category, reason, stock }) => {
+              {visibleCards.map(({ reward, category, reason, stock, starCost }) => {
                 // 兑换时段限制已经在顶部横幅说明，卡片上不再重复整句
                 const cardReason =
                   reason && restriction && reason === restriction ? '现在不在兑换时段' : reason
@@ -501,7 +519,8 @@ export default function BadgesScreen() {  const state = useMobileStore()
                       </div>
                       <p className="redeem-sub">{rewardSummaryText(reward)}</p>
                       <div className="redeem-meta">
-                        <span className="redeem-cost">🏅 {reward.cost}</span>
+                        {reward.cost > 0 && <span className="redeem-cost">🏅 {reward.cost}</span>}
+                        {starCost > 0 && <span className="redeem-cost">⭐ {starCost}</span>}
                         {stock !== null && (
                           <span className={`redeem-stock${stock <= 0 ? ' is-empty' : ''}`}>
                             {stock > 0 ? `剩 ${stock} 次` : '已兑完'}
@@ -599,26 +618,46 @@ export default function BadgesScreen() {  const state = useMobileStore()
       </Sheet>
 
       <Sheet open={Boolean(selected)} title="确认兑换" onClose={() => setSelected(null)}>
-        {selected && (
-          <div className="redeem-sheet">
-            <div className="redeem-sheet-hero">
-              <span aria-hidden="true">{selected.emoji || '🎁'}</span>
-              <strong>{selected.name}</strong>
-              <p>{rewardSummaryText(selected)}</p>
-            </div>
-            <div className="redeem-sheet-balance">
-              <div>
-                <span>现在</span>
-                <strong>🏅 {balance}</strong>
+        {selected && (() => {
+          const starCost = Math.round(Number(selected.starCost) || 0)
+          const priceParts: string[] = []
+          if (selected.cost > 0) priceParts.push(`🏅 ${selected.cost}`)
+          if (starCost > 0) priceParts.push(`⭐ ${starCost}`)
+          return (
+            <div className="redeem-sheet">
+              <div className="redeem-sheet-hero">
+                <span aria-hidden="true">{selected.emoji || '🎁'}</span>
+                <strong>{selected.name}</strong>
+                <p>{rewardSummaryText(selected)}</p>
               </div>
-              <span className="redeem-arrow" aria-hidden="true">
-                →
-              </span>
-              <div>
-                <span>兑换后</span>
-                <strong>🏅 {Math.max(0, balance - selected.cost)}</strong>
+              <div className="redeem-sheet-balance">
+                <div>
+                  <span>现在</span>
+                  <strong>🏅 {balance}</strong>
+                </div>
+                <span className="redeem-arrow" aria-hidden="true">
+                  →
+                </span>
+                <div>
+                  <span>兑换后</span>
+                  <strong>🏅 {Math.max(0, balance - selected.cost)}</strong>
+                </div>
               </div>
-            </div>
+              {starCost > 0 && (
+                <div className="redeem-sheet-balance">
+                  <div>
+                    <span>现在</span>
+                    <strong>⭐ {starBalance}</strong>
+                  </div>
+                  <span className="redeem-arrow" aria-hidden="true">
+                    →
+                  </span>
+                  <div>
+                    <span>兑换后</span>
+                    <strong>⭐ {Math.max(0, starBalance - starCost)}</strong>
+                  </div>
+                </div>
+              )}
             {selected.type === 'screen' && (
               <p className="redeem-sheet-hint">
                 {state.desktopOnline
@@ -642,10 +681,11 @@ export default function BadgesScreen() {  const state = useMobileStore()
               disabled={submitting}
               onClick={() => void submit()}
             >
-              {submitting ? '正在兑换…' : `确认兑换 · 🏅 ${selected.cost}`}
+              {submitting ? '正在兑换…' : `确认兑换 · ${priceParts.join(' + ')}`}
             </button>
           </div>
-        )}
+          )
+        })()}
       </Sheet>
 
       <Sheet open={adjustOpen} title="调整勋章" onClose={() => setAdjustOpen(false)}>

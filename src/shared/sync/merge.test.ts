@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Checkin, LedgerEntry, MobileOp, Timer } from '../types'
+import type { Checkin, LedgerEntry, MobileOp, StarEnergyLog, StarEnergyState, Timer } from '../types'
 import type { StudyHomework } from '../study'
 import { applyParts, emptyParts } from './merge'
-import type { SyncParts } from './types'
+import type { SyncParts, SyncStarEnergyPart } from './types'
 import { nowISO, todayKey } from '../date'
 import { buildHabitObservation } from '../habits'
 
@@ -394,5 +394,26 @@ describe('study 分区同步', () => {
     const merged = applyParts(current, {}, pending)
     expect(merged.study.knowledge).toHaveLength(1)
     expect(merged.study.knowledge[0].reps).toBe(1)
+  })
+})
+
+describe('starEnergy 分区同步', () => {
+  it('emptyParts 提供空星能分区', () => {
+    expect(emptyParts().starEnergy).toEqual({ states: [], logs: [] })
+  })
+
+  it('电脑分区整体替换本地星能，未提供时保留本地', () => {
+    const current = baseParts()
+    const state: StarEnergyState = { childId: 'c1', starEnergy: 4, starEnergyDate: '2026-12-20', starEnergyEarnedToday: 2, starEnergyEarnedByKind: { studyHomework: 2, studyKnowledge: 0, studyScores: 0, reciteAttempts: 0 } }
+    const oldLog: StarEnergyLog = { id: 'sl-old', childId: 'c1', direction: 'earn', sourceKind: 'studyHomework', sourceId: 'hw1', amount: 1, date: '2026-12-20', at: '2026-12-20T10:00:00.000Z' }
+    current.starEnergy = { states: [state], logs: [oldLog] }
+    const next: SyncStarEnergyPart = {
+      states: [{ childId: 'c1', starEnergy: 7, starEnergyDate: '2026-12-21', starEnergyEarnedToday: 1, starEnergyEarnedByKind: { studyHomework: 1, studyKnowledge: 0, studyScores: 0, reciteAttempts: 0 } }],
+      logs: [{ id: 'sl-new', childId: 'c1', direction: 'spend', sourceKind: 'petCare', sourceId: 'pet1', amount: 1, date: '2026-12-21', at: '2026-12-21T09:00:00.000Z' }]
+    }
+    const merged = applyParts(current, { starEnergy: next })
+    expect(merged.starEnergy).toEqual(next)
+    const kept = applyParts(current, {})
+    expect(kept.starEnergy).toEqual(current.starEnergy)
   })
 })

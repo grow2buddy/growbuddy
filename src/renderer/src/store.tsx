@@ -21,6 +21,7 @@ import type {
   AppData,
   AssistantSettings,
   AssistantTask,
+  AssistantChatMessage,
   BadgeAward,
   BadgeRule,
   Checkin,
@@ -93,6 +94,10 @@ import {
 } from './lib/epics/progress'
 import { childShownOn, childrenForChannel } from '@shared/childChannels'
 import { purgeChildData } from '@shared/childPurge'
+import {
+  appendBuddyChatMessages,
+  clearBuddyChatMessages
+} from '@shared/buddy/history'
 import { getEpicPack } from './lib/epics'
 import { epicCastSummary } from './lib/epics/cast'
 import { balanceOf, calibrateBadges, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './lib/badges'
@@ -129,7 +134,7 @@ import { clampGameMinutes, clampGamePlays, getGameMeta } from './lib/games/catal
 import { gameEmoji } from './lib/games/labels'
 import { BUILTIN_METRIC_IDS } from './lib/growth'
 import { EXP_PER_CHECKIN, getSpecies, INITIAL_MOOD } from './lib/pets/catalog'
-import { applyCare, applyCheckinGrowth, settlePetMood } from './lib/pets/growth'
+import { applyCare, applyCheckinGrowth, canCareToday, settlePetMood } from './lib/pets/growth'
 import { confirmEvolution, settleChildAdventure } from './lib/pets/petDiary'
 import type { PetMemory } from '@shared/types'
 import { mergeHabitTemplate } from './lib/habitTemplate'
@@ -156,6 +161,9 @@ import { setVoiceHeardSink } from './lib/voice'
 import { heardKey, type VoiceRole } from '@shared/voice'
 import { buildTimer, type NewTimerInput } from './lib/timer'
 import { reviewKnowledgeCard } from './lib/studySchedule'
+import { earnStudyStarEnergy } from './lib/starEnergyEarn'
+import { spendStarEnergy, refundStarEnergy, findSpendLogId } from './lib/starEnergyWallet'
+import { starEnergyBalance } from '@shared/starEnergy'
 import { findEquivalentCard } from '@shared/study-knowledge'
 import { filterFreshInsights } from './lib/insightPolicy'
 import { applyStudyHomeworkOp, applyStudyKnowledgeReviewOp } from '@shared/sync/applyStudyOp'
@@ -196,32 +204,30 @@ import { taskStepsForDate } from '@shared/ai/task'
 import type { DigestOutcome } from '@shared/ai/digest'
 import type { TaskSchedule } from '@shared/types'
 import {
-  canStartTrial,
-  completionRate,
-  dailyEnergy,
-  drawFragment,
-  energyLeft,
-  findFragmentDef,
   fragmentsOf,
   isThemeComplete,
   normalizeFragmentState,
   pruneParentPreview,
   pruneTrial,
-  redeemGeneric,
-  rollDay,
   startParentPreview as startParentPreviewState,
-  startTrial,
   stopParentPreview as stopParentPreviewState,
-  type DrawResult,
+  THEME_WHOLE_COST,
+  unlockWholeTheme,
   type FragmentState
 } from '@shared/fragments'
 import {
   claimChapterReward as applyChapterReward,
+  getTheme,
+  isThemeAvailable,
   type ClaimChapterResult,
   type ThemeChapter
 } from '@shared/theme'
+import { APP_VERSION } from '@shared/version'
 
 export type { DigestOutcome } from '@shared/ai/digest'
+
+/** 单次宠物照顾消耗星能（喂食 / 浇水 / 玩耍同价） */
+const PET_CARE_STAR_COST = 1
 
 const StoreContext = createContext<StoreValue | null>(null)
 
@@ -690,6 +696,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
           assistant: { ...prev, ...patch, coach }
         }
       })
+    },
+    [commit]
+  )
+
+  const appendBuddyChat = useCallback(
+    (childId: string, messages: AssistantChatMessage[]) => {
+      const current = dataRef.current
+      if (!current || !childId) return
+      const nextRecord = appendBuddyChatMessages(current.buddyChatMessagesByChild, childId, messages)
+      commit({ ...current, buddyChatMessagesByChild: nextRecord })
+    },
+    [commit]
+  )
+
+  const clearBuddyChat = useCallback(
+    (childId: string) => {
+      const current = dataRef.current
+      if (!current || !childId) return
+      const nextRecord = clearBuddyChatMessages(current.buddyChatMessagesByChild, childId)
+      commit({ ...current, buddyChatMessagesByChild: nextRecord })
     },
     [commit]
   )
@@ -1438,10 +1464,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
         source: input.source ?? 'desktop',
         createdAt: nowISO()
       }
-      commit({
+      let nextData: AppData = {
         ...current,
         reciteAttempts: [...(current.reciteAttempts ?? []), attempt].slice(-1000)
-      })
+      }
+      if (attempt.pass) {
+        nextData = earnStudyStarEnergy(nextData, {
+          childId: attempt.childId,
+          kind: 'reciteAttempts',
+          sourceId: attempt.id,
+          today: attempt.date,
+          at: attempt.at
+        }).data
+      }
+      commit(nextData)
     },
     [commit]
   )
@@ -1469,10 +1505,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
         fresh.push(attempt)
       }
       if (fresh.length === 0) return 0
-      commit({
+      let nextData: AppData = {
         ...current,
         reciteAttempts: [...(current.reciteAttempts ?? []), ...fresh].slice(-1000)
-      })
+      }
+      for (const attempt of fresh) {
+        if (!attempt.pass) continue
+        nextData = earnStudyStarEnergy(nextData, {
+          childId: attempt.childId,
+          kind: 'reciteAttempts',
+          sourceId: attempt.id,
+          today: attempt.date,
+          at: attempt.at
+        }).data
+      }
+      commit(nextData)
       return fresh.length
     },
     [commit]
@@ -1943,12 +1990,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const record: StudyHomework = { ...homework, updatedAt: nowISO() }
       const list = current.studyHomework ?? []
       const exists = list.some((item) => item.id === record.id)
-      commit({
+      let next: AppData = {
         ...current,
         studyHomework: exists
           ? list.map((item) => (item.id === record.id ? record : item))
           : [...list, record]
-      })
+      }
+      // 完成留档（status=done）发星能；家长批阅 reviewed 不重复发奖
+      if (record.status === 'done') {
+        const earnedDay = (record.completedAt ?? '').slice(0, 10) || todayKey()
+        next = earnStudyStarEnergy(next, {
+          childId: record.childId,
+          kind: 'studyHomework',
+          sourceId: record.id,
+          today: earnedDay,
+          at: record.completedAt
+        }).data
+      }
+      commit(next)
       return true
     },
     [commit]
@@ -1991,12 +2050,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const record: StudyScore = { ...score, updatedAt: nowISO() }
       const list = current.studyScores ?? []
       const exists = list.some((item) => item.id === record.id)
-      commit({
+      let next: AppData = {
         ...current,
         studyScores: exists
           ? list.map((item) => (item.id === record.id ? record : item))
           : [...list, record]
-      })
+      }
+      const earnedDay = (record.at ?? '').slice(0, 10) || todayKey()
+      next = earnStudyStarEnergy(next, {
+        childId: record.childId,
+        kind: 'studyScores',
+        sourceId: record.id,
+        today: earnedDay,
+        at: record.at
+      }).data
+      commit(next)
       return true
     },
     [commit]
@@ -2045,12 +2113,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
         rating: input.rating,
         at: input.at
       })
-      commit({
+      let nextData: AppData = {
         ...current,
         studyKnowledge: existing
           ? list.map((item) => (item.id === next.id ? next : item))
           : [...list, next]
-      })
+      }
+      // 评级 good/easy 视为复习通过；again/hard 不计星能
+      if (input.rating === 'good' || input.rating === 'easy') {
+        const at = input.at ?? nowISO()
+        const earnedDay = at.slice(0, 10) || todayKey()
+        nextData = earnStudyStarEnergy(nextData, {
+          childId: input.childId,
+          kind: 'studyKnowledge',
+          sourceId: `${next.id}:${at}`,
+          today: earnedDay,
+          at
+        }).data
+      }
+      commit(nextData)
     },
     [commit]
   )
@@ -2461,14 +2542,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const current = dataRef.current
       const childId = current?.activeChildId
       if (!current || !childId) return null
+      const rewardId = input.rewardId
+      const linkedReward = rewardId ? current.rewards.find((item) => item.id === rewardId) : undefined
       const { balance } = balanceOf(current, childId)
       const cost = Math.round(Number(input.cost) || 0)
-      if (cost <= 0) {
-        setToast('兑换所需勋章要大于 0 哦')
+      const starCost = Math.round(Number(linkedReward?.starCost) || 0)
+      if (cost <= 0 && starCost <= 0) {
+        setToast('这个奖励还没配置价格哦')
         return null
       }
       if (cost > balance) {
         setToast(`勋章不够啦，还差 ${cost - balance} 枚`)
+        return null
+      }
+      const starBalance = starEnergyBalance(current.starEnergyStates ?? [], childId)
+      if (starCost > starBalance) {
+        setToast(`星能不够啦，还差 ${starCost - starBalance} ⭐`)
         return null
       }
       const type: RewardType = input.type ?? 'item'
@@ -2498,9 +2587,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return null
       }
       // 库存校验与扣减：仅当关联了奖励库条目且库存为有限数时生效
-      const rewardId = input.rewardId
       const today = todayKey()
-      const linkedReward = rewardId ? current.rewards.find((item) => item.id === rewardId) : undefined
       if (linkedReward && isRewardSeasonBlocked(linkedReward, today)) {
         const months = (linkedReward.allowedMonths ?? [])
           .map((m) => `${m}月`)
@@ -2542,6 +2629,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         childId,
         reward: input.reward,
         cost,
+        starCost: starCost > 0 ? starCost : undefined,
         note: input.note,
         date: input.date ?? today,
         at: nowISO(),
@@ -2569,7 +2657,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
         timers = [...timers, buildGameTimer(record)]
       }
       const rewards = rewardId ? redeemStock(current.rewards, rewardId, today) : current.rewards
-      commit({ ...current, redemptions: [...current.redemptions, record], timers, rewards })
+      let nextData: AppData = {
+        ...current,
+        redemptions: [...current.redemptions, record],
+        timers,
+        rewards
+      }
+      if (starCost > 0) {
+        const spent = spendStarEnergy(nextData, {
+          childId,
+          sourceKind: 'reward',
+          sourceId: record.id,
+          amount: starCost
+        })
+        if (!spent.ok) {
+          setToast('星能不足，兑换未完成')
+          return null
+        }
+        nextData = spent.data
+      }
+      commit(nextData)
       setToast(
         type === 'screen'
           ? startNow
@@ -2827,8 +2934,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
         record.type === 'companion'
           ? (current.pets ?? []).filter((p) => p.redemptionId !== id)
           : current.pets
-      commit({ ...current, redemptions: current.redemptions.filter((r) => r.id !== id), rewards, pets })
-      setToast(`已撤销兑换「${record.reward}」，${record.cost} 枚勋章已退回`)
+      const starCost = record.starCost ?? 0
+      let nextData: AppData = {
+        ...current,
+        redemptions: current.redemptions.filter((r) => r.id !== id),
+        rewards,
+        pets
+      }
+      if (starCost > 0) {
+        const relatedLogId = findSpendLogId(nextData, 'reward', record.id)
+        nextData = refundStarEnergy(nextData, {
+          childId: record.childId,
+          sourceKind: 'reward',
+          sourceId: record.id,
+          amount: starCost,
+          relatedLogId
+        })
+      }
+      commit(nextData)
+      const backParts: string[] = []
+      if (record.cost > 0) backParts.push(`${record.cost} 枚勋章`)
+      if (starCost > 0) backParts.push(`${starCost} ⭐星能`)
+      setToast(`已撤销兑换「${record.reward}」，${backParts.join('、') || '已'}退回`)
     },
     [commit]
   )
@@ -2894,11 +3021,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const idx = pets.findIndex((p) => p.id === petId && p.childId === childId)
       if (idx < 0) return
       const today = todayKey()
+      if (!canCareToday(pets[idx], today)) {
+        setToast('今天已经照顾过啦，明天再来吧')
+        return
+      }
+      const starBalance = starEnergyBalance(current.starEnergyStates ?? [], childId)
+      if (starBalance < PET_CARE_STAR_COST) {
+        setToast(`星能不够啦，攒够 ${PET_CARE_STAR_COST} ⭐ 再来照顾它吧`)
+        return
+      }
       // 照顾前先结算跨天心情回落，保证显示与落库一致
       const settled = settlePetMood(pets[idx], today)
       const { pet: next, leveledUp } = applyCare(settled, action, today)
       const nextPets = pets.map((p, i) => (i === idx ? next : p))
-      commit({ ...current, pets: nextPets })
+      let nextData: AppData = { ...current, pets: nextPets }
+      const spent = spendStarEnergy(nextData, {
+        childId,
+        sourceKind: 'petCare',
+        sourceId: `${petId}:${action}:${nowISO()}`,
+        amount: PET_CARE_STAR_COST
+      })
+      if (!spent.ok) {
+        setToast('星能不足，照顾未完成')
+        return
+      }
+      nextData = spent.data
+      commit(nextData)
       if (leveledUp) {
         const species = getSpecies(next.speciesId)
         const stageName = species?.stages[next.stageIndex]?.name ?? ''
@@ -3974,10 +4122,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const dismissCelebration = useCallback(() => setCelebration(null), [])
 
-  // ---------- 主题碎片：读状态、算能量、开箱、装备 ----------
-  /** 碎片商店默认挖掘的主题；页面可切换到 FRAGMENT_CATALOG 中的其他主题并显式传 id */
-  const FRAGMENT_THEME_ID = 'block-world'
-
+  // ---------- 主题：读状态、整套兑换、装备、试看 ----------
   const fragmentStateOf = useCallback((): FragmentState | null => {
     const current = dataRef.current
     const childId = current?.activeChildId
@@ -4000,70 +4145,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       })
     },
     [commit]
-  )
-
-  /** 按今天做完了几项结算矿能；纯函数，不在渲染期写数据 */
-  const withTodayEnergy = useCallback((state: FragmentState): FragmentState => {
-    const current = dataRef.current
-    const childId = state.childId
-    const today = todayKey()
-    const activities = (current?.activities ?? []).filter((a) => !a.archived)
-    const doneIds = new Set(
-      (current?.checkins ?? [])
-        .filter((c) => c.childId === childId && c.date === today)
-        .map((c) => c.activityId)
-    )
-    const rate = completionRate(
-      activities.filter((a) => doneIds.has(a.id)).length,
-      activities.length
-    )
-    const earned = dailyEnergy(rate)
-    const day = rollDay(state, today)
-    return earned > day.energyEarned ? { ...day, energyEarned: earned } : day
-  }, [])
-
-  const fragmentEnergyToday = useCallback((): number => {
-    const state = fragmentStateOf()
-    if (!state) return 0
-    return energyLeft(withTodayEnergy(state), todayKey())
-  }, [fragmentStateOf, withTodayEnergy])
-
-  const openFragmentBox = useCallback((themeId: string = FRAGMENT_THEME_ID): DrawResult => {
-    const state = fragmentStateOf()
-    if (!state) return { kind: 'blocked', reason: 'no-energy' }
-    // 能量、通用碎片跨主题共享，保底与已拥有按 themeId 隔离（见 fragments/logic）
-    const today = todayKey()
-    const { state: next, result } = drawFragment({
-      state: withTodayEnergy(state),
-      themeId,
-      defs: fragmentsOf(themeId),
-      today,
-      rng: Math.random
-    })
-    persistFragmentState(next)
-    if (result.kind === 'blocked') {
-      setToast(result.reason === 'no-energy' ? '今天的能量不够啦，多完成几项再回来' : '这个主题还没准备好')
-    }
-    return result
-  }, [fragmentStateOf, persistFragmentState, withTodayEnergy])
-
-  const redeemFragment = useCallback(
-    (fragmentId: string): boolean => {
-      const state = fragmentStateOf()
-      if (!state) return false
-      // 碎片 id 全局唯一，按 id 反查所属主题；兑换成功后 logic 会入到对应主题的收藏
-      const def = findFragmentDef(fragmentId)
-      if (!def) return false
-      const next = redeemGeneric(withTodayEnergy(state), def)
-      if (!next) {
-        setToast('通用碎片不够，或者这张已经拿到了')
-        return false
-      }
-      persistFragmentState(next)
-      setToast('换到一张，去格子里看看')
-      return true
-    },
-    [fragmentStateOf, persistFragmentState, withTodayEnergy]
   )
 
   const claimChapterReward = useCallback(
@@ -4099,34 +4180,61 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [commit]
   )
 
+  const redeemTheme = useCallback(
+    (themeId: string): boolean => {
+      const current = dataRef.current
+      const childId = current?.activeChildId
+      if (!current || !childId) return false
+      const pack = getTheme(APP_VERSION, themeId)
+      if (pack.availability === 'free') return false
+      const state = fragmentStateOf()
+      if (!state) return false
+      const defs = fragmentsOf(themeId)
+      if (isThemeComplete(state, themeId, defs.length)) {
+        setToast('这个主题已经拥有啦')
+        return false
+      }
+      const starBalance = starEnergyBalance(current.starEnergyStates ?? [], childId)
+      if (starBalance < THEME_WHOLE_COST) {
+        setToast(`星能不够啦，还差 ${THEME_WHOLE_COST - starBalance} ⭐`)
+        return false
+      }
+      const unlocked = unlockWholeTheme(state, themeId, defs)
+      const list = current.fragmentStates ?? []
+      const exists = list.some((item) => item?.childId === unlocked.childId)
+      const nextFragmentStates = exists
+        ? list.map((item) => (item?.childId === unlocked.childId ? unlocked : item))
+        : [...list, unlocked]
+      let nextData: AppData = { ...current, fragmentStates: nextFragmentStates }
+      const spent = spendStarEnergy(nextData, {
+        childId,
+        sourceKind: 'theme',
+        sourceId: themeId,
+        amount: THEME_WHOLE_COST
+      })
+      if (!spent.ok) {
+        setToast('星能不足，兑换未完成')
+        return false
+      }
+      commit(spent.data)
+      setToast(`已解锁主题「${pack.name}」`)
+      return true
+    },
+    [fragmentStateOf, commit]
+  )
+
   const equipTheme = useCallback(
     (themeId: string): boolean => {
       const state = fragmentStateOf()
       if (!state) return false
-      if (themeId !== 'default' && !isThemeComplete(state, themeId, fragmentsOf(themeId).length)) {
+      const pack = getTheme(APP_VERSION, themeId)
+      // 免费主题恒可装备；收集主题需集齐。判定统一走共享可用性函数，不按主题 id 特判。
+      if (!isThemeAvailable({ id: themeId, availability: pack.availability }, state)) {
         setToast('还没集齐，先别急着换世界')
         return false
       }
       persistFragmentState({ ...state, themeId, trialThemeId: undefined, trialUntil: undefined })
       setToast(themeId === 'default' ? '回到默认世界' : '换上新世界啦')
-      return true
-    },
-    [fragmentStateOf, persistFragmentState]
-  )
-
-  const startThemeTrial = useCallback(
-    (themeId: string): boolean => {
-      const state = fragmentStateOf()
-      if (!state) return false
-      const now = Date.now()
-      if (!canStartTrial(state, themeId, now)) {
-        setToast('现在还不能试穿，先看看到底差几张')
-        return false
-      }
-      const next = startTrial(state, themeId, now)
-      if (!next) return false
-      persistFragmentState(next)
-      setToast('试穿 24 小时，喜欢就把它集齐')
       return true
     },
     [fragmentStateOf, persistFragmentState]
@@ -4270,6 +4378,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       markInsightRead,
       applyData,
       updateAssistantSettings,
+      appendBuddyChat,
+      clearBuddyChat,
       updateAiSettings,
       markReminderFired,
       markDigestRun,
@@ -4292,12 +4402,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveStudyScore,
       deleteStudyScore,
       reviewStudyKnowledge,
-      fragmentEnergyToday,
-      openFragmentBox,
-      redeemFragment,
       claimChapterReward,
+      redeemTheme,
       equipTheme,
-      startThemeTrial,
       startParentPreview,
       stopParentPreview,
       pruneThemeTrial,
@@ -4403,6 +4510,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       markInsightRead,
       applyData,
       updateAssistantSettings,
+      appendBuddyChat,
+      clearBuddyChat,
       updateAiSettings,
       markReminderFired,
       markDigestRun,
@@ -4425,12 +4534,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveStudyScore,
       deleteStudyScore,
       reviewStudyKnowledge,
-      fragmentEnergyToday,
-      openFragmentBox,
-      redeemFragment,
       claimChapterReward,
+      redeemTheme,
       equipTheme,
-      startThemeTrial,
       startParentPreview,
       stopParentPreview,
       pruneThemeTrial,

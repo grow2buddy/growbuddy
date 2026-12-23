@@ -817,7 +817,8 @@ const THEME_MIME: Record<string, string> = {
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg'
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml'
 }
 
 const POETRY_MIME: Record<string, string> = {

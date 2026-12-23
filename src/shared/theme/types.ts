@@ -67,6 +67,14 @@ export interface ThemeDropRate {
   pity: number
 }
 
+/**
+ * 主题获取方式：
+ * - `free`：免费默认可装备，不依赖碎片 / 抽卡 / owned 占位；
+ * - `collectible`：需收集解锁，沿用碎片集齐判定。
+ * 未声明的旧包按 `collectible` 处理（安全默认）。
+ */
+export type ThemeAvailability = 'free' | 'collectible'
+
 export interface ThemePack {
   id: string
   name: string
@@ -77,6 +85,8 @@ export interface ThemePack {
   minAppVersion?: string
   /** 内置主题随包发布，不走下载 */
   builtin?: boolean
+  /** 获取方式；缺省按 collectible 解析 */
+  availability?: ThemeAvailability
   /** CSS 变量覆盖：键不带 -- 前缀 */
   vars: Record<string, string>
   terms?: Partial<TermTable>
@@ -91,6 +101,7 @@ export interface ResolvedTheme {
   name: string
   version: string
   builtin: boolean
+  availability: ThemeAvailability
   /** 主题简介，用于主题商店/碎片页说明 */
   desc?: string
   vars: Record<string, string>

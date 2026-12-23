@@ -13,6 +13,8 @@ export interface StudyOpOutcome {
   data: AppData
   changed: boolean
   duplicate: boolean
+  /** 本次复习落到的知识点卡片 id（仅 knowledge.review 填充），供桌面裁决结算星能 */
+  cardId?: string
 }
 
 export function applyStudyHomeworkOp(
@@ -82,6 +84,7 @@ export function applyStudyKnowledgeReviewOp(
         : [...list, card]
     },
     changed: true,
-    duplicate: false
+    duplicate: false,
+    cardId: card.id
   }
 }

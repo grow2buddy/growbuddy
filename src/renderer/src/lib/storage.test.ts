@@ -75,6 +75,26 @@ describe('normalizeData - rewards 字段', () => {
     expect(normalized.rewards[2].stock).toBeNull()
   })
 
+  it('starCost 缺省/非法回落为 0，正整数保留', () => {
+    const data = baseData({
+      rewards: [
+        { id: 'r1', name: '纯勋章', emoji: '🎁', type: 'item', cost: 3 } as Reward,
+        { id: 'r2', name: '混合', emoji: '🎈', type: 'item', cost: 6, starCost: 20 } as Reward,
+        { id: 'r3', name: '非法', emoji: '🏆', type: 'item', cost: 2, starCost: -3 } as Reward
+      ],
+      redemptions: [
+        { id: 'd1', childId: 'c1', reward: '纯勋章', cost: 3, date: '2026-12-20', at: '2026-12-20T10:00:00.000Z' },
+        { id: 'd2', childId: 'c1', reward: '混合', cost: 6, starCost: 20, date: '2026-12-20', at: '2026-12-20T10:01:00.000Z' }
+      ] as unknown as AppData['redemptions']
+    })
+    const normalized = normalizeData(data)
+    expect(normalized.rewards[0].starCost).toBe(0)
+    expect(normalized.rewards[1].starCost).toBe(20)
+    expect(normalized.rewards[2].starCost).toBe(0)
+    expect(normalized.redemptions[0].starCost).toBe(0)
+    expect(normalized.redemptions[1].starCost).toBe(20)
+  })
+
   it('旧数据里的冰淇淋成本提升到 2 枚', () => {
     const data = baseData({
       schemaVersion: 10,
@@ -178,7 +198,7 @@ describe('normalizeData - 记账本', () => {
     expect(normalized.activities.some((item) => item.id === 'act_ledger_expense')).toBe(false)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerCount')).toBe(true)
     expect(normalized.rules.some((rule) => rule.type === 'ledgerStreak')).toBe(true)
-    expect(normalized.schemaVersion).toBe(31)
+    expect(normalized.schemaVersion).toBe(32)
     expect(normalized.ledger).toEqual([])
   })
 
@@ -591,7 +611,7 @@ describe('normalizeData - v25 智能硬件', () => {
     const legacySettings = { ...DEFAULT_SETTINGS } as Partial<AppData['settings']>
     delete legacySettings.hardware
     const normalized = normalizeData(baseData({ settings: legacySettings as AppData['settings'] }))
-    expect(normalized.schemaVersion).toBe(31)
+    expect(normalized.schemaVersion).toBe(32)
     expect(normalized.settings.hardware?.bridgeEnabled).toBe(false)
     expect(normalized.settings.hardware?.port).toBe(8787)
     expect(normalized.settings.hardware?.ai.dailyLimit).toBe(20)
@@ -642,7 +662,7 @@ describe('normalizeData - v28 养成曲线拉长迁移', () => {
     const normalized = normalizeData(
       baseData({ schemaVersion: 27, pets: [legacyPet({})] })
     )
-    expect(normalized.schemaVersion).toBe(31)
+    expect(normalized.schemaVersion).toBe(32)
     expect(normalized.pets?.[0]?.exp).toBe(250)
     expect(normalized.pets?.[0]?.stageIndex).toBe(3)
   })
@@ -676,7 +696,7 @@ describe('normalizeData - v28 养成曲线拉长迁移', () => {
         pets: [legacyPet({ exp: 320, stageIndex: 3 })]
       })
     )
-    expect(normalized.schemaVersion).toBe(31)
+    expect(normalized.schemaVersion).toBe(32)
     expect(normalized.pets?.[0]?.celebratedStage).toBe(3)
     expect(normalized.petDex).toContainEqual({ childId: 'c1', speciesId: 'fox', maxStage: 3 })
     expect(normalized.petMemories).toEqual([])
@@ -861,5 +881,84 @@ describe('normalizeData - v31 背诵目标绑定与成绩留痕', () => {
     expect(normalized.reciteAttempts).toHaveLength(1000)
     expect(normalized.reciteAttempts?.some((item) => item.id === 'bad')).toBe(false)
     expect(normalized.reciteAttempts?.every((item) => item.pass)).toBe(true)
+  })
+})
+
+describe('normalizeData - v32 旧货币清零与星能基线', () => {
+  const child = { id: 'c1', name: '小满', avatar: '🐣', color: 'mint', createdAt: '2026-12-20T00:00:00.000Z' }
+
+  it('旧阳光与通用碎片清零丢弃，owned 与当前装备主题保留', () => {
+    const normalized = normalizeData(
+      baseData({
+        schemaVersion: 31,
+        children: [child],
+        fragmentStates: [
+          {
+            childId: 'c1',
+            owned: { 'block-world': ['bw_1'] },
+            energyDate: '2026-12-20',
+            energyEarned: 12,
+            energySpent: 4,
+            pity: 2,
+            generic: 7,
+            themeId: 'block-world'
+          }
+        ] as unknown as AppData['fragmentStates']
+      })
+    )
+    const state = normalized.fragmentStates![0]
+    expect(state.energyEarned).toBe(0)
+    expect(state.energySpent).toBe(0)
+    expect(state.generic).toBe(0)
+    expect(state.owned).toEqual({ 'block-world': ['bw_1'] })
+    expect(state.themeId).toBe('block-world')
+  })
+
+  it('星能状态与流水按孩子隔离规范化，缺省为空', () => {
+    const normalized = normalizeData(baseData({ schemaVersion: 31, children: [child] }))
+    expect(normalized.starEnergyStates).toEqual([])
+    expect(normalized.starEnergyLogs).toEqual([])
+  })
+
+  it('星能流水过滤非法项并保留合法成交记录', () => {
+    const normalized = normalizeData(
+      baseData({
+        schemaVersion: 31,
+        children: [child],
+        starEnergyLogs: [
+          {
+            id: 'sl1',
+            childId: 'c1',
+            direction: 'earn',
+            sourceKind: 'studyHomework',
+            sourceId: 'hw1',
+            amount: 1,
+            date: '2026-12-20',
+            at: '2026-12-20T10:00:00.000Z'
+          },
+          { id: 'bad' }
+        ] as unknown as AppData['starEnergyLogs']
+      })
+    )
+    expect(normalized.starEnergyLogs).toHaveLength(1)
+    expect(normalized.starEnergyLogs![0].sourceId).toBe('hw1')  })
+
+  it('孩子端 AI 伙伴聊天历史按孩子分组，非法角色被过滤', () => {
+    const normalized = normalizeData(
+      baseData({
+        schemaVersion: 31,
+        children: [child],
+        buddyChatMessagesByChild: {
+          c1: [
+            { id: 'm1', role: 'user', content: '今天读了书', at: '2026-12-20T10:00:00.000Z' },
+            { id: 'm2', role: 'assistant', content: '真棒！', at: '2026-12-20T10:01:00.000Z' },
+            { id: 'm3', role: 'system', content: '不应保留' }
+          ],
+          c2: [{ id: 'm4', role: 'assistant', content: '另一孩子' }]
+        } as unknown as AppData['buddyChatMessagesByChild']
+      })
+    )
+    expect(normalized.buddyChatMessagesByChild?.c1).toHaveLength(2)
+    expect(normalized.buddyChatMessagesByChild?.c2).toHaveLength(1)
   })
 })
