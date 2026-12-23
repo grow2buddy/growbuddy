@@ -266,9 +266,9 @@ describe('历史版本数据库升级', () => {
       const data = await readData()
       expect(data).not.toBeNull()
 
-      // 升级后应为当前全量 41 张表（含小芽相关表），并包含历史库没有的新表
+      // 升级后应为当前全量表（含小芽相关表），并包含历史库没有的新表
       const tables = tableNames(liveDb())
-      expect(tables).toHaveLength(42)
+      expect(tables).toHaveLength(44)
       for (const table of [
         'habit_rules',
         'habit_observations',
@@ -276,7 +276,9 @@ describe('历史版本数据库升级', () => {
         'pets',
         'study_homework',
         'assistant_tasks',
-        'growth_measurements'
+        'growth_measurements',
+        'star_energy_states',
+        'star_energy_logs'
       ]) {
         expect(tables).toContain(table)
       }
@@ -457,7 +459,7 @@ describe('备份 → 恢复 → 重启', () => {
     expect(restarted?.checkins.map((item) => item.id)).toContain('kBak')
     expect(restarted?.checkins.map((item) => item.id)).not.toContain('kAfter')
     expect(restarted?.schemaVersion).toBe(beforeBackup.schemaVersion)
-    expect(tableNames(liveDb())).toHaveLength(42)
+    expect(tableNames(liveDb())).toHaveLength(44)
     // 历史库恢复后重启仍然会被补齐 v30 的列
     expect(columnNames(liveDb(), 'checkins')).toContain('minutes')
   }, 30_000)
@@ -519,7 +521,7 @@ describe('升级失败可回退', () => {
     expect(recovered?.children[0].name).toBe('小满·升级前')
     expect(recovered?.checkins.map((item) => item.id)).toContain('kPreUpgrade')
     expect(recovered?.schemaVersion).toBe(preUpgrade.schemaVersion)
-    expect(tableNames(liveDb())).toHaveLength(42)
+    expect(tableNames(liveDb())).toHaveLength(44)
     expect(columnNames(liveDb(), 'checkins')).toContain('minutes')
     expect(columnNames(liveDb(), 'ledger_allowances')).toContain('minRecords')
 

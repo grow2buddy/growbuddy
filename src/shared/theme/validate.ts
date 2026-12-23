@@ -71,6 +71,19 @@ export function validateThemePack(input: unknown): ThemeValidationResult {
     }
   }
 
+  const availability = pack.availability
+  if (availability !== undefined && availability !== 'free' && availability !== 'collectible') {
+    errors.push('availability 必须是 free 或 collectible')
+  }
+  const isFree = availability === 'free'
+
+  if (isFree) {
+    if (!pack.assets?.cover) errors.push('免费主题必须配置封面 cover')
+    if (pack.assets?.tiles?.length) errors.push('免费主题不配置碎片图集 tiles')
+    if (pack.dropRate) errors.push('免费主题不配置抽卡概率 dropRate')
+    if (pack.chapters?.length) errors.push('免费主题不配置章节奖励 chapters')
+  }
+
   if (pack.assets?.tiles && pack.assets.tiles.length !== 9) {
     errors.push(`碎片图必须是 9 张，当前 ${pack.assets.tiles.length} 张`)
   }

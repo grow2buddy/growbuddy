@@ -534,6 +534,8 @@ if (!gotLock) {
         sprout: {
           listen: (input) => sproutTurn.listen(input),
           speak: (input) => sproutTurn.speak(input),
+          chat: (input) => sproutTurn.chat(input),
+          transcribe: (input) => sproutTurn.transcribe(input),
           status: () => sproutTurn.status()
         },
         sendToRenderer: (channel, payload) => {

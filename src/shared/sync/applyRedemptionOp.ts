@@ -107,7 +107,8 @@ export function redemptionBlockReason(
   if (!isMobileRedeemableType(reward.type)) return '这类奖励请到电脑上兑换'
 
   const cost = Math.round(Number(reward.cost) || 0)
-  if (cost <= 0) return '这个奖励还没设置需要的勋章数'
+  const starCost = Math.round(Number(reward.starCost) || 0)
+  if (cost <= 0 && starCost <= 0) return '这个奖励还没设置需要的价格'
 
   if (isRewardSeasonBlocked(reward, today)) {
     const months = (reward.allowedMonths ?? []).map((month) => `${month}月`).join('、')
@@ -151,6 +152,7 @@ export function buildRedemptionRecord(input: {
     typeof payload.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(payload.date)
       ? payload.date
       : today
+  const starCost = Math.round(Number(reward.starCost) || 0)
   const note = typeof payload.note === 'string' ? payload.note.trim().slice(0, 40) : ''
   const isScreen = reward.type === 'screen'
   return {
@@ -158,6 +160,7 @@ export function buildRedemptionRecord(input: {
     childId,
     reward: reward.name,
     cost: Math.round(Number(reward.cost) || 0),
+    starCost: starCost > 0 ? starCost : undefined,
     note: note || undefined,
     date,
     at: nowISO,

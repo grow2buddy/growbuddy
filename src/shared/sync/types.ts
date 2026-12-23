@@ -23,6 +23,8 @@ import type {
   Redemption,
   Reward,
   SproutSettings,
+  StarEnergyLog,
+  StarEnergyState,
   Timer,
   VoiceHeardRow
 } from '../types'
@@ -41,6 +43,7 @@ export type SyncPartName =
   | 'habits'
   | 'pets'
   | 'voice'
+  | 'starEnergy'
 
 export const SYNC_PART_NAMES: SyncPartName[] = [
   'meta',
@@ -53,7 +56,8 @@ export const SYNC_PART_NAMES: SyncPartName[] = [
   'study',
   'habits',
   'pets',
-  'voice'
+  'voice',
+  'starEnergy'
 ]
 
 export interface SyncSettings {
@@ -121,6 +125,12 @@ export interface SyncVoicePart {
   heard: VoiceHeardRow[]
 }
 
+/** 星能分区：孩子级余额 / 当日计数与产出 / 兑换 / 退款流水，按孩子维度过滤后整体下发 */
+export interface SyncStarEnergyPart {
+  states: StarEnergyState[]
+  logs: StarEnergyLog[]
+}
+
 export interface SyncParts {
   meta: SyncMeta
   checkins: Checkin[]
@@ -133,6 +143,7 @@ export interface SyncParts {
   habits: SyncHabitsPart
   pets: SyncPetsPart
   voice: SyncVoicePart
+  starEnergy: SyncStarEnergyPart
 }
 
 export type SyncPartPayload = SyncParts[SyncPartName]

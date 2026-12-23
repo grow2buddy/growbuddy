@@ -8,6 +8,7 @@ import type {
   AppData,
   AssistantSettings,
   AssistantTask,
+  AssistantChatMessage,
   BadgeAward,
   BadgeRule,
   CareAction,
@@ -61,7 +62,6 @@ import type { DigestOutcome } from '@shared/ai/digest'
 import type { CoachGeneration } from '@shared/ai/coach/engine'
 import type { CoachCardEvent, CoachCardVia } from '@shared/ai/coach/types'
 import type { HabitRecordSkip } from '@shared/habits'
-import type { DrawResult } from '@shared/fragments'
 import type { ClaimChapterResult, ThemeChapter } from '@shared/theme'
 import type { NewTimerInput } from '../timer'
 
@@ -300,6 +300,10 @@ export interface Actions {
   dismissInsight: (id: string) => void
   markInsightRead: (id: string) => void
   updateAssistantSettings: (patch: Partial<AssistantSettings>) => void
+  /** 孩子端伙伴首页：追加指定孩子的本机对话历史（分孩子隔离、60 条截断） */
+  appendBuddyChat: (childId: string, messages: AssistantChatMessage[]) => void
+  /** 孩子端伙伴首页：清空指定孩子的本机对话历史 */
+  clearBuddyChat: (childId: string) => void
   /** 小芽（文字对话与终端语音共用同一套业务规则）算出的整份数据落库 */
   applyData: (next: AppData) => void
   updateAiSettings: (patch: Partial<AiSettings>) => void
@@ -344,13 +348,7 @@ export interface Actions {
     at?: string
   }) => void
 
-  // ---------- 主题碎片 ----------
-  /** 今日剩余矿能（按当日完成率实时结算） */
-  fragmentEnergyToday: () => number
-  /** 开一次箱，能量不足会自己 toast */
-  openFragmentBox: (themeId?: string) => DrawResult
-  /** 用通用碎片指定兑换一张 */
-  redeemFragment: (fragmentId: string) => boolean
+  // ---------- 主题 ----------
   /** 领取已达成的主题章节奖励；领取表与勋章/纪念在同一数据提交中落库 */
   claimChapterReward: (input: {
     themeId: string
@@ -358,10 +356,10 @@ export interface Actions {
     chapters: readonly ThemeChapter[]
     themeName?: string
   }) => ClaimChapterResult | null
+  /** 整套兑换一个可收集主题（星能扣款，解锁全部碎片） */
+  redeemTheme: (themeId: string) => boolean
   /** 装备已集齐的主题 */
   equipTheme: (themeId: string) => boolean
-  /** 开始 24 小时试穿 */
-  startThemeTrial: (themeId: string) => boolean
   /** 家长验证 PIN 后开始 5 分钟试看 */
   startParentPreview: (themeId: string) => boolean
   /** 结束家长试看，立刻回到原来的主题 */

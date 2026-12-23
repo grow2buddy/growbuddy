@@ -21,13 +21,15 @@ export interface FragmentState {
   childId: string
   /** themeId -> 已拥有的 fragmentId */
   owned: Record<string, string[]>
-  /** 能量结算日（YYYY-MM-DD），跨日自动清零 */
+  /** @deprecated 旧抽卡能量，v32 迁移后清零；仅兼容旧存档读取，业务路径不再写入 */
   energyDate: string
+  /** @deprecated 旧抽卡能量，v32 迁移后清零；仅兼容旧存档读取 */
   energyEarned: number
+  /** @deprecated 旧抽卡能量，v32 迁移后清零；仅兼容旧存档读取 */
   energySpent: number
-  /** themeId -> 连续未命中次数 */
+  /** @deprecated 旧抽卡保底次数，v32 迁移后清零；仅兼容旧存档读取 */
   pity: Record<string, number>
-  /** 通用碎片余额 */
+  /** @deprecated 旧通用碎片余额，v32 迁移后清零；仅兼容旧存档读取 */
   generic: number
   /** 当前装备的主题 */
   themeId: string
@@ -42,17 +44,4 @@ export interface FragmentState {
   parentPreviewUntil?: number
   /** 孩子端术语模式 */
   termMode?: TermMode
-}
-
-export type DrawResult =
-  | { kind: 'fragment'; fragmentId: string; index: number; pity: number }
-  | { kind: 'generic'; amount: number; pity: number }
-  | { kind: 'blocked'; reason: 'no-energy' | 'unknown-theme' }
-
-export interface DrawContext {
-  state: FragmentState
-  themeId: string
-  defs: FragmentDef[]
-  today: string
-  rng: () => number
 }

@@ -428,21 +428,6 @@ html[data-theme='block-world'] .home .task-card:not(.done) .task-action {
 html[data-theme='block-world'] .home .task-card:hover .task-action {
   transform: none;
 }
-/* 碎片格位：凹进面板的格子，和任务卡按钮同一套倒角语言 */
-html[data-theme='block-world'] .frag-tile {
-  background-color: var(--surface-soft);
-  background-image: var(--bw-tex-slot);
-  background-size: 64px 64px;
-  image-rendering: pixelated;
-  border: 2px solid var(--line-strong);
-  box-shadow: var(--bw-bevel-in);
-}
-
-html[data-theme='block-world'] .frag-tile.owned {
-  background-color: var(--surface);
-  background-image: var(--bw-tex-soft);
-  box-shadow: var(--bw-bevel-out);
-}
 
 /* 碎片页顶部横幅：把暖色渐变换成砂岩，缩略图与进度点一起方化，
    否则默认主题的圆角和彩色光晕会在方块世界里很明显 */
@@ -470,56 +455,9 @@ html[data-theme='block-world'] .frag-hero-thumb {
   image-rendering: pixelated;
 }
 
-html[data-theme='block-world'] .frag-dots i {
+html[data-theme='block-world'] :is(.frag-status) {
   border-radius: 0;
   box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-
-html[data-theme='block-world'] .frag-dots i.on {
-  box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 -3px 0 rgba(43, 43, 37, 0.2);
-}
-
-html[data-theme='block-world'] .frag-milestones span {
-  border-radius: 0;
-  background: var(--surface-soft);
-  color: var(--ink-soft);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-
-html[data-theme='block-world'] .frag-milestones span.done {
-  background: var(--coral);
-  color: var(--white);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-
-html[data-theme='block-world'] .frag-milestones span::before {
-  border-radius: 0;
-  background: var(--line-strong);
-}
-
-html[data-theme='block-world'] .frag-milestones span.done::before {
-  background: var(--white);
-}
-
-html[data-theme='block-world'] :is(.frag-cost, .frag-status) {
-  border-radius: 0;
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-
-html[data-theme='block-world'] .frag-cost {
-  background: rgba(255, 255, 255, 0.22);
-  color: var(--white);
-}
-
-html[data-theme='block-world'] .frag-open-btn {
-  border: 2px solid var(--line-strong);
-  border-radius: 2px;
-  box-shadow: 0 3px 0 rgba(43, 43, 37, 0.22), var(--bw-bevel-out);
-}
-
-html[data-theme='block-world'] .frag-tile.locked::after {
-  border-radius: 0;
-  inset: 6px;
 }
 
 html[data-theme='block-world'] .frag-guide-steps li::before {
@@ -535,12 +473,11 @@ html[data-theme='block-world'] .frag-term {
 }
 
 html[data-theme='block-world'] .frag-hero-tag,
-html[data-theme='block-world'] .frag-board-head h3::before,
 html[data-theme='block-world'] .frag-guide h3::before {
   border-radius: 0;
 }
 
-html[data-theme='block-world'] :is(.frag-energy-bar, .frag-pity-bar) {
+html[data-theme='block-world'] .frag-energy-bar {
   border-radius: 0;
 }
 
@@ -548,9 +485,6 @@ html[data-theme='block-world'] .frag-energy-bar::after {
   background-image: none;
 }
 
-html[data-theme='block-world'] .frag-pity {
-  border-top: 1px solid var(--line-strong);
-}
 /* 全局颗粒层：一张贴图乘算盖住整屏，把散落在各页的白底一次性压成砂岩，
    不追着几百条 background:#fff 改。模态是 portal 出去的，另加一条。 */
 html[data-theme='block-world'] .app-shell::after,
@@ -700,7 +634,7 @@ html[data-theme='block-world'] .home .sec-icon svg {
 }
 /* 线宽分级：外框（面板/物品栏/弹窗）2px 深描边，内层格子 1px 浅一档。
    全都 2px 深描边会把界面画成线框图，层次反而丢。 */
-html[data-theme='block-world'] :is(.frag-tile, .stat-pill, .shop-item, .filter-chips, .sec-icon, .badge-preview) {
+html[data-theme='block-world'] :is(.stat-pill, .shop-item, .filter-chips, .sec-icon, .badge-preview) {
   border-width: 1px;
   border-color: #6f7757;
 }
@@ -728,7 +662,7 @@ html[data-theme='block-world'] .home .section-head {
 }
 
 /* 动效：方块世界没有缓动，位移是"跳"过去的 */
-html[data-theme='block-world'] :is(button, a, .card, .task-card, .tab-item, .filter-chip, .shop-item, .frag-tile) {
+html[data-theme='block-world'] :is(button, a, .card, .task-card, .tab-item, .filter-chip, .shop-item) {
   transition-timing-function: steps(2, end) !important;
 }
 

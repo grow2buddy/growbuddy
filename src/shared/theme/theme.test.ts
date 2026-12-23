@@ -8,9 +8,12 @@ import {
   setThemeIssueReporter,
   type ThemeIssue
 } from './resolve'
-import { getTheme, listThemes } from './registry'
+import { getTheme, listThemes, DEFAULT_THEME_ID } from './registry'
+import { BASE_THEME } from './resolve'
 import { BLOCK_WORLD_THEME } from './packs/block-world'
 import { PET_GARDEN_THEME } from './packs/pet-garden'
+import { isThemeAvailable } from './availability'
+import { createFragmentState, BLOCK_WORLD_FRAGMENTS } from '../fragments'
 import { isVersionAtLeast, parseVersion, validateThemePack } from './validate'
 
 describe('主题包校验', () => {
@@ -138,9 +141,11 @@ describe('主题解析', () => {
   })
 
   it('主题列表按版本过滤', () => {
-    // 1.15.0 低于方块大陆/萌宠花园的 minAppVersion，只剩默认主题
+    // 1.15.0 低于方块大陆 / 萌宠花园的 minAppVersion，只剩基准主题
     expect(listThemes('1.15.0')).toHaveLength(1)
+    // 1.16.0 起方块大陆与萌宠花园都可用；小芽伙伴主题已移除，不再随版本增加
     expect(listThemes('1.16.0')).toHaveLength(3)
+    expect(listThemes('1.21.0')).toHaveLength(3)
   })
 
   it('可以按 id 取到萌宠花园', () => {
@@ -151,6 +156,48 @@ describe('主题解析', () => {
   it('未知 id 回落默认主题', () => {
     expect(getTheme('1.16.0', 'not-exists').id).toBe('default')
     expect(getTheme('1.16.0', undefined).id).toBe('default')
+  })
+})
+
+describe('默认主题 default', () => {
+  it('校验通过：免费、不覆盖任何变量、不配置碎片图集 / 抽卡 / 章节', () => {
+    const result = validateThemePack(BASE_THEME)
+    expect(result.ok).toBe(true)
+    expect(result.errors).toEqual([])
+    expect(BASE_THEME.availability).toBe('free')
+    expect(BASE_THEME.vars).toEqual({})
+    expect(BASE_THEME.assets?.tiles).toBeUndefined()
+    expect(BASE_THEME.dropRate).toBeUndefined()
+    expect(BASE_THEME.chapters).toBeUndefined()
+  })
+
+  it('解析后 availability 为 free，且是默认主题', () => {
+    const theme = resolveTheme(BASE_THEME, '1.21.0')
+    expect(theme?.availability).toBe('free')
+    expect(DEFAULT_THEME_ID).toBe('default')
+  })
+
+  it('免费主题即使没有碎片状态也可装备', () => {
+    expect(isThemeAvailable({ id: 'default', availability: 'free' }, null)).toBe(true)
+    expect(isThemeAvailable({ id: 'default', availability: 'free' }, createFragmentState('c1', '2026-12-21'))).toBe(true)
+  })
+
+  it('收集主题未集齐不可装备，集齐后可装备', () => {
+    const state = createFragmentState('c1', '2026-12-21')
+    expect(isThemeAvailable({ id: 'block-world', availability: 'collectible' }, state)).toBe(false)
+    expect(isThemeAvailable({ id: 'block-world', availability: 'collectible' }, null)).toBe(false)
+    const complete = {
+      ...state,
+      owned: { 'block-world': BLOCK_WORLD_FRAGMENTS.map((f) => f.id) }
+    }
+    expect(isThemeAvailable({ id: 'block-world', availability: 'collectible' }, complete)).toBe(true)
+  })
+
+  it('免费主题配置 tiles 或缺封面都被拒绝', () => {
+    const withTiles = { ...BASE_THEME, assets: { cover: 'x.webp', tiles: ['a.webp'] } }
+    expect(validateThemePack(withTiles).ok).toBe(false)
+    const noCover = { ...BASE_THEME, assets: {} }
+    expect(validateThemePack(noCover).ok).toBe(false)
   })
 })
 

@@ -611,6 +611,7 @@ export const DEFAULT_SETTINGS: AppData['settings'] = {
   display: {
     enabled: true,
     weekdayStart: '16:30',
+    weekdayEnd: '21:30',
     holidayAllDay: true,
     holidays: [],
     idleMinutes: 0,
@@ -952,7 +953,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 26,
+    schemaVersion: 32,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -1006,7 +1007,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 26,
+    schemaVersion: 32,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],

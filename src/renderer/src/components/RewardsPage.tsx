@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useApp } from '../store'
 import { balanceOf, screenVoucherSummary } from '../lib/badges'
+import { starEnergyBalance } from '@shared/starEnergy'
 import type { GamePlayMode, Reward, RewardCategory, RewardType } from '@shared/types'
 import {
   deviceEmoji,
@@ -68,6 +69,7 @@ export default function RewardsPage() {
   if (!data || !activeChild) return null
 
   const stats = balanceOf(data, activeChild.id)
+  const starBalance = starEnergyBalance(data.starEnergyStates ?? [], activeChild.id)
   const today = todayKey()
   const redeemBlockedMsg = redeemRestriction(data.settings, new Date(now))
   const weekStart = startOfWeek(today)
@@ -139,7 +141,7 @@ export default function RewardsPage() {
       frequencyBlocked: dailyBlocked || childBlocked,
       dailyLeft,
       childLeft,
-      affordable: stats.balance >= idea.cost,
+      affordable: stats.balance >= idea.cost && starBalance >= (idea.starCost ?? 0),
       remaining: getRewardStock(idea, today)
     }
   }
@@ -241,13 +243,15 @@ export default function RewardsPage() {
       return
     }
     const costValue = Number(cost)
+    const linked = rewardId ? library.find((r) => r.id === rewardId) : undefined
+    const starCost = linked?.starCost ?? 0
+    const costParts: string[] = []
+    if (costValue > 0) costParts.push(`🏅 ${costValue} 枚`)
+    if (starCost > 0) costParts.push(`⭐ ${starCost} 星能`)
     const ok = await confirm({
       title: `确认让 ${activeChild.avatar} ${activeChild.name} 兑换？`,
       message: `${reward.trim()}（${redeemSummary()}）`,
-      detail: `本次消耗 🏅 ${costValue} 枚，当前余额 ${stats.balance} 枚，兑换后剩余 ${Math.max(
-        0,
-        stats.balance - costValue
-      )} 枚。`,
+      detail: `本次消耗 ${costParts.join('、') || '免费'}，当前余额 🏅 ${stats.balance} 枚、⭐ ${starBalance}。`,
       confirmText: '确认兑换',
       cancelText: '再想想',
       tone: 'success',
@@ -334,9 +338,16 @@ export default function RewardsPage() {
             ) : state.frequencyBlocked ? (
               <em className="tag-state">{freqHint}</em>
             ) : !state.affordable ? (
-              <em className="tag-state">还差 {idea.cost - stats.balance} 枚</em>
+              <em className="tag-state">
+                {idea.cost > stats.balance
+                  ? `还差 ${idea.cost - stats.balance} 枚`
+                  : `还差 ${(idea.starCost ?? 0) - starBalance} ⭐`}
+              </em>
             ) : (
-              <em className="tag-price">🏅 {idea.cost}</em>
+              <em className="tag-price">
+                {idea.cost > 0 && <>🏅 {idea.cost}</>}
+                {(idea.starCost ?? 0) > 0 && <> ⭐ {idea.starCost}</>}
+              </em>
             )}
           </span>
         </div>

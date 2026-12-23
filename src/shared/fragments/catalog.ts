@@ -204,16 +204,3 @@ export const FRAGMENT_CATALOG: Record<string, FragmentDef[]> = {
 export function fragmentsOf(themeId: string): FragmentDef[] {
   return FRAGMENT_CATALOG[themeId] ?? []
 }
-
-export function fragmentById(themeId: string, id: string): FragmentDef | undefined {
-  return fragmentsOf(themeId).find((item) => item.id === id)
-}
-
-/** 按碎片全局唯一 id 跨主题查找（通用碎片兑换时，id 前缀不一定等于当前选中主题） */
-export function findFragmentDef(id: string): FragmentDef | undefined {
-  for (const defs of Object.values(FRAGMENT_CATALOG)) {
-    const found = defs.find((item) => item.id === id)
-    if (found) return found
-  }
-  return undefined
-}

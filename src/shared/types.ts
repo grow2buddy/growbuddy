@@ -385,6 +385,8 @@ export interface Reward {
   emoji: string
   type: RewardType
   cost: number
+  /** 星能成本；缺省按 0（不收星能）。与 cost 不能同时为 0，均为非负整数 */
+  starCost?: number
   /** 屏幕时间奖励：设备名称，如 电视 / 平板 / 手机 */
   device?: string
   /** 屏幕时间奖励：单次时长（分钟） */
@@ -425,6 +427,8 @@ export interface Redemption {
   childId: string
   reward: string
   cost: number
+  /** 成交时的星能成本快照；缺省按 0。撤销时按此快照返还星能 */
+  starCost?: number
   note?: string
   date: string
   at: string
@@ -449,6 +453,51 @@ export interface Redemption {
   usedAt?: string
   /** 养成物兑换：关联的养成物种类 id（见 pets catalog） */
   speciesId?: string
+}
+
+/** 星能学习产出来源动作（唯一来源：学习板块） */
+export type StarEnergyStudyKind =
+  | 'studyHomework'
+  | 'studyKnowledge'
+  | 'studyScores'
+  | 'reciteAttempts'
+
+/** 星能流水来源：学习产出 + 三类消耗 */
+export type StarEnergySourceKind =
+  | StarEnergyStudyKind
+  | 'reward'
+  | 'theme'
+  | 'petCare'
+
+/** 星能孩子级读取模型：余额 + 当日计数 + 分动作计数 */
+export interface StarEnergyState {
+  childId: string
+  starEnergy: number
+  /** 当日计数所属自然日 YYYY-MM-DD */
+  starEnergyDate: string
+  starEnergyEarnedToday: number
+  starEnergyEarnedByKind: Record<StarEnergyStudyKind, number>
+}
+
+/** 星能流水：append-only，用于幂等与对账；金额恒为正，方向由 direction 表示 */
+export interface StarEnergyLog {
+  id: string
+  childId: string
+  direction: 'earn' | 'spend' | 'refund'
+  sourceKind: StarEnergySourceKind
+  sourceId: string
+  amount: number
+  date: string
+  at: string
+  /** refund 对应的原 spend 流水 id */
+  relatedLogId?: string
+}
+
+/** 星能产出规则（家长侧可配；非法值在规范化时回落默认值） */
+export interface StarEnergyRules {
+  /** 每日总产出上限，固定 5 */
+  dailyCap: number
+  kinds: Record<StarEnergyStudyKind, { points: number; dailyLimit: number }>
 }
 
 /** 养成物种类：宠物或植物（catalog 常量，不入库） */
@@ -860,6 +909,8 @@ export interface DisplaySettings {
   enabled: boolean
   /** 工作日进入展示模式的起始时间 HH:mm */
   weekdayStart: string
+  /** 工作日进入展示模式的结束时间 HH:mm；过了这个点不再自动进看板（缺失按 21:30 处理） */
+  weekdayEnd?: string
   /** 法定假期全天进入展示模式 */
   holidayAllDay: boolean
   /** 法定假期日期列表 YYYY-MM-DD */
@@ -1294,6 +1345,29 @@ export interface AssistantChatMessage {
   actions?: AssistantChatAction[]
   error?: string
   model?: string
+  /** 孩子端首页：待确认的兑换（确认后才扣款），仅孩子端使用 */
+  pendingRedeem?: { reward: string; rewardId?: string }
+  /** 孩子端首页：小芽建议、要孩子自己点一下才生效的动作（不自动执行） */
+  choices?: BuddyChatChoice[]
+}
+
+/**
+ * 孩子端点一下才执行的动作。
+ * 孩子端对话里「打卡 / 计时」不再自动落地，改为列出来给孩子点选，
+ * 避免一句话就把今天的卡片全部打掉。
+ */
+export interface BuddyChatChoice {
+  id: string
+  kind: 'checkin' | 'timer'
+  /** 按钮文字，如「打卡：亲子阅读 20 分钟」 */
+  label: string
+  /** 打卡的活动名，原样来自模型或今日安排 */
+  activity?: string
+  /** 计时分钟数 */
+  minutes?: number
+  title?: string
+  /** 孩子已经点过，按钮变成「已记录」 */
+  used?: boolean
 }
 
 /** 教练卡片按「触发 + 孩子」聚合的计数 */
@@ -1586,6 +1660,19 @@ export interface SproutTranscribeResult {
   ms?: number
 }
 
+/** 文本一轮对话结果：手机端 AI 伙伴首页经中转打到电脑端同一套提示词与动作裁决 */
+export interface SproutChatResult {
+  ok: boolean
+  /** 直接回复孩子的文字 */
+  reply: string
+  /** 交给手机端落地的动作（checkin / query / redeem / timer / recite）；redeem 由手机端挂起待确认 */
+  action?: SproutAction
+  kind?: 'answer' | 'action' | 'blocked' | 'error'
+  emotion?: 'happy' | 'calm' | 'thinking'
+  code?: string
+  error?: string
+}
+
 /** 合成结果：一段 16k 单声道 WAV */export interface SproutSpeakResult {
   ok: boolean
   wavBase64?: string
@@ -1633,6 +1720,8 @@ export interface Settings {
   voice?: {
     tts?: VoiceTtsSettings
   }
+  /** 星能产出规则；缺失或非法时按默认值处理 */
+  starEnergy?: StarEnergyRules
 }
 
 export interface AppData {
@@ -1701,6 +1790,12 @@ export interface AppData {
   habitObservations?: HabitObservation[]
   /** 主题碎片：每个孩子一条，记录碎片、矿能与已装备主题 */
   fragmentStates?: FragmentState[]
+  /** 星能：孩子级余额与当日计数（按孩子隔离） */
+  starEnergyStates?: StarEnergyState[]
+  /** 星能流水：产出 / 消耗 / 退款，append-only，用于幂等与对账 */
+  starEnergyLogs?: StarEnergyLog[]
+  /** 孩子端 AI 伙伴聊天历史：按孩子隔离，每端各保留最近 60 条，不上云、不与家长对话混写 */
+  buddyChatMessagesByChild?: Record<string, AssistantChatMessage[]>
   /** 养成纪念册：进化里程碑与探险明信片 */
   petMemories?: PetMemory[]
   /** 图鉴解锁进度（按孩子 × 物种） */

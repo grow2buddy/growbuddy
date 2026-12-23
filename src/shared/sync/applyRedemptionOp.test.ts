@@ -180,4 +180,16 @@ describe('applyRedemptionOp', () => {
     expect(redemptionBlockReason(ctx, ctx.rewards[0], 'c1', TODAY)).toBe('「看动画片」仅节假日可兑换')
     expect(redemptionBlockReason(ctx, ctx.rewards[0], 'c1', REST)).toBeNull()
   })
+
+  it('纯星能奖励（cost=0）不被勋章价格拦截，记录带星能快照', () => {
+    const ctx = makeCtx({
+      rewards: [makeReward({ type: 'item', cost: 0, starCost: 2, device: undefined, minutes: undefined })],
+      awards: []
+    })
+    const result = applyRedemptionOp(ctx, payload({ type: 'item', cost: 0 }), { today: TODAY, nowISO: NOW })
+    expect(result.ok).toBe(true)
+    if (!result.ok || result.duplicate) throw new Error('应当成功')
+    expect(result.applied.record.cost).toBe(0)
+    expect(result.applied.record.starCost).toBe(2)
+  })
 })

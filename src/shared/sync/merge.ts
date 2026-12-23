@@ -38,7 +38,8 @@ function defaultParts(): SyncParts {
     study: { homework: [], scores: [], knowledge: [], insights: [] },
     habits: { rules: [], observations: [], settings: HABIT_DEFAULT_SETTINGS },
     pets: { pets: [], petDex: [], petMemories: [], petAdventures: [] },
-    voice: { heard: [] }
+    voice: { heard: [] },
+    starEnergy: { states: [], logs: [] }
   }
 }
 
@@ -366,7 +367,8 @@ export function applyParts(
     ...(next.study ? { study: next.study } : {}),
     ...(next.habits ? { habits: next.habits } : {}),
     ...(next.pets ? { pets: next.pets } : {}),
-    ...(next.voice ? { voice: next.voice } : {})
+    ...(next.voice ? { voice: next.voice } : {}),
+    ...(next.starEnergy ? { starEnergy: next.starEnergy } : {})
   }
   return pending.reduce(replayOp, merged)
 }
