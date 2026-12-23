@@ -83,6 +83,11 @@ export function registerMedia(app: FastifyInstance, repo: Repository, hub: Relay
       }
       if (media.size > 0) headers['Content-Length'] = media.size
       reply.raw.writeHead(200, headers)
+      // 桌面端中途报错（例如图片被移走）时，流会 destroy(error)；把连接直接断掉，
+      // 让 <img> 立刻失败重试，而不是挂到 60s 超时
+      media.stream.on('error', () => {
+        if (!reply.raw.destroyed) reply.raw.destroy()
+      })
       media.stream.pipe(reply.raw)
     } catch (error) {
       if (error instanceof DesktopOfflineError) {
