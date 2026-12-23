@@ -13,6 +13,7 @@ import {
   civilCount,
   habitDailyUsed,
   habitNoBalanceLabel,
+  habitObservationDay,
   habitWeekReport,
   isClosedHabitStatus
 } from '@shared/habits'
@@ -245,11 +246,18 @@ export default function HabitsScreen() {
 
   const todayOf = (childId: string) =>
     observations
-      .filter((item) => item.childId === childId && item.date === today && item.childVisible !== false)
+      .filter(
+        (item) =>
+          item.childId === childId &&
+          habitObservationDay(item) === today &&
+          item.childVisible !== false
+      )
       .sort((left, right) => right.at.localeCompare(left.at))
 
   const family = useMemo(() => {
-    const rows = observations.filter((item) => item.date === today && item.childVisible !== false)
+    const rows = observations.filter(
+      (item) => habitObservationDay(item) === today && item.childVisible !== false
+    )
     return {
       reminders: rows.filter((item) => item.kind === 'reminder').length,
       civil: rows.filter((item) => item.kind === 'civil').length,

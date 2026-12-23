@@ -9,6 +9,7 @@ import {
   habitDailyUsed,
   habitLocationOptions,
   habitNoBalanceLabel,
+  habitObservationDay,
   habitSettings,
   habitWeekReport,
   isClosedHabitStatus,
@@ -115,7 +116,9 @@ export default function HabitsPage() {
   if (!data || !settings) return null
   const rules = (data.habitRules ?? []).filter((rule) => rule.enabled)
   const observations = (data.habitObservations ?? []).slice().sort((a, b) => b.at.localeCompare(a.at))
-  const todayList = observations.filter((item) => item.date === today && item.status !== 'revoked')
+  const todayList = observations.filter(
+    (item) => habitObservationDay(item) === today && item.status !== 'revoked'
+  )
   const printRules = (data.habitRules ?? [])
     .filter((rule) => rule.enabled && (!rule.childId || rule.childId === activeChild?.id))
     .slice()
@@ -408,7 +411,9 @@ export default function HabitsPage() {
         <div className="habits-today">
           {children.map((child) => {
             const used = habitDailyUsed(data, child.id, today)
-            const list = observations.filter((item) => item.childId === child.id && item.date === today)
+            const list = observations.filter(
+              (item) => item.childId === child.id && habitObservationDay(item) === today
+            )
             return (
               <section key={child.id} className="card habit-child-card">
                 <header className="habit-child-head">

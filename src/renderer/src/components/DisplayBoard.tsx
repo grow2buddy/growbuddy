@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../store'
 import { currentStreak, getBadgeProgress } from '../lib/badges'
-import { civilCount, habitSettings } from '@shared/habits'
+import { civilCount, habitObservationDay, habitSettings } from '@shared/habits'
 import { clockText } from '../lib/display'
 import { formatFullCN, dateKey, startOfWeek, todayKey, weekDates, weekdayCN } from '../lib/date'
 import { activeGoals, goalPercent } from '../lib/goals'
@@ -146,7 +146,10 @@ export default function DisplayBoard({ onExit }: { onExit: () => void }) {
     : []
   const habitCivilToday = habitOn
     ? (data.habitObservations ?? []).filter(
-        (item) => item.childId === boardChild.id && item.kind === 'civil' && item.date === today
+        (item) =>
+          item.childId === boardChild.id &&
+          item.kind === 'civil' &&
+          habitObservationDay(item) === today
       ).length
     : 0
   const habitCivilTotal = habitOn ? civilCount(data, boardChild.id) : 0

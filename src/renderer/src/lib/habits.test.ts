@@ -12,6 +12,7 @@ import {
   habitChecklist,
   habitDailyUsed,
   habitNoBalanceLabel,
+  habitObservationDay,
   habitSettings,
   habitTodaySummary,
   habitWeekReport,
@@ -61,6 +62,30 @@ function record(
     ...overrides
   }).data
 }
+
+describe('记录归属日期按本地时区算', () => {
+  it('本地 0 点后记的记录不会落到前一天', () => {
+    const early = new Date(2026, 11, 24, 0, 30, 0) // 本地 2026-12-24 00:30
+    const data = record(makeData(), { at: early.toISOString() })
+    expect(data.habitObservations?.[0].date).toBe('2026-12-24')
+    expect(habitDailyUsed(data, 'c1', '2026-12-24')).toBe(1)
+    expect(habitTodaySummary(data, '2026-12-24').recorded).toBe(1)
+  })
+
+  it('历史数据里按 UTC 截出的错日期也能被纠正着读', () => {
+    const early = new Date(2026, 11, 24, 0, 30, 0).toISOString()
+    expect(habitObservationDay({ at: early, date: '2026-12-23' })).toBe('2026-12-24')
+    const data = makeData({
+      habitObservations: [
+        {
+          ...record(makeData(), { at: early }).habitObservations![0],
+          date: '2026-12-23'
+        }
+      ]
+    })
+    expect(habitDailyUsed(data, 'c1', '2026-12-24')).toBe(1)
+  })
+})
 
 describe('公约预设', () => {
   it('补齐 6 条预设且重复调用不重复插入', () => {
