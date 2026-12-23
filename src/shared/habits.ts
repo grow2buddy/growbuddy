@@ -5,7 +5,7 @@
  * 由调用方（家长中心 / 主进程结算任务）负责落库。幂等靠 observation.status 保证：
  * 已结算过的记录不会被重复结算，也不会重复扣章。
  */
-import { nowISO, todayKey, uid } from './date'
+import { localDayKey, nowISO, todayKey, uid } from './date'
 import type {
   AppData,
   HabitObservation,
@@ -288,6 +288,17 @@ function shiftIso(iso: string, ms: number): string {
  */
 export type HabitObservationSource = Pick<AppData, 'habitObservations'>
 
+/**
+ * 记录属于哪一天：一律按本地时区算，不看库里那个 date 字段。
+ * 早期版本把 date 写成 `at.slice(0, 10)`（UTC），北京时间 0–8 点记的会落到前一天，
+ * 于是「今日」查不到、周报（按 at 算）却看得到。读的时候统一兜一次。
+ */
+export function habitObservationDay(
+  observation: Pick<HabitObservation, 'at' | 'date'>
+): string {
+  return localDayKey(observation.at) || observation.date
+}
+
 /** 该孩子当天已用掉几条提醒额度（撤销与免除不占额度） */
 export function habitDailyUsed(
   data: HabitObservationSource,
@@ -298,7 +309,7 @@ export function habitDailyUsed(
   return (data.habitObservations ?? []).filter(
     (observation) =>
       observation.childId === childId &&
-      observation.date === date &&
+      habitObservationDay(observation) === date &&
       observation.kind === kind &&
       observation.status !== 'revoked'
   ).length
@@ -383,7 +394,7 @@ export function buildHabitObservation(input: {
     expectedAction: rule?.expectedAction ?? (input.expectedAction?.trim() || '收拾好'),
     weight: rule?.weight ?? input.weight ?? 1,
     at,
-    date: at.slice(0, 10),
+    date: localDayKey(at),
     location: input.location,
     note: input.note?.slice(0, 60),
     photoName: input.photoName,
@@ -406,7 +417,7 @@ export function buildHabitObservation(input: {
 export function recordHabits(data: AppData, input: HabitRecordInput): HabitRecordResult {
   const settings = habitSettings(data)
   const at = input.at ?? nowISO()
-  const date = at.slice(0, 10)
+  const date = localDayKey(at)
   const rule = ruleOf(data, input.ruleId)
   const sceneId = rule?.sceneId ?? input.sceneId ?? 'custom'
   const title = rule?.title ?? (input.title?.trim() || '不文明行为')
@@ -1102,7 +1113,9 @@ export function habitTodaySummary(
   data: HabitObservationSource,
   date = todayKey()
 ): { recorded: number; pending: number; civil: number } {
-  const rows = (data.habitObservations ?? []).filter((observation) => observation.date === date)
+  const rows = (data.habitObservations ?? []).filter(
+    (observation) => habitObservationDay(observation) === date
+  )
   return {
     recorded: rows.filter((row) => row.kind === 'reminder' && row.status !== 'revoked').length,
     pending: (data.habitObservations ?? []).filter(
