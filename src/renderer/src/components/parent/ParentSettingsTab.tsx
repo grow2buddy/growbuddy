@@ -817,20 +817,29 @@ export default function ParentSettingsTab(props: ParentSettingsTabProps) {
                   <div className="settings-row sub" id="set-display-start">
                     <div>
                       <strong>工作日显示时间</strong>
-                      <p>周一至周五到这个时间后自动进入看板</p>
+                      <p>周一至周五从起始时间进看板，到结束时间就不再自动进入</p>
                     </div>
-                    <input
-                      type="time"
-                      className="num-input"
-                      value={display.weekdayStart}
-                      onChange={(e) => actions.updateDisplay({ weekdayStart: e.target.value || '16:30' })}
-                    />
+                    <div className="settings-inline">
+                      <input
+                        type="time"
+                        className="num-input"
+                        value={display.weekdayStart}
+                        onChange={(e) => actions.updateDisplay({ weekdayStart: e.target.value || '16:30' })}
+                      />
+                      <span className="settings-inline-sep">至</span>
+                      <input
+                        type="time"
+                        className="num-input"
+                        value={display.weekdayEnd ?? '21:30'}
+                        onChange={(e) => actions.updateDisplay({ weekdayEnd: e.target.value || '21:30' })}
+                      />
+                    </div>
                   </div>
 
                   <div className="settings-row sub" id="set-display-holiday">
                     <div>
                       <strong>周末与假期全天显示</strong>
-                      <p>周末和法定假日的任何时间都进入看板</p>
+                      <p>周末和法定假日从 0 点起就进入看板，仍到结束时间为止</p>
                     </div>
                     <button
                       type="button"

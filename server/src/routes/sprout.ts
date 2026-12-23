@@ -106,6 +106,75 @@ export function registerSprout(app: FastifyInstance, repo: Repository, hub: Rela
     }
   )
 
+  app.post('/v1/sprout/chat', async (request, reply) => {
+    const auth = authenticate(repo, request, 'mobile')
+    if (!auth) return reply.code(401).send({ ok: false, error: '设备未配对' })
+    const body = (request.body ?? {}) as Record<string, unknown>
+    const text = typeof body.text === 'string' ? body.text.trim().slice(0, 500) : ''
+    if (!text) return reply.code(400).send({ ok: false, code: 'bad_request', error: '没有要聊的话' })
+    if (!allow(auth.device.id)) {
+      return reply
+        .code(429)
+        .send({ ok: false, code: 'Limited', error: '说得有点快，等一分钟再聊' })
+    }
+    const connection = hub.get(auth.familyId)
+    if (!connection) {
+      return reply
+        .code(503)
+        .send({ ok: false, code: 'desktop_offline', error: '电脑没有连上，先用点按和我玩吧' })
+    }
+    try {
+      const result = await connection.request(
+        'sprout-chat',
+        {
+          payload: {
+            text,
+            childId: typeof body.childId === 'string' ? body.childId : null,
+            history: Array.isArray(body.history) ? body.history.slice(-8) : []
+          }
+        },
+        30_000
+      )
+      return sendRelay(reply, result)
+    } catch (error) {
+      if (error instanceof DesktopOfflineError) {
+        return reply
+          .code(503)
+          .send({ ok: false, code: 'desktop_offline', error: '电脑没有连上，先用点按和我玩吧' })
+      }
+      throw error
+    }
+  })
+
+  app.post(
+    '/v1/sprout/transcribe',
+    { bodyLimit: BODY_LIMIT },
+    async (request, reply) => {
+      const auth = authenticate(repo, request, 'mobile')
+      if (!auth) return reply.code(401).send({ ok: false, error: '设备未配对' })
+      const body = (request.body ?? {}) as Record<string, unknown>
+      const audio = typeof body.audio === 'string' ? body.audio.replace(/^data:[^;]+;base64,/, '').trim() : ''
+      if (!audio) return reply.code(400).send({ ok: false, code: 'bad_request', error: '录音数据不完整' })
+      const connection = hub.get(auth.familyId)
+      if (!connection) {
+        return reply.code(503).send({ ok: false, code: 'desktop_offline', error: '电脑没有连上' })
+      }
+      try {
+        const result = await connection.request(
+          'sprout-transcribe',
+          { payload: { wavBase64: audio, childId: typeof body.childId === 'string' ? body.childId : null } },
+          30_000
+        )
+        return sendRelay(reply, result)
+      } catch (error) {
+        if (error instanceof DesktopOfflineError) {
+          return reply.code(503).send({ ok: false, code: 'desktop_offline', error: '电脑没有连上' })
+        }
+        throw error
+      }
+    }
+  )
+
   app.post('/v1/sprout/speak', async (request, reply) => {
     const auth = authenticate(repo, request, 'mobile')
     if (!auth) return reply.code(401).send({ ok: false, error: '设备未配对' })

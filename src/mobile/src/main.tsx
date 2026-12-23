@@ -16,6 +16,7 @@ import './habits.css'
 import './badges.css'
 import './themes.css'
 import './styles/sprout.css'
+import './buddy.css'
 
 // 小芽的角色事件接到 RUM（只报枚举与数字，台词与识别文本不上报）
 setSproutTelemetrySink((event) => reportRumEvent(event))

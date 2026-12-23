@@ -5,9 +5,13 @@ import type {
   AssistantChatMessage,
   AssistantSettings,
   AssistantTask,
+  BuddyChatChoice,
   MemoryKind
 } from '@shared/types'
 import { isBusinessWriteDraft, parseAssistantChat, type BusinessActionDraft } from '@shared/ai/chat'
+import { isChildBlockedDraft } from '@shared/buddy/actions'
+import { hasQuestionBody, PRACTICE_REPAIR, wantsPractice } from '@shared/ai/practice'
+import { buildTodaySchedule } from '@shared/buddy/schedule'
 import { applyVoiceAction, type VoiceAction } from '@shared/ai/business'
 import { buildAssistantContext } from '@shared/ai/context'
 import { buildAssistantChatMessages } from '@shared/ai/prompts'
@@ -79,14 +83,85 @@ function addedIds<T extends { id: string }>(
   return (after ?? []).filter((item) => !seen.has(item.id)).map((item) => item.id)
 }
 
+/** 孩子问「帮我安排今天」这类，允许本地兜底出候选清单 */
+const PLAN_ASK = /安排(一下)?今天|今天(怎么|如何)安排|帮我排一(下|排)|今天先做什么/
+
+function isPlanAsk(question: string): boolean {
+  return PLAN_ASK.test(question.replace(/\s+/g, ''))
+}
+
+/**
+ * 孩子端「帮我安排今天」的本地兜底：模型没给动作时，
+ * 直接按今日安排里还没做的项目列出来给孩子挑，不用等模型。
+ */
+function planChoicesFromSchedule(data: AppData, childId: string): BuddyChatChoice[] {
+  const today = nowISO().slice(0, 10)
+  const schedule = buildTodaySchedule(
+    data.activities,
+    data.checkins,
+    childId,
+    today,
+    data.settings.display?.holidays ?? []
+  )
+  const rows = [...(schedule.active ? [schedule.active] : []), ...schedule.pending]
+  return rows.slice(0, 5).map((item) => ({
+    id: uid('choice'),
+    kind: 'checkin' as const,
+    label: `打卡：${item.name}`,
+    activity: item.name
+  }))
+}
+
+/**
+ * 孩子点了候选按钮后，真正落地一次打卡 / 计时。
+ * 只算数据、不落库：调用方把返回的 data 和更新后的消息一起 applyData，
+ * 避免「先落打卡、再用旧数据覆盖消息」把刚打的卡冲掉。
+ */
+export function applyBuddyChatChoice(input: {
+  data: AppData
+  choice: BuddyChatChoice
+}): { ok: true; data: AppData; action: AssistantChatAction } | { ok: false; reply: string } {
+  const { data, choice } = input
+  if (choice.used) return { ok: false, reply: '这条已经记过啦' }
+  const childId = currentChildId(data)
+  if (!childId) return { ok: false, reply: '还没选好是谁的账号' }
+  const action: VoiceAction =
+    choice.kind === 'checkin'
+      ? { type: 'checkin', activity: choice.activity ?? '' }
+      : { type: 'timer', minutes: choice.minutes ?? 15, title: choice.title }
+  const result = applyVoiceAction(data, action, { childId })
+  if (!result.data) return { ok: false, reply: result.reply }
+  const targetId =
+    choice.kind === 'checkin'
+      ? addedIds(data.checkins, result.data.checkins)[0]
+      : addedIds(data.timers, result.data.timers)[0]
+  if (!targetId) return { ok: false, reply: result.reply }
+  return {
+    ok: true,
+    data: result.data,
+    action: {
+      id: uid('chatact'),
+      type: choice.kind,
+      label:
+        choice.kind === 'checkin'
+          ? `已打卡：${choice.activity ?? ''}`
+          : `已开始计时：${(choice.title ?? '专注').trim()} ${choice.minutes ?? 15} 分钟`,
+      targetId,
+      undone: false
+    }
+  }
+}
+
 /** 发送一条对话：调用模型、校验输出，并自动执行允许的新建动作 */
 export async function sendAssistantChat(input: {
   data: AppData
   question: string
   history: AssistantChatMessage[]
   actions: ChatDataActions
+  /** 孩子端首页模式：丢弃家长侧草稿（建提醒 / 建任务 / 记记忆），不执行、不展示 */
+  childMode?: boolean
 }): Promise<SendAssistantChatResult> {
-  const { data, question, actions } = input
+  const { data, question, actions, childMode = false } = input
   if (!aiAvailable(data)) {
     return { ok: false, error: 'AI 未启用，请先在「模型」页开启' }
   }
@@ -98,22 +173,42 @@ export async function sendAssistantChat(input: {
   const messages = buildAssistantChatMessages({
     contextText,
     history: toHistory(input.history),
-    question
+    question,
+    audience: childMode ? 'child' : 'parent'
   })
 
   let text = ''
   let model: string | undefined
-  try {
-    const result = await api.aiChat({
-      messages,
+  const ask = async (repair?: string) => {
+    const request = buildAssistantChatMessages({
+      contextText,
+      history: toHistory(input.history),
+      question,
+      audience: childMode ? 'child' : 'parent',
+      repair
+    })
+    return api.aiChat({
+      messages: request,
       maxTokens: Math.min(data.settings.ai.maxTokens, 800),
       temperature: 0.5
     })
+  }
+  try {
+    const result = await ask()
     if (!result.ok || !result.text) {
       return { ok: false, error: result.error || '模型没有返回内容' }
     }
     text = result.text
     model = result.model
+    /* 出题类问题最常见的翻车：只回「好嘞，来一道五年级的应用题」却没给题目。
+     * 这种空转回复不算回答，补问一次，让模型把题干和答案写全。 */
+    if (wantsPractice(question) && !hasQuestionBody(text)) {
+      const retry = await ask(PRACTICE_REPAIR)
+      if (retry.ok && retry.text && hasQuestionBody(retry.text)) {
+        text = retry.text
+        model = retry.model
+      }
+    }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'AI 调用失败' }
   }
@@ -129,7 +224,36 @@ export async function sendAssistantChat(input: {
   // 业务动作逐个执行，后一个基于前一个的结果，最后一次性落库
   let working = data
   const receipts: string[] = []
+  // 孩子端首页：兑换先挂起待确认，确认后由 UI 层走兑换入口，不在这里扣款
+  let pendingRedeem: AssistantChatMessage['pendingRedeem']
+  /** 孩子端：打卡 / 计时一律不自动落地，收集成待点选的候选 */
+  const choices: BuddyChatChoice[] = []
   for (const draft of parsed.actions) {
+    if (childMode && isChildBlockedDraft(draft)) continue
+    if (childMode && draft.type === 'redeem') {
+      pendingRedeem = { reward: draft.reward }
+      continue
+    }
+    if (childMode && (draft.type === 'checkin' || draft.type === 'timer')) {
+      /* 一句话不替孩子打卡：卡片保持原样，把动作列成按钮等他点 */
+      choices.push(
+        draft.type === 'checkin'
+          ? {
+              id: uid('choice'),
+              kind: 'checkin',
+              label: `打卡：${draft.activity}`,
+              activity: draft.activity
+            }
+          : {
+              id: uid('choice'),
+              kind: 'timer',
+              label: `开始计时：${(draft.title ?? '专注').trim()} ${draft.minutes} 分钟`,
+              minutes: draft.minutes,
+              title: draft.title
+            }
+      )
+      continue
+    }
     if (draft.type === 'recite') {
       receipts.push(`背《${draft.title}》得在小芽终端上按着说话，这边听不到声音。`)
       continue
@@ -247,8 +371,17 @@ export async function sendAssistantChat(input: {
     else applied.length = 0
   }
 
-  // 办了事就念执行回执，模型说的「已经打卡成功」不算数
-  const content = receipts.length > 0 ? receipts.join(' ') : parsed.reply
+  // 办完事就给出执行回执，模型说的「已经打卡成功」不算数
+  let content = receipts.length > 0 ? receipts.join(' ') : parsed.reply
+
+  // 孩子问「帮我安排今天」但模型没给动作：按今日安排本地补一份候选清单
+  if (childMode && choices.length === 0 && isPlanAsk(question)) {
+    const local = planChoicesFromSchedule(data, childId)
+    if (local.length > 0) {
+      choices.push(...local)
+      if (!content.trim()) content = '今天还有这些没做，挑一个开始吧。'
+    }
+  }
 
   return {
     ok: true,
@@ -258,6 +391,8 @@ export async function sendAssistantChat(input: {
       content,
       at: nowISO(),
       ...(applied.length > 0 ? { actions: applied } : {}),
+      ...(pendingRedeem ? { pendingRedeem } : {}),
+      ...(choices.length > 0 ? { choices } : {}),
       model
     }
   }

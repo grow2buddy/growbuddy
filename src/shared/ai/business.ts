@@ -407,12 +407,16 @@ export function correctTranscript(text: string): string {
 /** 给提示词看的一段现状摘要：模型据此决定要不要发动作 */
 export function describeSituation(data: AppData, childId: string, now = new Date()): string {
   const date = localDate(now)
+  const child = data.children.find((item) => item.id === childId)
   const name = childNameOf(data, childId)
   const pending = pendingActivities(data, childId, date)
   /* 刻意不放任何数字：模型看见「17 项」就会自己念，而它数不准，只能编。
    * 数量、余额一律由 query 动作查出来再说。 */
   const lines = [
     `孩子：${name}`,
+    child?.grade
+      ? `年级：${child.grade === 7 ? '初一' : child.grade === 8 ? '初二' : child.grade === 9 ? '初三' : `${child.grade}年级`}（出练习题、讲知识必须对齐这个年级，不许超纲）`
+      : '年级：档案没填，出练习题先问一句几年级',
     `今天：${date}`,
     pending.length
       ? `还没打卡（具体几项别自己说，问就查）：${pending.slice(0, 6).map((item) => item.name).join('、')}`

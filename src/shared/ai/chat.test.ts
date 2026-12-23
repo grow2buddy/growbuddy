@@ -150,6 +150,21 @@ describe('小芽对话的五类业务动作', () => {
     }
   })
 
+  it('孩子端提示词换人称，并写清出题按年级、不许说已经打卡', () => {
+    const messages = buildAssistantChatMessages({
+      contextText: '孩子：小满\n年级：三年级',
+      history: [],
+      question: '出一道练习题',
+      audience: 'child'
+    })
+    const system = messages[0].content
+    expect(system).toContain('孩子本人说话')
+    expect(system).toContain('年级')
+    expect(system).toContain('答案：')
+    expect(system).toContain('绝不能说「已经帮你打卡了」')
+    expect(messages[messages.length - 1].content).toContain('孩子的问题：出一道练习题')
+  })
+
   it('提示词把「只判意图、不许替业务下结论」写清楚', () => {
     const messages = buildAssistantChatMessages({
       contextText: '孩子：小满',

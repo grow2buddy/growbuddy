@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useApp } from './store'
 import KidHome from './components/KidHome'
+import BuddyHome from './components/buddy/BuddyHome'
+import AssetHud from './components/buddy/AssetHud'
 import BadgeWall from './components/BadgeWall'
 import RewardsPage from './components/RewardsPage'
 import PetsPage from './components/PetsPage'
@@ -28,32 +30,34 @@ import { Icon, type IconName } from './components/Icon'
 import { PixelIcon, hasPixelIcon } from './components/PixelIcon'
 import { ThemeProvider, useTheme } from './theme/ThemeProvider'
 import { effectiveThemeId } from '@shared/fragments'
+import { DEFAULT_THEME_ID } from '@shared/theme'
 import type { TermKey } from '@shared/theme'
 import type { DisplayEntrySource } from '@shared/types'
 
-type Tab = 'home' | 'timers' | 'goals' | 'epics' | 'study' | 'ledger' | 'works' | 'badges' | 'pets' | 'rewards'
+type Tab = 'buddy' | 'home' | 'timers' | 'goals' | 'epics' | 'study' | 'ledger' | 'works' | 'badges' | 'pets' | 'rewards'
 
-/** 启动后的静默期：刚打开程序先给用户看主窗口，不要立刻抢屏切到成长看板 */
-const BOOT_BOARD_GRACE_MS = 3 * 60 * 1000
+/** 启动后的静默期：刚打开程序（含更新安装后自动启动）先给用户看主窗口，10 分钟内不抢屏切看板 */
+const BOOT_BOARD_GRACE_MS = 10 * 60 * 1000
 /** 开机静默自启（--hidden）再额外延长一点缓冲，避免一开机就弹看板 */
-const HIDDEN_LAUNCH_GRACE_MS = 2 * 60 * 1000
+const HIDDEN_LAUNCH_GRACE_MS = 5 * 60 * 1000
 
 const TABS: { key: Tab; label: string; icon: IconName; term?: TermKey }[] = [
-  { key: 'home', label: '打卡', icon: 'home', term: 'checkin' },
+  { key: 'buddy', label: 'GrowBuddy', icon: 'sprout' },
+  { key: 'home', label: '打卡', icon: 'clipboard', term: 'checkin' },
   { key: 'study', label: '学习', icon: 'book' },
   { key: 'timers', label: '计时', icon: 'timer' },
   { key: 'goals', label: '目标', icon: 'target', term: 'quest' },
-  { key: 'epics', label: '史诗', icon: 'map' },
-  { key: 'ledger', label: '记账', icon: 'wallet', term: 'pocketMoney' },
+  { key: 'epics', label: '史诗', icon: 'trophy' },
+  { key: 'ledger', label: '记账', icon: 'clipboard' },
   { key: 'works', label: '作品', icon: 'image' },
   { key: 'badges', label: '勋章', icon: 'medal', term: 'medal' },
-  { key: 'pets', label: '养成', icon: 'paw', term: 'pet' },
-  { key: 'rewards', label: '商店', icon: 'cart', term: 'shop' }
+  { key: 'pets', label: '养成', icon: 'sprout', term: 'pet' },
+  { key: 'rewards', label: '商店', icon: 'bag', term: 'shop' }
 ]
 
 export default function App() {
   const { data, ready, activeChild, toast, actions, gameOpen } = useApp()
-  const [tab, setTab] = useState<Tab>('home')
+  const [tab, setTab] = useState<Tab>('buddy')
   const [pinOpen, setPinOpen] = useState(false)
   const [parentOpen, setParentOpen] = useState(false)
   const [parentInitialTab, setParentInitialTab] = useState<'assistant' | 'daily' | undefined>(
@@ -220,11 +224,11 @@ export default function App() {
       setParentOpen(false)
       setParentInitialTab(undefined)
       setPinOpen(false)
-      // 闲置退出等于把孩子一个人留在屏幕前：一律回到孩子的首页（时间、零钱、今天要做的事），
+      // 闲置退出等于把孩子一个人留在屏幕前：一律回到孩子的 AI 伙伴首页，
       // 不把家长刚才看的那一页（记账、作品、设备之类）留给孩子
       const childId = activeChildRef.current?.id
       if (childId) delete tabByChild.current[childId]
-      setTab('home')
+      setTab('buddy')
       actions.showToast(`家长端 ${parentIdleMinutes} 分钟无操作，已回到孩子端`)
     }
     const timer = window.setInterval(check, 15000)
@@ -303,7 +307,7 @@ export default function App() {
 
   useEffect(() => {
     if (!activeChild) {
-      setTab('home')
+      setTab('buddy')
       setParentOpen(false)
       setPinOpen(false)
     }
@@ -367,7 +371,7 @@ export default function App() {
 
   // 当前孩子的碎片状态决定用哪套主题；试穿到期由定时器驱动回退
   const fragmentState = (data.fragmentStates ?? []).find((item) => item?.childId === activeChild?.id)
-  const activeThemeId = fragmentState ? effectiveThemeId(fragmentState, nowTick) : 'default'
+  const activeThemeId = fragmentState ? effectiveThemeId(fragmentState, nowTick) : DEFAULT_THEME_ID
   const termMode: 'theme' | 'plain' = fragmentState?.termMode === 'plain' ? 'plain' : 'theme'
 
   if (!activeChild) {
@@ -397,14 +401,25 @@ export default function App() {
         <span className="blob blob-c" />
       </div>
 
+      <div className="app-stage">
       <header className="topbar">
         <div className="brand">
-          <div className="brand-logo">🌱</div>
+          <div className="brand-logo">
+          <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+            <path d="M24 28 V16" stroke="#6fb56a" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+            <path d="M24 18 C18 18 13 14 12 8 C19 8 23 12 24 18Z" fill="#8fc96f" />
+            <path d="M24 16 C28 10 34 8 37 9 C36 15 30 18 24 16Z" fill="#5ea855" />
+            <path d="M15 30 h18 l-2.6 11 a3 3 0 0 1 -2.9 2.4 h-7 a3 3 0 0 1 -2.9 -2.4Z" fill="#fff" stroke="#d9c3a3" strokeWidth="1.8" />
+          </svg>
+        </div>
           <div>
             <h1>宝贝快长大</h1>
-            <p>每天一点点，长大一大步</p>
+            <p>GrowBuddy</p>
           </div>
         </div>
+
+        {/* AI 伙伴页与其它页同一个顶栏，只是补上勋章 / 零花钱 / 星能三资产 */}
+        {tab === 'buddy' && <AssetHud />}
 
         <div className="child-switch" role="tablist" aria-label="切换孩子">
           {data.children.map((child) => (
@@ -441,6 +456,7 @@ export default function App() {
       </header>
 
       <main className={`page page-${tab}`} key={tab}>
+        {tab === 'buddy' && <BuddyHome onGoHome={() => setTab('home')} />}
         {tab === 'home' && (
           <KidHome
             onGoBadges={() => setTab('badges')}
@@ -461,18 +477,21 @@ export default function App() {
       </main>
 
       <TabBar tab={tab} onPick={setTab} />
+      </div>
 
       <TimerDock />
       <RecorderDock />
-      {/* 全局小芽：每个一级页面都在，只有一个实例 */}
-      <SproutCompanion
-        page={tab}
-        displayMode={displayMode}
-        parentOpen={parentOpen}
-        pinOpen={pinOpen}
-        gameOpen={gameOpen}
-        onNavigate={setTab}
-      />
+      {/* 全局小芽：每个一级页面都在，只有一个实例；AI 伙伴首页本身就是小芽主页，不再重复悬浮 */}
+      {tab !== 'buddy' && (
+        <SproutCompanion
+          page={tab}
+          displayMode={displayMode}
+          parentOpen={parentOpen}
+          pinOpen={pinOpen}
+          gameOpen={gameOpen}
+          onNavigate={setTab}
+        />
+      )}
       {toast && <div className="toast">{toast}</div>}
       <Celebration />
       {pinOpen && (

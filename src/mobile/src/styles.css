@@ -2236,6 +2236,7 @@ img {
   position: relative;
   z-index: 1;
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2246,22 +2247,52 @@ img {
   border-radius: 20px;
   background: transparent;
   color: var(--ink-soft);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   transition: color 0.22s ease;
+}
+
+.tabbar-item > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 首格是产品名 GrowBuddy，比中文两字长得多：单独压字号，避免被省略号吃掉 */
+.tabbar-item[data-key='buddy'] > span:last-child {
+  font-size: 8px;
+  letter-spacing: -0.2px;
+}
+
+@media (max-width: 380px) {
+  /* 窄屏把整条底栏收紧一点，给首格腾出横向空间 */
+  .tabbar {
+    width: min(calc(100% - 8px), 560px);
+    padding: 6px;
+  }
+
+  .tabbar-item {
+    padding-inline: 1px;
+  }
+
+  .tabbar-item[data-key='buddy'] > span:last-child {
+    font-size: 7.5px;
+    letter-spacing: -0.3px;
+  }
 }
 
 .tabbar-icon {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   transition: transform 0.3s var(--spring);
 }
 
 .tabbar-icon svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
 }
 
 .tabbar-item.active {
@@ -4352,4 +4383,460 @@ img {
   .study-hw-card {
     padding: 11px 12px;
   }
+}
+
+/* ---------------- AI 伙伴首页（buddy）骨架 · 移动端 ---------------- */
+.buddy-screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 100%;
+}
+
+
+/* 顶部标题行：文字块交给 buddy.css 的顶栏规则（screen-kicker + screen-title） */
+.buddy-topbar-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: none;
+}
+
+.buddy-topbar-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* 三资产 HUD */
+.buddy-hud {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.buddy-hud-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+}
+
+.buddy-hud-icon {
+  font-size: 13px;
+}
+
+.buddy-hud-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.buddy-child-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.buddy-child-avatar {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--mint);
+  font-size: 14px;
+}
+
+.buddy-child-name {
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 聊天区 */
+.buddy-screen-chat {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+.buddy-chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 220px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+/* 消息气泡 */
+.buddy-chat-msg {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: flex-start;
+  max-width: 84%;
+}
+
+.buddy-chat-msg.user {
+  flex-direction: row-reverse;
+}
+
+.buddy-chat-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.buddy-chat-avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--mint);
+  display: grid;
+  place-items: center;
+}
+
+.buddy-chat-avatar-child {
+  background: color-mix(in srgb, var(--pink) 28%, var(--card));
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.buddy-chat-avatar svg {
+  width: 100%;
+  height: 100%;
+}
+
+.buddy-chat-bubble {
+  padding: 10px 14px;
+  border-radius: 18px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.buddy-chat-msg.assistant .buddy-chat-bubble {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-bottom-left-radius: 6px;
+}
+
+.buddy-chat-msg.user .buddy-chat-bubble {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--pink) 30%, var(--card));
+  border-bottom-right-radius: 6px;
+}
+
+.buddy-chat-msg.error .buddy-chat-bubble {
+  background: color-mix(in srgb, var(--coral) 14%, var(--card));
+  color: var(--coral);
+}
+
+.buddy-chat-redeem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--sun) 22%, var(--card));
+  flex-wrap: wrap;
+}
+
+.buddy-chat-redeem-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+.buddy-chat-typing {
+  align-self: flex-start;
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1.5px dashed var(--line-strong);
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
+/* 今日安排卡 */
+.buddy-schedule {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.buddy-schedule-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.buddy-schedule-title {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.buddy-schedule-sub {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.buddy-schedule-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.buddy-schedule-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.buddy-schedule-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+}
+
+.buddy-schedule-item.done { background: color-mix(in srgb, var(--green) 15%, var(--card)); }
+.buddy-schedule-item.active { background: color-mix(in srgb, var(--sun) 22%, var(--card)); }
+.buddy-schedule-item.pending { background: color-mix(in srgb, var(--sky) 22%, var(--card)); }
+
+.buddy-schedule-index {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  background: var(--card);
+  color: var(--ink-soft);
+}
+
+.buddy-schedule-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+}
+
+.buddy-schedule-state {
+  flex: none;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+}
+
+.buddy-schedule-state.done {
+  background: var(--card);
+  color: var(--green-deep);
+}
+
+.buddy-schedule-state.active {
+  background: var(--orange);
+  color: #fff;
+}
+
+.buddy-schedule-state.pending {
+  background: var(--card);
+  color: #2f6ea8;
+}
+
+.buddy-schedule-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.buddy-schedule-page {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.buddy-schedule-page:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.buddy-schedule-page-info {
+  font-size: 12px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  min-width: 34px;
+  text-align: center;
+}
+
+/* 快捷指令 */
+.buddy-chat-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.buddy-chat-prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.buddy-chat-prompt.tone-sun { background: color-mix(in srgb, var(--sun) 34%, var(--card)); }
+.buddy-chat-prompt.tone-sky { background: color-mix(in srgb, var(--sky) 36%, var(--card)); }
+.buddy-chat-prompt.tone-pink { background: color-mix(in srgb, var(--pink) 34%, var(--card)); }
+.buddy-chat-prompt.tone-mint { background: color-mix(in srgb, var(--green) 26%, var(--card)); }
+.buddy-chat-prompt.tone-lavender { background: color-mix(in srgb, var(--lavender) 36%, var(--card)); }
+
+.buddy-chat-prompt:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* 输入条 */
+.buddy-input-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.buddy-input-bar textarea {
+  flex: 1;
+  resize: none;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  font: inherit;
+  color: var(--ink);
+}
+
+.buddy-input-bar textarea:focus {
+  outline: 2px solid var(--green);
+  border-color: var(--green);
+}
+
+.buddy-input-mic {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 52px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--green-deep);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.buddy-input-mic > span:first-child {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--green);
+  color: #fff;
+  font-size: 18px;
+}
+
+.buddy-input-mic-label {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.buddy-input-mic.recording > span:first-child {
+  background: var(--coral);
+  color: #fff;
+}
+
+.buddy-input-mic:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.buddy-input-send {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: none;
+  background: var(--sky);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: var(--shadow-md);
+}
+
+.buddy-input-send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.buddy-input-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--coral);
 }

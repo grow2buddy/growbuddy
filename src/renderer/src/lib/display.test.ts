@@ -4,6 +4,7 @@ import {
   autoBoardEntrySource,
   isIdleTimeout,
   hasActiveTask,
+  shouldShowBoard,
   type AutoBoardInput
 } from './display'
 
@@ -138,5 +139,44 @@ describe('autoBoardEntrySource：自动进入看板的窗口守卫', () => {
 
   it('未到点且空闲阈值为 0（关闭）时不进入', () => {
     expect(autoBoardEntrySource(boardInput({ now: BEFORE_START }))).toBeNull()
+  })
+})
+
+describe('shouldShowBoard：显示时段（起止时间）', () => {
+  const at = (hour: number, minute = 0, day = 16) =>
+    new Date(2026, 11, day, hour, minute, 0)
+
+  it('工作日只在起止之间进入', () => {
+    expect(shouldShowBoard(display, at(16, 29))).toBe(false)
+    expect(shouldShowBoard(display, at(16, 30))).toBe(true)
+    expect(shouldShowBoard(display, at(20, 0))).toBe(true)
+    expect(shouldShowBoard(display, at(21, 29))).toBe(true)
+    expect(shouldShowBoard(display, at(21, 30))).toBe(false)
+    expect(shouldShowBoard(display, at(0, 50))).toBe(false)
+  })
+
+  it('没设置结束时间时按 21:30 兜底', () => {
+    const legacy: DisplaySettings = { ...display, weekdayEnd: undefined }
+    expect(shouldShowBoard(legacy, at(21, 0))).toBe(true)
+    expect(shouldShowBoard(legacy, at(22, 0))).toBe(false)
+  })
+
+  it('周末全天从 0 点起，但仍到结束时间为止', () => {
+    // 2026-12-19 周六
+    expect(shouldShowBoard(display, at(0, 30, 19))).toBe(true)
+    expect(shouldShowBoard(display, at(13, 0, 19))).toBe(true)
+    expect(shouldShowBoard(display, at(22, 0, 19))).toBe(false)
+  })
+
+  it('结束时间早于起始时间时按跨夜时段处理', () => {
+    const overnight: DisplaySettings = { ...display, weekdayStart: '18:00', weekdayEnd: '07:00' }
+    expect(shouldShowBoard(overnight, at(19, 0))).toBe(true)
+    expect(shouldShowBoard(overnight, at(6, 30))).toBe(true)
+    expect(shouldShowBoard(overnight, at(12, 0))).toBe(false)
+  })
+
+  it('起止相同视为没设置有效时段，不进入', () => {
+    const empty: DisplaySettings = { ...display, weekdayStart: '18:00', weekdayEnd: '18:00' }
+    expect(shouldShowBoard(empty, at(18, 30))).toBe(false)
   })
 })

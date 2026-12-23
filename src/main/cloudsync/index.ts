@@ -1,6 +1,6 @@
 import { app, ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
-import type { AppData, MobileOp, SproutListenResult, SproutSpeakResult, SproutStatusResult } from '../../shared/types'
+import type { AppData, MobileOp, SproutChatResult, SproutListenResult, SproutSpeakResult, SproutStatusResult, SproutTranscribeResult } from '../../shared/types'
 import { isMobileOpKind } from '../../shared/sync/opKinds'
 import type {
   CloudAuthResult,
@@ -71,6 +71,8 @@ export interface CloudSyncOptions {
   sprout?: {
     listen: (input: { wavBase64: string; childId?: string | null }) => Promise<SproutListenResult>
     speak: (input: { text: string; childId?: string | null }) => Promise<SproutSpeakResult>
+    chat: (input: { text: string; childId?: string | null; history?: unknown }) => Promise<SproutChatResult>
+    transcribe: (input: { wavBase64: string }) => Promise<SproutTranscribeResult>
     status: () => SproutStatusResult
   }
 }
@@ -457,6 +459,30 @@ export class CloudSync {
         text,
         childId: typeof payload.childId === 'string' ? payload.childId : null
       })
+      return { status: 200, body: result }
+    }
+    if (method === 'sprout-chat') {
+      if (!this.options.sprout) {
+        return { status: 503, code: 'sprout_unavailable', message: '小芽还没准备好' }
+      }
+      const payload = (message.payload ?? {}) as Record<string, unknown>
+      const text = typeof payload.text === 'string' ? payload.text.trim() : ''
+      if (!text) return { status: 400, code: 'bad_request', message: '没有要聊的话' }
+      const result = await this.options.sprout.chat({
+        text,
+        childId: typeof payload.childId === 'string' ? payload.childId : null,
+        history: payload.history
+      })
+      return { status: 200, body: result }
+    }
+    if (method === 'sprout-transcribe') {
+      if (!this.options.sprout) {
+        return { status: 503, code: 'sprout_unavailable', message: '小芽还没准备好' }
+      }
+      const payload = (message.payload ?? {}) as Record<string, unknown>
+      const wavBase64 = typeof payload.wavBase64 === 'string' ? payload.wavBase64 : ''
+      if (!wavBase64) return { status: 400, code: 'bad_request', message: '录音数据不完整' }
+      const result = await this.options.sprout.transcribe({ wavBase64 })
       return { status: 200, body: result }
     }
     if (method === 'sprout-status') {

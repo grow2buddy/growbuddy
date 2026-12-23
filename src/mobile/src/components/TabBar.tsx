@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 
 export type TabKey =
+  | 'buddy'
   | 'home'
   | 'habits'
   | 'works'
@@ -25,11 +26,16 @@ function Icon({ path }: { path: string }) {
   )
 }
 
-/** 底栏冻结为 5 个页签 + 「更多」，共 6 格；其余页面全部收进更多面板 */
+/** 底栏：6 个主页签 + 「更多」，共 7 格；其余页面收进更多面板 */
 const MAIN_TABS: TabItem[] = [
   {
+    key: 'buddy',
+    label: 'GrowBuddy',
+    icon: <Icon path="M12 21V12M12 12c0-4-3-7-8-7 0 4 3 7 8 7ZM12 12c0-3 2.5-5.5 7-5.5 0 3.5-2.5 5.5-7 5.5Z" />
+  },
+  {
     key: 'home',
-    label: '首页',
+    label: '打卡',
     icon: <Icon path="M4 11.2 12 4l8 7.2M6 10v9h12v-9" />
   },
   {
@@ -75,7 +81,7 @@ export default function TabBar({ tab, moreOpen = false, onChange, onMore }: TabB
   const mainIndex = MAIN_TABS.findIndex((item) => item.key === tab)
   const moreActive = mainIndex < 0 && MORE_KEYS.includes(tab)
   const index = moreActive ? MAIN_TABS.length : Math.max(0, mainIndex)
-  // 6 格是仍能守住 44dp 命中区的上限；超过 6 格不允许再往底栏加
+  // 7 格是 320dp 窄屏仍能守住 44dp 横向命中区的上限；超出不再往底栏加
   const tabCount = MAIN_TABS.length + 1
 
   return (
@@ -96,6 +102,7 @@ export default function TabBar({ tab, moreOpen = false, onChange, onMore }: TabB
           key={item.key}
           type="button"
           role="tab"
+          data-key={item.key}
           aria-selected={tab === item.key}
           className={`tabbar-item ${tab === item.key ? 'active' : ''}`}
           onClick={() => onChange(item.key)}

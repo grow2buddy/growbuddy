@@ -220,6 +220,52 @@ const PATHS = {
       <path d="M12 18v3" />
       <path d="M8 6L12 3l4 3" />
     </>
+  ),
+  droplet: (
+    <path d="M12 3.5c3 3.6 5.5 6.4 5.5 9.2a5.5 5.5 0 0 1-11 0C6.5 9.9 9 7.1 12 3.5z" />
+  ),
+  fishbone: (
+    <>
+      <path d="M3.5 12h17" />
+      <path d="M18 8l3 4-3 4" />
+      <path d="M6 8l-2 4 2 4" />
+      <path d="M10 9.5 8.5 12l1.5 2.5" />
+      <path d="M14 9.5 12.5 12l1.5 2.5" />
+    </>
+  ),
+  ball: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M7 9.5c3 2 7 2 10 0" />
+      <path d="M7 14.5c3-2 7-2 10 0" />
+      <path d="M12 4v16" />
+    </>
+  ),
+  chevronLeft: <path d="M15 5l-7 7 7 7" />,
+  chevronRight: <path d="M9 5l7 7-7 7" />,
+  clipboard: (
+    <>
+      <rect x="5" y="4" width="14" height="17" rx="2.5" />
+      <path d="M9 4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2" />
+      <path d="M8.5 10h7" />
+      <path d="M8.5 14h7" />
+      <path d="M8.5 18h4.5" />
+    </>
+  ),
+  trophy: (
+    <>
+      <path d="M7 4h10v5a5 5 0 0 1-10 0Z" />
+      <path d="M7 5H4.5a2.5 2.5 0 0 0 2.6 3M17 5h2.5a2.5 2.5 0 0 1-2.6 3" />
+      <path d="M12 14v3" />
+      <path d="M8.5 20h7" />
+      <path d="M10 17.5h4L13 20h-2z" />
+    </>
+  ),
+  bag: (
+    <>
+      <path d="M6.5 8h11l1.2 11.2a1.8 1.8 0 0 1-1.8 1.8H7.1a1.8 1.8 0 0 1-1.8-1.8Z" />
+      <path d="M9 10V6.5a3 3 0 0 1 6 0V10" />
+    </>
   )
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import TabBar, { type TabKey } from './components/TabBar'
 import EmptyState from './components/EmptyState'
 import HomeScreen from './screens/HomeScreen'
+import BuddyScreen from './screens/BuddyScreen'
 import HabitsScreen from './screens/HabitsScreen'
 import WorksScreen from './screens/WorksScreen'
 import StudyScreen from './screens/StudyScreen'
@@ -41,6 +42,7 @@ function Splash({ text }: { text: string }) {
 
 /** 手机端的页签 → 小芽认识的页面；习惯、动态与设置没有独立的芽台词 */
 const SPROUT_PAGE_OF: Record<TabKey, SproutPage> = {
+  buddy: 'buddy',
   home: 'home',
   habits: 'home',
   works: 'works',
@@ -54,7 +56,7 @@ const SPROUT_PAGE_OF: Record<TabKey, SproutPage> = {
 
 export default function App() {
   const state = useMobileStore()
-  const [tab, setTab] = useState<TabKey>('home')
+  const [tab, setTab] = useState<TabKey>('buddy')
   const [poemOpen, setPoemOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [workPrefill, setWorkPrefill] = useState<string | null>(null)
@@ -91,8 +93,8 @@ export default function App() {
           setPoemOpen(false)
           return true
         }
-        if (tab !== 'home') {
-          setTab('home')
+        if (tab !== 'buddy') {
+          setTab('buddy')
           return true
         }
         return false
@@ -150,6 +152,7 @@ export default function App() {
       </div>
       <main className="app-main" key={tab}>
         <ErrorBoundary>
+          {tab === 'buddy' && <BuddyScreen onGoHome={() => setTab('home')} />}
           {tab === 'home' && (
             <HomeScreen
               onOpenWorks={(activityId) => {
@@ -184,7 +187,7 @@ export default function App() {
       <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} onSelect={setTab} />
       <SproutCompanion
         page={SPROUT_PAGE_OF[tab]}
-        hidden={tab === 'settings' || tab === 'pets' || poemOpen || moreOpen}
+        hidden={tab === 'buddy' || tab === 'settings' || tab === 'pets' || poemOpen || moreOpen}
         onNavigate={(target) => {
           const next = (Object.keys(SPROUT_PAGE_OF) as TabKey[]).find(
             (key) => SPROUT_PAGE_OF[key] === target

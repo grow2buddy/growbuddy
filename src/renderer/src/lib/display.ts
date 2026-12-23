@@ -5,14 +5,40 @@ export function isRestDay(display: DisplaySettings, now = new Date()): boolean {
   return isScheduledRestDay(display.holidays, now)
 }
 
-/** 判断此刻是否应该自动进入成长看板 */
+/** 没有设置结束时间时的兜底：晚上 21:30 之后不再自动进看板 */
+export const DEFAULT_DISPLAY_END = '21:30'
+
+function minutesOf(text: string | undefined): number | null {
+  if (!text) return null
+  const [hour, minute] = text.split(':').map(Number)
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return null
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null
+  return hour * 60 + minute
+}
+
+/**
+ * 判断此刻是否应该自动进入成长看板。
+ *
+ * 只在「显示时段」内成立：工作日从 weekdayStart 起、到 weekdayEnd 止；
+ * 周末/法定假日按 holidayAllDay 从 0 点算起，同样到 weekdayEnd 为止。
+ * 结束时间可以不晚于起始时间（例如 18:00 → 07:00），这时按跨夜时段处理。
+ */
 export function shouldShowBoard(display: DisplaySettings, now = new Date()): boolean {
   if (!display.enabled) return false
-  if (isRestDay(display, now)) return display.holidayAllDay
-  const [hour, minute] = display.weekdayStart.split(':').map(Number)
-  if (Number.isNaN(hour) || Number.isNaN(minute)) return false
+  const start = minutesOf(display.weekdayStart)
+  const end = minutesOf(display.weekdayEnd) ?? minutesOf(DEFAULT_DISPLAY_END)
+  if (start === null || end === null) return false
   const nowMinutes = now.getHours() * 60 + now.getMinutes()
-  return nowMinutes >= hour * 60 + minute
+  // 时段是左闭右开；start === end 视为没设置有效时段，一律不进
+  if (start === end) return false
+  const inWindow =
+    start < end ? nowMinutes >= start && nowMinutes < end : nowMinutes >= start || nowMinutes < end
+  if (isRestDay(display, now)) {
+    if (!display.holidayAllDay) return false
+    // 周末/假期从 0 点起算，但仍到结束时间为止（跨夜时段按整段算）
+    return start < end ? nowMinutes < end : inWindow
+  }
+  return inWindow
 }
 
 export function clockText(now: Date): string {

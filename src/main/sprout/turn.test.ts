@@ -6,7 +6,7 @@ vi.mock('../ai', () => ({
   requestAiChat: async () => ({ ok: false })
 }))
 
-import { createSproutTurn } from './turn'
+import { createSproutTurn, normalizeHistory } from './turn'
 import { buildWav } from '../voicebridge/audio'
 
 function turn(tts: (input: { text: string; sampleRate: number }) => Promise<{ wav: Buffer; provider: string }>) {
@@ -125,5 +125,67 @@ describe('sprout.speak 统一 TTS 入口', () => {
     }).speak({ text: '开始啦' })
     expect(result).toMatchObject({ ok: false, code: 'SynthFailed' })
     expect(result.wavBase64).toBeUndefined()
+  })
+})
+
+describe('sprout.chat 文本一轮', () => {
+  it('空文本直接判坏请求，不进模型', async () => {
+    const result = await turn(async () => ({ wav: Buffer.alloc(0), provider: 'sherpa' })).chat({ text: '   ' })
+    expect(result).toMatchObject({ ok: false, code: 'Empty' })
+  })
+
+  it('无模型配置时回本地兜底话术，不抛错', async () => {
+    const result = await turn(async () => ({ wav: Buffer.alloc(0), provider: 'sherpa' })).chat({
+      text: '给我讲个故事吧'
+    })
+    expect(result.ok).toBe(true)
+    expect(result.kind).toBe('answer')
+    expect(result.reply).toBeTruthy()
+  })
+
+  it('退出指令本地直答，不依赖模型', async () => {
+    const result = await turn(async () => ({ wav: Buffer.alloc(0), provider: 'sherpa' })).chat({
+      text: '退出'
+    })
+    expect(result.ok).toBe(true)
+    expect(result.reply).toContain('安静')
+  })
+})
+
+describe('normalizeHistory 对话历史归一化', () => {
+  it('非数组 / 空输入返回空数组', () => {
+    expect(normalizeHistory(undefined)).toEqual([])
+    expect(normalizeHistory(null)).toEqual([])
+    expect(normalizeHistory('not-an-array')).toEqual([])
+  })
+
+  it('过滤非法角色与空文本，只保留 user/assistant 非空内容', () => {
+    const history = [
+      { role: 'system', content: '系统指令不应进历史' },
+      { role: 'user', content: '我今天读了书' },
+      { role: 'assistant', content: '真棒' },
+      { role: 'user', content: '   ' },
+      { role: 'bot', content: '未知角色' },
+      null
+    ]
+    expect(normalizeHistory(history)).toEqual([
+      { role: 'user', content: '我今天读了书' },
+      { role: 'assistant', content: '真棒' }
+    ])
+  })
+
+  it('最多保留最近 8 条，内容截断到 500 字', () => {
+    const history = Array.from({ length: 12 }, (_, i) => ({
+      role: i % 2 === 0 ? 'user' : 'assistant',
+      content: `第${i}条`
+    }))
+    const normalized = normalizeHistory(history)
+    expect(normalized).toHaveLength(8)
+    expect(normalized[0].content).toBe('第4条')
+
+    const long = normalizeHistory([
+      { role: 'user', content: '字'.repeat(600) }
+    ])
+    expect(long[0].content).toHaveLength(500)
   })
 })
