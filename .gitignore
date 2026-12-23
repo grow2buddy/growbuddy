@@ -68,12 +68,12 @@ resources/tv/manifest.json
 !resources/tv/.gitkeep
 resources/tv-web/
 
-公众号/
+# 自媒体内容（公众号、视频、知乎、小红书，含成片与配图）
+自媒体/
 tools/
 !art/fox/tools/
 .screenshots/
 e2e/report/
-videos/
 docs/ideas/
 release-1.16.27/
 
