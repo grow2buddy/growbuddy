@@ -208,7 +208,7 @@ npm run release:gitee                # 创建发行版并上传
 5. 上传安装包、`GrowBuddyMobile.apk`、`adb-win-x64.zip`、`go2rtc-win-x64.exe`、诗词素材包、`artifacts.json`；
 6. 将 Windows NSIS 写成 `win32/x64/nsis`，将架构明确的 macOS DMG 写成 `darwin/arm64` 或 `darwin/x64`；桌面条目版本必须等于 `package.json` 版本，ZIP 不进入自动下载清单。
 
-> 版本口径：当前版本为 **v1.20.2**（`package.json` 与 `src/shared/version.ts` 一致）。`v1.20.1` 是**不含 P2/P3 批次的先行标签**，只用于当时的分支验证；请勿把 `v1.20.1` 当作 v1.20 的完整版本。发版前以 `npm run release:check` 的版本一致性检查为准。
+> 版本口径：当前版本为 **v1.22.1**（`package.json` 与 `src/shared/version.ts` 一致）。`v1.22.0` 是 12 月 23 日先发的标签，不含当晚合入的事务日志、多钱包与云资源用量；`v1.20.1` 是**不含 P2/P3 批次的先行标签**，只用于当时的分支验证；请勿把 `v1.20.1` 当作 v1.20 的完整版本。发版前以 `npm run release:check` 的版本一致性检查为准。
 
 注意：Gitee 单个附件上限 100MB，仓库附件总量 1GB。Windows 安装包超限时不再挂到 Gitee：先跑 `npm run release:github` 把安装包传到 GitHub（脚本回写 `release/github-assets.json` 直链映射），再跑 `npm run release:gitee`，清单条目带 `url` 镜像直链、不占用 Gitee 附件配额；`release:all` 已按「先 GitHub 后 Gitee」排序。其余公共资源仍受 100MB 约束，超限时脚本会中止（实测每个完整版本约 207MB，只保留最近 3～4 个版本的附件即可，旧版本的附件可用 API 删除释放配额）。只更新手机端时可用 `--skip-installer`，此时不写 `desktopInstallers`；重复运行会跳过已存在的同名附件，只有需要覆盖同名文件时才用 `--force`。完整用法见 `scripts/gitee-release.mjs` 头部注释与 `npm run release:check` 的自检输出（仓库不再维护 `.trae/skills/...` 内部技能文档）。
 
