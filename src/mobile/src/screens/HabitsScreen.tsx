@@ -246,18 +246,13 @@ export default function HabitsScreen() {
 
   const todayOf = (childId: string) =>
     observations
-      .filter(
-        (item) =>
-          item.childId === childId &&
-          habitObservationDay(item) === today &&
-          item.childVisible !== false
-      )
+      .filter((item) => item.childId === childId && habitObservationDay(item) === today)
       .sort((left, right) => right.at.localeCompare(left.at))
 
+  // 家长端只按孩子和日期筛选：childVisible 目前没有任何界面能写成 false，
+  // 在这里过滤只会让家长自己记的东西凭空消失（孩子端的清单另有 habitChecklist 把关）。
   const family = useMemo(() => {
-    const rows = observations.filter(
-      (item) => habitObservationDay(item) === today && item.childVisible !== false
-    )
+    const rows = observations.filter((item) => habitObservationDay(item) === today)
     return {
       reminders: rows.filter((item) => item.kind === 'reminder').length,
       civil: rows.filter((item) => item.kind === 'civil').length,
