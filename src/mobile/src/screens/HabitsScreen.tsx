@@ -585,11 +585,17 @@ export default function HabitsScreen() {
           <div className="habits-hero-text">
             <p className="habits-hero-kicker">{settings.enabled ? '家庭公约进行中' : '已暂停记录'}</p>
             <h2>
-              今天记了 <em>{family.reminders}</em> 条，文明瞬间 <em>{family.civil}</em> 次
+              今天
+              {children.length > 1
+                ? children.length === 2
+                  ? '两个孩子'
+                  : `${children.length} 个孩子`
+                : ''}
+              记了 <em>{family.reminders}</em> 条，文明瞬间 <em>{family.civil}</em> 次
             </h2>
             <p className="habits-hero-tip">
               {family.pending > 0
-                ? `还有 ${family.pending} 件在等收拾，超时才结算；同一件事 7 天内反复超时才扣章（按公约设置，默认第 3 次起）。`
+                ? `全家还有 ${family.pending} 件在等收拾，超时才结算；同一件事 7 天内反复超时才扣章（按公约设置，默认第 3 次起）。`
                 : '没有待收拾的事，做到了就记一个文明瞬间。'}
             </p>
           </div>
