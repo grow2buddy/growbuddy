@@ -25,9 +25,40 @@ import { syncEngine, useMobileStore } from '../lib/store'
 import { confirm } from '../lib/confirm'
 import { deleteLocalImage } from '../lib/image'
 import { formatTime, todayKey } from '../lib/format'
+import { weekdayShort } from '@shared/date'
 
 type Kind = 'reminder' | 'civil'
 type SubTab = 'today' | 'rules' | 'weekly'
+/** 周报明细的筛选口径 */
+type WeekFilter = 'all' | 'expired' | 'done'
+
+const WEEK_FILTERS: Array<{ key: WeekFilter; label: string }> = [
+  { key: 'all', label: '全部' },
+  { key: 'expired', label: '超时' },
+  { key: 'done', label: '按时' }
+]
+
+/** 超时未扣章/扣章的原因，用来核对周报里那些数字 */
+const SETTLE_HINT: Record<string, string> = {
+  below_threshold: '次数没到门槛',
+  rule_capped: '单条规则已扣满 2 次',
+  total_capped: '本周已扣满 5 枚',
+  no_balance: '勋章余额不足'
+}
+
+function groupByDay(rows: HabitObservation[]): Array<[string, HabitObservation[]]> {
+  const map = new Map<string, HabitObservation[]>()
+  for (const row of rows) {
+    const list = map.get(row.date)
+    if (list) list.push(row)
+    else map.set(row.date, [row])
+  }
+  return [...map.entries()].sort((left, right) => right[0].localeCompare(left[0]))
+}
+
+function weekDayLabel(date: string): string {
+  return `${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日 ${weekdayShort(date)}`
+}
 
 const SUB_TABS: Array<{ key: SubTab; label: string }> = [
   { key: 'today', label: '今日' },
@@ -68,20 +99,52 @@ function canRevoke(observation: HabitObservation): boolean {
 }
 
 /** 习惯照片走电脑端媒体链路，按需拉缩略图；点一下看大图 */
-function HabitThumb({ name, onOpen }: { name: string; onOpen: () => void }) {
+function HabitThumb({
+  name,
+  onOpen,
+  size = 'md'
+}: {
+  name: string
+  onOpen: () => void
+  /** md：今日页签 64×64；sm：周报明细行 40×40 */
+  size?: 'md' | 'sm'
+}) {
   const [url, setUrl] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     let alive = true
+    setFailed(false)
     void syncEngine.mediaUrl(name, 'thumb').then((next) => {
-      if (alive) setUrl(next)
+      if (!alive) return
+      if (next) setUrl(next)
+      else setFailed(true)
     })
     return () => {
       alive = false
     }
   }, [name])
-  if (!url) return null
+  const sizeClass = size === 'sm' ? ' sm' : ''
+  // 取不到图也要留个占位：直接 return null 会让「定位照」凭空消失，
+  // 家长会以为是记录丢了，其实只是电脑端没连上或照片还没同步过来。
+  if (!url) {
+    return (
+      <button
+        type="button"
+        className={`habits-photo${sizeClass} habits-photo-pending ${failed ? 'failed' : ''}`}
+        onClick={onOpen}
+        aria-label={failed ? '定位照还没同步过来，点开看看' : '定位照加载中'}
+      >
+        <span>{failed ? '照片未同步' : '加载中'}</span>
+      </button>
+    )
+  }
   return (
-    <button type="button" className="habits-photo" onClick={onOpen} aria-label="看大图">
+    <button
+      type="button"
+      className={`habits-photo${sizeClass}`}
+      onClick={onOpen}
+      aria-label="看大图"
+    >
       <img src={url} alt="定位照" loading="lazy" />
     </button>
   )
@@ -157,11 +220,21 @@ export default function HabitsScreen() {
   const [error, setError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null)
+  const [weekOpenId, setWeekOpenId] = useState<string | null>(null)
+  const [weekFilter, setWeekFilter] = useState<WeekFilter>('all')
 
   const source = useMemo(() => ({ habitObservations: observations }), [observations])
   const weekRows = useMemo(
-    () => children.map((child) => ({ child, report: habitWeekReport(source, { childId: child.id }) })),
-    [children, source]
+    () =>
+      children.map((child) => {
+        const report = habitWeekReport(source, { childId: child.id })
+        // 明细与汇总同一口径：都按 at >= report.from 圈定，避免「数字 3、列表 5」
+        const rows = observations
+          .filter((item) => item.childId === child.id && item.at >= report.from)
+          .sort((left, right) => right.at.localeCompare(left.at))
+        return { child, report, rows }
+      }),
+    [children, source, observations]
   )
 
   /** 今日列表跟着顶部孩子切换走：只展示当前孩子的记录 */
@@ -292,8 +365,14 @@ export default function HabitsScreen() {
         kind === 'civil'
           ? `记下了 ${outcome.created.length} 个文明瞬间 ✨`
           : `记下 ${outcome.created.length} 条，先给时间收拾`
+      // 拍了定位照但没传上去（电脑没连上）不能默默丢掉，否则事后会以为照片丢了
+      const photoLost = kind === 'reminder' && photos.length > 0 && !photoName
       setFeedback(
-        skipped > 0 ? `${base}；${skipped} 个孩子跳过（今天记满或刚记过）` : base
+        photoLost
+          ? `${base}；这张定位照没传上去（电脑未连接），这条先只记了文字和位置`
+          : skipped > 0
+            ? `${base}；${skipped} 个孩子跳过（今天记满或刚记过）`
+            : base
       )
     } finally {
       setBusy(false)
@@ -649,8 +728,17 @@ export default function HabitsScreen() {
 
       {sub === 'weekly' && (
         <div className="habits-week-grid">
-          {weekRows.map(({ child, report }) => {
+          {weekRows.map(({ child, report, rows }) => {
             const expired = report.expiredDeducted + report.expiredNoDeduct
+            const open = weekOpenId === child.id
+            const expiredRows = rows.filter(
+              (item) => item.status === 'expired_deducted' || item.status === 'expired_no_deduct'
+            )
+            const doneRows = rows.filter((item) => item.status === 'repaired')
+            const shown =
+              weekFilter === 'expired' ? expiredRows : weekFilter === 'done' ? doneRows : rows
+            const countOf = (key: WeekFilter) =>
+              key === 'expired' ? expiredRows.length : key === 'done' ? doneRows.length : rows.length
             return (
               <section key={child.id} className="habits-week card">
                 <header className="habits-week-head">
@@ -706,6 +794,91 @@ export default function HabitsScreen() {
                     超时 {report.belowThreshold} 次都在容错范围内：同类问题 7 天内反复出现才扣章
                   </p>
                 ) : null}
+                {rows.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      className="habits-week-more"
+                      aria-expanded={open}
+                      onClick={() => {
+                        if (open) {
+                          setWeekOpenId(null)
+                        } else {
+                          setWeekOpenId(child.id)
+                          setWeekFilter('all')
+                        }
+                      }}
+                    >
+                      <span>{open ? '收起本周记录' : `查看本周 ${rows.length} 条记录`}</span>
+                      <span className={`habits-week-more-arrow ${open ? 'open' : ''}`} aria-hidden="true">
+                        ›
+                      </span>
+                    </button>
+                    {open && (
+                      <div className="habits-week-list">
+                        <div className="habits-week-chips" role="group" aria-label="筛选本周记录">
+                          {WEEK_FILTERS.map((option) => (
+                            <button
+                              key={option.key}
+                              type="button"
+                              className={`chip ${weekFilter === option.key ? 'active' : ''}`}
+                              aria-pressed={weekFilter === option.key}
+                              onClick={() => setWeekFilter(option.key)}
+                            >
+                              {option.label} {countOf(option.key)}
+                            </button>
+                          ))}
+                        </div>
+                        {shown.length === 0 ? (
+                          <p className="habits-week-empty">这一类本周没有记录</p>
+                        ) : (
+                          groupByDay(shown).map(([date, list]) => (
+                            <div key={date} className="habits-week-day">
+                              <p className="habits-week-day-label">
+                                {weekDayLabel(date)}
+                                <span>{list.length} 条</span>
+                              </p>
+                              <ul className="habits-week-rows">
+                                {list.map((item) => (
+                                  <li key={item.id} className={`habits-week-row state-${item.status}`}>
+                                    <div className="habits-week-row-text">
+                                      <strong>
+                                        {item.kind === 'civil' ? '✨ ' : ''}
+                                        {item.title}
+                                        {item.location && (
+                                          <span className="habits-item-place">（{item.location}）</span>
+                                        )}
+                                      </strong>
+                                      <small>
+                                        {formatTime(item.at)} ·{' '}
+                                        {habitNoBalanceLabel(item.status, item.actualDeducted) ??
+                                          STATUS_LABEL[item.status]}
+                                        {item.status === 'expired_deducted' &&
+                                        (item.actualDeducted ?? 0) > 0
+                                          ? ` · 扣 ${Math.abs(item.actualDeducted!)} 枚`
+                                          : ''}
+                                        {item.settleReason && SETTLE_HINT[item.settleReason]
+                                          ? ` · ${SETTLE_HINT[item.settleReason]}`
+                                          : ''}
+                                      </small>
+                                    </div>
+                                    {settings.showPhotoToChild !== false && item.photoName && (
+                                      <HabitThumb
+                                        size="sm"
+                                        name={item.photoName}
+                                        onOpen={() => setPreviewPhoto(item.photoName!)}
+                                      />
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
               </section>
             )
           })}

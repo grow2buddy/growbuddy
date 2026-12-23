@@ -401,6 +401,40 @@
   display: block;
 }
 
+/* 周报明细行里的小图：只做线索，点开走同一套大图预览 */
+.habits-photo.sm {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  flex: none;
+  margin-top: 0;
+}
+
+.habits-photo.sm.habits-photo-pending {
+  font-size: 9px;
+  line-height: 1.25;
+  padding: 2px;
+}
+
+/* 照片还没取回来时的占位：不要让定位照整块消失 */
+.habits-photo-pending {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--chip);
+  border: 1px dashed var(--line-strong);
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  line-height: 1.3;
+  text-align: center;
+  padding: 4px;
+}
+
+.habits-photo-pending.failed {
+  color: var(--ink-soft);
+  opacity: 0.9;
+}
+
 .habits-photo:active {
   opacity: 0.75;
 }
@@ -623,6 +657,133 @@
 .habits-week-quiet {
   margin: 0;
   padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--chip);
+  color: var(--ink-soft);
+  font-size: 11.5px;
+}
+
+/* ------------------------- 周报明细（汇总下钻） -------------------------- */
+
+.habits-week-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.habits-week-more-arrow {
+  font-size: 15px;
+  line-height: 1;
+  transition: transform 0.18s ease;
+}
+
+.habits-week-more-arrow.open {
+  transform: rotate(90deg);
+}
+
+.habits-week-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.habits-week-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.habits-week-chips .chip {
+  padding: 4px 10px;
+  font-size: 11.5px;
+}
+
+.habits-week-day {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.habits-week-day-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.habits-week-day-label span {
+  font-weight: 400;
+}
+
+.habits-week-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.habits-week-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--bg-soft);
+  border-left: 3px solid var(--line-strong);
+}
+
+.habits-week-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.habits-week-row strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.habits-week-row small {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.habits-week-row.state-repaired,
+.habits-week-row.state-logged {
+  border-left-color: var(--green);
+}
+
+.habits-week-row.state-expired_deducted {
+  border-left-color: var(--coral);
+}
+
+.habits-week-row.state-revoked,
+.habits-week-row.state-excused,
+.habits-week-row.state-expired_no_deduct {
+  opacity: 0.84;
+}
+
+.habits-week-empty {
+  margin: 0;
+  padding: 8px 10px;
   border-radius: 10px;
   background: var(--chip);
   color: var(--ink-soft);
