@@ -57,3 +57,24 @@ export function linePinyin(text: string, overrides: Record<string, string> = {})
     .map((item) => item.py || item.char)
     .join(' ')
 }
+
+/** 一个汉字的首字母；zh / ch / sh 是两个字母，非汉字返回空串 */
+export function initialOf(char: string): string {
+  if (!isHan(char)) return ''
+  return pinyin(char, { pattern: 'initial', toneType: 'none' }).trim().toLowerCase()
+}
+
+/** 成语首字母连打：胸有成竹 → x y ch zh（声母是两个字母的照样打两个） */
+export function idiomInitials(text: string): string {
+  return [...text].map((char) => initialOf(char)).join('')
+}
+
+/** 成语全拼：胸有成竹 → xiong you cheng zhu（ü 记作 v，与键盘约定一致） */
+export function idiomFullPinyin(text: string): string {
+  return [...text]
+    .map((char) => {
+      if (!isHan(char)) return char
+      return pinyin(char, { toneType: 'none' }).replace(/ü/g, 'v').toLowerCase()
+    })
+    .join(' ')
+}

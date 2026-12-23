@@ -1,0 +1,226 @@
+/* ==========================================================================
+   59 · 一封信（letterWrite）
+   全稿唯一接输入法的地方：不判击键，只判「有没有把话写出来」。
+   ========================================================================== */
+
+.game-letter {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0 2px;
+}
+
+.letter-prompt {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--r-md, 14px);
+  border-left: 3px solid var(--coral, #ff8f6b);
+  background: color-mix(in srgb, #ffd27a 18%, transparent);
+  font-size: 14px;
+  line-height: 1.7;
+  color: rgba(61, 53, 44, 0.78);
+}
+
+/* 范文：打对一个字亮一个字，孩子知道打到哪里了 */
+.letter-model {
+  padding: 12px 14px;
+  border-radius: var(--r-md, 14px);
+  border: 1px dashed rgba(61, 53, 44, 0.16);
+  background: #fffdf7;
+}
+
+.letter-model-tag {
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: rgba(61, 53, 44, 0.42);
+}
+
+.letter-model-text {
+  margin: 6px 0 0;
+  font-size: 18px;
+  line-height: 1.9;
+  letter-spacing: 1px;
+  color: rgba(61, 53, 44, 0.34);
+}
+
+.letter-model-text i {
+  font-style: normal;
+  transition: color 120ms ease;
+}
+
+.letter-model-text i.is-lit {
+  color: var(--ink, #3d352c);
+}
+
+/* 书写区 */
+.letter-sheet {
+  border-radius: var(--r-lg, 18px);
+  border: 2px solid rgba(61, 53, 44, 0.1);
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 35px,
+      rgba(61, 53, 44, 0.08) 35px 36px
+    ),
+    #fdfaf2;
+  padding: 10px 12px 6px;
+}
+
+.letter-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  resize: vertical;
+  font-family: inherit;
+  font-size: 17px;
+  line-height: 36px;
+  color: var(--ink, #3d352c);
+  outline: none;
+}
+
+.letter-input::placeholder {
+  color: rgba(61, 53, 44, 0.32);
+}
+
+.letter-meter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 2px 2px;
+  font-size: 12px;
+  color: rgba(61, 53, 44, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+
+.letter-ok {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mint, #9ad9c0) 28%, transparent);
+  color: #35705c;
+  font-weight: 700;
+}
+
+/* 信纸与邮票 */
+.letter-papers,
+.letter-stamps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.letter-tag {
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: rgba(61, 53, 44, 0.45);
+}
+
+.letter-paper {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 44px;
+  border-radius: 10px;
+  border: 2px solid rgba(61, 53, 44, 0.12);
+  font-size: 12px;
+  color: rgba(61, 53, 44, 0.7);
+  cursor: pointer;
+}
+
+.letter-paper.is-active {
+  border-color: var(--sun, #e8b64c);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sun, #e8b64c) 22%, transparent);
+}
+
+.letter-stamp {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px dashed rgba(61, 53, 44, 0.24);
+  background: #fff;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.letter-stamp.is-active {
+  border-style: solid;
+  border-color: var(--coral, #ff8f6b);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--coral, #ff8f6b) 18%, transparent);
+}
+
+.letter-stamp-note {
+  font-size: 12px;
+  color: rgba(61, 53, 44, 0.42);
+}
+
+/* 装信封：左边挑纸挑邮票，右边实时看成品，竖着排会顶出弹窗 */
+.letter-studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 14px;
+  align-items: start;
+}
+
+.letter-studio-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.letter-studio-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.letter-fold-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+  color: rgba(61, 53, 44, 0.45);
+}
+
+@media (max-width: 860px) {
+  .letter-studio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .letter-preview {
+    max-width: 100%;
+  }
+}
+
+/* 预览：真画成一张信的样子 */
+.letter-preview {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  height: auto;
+  aspect-ratio: 640 / 440;
+  margin: 2px auto 0;
+  border-radius: 14px;
+  background: #efe3cd;
+  box-shadow: 0 8px 20px rgba(61, 53, 44, 0.12);
+}
+
+.letter-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.letter-error {
+  margin: 0;
+  font-size: 13px;
+  color: color-mix(in srgb, var(--coral, #ff8f6b) 80%, #3d352c);
+}
+
+.game-letter .game-footnote {
+  margin: 0;
+  text-align: center;
+}

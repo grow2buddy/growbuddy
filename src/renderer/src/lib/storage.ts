@@ -1681,7 +1681,11 @@ export function normalizeData(input: AppData): AppData {  const version = input.
               requestedAt: item.tell.requestedAt,
               confirmedAt:
                 typeof item.tell.confirmedAt === 'string' ? item.tell.confirmedAt : undefined,
-              ...(item.tell.auto === 'recite' ? { auto: 'recite' as const } : {})
+              ...(item.tell.auto === 'recite'
+                ? { auto: 'recite' as const }
+                : item.tell.auto === 'verify'
+                  ? { auto: 'verify' as const }
+                  : {})
             }
           : undefined
     })),

@@ -1,0 +1,319 @@
+/* ==========================================================================
+   60 · 支线（星球漫游）
+   五个浮岛：读史打词 / 闭眼 / 出题给家人 / 零错 / 一封长信。
+   这一页只补支线自己的样式，打字区仍走 56-epic-typing.css。
+   ========================================================================== */
+
+/* 零错模式：头顶多一个「重来 N 次」 */
+.typing-mistake.is-strict {
+  color: color-mix(in srgb, var(--coral, #ff8f6b) 82%, #3d352c);
+  font-weight: 700;
+}
+
+/* ---------- 给爸妈出题：两段式 ---------- */
+.game-pass {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pass-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pass-lead {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--r-md, 14px);
+  border-left: 3px solid var(--mint, #9ad9c0);
+  background: color-mix(in srgb, var(--mint, #9ad9c0) 16%, transparent);
+  font-size: 14px;
+  line-height: 1.7;
+  color: rgba(61, 53, 44, 0.78);
+}
+
+.pass-lead b {
+  color: var(--ink, #3d352c);
+}
+
+.pass-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pass-who-btn {
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 2px solid rgba(61, 53, 44, 0.12);
+  background: #fffdf7;
+  font-size: 14px;
+  color: rgba(61, 53, 44, 0.72);
+  cursor: pointer;
+}
+
+.pass-who-btn.is-active {
+  border-color: var(--coral, #ff8f6b);
+  color: var(--ink, #3d352c);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--coral, #ff8f6b) 18%, transparent);
+}
+
+.pass-need {
+  margin-left: auto;
+  font-size: 13px;
+  color: rgba(61, 53, 44, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+
+.pass-pool {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.pass-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 6px;
+  border-radius: var(--r-md, 14px);
+  border: 2px solid rgba(61, 53, 44, 0.1);
+  background: #fffdf7;
+  cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
+}
+
+.pass-chip b {
+  font-size: 17px;
+  letter-spacing: 0.5px;
+  color: var(--ink, #3d352c);
+}
+
+.pass-chip em {
+  font-style: normal;
+  font-size: 11px;
+  color: rgba(61, 53, 44, 0.45);
+}
+
+/* 悬停只换色，不提位置：上浮会让 e2e 判元素不稳定 */
+.pass-chip:hover {
+  border-color: color-mix(in srgb, var(--sun, #e8b64c) 60%, transparent);
+  background: color-mix(in srgb, var(--sun, #e8b64c) 10%, #fffdf7);
+}
+
+.pass-chip.is-picked {
+  border-color: var(--sun, #e8b64c);
+  background: color-mix(in srgb, var(--sun, #e8b64c) 20%, #fffdf7);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sun, #e8b64c) 18%, transparent);
+}
+
+.pass-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* 第二段：把屏幕交给家人 */
+.pass-run {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 16px 14px;
+  border-radius: var(--r-lg, 18px);
+  border: 2px solid rgba(61, 53, 44, 0.1);
+  background:
+    radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--sun, #e8b64c) 18%, transparent), transparent 70%),
+    #fffdf7;
+  outline: none;
+}
+
+.pass-run.is-focused {
+  border-color: color-mix(in srgb, var(--sun, #e8b64c) 55%, transparent);
+}
+
+.pass-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  font-size: 12px;
+  color: rgba(61, 53, 44, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+
+.pass-who-tag {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--coral, #ff8f6b) 20%, transparent);
+  color: #a1502f;
+  font-weight: 700;
+}
+
+.pass-count {
+  margin-left: auto;
+}
+
+.pass-word {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0 2px;
+  font-size: 54px;
+  font-weight: 800;
+  letter-spacing: 6px;
+  color: rgba(61, 53, 44, 0.22);
+  font-variant-numeric: tabular-nums;
+}
+
+.pass-word i {
+  font-style: normal;
+  transition: color 120ms ease;
+}
+
+.pass-word i.is-typed {
+  color: var(--ink, #3d352c);
+}
+
+.pass-word i.is-cursor {
+  color: rgba(61, 53, 44, 0.6);
+  border-bottom: 3px solid var(--sun, #e8b64c);
+}
+
+.pass-word i.is-wrong {
+  color: #c2483a;
+  border-bottom-color: #c2483a;
+  animation: pass-shake 260ms ease;
+}
+
+@keyframes pass-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+.pass-meaning {
+  margin: 0;
+  font-size: 14px;
+  color: rgba(61, 53, 44, 0.55);
+}
+
+.pass-aside {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: rgba(61, 53, 44, 0.4);
+}
+
+.game-pass .game-footnote {
+  margin: 0;
+  text-align: center;
+}
+
+/* ---------- 错字回访：题来自孩子自己的历史 ---------- */
+.game-revisit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.revisit-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: rgba(61, 53, 44, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+
+.revisit-miss {
+  margin-left: auto;
+}
+
+.revisit-board {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 16px 16px;
+  border-radius: var(--r-lg, 18px);
+  border: 2px solid rgba(61, 53, 44, 0.1);
+  background:
+    radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--mint, #9ad9c0) 20%, transparent), transparent 70%),
+    #fffdf7;
+  outline: none;
+}
+
+.revisit-board.is-focused {
+  border-color: color-mix(in srgb, var(--mint, #9ad9c0) 65%, transparent);
+}
+
+.revisit-key {
+  font-size: 86px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 2px;
+  color: var(--ink, #3d352c);
+  font-variant-numeric: tabular-nums;
+}
+
+.revisit-key.is-wrong {
+  color: #c2483a;
+  animation: pass-shake 260ms ease;
+}
+
+.revisit-finger {
+  font-size: 13px;
+  color: rgba(61, 53, 44, 0.55);
+}
+
+.revisit-note {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  text-align: center;
+  color: rgba(61, 53, 44, 0.45);
+}
+
+.revisit-track {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.revisit-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(61, 53, 44, 0.14);
+  background: #fffdf7;
+  font-size: 12px;
+  font-style: normal;
+  color: rgba(61, 53, 44, 0.4);
+}
+
+.revisit-dot.is-done {
+  border-color: color-mix(in srgb, var(--mint, #9ad9c0) 70%, transparent);
+  background: color-mix(in srgb, var(--mint, #9ad9c0) 30%, #fffdf7);
+  color: #35705c;
+}
+
+.revisit-dot.is-current {
+  border-color: var(--sun, #e8b64c);
+  color: var(--ink, #3d352c);
+  font-weight: 700;
+}
+
+.game-revisit .game-footnote {
+  margin: 0;
+  text-align: center;
+}

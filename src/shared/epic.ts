@@ -13,6 +13,7 @@ export type ChildStage = 'lower' | 'middle' | 'upper' | 'junior'
 /** 学科标签 */
 export type Subject =
   | 'chinese'
+  | 'english'
   | 'math'
   | 'science'
   | 'geography'
@@ -47,6 +48,12 @@ export type EpicTemplateId =
   | 'linkChars'
   /** 认人：四行谜面 + 三档提示，猜出同一时刻的四个人 */
   | 'guessWho'
+  /** 打字：逐字键入，按 data.typing.mode 分流字母 / 拼音 / 单词 / 成语 / 句子 */
+  | 'typeText'
+  /** 疑难字工坊：拖部件拼字，拼好朗读，不碰键盘 */
+  | 'charWorkshop'
+  /** 一封信：抄短笺 / 自由写 / 装信封，唯一接输入法的地方 */
+  | 'letterWrite'
 
 /** 通关条件类型 */
 export type EpicWinType =
@@ -66,6 +73,8 @@ export type EpicWinType =
   | 'allLinked'
   /** 认人：同一格的四个人全部猜出 */
   | 'allGuessed'
+  /** 打字：本关所有题面按顺序打完（打错不清零，只记次数） */
+  | 'allTyped'
 
 export interface EpicStoryboardLine {
   speaker: string
@@ -234,7 +243,165 @@ export interface EpicGuessData {
   people: EpicGuessPerson[]
 }
 
+/** 打字关的题型：字母键位 / 拼音 / 英文单词 / 成语 / 整句 */
+export type EpicTypingMode = 'letters' | 'pinyin' | 'word' | 'idiom' | 'sentence'
+
+/** 打字关的呈现器：刻碑 / 词流 / 应答（听音打词）/ 四格点亮 / 合奏 / 出题 / 回访（支线） */
+export type EpicTypingPresenter = 'stack' | 'stream' | 'call' | 'puzzle' | 'duet' | 'pass' | 'revisit'
+
+/** 最小对立对（金 jīn / 京 jīng），只为对照，不需要打 */
+export interface EpicTypingContrast {
+  label: string
+  pinyin: string
+}
+
+export interface EpicTypingItem {
+  /**
+   * 要打出来的键序，全小写、不含声调符号。
+   * ü 一律写成 v（小学拼音教学的通行约定），空格是真实要打的空格。
+   */
+  text: string
+  /** 题面：汉字、词或一句话 */
+  label?: string
+  /** 展示用拼音（带调，如「jīng」）；拼音关必填 */
+  pinyin?: string
+  /** 释义 / 小注，一句话 */
+  note?: string
+  /** 声母段；缺省按 text 前缀推导 */
+  initial?: string
+  /** 韵母段；缺省为 text 去掉 initial 的部分 */
+  final?: string
+  /** 最小对立对伙伴 */
+  contrast?: EpicTypingContrast
+  /** 题面配图：emoji 或图片路径，看图打词用 */
+  emoji?: string
+  /** 只展示、不判分的干扰项（近义成语等），用来做「辨析」而不是「选择」 */
+  rivals?: string[]
+  /** 答案的文字形态（成语关用）：四格点亮时按字符逐格揭开 */
+  solution?: string
+}
+
+export interface EpicTypingData {
+  mode: EpicTypingMode
+  presenter: EpicTypingPresenter
+  /** 按顺序打完即通关，打错不清零 */
+  items: EpicTypingItem[]
+  /** 显示键位图 */
+  keyboard?: boolean
+  /** 指法手：常亮 / 卡住几秒才出现 / 关掉 */
+  fingering?: 'always' | 'lag' | 'off'
+  /** 本关出现的全部键，供「未学键不出现」自检与键位图高亮 */
+  keys?: string
+  /** 打完这一关学到什么，一句话 */
+  tip?: string
+  /** 计数动词：刻（刻碑）/ 打（词、拼音、成语），默认「打」 */
+  verb?: '刻' | '打'
+  /** stream：同时最多几个词在飞、每个词下落用时（毫秒） */
+  stream?: { cap: number; fallMs: number }
+  /** call：提示阶梯（毫秒），到点依次浮出首字母 / 长度骨架 / 中文释义 */
+  ladder?: { first: number; length: number; meaning: number }
+  /** duet：速度环的规则（全稿唯一有计时的地方） */
+  duet?: EpicDuetData
+  /** 零错模式（支线「慢就是快」）：打错一个键就把这一关退回开头 */
+  strict?: boolean
+  /** pass（支线「给爸妈出题」）：孩子勾几道题交给家人打 */
+  pass?: EpicPassData
+}
+
+/**
+ * pass（支线）：孩子当出题人。
+ * 题面仍是本关的 items，孩子从里面挑 pick 个，屏幕上换成大字递给家人打。
+ */
+export interface EpicPassData {
+  /** 要挑几道题 */
+  pick: number
+}
+
+/**
+ * duet（速度环）：把准确度换成流畅度。
+ * 计时只决定「这一轮什么时候结束」，通过线定得松，慢的孩子也能过。
+ */
+export interface EpicDuetData {
+  /** clock 限时 / combo 连击 / clean 零错 / relay 双人接力 */
+  mode: 'clock' | 'combo' | 'clean' | 'relay'
+  /** 限时秒数（clock / relay） */
+  seconds?: number
+  /** 接力换手的时间点（秒），默认一半 */
+  swapAt?: number
+  /** 通过线：打对几个词 */
+  goal: number
+  /** 允许错几次（clean），默认不限 */
+  maxMiss?: number
+  /** 连击线（combo），默认等于 goal */
+  combo?: number
+}
+
+/**
+ * charWorkshop（疑难字工坊）：把部件拼成一个字，拼好自动朗读。
+ * 生僻字打不出来，所以这一章不碰键盘，只碰字形。
+ */
+export interface EpicWorkshopItem {
+  /** 拼出来的字 */
+  char: string
+  /** 带调读音，拼好后朗读并展示 */
+  pinyin: string
+  /** 按槽位顺序的部件，每个槽位只收自己那一块 */
+  parts: string[]
+  /** 干扰部件，只展示不判分 */
+  decoys?: string[]
+  /** 题面：听音关给读音，拼部件关给一句话 */
+  cue?: string
+  /** 结构：左右 / 上下 / 包围，决定槽位怎么排 */
+  layout?: 'lr' | 'tb' | 'wrap'
+  /** 一句话说明（词例、字源、易错点） */
+  note?: string
+}
+
+export interface EpicWorkshopData {
+  items: EpicWorkshopItem[]
+  /** 拼好后自动朗读，默认开 */
+  speak?: boolean
+}
+
+/** 信纸：装信封时可选，画成两段渐变 + 横线 */
+export interface EpicLetterPaper {
+  id: string
+  label: string
+  from: string
+  to: string
+  line: string
+}
+
+/**
+ * letterWrite（一封信）：把前七章的能力用在一件真事上。
+ * 这是全稿唯一接输入法的地方——中文自由输入必须有 textarea，
+ * 所以这一章的判分只看「写没写完」，不看击键。
+ */
+export interface EpicLetterData {
+  /** copy 抄短笺 / free 写心里话 / envelope 装信封 */
+  scene: 'copy' | 'free' | 'envelope'
+  /** copy：范文（照着打，可改可删） */
+  copy?: string
+  /** free / envelope：最少字数（不算空格换行） */
+  minChars?: number
+  /** 题干的一句话 */
+  prompt?: string
+  placeholder?: string
+  /** envelope：可选信纸 */
+  papers?: EpicLetterPaper[]
+  /** envelope：正文默认（孩子可改） */
+  body?: string
+  /** envelope：落款 */
+  signature?: string
+}
+
 export interface EpicGameData {
+  /** typeText */
+  typing?: EpicTypingData
+  /** charWorkshop */
+  workshop?: EpicWorkshopData
+  /** letterWrite */
+  letter?: EpicLetterData
   /** guessWho */
   guess?: EpicGuessData
   /** assemble */
@@ -398,6 +565,11 @@ export interface EpicPlayResult {
   attempts: number
   durationMs: number
   stats?: Record<string, number>
+  /**
+   * 打错过的键（去重、最多十几个）。
+   * 支线「错字回访」靠它取题：下次打开只练自己真的按错过的键。
+   */
+  wrongKeys?: string[]
 }
 
 export interface EpicWork {
@@ -415,8 +587,12 @@ export interface EpicWork {
 export interface EpicTellTask {
   requestedAt: string
   confirmedAt?: string
-  /** by-recite = 脱稿背诵达到过关分后系统自动点亮，无需家长再确认 */
-  auto?: 'recite'
+  /**
+   * by-recite = 脱稿背诵达到过关分后系统自动点亮；
+   * by-verify = 打字这类机器可判的关卡，打完即点亮。
+   * 两种都不需要家长再手动点亮。
+   */
+  auto?: 'recite' | 'verify'
 }
 
 export interface EpicStageRecord {

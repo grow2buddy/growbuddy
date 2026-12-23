@@ -23,6 +23,12 @@ import { FlowWireGame } from './FlowWireGame'
 import { LinkBoardGame } from './LinkBoardGame'
 import { StoryGame } from './StoryGame'
 import { GuessWhoGame } from './GuessWhoGame'
+import { TypingGame } from './TypingGame'
+import { DuetGame } from './DuetGame'
+import { PassGame } from './PassGame'
+import { RevisitGame } from './RevisitGame'
+import { LetterGame } from './LetterGame'
+import { CharWorkshop } from './CharWorkshop'
 
 export interface EpicGameProps {
   spec: EpicGameSpec
@@ -38,6 +44,12 @@ export interface EpicGameProps {
   onWork?: (image: WorkImage) => void
   /** 代码作品：代码关生成的干净 Python 文本 */
   onCode?: (code: string) => void
+  /** 已收集的收集品：装信封时当邮票用 */
+  collectibles?: { id: string; name: string; emoji: string }[]
+  /** 这一关打错过的键（去重），收星时一起写进关卡记录 */
+  onWrongKeys?: (keys: string[]) => void
+  /** 支线「错字回访」用：历史打错过的键，越靠前越常错 */
+  revisitKeys?: string[]
 }
 
 /** 水墨皮肤用素材音效，其余皮肤保持合成音 */
@@ -1554,6 +1566,21 @@ function PoemCaption({ lines }: { lines: string[] }) {
 
 export function EpicGame(props: EpicGameProps) {
   switch (props.spec.template) {
+    case 'typeText':
+      // 第 7 章速度环：同一份 typing 数据，ring 跑道换成 duet 呈现器
+      return props.spec.data.typing?.presenter === 'duet' ? (
+        <DuetGame {...props} />
+      ) : props.spec.data.typing?.presenter === 'pass' ? (
+        <PassGame {...props} />
+      ) : props.spec.data.typing?.presenter === 'revisit' ? (
+        <RevisitGame {...props} />
+      ) : (
+        <TypingGame {...props} />
+      )
+    case 'charWorkshop':
+      return <CharWorkshop {...props} />
+    case 'letterWrite':
+      return <LetterGame {...props} />
     case 'guessWho':
       return <GuessWhoGame {...props} />
     case 'story':
