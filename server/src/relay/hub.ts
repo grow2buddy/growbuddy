@@ -311,6 +311,10 @@ export class DesktopConnection {
     const transferId = this.transferSeq++
     return new Promise((resolve, reject) => {
       const stream = new PassThrough()
+      // 桌面端回「图片不存在」时会用 destroy(error) 结束这个流；PassThrough 没挂 error 监听
+      // 就会把 'error' 抛成进程级未捕获异常，整台中继直接退出（手机端随之「电脑未连接」）。
+      // 这里兜一个空监听，真正的错误由 reject 与路由层转成 404/502 回应。
+      stream.on('error', () => {})
       const timer = setTimeout(() => {
         this.downloads.delete(transferId)
         reject(new Error('电脑端读取图片超时'))
