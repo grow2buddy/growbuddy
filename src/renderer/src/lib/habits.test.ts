@@ -87,6 +87,33 @@ describe('记录归属日期按本地时区算', () => {
   })
 })
 
+describe('一张定位照挂到每一条记录', () => {
+  it('多选孩子时每个孩子的记录都带照片', () => {
+    const data = record(makeData(), { childIds: ['c1', 'c2'], photoName: 'habit-x.webp' })
+    expect(data.habitObservations).toHaveLength(2)
+    expect(data.habitObservations?.map((item) => item.photoName)).toEqual([
+      'habit-x.webp',
+      'habit-x.webp'
+    ])
+  })
+
+  it('同一次记多条公约时每条都带照片', () => {
+    let data = makeData()
+    for (const ruleId of ['habit_rule_socks', 'habit_rule_shoes']) {
+      data = recordHabits(data, {
+        childIds: ['c1'],
+        ruleId,
+        at: T,
+        photoName: 'habit-x.webp'
+      }).data
+    }
+    expect(data.habitObservations?.map((item) => item.photoName)).toEqual([
+      'habit-x.webp',
+      'habit-x.webp'
+    ])
+  })
+})
+
 describe('公约预设', () => {
   it('补齐 6 条预设且重复调用不重复插入', () => {
     const seeded = ensureHabitRules({ ...makeData(), habitRules: [] }, T)

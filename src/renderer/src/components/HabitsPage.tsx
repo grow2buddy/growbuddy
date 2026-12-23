@@ -242,7 +242,8 @@ export default function HabitsPage() {
         sceneId: ruleId ? undefined : 'custom',
         location: resolvedLocation(),
         note: note || undefined,
-        photoName: first ? photoName || undefined : undefined,
+        // 一次记多条公约时，同一张定位照要挂到每一条上（多选孩子由 recordHabits 内部逐条复制）
+        photoName: photoName || undefined,
         source: 'desktop'
       })
       if (result && result.created.length > 0) first = false

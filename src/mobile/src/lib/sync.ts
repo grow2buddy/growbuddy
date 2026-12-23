@@ -1264,7 +1264,6 @@ export class SyncEngine {
     const known = new Set(parts.meta.children.map((child) => child.id))
     const customTitle = input.title?.trim() || (kind === 'civil' ? '不文明行为' : '')
     const ops: SyncOp[] = []
-    let photoUsed = false
 
     for (const ruleId of ruleIds) {
       const rule = ruleId
@@ -1307,12 +1306,13 @@ export class SyncEngine {
           weight: input.weight,
           location: kind === 'reminder' ? input.location : undefined,
           note: input.note,
-          photoName: !photoUsed && kind === 'reminder' ? input.photoName : undefined,
+          // 一张定位照对应多个孩子时，每个孩子的记录都要挂上：
+          // 照片是同一份文件，只是被 N 条记录引用，不会多占空间
+          photoName: kind === 'reminder' ? input.photoName : undefined,
           at,
           batchId,
           source: isTabletFormFactor() ? 'tablet' : 'mobile'
         })
-        if (observation.photoName) photoUsed = true
         outcome.created.push(observation)
         ops.push({ id: uid('op'), kind: 'habit.create', payload: observation })
       }
