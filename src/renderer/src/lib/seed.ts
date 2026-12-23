@@ -17,6 +17,7 @@ import { DEFAULT_VOICE_TTS_SETTINGS } from '@shared/speech/provider'
 import { DEFAULT_SPROUT_SETTINGS } from '@shared/sprout'
 export { DEFAULT_HARDWARE_SETTINGS }
 import { emptyCoachSettings } from '@shared/ai/coach/stats'
+import { createDefaultWallet, defaultWalletId } from '@shared/wallets'
 import { addDays, todayKey, uid } from './date'
 
 export const DEFAULT_ACTIVITIES: Activity[] = [
@@ -599,6 +600,7 @@ export const DEFAULT_TIMER_PRESETS: TimerPreset[] = [
 
 export const DEFAULT_SETTINGS: AppData['settings'] = {
   parentPin: '1234',
+  pinConfigured: false,
   autoLaunch: false,
   parent: {
     idleMinutes: 10
@@ -880,7 +882,9 @@ function buildLedger(plan: SeedLedger[], childId: string): LedgerEntry[] {
       note: item.note,
       date,
       at: at.toISOString(),
-      by: 'child'
+      by: 'child',
+      walletId: defaultWalletId(childId),
+      category: item.direction === 'income' ? 'allowance' : 'other'
     }
   })
 }
@@ -953,7 +957,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 32,
+    schemaVersion: 33,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -966,6 +970,8 @@ export function createSeedData(): AppData {
     recordings: [],
     ledger: buildSeedLedger(),
     ledgerAllowances: [],
+    wallets: children.map((child) => createDefaultWallet(child.id, now)),
+    transfers: [],
     rules: [...DEFAULT_RULES.map((r) => ({ ...r })), { ...SEED_GOAL_RULE }],
     awards: [],
     rewards: DEFAULT_REWARDS.map((r) => ({ ...r })),
@@ -1007,7 +1013,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 32,
+    schemaVersion: 33,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],
@@ -1015,6 +1021,8 @@ export function createEmptyData(settings?: AppData['settings']): AppData {
     recordings: [],
     ledger: [],
     ledgerAllowances: [],
+    wallets: [],
+    transfers: [],
     rules: DEFAULT_RULES.map((r) => ({ ...r })),
     awards: [],
     rewards: DEFAULT_REWARDS.map((r) => ({ ...r })),

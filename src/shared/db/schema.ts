@@ -125,7 +125,7 @@ export const COLLECTIONS: CollectionSpec[] = [
       name: 'ledger',
       columns: [
         'id', 'childId', 'direction', 'amount', 'note', 'date', 'at', 'by', 'activityId',
-        'checkinId', 'allowanceId'
+        'checkinId', 'allowanceId', 'walletId', 'category'
       ],
       jsonColumns: [],
       boolColumns: []
@@ -137,10 +137,34 @@ export const COLLECTIONS: CollectionSpec[] = [
       name: 'ledger_allowances',
       columns: [
         'id', 'childId', 'enabled', 'period', 'amount', 'requireStreak', 'minRecords', 'startDate',
-        'lastSettledPeriod', 'lastEntryId', 'updatedAt'
+        'lastSettledPeriod', 'lastEntryId', 'walletId', 'updatedAt'
       ],
       jsonColumns: [],
       boolColumns: ['enabled', 'requireStreak']
+    }
+  },
+  {
+    key: 'wallets',
+    spec: {
+      name: 'wallets',
+      columns: [
+        'id', 'childId', 'name', 'emoji', 'color', 'isDefault', 'archived', 'sort',
+        'createdAt', 'updatedAt', 'archivedAt'
+      ],
+      jsonColumns: [],
+      boolColumns: ['isDefault', 'archived']
+    }
+  },
+  {
+    key: 'transfers',
+    spec: {
+      name: 'transfers',
+      columns: [
+        'id', 'fromWalletId', 'toWalletId', 'fromChildId', 'toChildId', 'amount', 'note',
+        'date', 'at', 'status', 'by', 'createdAt', 'voidedAt', 'voidedBy'
+      ],
+      jsonColumns: [],
+      boolColumns: []
     }
   },
   {
@@ -788,13 +812,28 @@ export const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE TABLE IF NOT EXISTS "ledger" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "direction" TEXT, "amount" INTEGER, "note" TEXT,
-    "date" TEXT, "at" TEXT, "by" TEXT, "activityId" TEXT, "checkinId" TEXT, "allowanceId" TEXT
+    "date" TEXT, "at" TEXT, "by" TEXT, "activityId" TEXT, "checkinId" TEXT, "allowanceId" TEXT,
+    "walletId" TEXT, "category" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "ledger_allowances" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "enabled" INTEGER, "period" TEXT, "amount" INTEGER,
     "requireStreak" INTEGER, "minRecords" INTEGER, "startDate" TEXT, "lastSettledPeriod" TEXT, "lastEntryId" TEXT,
-    "updatedAt" TEXT
+    "walletId" TEXT, "updatedAt" TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS "wallets" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "name" TEXT, "emoji" TEXT, "color" TEXT,
+    "isDefault" INTEGER, "archived" INTEGER, "sort" INTEGER, "createdAt" TEXT,
+    "updatedAt" TEXT, "archivedAt" TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS "idx_wallets_child_archived" ON "wallets" ("childId", "archived", "sort")`,
+  `CREATE TABLE IF NOT EXISTS "transfers" (
+    "id" TEXT PRIMARY KEY, "fromWalletId" TEXT, "toWalletId" TEXT, "fromChildId" TEXT,
+    "toChildId" TEXT, "amount" INTEGER, "note" TEXT, "date" TEXT, "at" TEXT, "status" TEXT,
+    "by" TEXT, "createdAt" TEXT, "voidedAt" TEXT, "voidedBy" TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS "idx_transfers_from_date" ON "transfers" ("fromWalletId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_transfers_to_date" ON "transfers" ("toWalletId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "idx_transfers_status_date" ON "transfers" ("status", "date")`,
   `CREATE TABLE IF NOT EXISTS "rules" (
     "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "description" TEXT, "type" TEXT,
     "threshold" INTEGER, "activityId" TEXT, "group" TEXT, "goalId" TEXT, "repeat" TEXT,
@@ -1025,6 +1064,174 @@ export async function ensureColumn(
   await driver.run(`ALTER TABLE "${table}" ADD COLUMN "${column}" ${type}`)
 }
 
+/** 当前 schema 版本：v33 在 v32 星能体系上加入多钱包 */
+export const SCHEMA_VERSION = 33
+
+/** 钱包余额推导（SQL 口径，与 shared/wallets.ts 的 walletBalance 一致） */
+function balanceSql(walletRef: string): string {
+  return `(
+    (SELECT COALESCE(SUM(CASE WHEN "direction" = 'income' THEN "amount" ELSE -"amount" END), 0)
+       FROM "ledger" WHERE "walletId" = ${walletRef})
+    + (SELECT COALESCE(SUM(CASE WHEN "fromWalletId" = ${walletRef} THEN -"amount"
+                                WHEN "toWalletId" = ${walletRef} THEN "amount" ELSE 0 END), 0)
+         FROM "transfers"
+        WHERE "status" = 'active'
+          AND ("fromWalletId" = ${walletRef} OR "toWalletId" = ${walletRef}))
+  )`
+}
+
+/**
+ * v1.23 钱包迁移与约束。
+ *
+ * 兼容老库：先补列、再幂等回填默认钱包与 walletId、最后建触发器。
+ * 触发器负责 DB 层兜底：余额为负、超过 10 个活跃钱包、默认钱包被删/归档、
+ * 转账改金额/改来源、删除转账等都在 SQLite 内直接 ABORT。
+ */
+export async function ensureWalletSchema(driver: SqlDriver): Promise<void> {
+  const now = new Date().toISOString()
+  // 索引依赖 walletId 列，必须在 ensureColumn 之后创建（老库建表语句里没有这一列）
+  await driver.run(
+    `CREATE INDEX IF NOT EXISTS "idx_ledger_wallet_date" ON "ledger" ("walletId", "date")`
+  )
+  await driver.run(
+    `CREATE INDEX IF NOT EXISTS "idx_ledger_allowances_wallet" ON "ledger_allowances" ("walletId")`
+  )
+  await driver.run(
+    `INSERT OR IGNORE INTO "wallets"
+      ("id", "childId", "name", "emoji", "color", "isDefault", "archived", "sort", "createdAt", "updatedAt", "archivedAt")
+     SELECT 'wallet_default_' || "id", "id", '默认钱包', '👛', 'mint', 1, 0, 0, COALESCE("createdAt", ?), ?, NULL
+       FROM "children" WHERE "id" IS NOT NULL AND "id" <> ''`,
+    [now, now]
+  )
+  // 每个孩子有且只有一个默认钱包，且默认钱包不可归档
+  await driver.run(
+    `UPDATE "wallets"
+        SET "isDefault" = CASE WHEN "id" = 'wallet_default_' || "childId" THEN 1 ELSE 0 END,
+            "archived" = CASE WHEN "id" = 'wallet_default_' || "childId" THEN 0 ELSE "archived" END`
+  )
+  // 老账目 / 零花钱规则回填到默认钱包；指向未知钱包的脏数据也一并回填
+  await driver.run(
+    `UPDATE "ledger"
+        SET "walletId" = 'wallet_default_' || "childId"
+      WHERE ("walletId" IS NULL OR "walletId" = ''
+             OR NOT EXISTS (SELECT 1 FROM "wallets" WHERE "id" = "ledger"."walletId" AND "childId" = "ledger"."childId"))
+        AND EXISTS (SELECT 1 FROM "children" WHERE "id" = "ledger"."childId")`
+  )
+  await driver.run(
+    `UPDATE "ledger" SET "category" = 'other'
+      WHERE "category" IS NULL OR "category" = ''
+        OR ("direction" = 'income' AND "category" NOT IN ('allowance', 'gift', 'chore', 'study', 'other'))
+        OR ("direction" = 'expense' AND "category" NOT IN ('snack', 'toy', 'book', 'game', 'donation', 'other'))`
+  )
+  await driver.run(
+    `UPDATE "ledger_allowances"
+        SET "walletId" = 'wallet_default_' || "childId"
+      WHERE ("walletId" IS NULL OR "walletId" = ''
+             OR NOT EXISTS (SELECT 1 FROM "wallets" WHERE "id" = "ledger_allowances"."walletId" AND "childId" = "ledger_allowances"."childId"))
+        AND EXISTS (SELECT 1 FROM "children" WHERE "id" = "ledger_allowances"."childId")`
+  )
+
+  const triggers = [
+    // ---- ledger ----
+    `CREATE TRIGGER IF NOT EXISTS "trg_ledger_amount_insert"
+      BEFORE INSERT ON "ledger"
+      WHEN NEW."amount" IS NULL OR NEW."amount" <= 0 OR NEW."direction" NOT IN ('income', 'expense')
+      BEGIN SELECT RAISE(ABORT, 'ledger_amount_invalid'); END`,
+    `CREATE TRIGGER IF NOT EXISTS "trg_ledger_wallet_insert"
+      BEFORE INSERT ON "ledger"
+      WHEN NEW."walletId" IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM "wallets" WHERE "id" = NEW."walletId" AND "childId" = NEW."childId"
+      )
+      BEGIN SELECT RAISE(ABORT, 'ledger_wallet_invalid'); END`,
+    `CREATE TRIGGER IF NOT EXISTS "trg_ledger_no_negative_insert"
+      BEFORE INSERT ON "ledger"
+      WHEN NOT EXISTS (SELECT 1 FROM "ledger" WHERE "id" = NEW."id")
+        AND NEW."direction" = 'expense' AND NEW."walletId" IS NOT NULL
+        AND ${balanceSql('NEW."walletId"')} - NEW."amount" < 0
+      BEGIN SELECT RAISE(ABORT, 'wallet_negative_balance'); END`,
+    `CREATE TRIGGER IF NOT EXISTS "trg_ledger_no_negative_update"
+      BEFORE UPDATE OF "amount", "direction", "walletId" ON "ledger"
+      WHEN COALESCE(OLD."walletId", '') <> ''
+        AND (
+          NEW."amount" IS NOT OLD."amount"
+          OR NEW."direction" IS NOT OLD."direction"
+          OR NEW."walletId" IS NOT OLD."walletId"
+        )
+        AND ((
+        NEW."direction" = 'expense' AND NEW."walletId" IS NOT NULL
+        AND ${balanceSql('NEW."walletId"')}
+            - CASE WHEN OLD."walletId" = NEW."walletId"
+                   THEN CASE WHEN OLD."direction" = 'income' THEN OLD."amount" ELSE -OLD."amount" END
+                   ELSE 0 END
+            - NEW."amount" < 0
+      ) OR (
+        OLD."direction" = 'income' AND OLD."walletId" IS NOT NULL AND OLD."walletId" <> NEW."walletId"
+        AND ${balanceSql('OLD."walletId"')} - OLD."amount" < 0
+      ))
+      BEGIN SELECT RAISE(ABORT, 'wallet_negative_balance'); END`,
+    // ---- ledger_allowances ----
+    `CREATE TRIGGER IF NOT EXISTS "trg_allowance_wallet_insert"
+      BEFORE INSERT ON "ledger_allowances"
+      WHEN NEW."walletId" IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM "wallets" WHERE "id" = NEW."walletId" AND "childId" = NEW."childId"
+      )
+      BEGIN SELECT RAISE(ABORT, 'allowance_wallet_invalid'); END`,
+    // ---- wallets ----
+    `CREATE TRIGGER IF NOT EXISTS "trg_wallets_cap_insert"
+      BEFORE INSERT ON "wallets"
+      WHEN NOT EXISTS (SELECT 1 FROM "wallets" WHERE "id" = NEW."id")
+        AND COALESCE(NEW."archived", 0) = 0 AND (
+        SELECT COUNT(*) FROM "wallets" WHERE "childId" = NEW."childId" AND COALESCE("archived", 0) = 0
+      ) >= 10
+      BEGIN SELECT RAISE(ABORT, 'wallet_cap_reached'); END`,
+    `CREATE TRIGGER IF NOT EXISTS "trg_wallets_cap_restore"
+      BEFORE UPDATE OF "archived" ON "wallets"
+      WHEN COALESCE(OLD."archived", 0) = 1 AND COALESCE(NEW."archived", 0) = 0 AND (
+        SELECT COUNT(*) FROM "wallets"
+         WHERE "childId" = NEW."childId" AND COALESCE("archived", 0) = 0 AND "id" <> NEW."id"
+      ) >= 10
+      BEGIN SELECT RAISE(ABORT, 'wallet_cap_reached'); END`,
+    `CREATE TRIGGER IF NOT EXISTS "trg_wallets_default_protect"
+      BEFORE UPDATE ON "wallets"
+      WHEN (OLD."isDefault" = 1 AND (NEW."isDefault" <> 1 OR COALESCE(NEW."archived", 0) <> 0))
+        OR NEW."id" <> OLD."id" OR NEW."childId" <> OLD."childId"
+      BEGIN SELECT RAISE(ABORT, 'wallet_default_protected'); END`,
+    `CREATE TRIGGER IF NOT EXISTS "trg_wallets_default_delete"
+      BEFORE DELETE ON "wallets"
+      WHEN OLD."isDefault" = 1
+      BEGIN SELECT RAISE(ABORT, 'wallet_default_protected'); END`,
+    `CREATE TRIGGER IF NOT EXISTS "trg_wallets_archive_nonzero"
+      BEFORE UPDATE OF "archived" ON "wallets"
+      WHEN COALESCE(OLD."archived", 0) = 0 AND COALESCE(NEW."archived", 0) = 1
+        AND COALESCE(NEW."isDefault", 0) = 0
+        AND ${balanceSql('NEW."id"')} <> 0
+      BEGIN SELECT RAISE(ABORT, 'wallet_not_empty'); END`,
+    // ---- transfers ----
+    `CREATE TRIGGER IF NOT EXISTS "trg_transfers_insert"
+      BEFORE INSERT ON "transfers"
+      WHEN NOT EXISTS (SELECT 1 FROM "transfers" WHERE "id" = NEW."id")
+        AND (NEW."amount" IS NULL OR NEW."amount" <= 0
+        OR NEW."fromWalletId" = NEW."toWalletId"
+        OR NEW."status" <> 'active' OR NEW."by" <> 'parent'
+        OR NOT EXISTS (SELECT 1 FROM "wallets" WHERE "id" = NEW."fromWalletId" AND "childId" = NEW."fromChildId" AND COALESCE("archived", 0) = 0)
+        OR NOT EXISTS (SELECT 1 FROM "wallets" WHERE "id" = NEW."toWalletId" AND "childId" = NEW."toChildId" AND COALESCE("archived", 0) = 0)
+        OR ${balanceSql('NEW."fromWalletId"')} < NEW."amount")
+      BEGIN SELECT RAISE(ABORT, 'transfer_invalid'); END`,
+    `CREATE TRIGGER IF NOT EXISTS "trg_transfers_immutable"
+      BEFORE UPDATE ON "transfers"
+      WHEN NEW."id" <> OLD."id" OR NEW."fromWalletId" <> OLD."fromWalletId"
+        OR NEW."toWalletId" <> OLD."toWalletId" OR NEW."fromChildId" <> OLD."fromChildId"
+        OR NEW."toChildId" <> OLD."toChildId" OR NEW."amount" <> OLD."amount"
+        OR NEW."status" NOT IN ('active', 'voided')
+        OR (OLD."status" = 'voided' AND NEW."status" <> 'voided')
+      BEGIN SELECT RAISE(ABORT, 'transfer_immutable'); END`,
+    `CREATE TRIGGER IF NOT EXISTS "trg_transfers_no_delete"
+      BEFORE DELETE ON "transfers"
+      BEGIN SELECT RAISE(ABORT, 'transfer_not_deletable'); END`
+  ]
+  for (const statement of triggers) await driver.run(statement)
+}
+
 /** upsert / delete 依赖的唯一键列：绝大多数表是 id，fragment_states 以 childId 作主键 */
 export function primaryKeyOf(spec: TableSpec): string {
   return spec.columns.includes('id') ? 'id' : 'childId'
@@ -1103,13 +1310,29 @@ export async function ensurePrimaryKeys(
   return { rebuilt, failed }
 }
 
+/** 钱包迁移结果：供主进程写一条 migrate 事务日志（只记计数，不逐行） */
+export interface WalletMigrationInfo {
+  fromVersion: number
+  toVersion: number
+  counts: { wallets: number; ledger: number; ledgerAllowances: number }
+}
+
+export interface EnsureSchemaResult {
+  rebuilt: string[]
+  failed: string[]
+  walletMigration?: WalletMigrationInfo
+}
+
 /** 按顺序执行建表语句，可重复执行；返回本次被重建/修复失败的表（正常启动都为空） */
-export async function ensureSchema(
-  driver: SqlDriver
-): Promise<{ rebuilt: string[]; failed: string[] }> {
+export async function ensureSchema(driver: SqlDriver): Promise<EnsureSchemaResult> {
   for (const statement of SCHEMA_STATEMENTS) {
     await driver.run(statement)
   }
+  // 迁移门控只看「库内已有版本」，补列/回填本身永远执行，避免版本号异常时漏迁移
+  const versionRows = await driver.all<{ value?: string }>(
+    `SELECT "value" FROM "meta" WHERE "key" = 'schemaVersion'`
+  )
+  const fromVersion = Number(versionRows[0]?.value ?? 0)
   // v12：孩子新增学段字段（老库补列）
   await ensureColumn(driver, 'children', 'stage', 'TEXT')
   // v13：史诗通关记录新增亲子任务（讲给家人听）
@@ -1180,14 +1403,43 @@ export async function ensureSchema(
   // 星能体系（数据 schema v32）：奖励 / 兑换支持星能价格与成交快照（缺省按 0 处理）
   await ensureColumn(driver, 'rewards', 'starCost', 'INTEGER')
   await ensureColumn(driver, 'redemptions', 'starCost', 'INTEGER')
+  // v33：多钱包一期，ledger 补钱包与分类、零花钱规则补发放钱包
+  await ensureColumn(driver, 'ledger', 'walletId', 'TEXT')
+  await ensureColumn(driver, 'ledger', 'category', 'TEXT')
+  await ensureColumn(driver, 'ledger_allowances', 'walletId', 'TEXT')
+  // 回填默认钱包与老账目 walletId，并在 DB 层建立余额/上限/转账保护触发器
+  await ensureWalletSchema(driver)
+  if (fromVersion > 0 && fromVersion < SCHEMA_VERSION) {
+    await driver.run(`UPDATE "meta" SET "value" = ? WHERE "key" = 'schemaVersion'`, [
+      String(SCHEMA_VERSION)
+    ])
+  }
 
   // 老库可能存在没有主键的表（建表语句变更前的遗留），重建后才能继续用 upsert 写入
   const repaired = await ensurePrimaryKeys(driver)
   if (repaired.rebuilt.length > 0) {
-    // 重建时老表连同索引一起被删除，这里重新执行建表/建索引语句把索引补齐
+    // 重建时老表连同索引/触发器一起被删除，这里重新执行建表/建索引语句并补回钱包触发器
     for (const statement of SCHEMA_STATEMENTS) {
       await driver.run(statement)
     }
+    await ensureWalletSchema(driver)
   }
-  return repaired
+
+  let walletMigration: WalletMigrationInfo | undefined
+  if (fromVersion > 0 && fromVersion < SCHEMA_VERSION) {
+    const count = async (table: string): Promise<number> => {
+      const rows = await driver.all<{ count: number }>(`SELECT COUNT(*) AS "count" FROM "${table}"`)
+      return Number(rows[0]?.count ?? 0)
+    }
+    walletMigration = {
+      fromVersion,
+      toVersion: SCHEMA_VERSION,
+      counts: {
+        wallets: await count('wallets'),
+        ledger: await count('ledger'),
+        ledgerAllowances: await count('ledger_allowances')
+      }
+    }
+  }
+  return { ...repaired, walletMigration }
 }

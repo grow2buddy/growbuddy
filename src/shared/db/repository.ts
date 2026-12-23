@@ -126,6 +126,8 @@ export async function saveAppData(driver: SqlDriver, data: AppData): Promise<voi
   const record = asRecord(data)
   await driver.transaction(async () => {
     for (const { key, spec } of COLLECTIONS) {
+      // 旧数据/旧导入没有新集合字段时不要当成「清空表」，否则会把默认钱包整体删掉
+      if ((key === 'wallets' || key === 'transfers') && record[key] === undefined) continue
       const items = Array.isArray(record[key]) ? (record[key] as unknown[]) : []
       const pkColumn = spec.columns.includes('id') ? 'id' : 'childId'
       const existing = await driver.all<Record<string, string>>(`SELECT "${pkColumn}" FROM "${spec.name}"`)

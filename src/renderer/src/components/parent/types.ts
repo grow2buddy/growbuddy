@@ -18,6 +18,7 @@ export type PanelTab =
   | 'rewards'
   | 'medals'
   | 'relay'
+  | 'txlog'
   | 'settings'
 
 export type SettingsGroup =

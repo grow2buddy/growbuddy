@@ -26,7 +26,8 @@ import type {
   StarEnergyLog,
   StarEnergyState,
   Timer,
-  VoiceHeardRow
+  VoiceHeardRow,
+  Wallet
 } from '../types'
 import type { EpicSettings } from '../epic'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '../study'
@@ -87,9 +88,21 @@ export interface SyncMeta {
   activeChildId: string | null
 }
 
+export interface SyncWalletSummary {
+  childId: string
+  /** 全部活跃钱包总余额（分），由桌面端按全量 ledger + transfers 推导 */
+  total: number
+  /** 每个活跃钱包的余额，供选中单个钱包时展示 */
+  balances: Record<string, number>
+}
+
 export interface SyncLedgerPart {
   entries: LedgerEntry[]
   allowances: LedgerAllowance[]
+  /** 一期只下发钱包定义；转账列表二期再同步 */
+  wallets: Wallet[]
+  /** 余额摘要：不受 90 天 ledger 裁剪影响（Q6） */
+  walletSummary: SyncWalletSummary[]
 }
 
 /** 学习数据分区：作业、成绩、知识点，按孩子维度过滤后整体下发 */

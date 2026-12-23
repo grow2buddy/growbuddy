@@ -13,6 +13,7 @@ import {
 import { openSecret } from '../soe/secret.js'
 import { finalizeRecite, summarizeRecite } from '../soe/score.js'
 import { createRecordingStore, newRecordingId, readRecordingStream } from '../recordings/store.js'
+import { UsageMeter, classifySoeError } from '../usage/metering.js'
 
 /** 单次请求体上限：90 秒 16k WAV ≈ 2.9MB，base64 后约 3.9MB */
 const EVAL_BODY_LIMIT = 6 * 1024 * 1024
@@ -98,10 +99,22 @@ function friendlySoeMessage(error: SoeError): string {
   return error.message || '这次录音没有评测成功，请再背一次'
 }
 
-export function registerSpeech(app: FastifyInstance, repo: Repository, config: ServerConfig): void {
+export interface SpeechRouteOptions {
+  /** 单测注入假的评测实现，避免真的连腾讯云 */
+  evaluate?: typeof evaluateSpeech
+}
+
+export function registerSpeech(
+  app: FastifyInstance,
+  repo: Repository,
+  config: ServerConfig,
+  options: SpeechRouteOptions = {}
+): void {
   /** 设备级窗口计数，避免一次误触把免费额度刷光 */
   const windows = new Map<string, { startedAt: number; count: number }>()
   const recordings = createRecordingStore(config.dataDir)
+  const meter = new UsageMeter(repo, app.log)
+  const evaluate = options.evaluate ?? evaluateSpeech
 
   /** 存档后按条数 / 总体积裁剪，老的先走，文件删干净再删库 */
   function trimRecordings(familyId: string): void {
@@ -159,6 +172,12 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
 
       const speech = resolveSpeechConfig(repo, config)
       if (!speech.enabled) {
+        meter.record({
+          resource: 'soe',
+          familyId: auth.familyId,
+          deviceId: auth.device.id,
+          outcome: 'not_configured'
+        })
         return reply.code(503).send({
           ok: false,
           code: 'speech_not_configured',
@@ -166,6 +185,13 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
         })
       }
       if (!allow(auth.device.id)) {
+        meter.record({
+          resource: 'soe',
+          familyId: auth.familyId,
+          deviceId: auth.device.id,
+          outcome: 'rate_limited',
+          calls: 1
+        })
         return reply.code(429).send({ ok: false, code: 'too_many', error: '背得太快啦，等一分钟再测一次' })
       }
 
@@ -196,7 +222,7 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
           : speech.passScore
 
       try {
-        const result = await evaluateSpeech(
+        const result = await evaluate(
           {
             secretId: speech.secretId,
             secretKey: speech.secretKey,
@@ -211,6 +237,13 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
           },
           { timeoutMs: 25_000 }
         )
+        meter.record({
+          resource: 'soe',
+          familyId: auth.familyId,
+          deviceId: auth.device.id,
+          outcome: 'success',
+          calls: 1
+        })
 
         // 打分收口：多字词按汉字数加权；分数照实保留，pass 独立表达是否过关。
         const summary = summarizeRecite(result.words)
@@ -301,6 +334,18 @@ export function registerSpeech(app: FastifyInstance, repo: Repository, config: S
           words: result.words
         }
       } catch (error) {
+        const classification = classifySoeError(error)
+        // 参数校验失败（录音格式 / 诗文为空 / 超长）不打上游，不混入用量
+        if (classification) {
+          meter.record({
+            resource: 'soe',
+            familyId: auth.familyId,
+            deviceId: auth.device.id,
+            outcome: classification.outcome,
+            calls: classification.upstream ? 1 : 0,
+            errorCode: error instanceof SoeError ? error.code : 'Unknown'
+          })
+        }
         if (error instanceof SoeError) {
           app.log.warn(
             { code: error.code, message: error.message, deviceId: auth.device.id },

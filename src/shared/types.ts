@@ -13,6 +13,17 @@ import type {
 import type { MobileOpKind } from './sync/opKinds'
 import type { StoredClientLog } from './clientLogs'
 import type {
+  TxLogClearResult,
+  TxLogExportFormat,
+  TxLogExportResult,
+  TxLogPinStatus,
+  TxLogQueryFilter,
+  TxLogQueryResult,
+  TxLogRetentionDays,
+  TxLogStats,
+  TxLogVerifyResult
+} from './txlog/types'
+import type {
   HardwareAiAudit,
   HardwareAiResult,
   HardwareAiUsage,
@@ -37,6 +48,54 @@ export type ActivityType = 'behavior' | 'work'
 
 /** 记账方向 */
 export type LedgerDirection = 'income' | 'expense'
+
+/** 记账分类：收入与支出各一套固定枚举，自定义分类二期再做 */
+export type LedgerIncomeCategory = 'allowance' | 'gift' | 'chore' | 'study' | 'other'
+export type LedgerExpenseCategory = 'snack' | 'toy' | 'book' | 'game' | 'donation' | 'other'
+export type LedgerCategory = LedgerIncomeCategory | LedgerExpenseCategory
+
+/** 钱包：每个孩子最多 10 个活跃钱包，默认钱包不可删除/归档 */
+export interface Wallet {
+  id: string
+  childId: string
+  name: string
+  emoji?: string
+  color?: string
+  /** 默认钱包固定 id 为 wallet_default_<childId>，可改名但不可删除/归档 */
+  isDefault?: boolean
+  /** 归档钱包不占 10 个上限，也不出现在孩子端余额里 */
+  archived?: boolean
+  /** 孩子端钱包顺序，小的在前 */
+  sort?: number
+  createdAt: string
+  updatedAt: string
+  archivedAt?: string
+}
+
+/** 同家庭内钱包转账：只移动余额，不计收支、不发勋章 */
+export type TransferStatus = 'active' | 'voided'
+
+export interface Transfer {
+  /** 客户端生成的幂等 id（transferId），重复提交返回原记录 */
+  id: string
+  fromWalletId: string
+  toWalletId: string
+  fromChildId: string
+  toChildId: string
+  /** 金额，单位：分（整数，> 0） */
+  amount: number
+  note: string
+  /** 本地日期 YYYY-MM-DD */
+  date: string
+  /** ISO 时间戳 */
+  at: string
+  status: TransferStatus
+  /** 一期仅家长可建 */
+  by: 'parent'
+  createdAt: string
+  voidedAt?: string
+  voidedBy?: string
+}
 
 /** 作品型下的方向：编程 / AI / 艺术（画画、手工同属艺术） */
 export type WorkGroup = 'code' | 'ai' | 'art'
@@ -308,6 +367,10 @@ export interface LedgerEntry {
   checkinId?: string
   /** 由零花钱规则自动发放时，对应规则的 id */
   allowanceId?: string
+  /** 所属钱包 id；迁移时统一回填 wallet_default_<childId> */
+  walletId?: string
+  /** 收支分类，用于图表汇总 */
+  category?: LedgerCategory
 }
 
 export type AllowancePeriod = 'weekly' | 'monthly'
@@ -330,6 +393,8 @@ export interface LedgerAllowance {
   lastSettledPeriod?: string
   /** 最近一次自动发放生成的账目 id */
   lastEntryId?: string
+  /** 发放到哪个钱包；迁移时统一回填 wallet_default_<childId> */
+  walletId?: string
   updatedAt: string
 }
 
@@ -1692,6 +1757,8 @@ export interface ParentSettings {
 
 export interface Settings {
   parentPin: string
+  /** 是否由用户显式设置过 PIN；区分默认 1234 与用户自设 1234 */
+  pinConfigured?: boolean
   autoLaunch: boolean
   /** 家长模式空闲自动退出 */
   parent: ParentSettings
@@ -1737,6 +1804,10 @@ export interface AppData {
   ledger: LedgerEntry[]
   /** 零花钱自动发放规则 */
   ledgerAllowances?: LedgerAllowance[]
+  /** 多钱包：每个孩子一个默认钱包 + 最多 9 个自建钱包 */
+  wallets?: Wallet[]
+  /** 钱包转账：一期仅家长端写、本地不同步 */
+  transfers?: Transfer[]
   rules: BadgeRule[]
   awards: BadgeAward[]
   rewards: Reward[]
@@ -2001,6 +2072,11 @@ export interface GpuPreferenceState {
   reason: string
 }
 
+/** 钱包写操作统一返回；失败带稳定错误码，便于 UI 显示与测试断言 */
+export type WalletOpResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; code: string; error: string }
+
 export interface BabyAPI {
   reportError?: (report: RendererErrorReport) => void
   /** 渲染层上报关键操作日志（清空数据、删除孩子等），写入当天日志文件 */
@@ -2009,6 +2085,52 @@ export interface BabyAPI {
   perfMark?: (name: string, at: number) => void
   loadData: () => Promise<AppData | null>
   saveData: (data: AppData) => Promise<boolean>
+  /** v1.22 事务日志：只读查询/统计/校验与导出/清空（导出/清空需家长 PIN） */
+  txlogStats?: () => Promise<TxLogStats | null>
+  txlogQuery?: (filter: TxLogQueryFilter) => Promise<TxLogQueryResult>
+  txlogCount?: (filter: TxLogQueryFilter) => Promise<number>
+  txlogGetByDate?: (date: string) => Promise<unknown[]>
+  txlogVerify?: () => Promise<TxLogVerifyResult | null>
+  txlogExport?: (input: {
+    format: TxLogExportFormat
+    filter: TxLogQueryFilter
+    pin: string
+  }) => Promise<TxLogExportResult>
+  txlogClear?: (input: { pin: string }) => Promise<TxLogClearResult>
+  txlogSetRetention?: (days: TxLogRetentionDays) => Promise<TxLogRetentionDays | null>
+  txlogPinStatus?: (action: 'enter' | 'export' | 'clear') => Promise<TxLogPinStatus>
+  txlogVerifyParentPin?: (pin: string) => Promise<{
+    ok: boolean
+    error?: string
+    lockedUntil?: number | null
+  }>
+  /** v1.23 多钱包：写操作仅家长会话可用，孩子端只读 */
+  walletCreate?: (input: {
+    childId: string
+    name: string
+    emoji?: string
+    color?: string
+    id?: string
+  }) => Promise<WalletOpResult<Wallet>>
+  walletUpdate?: (input: {
+    walletId: string
+    name?: string
+    emoji?: string
+    color?: string
+    sort?: number
+  }) => Promise<WalletOpResult<Wallet>>
+  walletArchive?: (input: { walletId: string }) => Promise<WalletOpResult<Wallet>>
+  walletRestore?: (input: { walletId: string }) => Promise<WalletOpResult<Wallet>>
+  walletTransfer?: (input: {
+    id?: string
+    fromWalletId: string
+    toWalletId: string
+    amount: number
+    note?: string
+    date?: string
+    at?: string
+  }) => Promise<WalletOpResult<{ transfer: Transfer; duplicate: boolean }>>
+  walletVoidTransfer?: (input: { transferId: string }) => Promise<WalletOpResult<Transfer>>
   setAutoLaunch: (enabled: boolean) => Promise<boolean>
   getAutoLaunch: () => Promise<boolean>
   /** 图形加速偏好：下次启动生效 */
