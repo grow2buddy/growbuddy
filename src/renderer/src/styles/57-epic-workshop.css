@@ -1,0 +1,227 @@
+/* ==========================================================================
+   57 · 疑难字工坊（charWorkshop）
+   修字铺：字坏了缺个偏旁，找回来装上，再念一遍。
+   ========================================================================== */
+
+.game-workshop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 0 2px;
+}
+
+.workshop-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  justify-content: space-between;
+  font-size: 13px;
+  color: rgba(61, 53, 44, 0.68);
+}
+
+.workshop-count {
+  font-weight: 700;
+  color: var(--ink, #3d352c);
+}
+
+.workshop-mistake {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--coral, #ff8f6b) 16%, transparent);
+  color: color-mix(in srgb, var(--coral, #ff8f6b) 82%, #3d352c);
+  font-variant-numeric: tabular-nums;
+}
+
+.workshop-cue {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: center;
+  min-height: 34px;
+}
+
+.workshop-cue-text {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  color: var(--ink, #3d352c);
+}
+
+.workshop-cue-tag {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px dashed rgba(61, 53, 44, 0.2);
+  font-size: 12px;
+  color: rgba(61, 53, 44, 0.5);
+}
+
+.workshop-board {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: min(100%, 320px);
+  min-height: 132px;
+  padding: 16px 18px;
+  border-radius: var(--r-lg, 18px);
+  border: 2px dashed rgba(61, 53, 44, 0.14);
+  background: linear-gradient(180deg, #fffdf7, #fff6e8);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.workshop-board.is-tb {
+  flex-direction: column;
+}
+
+/* 包围结构：外框那块大一号、圆角向里，看起来像把里面罩住 */
+.workshop-board.is-wrap .workshop-slot:first-child {
+  width: 96px;
+  height: 96px;
+  border-radius: 22px 8px 22px 8px;
+  border-width: 2px;
+}
+
+.workshop-board.is-done {
+  min-height: 176px;
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--mint, #9ad9c0) 65%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--mint, #9ad9c0) 16%, transparent);
+}
+
+.workshop-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border-radius: 14px;
+  border: 2px dashed rgba(61, 53, 44, 0.2);
+  background: rgba(255, 255, 255, 0.66);
+  font-size: 34px;
+  line-height: 1;
+  color: var(--ink, #3d352c);
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.workshop-slot.is-current {
+  border-color: var(--coral, #ff8f6b);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--coral, #ff8f6b) 14%, transparent);
+}
+
+.workshop-slot.is-filled {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--mint, #9ad9c0) 70%, transparent);
+  background: color-mix(in srgb, var(--mint, #9ad9c0) 18%, transparent);
+}
+
+.workshop-slot-dot {
+  font-size: 20px;
+  color: rgba(61, 53, 44, 0.28);
+}
+
+.workshop-slot.is-shake {
+  animation: workshop-shake 0.36s ease;
+  border-color: var(--coral, #ff8f6b);
+}
+
+@keyframes workshop-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  60% { transform: translateX(4px); }
+  85% { transform: translateX(-2px); }
+}
+
+.workshop-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  animation: workshop-pop 0.32s ease;
+}
+
+.workshop-formula {
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: rgba(61, 53, 44, 0.42);
+}
+
+.workshop-char {
+  font-size: 60px;
+  line-height: 1.1;
+  color: var(--ink, #3d352c);
+}
+
+.workshop-pinyin {
+  margin-top: 4px;
+  font-size: 16px;
+  letter-spacing: 1px;
+  color: color-mix(in srgb, var(--sun, #e8b64c) 70%, #3d352c);
+}
+
+@keyframes workshop-pop {
+  from { transform: scale(0.86); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.workshop-tray {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.workshop-piece {
+  min-width: 56px;
+  height: 56px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 2px solid rgba(61, 53, 44, 0.14);
+  background: #fff;
+  font-size: 28px;
+  line-height: 1;
+  color: var(--ink, #3d352c);
+  cursor: grab;
+  box-shadow: 0 2px 0 rgba(61, 53, 44, 0.08);
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+/* 悬停只换颜色不提位置：上浮 2px 会让自动化点不稳，孩子看着也多动 */
+.workshop-piece:hover {
+  border-color: color-mix(in srgb, var(--sun, #e8b64c) 55%, transparent);
+  box-shadow: 0 3px 0 rgba(61, 53, 44, 0.1);
+}
+
+.workshop-piece.is-selected {
+  border-color: var(--sun, #e8b64c);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sun, #e8b64c) 22%, transparent);
+}
+
+.workshop-note {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(61, 53, 44, 0.6);
+}
+
+.workshop-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .workshop-slot { width: 60px; height: 60px; font-size: 28px; }
+  .workshop-piece { min-width: 48px; height: 48px; font-size: 24px; }
+  .workshop-char { font-size: 42px; }
+  .workshop-cue-text { font-size: 22px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workshop-slot.is-shake,
+  .workshop-result { animation: none; }
+}

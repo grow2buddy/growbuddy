@@ -17,6 +17,21 @@ export async function makeUserDataDir(): Promise<string> {
   return mkdtemp(join(tmpdir(), 'bkhzd-e2e-'))
 }
 
+/**
+ * 等第一个窗口出现。
+ * 不用 firstWindow()：窗口可能在 CDP 连上之前就建好，事件已经发过了，
+ * firstWindow() 会一直等下一次「新建窗口」直到超时。
+ */
+async function firstPage(app: ElectronApplication, timeout = 30_000): Promise<Page> {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    const pages = app.windows()
+    if (pages.length > 0) return pages[0]
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 150))
+  }
+  throw new Error('electronApplication: 30s 内没有出现任何窗口')
+}
+
 /** 用独立 userData 目录启动打包前的 Electron 主进程 */
 export async function launchApp(userDataDir: string): Promise<LaunchedApp> {
   const app = await _electron.launch({
@@ -27,7 +42,7 @@ export async function launchApp(userDataDir: string): Promise<LaunchedApp> {
       ELECTRON_DISABLE_SECURITY_WARNINGS: '1'
     }
   })
-  const page = await app.firstWindow()
+  const page = await firstPage(app)
   await page.waitForLoadState('domcontentloaded')
   return { app, page }
 }

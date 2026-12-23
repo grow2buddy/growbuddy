@@ -246,7 +246,8 @@ export function titleStates(
 ): TitleState[] {
   const byId = stageById(pack)
   const done = epicDone(pack, band, completed)
-  const chapterIds = new Set(chaptersForBand(pack, band).map((chapter) => chapter.id))
+  // 带上 completed：隐藏章节（支线）解锁后它的称号才该出现，否则永远算不出来
+  const chapterIds = new Set(chaptersForBand(pack, band, completed, records).map((chapter) => chapter.id))
   const fusionIds = stagesForBand(pack, band)
     .filter((stage) => stage.kind === 'fusion')
     .map((stage) => stage.id)
@@ -461,8 +462,21 @@ export function completeStageInData(
   const at = nowISO()
   // 服务端已经按当次 passScore、错字、完整度给出最终结论，客户端不再按 90 分重判。
   const recitePassed = input.recite?.pass === true
+  // 打字关由机器判分：打到最后一个字符就算过关，不需要家长再点一次「点亮」
+  // 疑难字工坊同理：字拼齐了就是过关，不用家长确认
+  // 一封信的抄写 / 自由写也由机器判：写完就是写完；
+  // 装信封那一关要交作品，留给家长看一眼成品再点确认
+  const verifyPassed =
+    stage.game.template === 'typeText' ||
+    stage.game.template === 'charWorkshop' ||
+    (stage.game.template === 'letterWrite' && stage.verify !== 'gameWork')
+  const autoKind: 'recite' | 'verify' | null = recitePassed
+    ? 'recite'
+    : verifyPassed
+      ? 'verify'
+      : null
   const alreadyConfirmed = Boolean(previous?.tell?.confirmedAt)
-  const autoConfirm = recitePassed && !alreadyConfirmed
+  const autoConfirm = autoKind !== null && !alreadyConfirmed
 
   const record: EpicStageRecord = {
     id: previous?.id ?? uid('epicrec'),
@@ -486,13 +500,13 @@ export function completeStageInData(
         ? {
             requestedAt: previous.tell?.requestedAt ?? at,
             confirmedAt: at,
-            auto: 'recite' as const
+            auto: autoKind as 'recite' | 'verify'
           }
         : previous.tell
       : input.by === 'parent'
         ? undefined
         : autoConfirm
-          ? { requestedAt: at, confirmedAt: at, auto: 'recite' as const }
+          ? { requestedAt: at, confirmedAt: at, auto: autoKind as 'recite' | 'verify' }
           : { requestedAt: at }
   }
   const allRecords = data.epicStageRecords ?? []

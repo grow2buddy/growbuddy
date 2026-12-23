@@ -62,6 +62,8 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
   const [attempts, setAttempts] = useState(0)
   const [progress, setProgress] = useState<{ done: number; total: number }>({ done: 0, total: 0 })
   const [stats, setStats] = useState<Record<string, number>>({})
+  /** 这一关打错过的键，收星时写进 play.wrongKeys */
+  const [wrongKeys, setWrongKeys] = useState<string[]>([])
   const [work, setWork] = useState<EpicWork>({})
   const [note, setNote] = useState('')
   /** 脱稿背诵的自动测评结果，收星时一起写进关卡记录 */
@@ -116,6 +118,32 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
       record.stageId === stage.id
   )
   const tellConfirmed = Boolean(tellRecord?.tell?.confirmedAt)
+
+  /** 已收集的碎片：装信封时这些就是可选邮票 */
+  const ownedCollectibles = useMemo(() => {
+    const ids =
+      data?.epicEnrollments?.find(
+        (item) => item.epicId === pack.id && item.childId === data.activeChildId
+      )?.collectibles ?? []
+    return (pack.collectibles ?? [])
+      .filter((item) => ids.includes(item.id))
+      .map((item) => ({ id: item.id, name: item.name, emoji: item.emoji }))
+  }, [data?.epicEnrollments, data?.activeChildId, pack.id, pack.collectibles])
+
+  /** 错字回访：把这个孩子在本书里打错过的键按次数排好，最常错的排前面 */
+  const revisitKeys = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const record of data?.epicStageRecords ?? []) {
+      if (record.epicId !== pack.id || record.childId !== data?.activeChildId) continue
+      for (const key of record.play?.wrongKeys ?? []) {
+        counts.set(key, (counts.get(key) ?? 0) + 1)
+      }
+    }
+    return [...counts.entries()]
+      .sort((left, right) => right[1] - left[1])
+      .map(([key]) => key)
+      .slice(0, 8)
+  }, [data?.epicStageRecords, data?.activeChildId, pack.id])
 
   const hints = useMemo(() => {
     if (attempts <= 0) return []
@@ -190,7 +218,8 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
       template: stage.game.template,
       attempts: attempts + 1,
       durationMs: Date.now() - startedAt.current,
-      stats
+      stats,
+      wrongKeys: wrongKeys.length > 0 ? wrongKeys : undefined
     }
     const mergedWork: EpicWork | undefined =
       stage.verify === 'gameWork'
@@ -418,6 +447,9 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
                 onProgress={(done, total) => setProgress({ done, total })}
                 onWork={handleArtwork}
                 onCode={setCode}
+                collectibles={ownedCollectibles}
+                onWrongKeys={setWrongKeys}
+                revisitKeys={revisitKeys}
               />
             )}
             <section className="epic-assistant" aria-label="小芽闯关提示">
@@ -519,6 +551,38 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
               </div>
             )}
             <h3>这一关亮了！</h3>
+            {stage.game.template === 'typeText' && stage.game.data.typing?.presenter === 'duet' ? (
+              <div className="epic-typing-summary" data-testid="duet-summary">
+                <span>打对 {stats.words ?? 0} 个词</span>
+                <span>错 {stats.mistakes ?? 0} 次</span>
+                {stats.combo ? <span>最长连击 {stats.combo}</span> : null}
+                {stats.players === 2 ? <span>两个人一起跑的</span> : null}
+              </div>
+            ) : null}
+            {stage.game.template === 'typeText' && stage.game.data.typing?.presenter !== 'duet' ? (
+              <div className="epic-typing-summary" data-testid="typing-summary">
+                <span>打对 {stats.typed ?? 0} 个字</span>
+                <span>打错 {stats.mistakes ?? 0} 次</span>
+                {stats.toneStars ? <span>声调星 {stats.toneStars} 颗</span> : null}
+              </div>
+            ) : null}
+            {stage.game.template === 'letterWrite' ? (
+              <div className="epic-typing-summary" data-testid="letter-summary">
+                <span>
+                  {stage.game.data.letter?.scene === 'copy'
+                    ? `一字不差抄完 ${stats.chars ?? 0} 个字`
+                    : `写了 ${stats.chars ?? 0} 个字`}
+                </span>
+                {stage.game.data.letter?.scene === 'envelope' ? <span>这封信收进「我的作品」了</span> : null}
+                {stage.game.data.letter?.scene === 'envelope' ? <span>贴了 1 枚邮票</span> : null}
+              </div>
+            ) : null}
+            {stage.game.template === 'charWorkshop' ? (              <div className="epic-typing-summary" data-testid="workshop-summary">
+                <span>拼好 {stats.chars ?? 0} 个字</span>
+                <span>放错 {stats.mistakes ?? 0} 次</span>
+                <span>每个字都念过一遍</span>
+              </div>
+            ) : null}
             {poem ? (
               <div className="epic-done-poem">
                 {poem.lines.map((line) => (
@@ -632,7 +696,11 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
                 ? '❤️ 家人已经为这一关点亮了，勋章已计入余额'
                 : recite?.pass
                   ? '✅ 背诵已经过关，收下星星就自动计入完成，不用再等家人点亮'
-                  : '🎤 把这关讲给家人听，家人点亮后才算完成并 +1 枚勋章'}
+                  : stage.game.template === 'typeText'
+                    ? '✅ 打字关由电脑判分：打完就自动计入完成，不用等家人点亮'
+                    : stage.game.template === 'charWorkshop'
+                      ? '✅ 字拼齐就由电脑判分：拼完自动计入完成，不用等家人点亮'
+                      : '🎤 把这关讲给家人听，家人点亮后才算完成并 +1 枚勋章'}
             </p>
             <div className="epic-done-actions">
               <button

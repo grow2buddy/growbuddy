@@ -1,0 +1,281 @@
+/* ==========================================================================
+   58 · 速度环（duet）
+   一条环形跑道：节拍器像心跳。计时只决定这一轮什么时候结束。
+   ========================================================================== */
+
+.game-duet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0 2px;
+}
+
+.duet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: rgba(61, 53, 44, 0.68);
+}
+
+.duet-badge {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: rgba(61, 53, 44, 0.08);
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.game-duet.is-clock .duet-badge {
+  background: color-mix(in srgb, var(--sky, #7fc4ff) 22%, transparent);
+  color: color-mix(in srgb, var(--sky, #7fc4ff) 70%, #3d352c);
+}
+
+.game-duet.is-combo .duet-badge {
+  background: color-mix(in srgb, var(--coral, #ff8f6b) 20%, transparent);
+  color: color-mix(in srgb, var(--coral, #ff8f6b) 78%, #3d352c);
+}
+
+.game-duet.is-clean .duet-badge {
+  background: color-mix(in srgb, #7fb3a6 22%, transparent);
+  color: #3f6f63;
+}
+
+.game-duet.is-relay .duet-badge {
+  background: color-mix(in srgb, #ffd27a 30%, transparent);
+  color: #8a6320;
+}
+
+.duet-count {
+  font-weight: 700;
+  color: var(--ink, #3d352c);
+  font-variant-numeric: tabular-nums;
+}
+
+.duet-miss,
+.duet-clock,
+.duet-combo {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: rgba(61, 53, 44, 0.06);
+  font-variant-numeric: tabular-nums;
+}
+
+.duet-miss {
+  background: color-mix(in srgb, var(--coral, #ff8f6b) 14%, transparent);
+  color: color-mix(in srgb, var(--coral, #ff8f6b) 80%, #3d352c);
+}
+
+.duet-clock {
+  margin-left: auto;
+  background: color-mix(in srgb, var(--sky, #7fc4ff) 18%, transparent);
+  color: #2f5f8a;
+  font-weight: 700;
+}
+
+.duet-combo {
+  margin-left: auto;
+  background: color-mix(in srgb, #ffd27a 26%, transparent);
+  color: #7a5518;
+  font-weight: 700;
+}
+
+/* 环形跑道 ------------------------------------------------------------- */
+
+.duet-ring-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  justify-content: center;
+}
+
+.duet-ring {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background:
+    conic-gradient(
+      from -90deg,
+      color-mix(in srgb, var(--sky, #7fc4ff) 88%, #ffffff) 0 var(--ratio, 0deg),
+      rgba(61, 53, 44, 0.1) var(--ratio, 0deg) 360deg
+    );
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 16px rgba(61, 53, 44, 0.08);
+  transition: background 240ms linear;
+}
+
+.game-duet.is-combo .duet-ring {
+  background:
+    conic-gradient(
+      from -90deg,
+      color-mix(in srgb, var(--coral, #ff8f6b) 86%, #ffffff) 0 var(--ratio, 0deg),
+      rgba(61, 53, 44, 0.1) var(--ratio, 0deg) 360deg
+    );
+}
+
+.duet-ring-inner {
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  background: #fffdf7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.duet-ring-inner b {
+  font-size: 26px;
+  color: var(--ink, #3d352c);
+  font-variant-numeric: tabular-nums;
+}
+
+.duet-ring-inner em {
+  margin-top: 3px;
+  font-size: 11px;
+  font-style: normal;
+  color: rgba(61, 53, 44, 0.55);
+}
+
+.duet-player {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(61, 53, 44, 0.62);
+}
+
+.duet-player b {
+  color: var(--ink, #3d352c);
+}
+
+/* 跑道 ----------------------------------------------------------------- */
+
+.duet-board {
+  position: relative;
+  width: 100%;
+  min-height: 168px;
+  padding: 24px 20px 18px;
+  border-radius: var(--r-lg, 18px);
+  border: 2px solid rgba(61, 53, 44, 0.1);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.9), transparent 62%),
+    #fbf6ea;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  /* 全局 :focus-visible 会给这里套一圈蓝框，和第 56 号表一样要单独关掉 */
+  outline: none;
+}
+
+.duet-board:focus,
+.duet-board:focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--sky, #7fc4ff) 55%, rgba(61, 53, 44, 0.12));
+  box-shadow: 0 0 0 4px rgba(127, 196, 255, 0.18);
+}
+
+.duet-word {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  letter-spacing: 2px;
+}
+
+.duet-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 56px;
+  padding: 0 4px;
+  border-radius: 10px;
+  border-bottom: 3px solid rgba(61, 53, 44, 0.14);
+  font-size: 34px;
+  font-style: normal;
+  font-weight: 800;
+  color: rgba(61, 53, 44, 0.32);
+  font-family: 'Consolas', 'SF Mono', 'Menlo', monospace;
+}
+
+.duet-cell.is-typed {
+  color: var(--ink, #3d352c);
+  border-bottom-color: color-mix(in srgb, #7fb3a6 70%, transparent);
+}
+
+.duet-cell.is-cursor {
+  color: var(--ink, #3d352c);
+  background: rgba(127, 196, 255, 0.14);
+  border-bottom-color: color-mix(in srgb, var(--sky, #7fc4ff) 80%, transparent);
+}
+
+.duet-cell.is-wrong {
+  background: color-mix(in srgb, var(--coral, #ff8f6b) 22%, transparent);
+  border-bottom-color: var(--coral, #ff8f6b);
+  animation: duet-shake 220ms ease-in-out;
+}
+
+@keyframes duet-shake {
+  0%, 100% { transform: translateX(0); }
+  30% { transform: translateX(-3px); }
+  70% { transform: translateX(3px); }
+}
+
+.duet-queue {
+  display: flex;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.duet-next {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(61, 53, 44, 0.05);
+  font-size: 13px;
+  color: rgba(61, 53, 44, 0.45);
+  font-family: 'Consolas', 'SF Mono', 'Menlo', monospace;
+}
+
+.duet-next:first-child {
+  background: rgba(61, 53, 44, 0.09);
+  color: rgba(61, 53, 44, 0.65);
+}
+
+/* 遮罩：开始 / 换手 / 这一轮结束 --------------------------------------- */
+
+.duet-mask {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(251, 246, 234, 0.94);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px;
+  text-align: center;
+}
+
+.duet-mask strong {
+  font-size: 19px;
+  color: var(--ink, #3d352c);
+}
+
+.duet-mask p {
+  margin: 0 0 4px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: rgba(61, 53, 44, 0.66);
+  max-width: 30em;
+}
+
+.game-duet .game-footnote {
+  text-align: center;
+}
