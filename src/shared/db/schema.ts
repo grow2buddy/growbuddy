@@ -1148,9 +1148,6 @@ export async function ensureSchema(
   await ensureColumn(driver, 'redemptions', 'playsUsed', 'INTEGER')
   // v22：养成物兑换记录关联种类 id；pets 为新表，由 CREATE TABLE IF NOT EXISTS 自动建立
   await ensureColumn(driver, 'redemptions', 'speciesId', 'TEXT')
-  // v32：奖励 / 兑换支持星能价格与成交快照（缺省按 0 处理）
-  await ensureColumn(driver, 'rewards', 'starCost', 'INTEGER')
-  await ensureColumn(driver, 'redemptions', 'starCost', 'INTEGER')
   // 萌宠第一期：记录已播放进化仪式的阶段；新表由 CREATE TABLE IF NOT EXISTS 建立
   await ensureColumn(driver, 'pets', 'celebratedStage', 'INTEGER')
   // 手机端照顾操作幂等键：同一 op 重放只结算一次
@@ -1180,6 +1177,9 @@ export async function ensureSchema(
   await ensureColumn(driver, 'goals', 'boundEpicId', 'TEXT')
   // v32：习惯超时记录保存结算判定原因，周报据此区分「次数没到门槛」与「熔断保护」
   await ensureColumn(driver, 'habit_observations', 'settleReason', 'TEXT')
+  // 星能体系（数据 schema v32）：奖励 / 兑换支持星能价格与成交快照（缺省按 0 处理）
+  await ensureColumn(driver, 'rewards', 'starCost', 'INTEGER')
+  await ensureColumn(driver, 'redemptions', 'starCost', 'INTEGER')
 
   // 老库可能存在没有主键的表（建表语句变更前的遗留），重建后才能继续用 upsert 写入
   const repaired = await ensurePrimaryKeys(driver)
