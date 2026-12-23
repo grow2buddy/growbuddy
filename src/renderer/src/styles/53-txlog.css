@@ -1,0 +1,257 @@
+/* 家长端事务日志（v1.22 P1） */
+.txlog-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.txlog-stats,
+.txlog-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 12px;
+  color: var(--text-muted, #6b7280);
+}
+
+.txlog-gap-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid #f0b429;
+  background: #fff8e6;
+  border-radius: 10px;
+  color: #7a4b00;
+  font-size: 13px;
+}
+
+.txlog-setup-pin,
+.txlog-clear-meta {
+  padding: 10px 12px;
+  border: 1px dashed var(--border, #d1d5db);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.txlog-setup-pin p {
+  margin: 4px 0 8px;
+  color: var(--text-muted, #6b7280);
+  font-size: 12px;
+}
+
+.txlog-setup-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.txlog-setup-row input,
+.txlog-filters input,
+.txlog-filters select,
+.txlog-retention select,
+.txlog-pin-input {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--border, #d1d5db);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: inherit;
+}
+
+.txlog-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-end;
+  font-size: 12px;
+}
+
+.txlog-filters label,
+.txlog-retention {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.txlog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.txlog-actions .danger {
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+
+.txlog-message {
+  font-size: 12px;
+  color: #0f766e;
+  background: #ecfdf5;
+  border-radius: 8px;
+  padding: 8px 10px;
+  word-break: break-all;
+}
+
+.txlog-verify {
+  font-size: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f3f4f6;
+}
+
+.txlog-verify.ok {
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.txlog-verify.bad {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.txlog-verify ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.txlog-table-wrap {
+  overflow: auto;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 10px;
+  max-height: 420px;
+}
+
+.txlog-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.txlog-table th,
+.txlog-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border, #f1f5f9);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.txlog-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface, #fff);
+  z-index: 1;
+}
+
+.txlog-table tbody tr {
+  cursor: pointer;
+}
+
+.txlog-table tbody tr.active,
+.txlog-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.txlog-empty {
+  text-align: center !important;
+  color: var(--text-muted, #6b7280);
+  padding: 24px !important;
+}
+
+.txlog-pager {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+
+.txlog-detail {
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 12px;
+}
+
+.txlog-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.txlog-detail dl {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 6px 10px;
+  margin: 0;
+}
+
+.txlog-detail dt {
+  color: var(--text-muted, #6b7280);
+}
+
+.txlog-detail dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.txlog-detail pre {
+  max-height: 220px;
+  overflow: auto;
+  margin: 0;
+  padding: 8px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 8px;
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.txlog-pin-input {
+  width: 100%;
+  letter-spacing: 8px;
+  text-align: center;
+  font-size: 20px;
+  margin: 8px 0;
+}
+
+.txlog-pin-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.txlog-hint {
+  font-size: 11px;
+  color: var(--text-muted, #6b7280);
+}
+
+@media (max-width: 520px) {
+  .txlog-page {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .txlog-filters label,
+  .txlog-retention {
+    flex: 1 1 100%;
+  }
+
+  .txlog-actions .btn {
+    flex: 1 1 100%;
+  }
+
+  .txlog-table-wrap,
+  .txlog-detail {
+    max-width: 100%;
+  }
+}

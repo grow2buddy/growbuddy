@@ -253,7 +253,7 @@ afterAll(() => {
 
 describe('历史版本数据库升级', () => {
   it.each(CASES)(
-    '$file 升级到 v30 表结构且数据不丢',
+    '$file 升级到 v33 表结构且数据不丢',
     async (fixture) => {
       await seedLegacyDatabase(fixture.file)
 
@@ -268,7 +268,7 @@ describe('历史版本数据库升级', () => {
 
       // 升级后应为当前全量表（含小芽相关表），并包含历史库没有的新表
       const tables = tableNames(liveDb())
-      expect(tables).toHaveLength(44)
+      expect(tables).toHaveLength(46)
       for (const table of [
         'habit_rules',
         'habit_observations',
@@ -278,12 +278,14 @@ describe('历史版本数据库升级', () => {
         'assistant_tasks',
         'growth_measurements',
         'star_energy_states',
-        'star_energy_logs'
+        'star_energy_logs',
+        'wallets',
+        'transfers'
       ]) {
         expect(tables).toContain(table)
       }
 
-      // v10–v30 的补列都要落到历史库里
+      // v10–v33 的补列都要落到历史库里
       for (const [table, column] of [
         ['children', 'stage'],
         ['children', 'photo'],
@@ -312,7 +314,10 @@ describe('历史版本数据库升级', () => {
         ['epic_stage_records', 'tell'],
         ['epic_stage_records', 'recite'],
         ['assistant_tasks', 'sourceInsightId'],
-        ['insights', 'adoptedTaskId']
+        ['insights', 'adoptedTaskId'],
+        ['ledger', 'walletId'],
+        ['ledger', 'category'],
+        ['ledger_allowances', 'walletId']
       ] as const) {
         expect(columnNames(liveDb(), table)).toContain(column)
       }
@@ -322,8 +327,8 @@ describe('历史版本数据库升级', () => {
         expect(primaryKeyColumns(liveDb(), 'checkins')).toEqual(['id'])
       }
 
-      // 原数据原样保留（占位版本号由渲染层 normalizeData 统一抬升）
-      expect(data?.schemaVersion).toBe(fixture.version)
+      // 原数据原样保留，数据库版本在 ensureSchema 阶段抬升
+      expect(data?.schemaVersion).toBe(33)
       expect(data?.children.map((child) => child.name)).toEqual(['小满', '小禾'])
       expect(data?.checkins).toHaveLength(fixture.checkins)
       expect(data?.checkins[0].note).toBe(fixture.firstCheckinNote)
@@ -459,8 +464,8 @@ describe('备份 → 恢复 → 重启', () => {
     expect(restarted?.checkins.map((item) => item.id)).toContain('kBak')
     expect(restarted?.checkins.map((item) => item.id)).not.toContain('kAfter')
     expect(restarted?.schemaVersion).toBe(beforeBackup.schemaVersion)
-    expect(tableNames(liveDb())).toHaveLength(44)
-    // 历史库恢复后重启仍然会被补齐 v30 的列
+    expect(tableNames(liveDb())).toHaveLength(46)
+    // 历史库恢复后重启仍然会被补齐 v33 的列
     expect(columnNames(liveDb(), 'checkins')).toContain('minutes')
   }, 30_000)
 })
@@ -508,7 +513,7 @@ describe('升级失败可回退', () => {
     // 自动重建出来的是空库，不会把「迁移失败」伪装成成功
     expect(await readData()).toBeNull()
 
-    // 从升级前备份恢复，重启后数据完整回来，且重新补齐 v30 表结构
+    // 从升级前备份恢复，重启后数据完整回来，且重新补齐 v33 表结构
     const restored = await invoke<{ ok: boolean; closedDatabase: boolean }>(
       'backup:restore',
       backupRun.path
@@ -521,7 +526,7 @@ describe('升级失败可回退', () => {
     expect(recovered?.children[0].name).toBe('小满·升级前')
     expect(recovered?.checkins.map((item) => item.id)).toContain('kPreUpgrade')
     expect(recovered?.schemaVersion).toBe(preUpgrade.schemaVersion)
-    expect(tableNames(liveDb())).toHaveLength(44)
+    expect(tableNames(liveDb())).toHaveLength(46)
     expect(columnNames(liveDb(), 'checkins')).toContain('minutes')
     expect(columnNames(liveDb(), 'ledger_allowances')).toContain('minRecords')
 

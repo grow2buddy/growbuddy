@@ -13,6 +13,7 @@ import {
   parseMoney
 } from '../../lib/ledger'
 import { confirm } from '../../lib/confirm'
+import ParentWalletPanel from './ParentWalletPanel'
 
 function shiftMonth(month: string, delta: number): string {
   const [year, value] = month.split('-').map(Number)
@@ -88,6 +89,7 @@ export default function ParentLedgerTab({
 
   return (
 <section className="panel-section">
+            <ParentWalletPanel data={data} />
             <div className="panel-section-head">
               <div>
                 <h3>记账本 · {activeChild.name}</h3>

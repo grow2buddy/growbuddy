@@ -12,29 +12,54 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back']
 
 export default function PinGate({ onSuccess, onClose, title = '家长验证' }: PinGateProps) {
   const { data } = useApp()
-  const expected = data?.settings.parentPin ?? '1234'
+  const expected = data?.settings.parentPin || '1234'
+  const expectedLength = expected.length >= 4 && expected.length <= 6 ? expected.length : 4
   const [value, setValue] = useState('')
   const [error, setError] = useState(false)
+  const [notice, setNotice] = useState('')
 
-  const submit = (pin: string) => {
+  const submit = async (pin: string) => {
+    const api = window.babyAPI
+    if (api?.txlogVerifyParentPin) {
+      const result = await api.txlogVerifyParentPin(pin).catch(() => null)
+      if (result?.ok) {
+        onSuccess()
+        return
+      }
+      playErrorSound()
+      setError(true)
+      setNotice(result?.error ?? 'PIN 不对，再试一次吧')
+      if (result?.lockedUntil) {
+        setValue('')
+        return
+      }
+      window.setTimeout(() => {
+        setValue('')
+        setError(false)
+        setNotice('')
+      }, 620)
+      return
+    }
     if (pin === expected) {
       onSuccess()
       return
     }
     playErrorSound()
     setError(true)
+    setNotice('PIN 不对，再试一次吧')
     window.setTimeout(() => {
       setValue('')
       setError(false)
+      setNotice('')
     }, 620)
   }
 
   const press = (digit: string) => {
-    if (value.length >= 4) return
+    if (value.length >= expectedLength) return
     const next = value + digit
     setValue(next)
-    if (next.length === 4) {
-      window.setTimeout(() => submit(next), 120)
+    if (next.length === expectedLength) {
+      window.setTimeout(() => void submit(next), 120)
     }
   }
 
@@ -62,17 +87,17 @@ export default function PinGate({ onSuccess, onClose, title = '家长验证' }: 
         <div className="pin-head">
           <span className="pin-icon">🔒</span>
           <h3>{title}</h3>
-          <p>请输入 4 位家长 PIN</p>
+          <p>请输入 {expectedLength} 位家长 PIN</p>
         </div>
 
         <div className={`pin-dots ${error ? 'shake' : ''}`} aria-label={`已输入 ${value.length} 位`}>
-          {[0, 1, 2, 3].map((index) => (
+          {Array.from({ length: expectedLength }).map((_, index) => (
             <span key={index} className={index < value.length ? 'filled' : ''}>
               {index < value.length ? '●' : ''}
             </span>
           ))}
         </div>
-        <p className={`pin-error ${error ? 'visible' : ''}`}>PIN 不对，再试一次吧</p>
+        <p className={`pin-error ${error ? 'visible' : ''}`}>{notice || 'PIN 不对，再试一次吧'}</p>
 
         <div className="pin-keypad">
           {KEYS.map((key) => {

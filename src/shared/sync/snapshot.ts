@@ -1,6 +1,7 @@
 import type { AppData } from '../types'
 import { childrenForChannel } from '../childChannels'
 import { habitSettings, isClosedHabitStatus } from '../habits'
+import { walletBalance, walletBalancesOf } from '../wallets'
 import type {
   SyncManifest,
   SyncMeta,
@@ -79,9 +80,24 @@ export function buildPart(data: AppData, name: SyncPartName): SyncPartPayload {
   if (name === 'ledger') {
     const since = dateKeyBefore(LEDGER_DAYS)
     const visible = phoneVisible(data)
+    const wallets = (data.wallets ?? []).filter((item) => !item.archived && visible(item.childId))
     return {
       entries: (data.ledger ?? []).filter((item) => item.date >= since && visible(item.childId)),
-      allowances: (data.ledgerAllowances ?? []).filter((item) => visible(item.childId))
+      allowances: (data.ledgerAllowances ?? []).filter((item) => visible(item.childId)),
+      // 手机端只读钱包/余额/图表；归档钱包不下发，避免占比被 0 值撑开
+      wallets,
+      // 余额按桌面全量数据推导，不受上面 90 天裁剪影响
+      walletSummary: childrenForChannel(data.children ?? [], 'phone').map((child) => {
+        const balances: Record<string, number> = {}
+        for (const row of walletBalancesOf(data, child.id)) {
+          balances[row.wallet.id] = walletBalance(data, row.wallet.id)
+        }
+        return {
+          childId: child.id,
+          total: Object.values(balances).reduce((sum, value) => sum + value, 0),
+          balances
+        }
+      })
     }
   }
   if (name === 'awards') {

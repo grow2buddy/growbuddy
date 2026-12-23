@@ -31,6 +31,7 @@ import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '@shared/stud
 import type { ReciteAttempt } from '@shared/speech'
 import { floorReciteScore } from '@shared/recite-score'
 import { normalizeKnowledgePoints } from '@shared/study'
+import { normalizeWalletData } from '@shared/wallets'
 import { normalizeRecording } from '@shared/recordings'
 import { normalizeFragmentState } from '@shared/fragments'
 import {
@@ -290,7 +291,12 @@ function normalizeLedger(input: unknown): LedgerEntry[] {
       by: raw.by === 'parent' ? 'parent' : 'child',
       activityId: typeof raw.activityId === 'string' ? raw.activityId : undefined,
       checkinId: typeof raw.checkinId === 'string' ? raw.checkinId : undefined,
-      allowanceId: typeof raw.allowanceId === 'string' ? raw.allowanceId : undefined
+      allowanceId: typeof raw.allowanceId === 'string' ? raw.allowanceId : undefined,
+      walletId: typeof raw.walletId === 'string' && raw.walletId ? raw.walletId : undefined,
+      category:
+        typeof raw.category === 'string'
+          ? (raw.category as LedgerEntry['category'])
+          : undefined
     })
   }
   return entries
@@ -329,6 +335,7 @@ function normalizeLedgerAllowances(input: unknown): LedgerAllowance[] {
       lastSettledPeriod:
         typeof raw.lastSettledPeriod === 'string' ? raw.lastSettledPeriod : undefined,
       lastEntryId: typeof raw.lastEntryId === 'string' ? raw.lastEntryId : undefined,
+      walletId: typeof raw.walletId === 'string' && raw.walletId ? raw.walletId : undefined,
       updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString()
     })
   }
@@ -1532,7 +1539,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
 
   const data: AppData = {
     ...input,
-    schemaVersion: 32,
+    schemaVersion: 33,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -1760,6 +1767,12 @@ export function normalizeData(input: AppData): AppData {  const version = input.
     chapterClaims,
     settings: {
       parentPin: input.settings?.parentPin ?? DEFAULT_SETTINGS.parentPin,
+      pinConfigured:
+        input.settings?.pinConfigured ??
+        Boolean(
+          input.settings?.parentPin &&
+            input.settings.parentPin !== DEFAULT_SETTINGS.parentPin
+        ),
       autoLaunch: input.settings?.autoLaunch ?? DEFAULT_SETTINGS.autoLaunch,
       parent: {
         ...DEFAULT_SETTINGS.parent,
@@ -1950,6 +1963,13 @@ export function normalizeData(input: AppData): AppData {  const version = input.
       starEnergy: normalizeStarEnergyRules(input.settings?.starEnergy)
     }
   }
+
+  // 多钱包一期：回填不按 schemaVersion 门控，任何版本读进来都能安全重跑
+  const wallets = normalizeWalletData(data)
+  data.wallets = wallets.data.wallets
+  data.transfers = wallets.data.transfers
+  data.ledger = wallets.data.ledger
+  data.ledgerAllowances = wallets.data.ledgerAllowances
 
   if (!data.children.some((c) => c.id === data.activeChildId)) {
     data.activeChildId = data.children[0]?.id ?? null

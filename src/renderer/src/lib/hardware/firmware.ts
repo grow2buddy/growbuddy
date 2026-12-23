@@ -60,6 +60,11 @@ export interface FirmwareFile {
 type FirmwareStage = string | Pick<EpicStage, 'id'>
 type LibraryId = 'home' | 'ssd1306' | 'mfrc522' | 'nec' | 'max7219'
 
+/** Windows 的 Git 自动换行不能改变固件版本头、缩进和下载内容 */
+function normalizeNewlines(file: FirmwareFile): FirmwareFile {
+  return { ...file, content: file.content.replace(/\r\n?/g, '\n') }
+}
+
 const LIBRARIES: Record<LibraryId, FirmwareFile> = {
   home: { path: 'lib/home.py', content: home },
   ssd1306: { path: 'lib/ssd1306.py', content: ssd1306 },
@@ -154,7 +159,7 @@ export function getFirmwareFiles(stage: FirmwareStage): FirmwareFile[] {
     if (!Number.isInteger(index) || index < 1 || index > 6) return []
     const files = oshwFiles(index)
     if (index === 4) files.unshift({ path: 'hw/B04/main.py', content: l01 })
-    return files.map((file) => ({ ...file }))
+    return files.map(normalizeNewlines)
   }
   const main = MAIN[id]
   if (!main) return []
@@ -165,7 +170,7 @@ export function getFirmwareFiles(stage: FirmwareStage): FirmwareFile[] {
   if (id === 'hw_hidden_ir') {
     files.push({ path: 'hw/hidden_ir/codes.py', content: hiddenIrCodes })
   }
-  return files
+  return files.map(normalizeNewlines)
 }
 
 export function getFirmwareEntry(stage: FirmwareStage): FirmwareFile | undefined {

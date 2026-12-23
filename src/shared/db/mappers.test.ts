@@ -74,7 +74,9 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'by',
     'activityId',
     'checkinId',
-    'allowanceId'
+    'allowanceId',
+    'walletId',
+    'category'
   ],
   ledgerAllowances: [
     'id',
@@ -87,8 +89,11 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'startDate',
     'lastSettledPeriod',
     'lastEntryId',
+    'walletId',
     'updatedAt'
   ],
+  wallets: ['id', 'childId', 'name', 'emoji', 'color', 'isDefault', 'archived', 'sort', 'createdAt', 'updatedAt', 'archivedAt'],
+  transfers: ['id', 'fromWalletId', 'toWalletId', 'fromChildId', 'toChildId', 'amount', 'note', 'date', 'at', 'status', 'by', 'createdAt', 'voidedAt', 'voidedBy'],
   rules: [
     'id',
     'name',
@@ -487,7 +492,9 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     by: 'parent',
     activityId: 'a1',
     checkinId: 'k1',
-    allowanceId: 'allowance1'
+    allowanceId: 'allowance1',
+    walletId: 'wallet_default_c1',
+    category: 'book'
   },
   ledgerAllowances: {
     id: 'allowance1',
@@ -498,9 +505,39 @@ const fullEntities: Record<string, Record<string, unknown>> = {
     requireStreak: true,
     minRecords: 2,
     startDate: '2026-01-05',
+    walletId: 'wallet_default_c1',
     lastSettledPeriod: '2026-01-05',
     lastEntryId: 'l1',
-    updatedAt: '2026-01-06T12:00:00.000Z'
+    updatedAt: '2026-01-05T12:00:00.000Z'
+  },
+  wallets: {
+    id: 'wallet_default_c1',
+    childId: 'c1',
+    name: '默认钱包',
+    emoji: '👛',
+    color: 'mint',
+    isDefault: true,
+    archived: false,
+    sort: 0,
+    createdAt: '2026-01-05T12:00:00.000Z',
+    updatedAt: '2026-01-05T12:00:00.000Z',
+    archivedAt: null
+  },
+  transfers: {
+    id: 'transfer1',
+    fromWalletId: 'wallet_default_c1',
+    toWalletId: 'wallet_save_c1',
+    fromChildId: 'c1',
+    toChildId: 'c1',
+    amount: 200,
+    note: '存起来',
+    date: '2026-01-06',
+    at: '2026-01-06T12:00:00.000Z',
+    status: 'active',
+    by: 'parent',
+    createdAt: '2026-01-06T12:00:00.000Z',
+    voidedAt: null,
+    voidedBy: null
   },
   rules: {
     id: 'r1',
