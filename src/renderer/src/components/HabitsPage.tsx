@@ -211,6 +211,11 @@ export default function HabitsPage() {
       actions.showToast('选一条公约，或者写一句"发生了什么"')
       return
     }
+    // 定位照是提醒的必填凭证，没拍就不让提交
+    if (kind === 'reminder' && !photoName) {
+      actions.showToast('先拍一张定位照，这是提醒的凭证')
+      return
+    }
     if (kind === 'civil') {
       const created = actions.recordHabit({
         childIds: selectedKids,
@@ -1030,7 +1035,7 @@ export default function HabitsPage() {
 
             {kind === 'reminder' && (
               <div className="habit-form-block">
-                <p className="habit-form-label">定位照（可选，给孩子看问题在哪）</p>
+                <p className="habit-form-label">定位照（必填，现场凭证）</p>
                 {photoPreview ? (
                   <div className="habit-photo-edit">
                     <img src={photoPreview} alt="定位照" />
