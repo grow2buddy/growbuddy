@@ -33,7 +33,7 @@ interface MoreSheetProps {
 
 /**
  * 底栏「更多」：底部半屏 Sheet，分「回顾与分享」「家长工具」两组。
- * 底栏冻结为 5 页签 + 更多，后续新增入口只能进这里，不再加第 7 格。
+ * 底栏为 6 主页签 + 更多共 7 格；其余入口收进这里，不再往底栏加。
  */
 export default function MoreSheet({ open, onClose, onSelect }: MoreSheetProps) {
   return (

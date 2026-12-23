@@ -1,0 +1,566 @@
+/* ============================================================
+   AI 伙伴页（移动端）
+   与其它页共用同一套壳层和主题变量：背景、卡片、底栏、配色都不做页面专属覆写，
+   换主题（小花园 / 方块大陆 / 国风绘本 / 太空探险）时与其它页一起变。
+   本文件只补对话区版式：一屏高度、紧凑头像行、今日安排卡与输入区。
+   ============================================================ */
+
+/* 一屏高度：减去 app-main 上下留白（16 + 32）与底栏占位（104 + 安全区） */
+.buddy-screen {
+  height: calc(100dvh - 152px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  min-height: 420px;
+  gap: 10px;
+}
+
+/* ---------- 顶栏：和其它页同一套 screen-kicker + screen-title ---------- */
+.buddy-topbar {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.buddy-topbar-text {
+  display: block;
+  min-width: 0;
+  flex: 1;
+}
+
+/* 主题里的 html[data-theme='*'] .screen-title 优先级更高，会接管字号与字体 */
+.buddy-topbar-title {
+  margin: 6px 0 0;
+  font-size: 26px;
+  line-height: 1.2;
+  white-space: normal;
+}
+
+.buddy-topbar .buddy-child-chip {
+  flex: none;
+  margin-top: 8px;
+}
+
+/* ---------- 三资产：一条横向胶囊带，跟下方卡片左对齐 ---------- */
+.buddy-hud {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+}
+
+.buddy-hud-item {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.buddy-hud-icon {
+  font-size: 12px;
+}
+
+.buddy-screen-chat {
+  gap: 10px;
+}
+
+.buddy-chat-list {
+  min-height: 0;
+  gap: 10px;
+  padding: 0 2px 2px;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 有消息时气泡贴底往上长，跟桌面一致 */
+.buddy-chat-thread {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  margin-top: auto;
+}
+
+/* ---------- 首页问候：和桌面同一套（大问候 + 我是小芽 + 一行提示） ---------- */
+.buddy-starters {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 0 4px;
+}
+
+.buddy-greeting {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.buddy-greeting-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+}
+
+.buddy-greeting-brand {
+  margin-left: 7px;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.buddy-greeting-tip {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.8;
+}
+
+/* ---------- 建议卡：两列，图标底色分档，带一行说明 ---------- */
+.buddy-starters-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* 5 条建议时最后一条占满整行，避免右下留空 */
+.buddy-starters-grid > .buddy-starter:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.buddy-starter {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--card);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.buddy-starter:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.buddy-starter:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.buddy-starter-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--sun) 22%, var(--card));
+  font-size: 15px;
+  line-height: 1;
+}
+
+.buddy-starter.tone-sun .buddy-starter-icon { background: color-mix(in srgb, var(--sun) 30%, var(--card)); }
+.buddy-starter.tone-sky .buddy-starter-icon { background: color-mix(in srgb, var(--sky) 32%, var(--card)); }
+.buddy-starter.tone-pink .buddy-starter-icon { background: color-mix(in srgb, var(--pink) 30%, var(--card)); }
+.buddy-starter.tone-mint .buddy-starter-icon { background: color-mix(in srgb, var(--green) 22%, var(--card)); }
+.buddy-starter.tone-lavender .buddy-starter-icon { background: color-mix(in srgb, var(--lavender) 32%, var(--card)); }
+
+.buddy-starter-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.buddy-starter-title {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.buddy-starter-hint {
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.75;
+}
+
+/* AI 未配置 / 未配对时的说明条 */
+.buddy-chat-ai-note {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--sun) 18%, var(--card));
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+/* ---------- 消息头像用图片版的芽形象 ---------- */
+.buddy-chat-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------- 气泡：贴字宽，助手奶油底左上收角，孩子薄荷底右上收角 ---------- */
+.buddy-chat-bubble {
+  width: fit-content;
+  max-width: 100%;
+  padding: 9px 13px;
+  border-radius: 16px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.buddy-chat-msg.assistant .buddy-chat-bubble {
+  align-self: flex-start;
+  border: none;
+  border-radius: 4px 16px 16px 16px;
+  background: color-mix(in srgb, var(--sun) 14%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sun) 16%, transparent);
+}
+
+.buddy-chat-msg.user .buddy-chat-bubble {
+  align-self: flex-end;
+  border: none;
+  border-radius: 16px 4px 16px 16px;
+  background: color-mix(in srgb, var(--green) 16%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 16%, transparent);
+}
+
+/* ---------- 打字提示：浅灰小气泡 + 三点呼吸 ---------- */
+.buddy-chat-typing {
+  align-self: flex-start;
+  width: fit-content;
+  margin-left: 38px;
+  padding: 7px 12px;
+  border: none;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--line) 45%, var(--card));
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.buddy-typing-dots {
+  letter-spacing: 1px;
+  animation: buddy-typing-fade 1.3s ease-in-out infinite;
+}
+
+@keyframes buddy-typing-fade {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ---------- 今日安排卡 ---------- */
+.buddy-schedule {
+  padding: 11px 12px 9px;
+  border-color: var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow-sm);
+}
+
+.buddy-schedule-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.buddy-schedule-title-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.buddy-schedule-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--green) 16%, var(--card));
+  color: var(--green-deep);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.buddy-schedule-progress {
+  display: block;
+  flex: none;
+  width: 56px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 80%, var(--card));
+}
+
+.buddy-schedule-progress-bar {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--green), var(--sun));
+  transition: width 0.3s ease;
+}
+
+/* 对话进行中：安排卡收成两行摘要（第一行标题/计数/去打卡，第二行下一件） */
+.buddy-schedule.is-compact {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  grid-template-areas:
+    'title count . go'
+    'next next next next';
+  gap: 2px 9px;
+  width: 100%;
+  padding: 9px 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.buddy-schedule.is-compact .buddy-schedule-title {
+  grid-area: title;
+  flex: none;
+  font-size: 13px;
+}
+
+.buddy-schedule.is-compact .buddy-schedule-count {
+  grid-area: count;
+  justify-self: start;
+}
+
+/* 手机宽度有限：一行摘要里不放进度条，把空间留给「下一件」的名字 */
+.buddy-schedule.is-compact .buddy-schedule-progress {
+  display: none;
+}
+
+.buddy-schedule.is-compact .buddy-schedule-next {
+  grid-area: next;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.buddy-schedule.is-compact .buddy-schedule-go {
+  grid-area: go;
+  justify-self: end;
+}
+
+.buddy-schedule-next {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.buddy-schedule-next.is-quiet {
+  opacity: 0.7;
+}
+
+.buddy-schedule-go {
+  flex: none;
+  color: var(--green-deep);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+
+.buddy-schedule-list {
+  gap: 6px;
+}
+
+.buddy-schedule-item {
+  padding: 6px 12px;
+}
+
+/* 项目图标：用打卡项目自己的 emoji，和桌面同一套 */
+.buddy-schedule-index {
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sun) 12%, var(--card));
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.buddy-schedule-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.buddy-schedule-heading {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.buddy-schedule-heading .buddy-schedule-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.buddy-schedule-required {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sun) 22%, var(--card));
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.buddy-schedule-goal {
+  flex: none;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.buddy-schedule-item.done .buddy-schedule-name {
+  color: var(--ink-soft);
+  text-decoration: line-through;
+}
+
+.buddy-schedule-index {
+  font-weight: 800;
+}
+
+/* ---------- 快捷指令与输入区 ---------- */
+.buddy-chat-prompts {
+  flex: none;
+  gap: 6px;
+}
+
+.buddy-chat-prompt {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.buddy-chat-prompt > span:first-child {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.buddy-input-bar {
+  flex: none;
+}
+
+.buddy-input-bar textarea {
+  min-height: 46px;
+  max-height: 110px;
+  line-height: 1.45;
+}
+
+.buddy-input-error {
+  flex: none;
+}
+
+@media (max-width: 360px) {
+  .buddy-topbar-title {
+    font-size: 14px;
+  }
+
+  .buddy-hud-item {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+
+  .buddy-screen {
+    gap: 10px;
+  }
+}
+
+/* 小芽列出来的候选：孩子点一下才落地（与桌面端同一套视觉） */
+.buddy-chat-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.buddy-chat-choices-tip {
+  color: #9a9384;
+  font-size: 11.5px;
+}
+
+.buddy-chat-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid rgba(232, 176, 74, 0.45);
+  border-radius: 12px;
+  background: rgba(255, 246, 226, 0.9);
+  color: #3d382f;
+  font-size: 13px;
+  text-align: left;
+}
+
+.buddy-chat-choice-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.buddy-chat-choice-go {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f0b843;
+  color: #6b4b12;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.buddy-chat-choice.used {
+  border-color: rgba(86, 173, 143, 0.4);
+  background: rgba(238, 250, 244, 0.9);
+}
+
+.buddy-chat-choice.used .buddy-chat-choice-go {
+  background: rgba(86, 173, 143, 0.22);
+  color: #1f7a67;
+}

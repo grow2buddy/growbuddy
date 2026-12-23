@@ -1,5 +1,8 @@
 import type {
+  AiChatMessage,
   AppData,
+  SproutAction,
+  SproutChatResult,
   SproutListenResult,
   SproutSpeakResult,
   SproutStatusResult,
@@ -18,6 +21,7 @@ import {
   namedChildId
 } from '../../shared/ai/voice/local'
 import { PERSONA } from '../../shared/ai/voice/persona'
+import { hasQuestionBody, PRACTICE_REPAIR, wantsPractice } from '../../shared/ai/practice'
 import { hasUsableAiProvider, requestAiChat } from '../ai'
 import { AUDIO_RATE, MAX_UTTERANCE_MS, MIN_UTTERANCE_MS } from '../voicebridge/protocol'
 import { durationMsOf, rmsOf, wavToPcmAt } from '../voicebridge/audio'
@@ -60,10 +64,33 @@ export interface SproutTurnOptions {
   log?: (event: string, data?: Record<string, unknown>) => void
 }
 
-function trimReply(text: string): string {
+function trimReply(text: string, max = MAX_REPLY_CHARS): string {
   const clean = (text ?? '').replace(/\s+/g, ' ').trim()
-  if (clean.length <= MAX_REPLY_CHARS) return clean
-  return `${clean.slice(0, MAX_REPLY_CHARS - 1)}…`
+  if (clean.length <= max) return clean
+  return `${clean.slice(0, max - 1)}…`
+}
+
+/** 模型上下文最多带的历史轮次（user/assistant 各算一条） */
+const MAX_HISTORY_TURNS = 8
+
+/**
+ * 归一化手机端回传的对话历史：只保留合法角色与非空文本，取最近若干条。
+ * 历史里可能带错误气泡 / 挂起兑换标记，这里只取纯文本进上下文。
+ */
+export function normalizeHistory(history: unknown): AiChatMessage[] {
+  if (!Array.isArray(history)) return []
+  return history
+    .filter((item): item is { role: 'user' | 'assistant'; content: unknown } => {
+      if (typeof item !== 'object' || item === null) return false
+      const role = (item as { role?: unknown }).role
+      return role === 'user' || role === 'assistant'
+    })
+    .map((item) => ({
+      role: item.role,
+      content: String(item.content ?? '').slice(0, 500)
+    }))
+    .filter((item) => item.content.trim())
+    .slice(-MAX_HISTORY_TURNS)
 }
 
 /** 识别 → 判断要做什么。业务动作不在这里执行。 */
@@ -118,6 +145,151 @@ export function createSproutTurn(options: SproutTurnOptions) {
     return { ok: true, pcm, bridge }
   }
 
+  /**
+   * 文本 / 语音共用的回应内核：拿到一句话（heard）后走
+   * 儿童模式 → 系统指令 → 本地问答 → 模型意图裁决。业务动作不在此执行，
+   * 由手机端按同一份规则落地；redeem 由手机端挂起待确认。
+   */
+  async function respondToHeard(
+    heard: string,
+    explicitChildId: string | null | undefined,
+    marks: { intent?: number },
+    history?: AiChatMessage[]
+  ): Promise<SproutChatResult> {
+    // 1. 儿童模式：高危硬拦 + 用量闸门
+    const verdict = sproutChildMode.check(heard)
+    if (verdict.action !== 'ok') {
+      options.log?.('sprout.child-mode', { action: verdict.action, reason: verdict.reason })
+      return { ok: true, reply: verdict.reply, kind: 'blocked', emotion: 'calm' }
+    }
+
+    // 2. 系统指令
+    if (isExitCommand(heard)) {
+      return { ok: true, reply: '好，我先安静一会儿。想说话再按我。', kind: 'answer', emotion: 'calm' }
+    }
+
+    // 3. 时间 / 能力：不依赖孩子身份，也不进模型
+    const timeAsk = matchTimeAsk(heard)
+    if (timeAsk) {
+      return { ok: true, reply: answerTime(timeAsk, new Date()), kind: 'answer', emotion: 'calm' }
+    }
+    if (isCapabilityAsk(heard)) {
+      return { ok: true, reply: CAPABILITY_REPLY, kind: 'answer', emotion: 'calm' }
+    }
+
+    // 4. 数据查询：数字只由系统算，不交给模型
+    const data = options.getData()
+    const childId = childIdOf(explicitChildId)
+    const quickKind = matchQuickQuery(heard)
+    if (quickKind && data && childId) {
+      const named = namedChildId(data, heard, childId)
+      const subject = named ?? childId
+      const quick = applyVoiceAction(
+        data,
+        { type: 'query', kind: quickKind },
+        { childId: subject, now: new Date() }
+      )
+      const filtered = sproutChildMode.filterReply(quick.reply) ?? quick.reply
+      options.log?.('sprout.local', { kind: quickKind, childId: subject })
+      return {
+        ok: true,
+        reply: filtered,
+        kind: 'answer',
+        emotion: quick.emotion === 'happy' ? 'happy' : 'calm'
+      }
+    }
+
+    // 5. 需要模型：判意图（严格 JSON），动作交给手机端
+    if (!hasUsableAiProvider()) {
+      options.log?.('sprout.no-model', { transcript: heard.slice(0, 20) })
+      return {
+        ok: true,
+        reply: '这个我还不太会。不过我能帮你打卡、看今天还剩几项、查勋章。',
+        kind: 'answer',
+        emotion: 'calm'
+      }
+    }
+
+    const situation =
+      data && childId
+        ? describeSituation(data, childId, new Date())
+        : `今天：${new Date().toISOString().slice(0, 10)}`
+    const system = [PERSONA, INTENT_RULES, '现状：', situation].join('\n')
+
+    /* 出练习题要装得下「题干 + 问题 + 答案」，普通闲聊仍按短句走 */
+    const practice = wantsPractice(heard)
+    const intentStarted = Date.now()
+    const historyMessages = history ?? []
+    const ask = (extra?: string) =>
+      requestAiChat(
+        {
+          messages: [
+            { role: 'system', content: extra ? `${system}\n补充要求：${extra}` : system },
+            ...historyMessages,
+            { role: 'user', content: heard.slice(0, 500) }
+          ],
+          temperature: 0.4,
+          maxTokens: practice ? 460 : 220
+        },
+        { timeoutMs: 12_000, maxRetries: 1 }
+      )
+    let result = await ask().catch((error: unknown) => ({
+      ok: false as const,
+      error: error instanceof Error ? error.message : '模型调用失败'
+    }))
+    /* 只回「好嘞，来一道五年级的应用题」却没给题目：补问一次，别让孩子干等 */
+    if (practice && result.ok && 'text' in result && result.text && !hasQuestionBody(result.text)) {
+      const retry = await ask(PRACTICE_REPAIR).catch(() => null)
+      if (retry?.ok && 'text' in retry && retry.text && hasQuestionBody(retry.text)) result = retry
+    }
+    marks.intent = Date.now() - intentStarted
+
+    if (!result.ok || !('text' in result) || !result.text?.trim()) {
+      options.log?.('sprout.model-failed', {
+        error: 'error' in result ? result.error : 'empty'
+      })
+      return {
+        ok: true,
+        reply: '我刚才没想明白。再说一次，或者点我一下也行。',
+        kind: 'answer',
+        emotion: 'calm'
+      }
+    }
+
+    const intent = parseVoiceIntent(result.text)
+    if (!intent) {
+      return { ok: true, reply: '嗯，我在听着。', kind: 'answer', emotion: 'calm' }
+    }
+
+    const say = trimReply(
+      sproutChildMode.filterReply(intent.say) ?? intent.say,
+      practice ? 320 : MAX_REPLY_CHARS
+    )
+    if (intent.action) {
+      options.log?.('sprout.action', { type: intent.action.type, transcript: heard.slice(0, 20) })
+      return {
+        ok: true,
+        reply: say,
+        action: intent.action as SproutAction,
+        kind: 'action',
+        emotion: 'calm'
+      }
+    }
+    return { ok: true, reply: say, kind: 'answer', emotion: 'calm' }
+  }
+
+  /** 文本一轮：手机端 AI 伙伴首页直接把文字打过来，不再走 ASR */
+  async function chat(input: {
+    text: string
+    childId?: string | null
+    history?: unknown
+  }): Promise<SproutChatResult> {
+    const heard = correctTranscript(input?.text ?? '').trim()
+    if (!heard) return { ok: false, reply: '', code: 'Empty', error: '没有要聊的话' }
+    const marks: { intent?: number } = {}
+    return respondToHeard(heard, input.childId, marks, normalizeHistory(input.history))
+  }
+
   async function listenInner(
     input: {
       wavBase64: string
@@ -144,116 +316,16 @@ export function createSproutTurn(options: SproutTurnOptions) {
     const heard = correctTranscript(transcript)
     if (!heard.trim()) return { ok: false, kind: 'error', code: 'NoSpeech' }
 
-    // 1. 儿童模式：高危硬拦 + 用量闸门
-    const verdict = sproutChildMode.check(heard)
-    if (verdict.action !== 'ok') {
-      options.log?.('sprout.child-mode', { action: verdict.action, reason: verdict.reason })
-      return { ok: true, transcript: heard, kind: 'blocked', say: verdict.reply, emotion: 'calm' }
+    const chat = await respondToHeard(heard, input.childId, marks)
+    return {
+      ok: chat.ok,
+      transcript: heard,
+      kind: chat.kind,
+      say: chat.reply,
+      action: chat.action,
+      emotion: chat.emotion ?? 'calm',
+      code: chat.code
     }
-
-    // 2. 系统指令
-    if (isExitCommand(heard)) {
-      return { ok: true, transcript: heard, kind: 'answer', say: '好，我先安静一会儿。想说话再按我。', emotion: 'calm' }
-    }
-
-    // 3. 时间 / 能力：不依赖孩子身份，也不进模型
-    const timeAsk = matchTimeAsk(heard)
-    if (timeAsk) {
-      return { ok: true, transcript: heard, kind: 'answer', say: answerTime(timeAsk, new Date()), emotion: 'calm' }
-    }
-    if (isCapabilityAsk(heard)) {
-      return { ok: true, transcript: heard, kind: 'answer', say: CAPABILITY_REPLY, emotion: 'calm' }
-    }
-
-    // 4. 数据查询：数字只由系统算，不交给模型
-    const data = options.getData()
-    const childId = childIdOf(input.childId)
-    const quickKind = matchQuickQuery(heard)
-    if (quickKind && data && childId) {
-      const named = namedChildId(data, heard, childId)
-      const subject = named ?? childId
-      const quick = applyVoiceAction(
-        data,
-        { type: 'query', kind: quickKind },
-        { childId: subject, now: new Date() }
-      )
-      const filtered = sproutChildMode.filterReply(quick.reply) ?? quick.reply
-      options.log?.('sprout.local', { kind: quickKind, childId: subject })
-      return {
-        ok: true,
-        transcript: heard,
-        kind: 'answer',
-        say: filtered,
-        emotion: quick.emotion === 'happy' ? 'happy' : 'calm'
-      }
-    }
-
-    // 5. 需要模型：判意图（严格 JSON），动作交给渲染层
-    if (!hasUsableAiProvider()) {
-      options.log?.('sprout.no-model', { transcript: heard.slice(0, 20) })
-      return {
-        ok: true,
-        transcript: heard,
-        kind: 'answer',
-        say: '这个我还不太会。不过我能帮你打卡、看今天还剩几项、查勋章。',
-        emotion: 'calm'
-      }
-    }
-
-    const situation =
-      data && childId
-        ? describeSituation(data, childId, new Date())
-        : `今天：${new Date().toISOString().slice(0, 10)}`
-    const system = [PERSONA, INTENT_RULES, '现状：', situation].join('\n')
-
-    const intentStarted = Date.now()
-    const result = await requestAiChat(
-      {
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: heard.slice(0, 500) }
-        ],
-        temperature: 0.4,
-        maxTokens: 220
-      },
-      { timeoutMs: 12_000, maxRetries: 1 }
-    ).catch((error: unknown) => ({
-      ok: false as const,
-      error: error instanceof Error ? error.message : '模型调用失败'
-    }))
-    marks.intent = Date.now() - intentStarted
-
-    if (!result.ok || !('text' in result) || !result.text?.trim()) {
-      options.log?.('sprout.model-failed', {
-        error: 'error' in result ? result.error : 'empty'
-      })
-      return {
-        ok: true,
-        transcript: heard,
-        kind: 'answer',
-        say: '我刚才没想明白。再说一次，或者点我一下也行。',
-        emotion: 'calm'
-      }
-    }
-
-    const intent = parseVoiceIntent(result.text)
-    if (!intent) {
-      return { ok: true, transcript: heard, kind: 'answer', say: '嗯，我在听着。', emotion: 'calm' }
-    }
-
-    const say = trimReply(sproutChildMode.filterReply(intent.say) ?? intent.say)
-    if (intent.action) {
-      options.log?.('sprout.action', { type: intent.action.type, transcript: heard.slice(0, 20) })
-      return {
-        ok: true,
-        transcript: heard,
-        kind: 'action',
-        action: intent.action,
-        say,
-        emotion: 'calm'
-      }
-    }
-    return { ok: true, transcript: heard, kind: 'answer', say, emotion: 'calm' }
   }
 
   /** 对外的一轮「听」：把分段耗时与总耗时一起带回去（只用于埋点） */
@@ -346,5 +418,5 @@ export function createSproutTurn(options: SproutTurnOptions) {
     }
   }
 
-  return { listen, speak, transcribe, status }
+  return { listen, speak, transcribe, status, chat }
 }

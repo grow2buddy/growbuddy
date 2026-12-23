@@ -19,6 +19,24 @@ export function stageLabel(stage?: ChildStage): string {
   }
 }
 
+/** 档案里填的具体年级；出练习题必须按它来，不能只用「低/中/高年级」这种粗档 */
+export function gradeLabel(grade?: number | null): string {
+  if (!grade) return ''
+  const cn = ['零', '一', '二', '三', '四', '五', '六']
+  if (grade >= 1 && grade <= 6) return `${cn[grade]}年级`
+  if (grade === 7) return '初一'
+  if (grade === 8) return '初二'
+  if (grade === 9) return '初三'
+  return `${grade}年级`
+}
+
+/** 「三年级（小学中年级）」这种组合标签，没有年级时退回学段 */
+export function childStageText(child: { grade?: number | null; stage?: ChildStage }): string {
+  const grade = gradeLabel(child.grade)
+  const stage = stageLabel(child.stage)
+  return grade ? `${grade}·${stage}` : stage
+}
+
 function memoryLines(memories: MemoryItem[]): string {
   if (memories.length === 0) return '（暂无）'
   return memories
@@ -85,7 +103,8 @@ export function buildChildDigestInput(
     )
 
   const contextText = [
-    `孩子：${metrics.child.name}（${stageLabel(metrics.child.stage)}）`,
+    `孩子：${metrics.child.name}（${childStageText(metrics.child)}）`,
+    `年级：${gradeLabel(metrics.child.grade) || `${stageLabel(metrics.child.stage)}（档案未填具体年级）`}`,
     `时间范围：${metrics.startDate} ~ ${metrics.today}（共 ${metrics.days} 天，今天是 ${weekdayCN(metrics.today)}）`,
     `打卡：共 ${metrics.totalCheckins} 次，覆盖 ${metrics.activeDays} 天`,
     `与上一个 ${comparison.days} 天对比：打卡 ${comparison.previousCheckins} → ${comparison.currentCheckins} 次，活跃天数 ${comparison.previousActiveDays} → ${comparison.currentActiveDays} 天`,
@@ -141,7 +160,8 @@ export function buildChildProfileContext(
     .map((activity) => activity.name)
     .join('、')
   const text = [
-    `孩子：${metrics.child.name}（${stageLabel(metrics.child.stage)}）`,
+    `孩子：${metrics.child.name}（${childStageText(metrics.child)}）`,
+    `年级：${gradeLabel(metrics.child.grade) || `${stageLabel(metrics.child.stage)}（档案未填具体年级）`}`,
     `参与项目：${activityNames || '（暂无）'}`,
     `近 14 天打卡 ${metrics.totalCheckins} 次`,
     '长期记忆：',

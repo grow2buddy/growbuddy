@@ -50,7 +50,20 @@ export interface AssistantChatPromptInput {
   contextText: string
   history: AiChatMessage[]
   question: string
+  /** 听众：家长（默认）或孩子本人（AI 伙伴首页） */
+  audience?: 'parent' | 'child'
+  /** 补答提示：上一次没答到点上时，把要求再说一遍 */
+  repair?: string
 }
+
+const CHILD_EXTRA_RULES = [
+  '你正在和小学生孩子本人说话（AI 伙伴首页），不是和家长说话：用孩子听得懂的话，句子短，一般不超过 120 字；不要出现「建议家长」「您可以」这类家长向措辞。',
+  '出练习题：必须对齐数据里的「年级」，按这个年级上学期学过的内容出一道题，不许超纲；一次只出一道；reply 里必须写完整——先写题干和问题，再另起一行「答案：…」，可以到 200 字。',
+  '绝对不许只说「来一道题吧」「好嘞，来一道五年级的应用题，慢慢想」这种话：不给题目就等于没回答。',
+  '讲知识、解释错题时，先给一句结论，再用一个贴近生活的例子说明，不要整段课本腔。',
+  '孩子想打卡、计时、兑换时，你只提出建议并写进 actions，系统会把它们列出来让孩子自己点，你绝不能说「已经帮你打卡了」「已经开始了」。',
+  '孩子提到身体不舒服、被欺负、害怕，先让他去找身边的大人，再简短安慰；不打听隐私。'
+].join('\n')
 
 export function buildAssistantChatMessages(input: AssistantChatPromptInput): AiChatMessage[] {
   const schema = `{
@@ -66,21 +79,28 @@ export function buildAssistantChatMessages(input: AssistantChatPromptInput): AiC
     { "type": "recite", "title": "静夜思" }
   ]
 }`
+  const child = input.audience === 'child'
   const rules = [
-    '你在和家长对话，先给结论和可执行建议，不要复述整段数据，回答最多 150 字。',
-    '只有家长明确要求新建提醒、任务、记住某事，或明确要求打卡、查询、兑换、计时、让孩子背诗时，才返回 actions；普通提问 actions 必须为空数组。',
+    child
+      ? '你在和孩子本人对话，先给结论和一个能马上做的小建议，不要复述整段数据，回答最多 120 字。'
+      : '你在和家长对话，先给结论和可执行建议，不要复述整段数据，回答最多 150 字。',
+    child
+      ? '孩子问「帮我安排今天」时：按从放学到睡前的顺序列出今天还没做的项目（最多 4 项，编号，每项带大概时间），并把需要打卡的项目写进 actions；不要说已经安排好了。'
+      : '只有家长明确要求新建提醒、任务、记住某事，或明确要求打卡、查询、兑换、计时、让孩子背诗时，才返回 actions；普通提问 actions 必须为空数组。',
     'actions 最多 3 条，只允许新建提醒、任务、记忆，以及打卡/查询/兑换/计时/背诗；不能修改或删除已有数据。',
     'createReminder：times 用 24 小时制 HH:mm，最多 3 个；weekdays 为 0-6（0=周日）或 null 表示每天。',
     'createTask：steps 最多 5 条；schedule.type 为 daily/weekly/once，once 需要 date（YYYY-MM-DD），weekly 需要 weekdays。',
     'addMemory：kind 只能是 habit/preference/interest/trait/event/limit，content 一句话不超过 80 字。',
-    'checkin：activity 写家长说的活动名，原样照抄，不要改名。',
+    'checkin：activity 写原话里的活动名，原样照抄，不要改名，也不要把没提到的项目一起打卡。',
     'query：kind 只能是 today（今天还有什么没做）/medals（还有多少勋章）/rewards（有哪些可兑换）/timers（还有几个计时）。',
-    'redeem：reward 原样照抄家长说的奖励名，不要自己换成一个"更合适"的。',
+    'redeem：reward 原样照抄说的奖励名，不要自己换成一个"更合适"的。',
     'timer：minutes 是 1-120 的整数；title 是这段计时用来做什么，省略就用"专注"。',
     'recite：title 是古诗名，原样照抄，不要自己换成别的诗。',
     '这类动作只写意图，不要替业务下结论：不能自己说"已经打卡成功""还剩 5 枚勋章"，成功了没有、还剩多少，由系统执行后决定。',
     '绑定孩子时使用家庭成员中的 id；不确定或面向全家时填 null。',
     '相对时间按上下文里的今天、明天换算；信息不足时在 reply 中简短反问，不要编造数据或凭空生成动作。',
+    ...(child ? [CHILD_EXTRA_RULES] : []),
+    ...(input.repair ? [`补充要求（上次没答到）：${input.repair}`] : []),
     '不要输出 Markdown、代码块或额外解释，只输出 JSON。',
     `输出结构：\n${schema}`
   ].join('\n')
@@ -90,7 +110,7 @@ export function buildAssistantChatMessages(input: AssistantChatPromptInput): AiC
     ...input.history,
     {
       role: 'user',
-      content: `<<<DATA>>>\n${input.contextText}\n<<<END_DATA>>>\n\n家长的问题：${
+      content: `<<<DATA>>>\n${input.contextText}\n<<<END_DATA>>>\n\n${child ? '孩子的问题' : '家长的问题'}：${
         input.question
       }\n\n请按上述结构输出 JSON。`
     }

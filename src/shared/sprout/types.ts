@@ -10,6 +10,7 @@ import type { SproutSettings } from '../types'
 
 /** 孩子端一级页面，与 App.tsx 的 Tab 保持一致 */
 export type SproutPage =
+  | 'buddy'
   | 'home'
   | 'study'
   | 'timers'
