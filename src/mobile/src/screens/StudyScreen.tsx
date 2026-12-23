@@ -746,6 +746,7 @@ export default function StudyScreen() {
       <CreateHomeworkSheet
         open={createOpen}
         stage={childStage}
+        defaultDate={timeView === 'day' ? period.start : today}
         onClose={() => setCreateOpen(false)}
         onSaved={() => setCreateOpen(false)}
       />
@@ -779,16 +780,19 @@ function isKnowledgeDueLocal(due: string | undefined, today: string): boolean {
 function CreateHomeworkSheet({
   open,
   stage,
+  defaultDate,
   onClose,
   onSaved
 }: {
   open: boolean
   stage: ChildStage
+  /** 布置日期初值：按天视图取正在看的那天，其余视图取今天 */
+  defaultDate: string
   onClose: () => void
   onSaved: () => void
 }) {
   const [formStage, setFormStage] = useState<ChildStage>(stage)
-  const [date, setDate] = useState(todayKey())
+  const [date, setDate] = useState(defaultDate || todayKey())
   const [dueDate, setDueDate] = useState('')
   const [subject, setSubject] = useState('')
   const [customSubject, setCustomSubject] = useState('')
@@ -802,7 +806,7 @@ function CreateHomeworkSheet({
   useEffect(() => {
     if (open) {
       setFormStage(stage)
-      setDate(todayKey())
+      setDate(defaultDate || todayKey())
       setDueDate('')
       setSubject('')
       setCustomSubject('')
@@ -811,7 +815,7 @@ function CreateHomeworkSheet({
       setImages([])
       setError(null)
     }
-  }, [open, stage])
+  }, [open, stage, defaultDate])
 
   const stageSubjects = subjectsForStage(formStage)
   const finalSubject = customSubject.trim() || subject
