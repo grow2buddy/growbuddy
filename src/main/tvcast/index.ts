@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
-import { createHash, randomBytes } from 'node:crypto'
-import { createReadStream, promises as fs, statSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { createReadStream, existsSync, promises as fs, statSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
@@ -15,8 +15,8 @@ import {
   stopCast
 } from './dlna'
 import { encodeDashboardVideo } from './encoder'
-import { buildTvFrameHtml, clockText, type TvFrameData } from './frame'
-import { buildFrameChildren, buildFrameTimers, dateKeyOf } from './board'
+import { buildTvFrameHtml, frameSignature, type TvFrameData } from './frame'
+import { buildFrameChildren, buildFrameTimers } from './board'
 import { childrenForChannel } from '../../shared/childChannels'
 import { handleTvLinkRequest } from '../tvlink'
 import { authorizeTvCastFirewall, getTvCastFirewallStatus } from './firewall'
@@ -226,28 +226,20 @@ interface RenderedFrame {
   signature: string
 }
 
-/** 画面内容签名：只有内容真正变化时才重新推流，避免周期性黑屏 */
-function frameSignature(data: TvFrameData): string {
-  return createHash('sha1')
-    .update(
-      JSON.stringify({
-        date: dateKeyOf(data.now),
-        // 页头时钟走到下一分钟也是一次真实变化，否则电视上会一直停在上次推流那一刻
-        time: clockText(data.now),
-        total: data.totalChildren ?? data.children.length,
-        children: data.children,
-        timers: data.timers ?? [],
-        activeEpic: data.activeEpic
-      })
-    )
-    .digest('hex')
+/** 上一次编码好的分段：同一签名直接复用，避免同样的画面反复编码 4K 视频 */
+interface CachedSegment {
+  signature: string
+  gen: string
+  path: string
 }
 
-async function captureFrame(): Promise<RenderedFrame> {
-  const now = new Date()
+let cachedSegment: CachedSegment | null = null
+
+/** 组装一帧看板数据；签名与渲染共用同一份快照，避免两次取数不一致 */
+function buildFrameData(now: Date): TvFrameData {
   const current = options?.getData() ?? null
   const epicSummary = options?.getEpicSummary?.() ?? {}
-  const data: TvFrameData = {
+  return {
     now,
     children: buildFrameChildren(current, 2, (childId) => epicSummary[childId], 'cast'),
     timers: buildFrameTimers(current, now, 'cast'),
@@ -255,15 +247,18 @@ async function captureFrame(): Promise<RenderedFrame> {
     totalChildren: current ? childrenForChannel(current.children, 'cast').length : 0,
     segment: activeSegment ?? undefined
   }
+}
+
+/** 把一帧数据渲染成 4K 截图：写 HTML、离屏加载、等布局稳定后截图 */
+async function renderFrameData(data: TvFrameData): Promise<Buffer> {
   const html = buildTvFrameHtml(data)
   const file = await writeFrameHtml(html)
   const win = ensureFrameWindow()
   await win.loadFile(file)
   // 等字体与布局稳定后再截图，避免首帧空白
   await new Promise((resolve) => setTimeout(resolve, 320))
-  let png: Buffer
   try {
-    png = await captureWithCdp(win)
+    return await captureWithCdp(win)
   } catch (error) {
     logger.warn('4K 看板截图失败，回退到普通截图', error)
     try {
@@ -274,14 +269,26 @@ async function captureFrame(): Promise<RenderedFrame> {
       // 忽略清理失败，继续尝试普通截图
     }
     const image = await win.webContents.capturePage()
-    png = image.toPNG()
+    return image.toPNG()
   }
+}
+
+async function captureFrame(): Promise<RenderedFrame> {
+  const data = buildFrameData(new Date())
+  const png = await renderFrameData(data)
   return { png, signature: frameSignature(data) }
 }
 
 /** 串行渲染，防止多次刷新同时截图 */
 function renderFrame(): Promise<RenderedFrame> {
   const task = renderChain.then(() => captureFrame())
+  renderChain = task.catch(() => undefined)
+  return task
+}
+
+/** 串行渲染指定快照（签名已在渲染前算好） */
+function renderFrameDataQueued(data: TvFrameData): Promise<Buffer> {
+  const task = renderChain.then(() => renderFrameData(data))
   renderChain = task.catch(() => undefined)
   return task
 }
@@ -499,6 +506,8 @@ function ensureSegmentDir(): string {
 
 /** 清空历史分段，避免上次异常退出留下的文件占空间 */
 async function resetSegments(): Promise<void> {
+  // 分段目录一清，之前缓存的编码结果就失效了
+  cachedSegment = null
   const dir = ensureSegmentDir()
   await fs.mkdir(dir, { recursive: true }).catch(() => undefined)
   try {
@@ -697,38 +706,52 @@ async function resolveDeviceAfterPowerOn(): Promise<TvCastDevice> {
 async function publishDashboard(
   device: TvCastDevice,
   token: string,
-  png: Buffer,
+  frame: { png: Buffer; signature: string },
   videoSeconds: number,
   title: string
-): Promise<{ mode: 'video' | 'image'; repeat: boolean }> {
+): Promise<{ mode: 'video' | 'image'; repeat: boolean; reused: boolean }> {
+  const { png, signature } = frame
+  const media = mediaFor(token, png)
+  media.png = png
+  // 同一签名在同一会话里只编码一次：安全补推、数据重复保存都直接复用已有 mp4
+  const reusable =
+    cachedSegment && cachedSegment.signature === signature && existsSync(cachedSegment.path)
+      ? cachedSegment
+      : null
+  const reused = Boolean(reusable)
+  const gen = reusable ? reusable.gen : Date.now().toString(36)
+  let mp4Path = reusable ? reusable.path : ''
   try {
-    const gen = Date.now().toString(36)
-    const dir = ensureSegmentDir()
-    await fs.mkdir(dir, { recursive: true })
-    const pngPath = join(dir, `seg-${gen}.png`)
-    const mp4Path = join(dir, `seg-${gen}.mp4`)
-    await fs.writeFile(pngPath, png)
-    const encodeStarted = Date.now()
-    try {
-      await encodeDashboardVideo(pngPath, mp4Path, videoSeconds)
-    } finally {
-      await fs.unlink(pngPath).catch(() => undefined)
+    if (reusable) {
+      logger.info(`画面未变化，复用已生成的 4K 视频：seg-${gen}.mp4`)
+    } else {
+      const dir = ensureSegmentDir()
+      await fs.mkdir(dir, { recursive: true })
+      const pngPath = join(dir, `seg-${gen}.png`)
+      mp4Path = join(dir, `seg-${gen}.mp4`)
+      await fs.writeFile(pngPath, png)
+      const encodeStarted = Date.now()
+      try {
+        await encodeDashboardVideo(pngPath, mp4Path, videoSeconds)
+      } finally {
+        await fs.unlink(pngPath).catch(() => undefined)
+      }
+      const size = statSync(mp4Path).size
+      logger.info(
+        `4K 看板视频生成完成：${videoSeconds}s ${(size / 1024 / 1024).toFixed(1)}MB，耗时 ${Date.now() - encodeStarted}ms`
+      )
+      cachedSegment = { signature, gen, path: mp4Path }
     }
-    const size = statSync(mp4Path).size
-    logger.info(
-      `4K 看板视频生成完成：${videoSeconds}s ${(size / 1024 / 1024).toFixed(1)}MB，耗时 ${Date.now() - encodeStarted}ms`
-    )
 
-    const media = mediaFor(token, png)
-    media.png = png
-    media.videos.set(gen, mp4Path)
-    media.videoOrder.push(gen)
+    if (!media.videos.has(gen)) media.videos.set(gen, mp4Path)
+    if (!media.videoOrder.includes(gen)) media.videoOrder.push(gen)
     while (media.videoOrder.length > SEGMENT_KEEP) {
       const old = media.videoOrder.shift()
       if (!old) break
       const oldPath = media.videos.get(old)
       media.videos.delete(old)
-      if (oldPath) await fs.unlink(oldPath).catch(() => undefined)
+      // 复用的那一段可能还排在队首，不能把它删掉
+      if (oldPath && oldPath !== mp4Path) await fs.unlink(oldPath).catch(() => undefined)
     }
     served = media
     const cast = await castVideo(
@@ -737,17 +760,17 @@ async function publishDashboard(
       title,
       videoSeconds
     )
-    return { mode: 'video', repeat: cast.repeat }
+    return { mode: 'video', repeat: cast.repeat, reused }
   } catch (error) {
     logger.warn(
       `4K 视频通道不可用，已自动降级为图片通道（画面继续刷新，清晰度略低）：${errorText(error, '编码或播放失败')}`
     )
-    const media = mediaFor(token, png)
-    media.png = png
-    served = media
+    const fallback = mediaFor(token, png)
+    fallback.png = png
+    served = fallback
     await castImage(device, frameUrl(device.host, token), title)
     // 图片会常驻，不需要周期性补推
-    return { mode: 'image', repeat: true }
+    return { mode: 'image', repeat: true, reused: false }
   }
 }
 
@@ -765,10 +788,9 @@ async function pushFrame(force = false): Promise<void> {
   current.lastAttemptAt = Date.now()
   const startedAt = Date.now()
   try {
-    const { png, signature } = await renderFrame()
-    logger.info(
-      `看板截图完成：${FRAME_WIDTH * FRAME_SCALE}×${FRAME_HEIGHT * FRAME_SCALE} ${(png.length / 1024).toFixed(0)}KB，耗时 ${Date.now() - startedAt}ms`
-    )
+    // 先按数据算签名，内容没变就不必再走一遍 4K 截图（截图本身就要 2s 上下）
+    const data = buildFrameData(new Date())
+    const signature = frameSignature(data)
     const contentChanged = !current.lastSignature || signature !== current.lastSignature
     const needSafety =
       Number.isFinite(current.safetyMs) &&
@@ -778,11 +800,23 @@ async function pushFrame(force = false): Promise<void> {
       logger.debug('看板内容未变化，跳过重复推流')
       return
     }
+    const canReuseFrame = !contentChanged && Boolean(served?.png)
+    let png: Buffer
+    if (canReuseFrame) {
+      // 内容没变、只是到点补推：复用上次截图与已编码的 mp4，既不截图也不重新编码
+      png = served!.png
+      logger.info('看板内容未变化，复用上次截图与已生成的 4K 视频')
+    } else {
+      png = await renderFrameDataQueued(data)
+      logger.info(
+        `看板截图完成：${FRAME_WIDTH * FRAME_SCALE}×${FRAME_HEIGHT * FRAME_SCALE} ${(png.length / 1024).toFixed(0)}KB，耗时 ${Date.now() - startedAt}ms`
+      )
+    }
     await ensureServer()
     const published = await publishDashboard(
       current.device,
       current.token,
-      png,
+      { png, signature },
       current.videoSeconds,
       '宝贝快长大 · 今日打卡'
     )
@@ -806,7 +840,9 @@ async function pushFrame(force = false): Promise<void> {
     }
     emitState()
     logger.info(
-      `电视投屏刷新完成：通道=${published.mode === 'video' ? '4K 视频' : '图片兜底'}，总耗时 ${Date.now() - startedAt}ms`
+      `电视投屏刷新完成：通道=${published.mode === 'video' ? '4K 视频' : '图片兜底'}${
+        published.reused ? '（复用已有视频，未重新编码）' : ''
+      }，总耗时 ${Date.now() - startedAt}ms`
     )
   } catch (error) {
     const message = errorText(error, '投屏刷新失败')
@@ -843,6 +879,8 @@ async function stopSession(notifyTv: boolean, powerOff = false): Promise<void> {
   if (!current) return
   if (current.interval) clearInterval(current.interval)
   if (current.endTimer) clearTimeout(current.endTimer)
+  // 分段文件随会话释放，缓存也要一起作废
+  cachedSegment = null
   disposeServed()
   if (notifyTv) {
     try {
@@ -993,11 +1031,11 @@ async function testTvCast(preferred?: TvCastDevice): Promise<{ ok: boolean; erro
     await ensureServer()
     await resetSegments()
     const token = randomBytes(8).toString('hex')
-    const { png } = await renderFrame()
+    const { png, signature } = await renderFrame()
     const published = await publishDashboard(
       device,
       token,
-      png,
+      { png, signature },
       videoSegmentSeconds(options?.getData()?.settings?.tvCast?.refreshSeconds),
       '宝贝快长大 · 投屏测试'
     )

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { surfaceQuote } from '../../shared/quotes'
-import { buildTvFrameHtml, clockText, escapeHtml, type TvFrameChild } from './frame'
+import { buildTvFrameHtml, escapeHtml, frameSignature, type TvFrameChild } from './frame'
 
 function child(overrides: Partial<TvFrameChild> = {}): TvFrameChild {
   return {
@@ -30,11 +30,56 @@ describe('escapeHtml', () => {
   })
 })
 
-describe('clockText', () => {
-  it('补零成 24 小时制 HH:mm', () => {
-    expect(clockText(new Date(2026, 11, 15, 7, 5))).toBe('07:05')
-    expect(clockText(new Date(2026, 11, 15, 19, 30))).toBe('19:30')
-    expect(clockText(new Date(2026, 11, 15, 0, 0))).toBe('00:00')
+describe('frameSignature', () => {
+  const base = { children: [child()] }
+
+  it('同一分钟前后的画面签名一致，分钟级时钟不再触发重编码', () => {
+    const a = frameSignature({ now: new Date('2026-12-24T19:30:05'), ...base })
+    const b = frameSignature({ now: new Date('2026-12-24T19:30:55'), ...base })
+    const c = frameSignature({ now: new Date('2026-12-24T19:31:05'), ...base })
+    expect(b).toBe(a)
+    expect(c).toBe(a)
+  })
+
+  it('业务数据变化时签名随之变化', () => {
+    const a = frameSignature({ now: new Date('2026-12-24T19:30:05'), ...base })
+    const b = frameSignature({
+      now: new Date('2026-12-24T19:30:05'),
+      children: [child({ done: 2, percent: 100 })]
+    })
+    const c = frameSignature({ now: new Date('2026-12-25T09:00:00'), ...base })
+    expect(b).not.toBe(a)
+    // 跨天也算内容变化
+    expect(c).not.toBe(a)
+  })
+
+  it('计时、史诗、时段引导变化都会改变签名', () => {
+    const now = new Date('2026-12-24T19:30:05')
+    const a = frameSignature({ now, ...base })
+    const timer = frameSignature({
+      now,
+      ...base,
+      timers: [
+        { emoji: '📺', title: '看电视', childName: '小明', minutes: 20, endsAtLabel: '19:48' }
+      ]
+    })
+    const epic = frameSignature({
+      now,
+      ...base,
+      activeEpic: {
+        childId: 'child-1',
+        childName: '小明',
+        packId: 'poetry',
+        packTitle: '诗境之旅',
+        packEmoji: '📜',
+        stageId: 'stage-1',
+        stageTitle: '山水卷',
+        stageEmoji: '⛰️',
+        startedAt: '2026-12-24T11:00:00.000Z'
+      }
+    })
+    const segment = frameSignature({ now, ...base, segment: 'evening' })
+    for (const other of [timer, epic, segment]) expect(other).not.toBe(a)
   })
 })
 
@@ -52,10 +97,12 @@ describe('buildTvFrameHtml', () => {
     expect(html).toContain('还有 1 项待完成')
   })
 
-  it('页头右上角显示当前时间，日期与星期一一起降为小字', () => {
+  it('页头右侧只显示日期与星期，分钟级时钟不再烤进画面', () => {
     const html = buildTvFrameHtml({ now: new Date('2026-11-20T19:30:00'), children: [child()] })
-    expect(html).toContain('<strong>19:30</strong>')
-    expect(html).toContain('11月20日 · 星期五')
+    expect(html).toContain('<strong>11月20日</strong>')
+    expect(html).toContain('<span>星期五</span>')
+    // 分钟级时间一旦烤进画面，签名就会每分钟变化，逼出每分钟一次 4K 重编码
+    expect(html).not.toContain('<strong>19:30</strong>')
   })
 
   it('收拾板块有任务时按孩子展示待收拾，没有任务时不渲染', () => {

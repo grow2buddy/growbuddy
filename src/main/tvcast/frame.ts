@@ -1,5 +1,6 @@
 /** 生成投屏到电视的今日打卡看板 HTML，由离屏窗口截图后以图片形式推送 */
 
+import { createHash } from 'node:crypto'
 import type { TvActiveEpic, TvBoardTidy, TvEpicCard, TvTrendDay } from '../../shared/tv'
 import type { TvPushSlotKind } from '../../shared/types'
 import { dateKey } from '../../shared/date'
@@ -108,6 +109,27 @@ export interface TvFrameData {
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 
+/**
+ * 画面内容签名：只有业务数据真正变化时才需要重新推流。
+ * 刻意不纳入页头时间等分钟级字段——否则每次整分钟都会判成“内容变了”，
+ * 30 秒刷新就退化成每分钟重新编码一整段 4K 视频（GB-030 的写盘来源）。
+ * 计时栏的结束时间、最近打卡时间属于业务数据，仍参与签名。
+ */
+export function frameSignature(data: TvFrameData): string {
+  return createHash('sha1')
+    .update(
+      JSON.stringify({
+        date: dateKey(data.now),
+        total: data.totalChildren ?? data.children.length,
+        children: data.children,
+        timers: data.timers ?? [],
+        activeEpic: data.activeEpic,
+        segment: data.segment ?? null
+      })
+    )
+    .digest('hex')
+}
+
 export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -123,11 +145,6 @@ function dateText(now: Date): string {
 
 function weekdayText(now: Date): string {
   return `星期${WEEKDAYS[now.getDay()]}`
-}
-
-/** 页头时钟：24 小时制 HH:mm，和电视端看板右上角那只时钟走同一套写法 */
-export function clockText(now: Date): string {
-  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
 }
 
 function percentText(percent: number): number {
@@ -568,10 +585,10 @@ export function buildTvFrameHtml(data: TvFrameData): string {
   }
   .clock strong {
     display: block;
-    font-size: 40px;
+    font-size: 34px;
     line-height: 1;
     font-weight: 800;
-    letter-spacing: 2px;
+    letter-spacing: 1px;
     color: #9a3412;
     font-variant-numeric: tabular-nums;
   }
@@ -942,8 +959,8 @@ export function buildTvFrameHtml(data: TvFrameData): string {
       ${familyHtml ? familyHtml : '<p>看看宝贝今天又完成了哪些小目标</p>'}
     </div>
     <div class="clock">
-      <strong>${clockText(data.now)}</strong>
-      <span>${dateText(data.now)} · ${weekdayText(data.now)}</span>
+      <strong>${dateText(data.now)}</strong>
+      <span>${weekdayText(data.now)}</span>
     </div>
   </header>
   ${guideHtml}
