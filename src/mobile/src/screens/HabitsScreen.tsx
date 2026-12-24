@@ -332,20 +332,10 @@ export default function HabitsScreen() {
     setBusy(true)
     setError(null)
     try {
-      // 定位照是提醒的必填凭证：既要求先拍，也要求真的传上去，
-      // 否则离线记下的记录会永远缺一张现场图，事后追不回来。
-      if (kind === 'reminder' && !photos[0]) {
-        setError('先拍一张现场照片，定位照是必填的')
-        return
-      }
       let photoName: string | undefined
       if (kind === 'reminder' && photos[0]) {
         const uploaded = await syncEngine.uploadHabitPhoto(photos[0].path, photos[0].mime)
-        if (!uploaded) {
-          setError('定位照没传上去（电脑未连接），连上电脑再记；只想夸一句可以先记文明瞬间')
-          return
-        }
-        photoName = uploaded
+        if (uploaded) photoName = uploaded
       }
       const manual = customLocation.trim()
       const outcome = await syncEngine.recordHabits({
@@ -378,7 +368,15 @@ export default function HabitsScreen() {
         kind === 'civil'
           ? `记下了 ${outcome.created.length} 个文明瞬间 ✨`
           : `记下 ${outcome.created.length} 条，先给时间收拾`
-      setFeedback(skipped > 0 ? `${base}；${skipped} 个孩子跳过（今天记满或刚记过）` : base)
+      // 拍了定位照但没传上去（电脑没连上）不能默默丢掉，否则事后会以为照片丢了
+      const photoLost = kind === 'reminder' && photos.length > 0 && !photoName
+      setFeedback(
+        photoLost
+          ? `${base}；这张定位照没传上去（电脑未连接），这条先只记了文字和位置`
+          : skipped > 0
+            ? `${base}；${skipped} 个孩子跳过（今天记满或刚记过）`
+            : base
+      )
     } finally {
       setBusy(false)
     }
@@ -1084,11 +1082,9 @@ export default function HabitsScreen() {
 
         {kind === 'reminder' && (
           <div className="field">
-            <span>定位照（必填）</span>
+            <span>定位照（可选）</span>
             <PhotoPicker value={photos} onChange={setPhotos} max={1} />
-            <p className="habits-form-hint">
-              拍一张现场，作为这条提醒的凭证；多人一起记时共用这一张。
-            </p>
+            <p className="habits-form-hint">多人一起记时共用一张照片，拍现场更容易找到问题。</p>
           </div>
         )}
 
