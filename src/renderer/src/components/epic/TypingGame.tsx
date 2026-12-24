@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EpicTypingData, EpicTypingItem } from '@shared/epic'
 import { playEpicPlaceSound, playEpicRetrySound, speak } from '../../lib/sound'
 import { initialOf } from '../../lib/epics/pinyin'
+import { FINGER_TONE, KEY_ROWS, fingerLabel, fingerOfChar } from '../../lib/epics/typingKeys'
 import type { EpicGameProps } from './games'
 import TypingHands from './TypingHands'
 
@@ -19,22 +20,6 @@ import TypingHands from './TypingHands'
  * 2. 用 event.key 而不是 event.code：孩子用青轴、外接键盘、Mac 都可能换布局。
  * 3. 打错不清零、不倒计时：错一次记一次，站位不动，让孩子在原地改。
  */
-
-const KEY_ROWS = ['qwertyuiop', 'asdfjkl;', 'zxcvbnm,./']
-
-/** 每个字符归哪根手指：l=左手 r=右手，1 食指 2 中指 3 无名指 4 小指，0 拇指 */
-const FINGER_MAP: Record<string, string> = {
-  '1': 'l4', '2': 'l3', '3': 'l2', '4': 'l1', '5': 'l1',
-  '6': 'r1', '7': 'r1', '8': 'r2', '9': 'r3', '0': 'r4',
-  q: 'l4', w: 'l3', e: 'l2', r: 'l1', t: 'l1',
-  y: 'r1', u: 'r1', i: 'r2', o: 'r3', p: 'r4',
-  a: 'l4', s: 'l3', d: 'l2', f: 'l1', g: 'l1',
-  h: 'r1', j: 'r1', k: 'r2', l: 'r3', ';': 'r4',
-  z: 'l4', x: 'l3', c: 'l2', v: 'l1', b: 'l1',
-  n: 'r1', m: 'r1', ',': 'r2', '.': 'r3', '/': 'r4',
-  '?': 'r4', '!': 'l4', '-': 'r4', "'": 'r4',
-  ' ': 'thumb'
-}
 
 const INITIALS = [
   'zh', 'ch', 'sh',
@@ -115,19 +100,30 @@ export function TypingGame({ spec, rate, onWin, onProgress, onWrongKeys }: EpicG
   const [done, setDone] = useState(false)
   /** 提示阶梯走到第几级：0 都没有，1 首字母，2 长度，3 中文释义 */
   const [reveal, setReveal] = useState(0)
+  /** 开打前的「听口令找手指」打到第几个；不计错、不写进错键名单 */
+  const [warmupDone, setWarmupDone] = useState(0)
+  /** 口令按错时按下的那个键，只用来给一句「这个键是哪根手指管的」 */
+  const [warmupWrong, setWarmupWrong] = useState<string | null>(null)
+  /** 口令阶段是否已经把指法手请出来「看一眼」 */
+  const [peek, setPeek] = useState(false)
 
   const boxRef = useRef<HTMLDivElement | null>(null)
   const startedAt = useRef<number | null>(null)
   const finished = useRef(false)
-  /** 打错过的键：收星时交给上层落库，支线「错字回访」就靠这份名单出题 */
-  const wrongSet = useRef(new Set<string>())
+  /** 打错过的键，连带次数：收星页拿第一个说「今天最容易错的是哪个键」，支线「错字回访」也靠这份名单出题 */
+  const wrongSet = useRef(new Map<string, number>())
 
   const totalChars = items.reduce((sum, item) => sum + item.text.length, 0)
   const typedChars =
     items.slice(0, itemIndex).reduce((sum, item) => sum + item.text.length, 0) + charIndex
   const currentItem: EpicTypingItem | undefined = items[itemIndex]
-  const targetChar = currentItem?.text[charIndex] ?? ''
-  const finger = FINGER_MAP[targetChar.toLowerCase()] ?? FINGER_MAP[targetChar] ?? ''
+  /** 听口令找手指：这一关最前面的一段，只考「这根手指管哪个键」 */
+  const warmup = typing?.warmup ?? []
+  const inWarmup = warmup.length > 0 && warmupDone < warmup.length && !done
+  const warmupKey = warmup[warmupDone] ?? ''
+  const warmupFinger = fingerOfChar(warmupKey)
+  const targetChar = inWarmup ? '' : currentItem?.text[charIndex] ?? ''
+  const finger = inWarmup ? warmupFinger : fingerOfChar(targetChar)
   const showFingering =
     typing?.fingering === 'always' || (typing?.fingering === 'lag' && stuck)
 
@@ -166,7 +162,13 @@ export function TypingGame({ spec, rate, onWin, onProgress, onWrongKeys }: EpicG
     finished.current = true
     setDone(true)
     playEpicPlaceSound()
-    onWrongKeys?.([...wrongSet.current].slice(0, 20))
+    // 错得最多的键排在最前：收星页看第一个，错字回访取前 8 个
+    onWrongKeys?.(
+      [...wrongSet.current.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 20)
+        .map(([key]) => key)
+    )
     const minutes = startedAt.current ? Math.max(0.05, (Date.now() - startedAt.current) / 60000) : 0
     const accuracy = Math.round((100 * totalChars) / Math.max(1, totalChars + mistakes))
     const wpm = minutes > 0 ? Math.round(totalChars / 5 / minutes) : 0
@@ -201,6 +203,21 @@ export function TypingGame({ spec, rate, onWin, onProgress, onWrongKeys }: EpicG
     ) {
       return
     }
+    // 听口令找手指：只认这一个键，按错不算错，也不写进错键名单（那是后面打词的事）
+    if (inWarmup) {
+      if (key === 'Backspace' || key.length !== 1) return
+      event.preventDefault()
+      if (key.toLowerCase() === warmupKey.toLowerCase()) {
+        playEpicPlaceSound()
+        setWarmupWrong(null)
+        setPeek(false)
+        setWarmupDone((n) => n + 1)
+      } else {
+        playEpicRetrySound()
+        setWarmupWrong(key)
+      }
+      return
+    }
     if (key === 'Backspace') {
       event.preventDefault()
       cursorRef.current = {
@@ -230,7 +247,7 @@ export function TypingGame({ spec, rate, onWin, onProgress, onWrongKeys }: EpicG
     }
     playEpicRetrySound()
     setMistakes((n) => n + 1)
-    wrongSet.current.add(liveTarget.toLowerCase())
+    wrongSet.current.set(liveTarget.toLowerCase(), (wrongSet.current.get(liveTarget.toLowerCase()) ?? 0) + 1)
     setWrongChar(liveTarget)
     window.setTimeout(() => setWrongChar(null), 460)
     // 零错模式：按错一个键，整关退回开头（不是罚分，是让「慢」变成策略）
@@ -250,6 +267,9 @@ export function TypingGame({ spec, rate, onWin, onProgress, onWrongKeys }: EpicG
     setWrongChar(null)
     setDone(false)
     setReveal(0)
+    setWarmupDone(0)
+    setWarmupWrong(null)
+    setPeek(false)
     finished.current = false
     startedAt.current = null
     boxRef.current?.focus()
@@ -272,6 +292,20 @@ export function TypingGame({ spec, rate, onWin, onProgress, onWrongKeys }: EpicG
   const { initial, final } = splitSyllable(currentItem ?? { text: '' })
   const inInitial = charIndex < initial.length
   const contrast = currentItem?.contrast
+  /**
+   * 键位图随进度淡出（第一章）：练的是「不看键盘」，
+   * 打完三分之一降到 70%，三分之二降到 45%，口令阶段和打完不淡。
+   */
+  const keyFade = (() => {
+    if (!typing.fadeKeys || inWarmup || done) return 1
+    const ratio = items.length > 0 ? itemIndex / items.length : 0
+    if (ratio < 1 / 3) return 1
+    return ratio < 2 / 3 ? 0.72 : 0.45
+  })()
+  /** 口令按错时的回话：先说这个键归谁，再说要找的是哪根 */
+  const warmupSay = warmupWrong
+    ? `${warmupWrong} 是${fingerLabel(fingerOfChar(warmupWrong)) || '别的键'}管的，要找的是${fingerLabel(warmupFinger)}`
+    : ''
 
   return (
     <div
@@ -313,7 +347,39 @@ export function TypingGame({ spec, rate, onWin, onProgress, onWrongKeys }: EpicG
           </div>
         ) : null}
 
-        {isPinyin ? (
+        {inWarmup ? (
+          <div
+            className="typing-warmup"
+            data-testid="typing-warmup"
+            data-key={warmupKey}
+            data-finger={warmupFinger}
+          >
+            <span className="typing-warmup-tag">听口令 · 找手指</span>
+            <p className="typing-warmup-say" data-testid="typing-warmup-say">
+              {fingerLabel(warmupFinger)}
+            </p>
+            <p className="typing-warmup-hint">按一下这根手指管的键，按对就换下一个</p>
+            {warmupSay ? (
+              <p className="typing-warmup-wrong" data-testid="typing-warmup-wrong">
+                {warmupSay}
+              </p>
+            ) : null}
+            <div className="typing-warmup-foot">
+              <span className="typing-warmup-count">
+                第 {warmupDone + 1} / {warmup.length} 个
+              </span>
+              <button
+                type="button"
+                className="btn ghost small"
+                data-testid="typing-warmup-peek"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => setPeek(true)}
+              >
+                看一眼手指
+              </button>
+            </div>
+          </div>
+        ) : isPinyin ? (
           <div className="typing-pinyin">
             <div className="typing-face">
               <strong className="typing-face-char">{currentItem?.label ?? currentItem?.text ?? ''}</strong>
@@ -564,16 +630,18 @@ export function TypingGame({ spec, rate, onWin, onProgress, onWrongKeys }: EpicG
       </div>
 
       {typing.keyboard ? (
-        <div className="typing-keyboard" aria-hidden="true">
+        <div className="typing-keyboard" aria-hidden="true" style={{ opacity: keyFade }}>
           {KEY_ROWS.map((row) => (
             <div key={row} className="typing-keyrow">
               {[...row].map((char) => {
                 const locked = typing.keys ? !typing.keys.includes(char) : false
                 const isTarget = char === targetChar.toLowerCase()
+                const tone = FINGER_TONE[fingerOfChar(char)] ?? ''
                 return (
                   <span
                     key={char}
                     className={`typing-key${isTarget && !done ? ' is-target' : ''}${locked ? ' is-locked' : ''}`}
+                    data-tone={tone}
                   >
                     {char}
                     {char === 'f' || char === 'j' ? <i className="typing-key-bump" aria-hidden="true" /> : null}
@@ -582,10 +650,23 @@ export function TypingGame({ spec, rate, onWin, onProgress, onWrongKeys }: EpicG
               })}
             </div>
           ))}
+          {/* 空格键：真实键盘上最长的那一条，两根大拇指一起按。
+              词与词之间要靠它断句，键位图上不画它，孩子就不知道该按哪个键。 */}
+          <div className="typing-keyrow typing-keyrow-space">
+            <span
+              className={`typing-key typing-key-space${targetChar === ' ' && !done ? ' is-target' : ''}${
+                typing.keys && !typing.keys.includes(' ') ? ' is-locked' : ''
+              }`}
+              data-tone="thumb"
+              data-testid="typing-key-space"
+            >
+              空格
+            </span>
+          </div>
         </div>
       ) : null}
 
-      {showFingering && finger && !done ? (
+      {showFingering && finger && !done && (!inWarmup || peek) ? (
         <TypingHands finger={finger} targetChar={targetChar} />
       ) : null}
 

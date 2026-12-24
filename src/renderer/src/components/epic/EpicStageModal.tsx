@@ -10,6 +10,7 @@ import { requestEpicStageHint } from '../../lib/assistant/phase2'
 import { playPoemWinSound } from '../../lib/sound'
 import { poemAsset, POETRY_MASCOT } from '../../lib/epics/poetryAssets'
 import { moonOpeningOf } from '../../lib/epics/moonOpening'
+import { fingerLabel, fingerOfChar } from '../../lib/epics/typingKeys'
 import CameraCapture from '../CameraCapture'
 import { EpicGame } from './games'
 import { GlossaryText } from './GlossaryText'
@@ -565,6 +566,14 @@ export function EpicStageModal({ pack, stage, band, onClose }: EpicStageModalPro
                 <span>打错 {stats.mistakes ?? 0} 次</span>
                 {stats.toneStars ? <span>声调星 {stats.toneStars} 颗</span> : null}
               </div>
+            ) : null}
+            {stage.game.template === 'typeText' &&
+            stage.game.data.typing?.presenter !== 'duet' &&
+            wrongKeys.length > 0 ? (
+              <p className="epic-typing-whofinger" data-testid="typing-wrong-finger">
+                最容易错的是 <b>{wrongKeys[0]}</b> —— {fingerLabel(fingerOfChar(wrongKeys[0]))}
+                ，下次先在 {wrongKeys[0]} 上停一下
+              </p>
             ) : null}
             {stage.game.template === 'letterWrite' ? (
               <div className="epic-typing-summary" data-testid="letter-summary">

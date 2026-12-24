@@ -43,13 +43,13 @@
 /* 打字区：可聚焦的 div，不是 input——拼音关不能被输入法接管 */
 .typing-board {
   position: relative;
-  padding: 30px 26px;
+  padding: 26px 26px;
   border-radius: var(--r-lg);
   border: 2px solid var(--line);
   background: linear-gradient(180deg, #fffdf7, #fff6e8);
   outline: none;
   cursor: text;
-  min-height: 190px;
+  min-height: 170px;
 }
 
 .typing-board:focus-visible {
@@ -307,19 +307,21 @@
 .typing-keyboard {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   align-items: center;
+  /* 第一章随进度淡出：要看得见在变淡，但不能突然消失 */
+  transition: opacity 0.6s var(--ease-out);
 }
 
 .typing-keyrow {
   display: flex;
-  gap: 6px;
+  gap: 5px;
 }
 
 .typing-key {
   position: relative;
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -330,6 +332,20 @@
   font-size: var(--fs-sm);
   font-family: var(--font-body);
   transition: transform 0.12s var(--ease-out), background 0.12s var(--ease-out);
+}
+
+/*
+ * 按手指上色：左右同名指同一种颜色，孩子只要记四种（食指珊瑚、中指绿、
+ * 无名指蓝、小指紫）。只在字上着色 + 键帽下沿一条细线，不抢「目标键」的高亮。
+ */
+.typing-key[data-tone='index'] { color: #d2691e; border-color: #edc4ab; }
+.typing-key[data-tone='middle'] { color: #3f7d5a; border-color: #b9d5c3; }
+.typing-key[data-tone='ring'] { color: #3f6c9d; border-color: #b8cade; }
+.typing-key[data-tone='pinky'] { color: #7b5aa6; border-color: #cdbfdf; }
+.typing-key[data-tone='thumb'] { color: #a07c3f; border-color: #e0cfae; }
+
+.typing-key.is-target {
+  color: #fff;
 }
 
 /* f 和 j 上的小凸点：闭着眼也能摸到的「家门牌」 */
@@ -353,6 +369,19 @@
   opacity: 0.32;
 }
 
+/* 空格键：横跨中排的长度，字小一号，不抢字母的注意力 */
+.typing-keyrow-space {
+  margin-top: 2px;
+}
+
+.typing-key-space {
+  width: 160px;
+  height: 24px;
+  font-size: 11px;
+  letter-spacing: 4px;
+  border-radius: 7px;
+}
+
 .typing-key.is-target {
   border-color: var(--coral);
   background: var(--coral);
@@ -360,6 +389,67 @@
   font-weight: 700;
   transform: translateY(-3px);
   box-shadow: 0 4px 0 rgba(255, 122, 89, 0.28);
+}
+
+/* ---------- 听口令找手指（第一章 1-2 开打前） ---------- */
+.typing-warmup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 26px 20px 22px;
+  border-radius: var(--r-lg);
+  background: radial-gradient(circle at 50% 0%, #fff6e4, #fdf1de 70%);
+  border: 1px dashed rgba(210, 160, 70, 0.5);
+  text-align: center;
+}
+
+.typing-warmup-tag {
+  padding: 3px 12px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 201, 74, 0.35);
+  color: #7a4a00;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.typing-warmup-say {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 40px;
+  line-height: 1.15;
+  color: #5d3400;
+  letter-spacing: 0.04em;
+}
+
+.typing-warmup-hint {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+}
+
+.typing-warmup-wrong {
+  margin: 0;
+  padding: 5px 14px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 122, 89, 0.14);
+  color: #b8442a;
+  font-size: var(--fs-sm);
+}
+
+.typing-warmup-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 2px;
+}
+
+.typing-warmup-count {
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 /* 指法手：两只手掌 + 亮起的那根手指 + 一句「哪只手哪根指头按哪个键」 */
@@ -552,6 +642,23 @@
   border-radius: var(--r-pill, 999px);
   background: color-mix(in srgb, var(--mint, #9ad9c0) 26%, transparent);
   border: 1px solid color-mix(in srgb, var(--mint, #9ad9c0) 55%, transparent);
+}
+
+/* 「最容易错的是 s —— 左手 · 无名指」：把错键翻译成手指，孩子知道下次盯哪儿 */
+.epic-typing-whofinger {
+  margin: 0 0 12px;
+  padding: 6px 14px;
+  border-radius: var(--r-pill, 999px);
+  background: color-mix(in srgb, var(--coral, #ff7a59) 12%, transparent);
+  color: #8d4326;
+  font-size: 14px;
+  text-align: center;
+}
+
+.epic-typing-whofinger b {
+  font-family: var(--font-display, inherit);
+  font-size: 18px;
+  color: var(--coral, #ff7a59);
 }
 
 /* ---------------- 词流（stream）：飘下来的词 + 岸边排队 ---------------- */
