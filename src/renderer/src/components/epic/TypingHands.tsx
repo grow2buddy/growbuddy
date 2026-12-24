@@ -8,6 +8,8 @@
  * 坐标：左手占 8–140，右手是左手关于 x=150 的镜像，画布 300×152。
  */
 
+import { FINGER_HOME, FINGER_NAME } from '../../lib/epics/typingKeys'
+
 type Props = {
   /** l4 小指 / l3 无名指 / l2 中指 / l1 食指 / r1–r4 右手，thumb 大拇指 */
   finger: string
@@ -43,28 +45,9 @@ const RIGHT_FINGERS: FingerShape[] = [
   { id: 'r1', x: 188, y: 40, w: 13, h: 78, home: 'j', tip: [194.5, 60] }
 ]
 
-const NAME: Record<string, string> = {
-  l4: '小指',
-  l3: '无名指',
-  l2: '中指',
-  l1: '食指',
-  r1: '食指',
-  r2: '中指',
-  r3: '无名指',
-  r4: '小指',
-  thumb: '大拇指'
-}
+const NAME = FINGER_NAME
 
-const HOME: Record<string, string> = {
-  l4: 'a',
-  l3: 's',
-  l2: 'd',
-  l1: 'f',
-  r1: 'j',
-  r2: 'k',
-  r3: 'l',
-  r4: ';'
-}
+const HOME = FINGER_HOME
 
 function Finger({ shape, active }: { shape: FingerShape; active: boolean }) {
   const state = active ? ' is-active' : ''

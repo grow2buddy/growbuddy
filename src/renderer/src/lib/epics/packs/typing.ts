@@ -39,6 +39,10 @@ interface StageSeed {
   workshop?: EpicWorkshopData
   keys?: string
   fingering?: 'always' | 'lag' | 'off'
+  /** 开打前的听口令找手指（第一章 1-2） */
+  warmup?: string[]
+  /** 键位图随进度淡出（第一章） */
+  fadeKeys?: boolean
   stream?: { cap: number; fallMs: number }
   ladder?: { first: number; length: number; meaning: number }
   /** 速度环（第 7 章）：给了它就走 duet 计时玩法 */
@@ -78,6 +82,8 @@ function toStage(seed: StageSeed): EpicStage {
           keyboard: seed.keyboard ?? true,
           fingering: seed.fingering ?? (seed.mode === 'letters' ? 'lag' : 'off'),
           keys: seed.keys,
+          warmup: seed.warmup,
+          fadeKeys: seed.fadeKeys,
           // 第 1 章是刻碑，用「已刻」；后面几章统一「已打」
           verb: seed.verb ?? (seed.chapterId === 'keys' ? '刻' : '打'),
           tip: seed.tip,
@@ -308,6 +314,7 @@ export const typingPack: EpicPack = {
       mode: 'letters',
       keys: KEYS_HOME,
       fingering: 'always',
+      fadeKeys: true,
       tip: 'f 和 j 上各有一个小凸点，闭着眼也能摸到。',
       coPlay: '让孩子闭眼摸出 f 和 j，摸对了再开始。',
       items: [{ text: 'fj' }, { text: 'jf' }, { text: 'fj' }, { text: 'jf' }, { text: 'fj' }, { text: 'jf' }]
@@ -323,7 +330,10 @@ export const typingPack: EpicPack = {
       subject: 'cs',
       mode: 'letters',
       keys: KEYS_EIGHT,
-      fingering: 'lag',
+      fingering: 'always',
+      fadeKeys: true,
+      // 开打前先听口令找手指：八个基准键各来一次，顺序打乱，孩子得自己想「这根手指管哪个键」
+      warmup: ['j', 's', 'k', 'a', 'l', 'd', ';', 'f'],
       tip: '八根手指各管一个键，这叫「基准排」。',
       items: [
         { text: 'asdf' },
@@ -345,7 +355,8 @@ export const typingPack: EpicPack = {
       subject: 'cs',
       mode: 'letters',
       keys: KEYS_TOP,
-      fingering: 'lag',
+      fingering: 'always',
+      fadeKeys: true,
       tip: '上排键打完要回基准排，手指跑不远才打得快。',
       items: [
         { text: 'as', label: 'as' },
@@ -367,7 +378,8 @@ export const typingPack: EpicPack = {
       subject: 'cs',
       mode: 'letters',
       keys: KEYS_BOTTOM,
-      fingering: 'lag',
+      fingering: 'always',
+      fadeKeys: true,
       tip: '下排键最容易按错手指，慢一点没关系。',
       items: [
         { text: 'van', label: 'van' },
@@ -389,7 +401,8 @@ export const typingPack: EpicPack = {
       subject: 'math',
       mode: 'letters',
       keys: KEYS_DIGITS,
-      fingering: 'lag',
+      fingering: 'always',
+      fadeKeys: true,
       tip: '数字键也要回到基准排再出发。',
       collectibleId: 'typing_frag_keys',
       items: [

@@ -16,6 +16,15 @@ const SHOT_DIR = process.env.TYPING_SHOT_DIR
 
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOT_DIR) return
+  // 「获得称号」这类浮层会盖住键位图底部，截图前先把它隐藏——用注入样式的方式，
+  // 不能 remove 节点：那个节点归 React 管，删掉之后下一次更新会直接把界面打崩。
+  const marked = await page.evaluate(() => document.documentElement.dataset.shotStyle === '1')
+  if (!marked) {
+    await page.addStyleTag({ content: '.toast { display: none !important; }' })
+    await page.evaluate(() => {
+      document.documentElement.dataset.shotStyle = '1'
+    })
+  }
   await page.screenshot({ path: join(SHOT_DIR, name) })
 }
 
@@ -69,7 +78,24 @@ async function finishStage(page: Page, stageId: string, delay = 6): Promise<void
 
 async function playTypingStage(page: Page, stageId: string, delay = 6): Promise<void> {
   await enterStage(page, stageId)
+  await passWarmup(page)
   await finishStage(page, stageId, delay)
+}
+
+/**
+ * 听口令找手指（1-2 开打前）：屏幕说「左手 · 小指」，孩子按对这根手指管的键才换下一个。
+ * 测试里直接读 data-key 按下去，把这一段跳过去。
+ */
+async function passWarmup(page: Page): Promise<void> {
+  const warmup = page.getByTestId('typing-warmup')
+  if ((await warmup.count()) === 0) return
+  for (let guard = 0; guard < 24; guard += 1) {
+    if ((await warmup.count()) === 0) return
+    const key = await warmup.getAttribute('data-key')
+    if (!key) return
+    await page.keyboard.press(key)
+    await page.waitForTimeout(80)
+  }
 }
 
 async function openTypingEpic(page: Page): Promise<void> {
@@ -127,8 +153,8 @@ describe('史诗 06 · 指尖星球（打字）', () => {
         expect(await page.locator('.typing-mistake').innerText()).toContain('打错 1 次')
         expect(await count.innerText()).toContain('已刻 0 / 12 个')
 
-        // 指法手在卡住 5 秒后出现
-        await page.getByTestId('typing-hand').waitFor({ state: 'visible', timeout: 8_000 })
+        // 指法手在第一章常显：进关就在，不用等卡住
+        await page.getByTestId('typing-hand').waitFor({ state: 'visible', timeout: 3_000 })
 
         await page.keyboard.type(itemsOf('type_keys_1').join('').slice(0, 2), { delay: 20 })
         await page.waitForTimeout(200)
@@ -154,8 +180,27 @@ describe('史诗 06 · 指尖星球（打字）', () => {
         await page.getByTestId('stage-type_keys_2').waitFor({ state: 'visible', timeout: 10_000 })
         expect(await page.getByTestId('stage-type_keys_2').isEnabled()).toBe(true)
 
-        for (const stageId of ['type_keys_2', 'type_keys_3', 'type_keys_4', 'type_keys_5']) {
-          await playTypingStage(page, stageId, 8)
+        // 1-2 一进关先是「听口令找手指」：只报手指名，指法手要先藏起来
+        await enterStage(page, 'type_keys_2')
+        await page.getByTestId('typing-warmup').waitFor({ state: 'visible', timeout: 8_000 })
+        expect(await page.getByTestId('typing-warmup-say').innerText()).toContain('右手')
+        expect(await page.getByTestId('typing-hand').count()).toBe(0)
+        await shot(page, '13-real-warmup.png')
+        // 想不起来可以点「看一眼手指」，指法手才出来
+        await page.getByTestId('typing-warmup-peek').click()
+        await page.getByTestId('typing-hand').waitFor({ state: 'visible', timeout: 5_000 })
+        // 点一下打字区把焦点收回键盘，再按口令
+        await page.locator('.typing-board').click()
+        await passWarmup(page)
+
+        // 口令过完回到正常打字：第一章每一关都常显指法手
+        await page.getByTestId('typing-hand').waitFor({ state: 'visible', timeout: 8_000 })
+        await shot(page, '12-real-keys2.png')
+        await finishStage(page, 'type_keys_2', 8)
+        for (const stageId of ['type_keys_3', 'type_keys_4', 'type_keys_5']) {
+          await enterStage(page, stageId)
+          await page.getByTestId('typing-hand').waitFor({ state: 'visible', timeout: 8_000 })
+          await finishStage(page, stageId, 8)
         }
 
         // ── 第 2 章 词流关（stream）──
@@ -169,6 +214,17 @@ describe('史诗 06 · 指尖星球（打字）', () => {
           (await page.locator('.typing-shore-word').textContent()) ?? ''
         ).replace(/\s+/g, '')
         expect(shoreWord).toBe(itemsOf('type_letters_1')[0])
+        // 词与词之间要靠空格断句，键位图上必须有那一条长键
+        const spaceKey = page.locator('[data-testid="typing-key-space"]')
+        expect(await spaceKey.count()).toBe(1)
+        expect(await spaceKey.isVisible()).toBe(true)
+        expect(await spaceKey.getAttribute('data-tone')).toBe('thumb')
+        // 它得真的落在键位图里，不能被裁在弹窗外
+        const spaceBox = await spaceKey.boundingBox()
+        const keyboardBox = await page.locator('.typing-keyboard').boundingBox()
+        expect(spaceBox && keyboardBox && spaceBox.y + spaceBox.height <= keyboardBox.y + keyboardBox.height + 1).toBe(
+          true
+        )
         await shot(page, '04-real-stream.png')
         await finishStage(page, 'type_letters_1', 10)
 

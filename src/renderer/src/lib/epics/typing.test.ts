@@ -4,6 +4,7 @@ import type { AppData } from '@shared/types'
 import type { EpicStage } from '@shared/epic'
 import { DEFAULT_SETTINGS } from '../seed'
 import { typingPack } from './packs/typing'
+import { KEY_ROWS, fingerLabel, fingerOfChar, toneOfFinger } from './typingKeys'
 import { EPIC_PACKS, getEpicPack } from './index'
 import { completedStageIds, completeStageInData, startEpicInData } from './progress'
 
@@ -182,6 +183,32 @@ describe('第一章：未学键不出现在题面里', () => {
           expect(keys.includes(char), `${stage.id} 出现了未学的键 "${char}"`).toBe(true)
         }
       }
+    }
+  })
+
+  it('每一关都显示指法手：第一章是孩子认键位的阶段，不能等卡住才提示', () => {
+    for (const stage of stages) {
+      expect(typingOf(stage).fingering, `${stage.id} 应常显指法手`).toBe('always')
+    }
+  })
+
+  it('第一章的键位图随进度淡出，逼着孩子慢慢不看键盘', () => {
+    for (const stage of stages) {
+      expect(typingOf(stage).fadeKeys, `${stage.id} 应淡出键位图`).toBe(true)
+    }
+  })
+
+  it('1-2 开打前先听口令找手指：八个基准键各来一次，都不出本关键位', () => {
+    const stage = stages.find((one) => one.id === 'type_keys_2')
+    expect(stage).toBeTruthy()
+    const typing = typingOf(stage as EpicStage)
+    const warmup = typing.warmup ?? []
+    expect(warmup).toHaveLength(8)
+    expect(new Set(warmup).size).toBe(8)
+    const keys = typing.keys ?? ''
+    for (const key of warmup) {
+      expect(keys.includes(key), `口令出现了本关没学的键 "${key}"`).toBe(true)
+      expect(fingerOfChar(key), `"${key}" 没有对应手指`).not.toBe('')
     }
   })
 
@@ -844,5 +871,48 @@ describe('打字关自动点亮', () => {  const first = typingPack.stages[0]
     const enrollment = data.epicEnrollments?.find((item) => item.epicId === typingPack.id)
     expect(enrollment?.collectibles).toContain('typing_frag_keys')
     expect(enrollment?.titles).toContain('typing_wake')
+  })
+})
+
+describe('手指对照表：键位图、指法手、收星页共用一份', () => {
+  it('基准排八个键各归一根手指，f 和 j 是左右食指', () => {
+    expect(fingerOfChar('f')).toBe('l1')
+    expect(fingerOfChar('j')).toBe('r1')
+    expect(fingerOfChar('a')).toBe('l4')
+    expect(fingerOfChar(';')).toBe('r4')
+    expect(fingerOfChar(' ')).toBe('thumb')
+  })
+
+  it('大写字母按同一个键算', () => {
+    expect(fingerOfChar('J')).toBe('r1')
+    expect(fingerOfChar('A')).toBe('l4')
+  })
+
+  it('给孩子看的说法是「左手 · 食指」，不是代码里的 l1', () => {
+    expect(fingerLabel('l1')).toBe('左手 · 食指')
+    expect(fingerLabel('r3')).toBe('右手 · 无名指')
+    expect(fingerLabel('thumb')).toBe('两只手的大拇指')
+  })
+
+  it('左右同名指用同一个颜色，孩子只要记四种', () => {
+    expect(toneOfFinger('l1')).toBe('index')
+    expect(toneOfFinger('r1')).toBe('index')
+    expect(toneOfFinger('l4')).toBe(toneOfFinger('r4'))
+    expect(toneOfFinger('')).toBe('')
+  })
+
+  it('键位图三排是完整的 26 个字母 + 分号逗号句点斜杠', () => {
+    const all = KEY_ROWS.join('')
+    for (const ch of 'abcdefghijklmnopqrstuvwxyz') expect(all).toContain(ch)
+    expect(all).toContain(';')
+    expect(all).toContain(',')
+    expect(all).toContain('.')
+    expect(all).toContain('/')
+    expect(KEY_ROWS).toHaveLength(3)
+    expect(KEY_ROWS[1]).toMatch(/fghj/) // 中排中间的 g h 不能漏，两只食指够过去就够它们
+  })
+
+  it('键位图上每个键都查得到手指，不会出现无色键', () => {
+    for (const ch of KEY_ROWS.join('')) expect(toneOfFinger(fingerOfChar(ch))).not.toBe('')
   })
 })
