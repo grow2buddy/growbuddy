@@ -12,9 +12,11 @@ import { moonPack } from './packs/moon'
 
 const publicDir = join(process.cwd(), 'src/renderer/public')
 
+// 素材经 scripts/moon-art-compress.mjs 按显示尺寸重编码后体积已显著下降，
+// 这里只校验文件存在且非空壳（>1000B），不再用旧的 5000B 阈值判断缺图。
 const hasArt = (url: string) => {
   const file = join(publicDir, url.replace(/^\.?\//, ''))
-  return existsSync(file) && statSync(file).size > 5000
+  return existsSync(file) && statSync(file).size > 1000
 }
 
 describe('月亮史诗插画', () => {
