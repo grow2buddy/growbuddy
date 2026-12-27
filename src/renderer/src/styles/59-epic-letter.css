@@ -26,7 +26,7 @@
   padding: 12px 14px;
   border-radius: var(--r-md, 14px);
   border: 1px dashed rgba(61, 53, 44, 0.16);
-  background: #fffdf7;
+  background: #fffdf8;
 }
 
 .letter-model-tag {
@@ -72,7 +72,7 @@
   background: transparent;
   resize: vertical;
   font-family: inherit;
-  font-size: 17px;
+  font-size: 16px;
   line-height: 36px;
   color: var(--ink, #3d352c);
   outline: none;
@@ -95,7 +95,7 @@
 
 .letter-ok {
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--mint, #9ad9c0) 28%, transparent);
   color: #35705c;
   font-weight: 700;
@@ -204,7 +204,7 @@
   margin: 2px auto 0;
   border-radius: 14px;
   background: #efe3cd;
-  box-shadow: 0 8px 20px rgba(61, 53, 44, 0.12);
+  box-shadow: var(--shadow-float);
 }
 
 .letter-actions {

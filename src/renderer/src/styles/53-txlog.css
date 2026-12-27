@@ -54,7 +54,7 @@
   min-height: 32px;
   padding: 4px 8px;
   border: 1px solid var(--border, #d1d5db);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--surface, #fff);
   color: inherit;
 }
@@ -90,7 +90,7 @@
   font-size: 12px;
   color: #0f766e;
   background: #ecfdf5;
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 8px 10px;
   word-break: break-all;
 }
@@ -98,7 +98,7 @@
 .txlog-verify {
   font-size: 12px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #f3f4f6;
 }
 
@@ -205,7 +205,7 @@
   padding: 8px;
   background: #0f172a;
   color: #e2e8f0;
-  border-radius: 8px;
+  border-radius: 10px;
   font-size: 11px;
   white-space: pre-wrap;
   word-break: break-all;

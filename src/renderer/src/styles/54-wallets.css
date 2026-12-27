@@ -9,12 +9,12 @@
   border: 1px solid var(--border-soft, rgba(120,120,120,.2)); border-radius: 14px;
   background: var(--card-bg, rgba(255,255,255,.65)); color: inherit; text-align: left; cursor: pointer;
 }
-.wallet-card.active { border-color: var(--accent, #4c7bd9); box-shadow: 0 0 0 2px rgba(76,123,217,.16); }
+.wallet-card.active { border-color: var(--accent, #4c7bd9); box-shadow: 0 0 0 2px rgba(90, 169, 255, 0.16); }
 .wallet-card-emoji { font-size: 20px; }
 .wallet-card-name { font-size: 13px; color: var(--text-soft, #666); display: flex; align-items: center; gap: 6px; }
 .wallet-card strong { font-size: 18px; }
 .wallet-badge {
-  font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: 999px;
+  font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: var(--r-pill);
   background: rgba(76,123,217,.12); color: var(--accent, #4c7bd9);
 }
 .wallet-chart-toolbar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; }
@@ -90,7 +90,7 @@
 .parent-wallet-list small { color: var(--text-soft, #777); }
 .parent-wallet-create, .parent-wallet-transfer-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .parent-wallet-create input, .parent-wallet-transfer-row input, .parent-wallet-transfer-row select, .parent-wallet-head select {
-  padding: 7px 10px; border-radius: 9px; border: 1px solid var(--border-soft, rgba(120,120,120,.24));
+  padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border-soft, rgba(120,120,120,.24));
   background: var(--card-bg, #fff); color: inherit;
 }
 .parent-wallet-transfer { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border-soft, rgba(120,120,120,.18)); }

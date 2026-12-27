@@ -28,7 +28,7 @@
 
 .workshop-mistake {
   padding: 1px 9px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--coral, #ff8f6b) 16%, transparent);
   color: color-mix(in srgb, var(--coral, #ff8f6b) 82%, #3d352c);
   font-variant-numeric: tabular-nums;
@@ -52,7 +52,7 @@
 
 .workshop-cue-tag {
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px dashed rgba(61, 53, 44, 0.2);
   font-size: 12px;
   color: rgba(61, 53, 44, 0.5);
@@ -68,7 +68,7 @@
   padding: 16px 18px;
   border-radius: var(--r-lg, 18px);
   border: 2px dashed rgba(61, 53, 44, 0.14);
-  background: linear-gradient(180deg, #fffdf7, #fff6e8);
+  background: linear-gradient(180deg, #fffdf8, #fff6e8);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -187,14 +187,14 @@
   line-height: 1;
   color: var(--ink, #3d352c);
   cursor: grab;
-  box-shadow: 0 2px 0 rgba(61, 53, 44, 0.08);
+  box-shadow: var(--shadow-press);
   transition: transform 0.14s ease, border-color 0.14s ease;
 }
 
 /* 悬停只换颜色不提位置：上浮 2px 会让自动化点不稳，孩子看着也多动 */
 .workshop-piece:hover {
   border-color: color-mix(in srgb, var(--sun, #e8b64c) 55%, transparent);
-  box-shadow: 0 3px 0 rgba(61, 53, 44, 0.1);
+  box-shadow: var(--shadow-lift-1);
 }
 
 .workshop-piece.is-selected {

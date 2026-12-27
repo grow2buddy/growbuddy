@@ -110,7 +110,7 @@
 
 .skin-moon .btn.ghost,
 .epics-page.skin-moon .btn.ghost {
-  background: #fffdf6;
+  background: #fffdf8;
   border: 2px solid var(--moon-paper-line);
   color: var(--moon-ink);
 }
@@ -134,8 +134,8 @@
   margin: 4px 0 12px;
   border-radius: 18px;
   border: 1px solid rgba(217, 163, 67, 0.35);
-  background: linear-gradient(120deg, #fffaf0 0%, #fff3d9 100%);
-  box-shadow: 0 4px 0 rgba(59, 51, 85, 0.04);
+  background: linear-gradient(120deg, #fffaf1 0%, #fff3d9 100%);
+  box-shadow: var(--shadow-hard-4);
 }
 
 .moon-shelf-main {
@@ -203,7 +203,7 @@
 }
 
 .moon-slot strong {
-  font-size: 19px;
+  font-size: 18px;
   letter-spacing: 0.04em;
   color: var(--moon-ink);
 }
@@ -215,7 +215,7 @@
 
 .moon-slot-about {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--ink-soft, #5f5677);
 }
@@ -302,14 +302,14 @@
   font-size: 11px;
   color: #8a6520;
   background: #fff3d6;
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 2px 7px;
   margin-top: 2px;
 }
 
 .moon-riddle-line p {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 16px;
   line-height: 1.75;
 }
 
@@ -331,7 +331,7 @@
 
 .moon-hint {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.6;
   padding: 10px 12px;
   border-radius: 12px;
@@ -346,7 +346,7 @@
   font-size: 11px;
   color: #5b6b9a;
   background: #dfe7fb;
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 1px 7px;
 }
 
@@ -375,7 +375,7 @@
 .moon-choice:hover:not(:disabled) {
   transform: translateY(-2px);
   border-color: var(--moon-gold);
-  box-shadow: 0 6px 0 rgba(217, 163, 67, 0.18);
+  box-shadow: 0 6px 0 rgba(255, 201, 74, 0.18);
 }
 
 .moon-choice.is-wrong {
@@ -436,7 +436,7 @@
     0 0;
   background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
   background-blend-mode: multiply, normal, normal, normal, normal, normal, normal;
-  box-shadow: 0 14px 30px rgba(58, 44, 24, 0.16);
+  box-shadow: var(--shadow-float-lg);
 }
 
 /* 画心：插画铺满上半幅，下缘是一道云头，落到笺纸上 */
@@ -548,7 +548,7 @@
   display: block;
   margin-top: 6px;
   font-style: normal;
-  font-size: 13.5px;
+  font-size: 14px;
   color: #4f4230;
 }
 
@@ -571,7 +571,7 @@
   flex-direction: column;
   gap: 5px;
   font-family: var(--moon-serif);
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.85;
   color: #453926;
 }
@@ -597,7 +597,7 @@
   padding: 8px 10px;
   border-radius: 6px;
   background: rgba(179, 133, 74, 0.12);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .moon-card-riddle li.is-twist::before {
@@ -770,7 +770,7 @@
 
 .moon-truth-ask {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--ink-soft, #5f5677);
 }
 
@@ -860,7 +860,7 @@
   border-radius: 12px;
   background: #fff;
   border: 1px solid var(--moon-paper-line);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .moon-all-list b {
@@ -933,7 +933,7 @@
   background: linear-gradient(180deg, #fffdf8 0%, #faf2e3 100%);
   border-radius: 24px;
   border: 1px solid rgba(217, 163, 67, 0.35);
-  box-shadow: 0 24px 60px rgba(13, 16, 34, 0.35);
+  box-shadow: var(--shadow-float-lg);
   overflow: hidden;
 }
 
@@ -1100,7 +1100,7 @@
 .moon-atlas-row-foot b {
   color: #8a6520;
   background: #fff2cf;
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 1px 7px;
   font-weight: 700;
 }
@@ -1117,12 +1117,12 @@
   padding: 18px;
   overflow-y: auto;
   border-left: 1px solid var(--moon-paper-line);
-  background: #fffdf7;
+  background: #fffdf8;
 }
 
 .moon-atlas-detail h3 {
   margin: 0 0 6px;
-  font-size: 17px;
+  font-size: 16px;
   color: var(--moon-ink);
   line-height: 1.4;
 }
@@ -1222,7 +1222,7 @@
   color: var(--ink-soft, #5f5677);
   text-decoration: none;
   padding: 4px 6px;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .moon-reader-toc li.is-h1 a {
@@ -1244,7 +1244,7 @@
 
 .moon-reader-title {
   margin: 0 0 18px;
-  font-size: 21px;
+  font-size: 22px;
   line-height: 1.4;
   letter-spacing: 0.01em;
 }
@@ -1274,7 +1274,7 @@
   border-radius: 14px;
   background: #f3f6ff;
   border-left: 4px solid #8fa8e6;
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.85;
   color: #33406b;
 }
@@ -1295,7 +1295,7 @@
   width: 100%;
   border-collapse: collapse;
   margin: 12px 0 16px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .moon-reader-table td {
@@ -1463,7 +1463,7 @@
   padding: 6px 12px;
   border-radius: 99px;
   border: 1px solid var(--moon-paper-line);
-  background: #fffdf7;
+  background: #fffdf8;
   color: var(--moon-ink);
   font-size: 12.5px;
   cursor: pointer;
@@ -1534,7 +1534,7 @@
     radial-gradient(120% 70% at 50% 0%, rgba(255, 253, 244, 0.75) 0%, rgba(255, 253, 244, 0) 60%),
     linear-gradient(180deg, #f9f0dc 0%, #f2e3c5 100%);
   background-blend-mode: multiply, normal, normal;
-  box-shadow: inset 0 0 0 5px rgba(255, 252, 243, 0.5), 0 6px 18px rgba(58, 44, 24, 0.1);
+  box-shadow: inset 0 0 0 4px rgba(255, 252, 243, 0.5), 0 6px 14px rgba(0, 0, 0, 0.1);
 }
 
 .moon-slot strong {
@@ -1623,12 +1623,12 @@
   font-weight: 500;
   letter-spacing: 0.08em;
   color: #3a2f20;
-  box-shadow: inset 0 -2px 0 rgba(179, 133, 74, 0.14);
+  box-shadow: inset 0 0 0 rgba(179, 133, 74, 0.16);
 }
 
 .moon-choice:hover:not(:disabled) {
   border-color: var(--moon-gold-line);
-  box-shadow: 0 4px 0 rgba(179, 133, 74, 0.2);
+  box-shadow: 0 4px 0 rgba(179, 133, 74, 0.18);
 }
 
 .moon-choice.is-wrong {
@@ -1639,7 +1639,7 @@
 
 .moon-hint {
   border: 1px dashed rgba(179, 133, 74, 0.55);
-  border-radius: 8px;
+  border-radius: 10px;
   background: #f8efdc;
   color: #54462f;
 }
@@ -1650,7 +1650,7 @@
 }
 
 .moon-wrong-note {
-  border-radius: 8px;
+  border-radius: 10px;
   background: #f7e7cd;
   color: #8a4b1e;
 }
@@ -1673,9 +1673,7 @@
   background-image: var(--moon-noise), linear-gradient(120deg, #faf2df 0%, #f1e1bf 100%);
   background-blend-mode: multiply, normal;
   box-shadow:
-    inset 0 0 0 4px rgba(255, 252, 243, 0.55),
-    inset 0 0 0 5px rgba(179, 133, 74, 0.18),
-    0 6px 16px rgba(58, 44, 24, 0.08);
+    inset 0 0 0 4px rgba(255, 252, 243, 0.55), inset 0 0 0 4px rgba(179, 133, 74, 0.18), 0 6px 14px rgba(0, 0, 0, 0.08);
 }
 
 .moon-shelf-main strong {
@@ -1761,7 +1759,7 @@
   place-items: center;
   background: radial-gradient(circle at 50% 34%, #fdf9ee, #ecdcba);
   border: 1px solid rgba(179, 133, 74, 0.75);
-  box-shadow: 0 0 0 3px rgba(253, 249, 238, 0.8), 0 2px 6px rgba(58, 44, 24, 0.14);
+  box-shadow: 0 0 0 3px rgba(253, 249, 238, 0.8), 0 2px 6px rgba(0, 0, 0, 0.16);
 }
 
 .moon-scroll-medals svg {
@@ -1820,7 +1818,7 @@
     radial-gradient(120% 60% at 50% 0%, rgba(255, 253, 244, 0.8) 0%, rgba(255, 253, 244, 0) 62%),
     linear-gradient(180deg, #faf2df 0%, #efe0bd 100%);
   background-blend-mode: multiply, normal, normal;
-  box-shadow: 0 26px 60px rgba(24, 18, 8, 0.42);
+  box-shadow: var(--shadow-float-lg);
 }
 
 .moon-atlas-head,
@@ -1835,7 +1833,7 @@
 .moon-atlas-head strong,
 .moon-reader-head strong {
   font-family: var(--moon-serif);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.14em;
   color: #3a2f20;
@@ -1897,7 +1895,7 @@
 
 .moon-atlas-row {
   border: 1px solid rgba(179, 133, 74, 0.32);
-  border-radius: 8px;
+  border-radius: 10px;
   background: rgba(255, 252, 243, 0.62);
 }
 
@@ -1934,7 +1932,7 @@
 
 .moon-atlas-detail .moon-atlas-figure {
   border: 1px solid rgba(179, 133, 74, 0.5);
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 /* ---------------------------- 小年图鉴：竖幅画框 + 双线铭牌 ---------------------------- */
@@ -1967,7 +1965,7 @@
   overflow: hidden;
   border: 1px solid rgba(179, 133, 74, 0.55);
   background: #ecdcba;
-  box-shadow: 0 3px 8px rgba(58, 44, 24, 0.12);
+  box-shadow: var(--shadow-float-sm);
 }
 
 .moon-xiaonian-window .moon-xiaonian-img {
@@ -1996,9 +1994,7 @@
   border-radius: 4px;
   background: linear-gradient(180deg, #fdf9ee 0%, #f3e6c9 100%);
   box-shadow:
-    inset 0 0 0 2px rgba(255, 252, 243, 0.85),
-    inset 0 0 0 3px rgba(179, 133, 74, 0.26),
-    0 3px 6px rgba(58, 44, 24, 0.1);
+    inset 0 0 0 2px rgba(255, 252, 243, 0.85), inset 0 0 0 3px rgba(179, 133, 74, 0.25), 0 2px 6px rgba(0, 0, 0, 0.1);
 }
 
 .moon-xiaonian-plate b {
@@ -2022,7 +2018,7 @@
 
 .moon-xiaonian-panel.is-picked .moon-xiaonian-window {
   border-color: var(--moon-gold-line);
-  box-shadow: 0 0 0 2px rgba(179, 133, 74, 0.35), 0 3px 8px rgba(58, 44, 24, 0.14);
+  box-shadow: 0 0 0 2px rgba(179, 133, 74, 0.32), 0 2px 6px rgba(0, 0, 0, 0.16);
 }
 
 .moon-atlas-body.is-gallery .moon-atlas-list {
@@ -2061,7 +2057,7 @@
   margin: 6px 0 24px;
   text-align: center;
   font-family: var(--moon-serif);
-  font-size: 23px;
+  font-size: 22px;
   font-weight: 600;
   letter-spacing: 0.08em;
   line-height: 1.5;
@@ -2171,7 +2167,7 @@
 
   .moon-card-plate {
     margin: 0;
-    border-radius: 8px;
+    border-radius: 10px;
   }
 
   .moon-card-plate .moon-card-portrait {
@@ -2289,7 +2285,7 @@
 }
 
 .moon-card-head strong {
-  font-size: 21px;
+  font-size: 22px;
 }
 
 .moon-card-head em {
@@ -2297,7 +2293,7 @@
 }
 
 .moon-card-riddle {
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.62;
 }
 
@@ -2465,7 +2461,7 @@
 .moon-all-list li {
   background: rgba(255, 252, 243, 0.7);
   border: 1px solid rgba(179, 133, 74, 0.32);
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 8px 12px;
 }
 
@@ -2517,7 +2513,7 @@
 .skin-moon .epic-node,
 .moon-page .epic-node {
   border: 1px solid rgba(179, 133, 74, 0.42);
-  border-radius: 8px;
+  border-radius: 10px;
   background: rgba(255, 251, 240, 0.85);
 }
 
@@ -2536,7 +2532,7 @@
 .skin-moon .epic-chapters .epic-chapter {
   background: linear-gradient(180deg, #fdf7e8 0%, #f6ebd4 100%);
   border-color: rgba(179, 133, 74, 0.35);
-  box-shadow: 0 8px 18px rgba(58, 44, 24, 0.07);
+  box-shadow: var(--shadow-float);
 }
 
 /* 同期同框、来路与小地图并成一栏：左边两行字，右边一颗点 */
@@ -2578,7 +2574,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 /* 最后一轮收紧：省下的二十来像素刚好让按钮落在窗口里 */
@@ -2660,7 +2656,7 @@
 .moon-truth-claim {
   border: 1px solid rgba(179, 133, 74, 0.4);
   border-left: 3px solid var(--moon-gold-line);
-  border-radius: 8px;
+  border-radius: 10px;
   background: rgba(255, 251, 240, 0.8);
   font-family: var(--moon-serif);
   color: #3f3420;
@@ -2676,7 +2672,7 @@
   background: #fdf8ea;
   font-family: var(--moon-serif);
   color: #3a2f20;
-  box-shadow: inset 0 -2px 0 rgba(179, 133, 74, 0.14);
+  box-shadow: inset 0 0 0 rgba(179, 133, 74, 0.16);
 }
 
 .moon-truth-option:hover:not(:disabled) {
@@ -2713,7 +2709,7 @@
 
 .moon-atlas-row.has-art > strong {
   align-self: end;
-  font-size: 14.5px;
+  font-size: 15px;
 }
 
 .moon-atlas-row.has-art > span {
@@ -2792,7 +2788,7 @@
   height: 44px;
   background: radial-gradient(circle at 50% 32%, #fffdf5, #e8d4ab);
   border: 1.5px solid rgba(150, 106, 54, 0.85);
-  box-shadow: 0 0 0 4px rgba(253, 249, 238, 0.9), 0 2px 7px rgba(58, 44, 24, 0.2);
+  box-shadow: 0 0 0 4px rgba(253, 249, 238, 0.9), 0 2px 6px rgba(0, 0, 0, 0.18);
 }
 
 .moon-scroll-medals svg {
@@ -2809,9 +2805,9 @@
   max-height: none;
   object-fit: cover;
   object-position: center 32%;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid rgba(179, 133, 74, 0.55);
-  box-shadow: 0 2px 6px rgba(58, 44, 24, 0.12);
+  box-shadow: var(--shadow-float-sm);
 }
 
 /* 小年换暖白皮之后，纸底上的小缩略图容易发飘：给缩略图补一圈金边与浅纸底 */
@@ -2821,14 +2817,14 @@
   border-radius: 5px;
   border: 1px solid rgba(179, 133, 74, 0.55);
   background: #efe2c6;
-  box-shadow: 0 1px 3px rgba(58, 44, 24, 0.14);
+  box-shadow: var(--shadow-float-sm);
   filter: saturate(1.08) contrast(1.03);
 }
 
 .moon-companion .moon-companion-art {
   border: 1px solid rgba(179, 133, 74, 0.5);
   background: #efe2c6;
-  box-shadow: 0 1px 3px rgba(58, 44, 24, 0.12);
+  box-shadow: var(--shadow-float-sm);
   filter: saturate(1.08) contrast(1.03);
 }
 
@@ -2894,10 +2890,10 @@
   display: flex;
   flex-direction: column;
   border: 1px solid rgba(179, 133, 74, 0.55);
-  border-radius: 9px;
+  border-radius: 10px;
   overflow: hidden;
   background: #fbf3de;
-  box-shadow: 0 1px 4px rgba(58, 44, 24, 0.1);
+  box-shadow: var(--shadow-float-sm);
 }
 
 .moon-moment-scene {
@@ -2977,7 +2973,7 @@
   height: 22px;
   border-radius: 50%;
   background: radial-gradient(circle at 40% 40%, #fff6df 0%, #f3d79a 70%, rgba(243, 215, 154, 0) 100%);
-  box-shadow: 0 0 12px rgba(243, 215, 154, 0.55);
+  box-shadow: 0 0 10px rgba(243, 215, 154, 0.55);
 }
 
 .moon-moment-ground {
@@ -3011,10 +3007,10 @@
   aspect-ratio: 1;
   transform: translateX(-50%);
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid rgba(179, 133, 74, 0.7);
   background: #f2e6c9;
-  box-shadow: 0 2px 8px rgba(48, 36, 18, 0.22);
+  box-shadow: var(--shadow-float-sm);
   filter: saturate(1.04) contrast(1.02);
 }
 
@@ -3042,7 +3038,7 @@
 .moon-moment-caption b {
   margin-top: 2px;
   font-family: var(--moon-serif);
-  font-size: 13.5px;
+  font-size: 14px;
   letter-spacing: 0.06em;
   color: var(--moon-ink);
 }
@@ -3121,10 +3117,10 @@
 .epic-node.has-cover {
   padding: 9px 9px 11px;
   gap: 5px;
-  border-radius: 15px;
+  border-radius: 16px;
   border: 1px solid rgba(140, 59, 46, 0.18);
-  background: #fffdf7;
-  box-shadow: 0 2px 7px rgba(84, 62, 40, 0.07);
+  background: #fffdf8;
+  box-shadow: 0 2px 6px rgba(84, 62, 40, 0.08);
 }
 
 .epic-node-cover {
@@ -3161,11 +3157,11 @@
   left: 6px;
   z-index: 2;
   padding: 3px 5px;
-  border-radius: 8px;
+  border-radius: 10px;
   font-size: 12px;
   line-height: 1;
   background: rgba(255, 253, 247, 0.88);
-  box-shadow: 0 1px 3px rgba(84, 62, 40, 0.18);
+  box-shadow: 0 0 3px rgba(84, 62, 40, 0.18);
 }
 
 .epic-node.has-cover .epic-node-title {
@@ -3212,10 +3208,10 @@
   flex: 0 0 auto;
   width: 60px;
   height: 40px;
-  border-radius: 9px;
+  border-radius: 10px;
   overflow: hidden;
   border: 1px solid rgba(140, 59, 46, 0.18);
-  box-shadow: 0 1px 4px rgba(84, 62, 40, 0.14);
+  box-shadow: 0 0 3px rgba(84, 62, 40, 0.16);
 }
 
 .epic-chapter-emoji.has-cover img {
@@ -3304,8 +3300,7 @@
   border-radius: 6px;
   background: linear-gradient(180deg, #b0844c 0%, #8d6136 38%, #a8794a 62%, #7c5330 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 235, 200, 0.5),
-    0 3px 8px rgba(58, 40, 18, 0.28);
+    inset 0 0 0 rgba(255, 235, 200, 0.5), 0 2px 6px rgba(0, 0, 0, 0.25);
 }
 
 .moon-intro-roll::before {
@@ -3338,9 +3333,7 @@
     radial-gradient(44% 30% at 76% 62%, rgba(92, 86, 72, 0.13), rgba(92, 86, 72, 0) 72%),
     linear-gradient(180deg, #c8c1b0 0%, #b3ac9a 46%, #9b9483 100%);
   box-shadow:
-    0 5px 12px rgba(58, 44, 24, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    inset 0 -2px 4px rgba(40, 34, 22, 0.22);
+    0 4px 10px rgba(0, 0, 0, 0.18), inset 0 0 0 rgba(255, 255, 255, 0.55), inset 0 0 3px rgba(0, 0, 0, 0.25);
 }
 
 .moon-intro-era b {
@@ -3369,7 +3362,7 @@
 
 .moon-intro-title strong {
   font-family: var(--moon-serif);
-  font-size: 21px;
+  font-size: 22px;
   letter-spacing: 0.1em;
   color: #33291a;
 }
@@ -3407,7 +3400,7 @@
   gap: 7px;
   padding: 6px 12px 6px 7px;
   border: 1px solid rgba(179, 133, 74, 0.4);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 250, 238, 0.72);
   font-size: 12.5px;
   color: #5b4a30;
@@ -3463,7 +3456,7 @@
 .moon-choice:hover:not(:disabled) {
   transform: translateY(-3px);
   border-color: var(--moon-gold-line);
-  box-shadow: 0 8px 0 rgba(179, 133, 74, 0.16);
+  box-shadow: 0 6px 0 rgba(179, 133, 74, 0.16);
 }
 
 .moon-choice-face {
@@ -3471,13 +3464,12 @@
   flex: 0 0 auto;
   width: 58px;
   height: 58px;
-  border-radius: 8px;
+  border-radius: 10px;
   overflow: hidden;
   background:
     radial-gradient(120% 90% at 50% 10%, #fdf6e4 0%, #eee0c2 100%);
   box-shadow:
-    inset 0 0 0 1px rgba(198, 160, 100, 0.6),
-    0 2px 6px rgba(58, 44, 24, 0.14);
+    inset 0 0 0 1px rgba(198, 160, 100, 0.6), 0 2px 6px rgba(0, 0, 0, 0.16);
 }
 
 .moon-choice-face .moon-art {
@@ -3509,7 +3501,7 @@
   font-weight: 700;
   color: #fdf6e4;
   background: rgba(58, 44, 24, 0.62);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-float-sm);
 }
 
 .moon-choice-body {
@@ -3521,7 +3513,7 @@
 
 .moon-choice-body strong {
   font-family: var(--moon-serif);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: #342a1b;
@@ -3607,13 +3599,13 @@
   border-style: solid;
   border-color: var(--moon-gold-line);
   background: rgba(255, 246, 226, 0.95);
-  box-shadow: 0 0 0 3px rgba(179, 133, 74, 0.14);
+  box-shadow: 0 0 0 3px rgba(179, 133, 74, 0.16);
 }
 
 .moon-dots i.is-done {
   border: 1px solid #b23b2c;
   background: #b23b2c;
-  box-shadow: 0 1px 3px rgba(120, 40, 28, 0.3);
+  box-shadow: 0 0 3px rgba(120, 40, 28, 0.32);
 }
 
 .moon-dots i.is-done::before {
@@ -3663,13 +3655,13 @@
 .moon-streak {
   margin-left: 8px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: #fdf3e0;
   background: linear-gradient(180deg, #c86a2a, #a5441c);
-  box-shadow: 0 2px 6px rgba(150, 60, 24, 0.3);
+  box-shadow: 0 2px 6px rgba(150, 60, 24, 0.32);
   animation: moon-streak-pop 0.4s ease-out both;
 }
 
@@ -3697,12 +3689,11 @@
 .moon-verdict-portrait {
   width: 54px;
   height: 54px;
-  border-radius: 8px;
+  border-radius: 10px;
   object-fit: cover;
   object-position: 50% 18%;
   box-shadow:
-    inset 0 0 0 1px rgba(198, 160, 100, 0.6),
-    0 2px 8px rgba(58, 44, 24, 0.16);
+    inset 0 0 0 1px rgba(198, 160, 100, 0.6), 0 2px 6px rgba(0, 0, 0, 0.16);
 }
 
 .moon-truth-portrait.is-fallback,
@@ -3743,7 +3734,7 @@
   }
 
   .moon-choice-body strong {
-    font-size: 15.5px;
+    font-size: 16px;
   }
 
   .moon-intro-roll {
@@ -3755,7 +3746,7 @@
   }
 
   .moon-intro-story {
-    font-size: 14.5px;
+    font-size: 15px;
   }
 }
 
@@ -3813,7 +3804,7 @@
 
 .moon-intro-guide p {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.7;
   color: #5b4a30;
 }
@@ -3823,8 +3814,8 @@
   font-size: 18px;
   letter-spacing: 0.06em;
   padding: 14px 18px;
-  border-radius: 999px;
-  box-shadow: 0 8px 0 rgba(46, 38, 92, 0.18);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-hard-6);
 }
 
 .moon-intro-go:hover {
@@ -3837,7 +3828,7 @@
   height: 76px;
   object-fit: contain;
   background: rgba(255, 250, 238, 0.9);
-  box-shadow: inset 0 0 0 1px rgba(198, 160, 100, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(198, 160, 100, 0.4);
 }
 
 .moon-companion .moon-companion-art.is-grown {
@@ -3863,8 +3854,7 @@
   font-size: 22px;
   background: radial-gradient(120% 100% at 50% 10%, #fdf4e0 0%, #f0dfbc 100%);
   box-shadow:
-    inset 0 0 0 1px rgba(198, 160, 100, 0.6),
-    0 2px 6px rgba(58, 44, 24, 0.14);
+    inset 0 0 0 1px rgba(198, 160, 100, 0.6), 0 2px 6px rgba(0, 0, 0, 0.16);
 }
 
 /* 四枚印位在没盖上之前也要看得清，孩子才知道"还剩三次" */

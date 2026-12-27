@@ -147,7 +147,7 @@
     align-items: flex-end;
     width: 100%;
     height: 64px;
-    border-radius: 9px;
+    border-radius: 10px;
     background: rgba(255, 255, 255, 0.62);
     box-shadow: inset 0 1px 3px rgba(59, 51, 85, 0.08);
     overflow: hidden;
@@ -156,9 +156,9 @@
   .week-track i {
     display: block;
     width: 100%;
-    border-radius: 9px;
+    border-radius: 10px;
     background: linear-gradient(180deg, #ffd166 0%, #ff9f45 100%);
-    box-shadow: 0 2px 6px rgba(255, 159, 69, 0.3);
+    box-shadow: 0 2px 6px rgba(255, 122, 89, 0.32);
     transition: height 0.55s var(--ease-out);
   }
 
@@ -169,7 +169,7 @@
   }
 
   .week-day.today .week-track {
-    background: #fffdf6;
+    background: #fffdf8;
     box-shadow: inset 0 0 0 2px #ffcf8a, 0 4px 10px rgba(255, 159, 69, 0.16);
   }
 
@@ -190,7 +190,7 @@
 
   .home .hero.hero-done .week-track i {
     background: linear-gradient(180deg, #9fecda 0%, #3fc9ae 100%);
-    box-shadow: 0 2px 6px rgba(63, 201, 174, 0.28);
+    box-shadow: 0 2px 6px rgba(63, 201, 174, 0.25);
   }
 
   .home .hero.hero-done .week-day.zero .week-track i {
@@ -218,10 +218,10 @@
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.78);
   border: 2px solid #fff;
-  box-shadow: 0 3px 0 rgba(59, 51, 85, 0.04), 0 8px 18px rgba(59, 51, 85, 0.06);
+  box-shadow: var(--shadow-e2);
 }
 
 .filter-chip {
@@ -230,7 +230,7 @@
   gap: 6px;
   padding: 7px 13px;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: var(--ink-soft);
   font-size: 12.5px;
@@ -243,7 +243,7 @@
   display: inline-block;
   min-width: 18px;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #fff;
   font-family: var(--font-display);
   font-size: 11px;
@@ -262,7 +262,7 @@
 .filter-chip.active {
   background: var(--ink);
   color: #fff;
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.16);
+  box-shadow: var(--shadow-lift-1);
   transform: translateY(-1px);
 }
 
@@ -276,7 +276,7 @@
   align-items: center;
   gap: 5px;
   padding: 6px 13px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #e7f9f1;
   border: 1px solid #d5f1e5;
   color: #16876d;
@@ -325,7 +325,7 @@
   .home .home-rail .sec-icon {
     width: 38px;
     height: 38px;
-    border-radius: 13px;
+    border-radius: 14px;
   }
 
   .home .home-rail .sec-icon svg {
@@ -358,13 +358,13 @@
   .home .home-rail .home-goal-card {
     padding: 12px 14px;
     gap: 11px;
-    border-radius: 19px;
+    border-radius: 18px;
   }
 
   .home .home-rail .home-goal-emoji {
     width: 42px;
     height: 42px;
-    border-radius: 13px;
+    border-radius: 14px;
     font-size: 20px;
   }
 
@@ -378,30 +378,30 @@
   .home .home-rail .voucher-card {
     padding: 12px 14px;
     gap: 12px;
-    border-radius: 19px;
+    border-radius: 18px;
   }
 
   .home .home-rail .voucher-emoji {
     width: 44px;
     height: 44px;
     border-radius: 14px;
-    font-size: 23px;
+    font-size: 22px;
   }
 
   .home .home-rail .voucher-body strong {
-    font-size: 14.5px;
+    font-size: 15px;
   }
 
   .home .home-rail .badge-preview {
     padding: 11px 13px;
     gap: 12px;
-    border-radius: 19px;
+    border-radius: 18px;
   }
 
   .home .home-rail .badge-mini {
     width: 44px;
     height: 44px;
-    font-size: 23px;
+    font-size: 22px;
   }
 
   .home .home-rail .badge-preview-body .mini-bar {
@@ -455,14 +455,14 @@
   border: 2px solid #fff;
   border-radius: 16px;
   background: #fff;
-  box-shadow: 0 4px 0 rgba(59, 51, 85, 0.04), 0 10px 20px rgba(59, 51, 85, 0.06);
+  box-shadow: var(--shadow-e3);
   text-align: left;
   transition: transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .rail-work-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 7px 0 rgba(59, 51, 85, 0.04), 0 16px 26px rgba(59, 51, 85, 0.1);
+  box-shadow: var(--shadow-e3);
 }
 
 .rail-work-thumb {
@@ -470,7 +470,7 @@
   display: grid;
   place-items: center;
   aspect-ratio: 4 / 3;
-  border-radius: 11px;
+  border-radius: 12px;
   overflow: hidden;
   background: linear-gradient(145deg, #f6efff, #e9dfff);
   font-style: normal;
@@ -499,11 +499,11 @@
   left: 4px;
   bottom: 4px;
   padding: 1px 5px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(59, 51, 85, 0.72);
   color: #fff;
   font-style: normal;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.2px;
   backdrop-filter: blur(3px);
@@ -551,4 +551,64 @@
   .task-all-badge {
     display: none;
   }
+}
+
+/* ---------- 外出 / 生病豁免：周节奏里的行李箱 ---------- */
+.week-day.exempt .week-num {
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.week-day.exempt .week-track {
+  background: rgba(255, 244, 224, 0.9);
+  box-shadow: inset 0 0 0 1.5px #ffd9a3;
+  align-items: center;
+  justify-content: center;
+}
+
+.week-trip-dot {
+  width: 62%;
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: repeating-linear-gradient(
+    90deg,
+    #ffb454 0 5px,
+    transparent 5px 9px
+  );
+  opacity: 0.85;
+}
+
+.week-day.exempt .week-label {
+  color: var(--ink-faint);
+}
+
+/* 孩子端「今天在外」提示条 */
+.exempt-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fff6e6 0%, #ffeccc 100%);
+  box-shadow: inset 0 0 0 1.5px #ffd9a3;
+}
+
+.exempt-banner > span:first-child {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.exempt-banner strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--coral-ink);
+}
+
+.exempt-banner em {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--ink-faint);
 }

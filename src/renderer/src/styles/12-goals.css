@@ -15,7 +15,7 @@
 }
 
 .goals-head h2 {
-  font-size: 23px;
+  font-size: 22px;
   font-weight: 800;
 }
 
@@ -39,7 +39,7 @@
   padding: 12px 20px;
   border-radius: 18px;
   background: #fff;
-  box-shadow: 0 4px 0 rgba(59, 51, 85, 0.06);
+  box-shadow: var(--shadow-hard-4);
 }
 
 .goals-summary strong {
@@ -84,9 +84,9 @@
   display: grid;
   place-items: center;
   font-size: 24px;
-  border-radius: 15px;
+  border-radius: 16px;
   background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 3px 0 rgba(59, 51, 85, 0.05);
+  box-shadow: var(--shadow-lift-1);
 }
 
 .goal-title {
@@ -95,7 +95,7 @@
 }
 
 .goal-title h3 {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 800;
   line-height: 1.5;
   letter-spacing: 0.2px;
@@ -114,7 +114,7 @@
   font-weight: 800;
   color: #168a72;
   background: #e2f8f0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 4px 10px;
   white-space: nowrap;
 }
@@ -134,7 +134,7 @@
 
 .goal-meta span {
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.75);
   font-weight: 700;
 }
@@ -148,7 +148,7 @@
 .goal-progress-row strong {
   flex: none;
   font-family: var(--font-display);
-  font-size: 17px;
+  font-size: 16px;
   color: var(--ink);
 }
 
@@ -160,7 +160,7 @@
   position: relative;
   flex: 1;
   height: 14px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.85);
   box-shadow: inset 0 1px 3px rgba(59, 51, 85, 0.1);
 }
@@ -168,7 +168,7 @@
 .goal-bar > i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: linear-gradient(90deg, var(--tone, var(--mint)), #ffd166);
   transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -194,7 +194,7 @@
 .goal-node.lit {
   background: #ffd166;
   border-color: #e0a800;
-  box-shadow: 0 0 0 3px rgba(255, 209, 102, 0.28);
+  box-shadow: 0 0 0 3px rgba(255, 201, 74, 0.25);
 }
 
 .goal-ms-list {
@@ -264,8 +264,8 @@
   flex: none;
   display: grid;
   place-items: center;
-  font-size: 21px;
-  border-radius: 13px;
+  font-size: 22px;
+  border-radius: 14px;
   background: #fff;
 }
 
@@ -278,7 +278,7 @@
 }
 
 .goal-done-body strong {
-  font-size: 14.5px;
+  font-size: 15px;
 }
 
 .goal-done-body span {
@@ -292,7 +292,7 @@
   font-weight: 800;
   color: #2a2340;
   padding: 5px 11px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background-image: var(--tier-grad);
 }
 
@@ -307,7 +307,7 @@
   align-items: center;
   gap: 7px;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #f5f1ea;
   color: var(--ink-soft);
   font-size: 12px;
@@ -333,7 +333,7 @@
   gap: 12px;
   padding: 13px 16px;
   border: 2px solid #f0e6d6;
-  border-radius: 20px;
+  border-radius: 18px;
   background: #fff;
   text-align: left;
   transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
@@ -352,7 +352,7 @@
   display: grid;
   place-items: center;
   font-size: 22px;
-  border-radius: 13px;
+  border-radius: 14px;
   background: #f4fbf8;
 }
 
@@ -396,7 +396,7 @@
 .goal-status-tag {
   font-size: 10.5px;
   font-weight: 800;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 2px 8px;
 }
 
@@ -444,7 +444,7 @@
   align-items: flex-start;
   gap: 10px;
   padding: 9px 12px;
-  border-radius: 13px;
+  border-radius: 14px;
   background: #fbf8f2;
 }
 
@@ -454,7 +454,7 @@
   height: 28px;
   display: grid;
   place-items: center;
-  border-radius: 9px;
+  border-radius: 10px;
   background: #e2f8f0;
   color: #168a72;
   font-size: 12.5px;
@@ -537,7 +537,7 @@
   align-items: center;
   gap: 9px;
   margin: 4px 0 14px;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 800;
   color: var(--ink-soft);
 }
@@ -624,7 +624,7 @@
 }
 
 .common-goal-body strong {
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .common-goal-body span {
@@ -675,7 +675,7 @@
 .board-goal-bar {
   flex: 1;
   height: 7px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.16);
   overflow: hidden;
 }
@@ -683,7 +683,7 @@
 .board-goal-bar i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: linear-gradient(90deg, #7ef0d0, #ffd166);
   transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -713,7 +713,7 @@
   font-weight: 800;
   color: #14352c;
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #7ef0d0;
 }
 

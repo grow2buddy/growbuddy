@@ -14,7 +14,7 @@
   margin: 12px 0 0;
   padding: 14px 16px;
   border-radius: 14px;
-  background: #fffaf0;
+  background: #fffaf1;
   border: 2px dashed #f0e0c8;
   color: var(--ink-soft, #7a6a56);
   font-size: 13px;
@@ -36,7 +36,7 @@
   gap: 12px;
   padding: 10px 14px;
   border-radius: 14px;
-  background: #fffdf7;
+  background: #fffdf8;
   border: 2px solid #f3e8d6;
 }
 
@@ -50,7 +50,7 @@
   width: 38px;
   height: 38px;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--orange, #f08a3c);
   color: #fff;
   font-size: 14px;
@@ -85,7 +85,7 @@
 
 .recite-recording-score {
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #f6ece0;
   color: #a65a12;
   font-size: 11px;
@@ -110,7 +110,7 @@
   margin-top: 14px;
   padding: 12px 14px;
   border-radius: 14px;
-  background: #fffdf7;
+  background: #fffdf8;
   border: 2px solid #f3e8d6;
 }
 
@@ -167,7 +167,7 @@
   font-size: 11px;
   color: #b06a2a;
   background: #f7e6cd;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 1px 8px;
 }
 
@@ -187,7 +187,7 @@
   padding: 8px 12px;
   border-radius: 12px;
   background: #fff;
-  border: 1px solid #f0e4d2;
+  border: 1px solid #f1e5d4;
 }
 
 .recite-score.is-pass {

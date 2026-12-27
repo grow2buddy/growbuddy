@@ -18,10 +18,10 @@
   align-items: center;
   gap: 12px;
   padding: 10px 14px;
-  border-radius: 20px;
+  border-radius: 18px;
   background: rgba(255, 255, 255, 0.98);
   border: 2px solid #ffe0b8;
-  box-shadow: 0 12px 30px rgba(59, 51, 85, 0.16);
+  box-shadow: var(--shadow-float-lg);
   animation: toastIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
@@ -60,7 +60,7 @@
 
 .timer-track {
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #f1e9de;
   overflow: hidden;
   margin: 6px 0 4px;
@@ -69,7 +69,7 @@
 .timer-track i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: linear-gradient(90deg, #ffc36b, #ff8a5c);
   transition: width 0.6s linear;
 }
@@ -87,7 +87,7 @@
 .timer-btn {
   padding: 7px 12px;
   font-size: 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   white-space: nowrap;
 }
 
@@ -107,7 +107,7 @@ body:has(.timer-dock) .toast {
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 20px;
+  border-radius: 18px;
   background: linear-gradient(135deg, #fffaf1, #fff2df);
   border: 2px solid #ffe6c6;
 }
@@ -209,7 +209,7 @@ body:has(.timer-dock) .toast {
   align-items: flex-start;
   gap: 4px;
   padding: 16px 14px;
-  border-radius: 20px;
+  border-radius: 18px;
   border: 2px solid #ffe6c2;
   background: linear-gradient(160deg, #fffaf1, #fff4e2);
   cursor: pointer;
@@ -234,7 +234,7 @@ body:has(.timer-dock) .toast {
 }
 
 .timer-preset-name {
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 900;
   color: #6b4a2b;
 }
@@ -274,7 +274,7 @@ body:has(.timer-dock) .toast {
 }
 
 .timer-preset-manage-body strong {
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .timer-preset-manage-body p {
@@ -362,7 +362,7 @@ body:has(.timer-dock) .toast {
 .timer-create-btn {
   align-self: flex-start;
   padding: 11px 26px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 
 .active-timer-emoji {
@@ -409,7 +409,7 @@ body:has(.timer-dock) .toast {
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .timer-manage-title span {

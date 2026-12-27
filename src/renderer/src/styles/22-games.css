@@ -30,8 +30,8 @@
   place-items: center;
   border-radius: 14px;
   background: #fff;
-  font-size: 25px;
-  box-shadow: 0 4px 10px rgba(59, 51, 85, 0.08);
+  font-size: 24px;
+  box-shadow: var(--shadow-float);
 }
 
 .redeem-child-body {
@@ -88,8 +88,8 @@
   place-items: center;
   border-radius: 14px;
   background: #fff;
-  font-size: 25px;
-  box-shadow: 0 4px 10px rgba(59, 51, 85, 0.08);
+  font-size: 24px;
+  box-shadow: var(--shadow-float);
 }
 
 .game-redeem-body {
@@ -143,7 +143,7 @@
   width: min(96vw, 900px);
   max-height: 96vh;
   overflow: hidden;
-  border-radius: 28px;
+  border-radius: 30px;
   background: var(--bg);
   box-shadow: var(--shadow-pop);
 }
@@ -170,7 +170,7 @@
 
 .game-hud-title strong {
   display: block;
-  font-size: 17px;
+  font-size: 16px;
   font-family: var(--font-display);
 }
 
@@ -203,7 +203,7 @@
   color: var(--ink-soft);
   background: var(--white);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 4px 10px;
 }
 
@@ -226,7 +226,7 @@
   width: min(72vh, 100%);
   max-width: 100%;
   aspect-ratio: 1 / 1;
-  border-radius: 20px;
+  border-radius: 18px;
   overflow: hidden;
   background: #f7f4ed;
 }
@@ -253,7 +253,7 @@
   color: var(--ink);
   font-size: 20px;
   font-weight: 800;
-  box-shadow: 0 4px 12px rgba(59, 51, 85, 0.16);
+  box-shadow: var(--shadow-float);
 }
 
 .game-dpad button:nth-child(1) {
@@ -299,7 +299,7 @@
   width: min(88vw, 370px);
   padding: 26px 24px 22px;
   text-align: center;
-  border-radius: 26px;
+  border-radius: 24px;
   background: var(--white);
   box-shadow: var(--shadow-pop);
 }
@@ -311,7 +311,7 @@
 .game-overlay-card h3 {
   margin: 8px 0 4px;
   font-family: var(--font-display);
-  font-size: 21px;
+  font-size: 22px;
 }
 
 .game-overlay-card p {
@@ -399,9 +399,9 @@
 .growth-scan-row select {
   width: 100%;
   padding: 8px 10px;
-  border-radius: 11px;
+  border-radius: 12px;
   border: 2px solid #eee2d1;
-  background: #fffcf6;
+  background: #fffdf8;
   font-size: 13px;
 }
 
@@ -436,7 +436,7 @@
 
 .growth-detail-note {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--ink-soft);
   white-space: pre-wrap;
   line-height: 1.7;

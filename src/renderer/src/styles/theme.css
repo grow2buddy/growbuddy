@@ -219,7 +219,7 @@ body,
   backdrop-filter: blur(14px) saturate(1.15);
   border-bottom: 1px solid rgba(227, 209, 184, 0.55);
   border-radius: 0 0 22px 22px;
-  box-shadow: 0 10px 24px -18px rgba(59, 51, 85, 0.4);
+  box-shadow: var(--shadow-float-lg);
 }
 
 /* ---------- 6. 底栏与导航 ---------- */

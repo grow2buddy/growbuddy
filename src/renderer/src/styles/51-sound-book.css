@@ -14,7 +14,7 @@
 .vs-theater {
   background: linear-gradient(180deg, #fff6e6 0%, #fdebd2 100%);
   border: 2px dashed #f0d3a8;
-  border-radius: 20px;
+  border-radius: 18px;
   padding: 14px 16px 16px;
 }
 
@@ -61,7 +61,7 @@
 .vs-episode:hover:not(:disabled) {
   transform: translateY(-2px);
   border-color: #e8c79b;
-  box-shadow: 0 8px 16px rgba(180, 130, 80, 0.16);
+  box-shadow: 0 6px 14px rgba(180, 130, 80, 0.16);
 }
 
 .vs-episode:disabled {
@@ -71,7 +71,7 @@
 
 .vs-episode.is-week {
   border-color: #f0b862;
-  background: linear-gradient(180deg, #fffaf0 0%, #fdeed3 100%);
+  background: linear-gradient(180deg, #fffaf1 0%, #fdeed3 100%);
 }
 
 .vs-episode.is-playing {
@@ -104,7 +104,7 @@
   font-size: 11px;
   color: #fff;
   background: #f0932b;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 
 .vs-episode-play {
@@ -146,7 +146,7 @@
 .vs-hint-alert {
   display: inline-block;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #fff3e2;
   border: 1px solid #f0d5b2;
   color: #a06b32;
@@ -157,15 +157,15 @@
 
 .vs-progress {
   height: 10px;
-  background: #f4ead9;
-  border-radius: 999px;
+  background: #f1e5d4;
+  border-radius: var(--r-pill);
   overflow: hidden;
 }
 
 .vs-progress i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: linear-gradient(90deg, #ffd08a, #f0932b);
   transition: width 0.4s ease;
 }
@@ -240,7 +240,7 @@
 .vs-card.is-on:hover {
   transform: translateY(-1px);
   border-color: #e8c79b;
-  box-shadow: 0 6px 14px rgba(180, 130, 80, 0.14);
+  box-shadow: 0 6px 14px rgba(180, 130, 80, 0.16);
 }
 
 .vs-card.is-on:active {

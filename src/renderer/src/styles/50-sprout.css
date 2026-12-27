@@ -46,7 +46,7 @@
 
 .sprout-body:focus-visible {
   border-radius: 24px;
-  box-shadow: 0 0 0 3px rgba(140, 193, 106, 0.45);
+  box-shadow: 0 0 0 3px rgba(140, 193, 106, 0.4);
 }
 
 .sprout-art {
@@ -324,13 +324,13 @@
   min-width: 132px;
   max-width: 216px;
   padding: 9px 11px;
-  background: #fffdf7;
+  background: #fffdf8;
   border: 2px solid #cfe3b6;
-  border-radius: 15px;
+  border-radius: 16px;
   color: #33502a;
   font-size: 13px;
   line-height: 1.55;
-  box-shadow: 0 10px 24px rgba(76, 107, 60, 0.16);
+  box-shadow: 0 10px 22px rgba(76, 107, 60, 0.16);
   pointer-events: auto;
   animation: sprout-pop 0.22s ease-out;
 }
@@ -349,7 +349,7 @@
   bottom: -7px;
   width: 12px;
   height: 12px;
-  background: #fffdf7;
+  background: #fffdf8;
   border-right: 2px solid #cfe3b6;
   border-bottom: 2px solid #cfe3b6;
   transform: rotate(45deg);
@@ -394,7 +394,7 @@
 .sprout-bubble-actions button {
   padding: 4px 9px;
   border: 1.5px solid #bfd9a2;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #f3fbe7;
   color: #40662f;
   font-size: 12px;
@@ -429,7 +429,7 @@
   background: #ffffff;
   border: 2px solid #d7e8c1;
   border-radius: 16px;
-  box-shadow: 0 12px 26px rgba(76, 107, 60, 0.18);
+  box-shadow: 0 10px 22px rgba(76, 107, 60, 0.18);
   pointer-events: auto;
   animation: sprout-pop 0.18s ease-out;
 }
@@ -448,7 +448,7 @@
   gap: 5px;
   padding: 6px 10px;
   border: 1.5px solid #e2eed4;
-  border-radius: 11px;
+  border-radius: 12px;
   background: #f8fcf2;
   color: #3d5b2e;
   font-size: 12.5px;
@@ -480,9 +480,9 @@
   padding: 7px 12px;
   background: #33502a;
   color: #f4fbe9;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-size: 12.5px;
-  box-shadow: 0 10px 22px rgba(51, 80, 42, 0.28);
+  box-shadow: var(--shadow-float-lg);
   pointer-events: none;
   animation: sprout-pop 0.18s ease-out;
   white-space: nowrap;
@@ -633,7 +633,7 @@
   border-width: 3px;
   border-color: #6b5a3c;
   background: #fdf3d8;
-  box-shadow: 4px 4px 0 rgba(80, 62, 38, 0.28);
+  box-shadow: var(--shadow-hard-4);
 }
 
 .sprout-dock--block-world .sprout-bubble::after {
@@ -646,7 +646,7 @@
 .sprout-dock--pet-garden .sprout-menu {
   border-color: #f0c9d8;
   background: #fff8fb;
-  box-shadow: 0 10px 24px rgba(190, 116, 148, 0.18);
+  box-shadow: 0 10px 22px rgba(190, 116, 148, 0.18);
 }
 
 .sprout-dock--pet-garden .sprout-bubble::after {

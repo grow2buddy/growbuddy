@@ -11,7 +11,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 14px 6px 7px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: #fff;
@@ -107,7 +107,7 @@
 
 .board-dot.active {
   width: 22px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #7ef0d0;
 }
 

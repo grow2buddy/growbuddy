@@ -38,7 +38,7 @@
   background:
     linear-gradient(180deg, rgba(255, 252, 244, 0.9), rgba(247, 236, 213, 0.86)),
     var(--moon-paper, #f4e8cd);
-  box-shadow: 0 6px 16px rgba(96, 74, 42, 0.1);
+  box-shadow: var(--shadow-float);
 }
 
 .moon-river-head-main {
@@ -94,8 +94,8 @@
 .moon-river-btn {
   padding: 7px 14px;
   border: 1px solid rgba(179, 133, 74, 0.55);
-  border-radius: 999px;
-  background: linear-gradient(180deg, #fffaf0, #f2e2bf);
+  border-radius: var(--r-pill);
+  background: linear-gradient(180deg, #fffaf1, #f2e2bf);
   color: #5a4726;
   font-family: var(--moon-serif);
   font-size: 13px;
@@ -105,7 +105,7 @@
 }
 
 .moon-river-btn:hover {
-  background: linear-gradient(180deg, #fffdf6, #f7e9c9);
+  background: linear-gradient(180deg, #fffdf8, #f7e9c9);
 }
 
 .moon-river-btn.ghost {
@@ -138,8 +138,7 @@
       #2f1d0b 100%
     );
   box-shadow:
-    0 14px 26px rgba(58, 38, 16, 0.34),
-    inset 0 1px 0 rgba(255, 236, 200, 0.5);
+    0 10px 22px rgba(0, 0, 0, 0.32), inset 0 0 0 rgba(255, 236, 200, 0.5);
   z-index: 8;
 }
 
@@ -166,8 +165,7 @@
     ),
     linear-gradient(90deg, #6b4a1e, #c39a52 40%, #8a6628);
   box-shadow:
-    0 6px 12px rgba(48, 30, 12, 0.42),
-    inset 0 0 0 1px rgba(255, 240, 200, 0.35);
+    0 6px 10px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(255, 240, 200, 0.32);
 }
 
 .moon-river-roller::before {
@@ -199,8 +197,7 @@
   background-size: 30px 30px, 100% 100%, 260px auto;
   background-blend-mode: normal, multiply, multiply;
   box-shadow:
-    0 26px 50px rgba(70, 48, 22, 0.26),
-    0 2px 0 rgba(255, 246, 226, 0.7) inset;
+    0 16px 32px rgba(0, 0, 0, 0.25), 0 2px 0 rgba(255, 246, 226, 0.7);
 }
 
 .moon-river-frame::after {
@@ -210,8 +207,7 @@
   border: 1px solid rgba(150, 112, 60, 0.45);
   border-radius: 2px;
   box-shadow:
-    inset 0 0 0 3px rgba(246, 236, 214, 0.55),
-    inset 0 0 0 4px rgba(150, 112, 60, 0.24);
+    inset 0 0 0 3px rgba(246, 236, 214, 0.55), inset 0 0 0 4px rgba(150, 112, 60, 0.25);
   pointer-events: none;
 }
 
@@ -261,8 +257,7 @@
   /* 600 = 两向镜像拼出来的四方连续，平铺没有接缝 */
   background-size: 600px auto;
   box-shadow:
-    inset 0 0 44px rgba(150, 116, 64, 0.14),
-    inset 0 0 6px rgba(120, 88, 44, 0.18);
+    inset 0 0 32px rgba(150, 116, 64, 0.16), inset 0 0 6px rgba(120, 88, 44, 0.18);
   overflow: hidden;
 }
 
@@ -576,7 +571,7 @@
   width: 210px;
   padding: 10px 12px 11px;
   border: 1px solid rgba(198, 164, 96, 0.42);
-  border-radius: 8px;
+  border-radius: 10px;
   transform: translate(-50%, 6px);
   background: #2a2118;
   color: #fdf3dd;
@@ -586,7 +581,7 @@
   pointer-events: none;
   transition: opacity 0.18s ease, transform 0.18s ease;
   z-index: 30;
-  box-shadow: 0 12px 26px rgba(20, 14, 6, 0.46), 0 0 0 1px rgba(255, 246, 224, 0.06);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.46), 0 0 0 1px rgba(255, 246, 224, 0.06);
 }
 
 .moon-river-star-tip strong {
@@ -637,7 +632,7 @@
   border: 1px solid rgba(150, 112, 60, 0.42);
   border-radius: 2px;
   background: linear-gradient(180deg, rgba(252, 246, 232, 0.94), rgba(242, 230, 206, 0.96));
-  box-shadow: 0 10px 22px rgba(60, 44, 22, 0.22), inset 0 0 0 2px rgba(255, 252, 244, 0.6);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.25), inset 0 0 0 2px rgba(255, 252, 244, 0.6);
   z-index: 8;
 }
 
@@ -895,9 +890,7 @@
     radial-gradient(120% 90% at 50% 0%, rgba(255, 250, 232, 0.92), rgba(255, 250, 232, 0) 60%),
     linear-gradient(180deg, #fbf3dd 0%, #f4e6c8 58%, #ebd9b4 100%);
   box-shadow:
-    0 18px 36px rgba(58, 42, 24, 0.26),
-    inset 0 0 0 1px rgba(198, 160, 100, 0.5),
-    inset 0 0 26px rgba(208, 178, 126, 0.3);
+    0 16px 32px rgba(0, 0, 0, 0.25), inset 0 0 0 1px rgba(198, 160, 100, 0.5), inset 0 0 22px rgba(208, 178, 126, 0.32);
   opacity: 0;
   pointer-events: none;
   transform: translateY(6px);
@@ -923,8 +916,7 @@
     #5f451f 100%
   );
   box-shadow:
-    0 3px 8px rgba(38, 24, 10, 0.38),
-    inset 0 0 0 1px rgba(255, 236, 194, 0.35);
+    0 2px 6px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(255, 236, 194, 0.32);
 }
 
 .moon-river-peak-tag::before {
@@ -949,7 +941,7 @@
 .moon-river-peak-tag strong {
   display: block;
   font-family: var(--moon-serif);
-  font-size: 17px;
+  font-size: 16px;
   letter-spacing: 0.08em;
   color: #3b2c18;
   text-shadow: 0 1px 0 rgba(255, 250, 232, 0.7);
@@ -1273,9 +1265,7 @@
   pointer-events: none;
   background: rgba(255, 240, 202, 0.95);
   box-shadow:
-    26px -20px 0 -1px rgba(255, 236, 190, 0.9),
-    -30px -8px 0 -1px rgba(255, 236, 190, 0.75),
-    12px 26px 0 -1px rgba(255, 236, 190, 0.8);
+    16px 0 0 rgba(255, 236, 190, 0.9), 0 0 0 rgba(255, 236, 190, 0.75), 10px 16px 0 rgba(255, 236, 190, 0.8);
   animation: moon-spark-drift 4.8s ease-in-out infinite;
 }
 
@@ -1401,9 +1391,7 @@
     radial-gradient(120% 90% at 50% 0%, rgba(255, 250, 232, 0.9), rgba(255, 250, 232, 0) 62%),
     linear-gradient(180deg, #fbf3dd 0%, #f4e6c8 58%, #ebd9b4 100%);
   box-shadow:
-    0 16px 34px rgba(58, 42, 24, 0.26),
-    inset 0 0 0 1px rgba(198, 160, 100, 0.55),
-    inset 0 0 24px rgba(208, 178, 126, 0.32);
+    0 16px 32px rgba(0, 0, 0, 0.25), inset 0 0 0 1px rgba(198, 160, 100, 0.55), inset 0 0 22px rgba(208, 178, 126, 0.32);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease, transform 0.2s ease;
@@ -1428,8 +1416,7 @@
     #5f451f 100%
   );
   box-shadow:
-    0 3px 8px rgba(38, 24, 10, 0.38),
-    inset 0 0 0 1px rgba(255, 236, 194, 0.35);
+    0 2px 6px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(255, 236, 194, 0.32);
 }
 
 .moon-river-pier-scroll::before {
@@ -1528,7 +1515,7 @@
   background:
     radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0) 62%),
     #b0473a;
-  box-shadow: inset 0 0 0 1px rgba(255, 232, 214, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(255, 232, 214, 0.4);
   opacity: 0.86;
 }
 
@@ -1553,9 +1540,7 @@
     radial-gradient(50% 22% at 52% 88%, rgba(70, 64, 52, 0.12), rgba(70, 64, 52, 0) 74%),
     linear-gradient(180deg, #c8c1b0 0%, #b3ac9a 46%, #9b9483 100%);
   box-shadow:
-    0 9px 18px rgba(48, 40, 28, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    inset 0 -4px 7px rgba(40, 34, 24, 0.16);
+    0 6px 14px rgba(0, 0, 0, 0.25), inset 0 0 0 rgba(255, 255, 255, 0.5), inset 0 0 6px rgba(0, 0, 0, 0.16);
 }
 
 /* 碑额：顶上压一条窄出的石檐 */
@@ -1568,7 +1553,7 @@
   height: 8px;
   border-radius: 3px;
   background: linear-gradient(180deg, #cfc8b7, #a9a292 70%, #948d7d);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  box-shadow: var(--shadow-bevel);
 }
 
 /* 碑座 */
@@ -1581,7 +1566,7 @@
   height: 9px;
   border-radius: 2px;
   background: linear-gradient(180deg, #a49d8c, #787163 70%, #6b6558);
-  box-shadow: 0 4px 10px rgba(42, 34, 22, 0.3);
+  box-shadow: var(--shadow-float);
 }
 
 .moon-river-era.is-left {
@@ -1614,7 +1599,7 @@
   border-radius: 1px;
   background: linear-gradient(180deg, #b3402f, #8e2c20);
   opacity: 0.72;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: var(--shadow-press);
 }
 
 /* ── 远山：一册一带横披，把空着的坡岸填满 ────────────────── */
@@ -1836,7 +1821,7 @@
   position: relative;
   display: block;
   font-family: var(--moon-serif);
-  font-size: 17px;
+  font-size: 16px;
   letter-spacing: 0.22em;
   color: #4a3a22;
 }
@@ -2014,7 +1999,7 @@
   }
 
   .moon-river-era em {
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .moon-river-mist {
@@ -2158,7 +2143,7 @@
   font-size: 13px;
   line-height: 1.5;
   text-align: left;
-  box-shadow: 0 6px 14px rgba(70, 50, 26, 0.18);
+  box-shadow: var(--shadow-float);
   opacity: 0;
   translate: -50% 0;
   transform: translateY(5px) scale(0.96);

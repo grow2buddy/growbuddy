@@ -22,7 +22,7 @@
 }
 
 .timer-empty strong {
-  font-size: 14.5px;
+  font-size: 15px;
   color: var(--ink);
 }
 
@@ -89,7 +89,7 @@
   .page-timers .timer-emoji-chip {
     width: 42px;
     height: 42px;
-    font-size: 21px;
+    font-size: 22px;
   }
 
   .page-timers .timer-input-row {
@@ -191,7 +191,7 @@
 
 .goals-rail-bar {
   height: 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #f1e9ff;
   overflow: hidden;
 }
@@ -199,7 +199,7 @@
 .goals-rail-bar i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: linear-gradient(90deg, #a78bfa, #ff8fb1);
   transition: width 0.4s var(--ease-out);
 }
@@ -292,7 +292,7 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.75);
+  box-shadow: var(--shadow-ring-white);
 }
 
 .goal-ring-inner {
@@ -305,12 +305,12 @@
   align-items: center;
   justify-content: center;
   gap: 1px;
-  box-shadow: 0 6px 14px rgba(59, 51, 85, 0.1);
+  box-shadow: var(--shadow-float);
 }
 
 .goal-ring-inner strong {
   font-family: var(--font-display);
-  font-size: 21px;
+  font-size: 22px;
   line-height: 1;
   color: var(--ink);
 }
@@ -442,7 +442,7 @@
     border-radius: 16px;
     background: rgba(255, 255, 255, 0.66);
     border: 1px solid rgba(255, 255, 255, 0.9);
-    box-shadow: 0 10px 20px rgba(112, 80, 30, 0.08);
+    box-shadow: 0 10px 14px rgba(112, 80, 30, 0.08);
   }
 
   .ledger-hero-chart-title {
@@ -465,7 +465,7 @@
   .ledger-hero-chart-row i {
     display: block;
     height: 8px;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: #fff;
     overflow: hidden;
   }
@@ -473,7 +473,7 @@
   .ledger-hero-chart-row b {
     display: block;
     height: 100%;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     background: linear-gradient(90deg, #6ee7cf, #2fb69a);
   }
 
@@ -600,7 +600,7 @@
 }
 
 .epic-preview-head strong {
-  font-size: 13.5px;
+  font-size: 14px;
   color: #3b3227;
 }
 
@@ -668,7 +668,7 @@
   background: #fff;
   font-size: 12px;
   font-style: normal;
-  box-shadow: 0 2px 4px rgba(84, 62, 40, 0.12);
+  box-shadow: 0 2px 3px rgba(84, 62, 40, 0.12);
 }
 
 .epic-preview-nodes b {
@@ -685,7 +685,7 @@
 .epic-hero-main .btn.primary.large {
   padding: 13px 30px;
   font-size: 15px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: linear-gradient(135deg, #ff9a6c, #f2703f);
   color: #fff;
   box-shadow: 0 6px 0 #c9481f, 0 14px 26px rgba(214, 74, 30, 0.22);
@@ -709,7 +709,7 @@
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.72);
   border: 1px solid rgba(140, 59, 46, 0.12);
-  box-shadow: 0 8px 18px rgba(84, 62, 40, 0.06);
+  box-shadow: 0 6px 14px rgba(84, 62, 40, 0.06);
 }
 
 .epic-step-num {
@@ -729,7 +729,7 @@
 
 .epic-step strong {
   display: block;
-  font-size: 14.5px;
+  font-size: 15px;
   color: #3b3227;
 }
 
@@ -787,7 +787,7 @@
     margin-top: 4px;
     background: linear-gradient(135deg, #ff9a6c, #f2703f);
     color: #fff;
-    border-radius: 999px;
+    border-radius: var(--r-pill);
     box-shadow: 0 6px 0 #c9481f, 0 16px 28px rgba(214, 74, 30, 0.24);
   }
 
@@ -801,10 +801,10 @@
     flex-direction: column;
     gap: 12px;
     padding: 18px;
-    border-radius: 20px;
+    border-radius: 18px;
     background: rgba(255, 255, 255, 0.62);
     border: 1px solid rgba(140, 59, 46, 0.14);
-    box-shadow: 0 14px 28px rgba(84, 62, 40, 0.1);
+    box-shadow: 0 10px 22px rgba(84, 62, 40, 0.1);
   }
 
   .page-epics .epic-chapter {
@@ -842,7 +842,7 @@
 }
 
 .page-works .works-head h3 {
-  font-size: 23px;
+  font-size: 22px;
 }
 
 .page-works .works-head p {
@@ -852,7 +852,7 @@
 
 .page-works .works-head .works-count {
   background: #fff;
-  box-shadow: 0 3px 0 rgba(59, 51, 85, 0.06);
+  box-shadow: var(--shadow-lift-1);
 }
 
 @media (min-width: 1180px) {
@@ -895,7 +895,7 @@
   }
 
   .page-badges .badge-card h4 {
-    font-size: 19px;
+    font-size: 18px;
   }
 
   .page-badges .badge-desc {
@@ -1031,7 +1031,7 @@
   align-items: center;
   gap: 7px;
   padding: 6px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: transparent;
   border: none;
   color: var(--ink);
@@ -1122,7 +1122,7 @@
 .buddy-chat-bubble {
   padding: 11px 15px;
   border-radius: 18px;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
@@ -1241,7 +1241,7 @@
   align-items: center;
   gap: 6px;
   padding: 8px 13px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
   background: var(--white);
   color: var(--ink);
@@ -1446,14 +1446,14 @@
 .buddy-schedule-name {
   flex: 1;
   min-width: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--ink);
 }
 
 .buddy-schedule-state {
   flex: none;
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-size: 12px;
   font-weight: 700;
   border: none;

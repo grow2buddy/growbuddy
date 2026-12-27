@@ -40,7 +40,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 16px;
-  border-radius: 20px;
+  border-radius: 18px;
   background: var(--white);
   border: 2px solid var(--line);
   box-shadow: var(--shadow-soft);
@@ -66,7 +66,7 @@
 }
 
 .growth-summary-card > strong {
-  font-size: 19px;
+  font-size: 18px;
   color: var(--ink);
 }
 
@@ -161,7 +161,7 @@
 }
 
 .growth-chart-label {
-  font-size: 9px;
+  font-size: 10px;
   fill: var(--ink-faint);
   font-family: var(--font-body);
 }
@@ -348,7 +348,7 @@
   display: inline-flex;
   align-items: center;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-size: 10.5px;
   font-weight: 800;
   background: var(--mint-soft);
@@ -439,7 +439,7 @@
   align-items: center;
   gap: 8px;
   padding: 32px 16px;
-  border-radius: 20px;
+  border-radius: 18px;
   border: 2px dashed var(--line);
   background: var(--cream);
   text-align: center;
@@ -527,7 +527,7 @@
   align-items: center;
   gap: 6px;
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-size: 12.5px;
   font-weight: 800;
   white-space: nowrap;
@@ -555,7 +555,7 @@
   border-radius: 18px;
   background: var(--cream);
   border: 1px solid var(--line-soft);
-  box-shadow: 0 4px 0 rgba(59, 51, 85, 0.03), 0 12px 22px -18px rgba(59, 51, 85, 0.25);
+  box-shadow: var(--shadow-e3);
 }
 
 .profile-card-title {
@@ -607,7 +607,7 @@
 .profile-score-bar {
   flex: 1;
   height: 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #eee6d8;
   overflow: hidden;
 }
@@ -615,7 +615,7 @@
 .profile-score-bar .fill {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 
 .fill.tone-good { background: linear-gradient(90deg, #3ec98a, #1f8f5f); }
@@ -677,7 +677,7 @@
 
 .profile-weak-bar {
   width: 4px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   align-self: stretch;
   flex: none;
 }
@@ -717,7 +717,7 @@
   align-items: center;
   gap: 6px;
   padding: 7px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--white);
   border: 1px solid var(--line);
   font-size: 12.5px;

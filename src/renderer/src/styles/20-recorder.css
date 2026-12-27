@@ -16,19 +16,19 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
   align-items: center;
   gap: 6px;
   padding: 10px 16px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 2px solid #ffe0b8;
   background: #fff;
   color: var(--ink);
   font-size: 13px;
   font-weight: 800;
-  box-shadow: 0 10px 24px rgba(59, 51, 85, 0.14);
+  box-shadow: var(--shadow-float-lg);
   transition: transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .recorder-trigger:hover {
   transform: translateY(-2px);
-  box-shadow: 0 14px 30px rgba(59, 51, 85, 0.18);
+  box-shadow: var(--shadow-float-lg);
 }
 
 .recorder-panel {
@@ -39,7 +39,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.98);
   border: 2px solid #ffd3cc;
-  box-shadow: 0 12px 30px rgba(59, 51, 85, 0.16);
+  box-shadow: var(--shadow-float-lg);
   animation: toastIn 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
@@ -48,20 +48,20 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
   height: 10px;
   border-radius: 50%;
   background: #ff5a4e;
-  box-shadow: 0 0 0 4px rgba(255, 90, 78, 0.16);
+  box-shadow: 0 0 0 4px rgba(255, 122, 89, 0.16);
   animation: recorderPulse 1.4s ease-in-out infinite;
   flex-shrink: 0;
 }
 
 .recorder-dot.paused {
   background: var(--sun);
-  box-shadow: 0 0 0 4px rgba(255, 201, 74, 0.2);
+  box-shadow: 0 0 0 4px rgba(255, 201, 74, 0.18);
   animation: none;
 }
 
 .recorder-dot.saving {
   background: var(--mint);
-  box-shadow: 0 0 0 4px rgba(63, 201, 174, 0.2);
+  box-shadow: 0 0 0 4px rgba(63, 201, 174, 0.18);
   animation: none;
 }
 
@@ -86,7 +86,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
 .recorder-btn {
   padding: 6px 11px;
   font-size: 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   white-space: nowrap;
 }
 
@@ -107,7 +107,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
   color: #b23a2c;
   font-size: 12.5px;
   font-weight: 700;
-  box-shadow: 0 12px 28px rgba(59, 51, 85, 0.16);
+  box-shadow: var(--shadow-float-lg);
 }
 
 .recorder-start {
@@ -276,7 +276,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
   right: 8px;
   bottom: 8px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(20, 16, 30, 0.72);
   color: #fff;
   font-size: 11px;
@@ -289,7 +289,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
   left: 8px;
   top: 8px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #d8f7ef;
   color: #168a72;
   font-size: 10.5px;
@@ -304,7 +304,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
 }
 
 .video-card-body strong {
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.4;
   overflow: hidden;
   display: -webkit-box;
@@ -328,7 +328,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
   max-height: 62vh;
   border-radius: 16px;
   background: #14101e;
-  box-shadow: 0 12px 30px rgba(20, 16, 30, 0.2);
+  box-shadow: var(--shadow-float-lg);
 }
 
 @media (max-width: 720px) {
@@ -407,7 +407,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
   border-radius: 50%;
   background: var(--tone-soft);
   border: 2px solid #fff;
-  box-shadow: 0 6px 14px rgba(59, 51, 85, 0.12);
+  box-shadow: var(--shadow-float);
   overflow: hidden;
   flex: none;
 }
@@ -460,7 +460,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
   padding: 13px 15px;
   border-radius: 16px;
   border: 2px dashed #f0dcbb;
-  background: #fffaf0;
+  background: #fffaf1;
 }
 
 .device-notice-icon {
@@ -469,9 +469,9 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 11px;
+  border-radius: 12px;
   background: #fff1d8;
-  font-size: 17px;
+  font-size: 16px;
 }
 
 .device-notice strong {
@@ -502,7 +502,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
   align-items: center;
   gap: 5px;
   padding: 5px 11px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1.5px solid var(--line);
   background: var(--white);
   font-size: 12.5px;
@@ -531,7 +531,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
   padding: 26px 20px;
   border-radius: 18px;
   border: 2px dashed #f0e2cc;
-  background: #fffdf9;
+  background: #fffdf8;
   text-align: left;
 }
 
@@ -541,14 +541,14 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
   place-items: center;
   width: 46px;
   height: 46px;
-  border-radius: 15px;
+  border-radius: 16px;
   background: #fff4e0;
   font-size: 22px;
 }
 
 .device-empty strong {
   display: block;
-  font-size: 14.5px;
+  font-size: 15px;
   color: var(--ink);
 }
 
@@ -596,7 +596,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
 
 .device-item:hover {
   border-color: #dcefe5;
-  box-shadow: 0 6px 18px rgba(59, 51, 85, 0.07);
+  box-shadow: var(--shadow-float);
 }
 
 .device-icon {
@@ -630,7 +630,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
 .device-status {
   flex: none;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-size: 12px;
   font-weight: 600;
   background: var(--cream);
@@ -682,7 +682,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
   font-size: 12px;
   background: var(--cream);
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 
 .device-group .device-list {
@@ -699,7 +699,7 @@ body:has(.parent-panel) .recorder-dock:not(.active) {
 
 .token-usage-range {
   padding: 6px 14px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1.5px solid var(--line);
   background: var(--white);
   color: var(--ink-soft);

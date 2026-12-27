@@ -11,9 +11,9 @@
   align-items: center;
   gap: 6px;
   padding: 8px 14px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1.5px solid #eadcc4;
-  background: #fffdf7;
+  background: #fffdf8;
   color: #6b5b46;
   font-size: 13px;
   cursor: pointer;
@@ -54,7 +54,7 @@
   min-height: 500px;
   border-radius: 16px;
   border: 1px solid rgba(47, 111, 95, 0.2);
-  background: #fffdf7;
+  background: #fffdf8;
   overflow: hidden;
 }
 
@@ -106,7 +106,7 @@
 .code-bubble {
   padding: 6px 10px;
   border-radius: 12px;
-  background: #fffdf7;
+  background: #fffdf8;
   border: 1px solid rgba(47, 111, 95, 0.25);
   font-size: 15px;
   color: #2f5e50;
@@ -147,7 +147,7 @@
   gap: 2px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: #fffdf7;
+  background: #fffdf8;
   border: 1px solid rgba(47, 111, 95, 0.18);
   font: 14px/1.7 'Cascadia Code', Consolas, monospace;
   color: #3b3227;
@@ -184,7 +184,7 @@
   gap: 8px;
   padding: 32px 16px;
   border-radius: 16px;
-  background: #fffdf7;
+  background: #fffdf8;
   border: 1px dashed rgba(140, 59, 46, 0.3);
   color: #7a6a56;
 }
@@ -225,7 +225,7 @@
   font-weight: 700;
   color: #4a4033;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 253, 247, 0.85);
 }
 
@@ -250,7 +250,7 @@
   flex: 1;
   padding: 12px 14px;
   border-radius: 16px;
-  background: #fffdf7;
+  background: #fffdf8;
   border: 1px solid rgba(47, 111, 95, 0.2);
   animation: epic-pop 0.35s ease;
 }
@@ -276,7 +276,7 @@
 .story-dots span {
   width: 26px;
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #e3d6bf;
 }
 
@@ -313,7 +313,7 @@
   padding: 10px 14px;
   border-radius: 14px;
   border: 1.5px solid #d9cdb4;
-  background: #fffdf7;
+  background: #fffdf8;
   color: #3b3227;
   font-size: 13px;
 }
@@ -356,9 +356,9 @@
 
 .flow-port {
   padding: 6px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1.5px solid #cbb98f;
-  background: #fffdf7;
+  background: #fffdf8;
   color: #6b5b46;
   font-size: 12px;
   cursor: pointer;
@@ -463,7 +463,7 @@
   padding: 10px 14px;
   border-radius: 12px;
   border: 1.5px dashed rgba(47, 111, 95, 0.4);
-  background: #fffdf7;
+  background: #fffdf8;
   color: #2f6f5f;
   font-size: 13px;
   cursor: pointer;

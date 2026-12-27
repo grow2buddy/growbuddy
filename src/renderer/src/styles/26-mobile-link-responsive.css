@@ -13,13 +13,13 @@
   height: 33px;
   padding: 0 12px;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #fff;
   color: var(--ink-soft);
   font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
-  box-shadow: 0 3px 0 rgba(59, 51, 85, 0.05), 0 8px 18px rgba(59, 51, 85, 0.08);
+  box-shadow: var(--shadow-e2);
   transition: transform 0.18s ease, background 0.18s ease, color 0.18s ease;
 }
 
@@ -63,7 +63,7 @@
   min-width: 17px;
   height: 17px;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--coral);
   color: #fff;
   font-size: 10px;
@@ -101,7 +101,7 @@
   align-items: center;
   gap: 14px;
   padding: 16px;
-  border-radius: 20px;
+  border-radius: 18px;
   background: linear-gradient(140deg, #fff3dd, #ffe9f1);
 }
 
@@ -114,7 +114,7 @@
   font-size: 30px;
   border-radius: 18px;
   background: #fff;
-  box-shadow: 0 6px 14px rgba(59, 51, 85, 0.1);
+  box-shadow: var(--shadow-float);
 }
 
 .mobile-sync-hero h4 {
@@ -182,7 +182,7 @@
   flex: none;
   display: grid;
   place-items: center;
-  font-size: 19px;
+  font-size: 18px;
   border-radius: 12px;
   background: var(--sky-soft);
 }
@@ -196,7 +196,7 @@
 }
 
 .mobile-sync-host-text strong {
-  font-size: 13.5px;
+  font-size: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -211,7 +211,7 @@
 .mobile-sync-host-pick {
   flex: none;
   padding: 4px 11px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #f3ecff;
   color: #7156c4;
   font-size: 11px;
@@ -246,13 +246,13 @@
 
 .mobile-sync-manual input:focus {
   border-color: var(--sky);
-  box-shadow: 0 0 0 4px rgba(90, 169, 255, 0.15);
+  box-shadow: 0 0 0 4px rgba(90, 169, 255, 0.16);
 }
 
 .mobile-sync-empty {
   padding: 14px;
   border-radius: 14px;
-  background: #fffaf2;
+  background: #fffaf1;
   border: 2px dashed #f0e2cc;
   font-size: 12.5px;
   line-height: 1.6;
@@ -267,7 +267,7 @@
   gap: 7px;
   padding: 18px;
   border-radius: 16px;
-  background: #fffaf2;
+  background: #fffaf1;
 }
 
 .mobile-sync-scanning span {
@@ -396,18 +396,18 @@
   flex: none;
   border-radius: 50%;
   background: var(--mint);
-  box-shadow: 0 0 0 5px rgba(63, 201, 174, 0.2);
+  box-shadow: 0 0 0 4px rgba(63, 201, 174, 0.18);
 }
 
 .mobile-sync-status.syncing .mobile-sync-status-dot {
   background: var(--sky);
-  box-shadow: 0 0 0 5px rgba(90, 169, 255, 0.2);
+  box-shadow: 0 0 0 4px rgba(90, 169, 255, 0.18);
   animation: mobileSyncBlink 1s ease-in-out infinite;
 }
 
 .mobile-sync-status.offline .mobile-sync-status-dot {
   background: #b3a9c2;
-  box-shadow: 0 0 0 5px rgba(179, 169, 194, 0.18);
+  box-shadow: 0 0 0 4px rgba(179, 169, 194, 0.18);
 }
 
 @keyframes mobileSyncBlink {
@@ -425,7 +425,7 @@
 }
 
 .mobile-sync-status-text strong {
-  font-size: 14.5px;
+  font-size: 15px;
 }
 
 .mobile-sync-status-text small {
@@ -440,7 +440,7 @@
 .mobile-sync-pending {
   flex: none;
   padding: 5px 11px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.85);
   color: var(--ink-soft);
   font-size: 11.5px;
@@ -450,7 +450,7 @@
 
 .mobile-sync-progress {
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #ece2d5;
   overflow: hidden;
 }
@@ -480,7 +480,7 @@
   gap: 12px;
   padding: 12px 14px;
   border-radius: 14px;
-  background: #fffaf2;
+  background: #fffaf1;
   border: 2px dashed #f0e2cc;
 }
 
@@ -552,7 +552,7 @@
 }
 
 .cloud-sync-alert strong {
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .cloud-sync-alert p {
@@ -625,7 +625,7 @@
 
 .mobile-link-countdown-bar {
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #f1e5d4;
   overflow: hidden;
 }
@@ -657,7 +657,7 @@
   gap: 12px;
   padding: 10px 13px;
   border-radius: 14px;
-  background: #fffaf2;
+  background: #fffaf1;
   border: 2px solid #f5ecdf;
 }
 
@@ -683,7 +683,7 @@
 }
 
 .mobile-link-device-text strong {
-  font-size: 13.5px;
+  font-size: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -709,7 +709,7 @@
 }
 
 .mobile-link-firewall strong {
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .mobile-link-firewall p {
@@ -736,7 +736,7 @@
 }
 
 .mobile-link-adb-head strong {
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .mobile-link-adb-busy {
@@ -744,7 +744,7 @@
   font-weight: 800;
   color: #2b6bc0;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--sky-soft);
 }
 
@@ -765,7 +765,7 @@
   border-radius: 12px;
   border: 2px solid #ffd58a;
   background: linear-gradient(135deg, #fff7e6, #fff0d0);
-  box-shadow: 0 6px 16px rgba(214, 152, 26, 0.16);
+  box-shadow: 0 6px 14px rgba(214, 152, 26, 0.16);
 }
 
 .mobile-link-tip-icon {
@@ -845,7 +845,7 @@
 .mobile-link-manual input:focus {
   outline: none;
   border-color: #ffb347;
-  box-shadow: 0 0 0 3px rgba(255, 179, 71, 0.18);
+  box-shadow: 0 0 0 3px rgba(255, 201, 74, 0.18);
 }
 
 .mobile-link-manual .btn {
@@ -874,7 +874,7 @@
   gap: 8px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: #fffaf2;
+  background: #fffaf1;
   border: 2px dashed #f0e2cd;
 }
 
@@ -897,7 +897,7 @@
 .mobile-link-pair-row input:focus {
   outline: none;
   border-color: #ffb347;
-  box-shadow: 0 0 0 3px rgba(255, 179, 71, 0.18);
+  box-shadow: 0 0 0 3px rgba(255, 201, 74, 0.18);
 }
 
 .mobile-link-pair-row input:nth-child(2) {
@@ -936,7 +936,7 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: #fffaf2;
+  background: #fffaf1;
   border: 2px solid #f5ecdf;
 }
 
@@ -961,7 +961,7 @@
   font-weight: 800;
   padding: 2px 7px;
   margin-left: 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #f1e5d4;
   color: #8a6100;
   vertical-align: 2px;
@@ -1117,8 +1117,8 @@
   .mobile-sync-emoji {
     width: 48px;
     height: 48px;
-    font-size: 25px;
-    border-radius: 15px;
+    font-size: 24px;
+    border-radius: 16px;
   }
 
   .mobile-sync-hero h4 {
@@ -1162,7 +1162,7 @@
   flex: 1;
   padding: 8px 12px;
   border: none;
-  border-radius: 11px;
+  border-radius: 12px;
   background: transparent;
   color: var(--ink-soft);
   font-size: 13px;
@@ -1174,7 +1174,7 @@
 .cloud-sync-tab.active {
   background: #fff;
   color: var(--ink);
-  box-shadow: 0 2px 8px rgba(74, 56, 30, 0.1);
+  box-shadow: var(--shadow-float-sm);
 }
 
 .cloud-sync-form {
@@ -1241,7 +1241,7 @@
 .cloud-sync-device-kind {
   margin-left: 6px;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(122, 104, 80, 0.12);
   font-size: 10.5px;
   font-style: normal;

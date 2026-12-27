@@ -12,12 +12,12 @@
   align-items: center;
   gap: 12px;
   padding: 34px 24px;
-  border-radius: 26px;
+  border-radius: 24px;
   background:
     radial-gradient(120% 90% at 50% 0%, rgba(255, 246, 222, 0.96), rgba(238, 226, 201, 0.9)),
     #f7f0e1;
   border: 1px solid rgba(140, 59, 46, 0.16);
-  box-shadow: 0 18px 40px rgba(84, 62, 40, 0.12);
+  box-shadow: 0 16px 32px rgba(84, 62, 40, 0.12);
   text-align: center;
 }
 
@@ -60,7 +60,7 @@
 
 .epic-band {
   padding: 8px 14px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(140, 59, 46, 0.24);
   background: rgba(255, 255, 255, 0.7);
   color: #6b5d4b;
@@ -121,7 +121,7 @@
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.6);
   border: 1px dashed rgba(120, 100, 76, 0.3);
   color: #9a8a76;
@@ -142,10 +142,10 @@
 
 .epic-chapter {
   padding: 16px;
-  border-radius: 20px;
+  border-radius: 18px;
   background: rgba(255, 255, 255, 0.72);
   border: 1px solid rgba(140, 59, 46, 0.12);
-  box-shadow: 0 10px 24px rgba(84, 62, 40, 0.08);
+  box-shadow: 0 10px 22px rgba(84, 62, 40, 0.08);
 }
 
 .epic-chapter.is-locked {
@@ -193,7 +193,7 @@
   padding: 12px;
   border-radius: 16px;
   border: 1px solid rgba(140, 59, 46, 0.16);
-  background: linear-gradient(160deg, #fffdf6, #f3ead8);
+  background: linear-gradient(160deg, #fffdf8, #f3ead8);
   cursor: pointer;
   text-align: left;
   transition: transform 0.16s ease, box-shadow 0.16s ease;
@@ -201,7 +201,7 @@
 
 .epic-node:hover:not(.is-locked) {
   transform: translateY(-2px);
-  box-shadow: 0 10px 20px rgba(84, 62, 40, 0.12);
+  box-shadow: 0 10px 14px rgba(84, 62, 40, 0.12);
 }
 
 .epic-node.is-locked {
@@ -267,7 +267,7 @@
   overscroll-behavior: contain;
   border-radius: 24px;
   background: #fbf6ea;
-  box-shadow: 0 28px 60px rgba(30, 24, 16, 0.35);
+  box-shadow: var(--shadow-float-lg);
   display: flex;
   flex-direction: column;
 }
@@ -279,7 +279,7 @@
   gap: 10px;
   padding: 16px 24px;
   border-bottom: 1px solid rgba(140, 59, 46, 0.12);
-  background: linear-gradient(180deg, #fffdf7, #f6efdf);
+  background: linear-gradient(180deg, #fffdf8, #f6efdf);
   position: sticky;
   top: 0;
   z-index: 2;
@@ -298,7 +298,7 @@
 
 .epic-stage-title strong {
   display: block;
-  font-size: 19px;
+  font-size: 18px;
   color: #3b3227;
 }
 
@@ -342,7 +342,7 @@
   align-items: flex-start;
   padding: 14px 16px;
   border-radius: 18px;
-  background: #fffdf7;
+  background: #fffdf8;
   border: 1px solid rgba(140, 59, 46, 0.14);
 }
 
@@ -473,8 +473,8 @@
   padding: 10px 14px;
   border-radius: 14px;
   border: 2px solid #e3c98a;
-  background: #fffdf7;
-  box-shadow: 0 14px 30px rgba(59, 51, 85, 0.22);
+  background: #fffdf8;
+  box-shadow: var(--shadow-float-lg);
   color: #3b3227;
   font: 400 15px/1.6 'Microsoft YaHei', sans-serif;
   text-align: left;
@@ -562,7 +562,7 @@
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid rgba(140, 59, 46, 0.2);
-  background: #fffdf7;
+  background: #fffdf8;
   font-size: 14px;
 }
 
@@ -580,9 +580,9 @@
 }
 
 .chip {
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1.5px solid #f0e4d0;
-  background: #fffaf0;
+  background: #fffaf1;
   padding: 4px 12px;
   font-size: 13px;
   color: #6b5b48;
@@ -658,7 +658,7 @@
 }
 
 .poetry-hz {
-  font-size: 19px;
+  font-size: 18px;
   color: #3b3227;
   font-family: 'LXGW WenKai', 'Songti SC', 'Noto Serif SC', serif;
 }
@@ -672,7 +672,7 @@
 }
 
 .size-sm .poetry-py {
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .poetry-punctuation {
@@ -684,7 +684,7 @@
 .poem-panel {
   padding: 14px 16px;
   border-radius: 16px;
-  background: #fffdf7;
+  background: #fffdf8;
   border: 1px solid rgba(140, 59, 46, 0.14);
   display: grid;
   gap: 8px;
@@ -763,7 +763,7 @@
   padding: 10px 14px;
   border-radius: 12px;
   border: 1px solid rgba(140, 59, 46, 0.18);
-  background: #fffdf7;
+  background: #fffdf8;
   color: #3b3227;
   font-size: 15px;
   cursor: pointer;
@@ -772,7 +772,7 @@
 
 .piece-chip.is-selected {
   border-color: #8c3b2e;
-  box-shadow: 0 0 0 2px rgba(140, 59, 46, 0.2);
+  box-shadow: 0 0 0 2px rgba(140, 59, 46, 0.18);
   transform: translateY(-1px);
 }
 
@@ -818,9 +818,9 @@
 
 .assemble-slot.is-filled {
   border-style: solid;
-  background: #fffdf7;
+  background: #fffdf8;
   color: #3b3227;
-  font-size: 17px;
+  font-size: 16px;
   font-family: 'LXGW WenKai', 'Songti SC', 'Noto Serif SC', serif;
 }
 
@@ -847,7 +847,7 @@
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(140, 59, 46, 0.18);
-  background: #fffdf7;
+  background: #fffdf8;
   color: #3b3227;
   font-size: 14px;
   text-align: left;
@@ -892,7 +892,7 @@
 
 .sort-slot.is-filled {
   border-style: solid;
-  background: #fffdf7;
+  background: #fffdf8;
   color: #3b3227;
 }
 
@@ -919,7 +919,7 @@
   aspect-ratio: 4 / 3;
   border-radius: 12px;
   border: 1px dashed rgba(140, 59, 46, 0.24);
-  background: linear-gradient(160deg, #fffdf7, #f1e8d5);
+  background: linear-gradient(160deg, #fffdf8, #f1e8d5);
   color: #b0a08a;
   cursor: pointer;
   display: flex;
@@ -973,7 +973,7 @@
   height: 54px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #fff8e0, #e6d6a8);
-  box-shadow: 0 0 40px rgba(246, 241, 228, 0.35);
+  box-shadow: 0 0 32px rgba(246, 241, 228, 0.32);
 }
 
 .find-hill {
@@ -1044,7 +1044,7 @@
   height: auto;
   min-width: 56px;
   padding: 6px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 246, 222, 0.92);
   color: #6c3a2c;
   transform: translate(-50%, -50%);
@@ -1105,7 +1105,7 @@
 }
 
 .path-cell.is-danger {
-  box-shadow: inset 0 0 0 2px rgba(88, 124, 132, 0.35);
+  box-shadow: inset 0 0 0 2px rgba(88, 124, 132, 0.32);
 }
 
 .path-cell.is-start {
@@ -1135,9 +1135,9 @@
 
 .rhythm-bubble {
   padding: 16px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(140, 59, 46, 0.2);
-  background: #fffdf7;
+  background: #fffdf8;
   color: #3b3227;
   font-size: 15px;
   cursor: pointer;
@@ -1220,7 +1220,7 @@
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid rgba(140, 59, 46, 0.2);
-  box-shadow: 0 10px 24px rgba(84, 62, 40, 0.12);
+  box-shadow: 0 10px 22px rgba(84, 62, 40, 0.12);
 }
 
 .art-canvas {
@@ -1251,7 +1251,7 @@
   height: 30px;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.7);
-  box-shadow: 0 2px 6px rgba(60, 40, 30, 0.24);
+  box-shadow: var(--shadow-float-sm);
   cursor: pointer;
 }
 
@@ -1265,7 +1265,7 @@
   min-height: 40px;
   border-radius: 10px;
   border: 1px solid rgba(140, 59, 46, 0.16);
-  background: #fffdf7;
+  background: #fffdf8;
   font-size: 20px;
   cursor: pointer;
 }
@@ -1294,7 +1294,7 @@
 .epic-title-group.skin-ink {
   background:
     radial-gradient(120% 100% at 0% 0%, rgba(255, 246, 222, 0.9), rgba(244, 236, 219, 0.75)),
-    #fffdf7;
+    #fffdf8;
 }
 
 .epic-title-group-head {
@@ -1335,7 +1335,7 @@
   border-style: solid;
   border-color: rgba(140, 59, 46, 0.42);
   background: linear-gradient(160deg, #fff8e6, #f2e6cb);
-  box-shadow: 0 6px 16px rgba(140, 59, 46, 0.12);
+  box-shadow: 0 6px 14px rgba(140, 59, 46, 0.12);
 }
 
 .title-emoji {

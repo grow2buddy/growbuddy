@@ -26,7 +26,7 @@ html[data-theme='block-world'] .app-shell :is(
     [class*='orb'],
     [class*='badge-mini']
   ) {
-  border-radius: 999px !important;
+  border-radius: var(--r-pill) !important;
 }
 /* ---------- 2. 卡片：2px 实线描边 + 硬阴影 ---------- */
 html[data-theme='block-world'] .card {
@@ -151,7 +151,7 @@ html[data-theme='block-world'] .tab-item {
   border: 2px solid transparent;
   background: var(--surface-soft);
   color: var(--ink-soft);
-  box-shadow: inset 0 0 0 2px rgba(43, 43, 37, 0.05);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.06);
 }
 
 html[data-theme='block-world'] .tab-item:hover {
@@ -165,8 +165,7 @@ html[data-theme='block-world'] .tab-item.active {
   color: #fff;
   transform: none;
   box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.26),
-    inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+    inset 0 2px 0 rgba(255, 255, 255, 0.25), inset 0 0 0 rgba(0, 0, 0, 0.18);
 }
 
 /* 每个图标垫一个方块槽，像背包格子 */
@@ -176,12 +175,12 @@ html[data-theme='block-world'] .tab-icon {
   display: grid;
   place-items: center;
   background: rgba(43, 43, 37, 0.07);
-  box-shadow: inset 0 0 0 2px rgba(43, 43, 37, 0.07);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.08);
 }
 
 html[data-theme='block-world'] .tab-item.active .tab-icon {
   background: rgba(255, 255, 255, 0.2);
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.34);
+  box-shadow: var(--shadow-ring-white);
 }
 
 html[data-theme='block-world'] .tab-label {
@@ -212,13 +211,12 @@ html[data-theme='block-world'] .card {
 /* 主按钮做成可按的实体块：顶部高光、底部厚边 */
 html[data-theme='block-world'] :is(.btn, [class*='btn'], [class*='-btn']) {
   box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.3),
-    0 3px 0 rgba(43, 43, 37, 0.24);
+    inset 0 2px 0 rgba(255, 255, 255, 0.32), 0 2px 0 rgba(0, 0, 0, 0.25);
 }
 
 html[data-theme='block-world'] :is(.btn, [class*='btn'], [class*='-btn']):active {
   transform: translateY(3px);
-  box-shadow: inset 0 -2px 0 rgba(43, 43, 37, 0.12);
+  box-shadow: inset 0 0 0 rgba(0, 0, 0, 0.12);
 }
 /* ---------- 9. 弹窗：走 portal 挂在 body 下，不在 .app-shell 里，得单独管 ---------- */
 html[data-theme='block-world'] .modal-backdrop,
@@ -232,14 +230,13 @@ html[data-theme='block-world'] .modal-backdrop :is(
     [class*='ring'],
     [class*='orb']
   ) {
-  border-radius: 999px !important;
+  border-radius: var(--r-pill) !important;
 }
 
 html[data-theme='block-world'] .modal {
   border: 2px solid var(--line-strong);
   box-shadow:
-    5px 5px 0 rgba(43, 43, 37, 0.16),
-    0 22px 56px rgba(0, 0, 0, 0.22);
+    var(--shadow-pop);
 }
 
 html[data-theme='block-world'] .modal-backdrop .modal-head {
@@ -260,7 +257,7 @@ html[data-theme='block-world'] .home .task-card::before {
 
 html[data-theme='block-world'] .home .task-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 5px 0 rgba(43, 43, 37, 0.14);
+  box-shadow: var(--shadow-hard-5);
 }
 
 html[data-theme='block-world'] .home .task-card:active {
@@ -304,7 +301,7 @@ html[data-theme='block-world'] .home .home-goal-card {
 html[data-theme='block-world'] .home .home-goal-card:hover {
   transform: translateY(-2px);
   border-color: var(--line-strong);
-  box-shadow: 0 5px 0 rgba(43, 43, 37, 0.14);
+  box-shadow: var(--shadow-hard-5);
 }
 
 /* 进度条统一走主色到麦金，不再借用各分类的薄荷/天蓝 */
@@ -315,7 +312,7 @@ html[data-theme='block-world'] .home .task-card.done .mini-bar i {
 
 html[data-theme='block-world'] .mini-bar {
   background: var(--cream);
-  box-shadow: inset 0 0 0 1px rgba(43, 43, 37, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
 
 html[data-theme='block-world'] .goal-bar > i,
@@ -400,8 +397,7 @@ html[data-theme='block-world'] :is(.btn, [class*='btn'], [class*='-btn']) {
 html[data-theme='block-world'] :is(.btn, [class*='btn'], [class*='-btn']):active {
   transform: translateY(2px);
   box-shadow:
-    inset 2px 2px 0 rgba(43, 43, 37, 0.2),
-    inset -2px -2px 0 rgba(255, 255, 255, 0.85);
+    inset 2px 2px 0 rgba(0, 0, 0, 0.18), inset 0 0 0 rgba(255, 255, 255, 0.85);
 }
 /* 内凹槽位：右栏今日概览与三枚数据牌做成「凹进面板」的格子 */
 html[data-theme='block-world'] .home .stat-pill {
@@ -451,7 +447,7 @@ html[data-theme='block-world'] .frag-hero-tag {
 html[data-theme='block-world'] .frag-hero-thumb {
   border-radius: 0;
   border: 2px solid var(--line-strong);
-  box-shadow: 0 2px 0 rgba(43, 43, 37, 0.18);
+  box-shadow: var(--shadow-press);
   image-rendering: pixelated;
 }
 
@@ -524,14 +520,14 @@ html[data-theme='block-world'] .filter-chips b {
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: 1px;
-  box-shadow: inset 1px 1px 0 rgba(43, 43, 37, 0.12);
+  box-shadow: inset 0 0 0 rgba(0, 0, 0, 0.12);
 }
 
 html[data-theme='block-world'] .filter-chip.active b {
   background: var(--coral);
   color: #fbf5e4;
   border-radius: 1px;
-  box-shadow: inset 0 -2px 0 rgba(43, 43, 37, 0.25);
+  box-shadow: inset 0 0 0 rgba(0, 0, 0, 0.25);
   border: 2px solid var(--line-strong);
   box-shadow: var(--bw-bevel-out);
 }
@@ -577,8 +573,7 @@ html[data-theme='block-world'] .link-btn {
 html[data-theme='block-world'] .link-btn:active {
   transform: translateY(2px);
   box-shadow:
-    inset 2px 2px 0 rgba(43, 43, 37, 0.2),
-    inset -2px -2px 0 rgba(255, 255, 255, 0.85);
+    inset 2px 2px 0 rgba(0, 0, 0, 0.18), inset 0 0 0 rgba(255, 255, 255, 0.85);
 }
 
 /* 进度条：细槽 + 硬边填充，不再是一条渐变光带 */
@@ -586,7 +581,7 @@ html[data-theme='block-world'] .mini-bar {
   background: var(--surface-soft);
   border: 1px solid var(--line-strong);
   border-radius: 0;
-  box-shadow: inset 1px 1px 0 rgba(43, 43, 37, 0.14);
+  box-shadow: inset 0 0 0 rgba(0, 0, 0, 0.16);
   overflow: hidden;
 }
 
@@ -595,7 +590,7 @@ html[data-theme='block-world'] .mini-bar > i {
   background: var(--coral);
   background-image: none;
   border-radius: 0;
-  box-shadow: inset 0 -2px 0 rgba(43, 43, 37, 0.18), inset 0 2px 0 rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 0 0 rgba(0, 0, 0, 0.18), inset 0 2px 0 rgba(255, 255, 255, 0.25);
 }
 
 /* 弹窗本体：portal 到 body，单独给材质 */
@@ -606,7 +601,7 @@ html[data-theme='block-world'] .modal {
   image-rendering: pixelated;
   border: 2px solid var(--line-strong);
   border-radius: 3px;
-  box-shadow: 0 4px 0 rgba(43, 43, 37, 0.16), inset 2px 2px 0 rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.16), inset 2px 2px 0 rgba(255, 255, 255, 0.85);
 }
 /* 导航的像素图标：尺寸由 CSS 兜住，避免父级 svg 规则把它压小 */
 html[data-theme='block-world'] .tabbar .tab-icon svg {
@@ -681,12 +676,11 @@ html[data-theme='block-world'] .modal .modal-head {
   border-bottom: 2px solid var(--line-strong);
   /* 贴图是不透明的，只改 background-color 会被盖住；用内阴影整片压暗才看得见 */
   box-shadow:
-    inset 0 0 0 999px rgba(58, 48, 30, 0.17),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    inset 0 0 0 4px rgba(0, 0, 0, 0.18), inset 0 0 0 rgba(255, 255, 255, 0.5);
 }
 
 html[data-theme='block-world'] .modal .modal-head h3 {
-  font-size: 19px;
+  font-size: 18px;
   letter-spacing: 0.04em;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6), 0 -1px 0 rgba(74, 80, 64, 0.16);
 }
@@ -704,7 +698,7 @@ html[data-theme='block-world'] .modal .modal-body {
   background-image: var(--bw-tex-soft);
   background-size: 64px 64px;
   image-rendering: pixelated;
-  box-shadow: inset 0 2px 0 rgba(74, 80, 64, 0.1);
+  box-shadow: inset 0 2px 0 rgba(59, 51, 85, 0.1);
 }
 
 html[data-theme='block-world'] .modal .modal-foot {

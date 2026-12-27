@@ -19,6 +19,7 @@
     "demo:tvweb": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/demo-tvweb.ps1",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
+    "ui:audit": "node scripts/ui-audit.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.mobile.json",
     "verify": "npm run typecheck && npm test",
     "verify:full": "npm run verify && npm run server:test && npm run server:build",

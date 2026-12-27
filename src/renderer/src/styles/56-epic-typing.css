@@ -2,7 +2,7 @@
 
 /* 打字史诗的关卡面板：比羊皮纸更亮一点，像一块石板 */
 .epic-stage-panel.skin-keys {
-  background: linear-gradient(180deg, #fffdf6 0%, #fff5e6 100%);
+  background: linear-gradient(180deg, #fffdf8 0%, #fff5e6 100%);
 }
 
 .game-typing {
@@ -46,7 +46,7 @@
   padding: 26px 26px;
   border-radius: var(--r-lg);
   border: 2px solid var(--line);
-  background: linear-gradient(180deg, #fffdf7, #fff6e8);
+  background: linear-gradient(180deg, #fffdf8, #fff6e8);
   outline: none;
   cursor: text;
   min-height: 170px;
@@ -68,7 +68,7 @@
   border-radius: inherit;
   background: rgba(255, 247, 236, 0.86);
   color: var(--ink);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: 0.04em;
   cursor: pointer;
@@ -325,7 +325,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 9px;
+  border-radius: 10px;
   border: 1.5px solid var(--line);
   background: var(--cream);
   color: var(--ink-soft);
@@ -379,7 +379,7 @@
   height: 24px;
   font-size: 11px;
   letter-spacing: 4px;
-  border-radius: 7px;
+  border-radius: 10px;
 }
 
 .typing-key.is-target {
@@ -388,7 +388,7 @@
   color: #fff;
   font-weight: 700;
   transform: translateY(-3px);
-  box-shadow: 0 4px 0 rgba(255, 122, 89, 0.28);
+  box-shadow: 0 4px 0 rgba(255, 122, 89, 0.25);
 }
 
 /* ---------- 听口令找手指（第一章 1-2 开打前） ---------- */
@@ -541,7 +541,7 @@
 }
 
 .typing-hand-finger {
-  font-size: 19px;
+  font-size: 18px;
   letter-spacing: 0.04em;
   color: #5d3400;
 }
@@ -554,10 +554,10 @@
 .typing-hand-key {
   min-width: 46px;
   padding: 4px 10px 5px;
-  border-radius: 9px;
+  border-radius: 10px;
   background: #fff;
   border: 2px solid var(--coral);
-  box-shadow: 0 3px 0 rgba(255, 122, 89, 0.28);
+  box-shadow: 0 2px 0 rgba(255, 122, 89, 0.25);
   font-family: var(--font-display);
   font-size: 22px;
   line-height: 1;
@@ -708,7 +708,7 @@
 .typing-drop.is-current {
   background: rgba(255, 255, 255, 0.95);
   border-color: color-mix(in srgb, var(--sun, #ffcf6b) 70%, transparent);
-  box-shadow: 0 4px 14px rgba(255, 190, 90, 0.24);
+  box-shadow: 0 4px 14px rgba(255, 201, 74, 0.25);
 }
 
 @keyframes typing-drift {
@@ -837,7 +837,7 @@
   align-items: center;
   gap: 5px;
   padding: 3px 9px 3px 5px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px dashed rgba(61, 53, 44, 0.16);
   color: rgba(61, 53, 44, 0.42);
   font-size: 12px;

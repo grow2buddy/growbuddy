@@ -7,8 +7,8 @@
   background:
     radial-gradient(120% 150% at 100% 0%, #ffe2cd 0%, rgba(255, 226, 205, 0) 56%),
     radial-gradient(95% 130% at 0% 110%, #ffedc4 0%, rgba(255, 237, 196, 0) 62%),
-    linear-gradient(118deg, #fffdf6 0%, #fff5e0 52%, #ffe9d9 100%);
-  box-shadow: 0 6px 0 rgba(59, 51, 85, 0.04), 0 24px 52px rgba(255, 166, 89, 0.18);
+    linear-gradient(118deg, #fffdf8 0%, #fff5e0 52%, #ffe9d9 100%);
+  box-shadow: 0 6px 0 rgba(59, 51, 85, 0.04), 0 16px 32px rgba(255, 201, 74, 0.18);
 }
 
 .home .hero::after {
@@ -20,7 +20,7 @@
     radial-gradient(120% 150% at 100% 0%, #d9f8ec 0%, rgba(217, 248, 236, 0) 58%),
     radial-gradient(95% 130% at 0% 110%, #fff0c9 0%, rgba(255, 240, 201, 0) 62%),
     linear-gradient(118deg, #f8fffb 0%, #e8fbf3 55%, #fff1d8 100%);
-  box-shadow: 0 6px 0 rgba(59, 51, 85, 0.04), 0 24px 52px rgba(63, 201, 174, 0.2);
+  box-shadow: 0 6px 0 rgba(59, 51, 85, 0.04), 0 16px 32px rgba(63, 201, 174, 0.18);
 }
 
 .hero-deco {
@@ -45,7 +45,7 @@
 .hero-spark {
   position: absolute;
   color: #ffb35c;
-  font-size: 17px;
+  font-size: 16px;
   opacity: 0.75;
   animation: heroSpark 3.4s ease-in-out infinite;
 }
@@ -65,7 +65,7 @@
 .hero-spark.spark-c {
   top: 54px;
   right: 4%;
-  font-size: 21px;
+  font-size: 22px;
   animation-delay: 1.7s;
 }
 
@@ -89,7 +89,7 @@
 
 .home .hero-kicker {
   gap: 10px;
-  font-size: 15.5px;
+  font-size: 16px;
   letter-spacing: 0.3px;
 }
 
@@ -100,7 +100,7 @@
   line-height: 1;
   border: 3px solid #fff;
   background: linear-gradient(160deg, #ffffff, #fff4e2);
-  box-shadow: 0 5px 12px rgba(59, 51, 85, 0.12);
+  box-shadow: var(--shadow-float);
   vertical-align: middle;
 }
 
@@ -121,9 +121,9 @@
   color: var(--ink-soft);
   background: rgba(255, 255, 255, 0.9);
   border: 2px solid #fff;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 5px 13px;
-  box-shadow: 0 3px 0 rgba(59, 51, 85, 0.05);
+  box-shadow: var(--shadow-lift-1);
 }
 
 .home .hero-text {
@@ -145,7 +145,7 @@
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.82);
   border: 2px solid #fff;
-  box-shadow: 0 3px 0 rgba(59, 51, 85, 0.04), 0 9px 18px rgba(59, 51, 85, 0.06);
+  box-shadow: var(--shadow-e3);
 }
 
 .home .stat-pill.streak {
@@ -159,8 +159,8 @@
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 11px;
-  font-size: 17px;
+  border-radius: 12px;
+  font-size: 16px;
   background: #fff2e5;
 }
 
@@ -280,15 +280,15 @@
   display: grid;
   place-items: center;
   font-size: 22px;
-  border-radius: 15px;
+  border-radius: 16px;
   background: var(--tone-soft, #fff3e2);
   border: 2px solid #fff;
-  box-shadow: 0 4px 10px rgba(59, 51, 85, 0.08);
+  box-shadow: var(--shadow-float);
   transform: rotate(-3deg);
 }
 
 .home .section-head h3 {
-  font-size: 21px;
+  font-size: 22px;
   letter-spacing: 0.4px;
 }
 
@@ -299,19 +299,19 @@
 .home .link-btn {
   flex: none;
   padding: 8px 15px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.9);
   border: 2px solid #fff;
   color: var(--coral);
   font-size: 13px;
-  box-shadow: 0 3px 0 rgba(59, 51, 85, 0.05);
+  box-shadow: var(--shadow-lift-1);
   transition: transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .home .link-btn:hover {
   text-decoration: none;
   transform: translateY(-2px);
-  box-shadow: 0 5px 0 rgba(59, 51, 85, 0.06), 0 10px 18px rgba(59, 51, 85, 0.08);
+  box-shadow: var(--shadow-e3);
 }
 
 .home .task-summary {
@@ -320,10 +320,10 @@
   align-items: baseline;
   gap: 3px;
   padding: 8px 16px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #fff;
   border: 2px solid #fff;
-  box-shadow: 0 3px 0 rgba(59, 51, 85, 0.05);
+  box-shadow: var(--shadow-lift-1);
   font-size: 12.5px;
   font-weight: 800;
   color: var(--ink-soft);
@@ -343,10 +343,10 @@
 .home .task-card {
   gap: 0;
   padding: 16px 17px 16px;
-  border-radius: 26px;
+  border-radius: 24px;
   border: 3px solid #fff;
   background: linear-gradient(168deg, #ffffff 0%, var(--tone-soft) 88%);
-  box-shadow: 0 6px 0 rgba(59, 51, 85, 0.05), 0 18px 30px rgba(59, 51, 85, 0.08);
+  box-shadow: var(--shadow-e3);
 }
 
 .home .task-card::before {
@@ -359,7 +359,7 @@
 
 .home .task-card:hover {
   transform: translateY(-4px) rotate(-0.35deg);
-  box-shadow: 0 10px 0 rgba(59, 51, 85, 0.05), 0 26px 38px rgba(59, 51, 85, 0.11);
+  box-shadow: var(--shadow-pop);
 }
 
 .home .task-emoji-wrap {
@@ -367,9 +367,9 @@
   height: 52px;
   display: grid;
   place-items: center;
-  border-radius: 17px;
+  border-radius: 16px;
   background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 5px 12px rgba(59, 51, 85, 0.1);
+  box-shadow: var(--shadow-float);
 }
 
 .home .task-emoji {
@@ -384,7 +384,7 @@
 
 .home .task-card h4 {
   margin-top: 11px;
-  font-size: 19px;
+  font-size: 18px;
   line-height: 1.3;
 }
 
@@ -443,7 +443,7 @@
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.95);
   border: 1px solid rgba(255, 255, 255, 0.9);
-  box-shadow: 0 3px 0 rgba(59, 51, 85, 0.07);
+  box-shadow: var(--shadow-lift-1);
   font-size: 13px;
 }
 
@@ -493,21 +493,21 @@
   border-radius: 22px;
   border: 3px solid #fff;
   background: linear-gradient(160deg, #ffffff 0%, var(--tone-soft) 130%);
-  box-shadow: 0 5px 0 rgba(59, 51, 85, 0.04), 0 14px 26px rgba(59, 51, 85, 0.07);
+  box-shadow: var(--shadow-e3);
 }
 
 .home .home-goal-card:hover {
   border-color: #fff;
-  box-shadow: 0 9px 0 rgba(59, 51, 85, 0.04), 0 20px 32px rgba(59, 51, 85, 0.1);
+  box-shadow: var(--shadow-e3);
 }
 
 .home .home-goal-emoji {
   width: 48px;
   height: 48px;
-  border-radius: 15px;
+  border-radius: 16px;
   background: rgba(255, 255, 255, 0.94);
   font-size: 24px;
-  box-shadow: 0 4px 10px rgba(59, 51, 85, 0.09);
+  box-shadow: var(--shadow-float);
 }
 
 .home .home-goal-top {
@@ -518,7 +518,7 @@
 }
 
 .home .home-goal-top strong {
-  font-size: 14.5px;
+  font-size: 15px;
 }
 
 .home .home-goal-top em {
@@ -539,7 +539,7 @@
   border: 3px solid #fff;
   border-radius: 22px;
   background: #fff;
-  box-shadow: 0 5px 0 rgba(59, 51, 85, 0.04), 0 14px 26px rgba(59, 51, 85, 0.07);
+  box-shadow: var(--shadow-e3);
 }
 
 .home .home-work-thumb {
@@ -561,7 +561,7 @@
   left: 8px;
   bottom: 8px;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(59, 51, 85, 0.72);
   color: #fff;
   font-size: 10.5px;
@@ -573,7 +573,7 @@
 .home .home-work-card strong {
   margin-top: 6px;
   padding: 0 4px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .home .home-work-meta {
@@ -591,7 +591,7 @@
   border-style: solid;
   border-color: #fff;
   background: linear-gradient(130deg, #f0f8ff, #e0efff);
-  box-shadow: 0 5px 0 rgba(59, 51, 85, 0.04), 0 14px 26px rgba(90, 169, 255, 0.14);
+  box-shadow: 0 4px 0 rgba(59, 51, 85, 0.04), 0 10px 22px rgba(90, 169, 255, 0.16);
 }
 
 .home .badge-preview-row {
@@ -602,14 +602,14 @@
   padding: 14px 16px;
   border: 3px solid #fff;
   border-radius: 22px;
-  background: linear-gradient(150deg, #ffffff, #fffaf0);
-  box-shadow: 0 5px 0 rgba(59, 51, 85, 0.04), 0 14px 26px rgba(59, 51, 85, 0.07);
+  background: linear-gradient(150deg, #ffffff, #fffaf1);
+  box-shadow: var(--shadow-e3);
 }
 
 .home .badge-preview:hover {
   transform: translateY(-3px);
   border-color: #fff;
-  box-shadow: 0 9px 0 rgba(59, 51, 85, 0.04), 0 20px 32px rgba(59, 51, 85, 0.1);
+  box-shadow: var(--shadow-e3);
 }
 
 .home .badge-mini {
@@ -617,7 +617,7 @@
   height: 56px;
   font-size: 28px;
   border: 2px solid rgba(255, 255, 255, 0.9);
-  box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.08), 0 6px 14px rgba(59, 51, 85, 0.16);
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.08), 0 6px 14px rgba(59, 51, 85, 0.16);
 }
 
 .home .badge-preview-top {
@@ -643,7 +643,7 @@
   width: fit-content;
   margin: 34px auto 4px;
   padding: 9px 22px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 2px dashed #ecdcc6;
   background: rgba(255, 255, 255, 0.62);
   font-weight: 700;
@@ -678,7 +678,7 @@
   }
 
   .home .hero-kicker {
-    font-size: 14.5px;
+    font-size: 15px;
   }
 
   .home .hero-date {
@@ -762,12 +762,12 @@
   .home .sec-icon {
     width: 38px;
     height: 38px;
-    font-size: 19px;
-    border-radius: 13px;
+    font-size: 18px;
+    border-radius: 14px;
   }
 
   .home .section-head h3 {
-    font-size: 19px;
+    font-size: 18px;
   }
 
   .home .link-btn {
@@ -792,11 +792,11 @@
   }
 
   .home .task-emoji {
-    font-size: 25px;
+    font-size: 24px;
   }
 
   .home .task-card h4 {
-    font-size: 16.5px;
+    font-size: 16px;
   }
 
   .home .task-stamp {

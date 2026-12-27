@@ -8,7 +8,7 @@
   border: 2px solid #efdfc9;
   border-radius: 24px;
   padding: 20px 22px 24px;
-  box-shadow: 0 10px 28px rgba(160, 120, 80, 0.12);
+  box-shadow: 0 10px 22px rgba(160, 120, 80, 0.12);
 }
 
 .pd-panel-head {
@@ -30,7 +30,7 @@
   font-size: 12px;
   color: #a08b76;
   background: #f7ecdc;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 4px 10px;
 }
 
@@ -45,7 +45,7 @@
 .pd-dex-card {
   background: linear-gradient(180deg, #fffaf1 0%, #fdf3e4 100%);
   border: 2px solid #f0e0cb;
-  border-radius: 20px;
+  border-radius: 18px;
   padding: 14px 14px 12px;
   transition: transform 0.18s ease, box-shadow 0.18s ease;
   container-type: inline-size;
@@ -53,7 +53,7 @@
 
 .pd-dex-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 18px rgba(180, 130, 80, 0.14);
+  box-shadow: 0 6px 14px rgba(180, 130, 80, 0.16);
 }
 
 .pd-dex-card.is-locked {
@@ -96,7 +96,7 @@ button.pd-dex-species-avatar {
 button.pd-dex-species-avatar:hover {
   transform: translateY(-1px);
   border-color: #e0a07a;
-  box-shadow: 0 4px 10px rgba(180, 130, 80, 0.2);
+  box-shadow: 0 4px 10px rgba(180, 130, 80, 0.18);
 }
 
 .pd-dex-species-avatar:is(button):focus-visible,
@@ -125,7 +125,7 @@ button.pd-dex-species-avatar:hover {
   font-size: 11px;
   color: #8a9a7b;
   background: #eef4e8;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 2px 8px;
 }
 
@@ -226,17 +226,17 @@ button.pd-dex-species-avatar:hover {
 .pd-dex-stage.is-on .pd-dex-stage-avatar {
   border-color: #9cc18f;
   background: #f1f8ec;
-  box-shadow: 0 3px 8px rgba(120, 160, 100, 0.22);
+  box-shadow: 0 2px 6px rgba(120, 160, 100, 0.25);
 }
 
 .pd-dex-stage.is-current .pd-dex-stage-avatar {
   border-color: #e0a07a;
-  box-shadow: 0 0 0 4px rgba(224, 160, 122, 0.2);
+  box-shadow: 0 0 0 4px rgba(255, 122, 89, 0.18);
 }
 
 .pd-dex-stage:not(:disabled):hover .pd-dex-stage-avatar {
   transform: translateY(-2px) scale(1.06);
-  box-shadow: 0 6px 12px rgba(180, 130, 80, 0.22);
+  box-shadow: 0 6px 10px rgba(180, 130, 80, 0.25);
 }
 
 .pd-dex-stage-name {
@@ -320,11 +320,11 @@ button.pd-dex-species-avatar:hover {
   height: 40px;
   display: grid;
   place-items: center;
-  font-size: 19px;
+  font-size: 18px;
   background: #fff;
   border: 2px solid #ecdcc6;
   border-radius: 50%;
-  box-shadow: 0 3px 8px rgba(160, 120, 80, 0.12);
+  box-shadow: 0 2px 6px rgba(160, 120, 80, 0.12);
 }
 
 .pd-memory.is-postcard .pd-memory-dot {
@@ -373,7 +373,7 @@ button.pd-dex-species-avatar:hover {
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  background: linear-gradient(180deg, #fffaf0 0%, #fdf1dc 100%);
+  background: linear-gradient(180deg, #fffaf1 0%, #fdf1dc 100%);
   border: 2px solid #f2e0bd;
   border-radius: 18px;
   padding: 12px 14px;
@@ -407,7 +407,7 @@ button.pd-dex-species-avatar:hover {
   position: absolute;
   inset: 5px;
   border: 1px solid rgba(216, 195, 166, 0.45);
-  border-radius: 11px;
+  border-radius: 12px;
   pointer-events: none;
 }
 
@@ -427,7 +427,7 @@ button.pd-dex-species-avatar:hover {
   font-size: 26px;
   background: #eef5fb;
   border: 2px solid #b9d0e6;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .pd-postcard-stamp i {
@@ -461,7 +461,7 @@ button.pd-dex-species-avatar:hover {
   height: 44px;
   display: grid;
   place-items: center;
-  font-size: 25px;
+  font-size: 24px;
   background: #fff;
   border-radius: 50%;
   border: 2px solid #a9cf8d;
@@ -494,11 +494,11 @@ button.pd-dex-species-avatar:hover {
   position: relative;
   width: min(420px, 100%);
   text-align: center;
-  background: linear-gradient(180deg, #fffaf0 0%, #fff4e2 100%);
+  background: linear-gradient(180deg, #fffaf1 0%, #fff4e2 100%);
   border: 3px solid #f0dcc0;
   border-radius: 30px;
   padding: 26px 26px 28px;
-  box-shadow: 0 24px 60px rgba(90, 60, 30, 0.3);
+  box-shadow: 0 16px 70px rgba(90, 60, 30, 0.32);
   animation: pd-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   overflow: hidden;
 }
@@ -537,7 +537,7 @@ button.pd-dex-species-avatar:hover {
   font-weight: 700;
   color: #fff;
   padding: 12px 40px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: linear-gradient(180deg, #e8b184 0%, #d98e5e 100%);
   box-shadow: 0 6px 0 #c0764a, 0 10px 18px rgba(200, 120, 70, 0.32);
   transition: transform 0.12s ease, box-shadow 0.12s ease;
@@ -573,7 +573,7 @@ button.pd-dex-species-avatar:hover {
   border-radius: 50%;
   background: #f7ecdc;
   color: #8a7660;
-  font-size: 19px;
+  font-size: 18px;
   line-height: 1;
   cursor: pointer;
   transition: background 0.16s ease, color 0.16s ease;
@@ -594,7 +594,7 @@ button.pd-dex-species-avatar:hover {
   margin: 8px auto 2px;
   background: radial-gradient(circle at 50% 40%, #fffdf8 0%, #fdf2df 62%, #f7e6cc 100%);
   border: 2px solid #f2e0bd;
-  border-radius: 26px;
+  border-radius: 24px;
   overflow: hidden;
 }
 
@@ -620,7 +620,7 @@ button.pd-dex-species-avatar:hover {
   color: #b06b3f;
   background: #fdecdc;
   border: 1px solid #f3d2b4;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 3px 9px;
 }
 
@@ -648,7 +648,7 @@ button.pd-dex-species-avatar:hover {
   flex: 1 1 0;
   min-width: 0;
   padding: 10px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 2px solid #f0dcc0;
   background: #fffdf8;
   color: #7a6653;
@@ -733,7 +733,7 @@ button.pd-dex-species-avatar:hover {
   padding: 5px;
   background: #f7ecdc;
   border: 2px solid #efdfc9;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   overflow-x: auto;
 }
 
@@ -747,9 +747,9 @@ button.pd-dex-species-avatar:hover {
   border: none;
   cursor: pointer;
   padding: 9px 14px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: transparent;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
   color: #9a8674;
   transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
@@ -762,7 +762,7 @@ button.pd-dex-species-avatar:hover {
 .pd-tabs button.is-active {
   background: #fffdf8;
   color: #5b4636;
-  box-shadow: 0 3px 10px rgba(160, 120, 80, 0.18);
+  box-shadow: 0 2px 10px rgba(160, 120, 80, 0.18);
 }
 
 .pd-tab-badge {
@@ -771,7 +771,7 @@ button.pd-dex-species-avatar:hover {
   line-height: 1;
   background: #e0a07a;
   color: #fff;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 3px 7px;
 }
 

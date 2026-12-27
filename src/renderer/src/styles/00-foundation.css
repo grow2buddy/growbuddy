@@ -4,7 +4,7 @@
   --ink-soft: #5f5677;
   --ink-faint: #6f6685;
   --white: #ffffff;
-  --cream: #fffcf6;
+  --cream: #fffdf8;
   --line: #f1e5d4;
   --coral: #ff7a59;
   --coral-soft: #ffe3d9;
@@ -18,7 +18,6 @@
   --pink-soft: #ffe1ea;
   --lavender: #a78bfa;
   --lavender-soft: #ede6ff;
-  --radius: 26px;
   --shadow-soft: 0 5px 0 rgba(59, 51, 85, 0.05), 0 18px 40px rgba(59, 51, 85, 0.08);
   --shadow-pop: 0 8px 0 rgba(59, 51, 85, 0.08), 0 22px 48px rgba(59, 51, 85, 0.14);
   --font-body: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Segoe UI", sans-serif;
@@ -27,9 +26,15 @@
   /* 语义表面 */
   --surface: #ffffff;
   --surface-soft: #fffdf8;
+  --surface-warm: #fffaf1;
   --surface-glass: rgba(255, 255, 255, 0.82);
-  --line-soft: #f0e4d2;
+  --line-soft: #f1e5d4;
   --line-strong: #e3d1b8;
+
+  /* 描边语言：浮起卡片用白边，内嵌面板用线边 */
+  --stroke-w: 2px;
+  --stroke-card: var(--stroke-w) solid var(--white);
+  --stroke-panel: 1px solid var(--line);
 
   /* 文字：按 WCAG 调整 */
   --coral-ink: #c2410c;
@@ -44,12 +49,21 @@
   --space-6: 32px;
   --space-7: 48px;
 
-  /* 圆角 */
-  --r-sm: 12px;
-  --r-md: 18px;
-  --r-lg: 24px;
-  --r-xl: 30px;
+  /* 圆角：只允许这几档，新代码请引用令牌，别再写裸数值 */
+  --r-10: 10px;
+  --r-12: 12px;
+  --r-14: 14px;
+  --r-16: 16px;
+  --r-18: 18px;
+  --r-22: 22px;
+  --r-24: 24px;
+  --r-30: 30px;
+  --r-sm: var(--r-12);
+  --r-md: var(--r-18);
+  --r-lg: var(--r-24);
+  --r-xl: var(--r-30);
   --r-pill: 999px;
+  --radius: var(--r-lg);
 
   /* 字号 */
   --fs-display: clamp(28px, 3vw, 36px);
@@ -64,11 +78,25 @@
   --lh-tight: 1.2;
   --lh-body: 1.6;
 
-  /* 阴影 */
+  /* 阴影
+     硬偏移（品牌立体感：贴地、无模糊，y 从 2→6 递进）
+     柔和影（浮层：只有模糊，不带硬偏移）
+     e1/e2/e3（卡片/浮起/高举，硬偏移 + 环境光两段式）
+     bevel/ring-white（内斜面高光，不提离地面）
+     只允许用这里的令牌，别再写裸 box-shadow。 */
+  --shadow-press: 0 2px 0 rgba(59, 51, 85, 0.1);
+  --shadow-lift-1: 0 3px 0 rgba(59, 51, 85, 0.05);
+  --shadow-hard-4: 0 4px 0 rgba(59, 51, 85, 0.08);
+  --shadow-hard-5: 0 5px 0 rgba(59, 51, 85, 0.05);
+  --shadow-hard-6: 0 6px 0 rgba(59, 51, 85, 0.08);
+  --shadow-float-sm: 0 4px 10px rgba(59, 51, 85, 0.08);
+  --shadow-float: 0 10px 22px rgba(59, 51, 85, 0.12);
+  --shadow-float-lg: 0 20px 40px rgba(59, 51, 85, 0.16);
   --shadow-e1: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 6px rgba(59, 51, 85, 0.06);
   --shadow-e2: 0 5px 0 rgba(59, 51, 85, 0.05), 0 16px 32px rgba(59, 51, 85, 0.09);
   --shadow-e3: 0 8px 0 rgba(59, 51, 85, 0.07), 0 24px 48px rgba(59, 51, 85, 0.14);
-  --shadow-press: 0 2px 0 rgba(59, 51, 85, 0.1);
+  --shadow-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-ring-white: inset 0 0 0 2px rgba(255, 255, 255, 0.55);
 
   /* 动效 */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -157,8 +185,8 @@ ol {
 }
 
 :focus-visible {
-  outline: 3px solid var(--sky);
-  outline-offset: 3px;
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }
 
 ::-webkit-scrollbar {
@@ -168,7 +196,7 @@ ol {
 
 ::-webkit-scrollbar-thumb {
   background: #e7dac6;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 
 ::-webkit-scrollbar-track {
@@ -299,7 +327,7 @@ ol {
   border-radius: 18px;
   background: linear-gradient(145deg, #ffe9a8, #ffd166);
   border: 3px solid #fff;
-  box-shadow: 0 6px 0 rgba(59, 51, 85, 0.08), 0 12px 24px rgba(255, 190, 60, 0.35);
+  box-shadow: 0 6px 0 rgba(59, 51, 85, 0.08), 0 10px 22px rgba(255, 201, 74, 0.32);
   transform: rotate(-6deg);
 }
 
@@ -311,7 +339,7 @@ ol {
 }
 
 .brand h1 {
-  font-size: 25px;
+  font-size: 24px;
   font-weight: 800;
 }
 
@@ -327,7 +355,7 @@ ol {
   gap: 4px;
   padding: 5px;
   background: rgba(255, 255, 255, 0.85);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   box-shadow: var(--shadow-soft);
   border: 2px solid #fff;
 }
@@ -338,7 +366,7 @@ ol {
   gap: 8px;
   padding: 5px 14px 5px 6px;
   border: 2px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: transparent;
   font-weight: 700;
   font-size: 14px;
@@ -378,7 +406,7 @@ ol {
   align-items: center;
   gap: 8px;
   padding: 11px 18px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 2px dashed #e3d6c2;
   background: rgba(255, 255, 255, 0.8);
   color: var(--ink-soft);

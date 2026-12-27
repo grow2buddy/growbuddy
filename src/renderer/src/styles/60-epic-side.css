@@ -46,9 +46,9 @@
 
 .pass-who-btn {
   padding: 6px 16px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 2px solid rgba(61, 53, 44, 0.12);
-  background: #fffdf7;
+  background: #fffdf8;
   font-size: 14px;
   color: rgba(61, 53, 44, 0.72);
   cursor: pointer;
@@ -82,13 +82,13 @@
   padding: 10px 6px;
   border-radius: var(--r-md, 14px);
   border: 2px solid rgba(61, 53, 44, 0.1);
-  background: #fffdf7;
+  background: #fffdf8;
   cursor: pointer;
   transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
 }
 
 .pass-chip b {
-  font-size: 17px;
+  font-size: 16px;
   letter-spacing: 0.5px;
   color: var(--ink, #3d352c);
 }
@@ -102,12 +102,12 @@
 /* 悬停只换色，不提位置：上浮会让 e2e 判元素不稳定 */
 .pass-chip:hover {
   border-color: color-mix(in srgb, var(--sun, #e8b64c) 60%, transparent);
-  background: color-mix(in srgb, var(--sun, #e8b64c) 10%, #fffdf7);
+  background: color-mix(in srgb, var(--sun, #e8b64c) 10%, #fffdf8);
 }
 
 .pass-chip.is-picked {
   border-color: var(--sun, #e8b64c);
-  background: color-mix(in srgb, var(--sun, #e8b64c) 20%, #fffdf7);
+  background: color-mix(in srgb, var(--sun, #e8b64c) 20%, #fffdf8);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--sun, #e8b64c) 18%, transparent);
 }
 
@@ -129,7 +129,7 @@
   border: 2px solid rgba(61, 53, 44, 0.1);
   background:
     radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--sun, #e8b64c) 18%, transparent), transparent 70%),
-    #fffdf7;
+    #fffdf8;
   outline: none;
 }
 
@@ -149,7 +149,7 @@
 
 .pass-who-tag {
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--coral, #ff8f6b) 20%, transparent);
   color: #a1502f;
   font-weight: 700;
@@ -245,7 +245,7 @@
   border: 2px solid rgba(61, 53, 44, 0.1);
   background:
     radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--mint, #9ad9c0) 20%, transparent), transparent 70%),
-    #fffdf7;
+    #fffdf8;
   outline: none;
 }
 
@@ -293,9 +293,9 @@
   justify-content: center;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid rgba(61, 53, 44, 0.14);
-  background: #fffdf7;
+  background: #fffdf8;
   font-size: 12px;
   font-style: normal;
   color: rgba(61, 53, 44, 0.4);
@@ -303,7 +303,7 @@
 
 .revisit-dot.is-done {
   border-color: color-mix(in srgb, var(--mint, #9ad9c0) 70%, transparent);
-  background: color-mix(in srgb, var(--mint, #9ad9c0) 30%, #fffdf7);
+  background: color-mix(in srgb, var(--mint, #9ad9c0) 30%, #fffdf8);
   color: #35705c;
 }
 

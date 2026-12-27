@@ -53,7 +53,7 @@
 }
 
 .idea-emoji {
-  font-size: 17px;
+  font-size: 16px;
 }
 
 .idea-label small {
@@ -61,7 +61,7 @@
   color: #2f6fb0;
   font-weight: 700;
   background: #e6f1ff;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 2px 8px;
 }
 
@@ -82,7 +82,7 @@
   align-items: center;
   gap: 14px;
   padding: 16px 18px;
-  border-radius: 20px;
+  border-radius: 18px;
   background: linear-gradient(130deg, #eef7ff, #e3f1ff);
   border: 2px dashed #b9d8f7;
 }
@@ -93,10 +93,10 @@
   flex: none;
   display: grid;
   place-items: center;
-  font-size: 27px;
+  font-size: 28px;
   border-radius: 16px;
   background: #fff;
-  box-shadow: 0 5px 12px rgba(59, 51, 85, 0.08);
+  box-shadow: var(--shadow-float);
 }
 
 .voucher-body {
@@ -135,14 +135,14 @@
   font-weight: 800;
   color: #2f6fb0;
   background: #fff;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 2px 8px;
 }
 
 .history-status {
   font-size: 10.5px;
   font-weight: 800;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 2px 8px;
   margin-left: 8px;
   vertical-align: 2px;
@@ -165,7 +165,7 @@
   font-size: 12px;
   font-weight: 800;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   white-space: nowrap;
 }
 
@@ -187,16 +187,16 @@
   font-weight: 800;
   color: #168a72;
   background: #e2f8f0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 6px 12px;
   white-space: nowrap;
 }
 
 .medal-adjust-card {
-  border: 2px solid #f4ead9;
+  border: 2px solid #f1e5d4;
   border-radius: 18px;
   padding: 16px 18px;
-  background: #fffcf6;
+  background: #fffdf8;
   margin-bottom: 20px;
 }
 
@@ -204,7 +204,7 @@
   display: inline-flex;
   gap: 6px;
   padding: 4px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #f3ece0;
   margin-bottom: 14px;
 }
@@ -212,7 +212,7 @@
 .adjust-mode-btn {
   border: none;
   background: transparent;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 7px 16px;
   font-size: 13px;
   font-weight: 800;
@@ -301,7 +301,7 @@
   gap: 5px;
   border: 1px solid var(--line);
   background: var(--white);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 6px 11px;
   font-size: 12px;
   font-weight: 700;
@@ -356,7 +356,7 @@
   gap: 12px;
   padding: 12px 16px;
   border-radius: 16px;
-  border: 2px solid #f4ead9;
+  border: 2px solid #f1e5d4;
   background: #fff;
 }
 
@@ -390,7 +390,7 @@
 }
 
 .adjust-body strong {
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .adjust-body span {
@@ -415,7 +415,7 @@
   gap: 12px;
   padding: 12px 16px;
   border-radius: 16px;
-  border: 2px solid #f4ead9;
+  border: 2px solid #f1e5d4;
   background: #fff;
 }
 
@@ -441,7 +441,7 @@
 }
 
 .medal-log-body strong {
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .medal-log-body span {
@@ -466,9 +466,9 @@
 
 /* ---------- 勋章收支与结余 ---------- */
 .medal-finance {
-  border: 1.5px solid #f4ead9;
+  border: 1.5px solid #f1e5d4;
   border-radius: 16px;
-  background: linear-gradient(180deg, #fffcf6 0%, #fff8ee 100%);
+  background: linear-gradient(180deg, #fffdf8 0%, #fff8ee 100%);
   padding: 10px 12px;
   margin-bottom: 14px;
 }
@@ -503,8 +503,8 @@
   flex-direction: column;
   gap: 0;
   background: var(--white);
-  border: 1px solid #f4ead9;
-  box-shadow: 0 2px 8px rgba(59, 51, 85, 0.04);
+  border: 1px solid #f1e5d4;
+  box-shadow: var(--shadow-float-sm);
 }
 
 .mfs-stat span {
@@ -563,7 +563,7 @@
 .mfs-legend-item i {
   width: 13px;
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   display: inline-block;
 }
 
@@ -628,7 +628,7 @@
 }
 
 .mfs-label {
-  font-size: 9px;
+  font-size: 10px;
   fill: var(--ink-faint);
   font-family: var(--font-body);
 }

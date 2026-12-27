@@ -29,7 +29,7 @@
   color: var(--ink-soft);
   background: var(--surface-soft);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 5px 12px;
   white-space: nowrap;
 }
@@ -92,7 +92,7 @@
 .frag-chapter-dot {
   width: 30px;
   height: 30px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   display: grid;
   place-items: center;
   font-weight: 800;
@@ -133,7 +133,7 @@
 
 .frag-chapter h4 {
   margin: 2px 0 0;
-  font-size: 15.5px;
+  font-size: 16px;
 }
 
 .frag-chapter p {
@@ -161,7 +161,7 @@
   padding-top: 8px;
   align-self: stretch;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 9px 14px;
   font: inherit;
   font-size: 13px;
@@ -195,7 +195,7 @@
 .frag-chapter-bar {
   margin-top: 8px;
   height: 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(150, 116, 78, 0.16);
   overflow: hidden;
 }
@@ -203,9 +203,9 @@
 .frag-chapter-bar i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: linear-gradient(90deg, var(--coral), var(--sun));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: var(--shadow-bevel);
   transition: width 0.4s ease;
 }
 

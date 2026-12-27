@@ -13,8 +13,8 @@
   gap: 10px;
   padding: 14px;
   border-radius: 18px;
-  border: 2px solid #f4ead9;
-  background: #fffaf2;
+  border: 2px solid #f1e5d4;
+  background: #fffaf1;
 }
 
 .settings-nav-head {
@@ -97,7 +97,7 @@
   gap: 8px;
   padding: 7px 9px;
   border: none;
-  border-radius: 9px;
+  border-radius: 10px;
   background: transparent;
   text-align: left;
   font-size: 12.5px;
@@ -135,7 +135,7 @@
   align-items: center;
   gap: 10px;
   padding: 9px 10px;
-  border-radius: 13px;
+  border-radius: 14px;
   border: 2px solid transparent;
   background: transparent;
   text-align: left;
@@ -145,13 +145,13 @@
 
 .settings-nav-item:hover {
   background: #fff;
-  border-color: #f0e4d2;
+  border-color: #f1e5d4;
 }
 
 .settings-nav-item.active {
   background: #fff;
   border-color: #cdebdf;
-  box-shadow: 0 4px 12px rgba(59, 51, 85, 0.08);
+  box-shadow: var(--shadow-float);
 }
 
 .settings-nav-icon {
@@ -160,8 +160,8 @@
   height: 34px;
   display: grid;
   place-items: center;
-  font-size: 17px;
-  border-radius: 11px;
+  font-size: 16px;
+  border-radius: 12px;
   background: #f6efe3;
 }
 
@@ -196,7 +196,7 @@
   min-width: 19px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #f1e8da;
   color: #8d8371;
   font-size: 10px;
@@ -228,13 +228,13 @@
   height: 42px;
   display: grid;
   place-items: center;
-  font-size: 21px;
+  font-size: 22px;
   border-radius: 14px;
   background: #e6f7f1;
 }
 
 .settings-group-head h4 {
-  font-size: 17px;
+  font-size: 16px;
 }
 
 .settings-group-head p {
@@ -245,7 +245,7 @@
 
 .settings-content .settings-card {
   padding: 2px 20px;
-  background: #fffdf9;
+  background: #fffdf8;
 }
 
 /* ---------- 常用与安全：当前保护状态速览 ---------- */
@@ -261,12 +261,12 @@
   padding: 14px 16px;
   border-radius: 16px;
   border: 2px solid #f2ecdf;
-  background: #fffdf9;
+  background: #fffdf8;
 }
 
 .settings-overview-tile.on {
   border-color: #d6efe4;
-  background: linear-gradient(180deg, #f6fdfa, #fffdf9);
+  background: linear-gradient(180deg, #f6fdfa, #fffdf8);
 }
 
 .settings-overview-label {
@@ -335,7 +335,7 @@
   }
 
   .settings-nav-item {
-    border-color: #f0e4d2;
+    border-color: #f1e5d4;
     background: #fff;
   }
 }
@@ -417,7 +417,7 @@
   overflow: auto;
   padding: 12px 14px;
   border-radius: 12px;
-  background: #fffaf2;
+  background: #fffaf1;
   color: var(--ink-soft);
   font-size: 12.5px;
   line-height: 1.65;
@@ -438,13 +438,13 @@
   margin: -4px 0 12px;
   padding: 12px 14px;
   border-radius: 12px;
-  background: #fffaf2;
+  background: #fffaf1;
 }
 
 .app-update-progress {
   height: 8px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #eee4d5;
 }
 
@@ -488,7 +488,7 @@
 
 /* .backup-history 不是 .settings-row，标题字级要向 .settings-row strong 看齐 */
 .backup-history-head strong {
-  font-size: 14.5px;
+  font-size: 15px;
 }
 
 /* .hint 没有全局样式，只有 .settings-row p 兜着；这里必须自己收字级 */

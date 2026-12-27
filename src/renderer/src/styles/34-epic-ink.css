@@ -26,7 +26,7 @@
 
 .epic-stage-panel.skin-ink .epic-stage-title strong {
   font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
-  font-size: 21px;
+  font-size: 22px;
   letter-spacing: 1px;
   color: #33302a;
 }
@@ -37,7 +37,7 @@
 
 .epic-stage-panel.skin-ink .epic-stage-progress {
   padding: 4px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 253, 247, 0.9);
   border: 1px solid rgba(166, 58, 43, 0.18);
   color: #8c3b2e;
@@ -53,13 +53,12 @@
 .skin-ink .epic-assistant {
   border: 2px solid rgba(255, 255, 255, 0.9);
   box-shadow:
-    0 3px 0 rgba(122, 95, 63, 0.22),
-    0 10px 22px rgba(122, 95, 63, 0.12);
+    0 2px 0 rgba(122, 95, 63, 0.25), 0 10px 22px rgba(122, 95, 63, 0.12);
 }
 
 .skin-ink .guide-bubble {
   border-radius: 22px 22px 22px 6px;
-  background: #fffdf7;
+  background: #fffdf8;
 }
 
 .skin-ink .guide-avatar {
@@ -106,7 +105,7 @@
   background: rgba(255, 253, 247, 0.9);
   border: 1.5px solid rgba(166, 58, 43, 0.28);
   color: #8c3b2e;
-  box-shadow: 0 3px 0 rgba(122, 95, 63, 0.18);
+  box-shadow: 0 2px 0 rgba(122, 95, 63, 0.18);
 }
 
 .skin-ink .btn.ghost:active,
@@ -123,15 +122,15 @@
 /* ---------- 诗歌排版：拼音竖排宋体 + 暖金光晕 ---------- */
 
 .skin-ink .poem-panel {
-  border-radius: 20px;
+  border-radius: 18px;
   background:
     radial-gradient(circle at 50% 0%, rgba(239, 182, 91, 0.16), transparent 34%),
-    #fffdf7;
+    #fffdf8;
 }
 
 .skin-ink .poem-panel-head strong {
   font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
-  font-size: 25px;
+  font-size: 24px;
   font-weight: 800;
   letter-spacing: 3px;
   color: #33302a;
@@ -163,8 +162,7 @@
   border-radius: 14px;
   border: 2px solid #fff;
   box-shadow:
-    0 3px 0 rgba(122, 95, 63, 0.2),
-    0 6px 14px rgba(122, 95, 63, 0.18);
+    0 2px 0 rgba(122, 95, 63, 0.18), 0 6px 14px rgba(122, 95, 63, 0.18);
   object-fit: cover;
   background: #f7f0df;
 }
@@ -192,7 +190,7 @@
 }
 
 .skin-ink .poetry-text.size-sm .poetry-hz {
-  font-size: 19px;
+  font-size: 18px;
 }
 
 .skin-ink .poetry-text.size-sm .poetry-py {
@@ -233,7 +231,7 @@
   height: 3px;
   border-radius: 3px;
   background: linear-gradient(90deg, #e8b54c 0%, #d97644 72%, #a63a2b 100%);
-  box-shadow: 0 0 7px rgba(217, 164, 65, 0.35);
+  box-shadow: 0 0 6px rgba(255, 201, 74, 0.32);
 }
 
 .skin-ink .poem-hint {
@@ -252,7 +250,7 @@
 .skin-ink .poem-story-progress {
   margin: 0;
   padding: 4px 14px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 253, 247, 0.92);
   border: 1px solid rgba(166, 58, 43, 0.2);
   color: #8c3b2e;
@@ -267,11 +265,10 @@
   gap: 12px;
   padding: 12px;
   border-radius: 22px;
-  background: #fffdf7;
+  background: #fffdf8;
   border: 3px solid #fff;
   box-shadow:
-    0 4px 0 rgba(122, 95, 63, 0.22),
-    0 14px 30px rgba(122, 95, 63, 0.14);
+    0 4px 0 rgba(122, 95, 63, 0.25), 0 10px 32px rgba(122, 95, 63, 0.16);
   justify-items: center;
 }
 
@@ -315,7 +312,7 @@
 
 .skin-ink .poem-story-dot.is-active {
   width: 24px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: linear-gradient(90deg, #d9a441, #a63a2b);
 }
 
@@ -357,8 +354,7 @@
   border: 3px solid #fff;
   background: #f7f0df;
   box-shadow:
-    0 3px 0 rgba(122, 95, 63, 0.22),
-    0 8px 18px rgba(122, 95, 63, 0.12);
+    0 2px 0 rgba(122, 95, 63, 0.25), 0 6px 14px rgba(122, 95, 63, 0.12);
 }
 
 .skin-ink .poem-recall-image {
@@ -450,7 +446,7 @@
 .skin-ink .assemble-slot.is-current {
   border: 2px solid #dcb763;
   background: #fffbec;
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow-ring-white);
 }
 
 .skin-ink .assemble-slot.is-over {
@@ -460,7 +456,7 @@
 
 .skin-ink .assemble-slot.is-filled {
   border: 2px solid #eadfc6;
-  background: linear-gradient(160deg, #fffdf7, #f9f1df);
+  background: linear-gradient(160deg, #fffdf8, #f9f1df);
   overflow: hidden;
 }
 
@@ -573,13 +569,12 @@
   border-radius: 14px;
   border: 2px solid rgba(255, 255, 255, 0.9);
   box-shadow:
-    0 3px 0 rgba(122, 95, 63, 0.2),
-    0 6px 14px rgba(122, 95, 63, 0.1);
+    0 2px 0 rgba(122, 95, 63, 0.18), 0 6px 14px rgba(122, 95, 63, 0.1);
 }
 
 .skin-ink .game-match .match-column:first-child .match-card {
   font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: 1px;
 }
@@ -618,8 +613,7 @@
 .skin-ink .find-scene.has-photo {
   border: 3px solid #fff;
   box-shadow:
-    0 4px 0 rgba(122, 95, 63, 0.25),
-    0 12px 26px rgba(122, 95, 63, 0.16);
+    0 4px 0 rgba(122, 95, 63, 0.25), 0 10px 22px rgba(122, 95, 63, 0.16);
 }
 
 .skin-ink .find-photo {
@@ -707,12 +701,10 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #fffdf7;
+  background: #fffdf8;
   border: 3px solid #fff;
   box-shadow:
-    0 4px 0 rgba(122, 95, 63, 0.28),
-    0 0 0 7px rgba(217, 164, 65, 0.22),
-    0 16px 34px rgba(84, 66, 40, 0.22);
+    0 4px 0 rgba(122, 95, 63, 0.25), 0 0 0 4px rgba(255, 201, 74, 0.25), 0 16px 32px rgba(59, 51, 85, 0.25);
   animation: epic-pop 0.6s ease;
   overflow: hidden;
 }
@@ -862,7 +854,7 @@
 .epic-done-fx[data-fx='snow-fall'] .fx-particle {
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 0 4px rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow-float-sm);
 }
 
 .epic-done-fx[data-fx='petal-storm'] .fx-particle {
@@ -878,12 +870,12 @@
 .skin-ink .epic-new-title {
   margin: 0;
   padding: 8px 18px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(234, 251, 232, 0.94);
   border: 1px solid #bfe6cb;
   color: #0c8a50;
   font-weight: 700;
-  box-shadow: 0 3px 0 rgba(63, 122, 92, 0.18);
+  box-shadow: 0 2px 0 rgba(63, 122, 92, 0.18);
 }
 
 .skin-ink .epic-done h3 {
@@ -901,7 +893,7 @@
 }
 
 .skin-ink .epic-tell-hint {
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 250, 238, 0.9);
   border: 1px solid rgba(166, 58, 43, 0.2);
   padding: 8px 16px;
@@ -920,11 +912,10 @@
 .skin-ink .epic-head-emoji {
   background:
     radial-gradient(circle at 50% 30%, rgba(239, 182, 91, 0.25), transparent 65%),
-    #fffdf7;
+    #fffdf8;
   border: 2px solid #fff;
   box-shadow:
-    0 3px 0 rgba(122, 95, 63, 0.2),
-    0 6px 14px rgba(122, 95, 63, 0.14);
+    0 2px 0 rgba(122, 95, 63, 0.18), 0 6px 14px rgba(122, 95, 63, 0.16);
   border-radius: 16px;
   padding: 6px;
 }
@@ -939,7 +930,7 @@
   display: grid;
   gap: 10px;
   padding: 14px 16px 16px;
-  border-radius: 20px;
+  border-radius: 18px;
   background:
     radial-gradient(70% 60% at 12% 0%, rgba(93, 139, 208, 0.14), transparent 62%),
     rgba(247, 251, 255, 0.86);
@@ -987,7 +978,7 @@
 
 .poem-review-chip:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 6px 14px rgba(47, 79, 122, 0.14);
+  box-shadow: var(--shadow-float);
 }
 
 .poem-review-chip:disabled {
@@ -1029,8 +1020,7 @@
 .path-section.is-mine {
   border: 2px solid rgba(217, 164, 65, 0.45);
   box-shadow:
-    0 4px 0 rgba(217, 164, 65, 0.18),
-    0 12px 26px rgba(122, 95, 63, 0.1);
+    0 4px 0 rgba(255, 201, 74, 0.18), 0 10px 22px rgba(122, 95, 63, 0.1);
 }
 
 .path-section-head {
@@ -1051,9 +1041,9 @@
 
 .path-filter-chip {
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(166, 58, 43, 0.22);
-  background: #fffdf7;
+  background: #fffdf8;
   color: #7c674f;
   font-size: 12px;
   font-weight: 700;
@@ -1078,7 +1068,7 @@
   align-items: center;
   gap: 10px;
   font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 800;
   letter-spacing: 1px;
   color: #33302a;
@@ -1086,7 +1076,7 @@
 
 .path-section-mine {
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: linear-gradient(135deg, #fff0ca, #f8d99f);
   border: 1px solid #f3d79e;
   color: #8d582a;
@@ -1115,10 +1105,9 @@
   padding: 10px 12px;
   border-radius: 18px;
   border: 2px solid rgba(255, 255, 255, 0.9);
-  background: linear-gradient(115deg, #fffdf7 0%, #fdf8ec 100%);
+  background: linear-gradient(115deg, #fffdf8 0%, #fdf8ec 100%);
   box-shadow:
-    0 3px 0 rgba(122, 95, 63, 0.2),
-    0 8px 18px rgba(122, 95, 63, 0.1);
+    0 2px 0 rgba(122, 95, 63, 0.18), 0 6px 14px rgba(122, 95, 63, 0.1);
   cursor: pointer;
   text-align: left;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
@@ -1127,13 +1116,12 @@
 .poem-path-card:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow:
-    0 5px 0 rgba(122, 95, 63, 0.2),
-    0 12px 22px rgba(122, 95, 63, 0.14);
+    0 4px 0 rgba(122, 95, 63, 0.18), 0 10px 22px rgba(122, 95, 63, 0.16);
 }
 
 .poem-path-card:active:not(:disabled) {
   transform: translateY(2px);
-  box-shadow: 0 1px 0 rgba(122, 95, 63, 0.2);
+  box-shadow: 0 0 0 rgba(122, 95, 63, 0.18);
 }
 
 .poem-path-card:disabled {
@@ -1183,7 +1171,7 @@
 
 .poem-path-title {
   font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 800;
   letter-spacing: 1px;
   color: #33302a;
@@ -1195,7 +1183,7 @@
 .poem-path-tag {
   flex: none;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(217, 164, 65, 0.16);
   border: 1px solid rgba(217, 164, 65, 0.35);
   color: #8d582a;
@@ -1291,7 +1279,7 @@
   align-items: center;
   gap: 5px;
   padding: 5px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 253, 247, 0.9);
   border: 1px solid rgba(166, 58, 43, 0.16);
   color: #7c674f;
@@ -1319,7 +1307,7 @@
 
 .poet-mini-more {
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px dashed rgba(166, 58, 43, 0.35);
   background: transparent;
   color: #8c3b2e;
@@ -1362,14 +1350,14 @@
 .path-status-pills {
   display: inline-flex;
   padding: 3px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #f4ecda;
   border: 1px solid rgba(122, 95, 63, 0.16);
 }
 
 .path-status-pill {
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: none;
   background: transparent;
   color: #7c674f;
@@ -1379,9 +1367,9 @@
 }
 
 .path-status-pill.is-active {
-  background: #fffdf7;
+  background: #fffdf8;
   color: #8c3b2e;
-  box-shadow: 0 1px 4px rgba(122, 95, 63, 0.16);
+  box-shadow: 0 0 3px rgba(122, 95, 63, 0.16);
 }
 
 .path-search {
@@ -1401,9 +1389,9 @@
 .path-search input {
   width: 210px;
   padding: 6px 28px 6px 28px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(166, 58, 43, 0.22);
-  background: #fffdf7;
+  background: #fffdf8;
   color: #33302a;
   font-size: 13px;
   outline: none;
@@ -1432,7 +1420,7 @@
 .path-empty {
   text-align: center;
   padding: 36px 20px;
-  border-radius: 20px;
+  border-radius: 18px;
   background: rgba(255, 253, 247, 0.75);
   border: 1px dashed rgba(166, 58, 43, 0.24);
   color: #8a7a64;
@@ -1463,7 +1451,7 @@
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid transparent;
   background: transparent;
   color: #a08d72;
@@ -1484,7 +1472,7 @@
 
 .skin-ink .poem-step.is-current {
   color: #8c3b2e;
-  background: #fffdf7;
+  background: #fffdf8;
   border-color: rgba(166, 58, 43, 0.35);
   box-shadow: 0 2px 6px rgba(122, 95, 63, 0.12);
 }
@@ -1549,7 +1537,7 @@
   position: absolute;
   inset: auto 8px 8px 8px;
   padding: 4px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(51, 48, 42, 0.56);
   color: #fff8e9;
   font-size: 11px;
@@ -1567,7 +1555,7 @@
 .skin-ink .sort-slot.is-current {
   border-color: #c14b38;
   background: #fff9eb;
-  box-shadow: 0 0 0 3px rgba(193, 75, 56, 0.14);
+  box-shadow: 0 0 0 3px rgba(193, 75, 56, 0.16);
 }
 
 .skin-ink .rhythm-scroll {
@@ -1683,7 +1671,7 @@
   width: 100%;
   max-width: 560px;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(122, 95, 63, 0.14);
   overflow: hidden;
 }
@@ -1699,14 +1687,13 @@
   width: 100%;
   max-width: 560px;
   padding: 10px 8px;
-  border-radius: 20px;
+  border-radius: 18px;
   border: 1.5px solid rgba(166, 58, 43, 0.18);
   background:
     radial-gradient(80% 45% at 50% 0%, rgba(239, 182, 91, 0.14), transparent 65%),
     rgba(255, 253, 245, 0.86);
   box-shadow:
-    0 4px 0 rgba(122, 95, 63, 0.16),
-    0 10px 24px rgba(122, 95, 63, 0.1);
+    0 4px 0 rgba(122, 95, 63, 0.16), 0 10px 22px rgba(122, 95, 63, 0.1);
   display: flex;
   justify-content: center;
 }
@@ -1743,7 +1730,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 14px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #e9f7ef;
   color: #2f7958;
   font-size: 14px;
@@ -1773,7 +1760,7 @@
   border-radius: 18px;
   border: 2px dashed rgba(166, 58, 43, 0.28);
   background: linear-gradient(180deg, rgba(255, 251, 240, 0.96), rgba(250, 240, 220, 0.9));
-  box-shadow: inset 0 1px 0 #fff;
+  box-shadow: var(--shadow-bevel);
 }
 
 .skin-ink .poem-recite.is-manual {
@@ -1785,11 +1772,10 @@
 .skin-ink .poem-recite-record {
   font-size: 18px;
   padding: 14px 30px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   letter-spacing: 2px;
   box-shadow:
-    0 4px 0 rgba(166, 58, 43, 0.35),
-    0 10px 22px rgba(166, 58, 43, 0.22);
+    0 4px 0 rgba(166, 58, 43, 0.32), 0 10px 22px rgba(166, 58, 43, 0.25);
 }
 
 .skin-ink .poem-recite-note {
@@ -1804,10 +1790,10 @@
   align-items: center;
   gap: 8px;
   padding: 6px 16px 6px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.74);
   border: 1px solid rgba(166, 58, 43, 0.12);
-  box-shadow: inset 0 1px 0 #fff;
+  box-shadow: var(--shadow-bevel);
   font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
   font-size: 20px;
   letter-spacing: 1px;
@@ -1817,7 +1803,7 @@
 /* 音量条放在背诵面板里，别再套一层厚卡片 */
 .skin-ink .poem-recite .recite-meter {
   background: rgba(255, 255, 255, 0.62);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow-bevel);
 }
 
 .skin-ink .poem-recite-dot {
@@ -1825,15 +1811,15 @@
   height: 12px;
   border-radius: 50%;
   background: #d9534f;
-  box-shadow: 0 0 0 0 rgba(217, 83, 79, 0.55);
+  box-shadow: 0 0 0 rgba(255, 122, 89, 0.55);
   animation: recite-pulse 1.4s infinite;
 }
 
 
 @keyframes recite-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(217, 83, 79, 0.5); }
-  70% { box-shadow: 0 0 0 12px rgba(217, 83, 79, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(217, 83, 79, 0); }
+  0% { box-shadow: 0 0 0 rgba(255, 122, 89, 0.5); }
+  70% { box-shadow: 0 0 0 4px rgba(255, 122, 89, 0.04); }
+  100% { box-shadow: 0 0 0 rgba(255, 122, 89, 0.04); }
 }
 
 .skin-ink .poem-recite-actions {
@@ -1926,7 +1912,7 @@
   align-items: baseline;
   gap: 6px;
   padding: 4px 8px;
-  border-radius: 9px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.62);
   border-left: 3px solid #c98a4b;
 }
@@ -1963,7 +1949,7 @@
   font-size: 12px;
   color: #8a3a2c;
   background: rgba(166, 58, 43, 0.12);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   padding: 1px 7px;
 }
 
@@ -1996,7 +1982,7 @@
   align-items: baseline;
   gap: 5px;
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(166, 58, 43, 0.1);
   font-size: 12px;
   color: #8a3a2c;
@@ -2048,7 +2034,7 @@
 .skin-ink .poem-recite-segment {
   margin: 0;
   padding: 4px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(166, 58, 43, 0.08);
   color: #8a3a2c;
   font-size: 12px;
@@ -2070,9 +2056,9 @@
 .epic-pass-chip {
   min-width: 52px;
   padding: 7px 12px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1.5px solid #eee2d1;
-  background: #fffcf6;
+  background: #fffdf8;
   color: #7a6a56;
   font-size: 13px;
   font-weight: 700;
@@ -2091,5 +2077,5 @@
   border-color: transparent;
   background: linear-gradient(135deg, #f6b352, #e2803a);
   color: #fffdf8;
-  box-shadow: 0 6px 14px rgba(226, 128, 58, 0.28);
+  box-shadow: 0 6px 14px rgba(255, 122, 89, 0.25);
 }

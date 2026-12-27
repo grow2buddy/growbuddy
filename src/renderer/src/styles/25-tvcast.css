@@ -70,7 +70,7 @@
 }
 
 .tv-phase {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
   color: #4a3d33;
 }
@@ -220,7 +220,7 @@
 
 .tv-brand-block {
   border: 1px solid #ead9cf;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #fff9f5;
   overflow: hidden;
 }
@@ -314,7 +314,7 @@
 .tv-no-identify {
   padding: 10px 12px;
   margin-bottom: 8px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #fff7ea;
   border: 1px dashed #e8d2a7;
   font-size: 12px;
@@ -325,7 +325,7 @@
 .tv-no-found {
   padding: 10px 12px;
   margin: 8px 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #fff7ea;
   border: 1px dashed #e8d2a7;
 }

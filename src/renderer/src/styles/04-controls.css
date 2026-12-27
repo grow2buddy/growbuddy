@@ -57,13 +57,13 @@
 .btn.small {
   padding: 7px 13px;
   font-size: 12.5px;
-  border-radius: 11px;
+  border-radius: 12px;
 }
 
 .btn-big {
   width: 100%;
   padding: 15px;
-  font-size: 17px;
+  font-size: 16px;
   border-radius: 18px;
   margin-top: 8px;
 }
@@ -83,7 +83,7 @@
 }
 
 .icon-btn:hover {
-  background: #efe3d2;
+  background: #f1e5d4;
   color: var(--ink);
 }
 
@@ -105,10 +105,10 @@
 .form-field select {
   width: 100%;
   padding: 11px 14px;
-  border-radius: 13px;
+  border-radius: 14px;
   border: 2px solid #eee2d1;
-  background: #fffcf6;
-  font-size: 14.5px;
+  background: #fffdf8;
+  font-size: 15px;
   transition: border-color 0.18s ease, background 0.18s ease;
 }
 
@@ -148,7 +148,7 @@
   padding: 15px 16px 14px;
   border-radius: 18px;
   border: 1px solid #f4e8d7;
-  background: linear-gradient(180deg, #fffdf8, #fffaf2);
+  background: linear-gradient(180deg, #fffdf8, #fffaf1);
   margin-bottom: 14px;
 }
 
@@ -171,13 +171,13 @@
   border-radius: 12px;
   background: #fff;
   border: 1px solid #f1e3cf;
-  box-shadow: 0 2px 0 rgba(59, 51, 85, 0.04);
+  box-shadow: var(--shadow-press);
   font-size: 16px;
 }
 
 .form-block-head strong {
   display: block;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 800;
   color: var(--ink);
 }
@@ -226,7 +226,7 @@
 /* 像素图标按钮：和表情按钮同尺寸，图标按 12 格整数倍渲染才不糊 */
 .emoji-chip.pixel-chip {
   padding: 0;
-  background: #fffdf6;
+  background: #fffdf8;
 }
 
 .emoji-chip.pixel-chip svg {
@@ -276,7 +276,7 @@
 }
 
 .required-toggle-text strong {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 800;
   color: var(--ink);
 }
@@ -293,7 +293,7 @@
   height: 26px;
   flex: none;
   margin: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: #e9dfd0;
   position: relative;
   cursor: pointer;
@@ -309,7 +309,7 @@
   height: 20px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 1px 3px rgba(59, 51, 85, 0.25);
+  box-shadow: var(--shadow-float-sm);
   transition: transform 0.18s ease;
 }
 
@@ -330,10 +330,10 @@
 .emoji-chip {
   width: 38px;
   height: 38px;
-  border-radius: 11px;
-  border: 2px solid #f4ead9;
-  background: #fffaf0;
-  font-size: 19px;
+  border-radius: 12px;
+  border: 2px solid #f1e5d4;
+  background: #fffaf1;
+  font-size: 18px;
   display: grid;
   place-items: center;
 }
@@ -367,10 +367,10 @@
 .emoji-chip {
   width: 38px;
   height: 38px;
-  border-radius: 11px;
-  border: 2px solid #f4ead9;
-  background: #fffaf0;
-  font-size: 19px;
+  border-radius: 12px;
+  border: 2px solid #f1e5d4;
+  background: #fffaf1;
+  font-size: 18px;
   display: grid;
   place-items: center;
 }
@@ -389,10 +389,10 @@
 .avatar-option {
   width: 44px;
   height: 44px;
-  border-radius: 13px;
+  border-radius: 14px;
   border: 2px solid transparent;
   background: #fff8ec;
-  font-size: 23px;
+  font-size: 22px;
   display: grid;
   place-items: center;
   transition: transform 0.15s ease, border-color 0.15s ease;
