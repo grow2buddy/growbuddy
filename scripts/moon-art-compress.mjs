@@ -2,7 +2,8 @@
  * 《同一轮月亮下》素材压缩脚本
  *
  * 把 public/moon 下的 webp 按显示尺寸重编码，去掉冗余分辨率，降低首屏解码与内存占用。
- * 原图已先备份到 docs/moon-art-backup/{scene,people}。
+ * 压缩前的原图不保留本地副本（docs/moon-art-backup 已于 2026-12-27 清理）；
+ * 需要原图时从 git 历史取：`git show 84a9003^:src/renderer/public/moon/scene/<文件名>`。
  *
  * 流程：先在 stage 暂存区产出压缩图（避开 public 下被句柄占用的文件），
  * 再把 stage 里的图 copy 回 public 目录；原地写失败的图记为未替换并打印出来。
