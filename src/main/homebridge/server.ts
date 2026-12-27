@@ -236,6 +236,8 @@ export class HomeBridgeServer {
   private pairSession: PairSession | null = null
   private lastError: string | undefined
   private actualPort = 0
+  /** 发现服务实际绑到的 UDP 端口（discoveryPort 传 0 时由系统随机给） */
+  private discoveryPortInUse = 0
   private readonly failures = new Map<string, FailureState>()
   /** 按 IP 分读 / 写两本账：读松写紧，别让终端自己的轮询把写额度吃光 */
   private readonly requests = new Map<string, { read: number[]; write: number[] }>()
@@ -288,6 +290,7 @@ export class HomeBridgeServer {
       enabled: hardware?.bridgeEnabled ?? false,
       running: Boolean(this.server?.listening),
       port: this.actualPort || hardware?.port || 8787,
+      ...(this.discoveryPortInUse ? { discoveryPort: this.discoveryPortInUse } : {}),
       error: this.lastError,
       devices: (hardware?.devices ?? []).map(publicDevice),
       pair,
@@ -447,6 +450,8 @@ export class HomeBridgeServer {
         } catch {
           // 少数网络栈不允许开广播，设备仍可通过直连 IP 工作
         }
+        const bound = socket.address()
+        this.discoveryPortInUse = typeof bound === 'object' && bound ? bound.port : this.discoveryPort
         resolve()
       })
     })
@@ -455,6 +460,7 @@ export class HomeBridgeServer {
   private stopDiscovery(): void {
     const socket = this.discovery
     this.discovery = null
+    this.discoveryPortInUse = 0
     if (!socket) return
     try {
       socket.close()
@@ -560,16 +566,29 @@ export class HomeBridgeServer {
   }
 
   /**
+   * 能写进设备的端口：只认「应用正跑在家长配的那个端口上」这一种。
+   * 跑在随机端口上的实例（单测、临时解包出来的那一份）一个都不报——设备沿用自己
+   * 记的端口，也不会被它换发令牌抢走。2026-12-25 真机把 53025 记进 NVS，
+   * 就是从这种实例手里接的包，之后再也连不回家里的桥。
+   */
+  private advertisedPort(): number | undefined {
+    if (!this.server?.listening || !this.actualPort) return undefined
+    const configured = this.getData()?.settings.hardware.port
+    return configured && configured === this.actualPort ? this.actualPort : undefined
+  }
+
+  /**
    * 把「连哪儿」告诉设备。
    * token 为空时只回端口和孩子名：认得出的设备照样能连回来，又不会拿一个对不上的
-   * 令牌去覆盖它手里那个真的。
+   * 令牌去覆盖它手里那个真的。端口也拿不稳时（随机端口）就一项都不回。
    */
   private replyBridge(rinfo: RemoteInfo, device: HardwareDevice, token: string): void {
     const socket = this.discovery
     if (!socket) return
+    const port = this.advertisedPort()
     const text = JSON.stringify({
       gb: 'bridge',
-      port: this.actualPort,
+      ...(port ? { port } : {}),
       ...(token ? { token } : {}),
       child: this.childForDevice(device).name
     })
@@ -577,6 +596,16 @@ export class HomeBridgeServer {
   }
 
   private async pairTimerDevice(deviceId: string, rinfo: RemoteInfo): Promise<void> {
+    // 随机端口上的实例不是「家里的桥」：端口和令牌都活不过这个进程。
+    // 它一旦换发令牌，真机就会带着一个谁都认不出的令牌过夜——宁可什么都不发。
+    if (!this.advertisedPort()) {
+      this.options.log?.('hardware.pair.refused', {
+        device: deviceId,
+        remote: rinfo.address,
+        port: this.actualPort
+      })
+      return
+    }
     const token = randomBytes(32).toString('base64url')
     const tokenHash = hashToken(token).toString('hex')
     const at = new Date(this.now()).toISOString()

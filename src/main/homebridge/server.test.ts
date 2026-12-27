@@ -54,6 +54,9 @@ beforeEach(async () => {
     onEvent: (event) => eventHandler?.(event),
     speakVoice: (text, sampleRate) => speakVoice(text, sampleRate),
     now: () => now,
+    // 测试绝不能绑 8788：UDP 发现端口带 reuseAddr，绑上就会收到真机的 hello，
+    // 真机撞上某个用例开着的配对窗口就会被换成测试令牌（2026-12-25 现场断连即此）
+    discoveryPort: 0,
     log: (event, payload) => logs.push({ event, payload })
   })
   const state = await bridge.start(0)

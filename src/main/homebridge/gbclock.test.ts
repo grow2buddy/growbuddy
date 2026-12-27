@@ -34,6 +34,8 @@ function makeData(): AppData {
 let data: AppData
 let bridge: HomeBridgeServer
 let base = ''
+/** 发现端口每次都由系统随机分配：写死一个全局端口会跟残留进程抢，包被对端吞掉 */
+let timerPort = 0
 
 beforeEach(async () => {
   data = makeData()
@@ -61,9 +63,13 @@ beforeEach(async () => {
       runAi: async () => ({ ok: false, offline: true, error: 'no ai' }) as never
     }),
     now: () => NOW,
-    discoveryPort: 18788
+    discoveryPort: 0
   })
   const state = await bridge.start(0)
+  // 回包只认「跑在家长配的那个端口上」：测试起在随机端口，就把配置端口也对齐成它，
+  // 这样才测得到「令牌对不上时先回端口」那条路径（见 server.advertisedPort）
+  data.settings.hardware.port = state.port
+  timerPort = bridge.state().discoveryPort ?? 0
   base = `http://127.0.0.1:${state.port}`
 })
 
@@ -143,7 +149,7 @@ describe('书桌终端桥接', () => {
     })
     await new Promise<void>((resolve) => socket.bind(0, '127.0.0.1', () => resolve()))
     const send = (body: unknown): void => {
-      socket.send(Buffer.from(JSON.stringify(body), 'utf8'), 18788, '127.0.0.1')
+      socket.send(Buffer.from(JSON.stringify(body), 'utf8'), timerPort, '127.0.0.1')
     }
     const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -176,7 +182,7 @@ describe('书桌终端桥接', () => {
     })
     await new Promise<void>((resolve) => socket.bind(0, '127.0.0.1', () => resolve()))
     const send = (body: unknown): void => {
-      socket.send(Buffer.from(JSON.stringify(body), 'utf8'), 18788, '127.0.0.1')
+      socket.send(Buffer.from(JSON.stringify(body), 'utf8'), timerPort, '127.0.0.1')
     }
     const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -213,7 +219,7 @@ describe('书桌终端桥接', () => {
     })
     await new Promise<void>((resolve) => socket.bind(0, '127.0.0.1', () => resolve()))
     const send = (body: unknown): void => {
-      socket.send(Buffer.from(JSON.stringify(body), 'utf8'), 18788, '127.0.0.1')
+      socket.send(Buffer.from(JSON.stringify(body), 'utf8'), timerPort, '127.0.0.1')
     }
     const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -250,7 +256,7 @@ describe('书桌终端桥接', () => {
     const socket = createSocket('udp4')
     await new Promise<void>((resolve) => socket.bind(0, '127.0.0.1', () => resolve()))
     const send = (body: unknown): void => {
-      socket.send(Buffer.from(JSON.stringify(body), 'utf8'), 18788, '127.0.0.1')
+      socket.send(Buffer.from(JSON.stringify(body), 'utf8'), timerPort, '127.0.0.1')
     }
     const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -277,7 +283,7 @@ describe('书桌终端桥接', () => {
   it('没配过的终端一直敲门时，界面上要说得出它是谁', async () => {
     const socket = createSocket('udp4')
     await new Promise<void>((resolve) => socket.bind(0, '127.0.0.1', () => resolve()))
-    socket.send(Buffer.from(JSON.stringify({ gb: 'hello', dev: 'gb-ZZZ999', token: 'x' }), 'utf8'), 18788, '127.0.0.1')
+    socket.send(Buffer.from(JSON.stringify({ gb: 'hello', dev: 'gb-ZZZ999', token: 'x' }), 'utf8'), timerPort, '127.0.0.1')
     await new Promise((resolve) => setTimeout(resolve, 200))
 
     const state = bridge.state()
@@ -297,6 +303,55 @@ describe('书桌终端桥接', () => {
       headers: { 'X-Device-Token': token }
     })).json() as Record<string, unknown>
     expect(brother.child).toBe('哥哥')
+  })
+
+  it('随机端口上的实例不许通告端口、也不许换发令牌（真机不许被抢走）', async () => {
+    const store = new MainDataStore({
+      getData: () => data,
+      readData: async () => data,
+      writeData: async () => true,
+      applyData: (next) => { data = next }
+    })
+    const events: Array<{ event: string; payload?: Record<string, unknown> }> = []
+    // 单测 / 临时解包出来的那一份就是这种形态：随机 HTTP 端口 + 自己的发现端口
+    const stray = new HomeBridgeServer({
+      store,
+      getData: () => data,
+      notify: () => undefined,
+      speakVoice: async () => Buffer.alloc(0),
+      now: () => NOW,
+      discoveryPort: 0,
+      log: (event, payload) => events.push({ event, payload })
+    })
+    await stray.start(0)
+    const strayPort = stray.state().discoveryPort ?? 0
+
+    const socket = createSocket('udp4')
+    const replies: Array<Record<string, unknown>> = []
+    socket.on('message', (msg) => {
+      replies.push(JSON.parse(msg.toString('utf8')) as Record<string, unknown>)
+    })
+    await new Promise<void>((resolve) => socket.bind(0, '127.0.0.1', () => resolve()))
+    const send = (body: unknown): void => {
+      socket.send(Buffer.from(JSON.stringify(body), 'utf8'), strayPort, '127.0.0.1')
+    }
+    const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+    const token = await pairTimer()
+    stray.beginPair()
+    replies.length = 0
+    // 认得出这台设备、但令牌是过期的：这正是 2026-12-25 现场的形态
+    send({ gb: 'hello', dev: 'gb-A1B2C3', token: 'stale-token' })
+    await wait(280)
+
+    // 临时实例一个字都不许回：它一旦把随机端口 / 测试令牌写进真机，设备就再也回不来
+    expect(replies).toHaveLength(0)
+    expect(events.some((item) => item.event === 'hardware.pair.refused')).toBe(true)
+    // 真令牌照旧能用：临时实例没把它顶掉
+    expect((await fetch(`${base}/state`, { headers: { 'X-Device-Token': token } })).status).toBe(200)
+
+    socket.close()
+    await stray.stop()
   })
 })
 

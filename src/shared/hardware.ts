@@ -416,6 +416,13 @@ export interface HardwareBridgeState {
   enabled: boolean
   running: boolean
   port: number
+  /**
+   * 发现服务实际绑在哪个 UDP 端口。
+   * 生产固定 8788；测试或多实例传 discoveryPort: 0 时是系统随机分配的那个，
+   * 用例要照着实测端口发 hello，不能再写死一个全局端口——写死就会跟残留进程
+   * 抢同一个端口，包被对端吞掉（排查 2026-12-25 断连时踩过这个坑）。
+   */
+  discoveryPort?: number
   error?: string
   devices: HardwareDevicePublic[]
   pair?: { code: string; expiresAt: string }
