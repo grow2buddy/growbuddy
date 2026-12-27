@@ -4,23 +4,7 @@ import type { Repository } from '../db/repository.js'
 import type { RelayHub, RelayResult } from '../relay/hub.js'
 import { DesktopOfflineError } from '../relay/hub.js'
 import { authenticate } from '../auth/middleware.js'
-
-// 分区白名单需与 src/shared/sync/types.ts 的 SYNC_PART_NAMES 保持一致；
-// 服务端为 NodeNext 编译，不直接引入带相对导入的 types 模块。
-const PART_NAMES = new Set([
-  'meta',
-  'checkins',
-  'ledger',
-  'awards',
-  'redemptions',
-  'medalAdjustments',
-  'timers',
-  'study',
-  'habits',
-  'pets',
-  'voice',
-  'starEnergy'
-])
+import { PART_NAMES } from './syncParts.js'
 
 function sanitizeOps(value: unknown): { id: string; kind: string; payload: unknown }[] {
   if (!Array.isArray(value)) return []
