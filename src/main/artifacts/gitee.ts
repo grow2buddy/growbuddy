@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import log from '../logger'
 import { parseManifest, pickAsset, type ArtifactManifest } from './manifest'
 
-export const GITEE_OWNER = 'xl_wenqiang'
+export const GITEE_OWNER = 'growbuddy'
 export const GITEE_REPO = 'growbuddy'
 export const RELEASES_PAGE = `https://gitee.com/${GITEE_OWNER}/${GITEE_REPO}/releases`
 

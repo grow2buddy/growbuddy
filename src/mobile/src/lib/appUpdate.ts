@@ -6,7 +6,7 @@ import { onAppResume } from './native'
 import { mobileVersion } from './version'
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
-const RELEASE_URL = 'https://gitee.com/xl_wenqiang/growbuddy/releases'
+const RELEASE_URL = 'https://gitee.com/growbuddy/growbuddy/releases'
 
 interface NativeCheckResult {
   currentVersionName: string

@@ -38,7 +38,7 @@ jobs:
       - name: 读取 Gitee 附件清单
         run: |
           set -euo pipefail
-          API="https://gitee.com/api/v5/repos/xl_wenqiang/growbuddy"
+          API="https://gitee.com/api/v5/repos/growbuddy/growbuddy"
           # 公开仓库匿名即可读取；GITEE_TOKEN 未配置时照样能用（有令牌则带上，避免限流）
           QS=""
           if [ -n "${GITEE_TOKEN:-}" ]; then QS="?access_token=$GITEE_TOKEN"; fi

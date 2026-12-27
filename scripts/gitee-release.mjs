@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { runReleaseCheck } from './release-check.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const OWNER = 'xl_wenqiang'
+const OWNER = process.env.GITEE_OWNER ?? 'growbuddy'
 const REPO = 'growbuddy'
 const API = `https://gitee.com/api/v5/repos/${OWNER}/${REPO}`
 const RELEASES_PAGE = `https://gitee.com/${OWNER}/${REPO}/releases`

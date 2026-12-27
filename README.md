@@ -18,11 +18,11 @@
 
 适合家里有一到两个小学生、想少吼两句、又愿意把屏幕时间变成「自己挣来的」的家庭。桌面端（Windows / macOS）、Android 手机平板轻量端、家庭电视大屏，手机可局域网直连，也可通过自建云端中继与电脑同步。
 
-- 项目地址：<https://gitee.com/xl_wenqiang/growbuddy>
+- 项目地址：<https://gitee.com/growbuddy/growbuddy>
 - GitHub 镜像：<https://github.com/grow2buddy/growbuddy>
-- 下载：Windows 安装包与 **macOS（苹果电脑）版本**均在 [GitHub Releases](https://github.com/grow2buddy/growbuddy/releases) 页面下载；macOS 请按芯片选择 Apple Silicon（arm64）或 Intel（x64）对应的 DMG。Android 安装包与公共资源见 [Gitee 发行版](https://gitee.com/xl_wenqiang/growbuddy/releases)。
+- 下载：Windows 安装包与 **macOS（苹果电脑）版本**均在 [GitHub Releases](https://github.com/grow2buddy/growbuddy/releases) 页面下载；macOS 请按芯片选择 Apple Silicon（arm64）或 Intel（x64）对应的 DMG。Android 安装包与公共资源见 [Gitee 发行版](https://gitee.com/growbuddy/growbuddy/releases)。
 - 许可：个人、家庭等非商业用途免费，商业用途需事先授权（见 [LICENSE](LICENSE)）
-- 问题反馈：<https://gitee.com/xl_wenqiang/growbuddy/issues>
+- 问题反馈：<https://gitee.com/growbuddy/growbuddy/issues>
 
 ## 典型场景
 
@@ -197,13 +197,13 @@ GrowBuddy 的史诗不是一次性内容：每一关的玩法、诗句与拼音�
 ### 参与方式
 
 - 邮箱：`codelove1314@live.cn`
-- 也欢迎直接在 [Issues](https://gitee.com/xl_wenqiang/growbuddy/issues) 留言说明想参与的方向。
+- 也欢迎直接在 [Issues](https://gitee.com/growbuddy/growbuddy/issues) 留言说明想参与的方向。
 
 ### 上手建议
 
 1. 先用 `npm run dev:web` 玩一遍史诗，或按 [开发与构建](docs/development.md) 跑 Electron 开发模式。
 2. 阅读 [史诗探险](docs/epics.md) 与 [开发与构建 · 扩展指南](docs/development.md#扩展指南)。
-3. 从 [Issues](https://gitee.com/xl_wenqiang/growbuddy/issues) 挑一个开始，或先提交一份试玩反馈。
+3. 从 [Issues](https://gitee.com/growbuddy/growbuddy/issues) 挑一个开始，或先提交一份试玩反馈。
 
 ## 许可协议
 
@@ -211,6 +211,6 @@ GrowBuddy 的史诗不是一次性内容：每一关的玩法、诗句与拼音�
 
 ## 贡献与反馈
 
-- 问题与建议：<https://gitee.com/xl_wenqiang/growbuddy/issues>
+- 问题与建议：<https://gitee.com/growbuddy/growbuddy/issues>
 - 提交改动前请运行 `npm run typecheck` 与 `npm test`。
 - 欢迎 Fork 后提交 Pull Request，请说明改动目的与影响范围；涉及界面的改动建议附上截图。

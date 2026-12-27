@@ -59,9 +59,9 @@ jobs:
           echo "镜像仓库暂无源码，改为从 Gitee 克隆"
           rm -rf src
           if [ -n "$GITEE_TOKEN" ]; then
-            URL="https://oauth2:${GITEE_TOKEN}@gitee.com/xl_wenqiang/growbuddy.git"
+            URL="https://oauth2:${GITEE_TOKEN}@gitee.com/growbuddy/growbuddy.git"
           else
-            URL="https://gitee.com/xl_wenqiang/growbuddy.git"
+            URL="https://gitee.com/growbuddy/growbuddy.git"
           fi
           git clone --depth 1 --branch "$REF" "$URL" src
           rm -rf src/.git

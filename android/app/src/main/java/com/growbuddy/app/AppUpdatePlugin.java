@@ -40,8 +40,8 @@ public class AppUpdatePlugin extends Plugin {
   private static final String TAG = "AppUpdate";
   private static final String APK_NAME = "GrowBuddyMobile.apk";
   private static final String API_LATEST =
-      "https://gitee.com/api/v5/repos/xl_wenqiang/growbuddy/releases/latest";
-  private static final String RELEASE_PAGE = "https://gitee.com/xl_wenqiang/growbuddy/releases";
+      "https://gitee.com/api/v5/repos/growbuddy/growbuddy/releases/latest";
+  private static final String RELEASE_PAGE = "https://gitee.com/growbuddy/growbuddy/releases";
   private static final String DOWNLOAD_UA =
       "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36";
 

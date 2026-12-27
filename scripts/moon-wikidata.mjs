@@ -30,7 +30,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dataDir = path.join(root, 'src', 'shared', 'moon', 'data')
 const outFile = path.join(dataDir, 'external', 'wikidata.json')
 const cacheDir = process.env.GROWBUDDY_WIKIDATA_CACHE || path.join(os.homedir(), '.growbuddy', 'wikidata')
-const UA = 'GrowBuddy-moon-link/1.0 (local build; https://gitee.com/xl_wenqiang/growbuddy)'
+const UA = 'GrowBuddy-moon-link/1.0 (local build; https://gitee.com/growbuddy/growbuddy)'
 
 const args = process.argv.slice(2)
 const cmd = args[0]
