@@ -11,6 +11,7 @@ import type {
 import { TIER_MEDALS, TIER_ORDER } from './constants'
 import { addDays, endOfMonth, monthKey, startOfMonth, startOfWeek, todayKey, uid, weekDates } from './date'
 import { civilCount } from '@shared/habits'
+import { neutralDateSet } from '@shared/exemptions'
 
 export interface BadgeProgress {
   rule: BadgeRule
@@ -81,6 +82,8 @@ function computeMetrics(data: AppData, childId: string): Metrics {
   const streakDates = new Set(
     data.checkins.filter((c) => c.childId === childId).map((c) => c.date)
   )
+  // 外出 / 生病等整日豁免：跳过不加也不中断，回来后连续天数照旧
+  const exemptDates = neutralDateSet(data, childId)
   const byDate = new Map<string, number>()
   const activityCounts: Record<string, number> = {}
 
@@ -90,12 +93,8 @@ function computeMetrics(data: AppData, childId: string): Metrics {
   }
 
   const today = todayKey()
-  let cursor = streakDates.has(today) ? today : addDays(today, -1)
-  let streak = 0
-  while (streakDates.has(cursor)) {
-    streak += 1
-    cursor = addDays(cursor, -1)
-  }
+  const streakCursor = streakDates.has(today) ? today : addDays(today, -1)
+  const streak = walkDayStreak(streakDates, exemptDates, streakCursor)
 
   // 自动发放的零花钱不算孩子主动记账，避免虚增连续记账与记账笔数
   const ledger = (data.ledger ?? []).filter(
@@ -791,15 +790,39 @@ interface PeakValue {
 }
 
 /** 找到第一次达到连续天数要求的日期（date 为达标当天） */
-function streakPeak(dates: Set<string>, threshold: number): PeakValue {
+function streakPeak(
+  dates: Set<string>,
+  threshold: number,
+  exempt: Set<string> = new Set()
+): PeakValue {
   let run = 0
   let previous = ''
-  for (const date of [...dates].sort()) {
-    run = previous && addDays(previous, 1) === date ? run + 1 : 1
-    if (run >= threshold) return { value: run, date }
+  // 豁免日也进入游标，保证「打卡 → 出门三天 → 打卡」算连续
+  for (const date of [...new Set([...dates, ...exempt])].sort()) {
+    if (!previous || addDays(previous, 1) !== date) run = 0
+    if (dates.has(date)) {
+      run += 1
+      if (run >= threshold) return { value: run, date }
+    }
     previous = date
   }
   return { value: 0, date: '' }
+}
+
+/** 从 cursor 往前数连续天数：命中日 +1，豁免日跳过不加也不中断 */
+function walkDayStreak(dates: Set<string>, exempt: Set<string>, cursor: string): number {
+  let streak = 0
+  let day = cursor
+  // 最多回溯十年，避免异常数据导致死循环
+  for (let guard = 0; guard < 3650; guard += 1) {
+    if (dates.has(day)) {
+      streak += 1
+    } else if (!exempt.has(day)) {
+      break
+    }
+    day = addDays(day, -1)
+  }
+  return streak
 }
 
 /** 找到第一次达到连续有作品周数要求的周一 */
@@ -939,13 +962,15 @@ export function calibrateBadges(data: AppData): BadgeCalibration {
       }
 
       if (rule.type === 'streak') {
+        const exempt = neutralDateSet(base, child.id)
         const peak = streakPeak(
           new Set(
             base.checkins
               .filter((checkin) => checkin.childId === child.id)
               .map((checkin) => checkin.date)
           ),
-          rule.threshold
+          rule.threshold,
+          exempt
         )
         if (peak.value >= rule.threshold) push(child.id, rule, { date: peak.date })
         continue
@@ -992,13 +1017,9 @@ function streakEndingOn(data: AppData, childId: string, date: string): number {
   const dates = new Set(
     data.checkins.filter((checkin) => checkin.childId === childId).map((checkin) => checkin.date)
   )
-  let cursor = dates.has(date) ? date : addDays(date, -1)
-  let streak = 0
-  while (dates.has(cursor)) {
-    streak += 1
-    cursor = addDays(cursor, -1)
-  }
-  return streak
+  const exempt = neutralDateSet(data, childId)
+  const cursor = dates.has(date) ? date : addDays(date, -1)
+  return walkDayStreak(dates, exempt, cursor)
 }
 
 /** 截止指定日期所在周的连续有作品周数 */

@@ -17,6 +17,7 @@ import { buildGuideSuggestions } from '../../lib/parentGuide'
 import { selectCoachInsight } from '../../lib/assistant/coach'
 import CoachCard from '../CoachCard'
 import { TABS } from './tabs'
+import ParentExemptionPanel from './ParentExemptionPanel'
 import type { PanelTab } from './types'
 
 const TIMER_STATUS_LABEL = {
@@ -207,6 +208,8 @@ export default function ParentDailyTab({
             </p>
 
             {coachInsight && <CoachCard insight={coachInsight} />}
+
+            <ParentExemptionPanel />
 
             {guideSuggestions.length > 0 && (
               <section className="guide-card" aria-label="使用引导">

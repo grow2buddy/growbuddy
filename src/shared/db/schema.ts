@@ -355,6 +355,27 @@ export const COLLECTIONS: CollectionSpec[] = [
     }
   },
   {
+    key: 'dayExemptions',
+    // 外出 / 生病等计划性缺勤：一行一段区间，结算与连续天数都按区间判定
+    spec: {
+      name: 'day_exemptions',
+      columns: [
+        'id',
+        'childId',
+        'startDate',
+        'endDate',
+        'kind',
+        'scope',
+        'note',
+        'createdBy',
+        'createdAt',
+        'backfill'
+      ],
+      jsonColumns: [],
+      boolColumns: ['backfill']
+    }
+  },
+  {
     key: 'timers',
     spec: {
       name: 'timers',
@@ -889,6 +910,13 @@ export const SCHEMA_STATEMENTS: string[] = [
     ON "chapter_claims" ("childId", "themeId", "chapterId")`,
   `CREATE INDEX IF NOT EXISTS "idx_chapter_claims_child_theme"
     ON "chapter_claims" ("childId", "themeId")`,
+  `CREATE TABLE IF NOT EXISTS "day_exemptions" (
+    "id" TEXT PRIMARY KEY, "childId" TEXT, "startDate" TEXT, "endDate" TEXT,
+    "kind" TEXT, "scope" TEXT, "note" TEXT, "createdBy" TEXT, "createdAt" TEXT,
+    "backfill" INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS "idx_day_exemptions_child_start"
+    ON "day_exemptions" ("childId", "startDate")`,
   `CREATE TABLE IF NOT EXISTS "timers" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "title" TEXT, "emoji" TEXT, "minutes" INTEGER,
     "startedAt" TEXT, "endsAt" TEXT, "status" TEXT, "source" TEXT, "createdBy" TEXT,
@@ -1065,7 +1093,7 @@ export async function ensureColumn(
 }
 
 /** 当前 schema 版本：v33 在 v32 星能体系上加入多钱包 */
-export const SCHEMA_VERSION = 33
+export const SCHEMA_VERSION = 34
 
 /** 钱包余额推导（SQL 口径，与 shared/wallets.ts 的 walletBalance 一致） */
 function balanceSql(walletRef: string): string {
@@ -1407,6 +1435,7 @@ export async function ensureSchema(driver: SqlDriver): Promise<EnsureSchemaResul
   await ensureColumn(driver, 'ledger', 'walletId', 'TEXT')
   await ensureColumn(driver, 'ledger', 'category', 'TEXT')
   await ensureColumn(driver, 'ledger_allowances', 'walletId', 'TEXT')
+  // v34：外出 / 生病等计划性缺勤（day_exemptions 为新表，由 CREATE TABLE IF NOT EXISTS 建立）
   // 回填默认钱包与老账目 walletId，并在 DB 层建立余额/上限/转账保护触发器
   await ensureWalletSchema(driver)
   if (fromVersion > 0 && fromVersion < SCHEMA_VERSION) {

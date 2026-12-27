@@ -14,6 +14,7 @@ import {
 } from '../lib/date'
 import { activeGoals, goalPercent, nextMilestone } from '../lib/goals'
 import { habitChecklist, habitSettings } from '@shared/habits'
+import { activeExemptionOn, exemptionKidText, neutralDateSet } from '@shared/exemptions'
 import { workImageSrc } from '../lib/image'
 import { childActivityRestriction } from '../lib/schedule'
 import { confirm } from '../lib/confirm'
@@ -112,16 +113,24 @@ export default function KidHome({
   const weekGoalMet = activities.filter((a) => (weekCounts.get(a.id) ?? 0) >= a.weeklyGoal).length
 
   // 本周每一天的打卡数，用来画首页顶部的小节奏条
+  // 外出 / 生病等整日豁免的那天不画空柱，改画行李箱，避免孩子以为自己断签了
+  const neutralDays = neutralDateSet(data, activeChild.id)
+  const todayExemption = neutralDays.has(today)
+    ? activeExemptionOn(data, activeChild.id, today)
+    : undefined
   const weekStrip = weekDates(startOfWeek(today)).map((day) => {
     const count = data.checkins.filter(
       (c) => c.childId === activeChild.id && c.date === day && !c.repair
     ).length
+    const exemption = neutralDays.has(day) ? activeExemptionOn(data, activeChild.id, day) : undefined
     return {
       day,
       count,
       label: weekdayShort(day),
       isToday: day === today,
-      isFuture: day > today
+      isFuture: day > today,
+      exempt: Boolean(exemption),
+      note: exemption?.note
     }
   })
   const weekTotal = weekStrip.reduce((sum, item) => sum + item.count, 0)
@@ -287,16 +296,25 @@ export default function KidHome({
                   key={item.day}
                   className={`week-day ${item.isToday ? 'today' : ''} ${
                     item.isFuture ? 'future' : ''
-                  } ${item.count === 0 ? 'zero' : ''}`}
-                  aria-label={`${weekdayCN(item.day)} ${item.count} 次`}
+                  } ${item.count === 0 ? 'zero' : ''} ${item.exempt ? 'exempt' : ''}`}
+                  aria-label={
+                    item.exempt
+                      ? `${weekdayCN(item.day)} 在外${item.note ? `（${item.note}）` : ''}`
+                      : `${weekdayCN(item.day)} ${item.count} 次`
+                  }
+                  title={item.exempt ? `${item.note ?? '外出'}，这天不算缺勤` : undefined}
                 >
-                  <span className="week-num">{item.count}</span>
+                  <span className="week-num">{item.exempt ? '🧳' : item.count}</span>
                   <span className="week-track">
-                    <i
-                      style={{
-                        height: `${Math.min(100, (item.count / weekPeak) * 100)}%`
-                      }}
-                    />
+                    {item.exempt ? (
+                      <span className="week-trip-dot" aria-hidden="true" />
+                    ) : (
+                      <i
+                        style={{
+                          height: `${Math.min(100, (item.count / weekPeak) * 100)}%`
+                        }}
+                      />
+                    )}
                   </span>
                   <span className="week-label">{item.label}</span>
                 </li>
@@ -305,6 +323,16 @@ export default function KidHome({
           </div>
         </div>
       </section>
+
+      {todayExemption && (
+        <div className="exempt-banner" role="status">
+          <span aria-hidden="true">🧳</span>
+          <div>
+            <strong>{exemptionKidText(todayExemption)}</strong>
+            <em>这几天不扣勋章，连续打卡也已经帮你留着了</em>
+          </div>
+        </div>
+      )}
 
       {habitItems.length > 0 && (
         <section className="section habit-kid-section">

@@ -791,8 +791,8 @@ export interface MedalAdjustment {
   activityId?: string
   /** 自动记录归属的漏打日期 YYYY-MM-DD */
   date?: string
-  /** penalty=漏打扣减；refund=补卡退回；habit=习惯提醒超时扣减；habit_refund=补修/撤销退回；chapter_reward=章节旅程奖励；calibration=启动校准待核对；deduction=删除打卡/记账收回审计 */
-  kind?: 'penalty' | 'refund' | 'habit' | 'habit_refund' | 'chapter_reward' | 'calibration' | 'deduction'
+  /** penalty=漏打扣减；refund=补卡退回；exempt=外出豁免冲正；habit=习惯提醒超时扣减；habit_refund=补修/撤销退回；chapter_reward=章节旅程奖励；calibration=启动校准待核对；deduction=删除打卡/记账收回审计 */
+  kind?: 'penalty' | 'refund' | 'exempt' | 'habit' | 'habit_refund' | 'chapter_reward' | 'calibration' | 'deduction'
   /** 审计事件实际发生时间（如原文记录的时间）；普通调整可省略，取 at */
   occurredAt?: string
   /** 审计来源记录 id（打卡 / 记账 / 勋章 id），用于删除与重新添加的幂等 */
@@ -803,6 +803,27 @@ export interface MedalAdjustment {
   refundOf?: string
   /** 习惯提醒：扣减/退回关联的observation id */
   habitObservationId?: string
+}
+
+/**
+ * 外出 / 生病等「计划性缺勤」登记。
+ * 命中区间的日子里不生成漏打扣减，连续天数不中断（单项豁免只放过该项目的扣减）。
+ */
+export interface DayExemption {
+  id: string
+  childId: string
+  /** 起止日期，含两端，YYYY-MM-DD */
+  startDate: string
+  endDate: string
+  /** 出门旅行 / 生病 / 学校活动 / 其他 */
+  kind: 'trip' | 'sick' | 'school' | 'other'
+  /** all=整天放过；required=只放过必打卡项；activity:<id>=只放过某个项目 */
+  scope: 'all' | 'required' | `activity:${string}`
+  note?: string
+  createdBy: 'parent'
+  createdAt: string
+  /** 事后补登记（起始日期早于登记当天） */
+  backfill?: boolean
 }
 
 /** 习惯提醒的场景权重：1 轻 / 2 中 / 3 重 */
@@ -1817,6 +1838,8 @@ export interface AppData {
   /** 孩子端快捷场景 */
   timerPresets: TimerPreset[]
   medalAdjustments: MedalAdjustment[]
+  /** 外出 / 生病等计划性缺勤：这几天不算漏打，连续天数照旧 */
+  dayExemptions?: DayExemption[]
   /** 多级勋章重新开始的轮次记录 */
   badgeRounds?: BadgeRound[]
   /** 史诗开营记录：每个孩子每首史诗一条 */

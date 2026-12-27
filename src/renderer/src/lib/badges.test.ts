@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AppData, BadgeAward, BadgeRule, Checkin, LedgerEntry } from '@shared/types'
-import { balanceOf, badgeRoundBaseline, calibrateBadges, getBadgeProgress, olderMedalLogGroups, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './badges'
+import type { AppData, BadgeAward, BadgeRule, Checkin, DayExemption, LedgerEntry } from '@shared/types'
+import { balanceOf, badgeRoundBaseline, calibrateBadges, currentStreak, getBadgeProgress, olderMedalLogGroups, restartBadgeRound, revokeUnsupportedAwards, syncAwards } from './badges'
 import { addDays, dateKey, endOfMonth, monthKey, startOfWeek, todayKey, weekDates } from './date'
 import { DEFAULT_SETTINGS, DEFAULT_TIMER_PRESETS } from './seed'
 
@@ -1096,5 +1096,48 @@ describe('勋章启动校准', () => {
     const result = calibrateBadges(makeData({ rules: [], checkins: [], awards: [] }))
     expect(result.added).toHaveLength(0)
     expect(result.revoked).toHaveLength(0)
+  })
+})
+
+describe('豁免日不断连续天数', () => {
+  const today = todayKey()
+  const d1 = addDays(today, -1)
+  const d2 = addDays(today, -2)
+  const d3 = addDays(today, -3)
+
+  function makeExemption(startDate: string, endDate: string): DayExemption {
+    return {
+      id: 'exempt_streak',
+      childId: CHILD,
+      startDate,
+      endDate,
+      kind: 'trip',
+      scope: 'all',
+      createdBy: 'parent',
+      createdAt: `${startDate}T08:00:00.000Z`
+    }
+  }
+
+  it('中间的豁免日跳过不加也不算断', () => {
+    const data = makeData({
+      checkins: [makeCheckin('c_today', today), makeCheckin('c_d2', d2), makeCheckin('c_d3', d3)],
+      dayExemptions: [makeExemption(d1, d1)]
+    })
+    expect(currentStreak(data, CHILD)).toBe(3)
+  })
+
+  it('没有豁免时昨天缺卡就断在今天', () => {
+    const data = makeData({
+      checkins: [makeCheckin('c_today', today), makeCheckin('c_d2', d2), makeCheckin('c_d3', d3)]
+    })
+    expect(currentStreak(data, CHILD)).toBe(1)
+  })
+
+  it('单项豁免不算整日放过，仍会中断', () => {
+    const data = makeData({
+      checkins: [makeCheckin('c_today', today), makeCheckin('c_d2', d2)],
+      dayExemptions: [{ ...makeExemption(d1, d1), scope: 'activity:act_read' }]
+    })
+    expect(currentStreak(data, CHILD)).toBe(1)
   })
 })

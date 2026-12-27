@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { AppData } from '@shared/types'
 import { normalizeData } from '@renderer/lib/storage'
 import type { SqlDriver, SqlValue } from '@shared/db/driver'
-import { SCHEMA_STATEMENTS } from '@shared/db/schema'
+import { SCHEMA_STATEMENTS, SCHEMA_VERSION } from '@shared/db/schema'
 import { loadAppData, saveAppData } from '@shared/db/repository'
 import { legacyBackupName, reshapeLegacyData, shouldImportLegacy } from '@shared/db/legacy'
 import { backupLegacyFile } from './legacyFile'
@@ -85,7 +85,7 @@ describe('旧 data.json 导入', () => {
     const loaded = await loadAppData(driver)
     const normalized = normalizeData(loaded as AppData)
 
-    expect(normalized.schemaVersion).toBe(33)
+    expect(normalized.schemaVersion).toBe(SCHEMA_VERSION)
     expect(normalized.checkins[0].images?.[0]?.path).toBe('works/legacy.jpg')
     expect(normalized.timers[0].title).toBe('看动画片')
     expect(normalized.timers[0].childId).toBe('c1')

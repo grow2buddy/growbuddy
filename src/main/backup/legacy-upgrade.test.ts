@@ -1,3 +1,4 @@
+import { SCHEMA_VERSION } from '@shared/db/schema'
 import { mkdtemp, readFile, readdir, rm, stat, writeFile, mkdir } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -268,7 +269,7 @@ describe('历史版本数据库升级', () => {
 
       // 升级后应为当前全量表（含小芽相关表），并包含历史库没有的新表
       const tables = tableNames(liveDb())
-      expect(tables).toHaveLength(46)
+      expect(tables).toHaveLength(47)
       for (const table of [
         'habit_rules',
         'habit_observations',
@@ -328,7 +329,7 @@ describe('历史版本数据库升级', () => {
       }
 
       // 原数据原样保留，数据库版本在 ensureSchema 阶段抬升
-      expect(data?.schemaVersion).toBe(33)
+      expect(data?.schemaVersion).toBe(SCHEMA_VERSION)
       expect(data?.children.map((child) => child.name)).toEqual(['小满', '小禾'])
       expect(data?.checkins).toHaveLength(fixture.checkins)
       expect(data?.checkins[0].note).toBe(fixture.firstCheckinNote)
@@ -464,7 +465,7 @@ describe('备份 → 恢复 → 重启', () => {
     expect(restarted?.checkins.map((item) => item.id)).toContain('kBak')
     expect(restarted?.checkins.map((item) => item.id)).not.toContain('kAfter')
     expect(restarted?.schemaVersion).toBe(beforeBackup.schemaVersion)
-    expect(tableNames(liveDb())).toHaveLength(46)
+    expect(tableNames(liveDb())).toHaveLength(47)
     // 历史库恢复后重启仍然会被补齐 v33 的列
     expect(columnNames(liveDb(), 'checkins')).toContain('minutes')
   }, 30_000)
@@ -526,7 +527,7 @@ describe('升级失败可回退', () => {
     expect(recovered?.children[0].name).toBe('小满·升级前')
     expect(recovered?.checkins.map((item) => item.id)).toContain('kPreUpgrade')
     expect(recovered?.schemaVersion).toBe(preUpgrade.schemaVersion)
-    expect(tableNames(liveDb())).toHaveLength(46)
+    expect(tableNames(liveDb())).toHaveLength(47)
     expect(columnNames(liveDb(), 'checkins')).toContain('minutes')
     expect(columnNames(liveDb(), 'ledger_allowances')).toContain('minRecords')
 

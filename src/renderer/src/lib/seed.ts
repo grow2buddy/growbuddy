@@ -18,6 +18,7 @@ import { DEFAULT_SPROUT_SETTINGS } from '@shared/sprout'
 export { DEFAULT_HARDWARE_SETTINGS }
 import { emptyCoachSettings } from '@shared/ai/coach/stats'
 import { createDefaultWallet, defaultWalletId } from '@shared/wallets'
+import { SCHEMA_VERSION } from '@shared/db/schema'
 import { addDays, todayKey, uid } from './date'
 
 export const DEFAULT_ACTIVITIES: Activity[] = [
@@ -957,7 +958,7 @@ export function createSeedData(): AppData {
   ]
 
   const base: AppData = {
-    schemaVersion: 33,
+    schemaVersion: SCHEMA_VERSION,
     children,
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: buildSeedGoals(),
@@ -1013,7 +1014,7 @@ export function createSeedData(): AppData {
 
 export function createEmptyData(settings?: AppData['settings']): AppData {
   return {
-    schemaVersion: 33,
+    schemaVersion: SCHEMA_VERSION,
     children: [],
     activities: DEFAULT_ACTIVITIES.map((a) => ({ ...a })),
     goals: [],

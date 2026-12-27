@@ -1,4 +1,5 @@
 import type { Activity, AppData, MedalAdjustment } from '@shared/types'
+import { isExemptOn } from '@shared/exemptions'
 import { addDays, dateKey, nowISO, parseKey, todayKey, uid } from './date'
 import { isRestDay } from './schedule'
 
@@ -81,7 +82,14 @@ export function settleRequiredPenalties(data: AppData, today = todayKey()): Sett
     const penalty = penaltyByKey.get(key)
     const refund = penalty ? refundByPenalty.get(penalty.id) : undefined
 
-    if (!activity.archived && !hasCheckin && !penalty && activityRequiredOn(activity, holidays, date)) {
+    if (
+      !activity.archived &&
+      !hasCheckin &&
+      !penalty &&
+      activityRequiredOn(activity, holidays, date) &&
+      // 外出 / 生病等计划性缺勤：这几天不生成漏打扣减
+      !isExemptOn(data, childId, date, activity.id)
+    ) {
       const record: MedalAdjustment = {
         id: uid('adjust'),
         childId,

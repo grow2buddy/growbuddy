@@ -24,7 +24,8 @@ import type {
   PetMemory,
   PetDexEntry,
   PetAdventureState,
-  ChapterClaim
+  ChapterClaim,
+  DayExemption
 } from '@shared/types'
 import type { ChildStage } from '@shared/epic'
 import type { StudyHomework, StudyKnowledgeCard, StudyScore } from '@shared/study'
@@ -967,6 +968,51 @@ function normalizePetAdventures(input: unknown): PetAdventureState[] {
   return Array.from(map.values())
 }
 
+/** 外出 / 生病等计划性缺勤：只保留结构完整的区间，按 id 去重 */
+function normalizeDayExemptions(input: unknown): DayExemption[] {
+  if (!Array.isArray(input)) return []
+  const kinds = new Set(['trip', 'sick', 'school', 'other'])
+  const dateKeyPattern = /^\d{4}-\d{2}-\d{2}$/
+  const map = new Map<string, DayExemption>()
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const raw = item as Partial<DayExemption>
+    if (
+      typeof raw.childId !== 'string' ||
+      typeof raw.id !== 'string' ||
+      typeof raw.startDate !== 'string' ||
+      typeof raw.endDate !== 'string' ||
+      !dateKeyPattern.test(raw.startDate) ||
+      !dateKeyPattern.test(raw.endDate) ||
+      raw.startDate > raw.endDate
+    ) {
+      continue
+    }
+    if (map.has(raw.id)) continue
+    const scope =
+      typeof raw.scope === 'string' &&
+      (raw.scope === 'all' || raw.scope === 'required' || raw.scope.startsWith('activity:'))
+        ? (raw.scope as DayExemption['scope'])
+        : 'required'
+    map.set(raw.id, {
+      id: raw.id,
+      childId: raw.childId,
+      startDate: raw.startDate,
+      endDate: raw.endDate,
+      kind: (typeof raw.kind === 'string' && kinds.has(raw.kind)
+        ? raw.kind
+        : 'other') as DayExemption['kind'],
+      scope,
+      note: typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim() : undefined,
+      createdBy: 'parent',
+      createdAt:
+        typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt : `${raw.startDate}T00:00:00.000Z`,
+      ...(raw.backfill ? { backfill: true } : {})
+    })
+  }
+  return [...map.values()].sort((a, b) => a.startDate.localeCompare(b.startDate))
+}
+
 /** 章节奖励领取记录：按稳定 id 去重，保留首次领取快照，避免重复发奖 */
 function normalizeChapterClaims(input: unknown): ChapterClaim[] {
   if (!Array.isArray(input)) return []
@@ -1539,7 +1585,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
 
   const data: AppData = {
     ...input,
-    schemaVersion: 33,
+    schemaVersion: 34,
     children: (input.children ?? []).map((child) => ({
       ...child,
       stage: child.stage ?? 'lower'
@@ -1769,6 +1815,7 @@ export function normalizeData(input: AppData): AppData {  const version = input.
     petDex,
     petAdventures,
     chapterClaims,
+    dayExemptions: normalizeDayExemptions(input.dayExemptions),
     settings: {
       parentPin: input.settings?.parentPin ?? DEFAULT_SETTINGS.parentPin,
       pinConfigured:

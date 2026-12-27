@@ -193,4 +193,53 @@ describe('settleRequiredPenalties', () => {
     )
     expect(result.penalties.map((item) => item.date)).toEqual(['2026-11-16'])
   })
+
+  it('豁免日（外出 / 生病）不生成漏打扣减', () => {
+    const result = settleRequiredPenalties(
+      makeData({
+        dayExemptions: [
+          {
+            id: 'exempt_1',
+            childId: CHILD_ID,
+            startDate: '2026-11-15',
+            endDate: '2026-11-15',
+            kind: 'trip',
+            scope: 'all',
+            createdBy: 'parent',
+            createdAt: '2026-11-15T08:00:00.000Z',
+            backfill: true
+          }
+        ]
+      }),
+      TODAY
+    )
+    expect(result.penalties.map((item) => item.date)).toEqual(['2026-11-16'])
+  })
+
+  it('单项豁免只放过对应项目，其他必打卡照常扣减', () => {
+    const other: Activity = makeActivity({ id: 'act_brush', name: '刷牙' })
+    const result = settleRequiredPenalties(
+      makeData({
+        activities: [makeActivity(), other],
+        dayExemptions: [
+          {
+            id: 'exempt_1',
+            childId: CHILD_ID,
+            startDate: '2026-11-15',
+            endDate: '2026-11-16',
+            kind: 'trip',
+            scope: `activity:${ACTIVITY_ID}`,
+            createdBy: 'parent',
+            createdAt: '2026-11-15T08:00:00.000Z'
+          }
+        ]
+      }),
+      TODAY
+    )
+    expect(result.penalties.filter((item) => item.activityId === ACTIVITY_ID)).toHaveLength(0)
+    expect(result.penalties.filter((item) => item.activityId === 'act_brush').map((item) => item.date)).toEqual([
+      '2026-11-15',
+      '2026-11-16'
+    ])
+  })
 })

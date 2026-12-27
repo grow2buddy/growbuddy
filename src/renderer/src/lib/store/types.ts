@@ -62,6 +62,7 @@ import type { DigestOutcome } from '@shared/ai/digest'
 import type { CoachGeneration } from '@shared/ai/coach/engine'
 import type { CoachCardEvent, CoachCardVia } from '@shared/ai/coach/types'
 import type { HabitRecordSkip } from '@shared/habits'
+import type { DayExemptionInput } from '@shared/exemptions'
 import type { ClaimChapterResult, ThemeChapter } from '@shared/theme'
 import type { NewTimerInput } from '../timer'
 
@@ -77,6 +78,10 @@ export interface Actions {
   checkin: (activityId: string, date?: string, by?: 'child' | 'parent') => void
   /** 用勋章把断掉的连续打卡接回来；成功返回 true，失败会自己 toast */
   repairStreak: () => boolean
+  /** 登记一段外出 / 生病豁免：命中区间不扣勋章、不断连续；成功返回 true */
+  saveDayExemption: (input: DayExemptionInput) => boolean
+  /** 撤销一段豁免区间（已退回的勋章不追回） */
+  deleteDayExemption: (id: string) => void
   checkinWork: (input: {
     activityId: string
     note: string

@@ -35,6 +35,7 @@ export function purgeChildData(data: AppData, childId: string): AppData {
     redemptions: data.redemptions.filter((item) => item.childId !== childId),
     timers: (data.timers ?? []).filter((timer) => timer.childId !== childId),
     medalAdjustments: data.medalAdjustments.filter((item) => item.childId !== childId),
+    dayExemptions: (data.dayExemptions ?? []).filter((item) => item.childId !== childId),
     epicEnrollments: (data.epicEnrollments ?? []).filter((item) => item.childId !== childId),
     epicStageRecords: (data.epicStageRecords ?? []).filter((item) => item.childId !== childId),
     memories: data.memories.filter((item) => item.childId !== childId),

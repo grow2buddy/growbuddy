@@ -6,6 +6,7 @@ import type {
   StreakRepairSettings
 } from '@shared/types'
 import { addDays, formatCN, nowISO, todayKey, uid } from './date'
+import { neutralDateSet } from '@shared/exemptions'
 
 /** 补签物化成打卡记录时使用的“活动”id，旧版本客户端只会把它当成一条未知项目 */
 export const STREAK_REPAIR_ACTIVITY_ID = 'act_streak_repair'
@@ -73,12 +74,14 @@ export function planStreakRepair(
 ): StreakRepairPlan | null {
   if (!settings.enabled) return null
   const dates = streakDateKeys(data, childId)
+  // 外出 / 生病等整日豁免不算断点，也不该花勋章去补
+  const exempt = neutralDateSet(data, childId)
   const checkedToday = dates.has(today)
 
   let cursor = checkedToday ? today : addDays(today, -1)
   let currentDays = 0
-  while (dates.has(cursor)) {
-    currentDays += 1
+  while (dates.has(cursor) || exempt.has(cursor)) {
+    if (dates.has(cursor)) currentDays += 1
     cursor = addDays(cursor, -1)
   }
   // 今天和昨天都没打卡时 cursor 就停在昨天，缺口从这里往回找；
@@ -89,6 +92,10 @@ export function planStreakRepair(
   const gaps: string[] = []
   let probe = cursor
   while (!dates.has(probe) && probe >= windowStart) {
+    if (exempt.has(probe)) {
+      probe = addDays(probe, -1)
+      continue
+    }
     if (gaps.length >= settings.maxDays) return null
     gaps.push(probe)
     probe = addDays(probe, -1)
@@ -99,8 +106,9 @@ export function planStreakRepair(
 
   let previousDays = 0
   let back = probe
-  while (dates.has(back) && previousDays < 3650) {
-    previousDays += 1
+  while (dates.has(back) || exempt.has(back)) {
+    if (dates.has(back)) previousDays += 1
+    if (previousDays >= 3650) break
     back = addDays(back, -1)
   }
 

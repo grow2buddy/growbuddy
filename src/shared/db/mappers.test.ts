@@ -346,6 +346,7 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
   petDex: ['id', 'childId', 'speciesId', 'maxStage'],
   petAdventures: ['childId', 'settledDate', 'settledCheckins', 'progress', 'totalPostcards', 'updatedAt'],
   chapterClaims: ['id', 'childId', 'themeId', 'chapterId', 'unlockedDate', 'claimedAt', 'rewardVersion', 'reward', 'createdAt'],
+  dayExemptions: ['id', 'childId', 'startDate', 'endDate', 'kind', 'scope', 'note', 'createdBy', 'createdAt', 'backfill'],
   voiceHeard: ['childId', 'keys'],
   studyHomework: [
     'id',
@@ -865,6 +866,18 @@ const fullEntities: Record<string, Record<string, unknown>> = {
   voiceHeard: {
     childId: 'c1',
     keys: ['sprout|ab12cd34ef56', 'dog|654321fedcba']
+  },
+  dayExemptions: {
+    id: 'exempt_1',
+    childId: 'c1',
+    startDate: '2026-01-24',
+    endDate: '2026-01-26',
+    kind: 'trip',
+    scope: 'required',
+    note: '去外婆家',
+    createdBy: 'parent',
+    createdAt: '2026-01-23T12:00:00.000Z',
+    backfill: false
   },
   studyHomework: {
     id: 'hw1',

@@ -140,6 +140,12 @@ import type { PetMemory } from '@shared/types'
 import { mergeHabitTemplate } from './lib/habitTemplate'
 import { mobileCheckinAnnouncements } from './lib/mobileAnnounce'
 import { normalizePenalty, settleRequiredPenalties } from './lib/penalties'
+import {
+  makeDayExemption,
+  reverseExemptPenalties,
+  validateExemption,
+  type DayExemptionInput
+} from '@shared/exemptions'
 import type { HardwareDraft } from '@shared/hardware'
 import {
   clearHardwareDraftInData,
@@ -1300,6 +1306,54 @@ export function AppProvider({ children }: { children: ReactNode }) {
     )
     return true
   }, [commit, childActivityBlocked])
+
+  /** 登记一段外出 / 生病豁免：命中区间的漏打不再扣分，连续天数也不断 */
+  const saveDayExemption = useCallback(
+    (input: DayExemptionInput) => {
+      const current = dataRef.current
+      if (!current) return false
+      const today = todayKey()
+      const validation = validateExemption(input, {
+        today,
+        exemptions: current.dayExemptions ?? []
+      })
+      if (!validation.ok) {
+        setToast(validation.reason ?? '这段日期没法登记')
+        return false
+      }
+      const exemption = makeDayExemption(input, validation.backfill)
+      // 补登记的区间里可能已经扣过分，用冲正记录退回，不删原账单
+      const reversed = reverseExemptPenalties(current, exemption)
+      commit({
+        ...reversed.data,
+        dayExemptions: [...(reversed.data.dayExemptions ?? []), exemption]
+      })
+      const who = current.children.find((child) => child.id === input.childId)?.name ?? '孩子'
+      setToast(
+        reversed.reversals.length > 0
+          ? `已登记${who}外出豁免，并退回 ${reversed.reversals.reduce((sum, item) => sum + item.amount, 0)} 枚误扣勋章`
+          : `已登记${who}外出豁免：${input.startDate} 至 ${input.endDate}`
+      )
+      return true
+    },
+    [commit]
+  )
+
+  const deleteDayExemption = useCallback(
+    (id: string) => {
+      const current = dataRef.current
+      if (!current) return
+      const target = (current.dayExemptions ?? []).find((item) => item.id === id)
+      if (!target) return
+      // 冲正记录保留（已退的勋章不追回），只撤掉区间本身，之后不再豁免
+      commit({
+        ...current,
+        dayExemptions: (current.dayExemptions ?? []).filter((item) => item.id !== id)
+      })
+      setToast('已撤销这段外出豁免')
+    },
+    [commit]
+  )
 
   const checkinWork = useCallback(
     (input: {
@@ -4281,6 +4335,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       checkin,
       repairStreak,
+      saveDayExemption,
+      deleteDayExemption,
       checkinWork,
       deleteWorkCheckin,
       addRecording,
@@ -4413,6 +4469,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [
       checkin,
       repairStreak,
+      saveDayExemption,
+      deleteDayExemption,
       checkinWork,
       deleteWorkCheckin,
       addRecording,
