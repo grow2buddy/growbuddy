@@ -23,6 +23,9 @@
 - 下载：Windows 安装包与 **macOS（苹果电脑）版本**均在 [GitHub Releases](https://github.com/grow2buddy/growbuddy/releases) 页面下载；macOS 请按芯片选择 Apple Silicon（arm64）或 Intel（x64）对应的 DMG。Android 安装包与公共资源见 [Gitee 发行版](https://gitee.com/growbuddy/growbuddy/releases)。
 - 文档仓：<https://gitee.com/growbuddy/growbuddy-docs>（产品文档、设计稿、演示录制）
 - 素材仓：<https://gitee.com/growbuddy/growbuddy-media>（诗词插画与朗读音频，主仓以 submodule 引用）
+- 服务端仓：<https://gitee.com/growbuddy/growbuddy-server>（云端中继独立仓，与客户端共享同步协议层）
+- 硬件仓：<https://gitee.com/growbuddy/growbuddy-hardware>（ESP32-S3 书桌终端固件、选型与蓝图）
+- 发行清单仓：<https://gitee.com/growbuddy/growbuddy-releases>（每次发版的 artifacts.json 与校验脚本）
 - 许可：个人、家庭等非商业用途免费，商业用途需事先授权（见 [LICENSE](LICENSE)）
 - 问题反馈：<https://gitee.com/growbuddy/growbuddy/issues>
 
