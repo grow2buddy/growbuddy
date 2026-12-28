@@ -74,7 +74,9 @@ tools/
 !art/fox/tools/
 .screenshots/
 e2e/report/
-docs/ideas/
+# 文档已迁到独立仓 growbuddy-docs（gitee.com/growbuddy/growbuddy-docs），主仓只留一个指路文件
+/docs/*
+!/docs/README.md
 release-1.16.27/
 
 # 一次性字体子集化工作区（原始字体包、子集产物、切字脚本）
@@ -82,9 +84,6 @@ release-1.16.27/
 
 # CMake 环境冒烟测试
 /cmtest/
-
-# 设计走查截图（只留本地，入库存文档即可）
-/docs/design/*-shots-*/
 
 # 硬件区：固件工程自带独立 git 仓，由它自己管版本与推送；父仓只跟踪文档、归档和脚本
 hardware/firmware/gb-terminal/
@@ -107,7 +106,4 @@ hardware/firmware/gb-terminal/
 /assets-src/moon/*/raw/
 
 
-# 山河社稷图的设计源图：上百 MB，留在本地做再生成用；
-# 运行时只用 src/renderer/public/moon/scene 里的成品 webp
-docs/assets/moon/ref/
-docs/assets/moon/ref2/
+# 山河社稷图的设计源图：上百 MB，不入库；运行时只用 src/renderer/public/moon/scene 里的成品 webp
