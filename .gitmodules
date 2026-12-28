@@ -1,0 +1,3 @@
+[submodule "src/renderer/public/poetry"]
+	path = src/renderer/public/poetry
+	url = https://gitee.com/growbuddy/growbuddy-media.git
