@@ -151,6 +151,81 @@ describe('txlog diff', () => {
     expect(diffAppData(base, structuredClone(base))).toEqual([])
   })
 
+  it('空字段键缺失与显式 null 视为同值：奖励整表不再每次记更新', () => {
+    const beforeReward = { id: 'r1', name: '买一本新书', cost: 10, stock: 1, type: 'item' }
+    const afterReward = {
+      ...beforeReward,
+      allowedDays: null,
+      allowedMonths: null,
+      dailyLimit: null,
+      stockLimit: null,
+      stockPeriod: null
+    }
+    expect(diffAppData({ ...base, rewards: [beforeReward] }, { ...base, rewards: [afterReward] })).toEqual(
+      []
+    )
+    expect(
+      changedFields('rewards', beforeReward, afterReward)
+    ).toEqual([])
+  })
+
+  it('只改库存时只记 1 条 rewards 更新，changed 只有 stock', () => {
+    const beforeReward = { id: 'r1', name: '家庭旅行日', cost: 30, stock: 1, type: 'item' }
+    const afterReward = { ...beforeReward, stock: 0, stockLimit: null, allowedDays: null }
+    const changes = diffAppData(
+      { ...base, rewards: [beforeReward] },
+      { ...base, rewards: [afterReward] }
+    )
+    expect(changes).toHaveLength(1)
+    expect(changes[0].entity).toBe('rewards')
+    expect(changes[0].changed).toEqual(['stock'])
+    expect(changes[0].before?.stock).toBe(1)
+    expect(changes[0].after?.stock).toBe(0)
+  })
+
+  it('只有被裁掉的自由文本变化时不落空更新', () => {
+    const changes = diffAppData(
+      { ...base, checkins: [{ id: 'k1', childId: 'c1', note: '旧备注' }] },
+      { ...base, checkins: [{ id: 'k1', childId: 'c1', note: '新备注' }] }
+    )
+    expect(changes).toEqual([])
+  })
+
+  it('settings 只跑运行态（每日总结日期、聊天记录）时不落条目', () => {
+    const withAssistant = (assistant: Record<string, unknown>) => ({
+      ...base,
+      settings: { ...base.settings, assistant }
+    })
+    const before = withAssistant({
+      enabled: true,
+      digestTime: '20:00',
+      lastDigestDate: '2026-12-28',
+      chatMessages: [{ id: 'm1', text: '在吗' }]
+    })
+    const afterRunning = withAssistant({
+      enabled: true,
+      digestTime: '20:00',
+      lastDigestDate: '2026-12-29',
+      chatMessages: [{ id: 'm1', text: '在吗' }, { id: 'm2', text: '睡啦' }]
+    })
+    expect(diffAppData(before, afterRunning)).toEqual([])
+  })
+
+  it('settings 嵌套配置按 组.字段 记录，只记路径不落值', () => {
+    const before = {
+      ...base,
+      settings: { ...base.settings, assistant: { enabled: true, digestTime: '20:00' } }
+    }
+    const after = {
+      ...base,
+      settings: { ...base.settings, assistant: { enabled: false, digestTime: '20:00' } }
+    }
+    const changes = diffAppData(before, after)
+    expect(changes).toHaveLength(1)
+    expect(changes[0].entity).toBe('settings')
+    expect(changes[0].changed).toEqual(['assistant.enabled'])
+  })
+
   it('删孩子/账目或一次删 10 条以上判高危', () => {
     expect(
       isHighRiskChange([

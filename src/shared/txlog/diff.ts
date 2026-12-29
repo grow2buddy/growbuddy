@@ -41,18 +41,83 @@ function collectionMap(
   return map
 }
 
+/**
+ * 空值等价比较：数据库读回的空字段是「键不存在」，渲染层归一化后是显式 null，
+ * 两者业务含义相同，不能算变化（否则每次全量保存都会把整表奖励记成更新）。
+ * 其余类型不做宽松转换，数字/字符串/布尔仍按严格相等判断。
+ */
 function sameValue(left: unknown, right: unknown): boolean {
-  if (left === undefined && right === undefined) return true
-  return canonicalJson(left ?? null) === canonicalJson(right ?? null)
+  if (left === undefined || left === null) return right === undefined || right === null
+  if (right === undefined || right === null) return false
+  if (typeof left !== typeof right) return false
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right)) return false
+    if (left.length !== right.length) return false
+    return left.every((item, index) => sameValue(item, (right as unknown[])[index]))
+  }
+  if (typeof left === 'number' && typeof right === 'number') {
+    if (Number.isNaN(left) || Number.isNaN(right)) return Number.isNaN(left) && Number.isNaN(right)
+    return left === right
+  }
+  if (left && right && typeof left === 'object' && typeof right === 'object') {
+    const a = left as Record<string, unknown>
+    const b = right as Record<string, unknown>
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)])
+    for (const key of keys) {
+      if (!sameValue(a[key], b[key])) return false
+    }
+    return true
+  }
+  return left === right
 }
 
-/** 只记录字段名，不落 settings 的值；敏感字段额外带 [redacted] */
-function settingsChanged(before: Record<string, unknown>, after: Record<string, unknown>): string[] {
+/**
+ * 运行态字段：存在 settings 里但只是「上次跑到哪 / 聊天记录 / 每日统计」这类状态，
+ * 不是家长改的配置，改了也不该在事务日志里留下一条 settings 更新。
+ * 路径写成嵌套形式，命中前缀就整棵跳过（数组/记录一起跳）。
+ */
+const RUNTIME_SETTING_PATHS = [
+  'assistant.lastDigestDate',
+  'assistant.lastWeeklyDigest',
+  'assistant.lastSchoolReminderDate',
+  'assistant.reminderFires',
+  'assistant.chatMessages',
+  'assistant.coach.lastEvaluateSlot',
+  'assistant.coach.lastNotifyDate',
+  'assistant.coach.days',
+  'assistant.coach.events'
+] as const
+
+function isRuntimeSettingPath(path: string): boolean {
+  return RUNTIME_SETTING_PATHS.some((item) => path === item || path.startsWith(`${item}.`))
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+/**
+ * 只记录字段名，不落 settings 的值；敏感字段额外带 [redacted]。
+ * 嵌套对象按 `组.字段` 展开，便于看出到底是哪一项被改了。
+ */
+function settingsChanged(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  prefix = '',
+  out: string[] = []
+): string[] {
   const keys = new Set([...Object.keys(before), ...Object.keys(after)])
-  const out: string[] = []
   for (const key of [...keys].sort()) {
-    if (sameValue(before[key], after[key])) continue
-    out.push(isSensitiveField(key) ? `${key}:[redacted]` : key)
+    const path = prefix ? `${prefix}.${key}` : key
+    if (isRuntimeSettingPath(path)) continue
+    const left = before[key]
+    const right = after[key]
+    if (isPlainObject(left) && isPlainObject(right)) {
+      settingsChanged(left, right, path, out)
+      continue
+    }
+    if (sameValue(left, right)) continue
+    out.push(isSensitiveField(path) ? `${path}:[redacted]` : path)
   }
   return out
 }
@@ -95,6 +160,9 @@ export function diffAppData(
       if (sameValue(old, record)) continue
       const voided =
         entity === 'transfers' && old.status === 'active' && record.status === 'voided'
+      const changed = changedFields(entity, old, record)
+      // 只有被白名单裁掉的自由文本在变（changed 为空）时不落条目，避免出现空更新
+      if (changed.length === 0) continue
       changes.push({
         op: voided ? 'void' : 'update',
         entity,
@@ -102,7 +170,7 @@ export function diffAppData(
         // C2：更新必须保留变更字段旧值；after 仍是新值全量
         before: sanitizeRecord(entity, old),
         after: sanitizeRecord(entity, record),
-        changed: changedFields(entity, old, record)
+        changed
       })
     }
 

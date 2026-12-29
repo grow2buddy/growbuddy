@@ -150,8 +150,9 @@ export function changedFields(
   return out
 }
 
+/** 字段值归一化比较：空字段（键不存在）与显式 null 视为同一个值，不算变更 */
 function canonicalValue(value: unknown): string {
-  if (value === undefined) return 'undefined'
+  if (value === undefined || value === null) return 'null'
   try {
     return JSON.stringify(sortDeep(value))
   } catch {
@@ -160,6 +161,7 @@ function canonicalValue(value: unknown): string {
 }
 
 function sortDeep(value: unknown): unknown {
+  if (value === undefined) return null
   if (Array.isArray(value)) return value.map((item) => sortDeep(item))
   if (value && typeof value === 'object') {
     const record = value as Record<string, unknown>
