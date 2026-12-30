@@ -111,7 +111,8 @@
 - **家长中心**：18 个管理页签，家长 PIN 保护；支持代打卡、按日期补记、作业与成绩管理、目标管理、记账代记、习惯提醒、勋章规则与勋章调整。详见 [功能详解](https://gitee.com/growbuddy/growbuddy-docs/blob/main/features.md#家长中心功能矩阵)。
 - **成长看板与桌面体验**：工作日到点在本应用前台时自动全屏展示今日清单、连续天数、周进度与鼓励语（窗口收起到托盘或用户在用其他软件时不会自动弹出）；托盘常驻、关闭即隐藏、开机自启。详见 [使用指南](https://gitee.com/growbuddy/growbuddy-docs/blob/main/usage.md#成长看板)。
 - **米家联动与电视投屏**：小爱音箱播报打卡提醒、成功、新勋章与计时提醒；自动关电视；到点把今日打卡情况以 4K 视频投到小米/红米电视。详见 [设备联动](https://gitee.com/growbuddy/growbuddy-docs/blob/main/devices.md)。
-- **小芽助手**：接入任意 OpenAI 兼容模型，支持自然语言对话，可直接让小芽新建提醒、任务与记忆，并逐条撤销；同时提供成长总结、主动提醒、长期记忆、成长洞察、作品点评、作业检查、上学提醒，还能调用摄像头做书桌检查。v1.18 起「今日动态」顶部新增灰度「成长教练」卡片：本地规则发现值得做的小动作，模型只写一句有数据依据的建议，可一键采纳为任务或提醒。详见 [小芽助手](https://gitee.com/growbuddy/growbuddy-docs/blob/main/assistant.md)。
+- **GrowBuddy 首页与每日小结**：孩子端落地页就是和小芽的对话首页——顶栏显示资产，今日安排卡片化，五张快捷提问一点即问，孩子可以点选让它打卡、开计时、记账、兑换（只给候选，孩子点了才记上）。每天第一次进来，小芽先说一段**近七天打卡小结**：今天还剩几项、这几天打了几次、最稳的是哪一项、和上一个七天比是多是少、本周周目标完成几项；由本地数据算出、不调模型，离线也出，同一天不重复，换孩子各算各的。桌面与手机同一套口径。详见 [GrowBuddy（小芽主页）](https://gitee.com/growbuddy/growbuddy-docs/blob/main/buddy.md)。
+- **小芽助手**：接入任意 OpenAI 兼容模型，支持自然语言对话，可直接让小芽新建提醒、任务与记忆，并逐条撤销；同时提供成长总结、主动提醒、长期记忆、成长洞察、作品点评、作业检查、上学提醒，还能调用摄像头做书桌检查。v1.18 起「今日动态」顶部新增灰度「成长教练」卡片：本地规则发现值得做的小动作，模型只写一句有数据依据的建议，可一键采纳为任务或提醒。v1.24 起孩子端的小芽也会每天第一次露面时报一次小结（气泡一句短话 + 语音念一遍），受静音、免打扰与每日主动说话次数控制。详见 [小芽助手](https://gitee.com/growbuddy/growbuddy-docs/blob/main/assistant.md) 与 [小芽全局伙伴](https://gitee.com/growbuddy/growbuddy-docs/blob/main/sprout.md)。
 - **本地数据与隐私**：全部数据写入本机 SQLite，离线可用；API Key 加密保存，作品与作业图片默认不上送。详见 [数据与架构](https://gitee.com/growbuddy/growbuddy-docs/blob/main/data-and-architecture.md)。
 - **各端自动更新**：Windows、macOS 与 Android 优先读取 Gitee 最新发行版，自动下载并校验安装包；Windows 确认后覆盖重启，Android 走系统安装确认，macOS 引导 DMG 拖放替换。详见 [使用指南](https://gitee.com/growbuddy/growbuddy-docs/blob/main/usage.md#应用更新电脑) 与 [手机与平板端](https://gitee.com/growbuddy/growbuddy-docs/blob/main/mobile.md#应用更新)。
 
@@ -131,7 +132,7 @@ Electron 下载较慢时可先设置 `$env:ELECTRON_MIRROR="https://npmmirror.co
 
 首次启动自带示例孩子、打卡记录与勋章规则；家长 PIN 默认 `1234`，进入家长中心后可在「设置」中修改。完整命令、测试、目录结构与 Android 构建见 [开发与构建](https://gitee.com/growbuddy/growbuddy-docs/blob/main/development.md)。
 
-> 技术栈：Electron + React + TypeScript，数据保存在本机 SQLite（`growup.db`），可打包 Windows 与 macOS 安装包。手机 / 平板使用独立的轻量应用（打卡、作品、记账、勋章兑换、动态），通过局域网直连或自建云端中继和电脑同步。
+> 技术栈：Electron + React + TypeScript，数据保存在本机 SQLite（`growup.db`），可打包 Windows 与 macOS 安装包。手机 / 平板使用独立的轻量应用（和小芽聊天、打卡、作品、记账、勋章兑换、动态），通过局域网直连或自建云端中继和电脑同步。
 
 ## 文档
 
