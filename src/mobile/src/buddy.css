@@ -81,6 +81,11 @@
   margin-top: auto;
 }
 
+/* 当天只有小结这一条：贴着今日安排卡往下排，别在中间空出一大片 */
+.buddy-chat-thread.is-brief {
+  margin-top: 0;
+}
+
 /* ---------- 首页问候：和桌面同一套（大问候 + 我是小芽 + 一行提示） ---------- */
 .buddy-starters {
   display: flex;

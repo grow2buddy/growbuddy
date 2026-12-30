@@ -6,6 +6,7 @@
  * 本屏语音只做转写回填输入框，不触发动作、不做 TTS 播报。
  *
  * 历史：按孩子隔离存本机 JSON（buddyChat.ts），不进同步队列、不上云、不混家长端历史。
+ * 每日小结：每天第一次进来往对话里插一条近 7 天打卡总结（@shared/buddy/summary，纯本地派生）。
  * 对话：经家庭中转打到电脑端同一套提示词 / 校验 / 动作裁决；电脑离线、未配对、AI 未配置、
  * 网络失败各自降级，不发起无效重试。
  */
@@ -13,6 +14,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AssistantChatMessage, BuddyChatChoice } from '@shared/types'
 import { buildTodaySchedule } from '@shared/buddy/schedule'
 import type { ScheduleItem } from '@shared/buddy/schedule'
+import { buildBuddyDailySummary } from '@shared/buddy/summary'
+import {
+  buildDailyBriefMessage,
+  dailyBriefMessageId,
+  shouldDeliverDailyBrief
+} from '@renderer/lib/buddy/dailyBrief'
 import { WavRecorder } from '@shared/voice/wavRecorder'
 import { syncEngine, useMobileStore } from '../lib/store'
 import { confirm } from '../lib/confirm'
@@ -70,6 +77,8 @@ export default function BuddyScreen({ onGoHome }: BuddyScreenProps) {
   const childName = child?.name ?? ''
 
   const [record, setRecord] = useState<Record<string, AssistantChatMessage[]>>({})
+  /** 本机历史读完了才谈得上「今天有没有发过小结」，否则会重复插一条 */
+  const [recordLoaded, setRecordLoaded] = useState(false)
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [recording, setRecording] = useState(false)
@@ -128,7 +137,9 @@ export default function BuddyScreen({ onGoHome }: BuddyScreenProps) {
   useEffect(() => {
     let cancelled = false
     void loadBuddyChatRecord().then((saved) => {
-      if (!cancelled) setRecord(saved)
+      if (cancelled) return
+      setRecord(saved)
+      setRecordLoaded(true)
     })
     return () => {
       cancelled = true
@@ -167,6 +178,34 @@ export default function BuddyScreen({ onGoHome }: BuddyScreenProps) {
     },
     [childId]
   )
+
+  /**
+   * 每天第一次进首页：小芽把近期的打卡总结说一遍。
+   *
+   * 去重认聊天里那条固定 id 的消息（落库是权威）：写丢了下次进来会补，
+   * 换孩子、跨天都会重新生成。纯本地派生，电脑离线、AI 未配置也有同一份结果。
+   */
+  const briefedKeyRef = useRef('')
+  useEffect(() => {
+    if (!recordLoaded || !parts || !childId) return
+    const today = todayKey()
+    const key = `${childId}:${today}`
+    if (briefedKeyRef.current === key) return
+    briefedKeyRef.current = key
+    const hasMessage = buddyChatMessagesOf(record, childId).some(
+      (item) => item.id === dailyBriefMessageId(today)
+    )
+    if (!shouldDeliverDailyBrief({ childId, date: today, hasMessage })) return
+    const summary = buildBuddyDailySummary({
+      childId,
+      today,
+      childName: child?.name,
+      activities: parts.meta.activities,
+      checkins: parts.checkins,
+      holidays: parts.meta.settings.display?.holidays ?? []
+    })
+    persist(enqueue(record, [buildDailyBriefMessage(summary, nowISO())]))
+  }, [child?.name, childId, enqueue, parts, persist, record, recordLoaded])
 
   /** 孩子点了小芽列出的候选：这时才真的打卡，卡片立刻变已完成 */
   const choose = useCallback(
@@ -570,7 +609,13 @@ export default function BuddyScreen({ onGoHome }: BuddyScreenProps) {
           )}
 
           {messages.length > 0 && (
-            <div className="buddy-chat-thread">
+            <div
+              className={`buddy-chat-thread${
+                messages.length === 1 && messages[0].id === dailyBriefMessageId(todayKey())
+                  ? ' is-brief'
+                  : ''
+              }`}
+            >
               {messages.map((message) => (
                 <div
                   key={message.id}

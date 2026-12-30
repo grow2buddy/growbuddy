@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DEFAULT_SPROUT_SETTINGS,
+  canBubble,
   createInitialState,
   diffSproutState,
   emitSproutTelemetry,
+  isQuiet,
   reduce,
   reportSproutInteract,
   reportSproutVoiceError,
@@ -14,13 +16,16 @@ import {
   type SproutPage,
   type SproutState
 } from '@shared/sprout'
+import { buildBuddyDailySummary } from '@shared/buddy/summary'
 import { SproutArt } from '@shared/sprout/SproutArt'
 import type { SproutAction } from '@shared/types'
 import { voiceTextHash } from '@shared/voice'
 import { WavRecorder } from '@shared/voice/wavRecorder'
 import { ReciteMeter } from '@shared/ui/ReciteMeter'
 import { sproutVoiceGate, voicePlayer } from '@renderer/lib/voice'
+import { markDailyBriefDone, readDailyBriefDate } from '@renderer/lib/buddy/dailyBrief'
 import { syncEngine, useMobileStore } from '../lib/store'
+import { todayKey } from '../lib/format'
 
 /**
  * 手机端的小芽：在场、会动、能点，也能说话。
@@ -279,6 +284,66 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
       }
     },
     [config?.deviceToken, config?.serverUrl, childId]
+  )
+
+  /**
+   * 每天第一次见到小芽：先简短播报一句打卡小结。
+   *
+   * 气泡只放短句（窄屏也就一两行），完整那句走语音。
+   * 静音、免打扰、当日配额用尽都不播，也不记「今天播过」，换个时段进来还能补。
+   */
+  const briefedDate = useRef('')
+  const briefScheduled = useRef('')
+  const briefTimer = useRef(0)
+  const briefSpeakTimer = useRef(0)
+  useEffect(() => {
+    const parts = mobile.parts
+    if (!parts || !childId || hidden) return
+    const date = todayKey()
+    if (briefedDate.current === date || briefScheduled.current === date) return
+    if (readDailyBriefDate('sprout', childId) === date) {
+      briefedDate.current = date
+      return
+    }
+    const now = Date.now()
+    if (isQuiet(settingsRef.current, now)) return
+    if (!canBubble(settingsRef.current, stateRef.current.budget)) return
+    const summary = buildBuddyDailySummary({
+      childId,
+      today: date,
+      childName: parts.meta.children.find((item) => item.id === childId)?.name,
+      activities: parts.meta.activities,
+      checkins: parts.checkins,
+      holidays: parts.meta.settings.display?.holidays ?? []
+    })
+    briefScheduled.current = date
+    let fired = false
+    // 进页面时小芽还要先说问候，晚一点再插播，别抢话
+    briefTimer.current = window.setTimeout(() => {
+      fired = true
+      briefScheduled.current = ''
+      briefedDate.current = date
+      dispatch({ type: 'say', text: summary.brief, face: 'happy', proactive: true })
+      markDailyBriefDone('sprout', childId, date)
+      briefSpeakTimer.current = window.setTimeout(() => {
+        if (settingsRef.current.muted) return
+        if (settingsRef.current.voiceRoles?.sprout === false) return
+        void speak(summary.speech)
+      }, 900)
+    }, 2400)
+    return () => {
+      window.clearTimeout(briefTimer.current)
+      // 还没播就被打断（切走了、数据刷新了）：放回未播状态，下次进来再补
+      if (!fired) briefScheduled.current = ''
+    }
+  }, [childId, dispatch, hidden, mobile.parts, speak])
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(briefTimer.current)
+      window.clearTimeout(briefSpeakTimer.current)
+    },
+    []
   )
 
   /** 动作：手机端只做打卡与兑换，其余（计时、背诗）请回电脑 */

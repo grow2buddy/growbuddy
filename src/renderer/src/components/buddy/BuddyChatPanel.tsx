@@ -17,12 +17,18 @@ import {
   sendAssistantChat,
   undoAssistantChatAction
 } from '../../lib/assistant/chat'
-import { formatCN, greeting, nowISO, uid, weekdayCN } from '../../lib/date'
+import { formatCN, greeting, nowISO, todayKey, uid, weekdayCN } from '../../lib/date'
 import { isDesktop } from '../../lib/storage'
 import { confirm } from '../../lib/confirm'
 import { useDictation } from '../../lib/useDictation'
 import { getBuddyChatMessages } from '@shared/buddy/history'
 import { buildTodaySchedule } from '@shared/buddy/schedule'
+import { buildBuddyDailySummary } from '@shared/buddy/summary'
+import {
+  buildDailyBriefMessage,
+  dailyBriefMessageId,
+  shouldDeliverDailyBrief
+} from '../../lib/buddy/dailyBrief'
 import { Icon } from '../Icon'
 import ScheduleCard from './ScheduleCard'
 import ChildAvatar from '../ChildAvatar'
@@ -60,6 +66,10 @@ export default function BuddyChatPanel({ onGoHome }: BuddyChatPanelProps): JSX.E
   const prevLenRef = useRef<number | null>(null)
 
   const messages = childId ? getBuddyChatMessages(data?.buddyChatMessagesByChild, childId) : []
+  // 用本地日期而不是 UTC 切片：凌晨 00:00–08:00 两者差一天，会让安排卡和总结跨日
+  const today = todayKey()
+  /** 当天只有「小结」这一条：仍按开场状态展示，别把安排卡和第一次见面挤掉 */
+  const onlyBrief = messages.length === 1 && messages[0].id === dailyBriefMessageId(today)
   const canUse = Boolean(data) && isDesktop() && Boolean(data?.settings.ai.enabled) && aiAvailable(data!)
 
   const dictation = useDictation({
@@ -74,16 +84,43 @@ export default function BuddyChatPanel({ onGoHome }: BuddyChatPanelProps): JSX.E
   }, [childId])
 
   useEffect(() => {
-    // 空态停在顶部（欢迎语 + 安排卡）；已有对话则直接落到底部看最新一条
+    // 空态停在顶部（欢迎语 + 安排卡）；当天只有小结时也从顶部看起，
+    // 让「今天要做什么 → 近期怎么样」顺着往下读；真正有对话才落到底部看最新一条
     const node = listRef.current
     if (!node) return
+    const keepTop = messages.length === 0 || onlyBrief
     if (prevLenRef.current === null) {
-      node.scrollTop = messages.length > 0 ? node.scrollHeight : 0
+      node.scrollTop = keepTop ? 0 : node.scrollHeight
     } else if (messages.length !== prevLenRef.current || sending) {
-      node.scrollTop = node.scrollHeight
+      node.scrollTop = keepTop ? 0 : node.scrollHeight
     }
     prevLenRef.current = messages.length
-  }, [messages.length, sending])
+  }, [messages.length, onlyBrief, sending])
+
+  /**
+   * 每天第一次进首页：小芽先把近期的打卡总结说出来。
+   * 纯本地派生，不用启动模型，也不占对话额度；同一天只发一次
+   * （认聊天里那条固定 id 的消息，落库丢了下次进来会自己补上）。
+   */
+  const dailyBriefRef = useRef('')
+  useEffect(() => {
+    if (!data || !childId) return
+    const today = todayKey()
+    const stamp = `${childId}:${today}`
+    if (dailyBriefRef.current === stamp) return
+    dailyBriefRef.current = stamp
+    const hasMessage = messages.some((message) => message.id === dailyBriefMessageId(today))
+    if (!shouldDeliverDailyBrief({ childId, date: today, hasMessage })) return
+    const summary = buildBuddyDailySummary({
+      childId,
+      today,
+      childName,
+      activities: data.activities,
+      checkins: data.checkins,
+      holidays: data.settings.display?.holidays ?? []
+    })
+    actions.appendBuddyChat(childId, [buildDailyBriefMessage(summary)])
+  }, [actions, childId, childName, data, messages])
 
   const replaceMessages = useCallback(
     (next: AssistantChatMessage[]) => {
@@ -256,7 +293,7 @@ export default function BuddyChatPanel({ onGoHome }: BuddyChatPanelProps): JSX.E
 
   if (!data) return null
 
-  const today = nowISO().slice(0, 10)
+  // 用本地日期而不是 UTC 切片：凌晨 00:00–08:00 两者差一天，会让安排卡和总结跨日
   const schedule = buildTodaySchedule(
     data.activities,
     data.checkins,
@@ -291,6 +328,8 @@ export default function BuddyChatPanel({ onGoHome }: BuddyChatPanelProps): JSX.E
     })
   }
 
+  const showStarters = messages.length === 0 && !sending
+
   return (
     <section className="buddy-chat" aria-label="和小芽聊聊">
           <header className="buddy-chat-head">
@@ -322,9 +361,9 @@ export default function BuddyChatPanel({ onGoHome }: BuddyChatPanelProps): JSX.E
             className={`buddy-chat-list ${messages.length === 0 && !sending ? 'is-empty' : ''}`}
             ref={listRef}
           >
-            <ScheduleCard schedule={schedule} onGoHome={onGoHome} compact={messages.length > 0} />
+            <ScheduleCard schedule={schedule} onGoHome={onGoHome} compact={messages.length > 0 && !onlyBrief} />
 
-            {!canUse && messages.length === 0 && (
+            {!canUse && showStarters && (
               <p className="buddy-chat-ai-note" role="status">AI 暂未配置，可在家长模式开启；今日安排和输入区仍可查看。</p>
             )}
 
@@ -421,7 +460,7 @@ export default function BuddyChatPanel({ onGoHome }: BuddyChatPanelProps): JSX.E
 
             {sending && <div className="buddy-chat-typing">小芽正在输入… <span className="buddy-typing-dots">●●●</span></div>}
 
-            {messages.length === 0 && !sending && (
+            {showStarters && (
               <div className="buddy-starters">
                 <div className="buddy-greeting">
                   <p className="buddy-greeting-title">
@@ -453,7 +492,7 @@ export default function BuddyChatPanel({ onGoHome }: BuddyChatPanelProps): JSX.E
             )}
           </div>
 
-          {messages.length > 0 && (
+          {!showStarters && messages.length > 0 && (
             <div className="buddy-chat-prompts">
               {QUICK_PROMPTS.map((prompt) => (
                 <button

@@ -3,7 +3,18 @@ import type { SproutBubble } from '@shared/sprout'
 import { useApp } from '../../store'
 import { todayKey } from '../../lib/date'
 import { playSproutSound } from '../../lib/sound'
-import { reportSproutInteract, resolveSproutSettings, SPROUT_SIZE_PX } from '@shared/sprout'
+import {
+  canBubble,
+  isQuiet,
+  reportSproutInteract,
+  resolveSproutSettings,
+  SPROUT_SIZE_PX
+} from '@shared/sprout'
+import { buildBuddyDailySummary } from '@shared/buddy/summary'
+import {
+  markDailyBriefDone,
+  readDailyBriefDate
+} from '../../lib/buddy/dailyBrief'
 import { useSprout } from '../../lib/sprout/useSprout'
 import { useSproutVoice, type UseSproutVoiceResult } from '../../lib/sprout/voiceTurn'
 import { SproutArt } from '@shared/sprout/SproutArt'
@@ -185,6 +196,51 @@ export function SproutCompanion({
     }, 2600)
     return () => window.clearTimeout(timer)
   }, [page, hiddenReason, settings.muted, app.activeChild?.birthday, dispatch])
+
+  /**
+   * 每天的第一次见面：小芽先把近期打卡总结简短播报一句。
+   *
+   * 和首页聊天里那份小结同源（同一份本地派生），这里压成两句：今天还差多少 + 近期趋势。
+   * 数字是现算的，预合成语音包命不中，所以走合成语音播报；
+   * 静音、免打扰、主动气泡配额用尽、角色声音关掉时让位，不记「已播」，换个时段还能补上。
+   */
+  const briefedDate = useRef('')
+  const briefScheduled = useRef('')
+  const briefTimer = useRef(0)
+  useEffect(() => {
+    if (!data || !childId || hiddenReason) return
+    const date = todayKey()
+    if (briefedDate.current === date) return
+    if (readDailyBriefDate('sprout', childId) === date) {
+      briefedDate.current = date
+      return
+    }
+    const stamp = `${childId}:${date}`
+    if (briefScheduled.current === stamp) return
+    const nowSettings = settingsRef.current
+    if (isQuiet(nowSettings, Date.now())) return
+    if (!canBubble(nowSettings, state.budget)) return
+    briefScheduled.current = stamp
+    const summary = buildBuddyDailySummary({
+      childId,
+      today: date,
+      childName: app.activeChild?.name,
+      activities: data.activities,
+      checkins: data.checkins,
+      holidays: data.settings.display?.holidays ?? []
+    })
+    // 先让进页面的问候露个面，再把小结接上
+    briefTimer.current = window.setTimeout(() => {
+      briefedDate.current = date
+      markDailyBriefDone('sprout', childId, date)
+      dispatch({ type: 'say', text: summary.brief, face: 'happy', proactive: true })
+      if (nowSettings.muted || nowSettings.voiceRoles?.sprout === false) return
+      briefTimer.current = window.setTimeout(() => voice.speak(summary.speech), 900)
+    }, 2400)
+  }, [app.activeChild?.name, childId, data, dispatch, hiddenReason, page, state.budget, voice])
+
+  // 卸载时把还没播的那一段取消，别对着已经关掉的页面说话
+  useEffect(() => () => window.clearTimeout(briefTimer.current), [])
 
   // 打卡 / 目标 / 勋章 / 实物装置：界面在庆祝，小芽一起高兴
   const lastCelebration = useRef('')
