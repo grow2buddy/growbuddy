@@ -1,4 +1,5 @@
 import type { Activity, ActivityType, Checkin } from '../types'
+import { activityAppliesToChild } from '../activityScope'
 import { isRestDayKey } from '../calendar'
 import { parseKey, startOfWeek } from '../date'
 
@@ -59,7 +60,7 @@ export function buildTodaySchedule(
   }
 
   const items: ScheduleItem[] = activities
-    .filter((activity) => !activity.archived)
+    .filter((activity) => !activity.archived && activityAppliesToChild(activity, childId))
     .map((activity) => ({
       id: activity.id,
       name: activity.name,

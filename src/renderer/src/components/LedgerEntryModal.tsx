@@ -30,7 +30,9 @@ export default function LedgerEntryModal({
 
   const activity = useMemo(
     () =>
-      data ? findLedgerTriggerActivity(data.activities, direction) : undefined,
+      data
+        ? findLedgerTriggerActivity(data.activities, direction, data.activeChildId)
+        : undefined,
     [data, direction]
   )
 

@@ -358,6 +358,39 @@
   color: #a26300;
 }
 
+/* 打卡项目「适用孩子」多选：选中就是这一项对这个孩子可见 */
+.scope-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scope-chip {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 2px solid #f1e5d4;
+  background: #fffaf1;
+  font-size: 14px;
+  font-weight: 800;
+  color: #8b7358;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scope-chip:hover {
+  background: #fff0cf;
+  border-color: #ffd9a1;
+}
+
+.scope-chip.active {
+  background: #fff0cf;
+  border-color: var(--coral);
+  color: #a26300;
+  box-shadow: 0 0 0 2px rgba(255, 122, 89, 0.16);
+}
+
 .emoji-row {
   display: flex;
   flex-wrap: wrap;

@@ -1,4 +1,5 @@
 import type { Activity, AppData, Checkin, HabitObservation } from '../../types'
+import { activityAppliesToChild } from '../../activityScope'
 import { addDays, startOfWeekKey } from '../time'
 import type { CoachAction, CoachCandidate, CoachFacts, CoachTrigger } from './types'
 
@@ -29,8 +30,10 @@ function childStreak(checkins: Checkin[], today: string): number {
   return streak
 }
 
-function activeActivities(data: AppData): Activity[] {
-  return data.activities.filter((activity) => !activity.archived)
+function activeActivities(data: AppData, childId?: string): Activity[] {
+  return data.activities.filter(
+    (activity) => !activity.archived && activityAppliesToChild(activity, childId)
+  )
 }
 
 function clip(text: string, max: number): string {
@@ -108,7 +111,7 @@ function weeklyGoalRule(
   // 本周完全没有打卡说明还没启动，交给 inactive_3d，不在这里猜
   if (countInRange(checkins, weekStart, nextWeekStart) === 0) return null
 
-  const gaps = activeActivities(data)
+  const gaps = activeActivities(data, childId)
     .map((activity) => {
       const goal = Math.max(1, activity.weeklyGoal)
       const done = checkins.filter(
@@ -174,7 +177,7 @@ function goalTooHighRule(
 ): CoachCandidate | null {
   if (!hasTwoWeekHistory(checkins, today)) return null
   const { prevWeekStart, lastWeekStart, weekStart } = fullWeeks(today)
-  for (const activity of activeActivities(data)) {
+  for (const activity of activeActivities(data, childId)) {
     const goal = Math.max(1, activity.weeklyGoal)
     const donePrev2 = countInRange(
       checkins.filter((checkin) => checkin.activityId === activity.id),
@@ -221,7 +224,7 @@ function goalTooLowRule(
   const streakDays = childStreak(checkins, today)
   if (streakDays < 14) return null
   const { prevWeekStart, lastWeekStart, weekStart } = fullWeeks(today)
-  for (const activity of activeActivities(data)) {
+  for (const activity of activeActivities(data, childId)) {
     const goal = Math.max(1, activity.weeklyGoal)
     const donePrev2 = countInRange(
       checkins.filter((checkin) => checkin.activityId === activity.id),

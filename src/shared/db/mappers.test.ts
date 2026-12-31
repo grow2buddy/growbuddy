@@ -18,7 +18,8 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     'requiredDays',
     'penalty',
     'requiredSince',
-    'archived'
+    'archived',
+    'childIds'
   ],
   goals: [
     'id',

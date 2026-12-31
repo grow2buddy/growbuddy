@@ -1,4 +1,5 @@
 import type { Activity, Checkin } from '../types'
+import { activityAppliesToChild } from '../activityScope'
 import { addDays, startOfWeek, weekdayShort } from '../date'
 import { buildTodaySchedule } from './schedule'
 
@@ -90,7 +91,9 @@ function itemStreak(dates: Set<string>, today: string): number {
 export function buildBuddyDailySummary(input: BuddyDailySummaryInput): BuddyDailySummary {
   const { childId, today, childName } = input
   const days = Math.max(1, Math.round(input.days ?? SUMMARY_DAYS))
-  const activities = input.activities.filter((activity) => !activity.archived)
+  const activities = input.activities.filter(
+    (activity) => !activity.archived && activityAppliesToChild(activity, childId)
+  )
   const own = input.checkins.filter((item) => item.childId === childId)
   const real = own.filter((item) => item.repair !== true)
 

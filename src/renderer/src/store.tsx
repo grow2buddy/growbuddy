@@ -93,6 +93,7 @@ import {
   startEpicInData
 } from './lib/epics/progress'
 import { childShownOn, childrenForChannel } from '@shared/childChannels'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { purgeChildData } from '@shared/childPurge'
 import {
   appendBuddyChatMessages,
@@ -1255,7 +1256,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           childName: current.children.find((c) => c.id === childId)?.name ?? '宝贝',
           activityName: activity.name,
           doneCount,
-          totalCount: current.activities.filter((item) => !item.archived).length,
+          totalCount: current.activities.filter((item) => !item.archived && activityAppliesToChild(item, childId)).length,
           badges: badgeRules.map((rule) => rule.name)
         })
       } else {
@@ -1431,7 +1432,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           childName: current.children.find((c) => c.id === childId)?.name ?? '宝贝',
           activityName: activity.name,
           doneCount,
-          totalCount: current.activities.filter((item) => !item.archived).length,
+          totalCount: current.activities.filter((item) => !item.archived && activityAppliesToChild(item, childId)).length,
           badges: badgeRules.map((rule) => rule.name)
         })
       } else {
@@ -1667,7 +1668,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const by = input.by ?? 'child'
       if (by === 'child' && childActivityBlocked(current.settings)) return false
       const direction = input.direction
-      const activity = findLedgerTriggerActivity(current.activities, direction)
+      const activity = findLedgerTriggerActivity(current.activities, direction, childId)
       const duplicate = activity
         ? current.checkins.some(
             (item) =>
@@ -1739,7 +1740,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             childName: current.children.find((child) => child.id === childId)?.name ?? '宝贝',
             activityName: activity.name,
             doneCount,
-            totalCount: current.activities.filter((item) => !item.archived).length,
+            totalCount: current.activities.filter((item) => !item.archived && activityAppliesToChild(item, childId)).length,
             badges: badgeRules.map((rule) => rule.name)
           })
         } else if (badgeRules.length > 0) {

@@ -1,4 +1,5 @@
 import type { Activity, AppData, MedalAdjustment } from '@shared/types'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { isExemptOn } from '@shared/exemptions'
 import { addDays, dateKey, nowISO, parseKey, todayKey, uid } from './date'
 import { isRestDay } from './schedule'
@@ -84,6 +85,7 @@ export function settleRequiredPenalties(data: AppData, today = todayKey()): Sett
 
     if (
       !activity.archived &&
+      activityAppliesToChild(activity, childId) &&
       !hasCheckin &&
       !penalty &&
       activityRequiredOn(activity, holidays, date) &&

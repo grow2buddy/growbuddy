@@ -1,5 +1,6 @@
 import type { AppData, Child, MemoryItem } from '../types'
 import type { ChildStage } from '../epic'
+import { activityAppliesToChild } from '../activityScope'
 import type { HealthCandidate, ChildDigestMetrics, DigestComparison } from './stats'
 import { buildDigestComparison, collectDigestMetrics, projectHealth } from './stats'
 import { memoryKindLabel, selectMemories } from './memory'
@@ -156,7 +157,7 @@ export function buildChildProfileContext(
     { limit: 12, maxChars: 800 }
   )
   const activityNames = data.activities
-    .filter((activity) => !activity.archived)
+    .filter((activity) => !activity.archived && activityAppliesToChild(activity, childId))
     .map((activity) => activity.name)
     .join('、')
   const text = [

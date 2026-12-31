@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../store'
 import { currentStreak, getBadgeProgress } from '../lib/badges'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { civilCount, habitObservationDay, habitSettings } from '@shared/habits'
 import { clockText } from '../lib/display'
 import { formatFullCN, dateKey, startOfWeek, todayKey, weekDates, weekdayCN } from '../lib/date'
@@ -107,7 +108,9 @@ export default function DisplayBoard({ onExit }: { onExit: () => void }) {
 
   const boardChild = data.children.find((child) => child.id === currentId) ?? activeChild
   const today = todayKey()
-  const activities = data.activities.filter((a) => !a.archived)
+  const activities = data.activities.filter(
+    (a) => !a.archived && activityAppliesToChild(a, boardChild.id)
+  )
   const todays = data.checkins.filter((c) => c.childId === boardChild.id && c.date === today)
   const doneIds = new Set(todays.map((c) => c.activityId))
   const done = activities.filter((a) => doneIds.has(a.id)).length

@@ -14,6 +14,7 @@ import {
 } from '../lib/date'
 import { activeGoals, goalPercent, nextMilestone } from '../lib/goals'
 import { habitChecklist, habitSettings } from '@shared/habits'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { activeExemptionOn, exemptionKidText, neutralDateSet } from '@shared/exemptions'
 import { workImageSrc } from '../lib/image'
 import { childActivityRestriction } from '../lib/schedule'
@@ -95,7 +96,9 @@ export default function KidHome({
   if (!data || !activeChild) return null
 
   const today = todayKey()
-  const activities = data.activities.filter((a) => !a.archived)
+  const activities = data.activities.filter(
+    (a) => !a.archived && activityAppliesToChild(a, activeChild.id)
+  )
   const todays = data.checkins.filter((c) => c.childId === activeChild.id && c.date === today)
   const doneIds = new Set(todays.map((c) => c.activityId))
   const doneCount = activities.filter((a) => doneIds.has(a.id)).length

@@ -1,4 +1,5 @@
 import type { Activity, LedgerDirection, LedgerEntry } from '@shared/types'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { addDays, endOfWeek, startOfWeek, todayKey } from './date'
 
 /** 分 -> "5.00" */
@@ -94,10 +95,16 @@ export function groupLedgerByDate(
   return groups
 }
 
-/** 找到未归档且触发方向匹配的内置记账项目 */
+/** 找到未归档且触发方向匹配的内置记账项目（按孩子限定范围过滤） */
 export function findLedgerTriggerActivity(
   activities: Activity[],
-  direction: LedgerDirection
+  direction: LedgerDirection,
+  childId?: string | null
 ): Activity | undefined {
-  return activities.find((activity) => !activity.archived && activity.ledgerTrigger === direction)
+  return activities.find(
+    (activity) =>
+      !activity.archived &&
+      activity.ledgerTrigger === direction &&
+      activityAppliesToChild(activity, childId)
+  )
 }

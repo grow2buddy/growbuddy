@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { useApp } from '../../store'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { Icon } from '../Icon'
 import ParentReciteRecordings from '../ParentReciteRecordings'
 import {
@@ -51,7 +52,9 @@ export default function ParentDailyTab({
   const { data, activeChild, actions } = useApp()
   if (!data || !activeChild) return null
 
-  const activities = data.activities.filter((a) => !a.archived)
+  const activities = data.activities.filter(
+    (a) => !a.archived && activityAppliesToChild(a, activeChild.id)
+  )
   const guideSuggestions = guideDismissed
     ? []
     : buildGuideSuggestions(data, activeChild?.id ?? null)

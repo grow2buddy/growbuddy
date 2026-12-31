@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useApp } from '../../store'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { todayKey } from '../../lib/date'
 import {
   EXEMPT_KIND_LABEL,
@@ -25,7 +26,13 @@ export default function ParentExemptionPanel() {
   const [activityId, setActivityId] = useState('')
   const [note, setNote] = useState('')
 
-  const activities = useMemo(() => (data?.activities ?? []).filter((item) => !item.archived), [data])
+  const activities = useMemo(
+    () =>
+      (data?.activities ?? []).filter(
+        (item) => !item.archived && activityAppliesToChild(item, activeChild?.id)
+      ),
+    [data, activeChild?.id]
+  )
   const requiredActivities = useMemo(
     () => activities.filter((item) => item.required),
     [activities]

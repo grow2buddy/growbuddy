@@ -14,6 +14,7 @@ import {
 import { habitMedalBalance } from '../../shared/habits'
 import { childWalletTotal } from '../../shared/wallets'
 import { childrenForChannel } from '../../shared/childChannels'
+import { activityAppliesToChild } from '../../shared/activityScope'
 import { surfaceQuote } from '../../shared/quotes'
 import { parseHardwareEvent, publicDevice } from './events'
 import { paginateReading, plainText, readingsForChild } from './readings'
@@ -797,7 +798,9 @@ export class HomeBridgeServer {
       date,
       serverTime,
       done: today.length,
-      total: data.activities.filter((item) => !item.archived).length,
+      total: data.activities.filter(
+        (item) => !item.archived && activityAppliesToChild(item, childId)
+      ).length,
       minutes,
       streak
     }

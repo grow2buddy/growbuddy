@@ -1,4 +1,5 @@
 import type { AppData } from '../types'
+import { activityAppliesToChild } from '../activityScope'
 import { addDays, startOfWeekKey } from './time'
 
 export interface AssistantNudge {
@@ -41,7 +42,9 @@ export function buildAssistantNudges(
     Math.round((Date.parse(nextWeekStart) - Date.parse(today)) / 86400000)
   )
   if (remainingDays <= 2) {
-    for (const activity of data.activities.filter((item) => !item.archived)) {
+    for (const activity of data.activities.filter(
+      (item) => !item.archived && activityAppliesToChild(item, childId)
+    )) {
       const goal = Math.max(1, activity.weeklyGoal)
       const count = childCheckins.filter(
         (checkin) =>

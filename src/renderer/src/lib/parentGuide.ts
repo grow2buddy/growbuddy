@@ -1,4 +1,5 @@
 import type { AppData } from '@shared/types'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { activeGoals } from './goals'
 import { addDays, diffDays, todayKey } from './date'
 
@@ -86,7 +87,7 @@ export function buildGuideSuggestions(
     })
   }
 
-  if (validActivities(data).length === 0) {
+  if (validActivities(data).filter((item) => activityAppliesToChild(item, childId)).length === 0) {
     suggestions.push({
       target: 'activities',
       priority: 2,

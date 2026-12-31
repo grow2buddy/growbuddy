@@ -10,6 +10,7 @@ import type {
 } from '@shared/types'
 import { TIER_MEDALS, TIER_ORDER } from './constants'
 import { addDays, endOfMonth, monthKey, startOfMonth, startOfWeek, todayKey, uid, weekDates } from './date'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { civilCount } from '@shared/habits'
 import { neutralDateSet } from '@shared/exemptions'
 
@@ -62,8 +63,10 @@ interface PeriodStats {
   weekGoalsMet: number
 }
 
-function activeActivities(data: AppData): Activity[] {
-  return data.activities.filter((a) => !a.archived)
+function activeActivities(data: AppData, childId?: string | null): Activity[] {
+  return data.activities.filter(
+    (a) => !a.archived && activityAppliesToChild(a, childId)
+  )
 }
 
 function countInWeek(data: AppData, childId: string, weekStart: string): Record<string, number> {
@@ -108,7 +111,7 @@ function computeMetrics(data: AppData, childId: string): Metrics {
     ledgerCursor = addDays(ledgerCursor, -1)
   }
 
-  const activities = activeActivities(data)
+  const activities = activeActivities(data, childId)
   const currentWeekStart = startOfWeek(today)
   let fullWeeks = 0
   let goalWeeks = 0
@@ -413,6 +416,7 @@ function barFor(
   rule: BadgeRule,
   metrics: Metrics,
   data: AppData,
+  childId: string,
   periodStats?: PeriodStats
 ): { current: number; target: number } {
   if (rule.repeat && periodStats) {
@@ -429,7 +433,10 @@ function barFor(
     case 'fullWeek':
       return { current: metrics.currentWeekDays, target: 7 }
     case 'weeklyGoals':
-      return { current: metrics.currentWeekGoals, target: Math.max(1, activeActivities(data).length) }
+      return {
+        current: metrics.currentWeekGoals,
+        target: Math.max(1, activeActivities(data, childId).length)
+      }
     case 'workTotal':
       return { current: metrics.workTotal, target: rule.threshold }
     case 'workWeeks':
@@ -455,6 +462,7 @@ function hintFor(
   rule: BadgeRule,
   metrics: Metrics,
   data: AppData,
+  childId: string,
   periodStats?: PeriodStats
 ): string {
   if (rule.repeat && periodStats) {
@@ -504,10 +512,12 @@ function hintFor(
       return metrics.fullWeeks >= rule.threshold
         ? `已经拿到 ${metrics.fullWeeks} 次全勤`
         : `本周已打卡 ${metrics.currentWeekDays}/7 天`
-    case 'weeklyGoals':
-      return metrics.currentWeekGoals >= Math.max(1, activeActivities(data).length)
+    case 'weeklyGoals': {
+      const total = Math.max(1, activeActivities(data, childId).length)
+      return metrics.currentWeekGoals >= total
         ? '本周所有目标都完成啦'
-        : `本周目标完成 ${metrics.currentWeekGoals}/${activeActivities(data).length}`
+        : `本周目标完成 ${metrics.currentWeekGoals}/${total}`
+    }
     case 'workTotal':
       return metrics.workTotal >= rule.threshold
         ? `已经完成 ${metrics.workTotal} 个作品`
@@ -613,7 +623,7 @@ function levelProgress(
 export function getBadgeProgress(data: AppData, childId: string): BadgeProgress[] {
   const metrics = computeMetrics(data, childId)
   const today = todayKey()
-  const activities = activeActivities(data)
+  const activities = activeActivities(data, childId)
   const periodCache = new Map<string, PeriodStats>()
   const awardsByRule = new Map<string, BadgeAward[]>()
 
@@ -668,7 +678,7 @@ export function getBadgeProgress(data: AppData, childId: string): BadgeProgress[
         }
       }
 
-      const bar = barFor(rule, metrics, data, stats)
+      const bar = barFor(rule, metrics, data, childId, stats)
       const percent = earnedThisPeriod
         ? 100
         : clampPercent((bar.current / Math.max(1, bar.target)) * 100)
@@ -683,7 +693,7 @@ export function getBadgeProgress(data: AppData, childId: string): BadgeProgress[
         current: bar.current,
         target: bar.target,
         percent,
-        hint: hintFor(rule, metrics, data, stats)
+        hint: hintFor(rule, metrics, data, childId, stats)
       }
     })
 }
@@ -698,7 +708,6 @@ export function syncAwards(
   const tombstonedRules = auditedRuleTombstones(data, sourceIds)
   const newAwards: BadgeAward[] = []
   const today = todayKey()
-  const activities = activeActivities(data)
   const periodCache = new Map<string, PeriodStats>()
 
   const statsFor = (childId: string, rule: BadgeRule): PeriodStats | undefined => {
@@ -707,7 +716,7 @@ export function syncAwards(
     const key = `${childId}|${rule.repeat}|${period}`
     const cached = periodCache.get(key)
     if (cached) return cached
-    const stats = computePeriodStats(data, childId, activities, rule, period)
+    const stats = computePeriodStats(data, childId, activeActivities(data, childId), rule, period)
     periodCache.set(key, stats)
     return stats
   }
@@ -901,7 +910,6 @@ export function calibrateBadges(data: AppData): BadgeCalibration {
   const existing = new Set(base.awards.map((award) => awardKey(award)))
   const added: BadgeAward[] = []
   const today = todayKey()
-  const activities = activeActivities(base)
   const now = new Date().toISOString()
   const tombstonedRules = calibrationRuleTombstones(base)
 
@@ -950,7 +958,7 @@ export function calibrateBadges(data: AppData): BadgeCalibration {
 
       if (rule.repeat) {
         for (const period of periodsFor(base, child.id, rule, today)) {
-          const stats = computePeriodStats(base, child.id, activities, rule, period)
+          const stats = computePeriodStats(base, child.id, activeActivities(base, child.id), rule, period)
           if (repeatValue(rule, stats) < rule.threshold) continue
           const end = rule.repeat === 'monthly' ? endOfMonth(period) : addDays(period, 6)
           push(child.id, rule, {
@@ -1077,7 +1085,7 @@ function awardStillEarned(data: AppData, rule: BadgeRule, award: BadgeAward): bo
     return Boolean(goal && goal.status === 'done')
   }
 
-  const activities = activeActivities(data)
+  const activities = activeActivities(data, award.childId)
   if (rule.repeat && award.period && !rule.levels?.length) {
     const stats = computePeriodStats(data, award.childId, activities, rule, award.period)
     return repeatValue(rule, stats) >= rule.threshold

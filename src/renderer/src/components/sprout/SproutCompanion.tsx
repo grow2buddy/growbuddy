@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SproutBubble } from '@shared/sprout'
 import { useApp } from '../../store'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { todayKey } from '../../lib/date'
 import { playSproutSound } from '../../lib/sound'
 import {
@@ -89,7 +90,9 @@ export function SproutCompanion({
   /** 今天还剩几项没打卡，用来挑「还有 N 项」这句台词 */
   const remaining = useMemo(() => {
     if (!data || !childId) return undefined
-    const activities = (data.activities ?? []).filter((item) => !item.archived)
+    const activities = (data.activities ?? []).filter(
+      (item) => !item.archived && activityAppliesToChild(item, childId)
+    )
     const today = todayKey()
     const done = new Set(
       (data.checkins ?? [])

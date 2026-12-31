@@ -9,6 +9,7 @@ import type {
   Reward,
   TaskRun
 } from '../types'
+import { activityAppliesToChild } from '../activityScope'
 import { addDays, dateKey, startOfWeekKey } from './time'
 
 export interface ActivityStat {
@@ -88,7 +89,7 @@ export function buildDigestComparison(
     currentActiveDays: countActiveDays(current),
     previousActiveDays: countActiveDays(previous),
     activities: data.activities
-      .filter((activity) => !activity.archived)
+      .filter((activity) => !activity.archived && activityAppliesToChild(activity, childId))
       .map((activity) => ({
         activityId: activity.id,
         name: activity.name,
@@ -134,7 +135,7 @@ export function collectDigestMetrics(
   )
   const activeDays = new Set(windowCheckins.map((checkin) => checkin.date)).size
   const activityStats = data.activities
-    .filter((activity) => !activity.archived)
+    .filter((activity) => !activity.archived && activityAppliesToChild(activity, childId))
     .map((activity) => {
       const activityCheckins = childCheckins.filter(
         (checkin) => checkin.activityId === activity.id
@@ -206,7 +207,9 @@ export function projectHealth(
   const thisWeekStart = startOfWeekKey(today)
   const nextWeekStart = addDays(thisWeekStart, 7)
 
-  for (const activity of data.activities.filter((item) => !item.archived)) {
+  for (const activity of data.activities.filter(
+    (item) => !item.archived && activityAppliesToChild(item, childId)
+  )) {
     const dates = childCheckins
       .filter((checkin) => checkin.activityId === activity.id)
       .map((checkin) => checkin.date)

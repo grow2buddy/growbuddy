@@ -12,6 +12,7 @@ import { celebrateFeedback, tapFeedback } from '../lib/native'
 import { dayLabel, formatMoney, formatTime, todayKey } from '../lib/format'
 import { activityRequiredToday, orderActivities } from '../lib/activityOrder'
 import { inkIconFor } from '../lib/ink-icon'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { medalBalanceOf } from '@shared/habits'
 
 interface Props {
@@ -45,8 +46,11 @@ export default function HomeScreen({ onOpenWorks, onOpenFeed, onOpenPoem }: Prop
 
   const child = parts?.meta.children.find((item) => item.id === childId) ?? null
   const activities = useMemo(
-    () => (parts?.meta.activities ?? []).filter((item) => !item.archived),
-    [parts]
+    () =>
+      (parts?.meta.activities ?? []).filter(
+        (item) => !item.archived && activityAppliesToChild(item, childId)
+      ),
+    [parts, childId]
   )
 
   const today = todayKey()

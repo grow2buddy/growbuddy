@@ -197,6 +197,12 @@ export interface Activity {
   penalty?: number
   /** 必打卡生效起始日 YYYY-MM-DD；开启当天写入，避免追溯历史 */
   requiredSince?: string
+  /**
+   * 适用孩子：缺省或空数组 = 全家共用（所有孩子都看到）。
+   * 非空时只有列出的孩子在自己的打卡页、今日安排、周目标与小芽口中看到这一项；
+   * 不适用也就不会因它被必打卡扣章。
+   */
+  childIds?: string[]
   archived?: boolean
 }
 

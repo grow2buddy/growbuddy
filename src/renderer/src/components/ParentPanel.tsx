@@ -31,6 +31,7 @@ import type {
   WorkGroup
 } from '@shared/types'
 import { CHILD_CHANNELS, childShownOn, resolveChannels } from '@shared/childChannels'
+import { activityChildScopeText, normalizeActivityChildIds } from '@shared/activityScope'
 import { CHILD_GRADE_LABELS, stageFromGrade } from '@shared/study'
 import { resolveSproutSettings } from '@shared/sprout'
 import { useApp } from '../store'
@@ -1054,6 +1055,10 @@ export default function ParentPanel({
       id: activityDraft.id || uid('act'),
       name: activityDraft.name.trim(),
       weeklyGoal,
+      childIds: normalizeActivityChildIds(
+        activityDraft.childIds,
+        data.children.map((child) => child.id)
+      ),
       penalty: activityDraft.required ? normalizePenalty(activityDraft.penalty) : undefined
     })
     if (weeklyGoal !== requestedGoal) {
@@ -2023,7 +2028,10 @@ export default function ParentPanel({
                     </strong>
                     <span>
                       {CATEGORIES[activity.category].label} · {ACTIVITY_TYPE_LABEL[activity.type]} · 每周目标{' '}
-                      {activity.weeklyGoal} 次
+                      {activity.weeklyGoal} 次 ·{' '}
+                      {activityChildScopeText(activity, (id) =>
+                        data.children.find((child) => child.id === id)?.name
+                      )}
                       {activity.ledgerTrigger && ' · 由记账自动完成，不可在此调整方向'}
                     </span>
                   </div>
@@ -3289,6 +3297,44 @@ export default function ParentPanel({
               />
             </div>
           </div>
+          {data.children.length > 1 && (
+            <div className="form-field">
+              <label>适用孩子</label>
+              <div className="scope-chips">
+                {data.children.map((child) => {
+                  const picked = activityDraft.childIds ?? []
+                  const on = picked.length === 0 || picked.includes(child.id)
+                  return (
+                    <button
+                      key={child.id}
+                      type="button"
+                      aria-pressed={on}
+                      className={`scope-chip ${on ? 'active' : ''}`}
+                      onClick={() => {
+                        const all = data.children.map((item) => item.id)
+                        // 空数组代表全家共用，点一下先展开成全家再摘掉这个孩子
+                        const base = picked.length === 0 ? all : picked
+                        const next = base.includes(child.id)
+                          ? base.filter((id) => id !== child.id)
+                          : [...base, child.id]
+                        setActivityDraft({
+                          ...activityDraft,
+                          childIds: normalizeActivityChildIds(next, all)
+                        })
+                      }}
+                    >
+                      {child.avatar} {child.name}
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="form-hint">
+                {activityDraft.childIds?.length
+                  ? `只对 ${activityChildScopeText(activityDraft, (id) => data.children.find((c) => c.id === id)?.name).replace('只给 ', '')} 生效，别的孩子看不到这一项`
+                  : '默认全家共用；只给某个孩子做，就把其他孩子的圆点取消'}
+              </p>
+            </div>
+          )}
           <div className="form-field">
             <label>图标</label>
             <div className="icon-picker">

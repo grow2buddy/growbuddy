@@ -1,5 +1,6 @@
 import type { AppData, CameraCaptureResult } from '../../shared/types'
 import type { HardwareEvent } from '../../shared/hardware'
+import { activityAppliesToChild } from '../../shared/activityScope'
 import type { HardwareAiInput, HardwareAiMode } from './ai'
 import type { HardwareAiResult } from '../../shared/hardware'
 import type { MainDataStore } from './store'
@@ -86,8 +87,12 @@ export function createHardwareEventHandler(options: HardwareActionOptions) {
       (minutes === undefined ? '' : claimedValid ? claimed : data.children[0]?.id ?? '')
     if (!childId || !data.children.some((child) => child.id === childId)) return
     const requested = typeof event.payload.activityId === 'string' ? event.payload.activityId : ''
-    const activity = data.activities.find((item) => item.id === requested && !item.archived) ??
-      data.activities.find((item) => !item.archived)
+    // 兜底选项目时只在这个孩子适用的项目里挑，别把别的孩子的项目记过来
+    const activity =
+      data.activities.find((item) => item.id === requested && !item.archived) ??
+      data.activities.find(
+        (item) => !item.archived && activityAppliesToChild(item, childId)
+      )
     if (!activity) return
 
     const note = typeof event.payload.note === 'string' ? event.payload.note : undefined

@@ -11,6 +11,7 @@ import type {
   Timer
 } from '@shared/types'
 import type { EpicStageRecord } from '@shared/epic'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { dateKey } from './date'
 
 export interface DailyGoalEvent {
@@ -59,7 +60,9 @@ export interface DailySummary {
  * 勋章调整和计时器按本地日期归属。
  */
 export function dailySummaryOf(data: AppData, childId: string, date: string): DailySummary {
-  const activities = data.activities.filter((activity) => !activity.archived)
+  const activities = data.activities.filter(
+    (activity) => !activity.archived && activityAppliesToChild(activity, childId)
+  )
   const activityById = new Map(data.activities.map((activity) => [activity.id, activity]))
 
   const checkins = data.checkins

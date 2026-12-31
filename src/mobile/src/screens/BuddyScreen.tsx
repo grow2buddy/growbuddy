@@ -15,6 +15,7 @@ import type { AssistantChatMessage, BuddyChatChoice } from '@shared/types'
 import { buildTodaySchedule } from '@shared/buddy/schedule'
 import type { ScheduleItem } from '@shared/buddy/schedule'
 import { buildBuddyDailySummary } from '@shared/buddy/summary'
+import { activityAppliesToChild } from '@shared/activityScope'
 import {
   buildDailyBriefMessage,
   dailyBriefMessageId,
@@ -216,7 +217,9 @@ export default function BuddyScreen({ onGoHome }: BuddyScreenProps) {
         return
       }
       // 模型给的是活动名，落库要的是活动 id：先按名字对上（同名优先，其次包含匹配）
-      const list = parts?.meta.activities ?? []
+      const list = (parts?.meta.activities ?? []).filter(
+        (item) => !item.archived && activityAppliesToChild(item, childId)
+      )
       const wanted = choice.activity.trim()
       const activity =
         list.find((item) => item.name === wanted) ??

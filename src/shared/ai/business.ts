@@ -9,6 +9,7 @@ import {
   redeemStock
 } from '../rewards'
 import { habitMedalBalance } from '../habits'
+import { activityAppliesToChild } from '../activityScope'
 import { currentStreak, syncAwards } from '../../renderer/src/lib/badges'
 import { advanceBoundGoals } from '../../renderer/src/lib/goals'
 import { applyCheckinGrowth } from '../../renderer/src/lib/pets/growth'
@@ -93,7 +94,11 @@ export function pendingActivities(data: AppData, childId: string, date: string):
     data.checkins.filter((item) => item.childId === childId && item.date === date).map((item) => item.activityId)
   )
   return (data.activities ?? []).filter(
-    (item) => !item.archived && item.weeklyGoal > 0 && !done.has(item.id)
+    (item) =>
+      !item.archived &&
+      item.weeklyGoal > 0 &&
+      !done.has(item.id) &&
+      activityAppliesToChild(item, childId)
   )
 }
 
@@ -121,7 +126,9 @@ function doCheckin(data: AppData, wanted: string, context: ActionContext): Actio
   }
 
   const activity = matchByName(
-    (data.activities ?? []).filter((item) => !item.archived),
+    (data.activities ?? []).filter(
+      (item) => !item.archived && activityAppliesToChild(item, childId)
+    ),
     wanted
   )
   if (!activity) {
@@ -206,7 +213,10 @@ function doQuery(data: AppData, kind: 'today' | 'medals' | 'rewards' | 'timers',
   if (kind === 'today') {
     const pending = pendingActivities(data, childId, date)
     const done = (data.activities ?? []).filter(
-      (item) => !item.archived && data.checkins.some((c) => c.childId === childId && c.activityId === item.id && c.date === date)
+      (item) =>
+        !item.archived &&
+        activityAppliesToChild(item, childId) &&
+        data.checkins.some((c) => c.childId === childId && c.activityId === item.id && c.date === date)
     )
     if (pending.length === 0) {
       return {
@@ -422,7 +432,9 @@ export function describeSituation(data: AppData, childId: string, now = new Date
       ? `还没打卡（具体几项别自己说，问就查）：${pending.slice(0, 6).map((item) => item.name).join('、')}`
       : '今天打卡全完成了'
   ]
-  const activities = (data.activities ?? []).filter((item) => !item.archived).slice(0, 10)
+  const activities = (data.activities ?? [])
+    .filter((item) => !item.archived && activityAppliesToChild(item, childId))
+    .slice(0, 10)
   if (activities.length) lines.push(`可打卡项目：${activities.map((item) => item.name).join('、')}`)
   const rewards: Reward[] = (data.rewards ?? []).filter((item) => item.cost > 0).slice(0, 8)
   if (rewards.length) lines.push(`可兑换奖励（只是名字，价码别自己报）：${rewards.map((item) => item.name).join('、')}`)

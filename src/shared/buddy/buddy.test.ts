@@ -138,6 +138,21 @@ describe('今日安排卡派生', () => {
     expect(schedule.active?.id).toBe('a1')
   })
 
+  it('限定给别的孩子的项目不进这个孩子的今日安排', () => {
+    const activities = [
+      activity('shared', '全家阅读'),
+      activity('own', '我的口算', false, { childIds: ['c1'] }),
+      activity('other', '弟弟的钢琴', false, { childIds: ['c2'] })
+    ]
+    const mine = buildTodaySchedule(activities, [], 'c1', today)
+    expect(mine.total).toBe(2)
+    expect([mine.active?.id, ...mine.pending.map((item) => item.id)]).not.toContain('other')
+
+    const brothers = buildTodaySchedule(activities, [], 'c2', today)
+    expect(brothers.total).toBe(2)
+    expect([brothers.active?.id, ...brothers.pending.map((item) => item.id)]).not.toContain('own')
+  })
+
   it('今天生效的必打卡优先，非必打卡日不错误置顶或标记', () => {
     const activities = [
       activity('optional', '自由阅读', false, { weeklyGoal: 7 }),

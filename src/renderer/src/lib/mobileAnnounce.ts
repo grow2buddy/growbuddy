@@ -1,4 +1,5 @@
 import type { AppData, BadgeAward, BadgeRule, MiAnnounceInput } from '@shared/types'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { todayKey } from './date'
 
 /**
@@ -71,12 +72,15 @@ export function mobileCheckinAnnouncements(
     byChild.set(record.childId, names)
   }
 
-  const totalCount = after.activities.filter((item) => !item.archived).length
   const announcements: MiAnnounceInput[] = []
 
   for (const child of after.children) {
     const names = byChild.get(child.id)
     if (!names || names.length === 0) continue
+    // 播报里的「第几项」按这个孩子看得见的项目数算
+    const totalCount = after.activities.filter(
+      (item) => !item.archived && activityAppliesToChild(item, child.id)
+    ).length
     const doneCount = new Set(
       after.checkins
         .filter((item) => item.childId === child.id && item.date === today)

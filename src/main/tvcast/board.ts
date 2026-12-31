@@ -1,5 +1,6 @@
 import type { AppData, Checkin, ChildChannel } from '../../shared/types'
 import { childShownOn, childrenForChannel } from '../../shared/childChannels'
+import { activityAppliesToChild } from '../../shared/activityScope'
 import { habitChecklist, habitMedalBalance, habitSettings, HABIT_PRESETS } from '../../shared/habits'
 import { childWalletTotal } from '../../shared/wallets'
 import type { TvEpicCard, TvTrendDay } from '../../shared/tv'
@@ -255,17 +256,19 @@ export function buildFrameChildren(
   const weekStart = weekStartKey(today)
   const holidays = data.settings?.display?.holidays ?? []
   const activities = data.activities.filter((activity) => !activity.archived)
-  const requiredActivities = activities.filter((activity) =>
-    isRequiredOn(activity, holidays, today, now)
-  )
   const visibleChildren = channel ? childrenForChannel(data.children, channel) : data.children
   const rows = visibleChildren.map((child) => {
+    // 投屏看板按孩子各算各的：只统计这个孩子适用（或全家共用）的项目
+    const childActivities = activities.filter((activity) => activityAppliesToChild(activity, child.id))
+    const requiredActivities = childActivities.filter((activity) =>
+      isRequiredOn(activity, holidays, today, now)
+    )
     const todays = data.checkins.filter(
       (item) => item.childId === child.id && item.date === today && !item.repair
     )
     const doneIds = new Set(todays.map((item) => item.activityId))
-    const done = activities.filter((activity) => doneIds.has(activity.id)).length
-    const total = activities.length
+    const done = childActivities.filter((activity) => doneIds.has(activity.id)).length
+    const total = childActivities.length
     const weekCount = data.checkins.filter(
       (item) =>
         item.childId === child.id &&
@@ -332,7 +335,7 @@ export function buildFrameChildren(
         tidy: tidySummaryOf(data, child.id),
         redeem: redeemSummaryOf(data, child.id, today),
         ledger: ledgerSummaryOf(data, child.id, today),
-        items: activities
+        items: childActivities
           .map((activity) => ({
             emoji: activity.emoji,
             name: activity.name,

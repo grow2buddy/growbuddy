@@ -8,6 +8,7 @@ import ChildSwitch from '../components/ChildSwitch'
 import { syncEngine, useMobileStore } from '../lib/store'
 import { dayLabel, formatTime } from '../lib/format'
 import { localImageUrl } from '../lib/image'
+import { activityAppliesToChild } from '@shared/activityScope'
 
 interface Props {
   initialActivityId: string | null
@@ -69,8 +70,12 @@ export default function WorksScreen({ initialActivityId, onConsumedInitial }: Pr
   const [preview, setPreview] = useState<string | null>(null)
 
   const workActivities = useMemo(
-    () => (parts?.meta.activities ?? []).filter((item) => item.type === 'work' && !item.archived),
-    [parts]
+    () =>
+      (parts?.meta.activities ?? []).filter(
+        (item) =>
+          item.type === 'work' && !item.archived && activityAppliesToChild(item, childId)
+      ),
+    [parts, childId]
   )
 
   useEffect(() => {

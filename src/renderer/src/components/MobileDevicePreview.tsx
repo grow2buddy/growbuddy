@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Activity, LedgerEntry } from '@shared/types'
 import { useApp } from '../store'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { formatCN, todayKey } from '../lib/date'
 
 type Mode = 'phone' | 'tablet'
@@ -77,7 +78,9 @@ export default function MobileDevicePreview() {
         recent: [] as { id: string; emoji: string; text: string; time: string }[]
       }
     }
-    const list = data.activities.filter((a) => !a.archived)
+    const list = data.activities.filter(
+      (a) => !a.archived && activityAppliesToChild(a, activeChild.id)
+    )
     const done = new Set(
       data.checkins
         .filter((c) => c.childId === activeChild.id && c.date === today)

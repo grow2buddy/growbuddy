@@ -46,9 +46,9 @@ export const COLLECTIONS: CollectionSpec[] = [
       name: 'activities',
       columns: [
         'id', 'name', 'emoji', 'category', 'type', 'group', 'weeklyGoal', 'ledgerTrigger',
-        'required', 'requiredDays', 'penalty', 'requiredSince', 'archived'
+        'required', 'requiredDays', 'penalty', 'requiredSince', 'archived', 'childIds'
       ],
-      jsonColumns: [],
+      jsonColumns: ['childIds'],
       boolColumns: ['required', 'archived']
     }
   },
@@ -811,7 +811,8 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS "activities" (
     "id" TEXT PRIMARY KEY, "name" TEXT, "emoji" TEXT, "category" TEXT, "type" TEXT,
     "group" TEXT, "weeklyGoal" INTEGER, "ledgerTrigger" TEXT, "required" INTEGER,
-    "requiredDays" TEXT, "penalty" INTEGER, "requiredSince" TEXT, "archived" INTEGER
+    "requiredDays" TEXT, "penalty" INTEGER, "requiredSince" TEXT, "archived" INTEGER,
+    "childIds" TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS "goals" (
     "id" TEXT PRIMARY KEY, "childId" TEXT, "name" TEXT, "description" TEXT,
@@ -1092,8 +1093,8 @@ export async function ensureColumn(
   await driver.run(`ALTER TABLE "${table}" ADD COLUMN "${column}" ${type}`)
 }
 
-/** 当前 schema 版本：v33 在 v32 星能体系上加入多钱包 */
-export const SCHEMA_VERSION = 34
+/** 当前 schema 版本：v34 加外出/请假豁免与多钱包，v35 给打卡项目加适用孩子 */
+export const SCHEMA_VERSION = 35
 
 /** 钱包余额推导（SQL 口径，与 shared/wallets.ts 的 walletBalance 一致） */
 function balanceSql(walletRef: string): string {
@@ -1438,6 +1439,8 @@ export async function ensureSchema(driver: SqlDriver): Promise<EnsureSchemaResul
   // v34：外出 / 生病等计划性缺勤（day_exemptions 为新表，由 CREATE TABLE IF NOT EXISTS 建立）
   // 回填默认钱包与老账目 walletId，并在 DB 层建立余额/上限/转账保护触发器
   await ensureWalletSchema(driver)
+  // v35：打卡项目可限定适用孩子（childIds 为 JSON 数组；空 = 全家共用）
+  await ensureColumn(driver, 'activities', 'childIds', 'TEXT')
   if (fromVersion > 0 && fromVersion < SCHEMA_VERSION) {
     await driver.run(`UPDATE "meta" SET "value" = ? WHERE "key" = 'schemaVersion'`, [
       String(SCHEMA_VERSION)

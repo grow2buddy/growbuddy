@@ -25,6 +25,7 @@ import { ReciteMeter } from '@shared/ui/ReciteMeter'
 import { sproutVoiceGate, voicePlayer } from '@renderer/lib/voice'
 import { markDailyBriefDone, readDailyBriefDate } from '@renderer/lib/buddy/dailyBrief'
 import { syncEngine, useMobileStore } from '../lib/store'
+import { activityAppliesToChild } from '@shared/activityScope'
 import { todayKey } from '../lib/format'
 
 /**
@@ -353,7 +354,9 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
       if (!parts) return '还没同步到数据，等会儿再说。'
       if (action.type === 'checkin') {
         const wanted = action.activity.trim()
-        const activities = parts.meta.activities.filter((item) => !item.archived)
+        const activities = parts.meta.activities.filter(
+          (item) => !item.archived && activityAppliesToChild(item, mobile.activeChildId)
+        )
         const hit =
           activities.find((item) => item.name === wanted) ??
           activities.find((item) => item.name.includes(wanted) || wanted.includes(item.name))
