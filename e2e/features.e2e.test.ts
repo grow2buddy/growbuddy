@@ -99,7 +99,8 @@ describe('核心功能端到端', () => {
       await settle(page)
       await closeApp(app)
 
-      expect(countTable(dir, 'ledger')).toBe(2)
+      // fixture 原有 1 条零花钱收入 + 1 条支出，这里再加一笔支出
+      expect(countTable(dir, 'ledger')).toBe(3)
       // fixture 原有 2 条打卡（作品 + 阅读）；记账已解耦，不再新增打卡
       expect(countTable(dir, 'checkins')).toBe(2)
 
@@ -471,7 +472,24 @@ describe('核心功能端到端', () => {
 
       await page.getByTestId('tab-ledger').click()
       await page.getByTestId('ledger-list').waitFor({ state: 'visible', timeout: 15_000 })
-      expect(await page.getByTestId('ledger-list').textContent()).toContain('买铅笔')
+      // 账本按月翻页：fixture 的支出在 2026 年 1 月，收入被改成今天，直接读当前月会看不到。
+      // 有些月份一条账都没有，账本列表根本不渲染，所以每一步都要先判存在再读文本
+      let ledgerFound = false
+      for (let step = 0; step < 13; step += 1) {
+        const list = page.getByTestId('ledger-list')
+        if ((await list.count()) > 0) {
+          const text = (await list.textContent()) ?? ''
+          if (text.includes('买铅笔')) {
+            ledgerFound = true
+            break
+          }
+        }
+        const prev = page.getByRole('button', { name: '上个月' })
+        if ((await prev.count()) === 0) break
+        await prev.click()
+        await page.waitForTimeout(250)
+      }
+      expect(ledgerFound).toBe(true)
 
       await page.getByTestId('tab-works').click()
       await page.getByText('画了一只小猫').first().waitFor({ state: 'visible', timeout: 15_000 })
@@ -484,7 +502,7 @@ describe('核心功能端到端', () => {
         ['activities', 5],
         ['goals', 1],
         ['checkins', 2],
-        ['ledger', 1],
+        ['ledger', 2],
         ['ledger_allowances', 0],
         ['rules', 2],
         ['awards', 1],
@@ -497,18 +515,23 @@ describe('核心功能端到端', () => {
         ['epic_stage_records', 0],
         ['memories', 0],
         ['assistant_tasks', 0],
-        ['task_runs', 0],
-        ['insights', 0]
+        ['task_runs', 0]
       ]
       for (const [table, count] of expected) {
         expect(countTable(dir, table), `${table} 行数`).toBe(count)
       }
+      // AI 成长教练可能在启动后自己生成卡片，insights 只校验字段可读，不锁定行数
+      const insights = readDbRows<{ id: string; kind: string; title: string }>(
+        dir,
+        `SELECT "id", "kind", "title" FROM "insights"`
+      )
+      for (const row of insights) expect(row.title.length).toBeGreaterThan(0)
       expect(countTable(dir, 'settings')).toBe(1)
       const meta = readDbRows<{ value: string }>(
         dir,
         `SELECT "value" FROM "meta" WHERE "key" = 'schemaVersion'`
       )
-      expect(meta[0]?.value).toBe('29')
+      expect(meta[0]?.value).toBe('35')
     } finally {
       await cleanup(dir)
     }

@@ -51,4 +51,10 @@ describe('activityChildScopeText', () => {
     expect(activityChildScopeText({ childIds: ['c1', 'c2'] }, nameOf)).toBe('只给 小星、小月')
     expect(activityChildScopeText({ childIds: ['c2'] }, nameOf)).toBe('只给 小月')
   })
+
+  it('只剩已删除孩子的 id 时不说成全家共用', () => {
+    expect(activityChildScopeText({ childIds: ['gone'] }, nameOf)).toBe('只给 已删除的孩子')
+    // 一半有效一半失效时只显示还在的孩子
+    expect(activityChildScopeText({ childIds: ['c1', 'gone'] }, nameOf)).toBe('只给 小星')
+  })
 })

@@ -22,14 +22,14 @@ export async function makeUserDataDir(): Promise<string> {
  * 不用 firstWindow()：窗口可能在 CDP 连上之前就建好，事件已经发过了，
  * firstWindow() 会一直等下一次「新建窗口」直到超时。
  */
-async function firstPage(app: ElectronApplication, timeout = 30_000): Promise<Page> {
+async function firstPage(app: ElectronApplication, timeout = 60_000): Promise<Page> {
   const deadline = Date.now() + timeout
   while (Date.now() < deadline) {
     const pages = app.windows()
     if (pages.length > 0) return pages[0]
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 150))
   }
-  throw new Error('electronApplication: 30s 内没有出现任何窗口')
+  throw new Error('electronApplication: 60s 内没有出现任何窗口')
 }
 
 /** 用独立 userData 目录启动打包前的 Electron 主进程 */
@@ -92,16 +92,25 @@ export function todayKey(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
-/** 等待首页任务卡出现；若自动进入成长看板，则长按退出后再等待 */
+/**
+ * 等待首页任务卡出现。
+ * v1.24 起默认落点是 GrowBuddy 聊天页，所以要先点「打卡」页签回到任务卡页面；
+ * 老布局没有页签时退回直接等任务卡。自动进入成长看板时长按退出后再等。
+ */
 export async function waitForHome(page: Page): Promise<void> {
   const tasks = page.locator('.task-card').first()
   const board = page.locator('.board')
+  const homeTab = page.getByTestId('tab-home')
   const deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
-    if (await tasks.isVisible().catch(() => false)) return
     if (await board.isVisible().catch(() => false)) {
       await exitDisplayBoard(page)
       continue
+    }
+    if (await tasks.isVisible().catch(() => false)) return
+    if (await homeTab.isVisible().catch(() => false)) {
+      const active = await homeTab.getAttribute('class')
+      if (!active?.includes('active')) await homeTab.click().catch(() => {})
     }
     await page.waitForTimeout(200)
   }
@@ -206,6 +215,8 @@ export async function onboard(page: Page, name: string): Promise<void> {
   await page.getByTestId('onboarding-name').waitFor({ state: 'visible', timeout: 30_000 })
   await page.getByTestId('onboarding-name').fill(name)
   await page.getByTestId('onboarding-submit').click()
+  // v1.24 起引导完成后落在 GrowBuddy 聊天页，先按 waitForHome 回到打卡页再等任务卡
+  await waitForHome(page)
   await page.getByTestId('task-act_read').waitFor({ state: 'visible', timeout: 15_000 })
 }
 

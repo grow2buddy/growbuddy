@@ -26,6 +26,14 @@ export function purgeChildData(data: AppData, childId: string): AppData {
   return {
     ...data,
     children: remaining,
+    // 打卡项目若限定了这个孩子，删档后必须把 id 摘掉：留着的话这一项谁都不显示，
+    // 家长端还会剩一个「只给某人」的幽灵项目；摘空了就当回家里共用。
+    activities: (data.activities ?? []).map((activity) => {
+      const scoped = activity.childIds
+      if (!scoped || !scoped.includes(childId)) return activity
+      const rest = scoped.filter((id) => id !== childId)
+      return { ...activity, childIds: rest.length > 0 ? rest : undefined }
+    }),
     goals: data.goals.filter((goal) => goal.childId !== childId),
     checkins: data.checkins.filter((item) => item.childId !== childId),
     recordings: (data.recordings ?? []).filter((item) => item.childId !== childId),

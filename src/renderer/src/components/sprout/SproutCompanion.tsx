@@ -189,6 +189,10 @@ export function SproutCompanion({
       birthday: app.activeChild?.birthday
     })
     if (!line) return
+    // 今天的打卡小结还没播时，彩蛋必须让路：否则 2.6s 的彩蛋会盖掉 2.4s 刚接上的小结，
+    // 孩子一天就只看得到「新的一年，我们慢慢来」这类节庆话，看不到自己的打卡情况。
+    const briefPending =
+      Boolean(data && childId) && readDailyBriefDate('sprout', childId ?? '') !== todayKey()
     const timer = window.setTimeout(() => {
       try {
         window.localStorage.setItem(storageKey, '1')
@@ -196,9 +200,9 @@ export function SproutCompanion({
         // 忽略
       }
       dispatch({ type: 'say', text: line.text, face: 'happy', proactive: true })
-    }, 2600)
+    }, briefPending ? 12_000 : 2_600)
     return () => window.clearTimeout(timer)
-  }, [page, hiddenReason, settings.muted, app.activeChild?.birthday, dispatch])
+  }, [page, hiddenReason, settings.muted, app.activeChild?.birthday, data, childId, dispatch])
 
   /**
    * 每天的第一次见面：小芽先把近期打卡总结简短播报一句。

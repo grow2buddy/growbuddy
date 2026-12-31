@@ -87,6 +87,37 @@ describe('v1.23 钱包迁移回填（不按版本门控）', () => {
     expect(twice.data).toEqual(once.data)
   })
 
+  it('旧数据只有支出没有收入时补一条期初余额，避免落库触发 wallet_negative_balance', () => {
+    const data = baseData(30)
+    data.ledger = [
+      entry({
+        id: 'l_expense',
+        childId: 'c1',
+        direction: 'expense',
+        amount: 1250,
+        category: 'snack',
+        note: '买铅笔',
+        date: '2026-01-05'
+      })
+    ]
+    const normalized = normalizeWalletData(data, '2026-12-31T00:00:00.000Z')
+    // 期初收入排在最前面，保证插入顺序上先有余额再花钱
+    expect(normalized.data.ledger[0]).toMatchObject({
+      id: `lopen_${defaultWalletId('c1')}`,
+      direction: 'income',
+      amount: 1250,
+      childId: 'c1'
+    })
+    expect(normalized.data.ledger).toHaveLength(2)
+    expect(walletBalance(normalized.data, defaultWalletId('c1'))).toBe(0)
+    expect(validateWalletData(normalized.data)).toEqual([])
+
+    // 再跑一次不再补第二条
+    const again = normalizeWalletData(structuredClone(normalized.data))
+    expect(again.data.ledger).toHaveLength(2)
+    expect(again.changed).toBe(false)
+  })
+
   it('每个孩子都有默认钱包，旧账目不会串到别的孩子', () => {
     const data = baseData(30)
     data.children = [child('c1', '小星'), child('c2', '小月')]

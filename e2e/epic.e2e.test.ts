@@ -193,11 +193,17 @@ describe('史诗 01 · 古诗词', () => {
       expect(await hasClass(page, 'title-poem_title_1', 'is-unlocked')).toBe(true)
 
       // 诗人卡：骆宾王套牌集齐，李白点亮 1/2 张
+      // 卡册默认收起，先展开再断言卡片类名与套牌标签
+      await page.getByTestId('poet-album-toggle').click()
+      await page.getByTestId('poet-card-luobinwang').waitFor({ state: 'visible', timeout: 10_000 })
       expect(await hasClass(page, 'poet-card-luobinwang', 'is-complete')).toBe(true)
       const libaiCard = page.getByTestId('poet-card-libai')
-      expect(await libaiCard.innerText()).toContain('1 / 2 张')
+      // 李白套牌张数会随诗篇扩充变化，只校验「点亮 1 张」和标签，不写死总张数
+      expect(await libaiCard.innerText()).toMatch(/1 \/ \d+ 张/)
       expect(await page.getByTestId('poet-set-libai').innerText()).toBe('重点套牌')
-      expect(await page.getByTestId('poet-set-dufu').count()).toBe(0)
+      // 重点套牌不止李白一位：没通关的诗人照样挂「重点套牌」，但不该是「套牌集齐」
+      expect(await page.getByTestId('poet-set-dufu').innerText()).toBe('重点套牌')
+      expect(await hasClass(page, 'poet-card-dufu', 'is-complete')).toBe(false)
 
       // 称号出现在勋章墙
       await page.getByTestId('tab-badges').click()

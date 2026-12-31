@@ -581,18 +581,46 @@ export function normalizeWalletData(
     })
   }
 
+  // 老版本没有钱包概念，账本里可能只有支出（甚至累计支出大于收入）。这类数据直接落库会被
+  // wallet_negative_balance 触发器拦下，升级后连应用都打不开，所以迁入时给该钱包补一条期初收入，
+  // 并放到账本最前面，保证插入顺序上「先有余额、再花钱」。
+  const opening: LedgerEntry[] = []
+  const probe = { ...input, wallets, ledger, transfers } as AppData
+  for (const wallet of wallets) {
+    if (wallet.archived) continue
+    const balance = walletBalance(probe, wallet.id)
+    if (balance >= 0) continue
+    opening.push({
+      id: `lopen_${wallet.id}`,
+      childId: wallet.childId,
+      walletId: wallet.id,
+      direction: 'income',
+      category: 'other',
+      amount: -balance,
+      note: '历史账目补齐（迁入时自动生成）',
+      date: now.slice(0, 10),
+      at: now,
+      by: 'parent'
+    })
+    warnings.push(
+      `${wallet.name || wallet.id} 的历史支出大于收入，已补 ${(-balance / 100).toFixed(2)} 元期初余额`
+    )
+  }
+  const allLedger = [...opening, ...ledger]
+
   const changed =
     ledger.length !== (input.ledger ?? []).length ||
     ledgerAllowances.length !== (input.ledgerAllowances ?? []).length ||
     transfers.length !== (input.transfers ?? []).length ||
     wallets.length !== (input.wallets ?? []).length ||
+    opening.length > 0 ||
     JSON.stringify(wallets) !== JSON.stringify(input.wallets ?? []) ||
     JSON.stringify(ledger) !== JSON.stringify(input.ledger ?? []) ||
     JSON.stringify(ledgerAllowances) !== JSON.stringify(input.ledgerAllowances ?? []) ||
     JSON.stringify(transfers) !== JSON.stringify(input.transfers ?? [])
 
   return {
-    data: { ...input, wallets, ledger, ledgerAllowances, transfers },
+    data: { ...input, wallets, ledger: allLedger, ledgerAllowances, transfers },
     warnings: [...new Set(warnings)],
     changed
   }

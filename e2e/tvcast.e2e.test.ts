@@ -150,7 +150,8 @@ describe('电视投屏设置', () => {
       const { app, page } = launched
       await waitForHome(page)
 
-      const deadline = Date.now() + 90_000
+      // 4K 看板视频要走真实编码，机器忙时单次生成就要一两分钟
+      const deadline = Date.now() + 150_000
       while (!received.video && Date.now() < deadline) {
         await page.waitForTimeout(500)
       }

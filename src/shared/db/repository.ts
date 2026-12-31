@@ -121,11 +121,26 @@ export async function loadAppData(driver: SqlDriver): Promise<AppData | null> {
   return data as unknown as AppData
 }
 
+/**
+ * 写入顺序：孩子 → 钱包 → 账目/零花钱规则/转账。
+ * ledger 有 trg_ledger_wallet_insert 触发器，要求 walletId 对应的钱包行已经在表里，
+ * 所以导入旧数据（一次全量写入）时钱包必须先落库，否则会报 ledger_wallet_invalid。
+ */
+const WRITE_ORDER = ['children', 'wallets', 'ledger', 'ledgerAllowances', 'transfers']
+
+function orderedCollections(): typeof COLLECTIONS {
+  const rank = (key: string): number => {
+    const index = WRITE_ORDER.indexOf(key)
+    return index === -1 ? WRITE_ORDER.length : index
+  }
+  return [...COLLECTIONS].sort((a, b) => rank(a.key) - rank(b.key))
+}
+
 /** 全量同步：事务内按实体表 upsert 全部行，并删除本次数据中已不存在的行 */
 export async function saveAppData(driver: SqlDriver, data: AppData): Promise<void> {
   const record = asRecord(data)
   await driver.transaction(async () => {
-    for (const { key, spec } of COLLECTIONS) {
+    for (const { key, spec } of orderedCollections()) {
       // 旧数据/旧导入没有新集合字段时不要当成「清空表」，否则会把默认钱包整体删掉
       if ((key === 'wallets' || key === 'transfers') && record[key] === undefined) continue
       const items = Array.isArray(record[key]) ? (record[key] as unknown[]) : []

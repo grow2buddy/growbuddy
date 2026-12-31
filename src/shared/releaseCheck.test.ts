@@ -108,7 +108,8 @@ describe('release:check 版本一致性校验', () => {
     expect(empty.output).toContain('没有内容')
   })
 
-  it('发行标签与 package.json 不一致时失败，一致时通过', () => {
+  // 这条要连跑三次子进程（每次拉一个 node + git），并行跑全量时 5s 默认超时不够
+  it('发行标签与 package.json 不一致时失败，一致时通过', { timeout: 30_000 }, () => {
     const root = makeFixture()
     const mismatch = run(['--root', root, '--tag', 'v1.2.2'])
     expect(mismatch.code).toBe(1)

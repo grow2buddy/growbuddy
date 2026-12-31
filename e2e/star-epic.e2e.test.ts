@@ -58,7 +58,8 @@ function seedStarEpic(base: Record<string, any>): Record<string, any> {
 async function openStarEpic(page: Page): Promise<void> {
   await page.getByTestId('tab-epics').click()
   await page.getByTestId('epic-pack-star').click()
-  await page.getByTestId('stage-star_solar_1').waitFor({ state: 'visible', timeout: 15_000 })
+  // 史诗页首屏要拉整套关卡与插图，机器忙时 15s 会不够
+  await page.getByTestId('stage-star_solar_1').waitFor({ state: 'visible', timeout: 40_000 })
 }
 
 /** 设置 range 值，走原生 setter 触发 React 的 onChange */

@@ -178,4 +178,23 @@ describe('purgeChildData', () => {
     expect(data.children).toHaveLength(2)
     expect(data.pets).toHaveLength(2)
   })
+
+  it('删档后把该孩子从打卡项目的适用范围里摘掉，摘空了回归全家共用', () => {
+    const data = fixture()
+    data.activities = [
+      { id: 'act_only_a', childIds: [A] },
+      { id: 'act_ab', childIds: [A, B] },
+      { id: 'act_only_b', childIds: [B] },
+      { id: 'act_family' }
+    ] as AppData['activities']
+    const rest = purgeChildData(data, A)
+    const byId = Object.fromEntries((rest.activities ?? []).map((item) => [item.id, item]))
+
+    expect(byId.act_only_a.childIds).toBeUndefined()
+    expect(byId.act_ab.childIds).toEqual([B])
+    expect(byId.act_only_b.childIds).toEqual([B])
+    expect(byId.act_family.childIds).toBeUndefined()
+    // 原对象不被改动
+    expect(data.activities[0].childIds).toEqual([A])
+  })
 })

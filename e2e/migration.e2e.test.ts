@@ -40,7 +40,14 @@ describe('旧数据迁移与坏库恢复', () => {
       // 旧结构：image → images[]、screenSessions → timers
       expect(countTable(dir, 'children')).toBe(1)
       expect(countTable(dir, 'checkins')).toBe(2)
-      expect(countTable(dir, 'ledger')).toBe(1)
+      // 旧库只有一笔支出、没有收入，迁入时会补一条期初收入，否则负余额会被触发器拦住
+      expect(countTable(dir, 'ledger')).toBe(2)
+      const opening = readDbRows<{ direction: string; amount: number; note: string }>(
+        dir,
+        `SELECT "direction", "amount", "note" FROM "ledger" WHERE "id" LIKE 'lopen_%'`
+      )
+      expect(opening).toHaveLength(1)
+      expect(opening[0]).toMatchObject({ direction: 'income', amount: 1250 })
       expect(countTable(dir, 'timers')).toBe(1)
 
       const images = readDbRows<{ images: string }>(

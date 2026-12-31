@@ -69,6 +69,8 @@ export function useSproutVoice(options: UseSproutVoiceOptions): UseSproutVoiceRe
   const recorderRef = useRef<WavRecorder | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const urlRef = useRef<string>('')
+  /** 播报看门狗：合成或解码卡住时别让「我在说…」一直盖住文字气泡 */
+  const speakGuardRef = useRef<number>(0)
   const mountedRef = useRef(true)
   const phaseRef = useRef<SproutVoicePhase>('idle')
   phaseRef.current = phase
@@ -143,7 +145,15 @@ export function useSproutVoice(options: UseSproutVoiceOptions): UseSproutVoiceRe
     }
   }, [])
 
+  const clearSpeakGuard = useCallback(() => {
+    if (speakGuardRef.current) {
+      window.clearTimeout(speakGuardRef.current)
+      speakGuardRef.current = 0
+    }
+  }, [])
+
   const stopSpeak = useCallback(() => {
+    clearSpeakGuard()
     if (audioRef.current) {
       audioRef.current.pause()
       audioRef.current = null
@@ -153,7 +163,7 @@ export function useSproutVoice(options: UseSproutVoiceOptions): UseSproutVoiceRe
       urlRef.current = ''
     }
     setPhase((current) => (current === 'speaking' ? 'idle' : current))
-  }, [])
+  }, [clearSpeakGuard])
 
   /** 说：合成 + 播放。静音时只更新表情，不出声。 */
   const speak = useCallback(
@@ -170,6 +180,14 @@ export function useSproutVoice(options: UseSproutVoiceOptions): UseSproutVoiceRe
       }
       stopSpeak()
       setPhase('speaking')
+      // 合成要真调云端，网络差的时候可能几十秒不回来；超过 4s 就先把文字气泡放回来，
+      // 别让孩子一直看着「我在说…」却不知道它说了什么。合成晚到仍会补播。
+      clearSpeakGuard()
+      speakGuardRef.current = window.setTimeout(() => {
+        speakGuardRef.current = 0
+        if (!mountedRef.current) return
+        setPhase((current) => (current === 'speaking' ? 'idle' : current))
+      }, 4_000)
       void api
         .sproutSpeak({ text: line.slice(0, 120), childId })
         .then((result) => {
@@ -177,6 +195,7 @@ export function useSproutVoice(options: UseSproutVoiceOptions): UseSproutVoiceRe
           // 合成回来了：这一轮的埋点到此补全 tts 耗时
           flushTurn(result?.ttsMs)
           if (!result?.ok || !result.wavBase64) {
+            clearSpeakGuard()
             setPhase('idle')
             return
           }
@@ -189,6 +208,7 @@ export function useSproutVoice(options: UseSproutVoiceOptions): UseSproutVoiceRe
           audio.volume = Math.min(1, Math.max(0, settingsRef.current.voiceVolume ?? 0.9))
           audio.onended = () => {
             if (!mountedRef.current) return
+            clearSpeakGuard()
             if (urlRef.current === url) {
               URL.revokeObjectURL(url)
               urlRef.current = ''
@@ -197,21 +217,24 @@ export function useSproutVoice(options: UseSproutVoiceOptions): UseSproutVoiceRe
             setPhase((current) => (current === 'speaking' ? 'idle' : current))
           }
           audio.onerror = () => {
+            clearSpeakGuard()
             audioRef.current = null
             setPhase('idle')
           }
           audioRef.current = audio
           void audio.play().catch(() => {
             // 浏览器拦自动播放：退回文字气泡，不报错
+            clearSpeakGuard()
             setPhase('idle')
           })
         })
         .catch(() => {
+          clearSpeakGuard()
           flushTurn(0)
           if (mountedRef.current) setPhase('idle')
         })
     },
-    [childId, flushTurn, stopSpeak]
+    [childId, clearSpeakGuard, flushTurn, stopSpeak]
   )
 
   /** 把语音要求的动作落到界面上，返回要念的反馈 */

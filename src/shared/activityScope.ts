@@ -48,6 +48,7 @@ export function activityChildScopeText(
   const ids = activity.childIds ?? []
   if (ids.length === 0) return '全家共用'
   const names = ids.map((id) => childNameOf(id)).filter((name): name is string => Boolean(name))
-  if (names.length === 0) return '全家共用'
+  // 名字查不到说明挂着已删除孩子的 id（正常删档会摘掉，这里只兜历史脏数据）
+  if (names.length === 0) return '只给 已删除的孩子'
   return `只给 ${names.join('、')}`
 }

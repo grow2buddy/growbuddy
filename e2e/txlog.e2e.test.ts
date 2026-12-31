@@ -98,7 +98,9 @@ describe('v1.22 事务日志端到端', () => {
       })
       const oldChainId = beforeClear?.chainId
       await page.getByTestId('confirm-accept').click()
-      await page.getByText(/已清空/).waitFor({ state: 'visible', timeout: 15_000 })
+      // 清空成功有两处文案：顶部 toast「事务日志已清空」和面板里的「已清空 N 条」，
+      // 面板消息在重新查询后会被刷掉，所以等更稳的 toast
+      await page.locator('.toast', { hasText: '已清空' }).waitFor({ state: 'visible', timeout: 15_000 })
       await settle(page, 800)
       const stats = await page.evaluate(async () => {
         const api = (window as unknown as { babyAPI?: { txlogStats: () => Promise<any> } }).babyAPI
@@ -161,12 +163,24 @@ describe('v1.22 事务日志端到端', () => {
       await waitForHome(page)
       await page.keyboard.press('Control+Shift+P')
       await page.locator('.pin-panel').waitFor({ state: 'visible', timeout: 15_000 })
+      // 每次录入前先清空，避免上一轮残留圆点把 4 位数字拼错：错误提示 620ms 后自动清空，
+      // 固定 60ms 连点会和这次清空抢时序，导致部分轮次根本没提交（旧写法就因此假失败）。
       for (let index = 0; index < 5; index += 1) {
+        await page.getByTestId('pin-back').click()
+        await page.getByTestId('pin-back').click()
+        await page.getByTestId('pin-back').click()
+        await page.getByTestId('pin-back').click()
+        await page.getByTestId('pin-back').click()
+        await page.getByTestId('pin-back').click()
         for (const digit of '0000') {
           await page.getByTestId(`pin-key-${digit}`).click()
           await page.waitForTimeout(60)
         }
-        await page.waitForTimeout(850)
+        await page.locator('.pin-error.visible').waitFor({ state: 'visible', timeout: 8_000 })
+        if (index < 4) {
+          // 等提示消失、面板复位再录下一位，确保每次都是一次完整提交
+          await page.locator('.pin-error.visible').waitFor({ state: 'hidden', timeout: 8_000 })
+        }
       }
       expect(await page.locator('.pin-error').textContent()).toContain('锁定')
       await enterPin(page, '2468')

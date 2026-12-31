@@ -58,7 +58,13 @@
       "unit": "本",
       "progress": 2,
       "status": "active",
-      "milestones": [{ "id": "m1", "title": "过半", "at": 5 }],
+      "milestones": [
+        {
+          "id": "m1",
+          "title": "过半",
+          "at": 5
+        }
+      ],
       "boundActivityId": "act_read",
       "stepPerCheckin": 1,
       "createdAt": "2026-01-01T00:00:00.000Z",
@@ -92,6 +98,17 @@
   ],
   "ledger": [
     {
+      "id": "l0",
+      "childId": "c1",
+      "direction": "income",
+      "amount": 5000,
+      "note": "零花钱",
+      "date": "2026-01-01",
+      "at": "2026-01-01T09:00:00.000Z",
+      "by": "parent",
+      "category": "allowance"
+    },
+    {
       "id": "l1",
       "childId": "c1",
       "direction": "expense",
@@ -112,7 +129,12 @@
       "type": "activity",
       "threshold": 1,
       "activityId": "act_read",
-      "levels": [1, 3, 7, 15],
+      "levels": [
+        1,
+        3,
+        7,
+        15
+      ],
       "tier": "bronze",
       "enabled": true
     }
@@ -175,7 +197,13 @@
     }
   ],
   "timerPresets": [
-    { "id": "p1", "title": "刷牙", "emoji": "🪥", "minutes": 3, "action": "none" }
+    {
+      "id": "p1",
+      "title": "刷牙",
+      "emoji": "🪥",
+      "minutes": 3,
+      "action": "none"
+    }
   ],
   "medalAdjustments": [
     {
@@ -208,7 +236,9 @@
       "deviceId": "",
       "deviceName": "",
       "reminderEnabled": true,
-      "reminderTimes": ["19:30"],
+      "reminderTimes": [
+        "19:30"
+      ],
       "announceCheckin": true,
       "announceBadge": true,
       "announceGoal": true
