@@ -3309,6 +3309,7 @@ export default function ParentPanel({
                       key={child.id}
                       type="button"
                       aria-pressed={on}
+                      data-testid={`activity-scope-${child.id}`}
                       className={`scope-chip ${on ? 'active' : ''}`}
                       onClick={() => {
                         const all = data.children.map((item) => item.id)
