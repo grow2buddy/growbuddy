@@ -24,6 +24,8 @@ import {
   type ReleaseAsset
 } from './gitee'
 import { pickAsset } from './manifest'
+import { parsePoetryMark, poetryPieceReady as isPoetryPieceReady, type PoetryMark } from './poetry'
+import { POETRY_INDEX } from './poetryIndex.generated'
 
 const APK_ASSET = 'GrowBuddyMobile.apk'
 /** 诗词素材按年级拆包，避免单个附件超过 Gitee 100MB 上限 */
@@ -165,14 +167,36 @@ function poetryMarkPath(key: string): string {
   return join(poetryDir(), `.${key}.done`)
 }
 
-function poetryPieceReady(key: string): boolean {
-  return existsSync(poetryMarkPath(key))
+function readPoetryMark(key: string): PoetryMark | null {
+  try {
+    return parsePoetryMark(readFileSync(poetryMarkPath(key), 'utf8'))
+  } catch {
+    return null
+  }
 }
 
-function markPoetryPiece(key: string): void {
+/**
+ * 该分片按索引应有、但本地缓存里缺失的文件（相对 artifacts/poetry 的路径）。
+ * 只要不是空数组，就说明「下载过但文件不全」——可能是新素材没进旧压缩包，也可能是解压中断。
+ */
+function poetryPieceMissing(key: string): string[] {
+  const entry = POETRY_INDEX[key]
+  if (!entry) return []
+  const root = poetryDir()
+  return entry.files.filter((relative) => !existsSync(join(root, relative)))
+}
+
+function poetryPieceReady(key: string, expectedSha?: string): boolean {
+  return isPoetryPieceReady(readPoetryMark(key), poetryPieceMissing(key), expectedSha)
+}
+
+function markPoetryPiece(key: string, sha256?: string, shortfall: readonly string[] = []): void {
   try {
     mkdirSync(poetryDir(), { recursive: true })
-    writeFileSync(poetryMarkPath(key), new Date().toISOString(), 'utf8')
+    const mark: PoetryMark = { at: new Date().toISOString() }
+    if (sha256) mark.sha256 = sha256.toLowerCase()
+    if (shortfall.length > 0) mark.shortfall = [...shortfall]
+    writeFileSync(poetryMarkPath(key), JSON.stringify(mark, null, 2), 'utf8')
   } catch (error) {
     log.warn('写入诗词分片标记失败', error)
   }
@@ -754,16 +778,51 @@ async function downloadPoetryPiece(
 
 async function runEnsurePoetry(onProgress?: ProgressFn): Promise<ArtifactEnsureResult> {
   const emit: ProgressFn = (progress) => report(emit, onProgress, progress)
+  // 就绪判定按索引逐文件核对：文件齐了直接复用缓存，不联网（避免每次进诗词页都打 Gitee 接口）
   if (POETRY_ASSETS.every((piece) => poetryPieceReady(piece.key))) {
     return { ok: true, path: poetryDir(), source: 'cache' }
   }
   if (!app.isPackaged && devPoetryReady()) return { ok: true, path: poetryDir(), source: 'local' }
 
+  let release: LatestRelease | null = null
   try {
-    const release = await getLatestRelease()
-    const pending = POETRY_ASSETS.filter((piece) => !poetryPieceReady(piece.key))
+    release = await getLatestRelease()
+  } catch (error) {
+    log.warn('获取 Gitee 最新发行版失败，古诗词素材按本地缓存现状使用', error)
+  }
+  if (!release) {
+    return poetryReady()
+      ? { ok: true, path: poetryDir(), source: 'cache' }
+      : {
+          ok: false,
+          error: '古诗词素材缺失，且获取发行版信息失败，暂时无法补齐'
+        }
+  }
+
+  const currentRelease = release
+  try {
+    const pending = POETRY_ASSETS.filter((piece) => !poetryPieceReady(piece.key, currentRelease.manifest?.artifacts.poetry?.[piece.key]?.sha256))
     for (const piece of pending) {
+      const sha = currentRelease.manifest?.artifacts.poetry?.[piece.key]?.sha256
+      const missingBefore = poetryPieceMissing(piece.key)
+      log.info('古诗词分片缺件，重新下载', {
+        piece: piece.key,
+        missing: missingBefore.slice(0, 10),
+        missingCount: missingBefore.length,
+        sha256: sha ? sha.slice(0, 8) : undefined
+      })
       await downloadPoetryPiece(release, piece, emit)
+      const missingAfter = poetryPieceMissing(piece.key)
+      markPoetryPiece(piece.key, sha, missingAfter)
+      if (missingAfter.length > 0) {
+        // 远端分片本身没打包这些文件（历史上「只有封面/朗读、没有场景图」的诗会被漏掉）：
+        // 记进标记后不再反复重下同一片，同时把缺失清单写进日志便于排查。
+        log.warn('古诗词分片下载后仍缺文件，先按现状使用', {
+          piece: piece.key,
+          missingCount: missingAfter.length,
+          missing: missingAfter.slice(0, 10)
+        })
+      }
     }
     if (!poetryReady()) throw new Error('古诗词素材解压后不完整')
     writeMeta(poetryDir(), { tag: release.tag, downloadedAt: new Date().toISOString() })
