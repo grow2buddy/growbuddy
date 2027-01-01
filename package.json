@@ -1,6 +1,6 @@
 {
   "name": "growbuddy",
-  "version": "1.25.1",
+  "version": "1.25.2",
   "description": "GrowBuddy — 儿童课外打卡与勋章奖励桌面应用",
   "main": "./out/main/index.js",
   "author": "GrowBuddy",
@@ -26,7 +26,7 @@
     "verify:restore": "node scripts/check-restore-artifacts.mjs",
     "media:check": "node scripts/media-check.mjs",
     "test": "vitest run",
-    "test:ui": "npm run build && vitest run --config vitest.e2e.config.ts",
+    "test:ui": "npm run build && npm run build:mobile && vitest run --config vitest.e2e.config.ts",
     "test:all": "npm test && npm run test:ui",
     "icons": "node scripts/generate-icons.cjs",
     "demo:assets": "node scripts/capture-demo.mjs",
@@ -240,3 +240,5 @@
     }
   }
 }
+
+

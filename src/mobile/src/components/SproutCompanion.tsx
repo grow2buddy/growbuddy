@@ -134,6 +134,8 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
   const [meter, setMeter] = useState({ level: 0, peak: 0 })
   const recorderRef = useRef<WavRecorder | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  /** 说话看门狗：语音卡住时把气泡放回文字态（和电脑端 voiceTurn 同一做法） */
+  const speakGuard = useRef(0)
 
   const config = mobile.config
   const childId = mobile.activeChildId
@@ -225,6 +227,8 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
       recorderRef.current = null
       audioRef.current?.pause()
       voicePlayer.stop()
+      window.clearTimeout(speakGuard.current)
+      speakGuard.current = 0
     }
   }, [])
 
@@ -267,6 +271,13 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
       if (!url) return
       try {
         setVoicePhase('speaking')
+        // 语音一旦卡住（服务端慢、audio.play() 不 resolve、系统音频通道被别的 App 占了），
+        // 气泡会一直停在「我在说…」，孩子就再也看不到文字。和电脑端同一套兜底：4 秒拉回 idle。
+        window.clearTimeout(speakGuard.current)
+        speakGuard.current = window.setTimeout(() => {
+          speakGuard.current = 0
+          setVoicePhase((now) => (now === 'speaking' ? 'idle' : now))
+        }, 4000)
         const result = await postJson<{ ok: boolean; wavBase64?: string }>(
           `${url}/v1/sprout/speak`,
           config.deviceToken,
@@ -281,6 +292,8 @@ export default function SproutCompanion({ page, hidden, onNavigate, remaining }:
       } catch {
         // 声音出不来不影响文字
       } finally {
+        window.clearTimeout(speakGuard.current)
+        speakGuard.current = 0
         setVoicePhase((now) => (now === 'speaking' ? 'idle' : now))
       }
     },

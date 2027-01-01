@@ -67,4 +67,22 @@ describe('buildBoardPayload 孩子卡片的学习与史诗摘要', () => {
     const withoutEpic = buildBoardPayload(makeData(), today, 'tv')
     expect(withoutEpic.children[0].epic).toBeUndefined()
   })
+
+  it('电视端孩子卡片只带这个孩子适用的打卡项目，别人的专属项目不算进完成度', () => {
+    const data = makeData({
+      children: [
+        { id: CHILD, name: '小星', avatar: '🦊', color: '#ff9f43', stage: 'lower', createdAt: '2026-01-01' },
+        { id: 'c2', name: '小月', avatar: '🐰', color: '#4a90e2', stage: 'lower', createdAt: '2026-01-01' }
+      ],
+      activities: [
+        { id: 'a1', name: '刷牙', emoji: '🪥', required: true },
+        { id: 'a2', name: '口算一页', emoji: '🔢', required: true, childIds: [CHILD] },
+        { id: 'a3', name: '练钢琴', emoji: '🎹', required: true, childIds: ['c2'] }
+      ]
+    } as unknown as AppData)
+    const payload = buildBoardPayload(data, today, 'tv')
+    const star = payload.children.find((item) => item.name === '小星')!
+    expect(star.items?.map((item) => item.name).sort()).toEqual(['口算一页', '刷牙'].sort())
+    expect(star.total).toBe(2)
+  })
 })

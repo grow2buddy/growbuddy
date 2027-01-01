@@ -232,3 +232,34 @@ describe('buildFrameChildren 各端展示过滤', () => {
     expect(buildFrameChildren(data, 9, undefined, 'cast')).toHaveLength(2)
   })
 })
+
+describe('buildFrameChildren 打卡项目按孩子限定', () => {
+  const twoKids = (): AppData =>
+    makeData({
+      children: [
+        { id: 'c1', name: '小星', avatar: '🦊', color: '#ff9f43', createdAt: '2026-01-01' },
+        { id: 'c2', name: '小月', avatar: '🐰', color: '#4a90e2', createdAt: '2026-01-01' }
+      ],
+      activities: [
+        { id: 'act_read', name: '亲子阅读', emoji: '📚', category: 'reading', type: 'behavior' },
+        { id: 'act_math', name: '口算一页', emoji: '🔢', category: 'habit', type: 'behavior', childIds: ['c1'] },
+        { id: 'act_piano', name: '练钢琴', emoji: '🎹', category: 'talent', type: 'behavior', childIds: ['c2'] }
+      ]
+    } as unknown as AppData)
+
+  it('电视看板只列这个孩子适用或全家共用的项目，别人的专属项目不进清单也不进总数', () => {
+    const frames = buildFrameChildren(twoKids(), 9, undefined, 'tv')
+    const star = frames.find((item) => item.name === '小星')!
+    const moon = frames.find((item) => item.name === '小月')!
+    expect(star.items.map((item) => item.name).sort()).toEqual(['亲子阅读', '口算一页'].sort())
+    expect(star.total).toBe(2)
+    expect(moon.items.map((item) => item.name).sort()).toEqual(['亲子阅读', '练钢琴'].sort())
+    expect(moon.total).toBe(2)
+  })
+
+  it('投屏 4K 看板与电视端用同一套过滤，孩子卡片里不会冒出别人的项目', () => {
+    const cast = buildFrameChildren(twoKids(), 9, undefined, 'cast')
+    const star = cast.find((item) => item.name === '小星')!
+    expect(star.items.some((item) => item.name === '练钢琴')).toBe(false)
+  })
+})

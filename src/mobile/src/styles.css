@@ -151,7 +151,8 @@ img {
 }
 
 .app-main {
-  padding: calc(16px + env(safe-area-inset-top)) 16px 32px;
+  /* 底栏是 fixed 悬浮胶囊（高约 78px + 10px 间距），主内容底部要留够，否则最后一行卡片被压住 */
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(104px + env(safe-area-inset-bottom));
   animation: screen-in 0.34s var(--spring) both;
 }
 
@@ -3989,7 +3990,7 @@ img {
 
 @media (min-width: 760px) {
   .app-main {
-    padding: 28px 30px 40px;
+    padding: 28px 30px calc(108px + env(safe-area-inset-bottom));
   }
 
   .screen-title {
