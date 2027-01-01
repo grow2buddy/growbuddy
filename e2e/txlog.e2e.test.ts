@@ -98,9 +98,32 @@ describe('v1.22 事务日志端到端', () => {
       })
       const oldChainId = beforeClear?.chainId
       await page.getByTestId('confirm-accept').click()
-      // 清空成功有两处文案：顶部 toast「事务日志已清空」和面板里的「已清空 N 条」，
-      // 面板消息在重新查询后会被刷掉，所以等更稳的 toast
-      await page.locator('.toast', { hasText: '已清空' }).waitFor({ state: 'visible', timeout: 15_000 })
+      // 清空要写 manifest 再删日志段，机器满载时十几秒才回来；toast 只活几秒，
+      // 光等 toast 容易扑空。改为轮询 stats 到「chain 换新 + lastClearAt 落库」为准，
+      // 再核对面板里的「已清空 N 条」文案。
+      await expect
+        .poll(
+          async () =>
+            page.evaluate(async () => {
+              const api = (window as unknown as { babyAPI?: { txlogStats: () => Promise<any> } }).babyAPI
+              const next = await api?.txlogStats()
+              return { chainId: next?.chainId as string | undefined, cleared: Boolean(next?.lastClearAt) }
+            }),
+          { timeout: 60_000, interval: 1000 }
+        )
+        .toMatchObject({ cleared: true })
+      await expect
+        .poll(
+          async () =>
+            page.evaluate(async () => {
+              const api = (window as unknown as { babyAPI?: { txlogStats: () => Promise<any> } }).babyAPI
+              const next = await api?.txlogStats()
+              return next?.chainId as string | undefined
+            }),
+          { timeout: 60_000 }
+        )
+        .not.toBe(oldChainId)
+      await page.locator('.txlog-message', { hasText: '已清空' }).waitFor({ state: 'visible', timeout: 60_000 })
       await settle(page, 800)
       const stats = await page.evaluate(async () => {
         const api = (window as unknown as { babyAPI?: { txlogStats: () => Promise<any> } }).babyAPI
@@ -166,12 +189,11 @@ describe('v1.22 事务日志端到端', () => {
       // 每次录入前先清空，避免上一轮残留圆点把 4 位数字拼错：错误提示 620ms 后自动清空，
       // 固定 60ms 连点会和这次清空抢时序，导致部分轮次根本没提交（旧写法就因此假失败）。
       for (let index = 0; index < 5; index += 1) {
-        await page.getByTestId('pin-back').click()
-        await page.getByTestId('pin-back').click()
-        await page.getByTestId('pin-back').click()
-        await page.getByTestId('pin-back').click()
-        await page.getByTestId('pin-back').click()
-        await page.getByTestId('pin-back').click()
+        for (let back = 0; back < 6; back += 1) {
+          const key = page.getByTestId('pin-back')
+          if ((await key.count()) === 0) break
+          await key.click({ timeout: 5_000 }).catch(() => undefined)
+        }
         for (const digit of '0000') {
           await page.getByTestId(`pin-key-${digit}`).click()
           await page.waitForTimeout(60)
@@ -190,5 +212,5 @@ describe('v1.22 事务日志端到端', () => {
       await closeApp(app)
       await cleanup(dir)
     }
-  }, 120_000)
+  }, 240_000)
 })

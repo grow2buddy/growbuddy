@@ -57,9 +57,20 @@ function seedStarEpic(base: Record<string, any>): Record<string, any> {
 
 async function openStarEpic(page: Page): Promise<void> {
   await page.getByTestId('tab-epics').click()
-  await page.getByTestId('epic-pack-star').click()
-  // 史诗页首屏要拉整套关卡与插图，机器忙时 15s 会不够
-  await page.getByTestId('stage-star_solar_1').waitFor({ state: 'visible', timeout: 40_000 })
+  // 史诗页首屏要拉整套关卡与插图，25 个 e2e 文件并发时会被挤到 40 秒以上；
+  // 除了放宽等待，还补一次重试：卡包没点进去（页面还在包列表）时再点一次。
+  const stage = page.getByTestId('stage-star_solar_1')
+  let lastError: unknown = null
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await page.getByTestId('epic-pack-star').click({ timeout: 120_000 })
+    try {
+      await stage.waitFor({ state: 'visible', timeout: 90_000 })
+      return
+    } catch (error) {
+      lastError = error
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('星空史诗首屏没有加载出来')
 }
 
 /** 设置 range 值，走原生 setter 触发 React 的 onChange */

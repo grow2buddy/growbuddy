@@ -60,7 +60,10 @@ export async function encodeDashboardVideo(
     mp4Path
   ]
   await execFileAsync(ffmpeg, args, {
-    timeout: Math.max(60_000, duration * 600),
+    // 120 秒 4K 在快机器上约 40 秒编完；老机器 / 同时在跑别的大任务时会慢到两倍以上。
+    // 原来按 duration*600（120 秒视频只给 72 秒）太紧，一超时就被当成「视频通道不可用」
+    // 降级成图片，整场投屏都回不到清晰画面。
+    timeout: Math.max(180_000, duration * 1200),
     windowsHide: true,
     maxBuffer: 4 * 1024 * 1024
   })

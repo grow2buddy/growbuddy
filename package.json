@@ -77,7 +77,8 @@
     "dist:mac:arm64": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && electron-builder --mac dmg --arm64",
     "dist:mac:x64": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && electron-builder --mac dmg --x64",
     "pack:mac": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && electron-builder --mac --dir",
-    "update:local": "node scripts/update-local.cjs --install-dir D:\\GrowBuddy"
+    "update:local": "node scripts/update-local.cjs --install-dir D:\\GrowBuddy",
+    "test:ui:tvcast": "vitest run --config vitest.e2e.tvcast.config.ts"
   },
   "dependencies": {
     "aegis-web-sdk": "^1.41.18",

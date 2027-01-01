@@ -150,8 +150,8 @@ describe('电视投屏设置', () => {
       const { app, page } = launched
       await waitForHome(page)
 
-      // 4K 看板视频要走真实编码，机器忙时单次生成就要一两分钟
-      const deadline = Date.now() + 150_000
+      // 4K 看板视频要走真实编码，机器忙时单次生成就要一两分钟；再留出失败退避重试的余量
+      const deadline = Date.now() + 240_000
       while (!received.video && Date.now() < deadline) {
         await page.waitForTimeout(500)
       }
@@ -186,5 +186,5 @@ describe('电视投屏设置', () => {
       await cleanup(dir)
       await new Promise<void>((resolve) => server.close(() => resolve()))
     }
-  })
+  }, 300_000)
 })

@@ -274,16 +274,16 @@ export default function ParentTxLogTab() {
         }
         const response = await api.txlogClear?.({ pin })
         if (response?.ok) {
-          setMessage(
-            `已清空 ${response.removedEntries ?? 0} 条（${response.removedSegments ?? 0} 个段），新 chainId：${
-              response.newChainId ?? ''
-            }`
-          )
+          const summary = `已清空 ${response.removedEntries ?? 0} 条（${response.removedSegments ?? 0} 个段），新 chainId：${
+            response.newChainId ?? ''
+          }`
           actions.showToast('事务日志已清空')
           setPinAction(null)
           setPage(1)
           await refreshStats()
+          // load() 开头会 setMessage(null)，所以这句必须放在重新查询之后，否则用户根本看不到清空结果
           await load()
+          setMessage(summary)
         } else {
           setPinError(response?.error ?? '清空失败')
         }

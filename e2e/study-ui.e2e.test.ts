@@ -397,20 +397,29 @@ describe('学习模块 · UI 验证（真实 Electron + 本机已配置模型）
       await completeHomework(page, title, '标点符号')
 
       const card = page.locator('.study-card', { hasText: title })
-      await card.getByRole('button', { name: 'AI 点评' }).click()
 
-      // 真实 LLM 调用：成功后卡片出现「看点评」，详情弹层里出现「作业点评」段落
+      // 真实 LLM 调用：成功后卡片出现「看点评」，详情弹层里出现「作业点评」段落。
+      // 本机模型服务在 25 个 e2e 文件并发时会排队，单次 150 秒不够，给两轮机会。
       let reviewed = false
-      const deadline = Date.now() + 150_000
-      while (Date.now() < deadline) {
-        if (
-          (await card.getByRole('button', { name: '看点评' }).count()) > 0 ||
-          (await page.locator('.study-review-scorebox').count()) > 0
-        ) {
-          reviewed = true
-          break
+      for (let attempt = 0; attempt < 2 && !reviewed; attempt += 1) {
+        if (attempt > 0) {
+          // 上一轮可能已经失败落回「AI 点评」按钮，再点一次重试
+          const retry = card.getByRole('button', { name: 'AI 点评' })
+          if ((await retry.count()) > 0 && (await retry.isEnabled())) await retry.click()
+        } else {
+          await card.getByRole('button', { name: 'AI 点评' }).click()
         }
-        await page.waitForTimeout(500)
+        const deadline = Date.now() + 150_000
+        while (Date.now() < deadline) {
+          if (
+            (await card.getByRole('button', { name: '看点评' }).count()) > 0 ||
+            (await page.locator('.study-review-scorebox').count()) > 0
+          ) {
+            reviewed = true
+            break
+          }
+          await page.waitForTimeout(500)
+        }
       }
       const toast = await lastToast(page)
       flush(logs, 'ai-review')
@@ -456,7 +465,7 @@ describe('学习模块 · UI 验证（真实 Electron + 本机已配置模型）
       await closeApp(app).catch(() => {})
       await cleanup(dir)
     }
-  }, 240_000)
+  }, 360_000)
 
   realModelIt('家长端：成绩单拍照识别（调用本机已配置视觉模型）', async () => {
     if (!REAL_MODEL) return
