@@ -409,6 +409,10 @@ function main() {
   log('\n🏗️  构建应用...')
   run('npm run build')
 
+  // 4.5 内置电视端 APK 跟版本对齐（旧包被一路带出门过一次：安装包里的还是 1.16.23）
+  log('\n📺 校验内置电视端 APK...')
+  run('node scripts/tv-apk-guard.mjs')
+
   // 5. 打包 + 安装
   if (args.quick) {
     log('\n📦 打包免安装目录...')

@@ -1,6 +1,6 @@
 {
   "name": "growbuddy",
-  "version": "1.25.2",
+  "version": "1.25.3",
   "description": "GrowBuddy — 儿童课外打卡与勋章奖励桌面应用",
   "main": "./out/main/index.js",
   "author": "GrowBuddy",
@@ -58,6 +58,7 @@
     "android:install": "npm run android:apk && resources\\adb\\adb.exe install -r android\\app\\build\\outputs\\apk\\debug\\app-debug.apk",
     "android:install:wireless": "node scripts/install-mobile-apk.mjs",
     "android:tv": "node scripts/build-tv-apk.mjs",
+    "tv:guard": "node scripts/tv-apk-guard.mjs",
     "fetch:adb": "node scripts/fetch-adb.mjs",
     "release:check": "node scripts/release-check.mjs",
     "release:gitee": "node scripts/gitee-release.mjs",
@@ -71,7 +72,7 @@
     "server:bench": "npm --prefix server run bench:admin-search",
     "server:up": "docker compose -f server/docker-compose.yml up -d --build",
     "native:clean": "node scripts/clean-native.mjs",
-    "dist": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && electron-builder --win",
+    "dist": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && node scripts/tv-apk-guard.mjs && electron-builder --win",
     "pack": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && electron-builder --win --dir",
     "dist:mac": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && electron-builder --mac",
     "dist:mac:arm64": "node scripts/clean-native.mjs && npm run build:tvweb && electron-vite build && electron-builder --mac dmg --arm64",
@@ -240,5 +241,8 @@
     }
   }
 }
+
+
+
 
 
